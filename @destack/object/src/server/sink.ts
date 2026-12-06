@@ -872,12 +872,12 @@ export class ObjectSink {
 
     /** Build the name of a target's chain replicas, one record per follower. */
     static chainName(target: string): string {
-        return `${CHAIN_PUBLICATION}:${target}`;
+        return sync.Subscription.replicaName(CHAIN_PUBLICATION, target);
     }
 
     /** Build the name of the replica of the outside chains a target reads. */
     static viaName(target: string): string {
-        return `${CHAIN_PUBLICATION}:${target}:via`;
+        return `${ObjectSink.chainName(target)}/via`;
     }
 
     /** List the keys of some scope rows a follow on a subject's behalf stores here. */

@@ -562,7 +562,6 @@ const extendingTask = defineObject(
             status: field.enum({ open: { title: t`Open` }, done: { title: t`Done` } }),
         },
         access: {
-            // read and write a task as its object's readers and writers, else as the space's
             permissions: {
                 read: union(through("parent", "read"), through("scope", "read")),
                 write: union(through("parent", "write"), through("scope", "write")),

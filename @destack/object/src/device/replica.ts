@@ -285,7 +285,7 @@ class Replica<
 
         // read the store's replicas of the scope: durable, ephemeral and external objects
         this.$replica = new dataflow.Replica({
-            name: Shape.replicaName(QUERIES_PUBLICATION, options.scope),
+            name: Shape.replicaName(QUERIES_PUBLICATION),
             scope: options.scope,
             tables: this.#tables(QUERIES_PUBLICATION),
         });
@@ -378,13 +378,17 @@ class Replica<
         ]);
 
         return [...new Set([owner.id, ...local.keys()])].map((id) => {
+            // serve each package's local types
             const served = local.get(id) ?? [];
             const handle = Package.of(present(packages.get(id), `package ${id}`), {
                 objects: served,
-                ...(id === owner.id ? { follows: followed } : {}),
             });
+            const follows = id === owner.id ? followed : [];
 
-            return { kind: "local", implementation: implementPackage(handle, { objects: served }) };
+            return {
+                kind: "local",
+                implementation: implementPackage(handle, { objects: served, follows }),
+            };
         });
     }
 
@@ -1580,9 +1584,9 @@ class Replica<
 
     /** Widen a durable query to every scope of its type the replica last read. */
     async #read(query: sync.Query): Promise<sync.Query> {
-        // run a query of no durable type, whose replica reads no chain
+        // keep queries of every scope, and of types that are not durable
         const object = this.$objects.find((type) => type.table === query.table);
-        if (object?.storage !== "durable") {
+        if (object?.storage !== "durable" || query.scopes === "every") {
             return query;
         }
 

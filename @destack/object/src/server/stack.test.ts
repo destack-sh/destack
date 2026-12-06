@@ -27,7 +27,7 @@ import {
     tablesOf,
     archivable,
     controlled,
-    recoverable,
+    trashable,
 } from "../index.ts";
 import { type StackOptions, Stack, ObjectStore } from "./index.ts";
 import { objectDatabase, label, note, task } from "../../tests/fixture/schema.ts";
@@ -1052,7 +1052,7 @@ const board = defineObject(
         access: {
             permissions: ["write"],
         },
-        traits: [recoverable({ within: { days: 1 }, by: "write" })],
+        traits: [trashable({ within: { days: 1 }, by: "write" })],
     },
     (method) => ({
         create: method.create("write"),
@@ -1297,8 +1297,8 @@ test("grant all but reserved permissions", () => {
     });
 
     expect([vaulted.permissions, vaulted.grantable]).toEqual([
-        ["read", "write", "consume", "manage"],
-        ["read", "write", "manage"],
+        ["read", "write", "consume", "list", "manage"],
+        ["read", "write", "list", "manage"],
     ]);
 });
 

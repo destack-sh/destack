@@ -45,7 +45,7 @@ const note = defineObject(
     (method) => ({
         create: method.create("write"),
         update: method.update("write"),
-        list: method.list("read"),
+        list: method.list(),
     }),
 );
 
@@ -135,7 +135,7 @@ const document = defineObject(
     (method) => ({
         create: method.create("write"),
         update: method.update("write"),
-        list: method.list("read"),
+        list: method.list(),
     }),
 );
 

@@ -10,6 +10,8 @@ import {
 import { type Audience, Watch } from "@destack/sync/dataflow";
 import {
     AccessContext,
+    AccessError,
+    PermissionReference,
     type Permission,
     throughRelations,
     decisionTables,
@@ -240,6 +242,30 @@ export class Follower implements Audience {
         return await this.#authorization.candidates(listed.object, listed.listing, listed.required);
     }
 
+    /** Refuse a query of a type whose `list` the caller's grants do not give. */
+    requireListed(table: Table): void {
+        // allow unlisted tables and grantable listings
+        const listed = this.#listed(table);
+        const access = this.#authorization.access;
+        if (listed === "query" || listed === "none" || access.isGrantable(listed.listing)) {
+            return;
+        }
+
+        // refuse the listing
+        const target = {
+            type: listed.object.name,
+            plural: listed.object.plural,
+            scope: this.#scope,
+            state: "scope",
+        } as const;
+        const caller = access.context.subject;
+        throw AccessError.of(
+            "PERMISSION_DENIED",
+            PermissionReference.forbidden(listed.listing, target, caller),
+            { data: PermissionReference.denial(listed.listing, target, caller) },
+        );
+    }
+
     /** Report whether the candidates match exactly, as for the journal and unlisted tables. */
     isExact(table: Table, permission?: string): boolean {
         const listed = this.#listed(table, permission);
@@ -377,7 +403,7 @@ export class Follower implements Audience {
         const isFirst = !this.#revealed.has(object) && AccessContext.isRemote(this.#caller);
         if (isFirst && object.reveals(rows, concealed.hidden)) {
             this.#revealed.add(object);
-            await this.#store.recordUnmask({
+            await this.#store.recordReveal({
                 scope: this.#scope,
                 caller: this.#caller,
                 object,

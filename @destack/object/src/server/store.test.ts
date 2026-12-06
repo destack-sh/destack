@@ -32,7 +32,7 @@ import { users, userContext } from "../../tests/fixture/user.ts";
 import { MemoryBlobStorage } from "@destack/resource";
 import { defineDatabase, TABLE } from "@destack/db";
 import { Failure } from "@destack/error";
-import { principal, relation } from "@destack/access";
+import { principal, relation, permission } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { type Identifier, nth, schema, present, type JsonValue } from "@destack/schema";
 import { graph, PackageVersion, Distribution } from "@destack/package";
@@ -1542,7 +1542,7 @@ const privatePage = defineObject(
         fields: { owner: field.reference(principal.user).caller(), title: field.string() },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
-    (method) => ({ create: method.create("write"), list: method.list("read") }),
+    (method) => ({ create: method.create("write"), list: method.list() }),
 );
 
 /** A task its owner reads. */
@@ -1555,7 +1555,7 @@ const task = defineObject(
         fields: { owner: field.reference(principal.user).caller(), title: field.string() },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
-    (method) => ({ create: method.create("write"), list: method.list("read") }),
+    (method) => ({ create: method.create("write"), list: method.list() }),
 );
 
 /** A bookmark of a page or a task. */
@@ -1572,7 +1572,7 @@ const bookmark = defineObject(
         },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
-    (method) => ({ create: method.create("write"), list: method.list("read") }),
+    (method) => ({ create: method.create("write"), list: method.list() }),
 );
 
 /** The package. */

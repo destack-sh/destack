@@ -70,7 +70,7 @@ import {
     type BatchWriter,
     Transaction,
 } from "@destack/db/database";
-import { objectUnmask } from "../audit/unmask.ts";
+import { objectReveal } from "../audit/reveal.ts";
 import { Replay } from "../audit/replay.ts";
 import {
     AuditRecorder,
@@ -620,7 +620,7 @@ export class ObjectStore {
             name: "main",
             ...tablesOf({
                 packages: [objectPackage, ...packages],
-                follows: packages.flatMap((each) => each.follows),
+                follows: [],
                 tables,
             }),
         });
@@ -897,13 +897,8 @@ export class ObjectStore {
                   ...shapes.flatMap((shape) =>
                       "from" in shape ? [shape.from.table, ...(shape.reads ?? [])] : [],
                   ),
-                  ...(this.#isFollowed ? [shapeFollower] : []),
+                  shapeFollower,
               ];
-    }
-
-    /** Whether shapes have followers here: the store follows types or predicts. */
-    get #isFollowed(): boolean {
-        return this.#catalog.follows.length > 0 || this.outbox !== undefined;
     }
 
     /** The served packages' implementations, in the order of their servers. */
@@ -992,16 +987,6 @@ export class ObjectStore {
     /** The durable types the store serves or decides, whose rows stand for their principals. */
     get decided(): readonly ObjectType[] {
         return this.#catalog.decided;
-    }
-
-    /** The types whose rows stand for callers, followed where they are missing. */
-    get standing(): readonly ObjectType[] {
-        return this.#catalog.standing;
-    }
-
-    /** The followed types whose followers' queries the store follows at their home, none there. */
-    get onDemand(): readonly ObjectType[] {
-        return this.#catalog.onDemand;
     }
 
     /** Read the graph a type's queries compile against: the served types', else the followed. */
@@ -1543,7 +1528,7 @@ export class ObjectStore {
     /** The replica of the principal's access rows in a scope, which a predicting store follows. */
     accessReplica(scope: string): dataflow.Replica {
         return new dataflow.Replica({
-            name: `${ACCESS_PUBLICATION}:${scope}`,
+            name: sync.Subscription.replicaName(ACCESS_PUBLICATION),
             scope,
             tables: decisionTables,
         });
@@ -3598,10 +3583,7 @@ export class ObjectStore {
         return subscriber === undefined
             ? { controllers: [], projections: [], cursors: [] }
             : {
-                  controllers: [
-                      this.sink.controller(subscriber),
-                      ...(this.#isFollowed ? [this.sink.lapse()] : []),
-                  ],
+                  controllers: [this.sink.controller(subscriber), this.sink.lapse()],
                   projections: [],
                   cursors: [
                       this.sink.cursor(subscriber),
@@ -3793,8 +3775,8 @@ export class ObjectStore {
             ObjectStore.#requireWrite(context, scope);
         }
 
-        // follow the row standing for the caller where it is missing
-        await this.source.stand(context.access(scope).subject, context.signal);
+        // follow the caller's row where it is missing
+        await this.source.followPrincipal(context.access(scope).subject, context.signal);
 
         // enter the requested scope, or any without one, at once without watermarks to wait for
         const requested = context.scope;
@@ -4920,8 +4902,8 @@ export class ObjectStore {
         };
     }
 
-    /** Record a read that showed guarded personal values unmasked, of one object or a scope's. */
-    async recordUnmask(read: {
+    /** Record a read that showed guarded personal values revealed, of one object or a scope's. */
+    async recordReveal(read: {
         readonly scope: string;
         readonly caller: AccessContext;
         readonly object: ObjectType;
@@ -4935,7 +4917,7 @@ export class ObjectStore {
             ...(requestId === undefined ? {} : { requestId }),
         }).record(
             undefined,
-            objectUnmask,
+            objectReveal,
             {
                 target: { type: object.name, id: id ?? scope },
                 details: { operation },
@@ -4965,7 +4947,7 @@ export class ObjectStore {
             const { items, ...page } = LISTED_PAGE.parse(executed);
             const redacted = await authorization.redact(object, items);
             if (redacted.isRevealing) {
-                await this.recordUnmask({
+                await this.recordReveal({
                     scope,
                     caller: context.caller,
                     object,
@@ -4991,7 +4973,7 @@ export class ObjectStore {
             const row = nth(redacted.rows, 0);
             const id = IDENTIFIER.parse(row["id"]);
             if (redacted.isRevealing) {
-                await this.recordUnmask({
+                await this.recordReveal({
                     scope,
                     caller: context.caller,
                     object,
@@ -5414,7 +5396,7 @@ export class ObjectStore {
                     : [shape],
             ),
         );
-        const live = this.#isFollowed ? await this.#live(options.view) : [];
+        const live = await this.#live(options.view);
 
         // group the queries by replica: publication, scope and principal, the store's own as none
         const groups = new Map<string, Map<string, Shape>>();
@@ -5422,14 +5404,15 @@ export class ObjectStore {
             const subject = this.#follower(shape.subject);
             for (const query of shape.queries) {
                 const type = Shape.typeOf(query, this.#types);
-                const name = Shape.replicaName(type.publication, shape.scope, subject);
-                const group = groups.get(name) ?? new Map<string, Shape>();
+                const replica = Shape.replicaName(type.publication, subject);
+                const key = sync.ReplicaSet.owner(replica, shape.scope);
+                const group = groups.get(key) ?? new Map<string, Shape>();
                 group.set(canonicalize(query), {
                     scope: shape.scope,
                     queries: [query],
                     ...(subject === undefined ? {} : { subject }),
                 });
-                groups.set(name, group);
+                groups.set(key, group);
             }
         }
 

@@ -1024,7 +1024,7 @@ export const RecordExecution = {
             throw CallError.http("NOT_FOUND", {
                 message: `${declared.object.name} '${parentId}' not found`,
             });
-        } else if (isDeleted && declared.object.lifecycle.recoverable !== undefined) {
+        } else if (isDeleted && declared.object.lifecycle.trashable !== undefined) {
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
                 `cannot add to ${declared.object.name} '${parentId}': in the trash`,

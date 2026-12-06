@@ -756,7 +756,7 @@ const card = defineObject(
             guard: { read: "view", except: ["title"] },
         },
     },
-    (method) => ({ list: method.list("list") }),
+    (method) => ({ list: method.list() }),
 );
 
 /** The people and their profiles a space reads. */

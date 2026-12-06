@@ -30,7 +30,7 @@ import type {
     DeletionColumns,
     DeletionFieldMap,
     DeletionFields,
-} from "../trait/recoverable.ts";
+} from "../trait/trashable.ts";
 import type { ArchiveBuilderMap, ArchiveColumns } from "../trait/archivable.ts";
 import type { ParentFieldMap } from "../trait/nested.ts";
 import type { TraitObject } from "../trait/trait.ts";
@@ -139,7 +139,7 @@ export type ObjectFields<
 > = Fields &
     RecordFieldMap<Storage> &
     ParentFieldMap<Identity, TraitOf<Traits, "nested">> &
-    DeletionFieldMap<TraitOf<Traits, "recoverable">> &
+    DeletionFieldMap<TraitOf<Traits, "trashable">> &
     (TraitOf<Traits, "controlled"> extends ControlledDefinition ? DeletionFields : {});
 
 /** Every column of an object's derived table. */
@@ -153,7 +153,7 @@ export type ObjectBuilderMap<
 > = RecordBuilderMap<Identity, Storage> &
     WriterBuilderMap<Storage> &
     ScopeBuilderMap<Scope> &
-    DeletionBuilderMap<TraitOf<Traits, "recoverable">> &
+    DeletionBuilderMap<TraitOf<Traits, "trashable">> &
     ArchiveBuilderMap<TraitOf<Traits, "archivable">> &
     ControlledBuilderMap<TraitOf<Traits, "controlled">> &
     SuspensionBuilderMap<TraitOf<Traits, "suspendable">> &
@@ -220,7 +220,7 @@ export const ObjectTable = {
 
     /** Decide whether deleting a type's objects first records it, for a trash or finalizers. */
     defersDeletion(
-        definition: { readonly recoverable?: unknown },
+        definition: { readonly trashable?: unknown },
         traits: readonly TraitInstance[],
     ): boolean {
         // defer to a trash, or to the finalizers of a controlled type, which release it first
@@ -230,7 +230,7 @@ export const ObjectTable = {
                 Controlled.declared(applied.options).finalizers.length > 0,
         );
 
-        return definition.recoverable !== undefined || isFinalized;
+        return definition.trashable !== undefined || isFinalized;
     },
 
     /** Read the fields an object has: its traits', its declaration's, and its states' times. */

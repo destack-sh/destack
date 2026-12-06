@@ -4,6 +4,7 @@ import {
     settleControl,
     testEvents,
     serversOf,
+    subjectContext,
 } from "../test/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testCallKey } from "@destack/object/test";
@@ -20,6 +21,8 @@ import { Package } from "../declare/package.ts";
 import type { ObjectType } from "../object/object.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
+import { FOLLOWER_REVISION } from "@destack/sync/test";
+import { ControlLoop } from "@destack/db/database";
 import { tablesOf } from "../stack/db.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -56,7 +59,7 @@ const note = defineObject(
         create: method.create("write", { fields: ["title", "body", "visibility"] }),
         update: method.update("write", { fields: ["title", "visibility"] }),
         delete: method.delete("write"),
-        list: method.list("read"),
+        list: method.list(),
     }),
 );
 
@@ -95,7 +98,7 @@ const excerpt = defineObject(
     },
     (method) => ({
         create: method.create("write", { fields: ["title", "note"] }),
-        list: method.list("read"),
+        list: method.list(),
     }),
 );
 
@@ -217,6 +220,74 @@ test("list published objects at their target", async () => {
             grace: { notes: ["Plan"], excerpts: ["Intro"] },
         },
     });
+});
+
+test("list published objects from another space", async () => {
+    // publish frank's shared note to the universe
+    const { world, owner, universe } = await openPublishing();
+    await noteClient(world, owner).create("Plan", "shared");
+    await settleControl(owner);
+
+    // follow notes from a space that does not serve them
+    const database = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage],
+                follows: [note],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => database.close());
+    const reader = await ObjectStore.memory(space.reference(Scope.universe.id, otherSpaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(otherSpaceId),
+        servers: serversOf([space], { follows: [note] }),
+        remote: universe.asRemote(Caller.of(spacePrincipal(otherSpaceId))),
+        database: database.database,
+        callKey: testCallKey,
+        events: await testEvents(database.database, world),
+        origin: { package: note.package },
+    });
+
+    // sync the reader's replicas while the test runs
+    const syncing = new AbortController();
+    const loop = new ControlLoop(database.database, [reader.syncing()]);
+    const running = loop.run(syncing.signal);
+    onTestFinished(async () => {
+        syncing.abort();
+        await running;
+    });
+
+    // follow the universe's notes as grace through the reader
+    const grace = principal.user.reference(Scope.universe.id, users.grace);
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const pages = reader.source.relayed(
+        {
+            ...reader.source.queriesPublication.subscription({
+                name: "queries",
+                scope: Scope.universe.id,
+                target: grace.id,
+                parameters: { queries: { notes: note.query({ scopes: "every" }) } },
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(grace, undefined, { signal: following.signal, environment: world }),
+    );
+
+    // expect the shared note in the first complete page
+    const titles: unknown[] = [];
+    for await (const page of pages) {
+        titles.push(...page.changes.map((change) => change.row["title"]));
+        if (page.complete) {
+            break;
+        }
+    }
+    expect(titles).toEqual(["Plan"]);
 });
 
 test("withdraw a deleted object", async () => {
@@ -378,7 +449,7 @@ test("refuse publishing guarded fields or reads resting on relationships", () =>
             },
             traits: [published({ to: "universe" })],
         },
-        (method) => ({ list: method.list("read") }),
+        (method) => ({ list: method.list() }),
     );
 
     // expect both refused: the memo's guarded body, and the sketch's relationships

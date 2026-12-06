@@ -21,8 +21,8 @@ import {
 import type { ObjectType } from "../object/object.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
 
-/** The options of recoverable deletion. */
-export type RecoverableDefinition<Permissions extends string = string> = {
+/** The options of a trash. */
+export type TrashableDefinition<Permissions extends string = string> = {
     /** How long deleted objects stay restorable. */
     readonly within: Duration;
     /** The permission deleting, restoring and by default purging the objects. */
@@ -36,7 +36,7 @@ export type RecoverableDefinition<Permissions extends string = string> = {
 };
 
 /** The columns recording the deletion and the purge of a retained record's content. */
-export type DeletionBuilderMap<Deletion> = Deletion extends RecoverableDefinition
+export type DeletionBuilderMap<Deletion> = Deletion extends TrashableDefinition
     ? DeletionColumns &
           (Deletion extends {
               readonly retain: "record";
@@ -45,8 +45,8 @@ export type DeletionBuilderMap<Deletion> = Deletion extends RecoverableDefinitio
               : {})
     : {};
 
-/** The methods recoverable deletion derives. */
-export type RecoverableMethodMap<Deletion> = Deletion extends RecoverableDefinition
+/** The methods a trash derives. */
+export type TrashableMethodMap<Deletion> = Deletion extends TrashableDefinition
     ? {
           readonly delete: Method<{
               kind: "delete";
@@ -74,14 +74,14 @@ export type RecoverableMethodMap<Deletion> = Deletion extends RecoverableDefinit
     : {};
 
 /** The permission purging needs: the one `purge` sets, else `by`. */
-type PurgePermission<Deletion extends RecoverableDefinition> = Deletion extends {
+type PurgePermission<Deletion extends TrashableDefinition> = Deletion extends {
     readonly purge: infer Purge extends string;
 }
     ? Purge
     : Deletion["by"];
 
 /** The external work a purge prepares: the schema `prepared` sets, else none. */
-type PurgePrepared<Deletion extends RecoverableDefinition> = Deletion extends {
+type PurgePrepared<Deletion extends TrashableDefinition> = Deletion extends {
     readonly prepared: infer Prepared extends schema.Schema;
 }
     ? Prepared
@@ -97,13 +97,13 @@ const DELETION_FIELDS = {
 };
 
 /** Objects deleted to a trash, restorable within a window and purged after it. */
-const recoverableTrait: TraitBehavior<RecoverableDefinition> = {
-    key: "recoverable",
+const trashableTrait: TraitBehavior<TrashableDefinition> = {
+    key: "trashable",
     storages: ["durable"],
-    options: (definition) => definition.recoverable,
+    options: (definition) => definition.trashable,
     fields: () => DELETION_FIELDS,
     columns: (options) => ({
-        ...Recoverable.columns(),
+        ...Trashable.columns(),
         ...(options.retain === "record"
             ? {
                   /** The time a purge destroyed the retained record's content, null before. */
@@ -114,10 +114,10 @@ const recoverableTrait: TraitBehavior<RecoverableDefinition> = {
     constraints: () => [],
     methods: (options) => ({
         delete: method.delete(options.by),
-        restore: Recoverable.restoration("restore", options.by, options),
-        purge: Recoverable.restoration("purge", options.purge ?? options.by, options),
+        restore: Trashable.restoration("restore", options.by, options),
+        purge: Trashable.restoration("purge", options.purge ?? options.by, options),
         ...(options.retain === "record"
-            ? { discard: Recoverable.discard(options.purge ?? options.by) }
+            ? { discard: Trashable.discard(options.purge ?? options.by) }
             : {}),
     }),
     // purge each scope's deletions as their windows end, a batch per mutation
@@ -145,7 +145,7 @@ const recoverableTrait: TraitBehavior<RecoverableDefinition> = {
         // refuse controlled objects
         if (definition.controlled !== undefined) {
             throw new TypeError(
-                `object ${object.name} cannot be recoverable: its controller finishes its deletion`,
+                `object ${object.name} cannot be trashable: its controller finishes its deletion`,
             );
         }
 
@@ -158,10 +158,10 @@ const recoverableTrait: TraitBehavior<RecoverableDefinition> = {
 };
 
 /** Delete objects to a trash, restorable within a window. */
-export const recoverable = callableTrait("recoverable", recoverableTrait);
+export const trashable = callableTrait("trashable", trashableTrait);
 
-/** The procedures recoverable deletion derives besides deleting. */
-export type RecoverableProcedures<Object extends ObjectType> = {
+/** The procedures a trash derives besides deleting. */
+export type TrashableProcedures<Object extends ObjectType> = {
     restore: Procedure<
         schema.Object<TargetFields<Object> & ReplayFields<Object>>,
         RowSchema<Object>
@@ -169,15 +169,15 @@ export type RecoverableProcedures<Object extends ObjectType> = {
     purge: Procedure<schema.Object<TargetFields<Object> & ReplayFields<Object>>, schema.Object<{}>>;
 };
 
-/** The method declarations of recoverable objects whose purge retains the record. */
+/** The method declarations of trashable objects whose purge retains the record. */
 const retainedMethod = new MethodBuilder<RetainedTable>();
 
-/** A recoverable object type's table, with its deletion columns. */
-type RecoverableTable = TraitTable<{ readonly recoverable: RecoverableDefinition }>;
+/** A trashable object type's table, with its deletion columns. */
+type TrashableTable = TraitTable<{ readonly trashable: TrashableDefinition }>;
 
-/** A recoverable object type's table that retains purged records, with its purge column. */
+/** A trashable object type's table that retains purged records, with its purge column. */
 type RetainedTable = TraitTable<{
-    readonly recoverable: RecoverableDefinition & { readonly retain: "record" };
+    readonly trashable: TrashableDefinition & { readonly retain: "record" };
 }>;
 
 /** The signature of a restoration: a restore or a purge, with the purge's prepared work. */
@@ -189,7 +189,7 @@ type RestorationConfiguration = {
 };
 
 /** The columns, methods and handlers of objects deleted to a trash. */
-export const Recoverable = {
+export const Trashable = {
     /** Declare the time a record was deleted. */
     columns: deletionColumns,
 
@@ -200,16 +200,16 @@ export const Recoverable = {
     restoration(
         kind: "restore" | "purge",
         permission: string,
-        options: RecoverableDefinition,
+        options: TrashableDefinition,
     ): Method<RestorationConfiguration> {
         // restore within the recovery window, undone by deleting again
         if (kind === "restore") {
-            return defineMethod<RestorationConfiguration & { table: RecoverableTable }>({
+            return defineMethod<RestorationConfiguration & { table: TrashableTable }>({
                 title: t.context("action")`Restore`,
                 ...restorationShape(kind, permission),
                 isPredicted: true,
                 result: "object",
-                handler: (context, execution) => Recoverable.restore(context, execution),
+                handler: (context, execution) => Trashable.restore(context, execution),
                 inverse: (step: Step) => {
                     // delete the restored object to its trash again
                     const call = Step.call(step, "delete", Step.target(step));
@@ -226,7 +226,7 @@ export const Recoverable = {
                 isPredicted: false,
                 result: "value",
                 ...(options.prepared === undefined ? {} : { prepared: options.prepared }),
-                handler: (context) => Recoverable.purgeRetained(context),
+                handler: (context) => Trashable.purgeRetained(context),
                 async execute(this: Method, context: MethodContext, execution: Execution) {
                     // require the type to implement the purge
                     if (this.hooks?.handle === undefined) {
@@ -241,13 +241,13 @@ export const Recoverable = {
         }
         // purge any other object, removing it
         else {
-            return defineMethod<RestorationConfiguration & { table: RecoverableTable }>({
+            return defineMethod<RestorationConfiguration & { table: TrashableTable }>({
                 title: t.context("title")`Restoration`,
                 ...restorationShape(kind, permission),
                 isPredicted: true,
                 result: "value",
                 ...(options.prepared === undefined ? {} : { prepared: options.prepared }),
-                handler: (context) => Recoverable.purge(context),
+                handler: (context) => Trashable.purge(context),
             });
         }
     },
@@ -263,7 +263,7 @@ export const Recoverable = {
             })
             .handle(async (context) => {
                 // require a purged record
-                if (!Recoverable.isPurged(context.target)) {
+                if (!Trashable.isPurged(context.target)) {
                     throw ObjectError.of(
                         "PURGE_BLOCKED",
                         `cannot discard ${context.object.name}: not purged`,
@@ -278,29 +278,29 @@ export const Recoverable = {
     },
 
     /** Read the recovery of a call's served object type, which its host may set. */
-    readRecovery(context: MethodContext): RecoverableDefinition {
+    readRecovery(context: MethodContext): TrashableDefinition {
         return present(
-            context.object.lifecycle.recoverable,
+            context.object.lifecycle.trashable,
             `the recovery of ${context.object.name}`,
         );
     },
 
-    /** Clear a deletion that is still recoverable. */
+    /** Clear a deletion that is still restorable. */
     async restore(
-        context: MethodContext<{ readonly table: RecoverableTable }, unknown>,
+        context: MethodContext<{ readonly table: TrashableTable }, unknown>,
         execution: Execution,
-    ): Promise<SelectRecord<RecoverableTable>> {
+    ): Promise<SelectRecord<TrashableTable>> {
         // require an unpurged deletion within its window
         const { object } = context;
         const target = context.target;
         const requested = target.deletedAt;
         if (requested === null) {
             throw ObjectError.of("DELETION_BLOCKED", `cannot restore ${object.name}: not deleted`);
-        } else if (Recoverable.isPurged(target)) {
+        } else if (Trashable.isPurged(target)) {
             throw ObjectError.of("PURGE_BLOCKED", `cannot restore ${object.name}: purged`);
         } else if (
             context.now - requested >=
-            Duration.milliseconds(Recoverable.readRecovery(context).within)
+            Duration.milliseconds(Trashable.readRecovery(context).within)
         ) {
             throw ObjectError.of(
                 "RECOVERY_BLOCKED",
@@ -330,9 +330,9 @@ export const Recoverable = {
 
     /** Purge an object in the trash, removing it at the loaded revision. */
     async purge(
-        context: MethodContext<{ readonly table: RecoverableTable }, unknown>,
+        context: MethodContext<{ readonly table: TrashableTable }, unknown>,
     ): Promise<Record<string, never>> {
-        Recoverable.requireTrashed(context);
+        Trashable.requireTrashed(context);
         await context.remove();
 
         return {};
@@ -342,19 +342,19 @@ export const Recoverable = {
     async purgeRetained(
         context: MethodContext<{ readonly table: RetainedTable }, unknown>,
     ): Promise<Record<string, never>> {
-        Recoverable.requireTrashed(context);
+        Trashable.requireTrashed(context);
         await context.update({ purgedAt: context.now });
 
         return {};
     },
 
     /** Require an object in the trash, purged at most once. */
-    requireTrashed(context: MethodContext<{ readonly table: RecoverableTable }, unknown>): void {
+    requireTrashed(context: MethodContext<{ readonly table: TrashableTable }, unknown>): void {
         const { object } = context;
         const target = context.target;
         if (target.deletedAt === null) {
             throw ObjectError.of("DELETION_BLOCKED", `cannot purge ${object.name}: not deleted`);
-        } else if (Recoverable.isPurged(target)) {
+        } else if (Trashable.isPurged(target)) {
             throw ObjectError.of("PURGE_BLOCKED", `cannot purge ${object.name}: already purged`);
         }
     },
@@ -392,9 +392,7 @@ function deletionColumns() {
 export type DeletionFields = typeof DELETION_FIELDS;
 
 /** The fields recording a deletion, none for an object without a trash. */
-export type DeletionFieldMap<Deletion> = Deletion extends RecoverableDefinition
-    ? DeletionFields
-    : {};
+export type DeletionFieldMap<Deletion> = Deletion extends TrashableDefinition ? DeletionFields : {};
 
 /** The columns of a record deleted to a trash. */
 export type DeletionColumns = ReturnType<typeof deletionColumns>;

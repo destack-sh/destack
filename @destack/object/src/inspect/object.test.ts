@@ -132,6 +132,7 @@ test("list a task's stored terms", () => {
         ...Object.fromEntries(
             Object.entries(methods).map(([name, kind]) => [`task/method/${name}`, { kind }]),
         ),
+        "task/permission/list": {},
         "task/permission/manage": {},
         "task/permission/plan": {},
         "task/permission/read": {},

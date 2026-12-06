@@ -29,7 +29,7 @@ import {
     field,
     RESERVATION_MILLISECONDS,
     tablesOf,
-    recoverable,
+    trashable,
 } from "../index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { TestDatabase } from "@destack/db/test";
@@ -753,7 +753,7 @@ test("keep trashed names until purge", async () => {
         access: {
             permissions: { read: none(), manage: none() },
         },
-        traits: [recoverable({ within: { days: 30 }, by: "manage", retain: "record" })],
+        traits: [trashable({ within: { days: 30 }, by: "manage", retain: "record" })],
     });
     const storage = await TestDatabase.create(
         tablesOf({ packages: [], follows: [], tables: [claimTable] }).tables,
@@ -809,7 +809,7 @@ test("redirect renamed names", async () => {
         access: {
             permissions: { read: none(), manage: none() },
         },
-        traits: [recoverable({ within: { days: 30 }, by: "manage", retain: "record" })],
+        traits: [trashable({ within: { days: 30 }, by: "manage", retain: "record" })],
     });
     const storage = await TestDatabase.create(
         tablesOf({ packages: [], follows: [], tables: [claimTable] }).tables,

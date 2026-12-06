@@ -472,18 +472,20 @@ export class MethodBuilder<
         });
     }
 
-    /** Read a page of a scope's objects or aggregate groups. */
-    list<const Permission extends Granted>(permission: Permission) {
+    /** Read a page of a scope's objects or aggregate groups, under the type's list permission. */
+    list(
+        this: "list" extends Granted ? MethodBuilder<Definition, Created, Granted, Updated> : never,
+    ) {
         return defineMethod<{
             kind: "list";
-            permission: Permission;
+            permission: "list";
             mutates: false;
             table: Definition;
             target: "scope";
         }>({
             kind: "list",
-            source: { builder: "list", arguments: [permission] },
-            permission,
+            source: { builder: "list", arguments: [] },
+            permission: "list",
             mutates: false,
             target: "scope",
             result: "page",
@@ -687,17 +689,13 @@ export class MethodBuilder<
                 const { fields } = context.object;
                 const input: JsonObject = context.input;
                 const target: Readonly<Record<string, unknown>> = context.target;
-                const patched = JsonValue.entries(input).map(
-                    ([name, value]): [string, JsonValue] =>
-                        fields[name]?.patch === undefined || value === null
-                            ? [name, value]
-                            : [
-                                  name,
-                                  MergePatch.apply(
-                                      schema.json().parse(target[name] ?? null),
-                                      value,
-                                  ),
-                              ],
+                const patched = JsonValue.entries(input).map(([name, value]): [string, JsonValue] =>
+                    fields[name]?.patch === undefined || value === null
+                        ? [name, value]
+                        : [
+                              name,
+                              MergePatch.apply(schema.json().parse(target[name] ?? null), value),
+                          ],
                 );
 
                 // read the written fields from JSON, each reference as one value
@@ -841,7 +839,7 @@ export class MethodBuilder<
             inverse: (step) => {
                 // restore from the trash
                 const call =
-                    step.object.lifecycle.recoverable === undefined
+                    step.object.lifecycle.trashable === undefined
                         ? undefined
                         : Step.call(step, "restore", Step.target(step));
 

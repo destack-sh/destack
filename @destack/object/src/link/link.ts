@@ -43,7 +43,6 @@ export const link = defineObject(
             },
         },
         access: {
-            // read a link as its object's readers, and make one as the people who link it
             permissions: { read: through("parent", "read"), write: through("parent", "link") },
         },
         traits: [nested({ in: "any", add: "link" }), presentable({ title: "target" })],

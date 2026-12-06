@@ -199,8 +199,7 @@ async function openStores(): Promise<{
         servers: [
             testLocal(
                 implementPackage(Package.of(card.package, {}), {
-                    follows: [card],
-                    standing: [machine],
+                    follows: [card, machine],
                 }),
             ),
         ],
@@ -888,7 +887,7 @@ test("refuse malformed chains", async () => {
     onTestFinished(() => following.abort());
     const pages = store.source.relayed(
         {
-            name: `chain:${spaceId}`,
+            name: `chain/${spaceId}`,
             publication: store.source.chainPublication.name,
             scope: spaceId,
             target: spaceId,
@@ -1913,7 +1912,7 @@ async function openChained() {
                 },
             },
         },
-        (method) => ({ list: method.list("read"), create: method.create("write") }),
+        (method) => ({ list: method.list(), create: method.create("write") }),
     );
     const notebook = defineObject(
         {
@@ -1929,7 +1928,7 @@ async function openChained() {
                 },
             },
         },
-        (method) => ({ list: method.list("read"), create: method.create("write") }),
+        (method) => ({ list: method.list(), create: method.create("write") }),
     );
 
     // home the universe, and create a space there owned by ada

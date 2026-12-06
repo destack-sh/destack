@@ -6,7 +6,7 @@ import { TestDatabase } from "@destack/db/test";
 import { schema } from "@destack/schema";
 import { RequestId, Scope, type Call } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
-import { defineObject, field, tablesOf, method, recoverable } from "../index.ts";
+import { defineObject, field, tablesOf, method, trashable } from "../index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
@@ -84,7 +84,7 @@ test("derive create and update", async () => {
     });
 });
 
-/** Declare a recoverable label updating its immutable color, or removing its derived delete. */
+/** Declare a trashable label updating its immutable color, or removing its derived delete. */
 function declare(methods: "update" | "delete"): () => unknown {
     return () =>
         ObjectDescription.of(
@@ -102,7 +102,7 @@ function declare(methods: "update" | "delete"): () => unknown {
                             manage: relation("owner"),
                         },
                     },
-                    traits: [recoverable({ within: { days: 30 }, by: "manage" })],
+                    traits: [trashable({ within: { days: 30 }, by: "manage" })],
                 },
                 () =>
                     methods === "update"

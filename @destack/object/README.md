@@ -290,7 +290,7 @@ A trait adds fields, methods and rules to a type, and you adopt it with its opti
 
 ```ts
 import { t } from "@destack/locale";
-import { defineObject, field, recoverable, searchable, shareable } from "@destack/object";
+import { defineObject, field, trashable, searchable, shareable } from "@destack/object";
 
 export const task = defineObject({
     name: "task",
@@ -302,7 +302,7 @@ export const task = defineObject({
     traits: [
         shareable({}),
         searchable({ text: ["title"] }),
-        recoverable({ within: { days: 30 }, by: "delete" }),
+        trashable({ within: { days: 30 }, by: "delete" }),
     ],
 });
 ```
@@ -317,7 +317,7 @@ Each trait takes its own options.
 | `orderable`    | orders objects among their siblings                      | `orderable({ within: "state", move: "write" })`                |
 | `presentable`  | shows objects with an icon, a cover, a color and views   | `presentable({ subtitle: "summary" })`                         |
 | `numbered`     | numbers objects, each number issued once                 | `numbered({ within: "team", identifier: "live" })`             |
-| `recoverable`  | deletes objects to a restorable trash                    | `recoverable({ within: { days: 30 }, by: "delete" })`          |
+| `trashable`    | deletes objects to a restorable trash                    | `trashable({ within: { days: 30 }, by: "delete" })`            |
 | `archivable`   | archives objects out of lists until they are unarchived  | `archivable({ by: "manage" })`                                 |
 | `expiring`     | removes objects once a window passes                     | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`        |
 | `tracked`      | records the history of objects as activities             | `tracked({ activity, by: "update" })`                          |
@@ -1116,7 +1116,7 @@ The value is unique among the live objects of its scope, and deleting the object
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, recoverable, shareable } from "@destack/object";
+import { defineObject, field, trashable, shareable } from "@destack/object";
 import type { DeviceReplica } from "@destack/object/device";
 
 // declare projects, each a scope
@@ -1137,7 +1137,7 @@ const board = defineObject(
         scope: project,
         key: "name",
         fields: { name: field.string() },
-        traits: [shareable({}), recoverable({ within: { days: 30 }, by: "write" })],
+        traits: [shareable({}), trashable({ within: { days: 30 }, by: "write" })],
     },
     (method) => ({
         get: method.get("read"),
@@ -1317,11 +1317,11 @@ export const contact = defineObject({
 
 ### Nest notes with a count and a trash
 
-`nested` keeps notes inside a notebook, `field.rollup` counts them, and `recoverable` keeps deleted notes for 30 days.
+`nested` keeps notes inside a notebook, `field.rollup` counts them, and `trashable` keeps deleted notes for 30 days.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, nested, recoverable } from "@destack/object";
+import { defineObject, field, nested, trashable } from "@destack/object";
 
 // declare notebooks with a count of their live notes
 const notebook = defineObject({
@@ -1344,7 +1344,7 @@ export const note = defineObject({
     fields: { title: field.string().default("") },
     traits: [
         nested({ in: notebook, delete: "cascade", add: "write" }),
-        recoverable({ within: { days: 30 }, by: "write" }),
+        trashable({ within: { days: 30 }, by: "write" }),
     ],
 });
 ```

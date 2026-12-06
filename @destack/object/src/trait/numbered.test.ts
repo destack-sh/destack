@@ -14,7 +14,7 @@ import {
     field,
     numbered,
     Numbered,
-    recoverable,
+    trashable,
     shareable,
 } from "../index.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
@@ -56,7 +56,7 @@ const issue = defineObject(
         },
         traits: [
             numbered({ within: "team", identifier: "live" }),
-            recoverable({ within: { days: 30 }, by: "manage", purge: "manage" }),
+            trashable({ within: { days: 30 }, by: "manage", purge: "manage" }),
             shareable({}),
         ],
     },

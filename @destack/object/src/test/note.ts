@@ -9,7 +9,7 @@ import {
     definePackage,
     field,
     nested,
-    recoverable,
+    trashable,
     shareable,
     tablesOf,
 } from "../index.ts";
@@ -67,7 +67,7 @@ export const note = defineObject(
                 add: "write",
                 move: "manage",
             }),
-            recoverable({ within: { days: 30 }, by: "manage" }),
+            trashable({ within: { days: 30 }, by: "manage" }),
             shareable({}),
         ],
     },
@@ -101,7 +101,7 @@ export const edit = defineObject(
         access: { permissions: { read: relation("editor"), record: relation("editor") } },
     },
     (method) => ({
-        list: method.list("read"),
+        list: method.list(),
         record: method.create("record", { fields: ["note", "title", "data"] }),
     }),
     { package: NOTES },

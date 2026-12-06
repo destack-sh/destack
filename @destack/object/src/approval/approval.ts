@@ -76,7 +76,6 @@ export const approval = defineObject(
         },
         access: {
             permissions: {
-                // the parent's readers read approvals, its approvers request them, and the asked or a member of the asked set decides
                 read: through("parent", "read"),
                 request: through("parent", "approve"),
                 decide: intersection(relation("approver"), through("parent", "approve")),
@@ -88,7 +87,7 @@ export const approval = defineObject(
         create: method.create("request", {
             fields: ["approver", "stepUp"],
         }),
-        list: method.list("read"),
+        list: method.list(),
         comment: method.update("decide", { fields: ["comment"] }),
     }),
 ).implement({

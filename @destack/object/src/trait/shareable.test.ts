@@ -70,6 +70,7 @@ test("derive inherited role permissions", () => {
         comment: union(...holders("owner", "editor", "commenter"), ...inherit("comment")),
         write: union(...holders("owner", "editor"), ...inherit("write")),
         manage: union(...holders("owner"), ...inherit("manage")),
+        list: permission("read"),
     });
     expect([
         card.policy.definition.permissions,

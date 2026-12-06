@@ -34,7 +34,7 @@ import {
     CallSite,
     tablesOf,
     nested,
-    recoverable,
+    trashable,
     shareable,
     type CallableName,
     Claim,
@@ -225,7 +225,7 @@ test("follow roles and members", async () => {
 });
 
 test("refuse traits on foreign tables", () => {
-    // declare roles that would be recoverable
+    // declare roles that would be trashable
     expect(() =>
         defineObject({
             name: "role",
@@ -235,9 +235,9 @@ test("refuse traits on foreign tables", () => {
             access: {
                 permissions: ["delete"],
             },
-            traits: [recoverable({ by: "delete", within: { days: 30 } })],
+            traits: [trashable({ by: "delete", within: { days: 30 } })],
         }),
-    ).toThrow(new TypeError("object 'role' over a foreign table cannot have 'recoverable'"));
+    ).toThrow(new TypeError("object 'role' over a foreign table cannot have 'trashable'"));
 });
 
 test("nest foreign tables by mapping", () => {

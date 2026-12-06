@@ -8,7 +8,6 @@ export const call = defineObject({
     name: "call",
     plural: "calls",
     title: t`${plural(argument("count"), { one: "Call", other: "Calls" })}`,
-    // record every call once, its segments locked for 400 days
     storage: {
         kind: "events",
         flush: { maxAge: { hours: 1 }, maxRows: 100_000 },
@@ -16,12 +15,11 @@ export const call = defineObject({
         delivery: "exactly-once",
         isLocked: true,
         subject: "actor",
-        // index each target's calls
         indexes: ["target"],
     },
     fields: {
-        /** The ended call, its personal values masked unless the reader may unmask them. */
-        data: field.json(CallEvent).guard({ read: "unmask" }),
+        /** The ended call, its personal values concealed unless the reader may reveal them. */
+        data: field.json(CallEvent).guard({ read: "reveal" }),
         /** The principal that acted, anyone for an unauthenticated caller. */
         actor: field.subject(),
         /** The object type and method, such as page.create. */
@@ -38,6 +36,6 @@ export const call = defineObject({
         targetType: field.string(),
     },
     access: {
-        permissions: ["read", "unmask"],
+        permissions: ["read", "reveal"],
     },
 });

@@ -766,7 +766,7 @@ test("show private spaces to object readers", async () => {
         ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${missing}' not found`],
     ]);
 
-    // show a delegate granted no reading what alice sees, asking her for the grant it lacks
+    // refuse a delegate whose grant does not give list
     const delegate = principal.installation.reference(spaceId, `installation-${Uuid.v7(world)}`);
     const granted = await new TestAccess(storage.database, world).replicateGrant(
         principal.user.reference("universe", users.alice),
@@ -778,7 +778,7 @@ test("show private spaces to object readers", async () => {
         actors: [delegate],
         grants: [granted],
     });
-    expect((await attempts()).slice(0, 3)).toEqual(["FORBIDDEN", [], "NOT_FOUND"]);
+    expect((await attempts()).slice(0, 3)).toEqual(["FORBIDDEN", "FORBIDDEN", "NOT_FOUND"]);
 });
 
 test("find nothing outside the scope", async () => {

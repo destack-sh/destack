@@ -443,7 +443,7 @@ export class Outbox {
 
     /** Read the scopes the replica of a home reads, nearest first. */
     #chain(home: string): Promise<readonly string[]> {
-        const name = Shape.replicaName(QUERIES_PUBLICATION, home);
+        const name = Shape.replicaName(QUERIES_PUBLICATION);
 
         return new dataflow.Replica({ name, scope: home, tables: [] }).chain(this.#store.database);
     }

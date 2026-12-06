@@ -177,7 +177,7 @@ async function serveHome(world: Environment) {
     });
 
     // follow the universe's rows until the test ends
-    const universeKey = `${Shape.replicaName(QUERIES_PUBLICATION, Scope.universe.id)} ${Scope.universe.id}`;
+    const universeKey = `${Shape.replicaName(QUERIES_PUBLICATION)} ${Scope.universe.id}`;
     const { keys, controller, running } = await followReplicas(store, {
         isFollowed: (key) => key === universeKey,
     });

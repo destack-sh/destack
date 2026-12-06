@@ -1,4 +1,4 @@
-import { ReplicaSet, Subject, type SubscriptionRecord } from "@destack/sync";
+import { ReplicaSet, Subject, Subscription, type SubscriptionRecord } from "@destack/sync";
 import type { RecordImage, Table, TableCondition } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { canonicalize, present, schema } from "@destack/schema";
@@ -19,9 +19,6 @@ const FNV_OFFSET = 0xcbf29ce484222325n;
 
 /** The 64-bit FNV-1a prime. */
 const FNV_PRIME = 0x100000001b3n;
-
-/** The name the replicas of a store's shapes start with. */
-const FOLLOW_REPLICA = "follow";
 
 /** Some queries at one scope. */
 export interface Shape {
@@ -73,14 +70,12 @@ export const Shape = {
         return found;
     },
 
-    /** Name the replica of a publication's queries at a scope for a principal. */
-    replicaName(publication: string, scope: string, subject?: Subject): string {
-        return [
-            FOLLOW_REPLICA,
-            ...(publication === QUERIES_PUBLICATION ? [] : [publication]),
-            scope,
-            ...(subject === undefined ? [] : [Subject.key(subject)]),
-        ].join(":");
+    /** Build the replica name of a publication's queries for a principal, the store's own when absent. */
+    replicaName(publication: string, subject?: Subject): string {
+        return Subscription.replicaName(
+            publication,
+            subject === undefined ? undefined : Subject.key(subject),
+        );
     },
 
     /** Name a query by its digest and type. */
@@ -102,10 +97,9 @@ export const Shape = {
         const queries = shapes.flatMap((shape) => shape.queries.map((query) => ({ shape, query })));
         const replicas = new Set(
             queries.map(({ shape, query }) =>
-                Shape.replicaName(
-                    Shape.typeOf(query, types).publication,
+                ReplicaSet.owner(
+                    Shape.replicaName(Shape.typeOf(query, types).publication, shape.subject),
                     shape.scope,
-                    shape.subject,
                 ),
             ),
         );
@@ -126,7 +120,7 @@ export const Shape = {
         const { target, writerId } = follower;
 
         return {
-            name: Shape.replicaName(publication, scope, subject),
+            name: Shape.replicaName(publication, subject),
             publication,
             scope,
             target,
@@ -152,7 +146,7 @@ export const Shape = {
         const synced = await Promise.all(
             [...publications].map(async ([publication, queries]) => {
                 // require a synced replica of the scope
-                const name = Shape.replicaName(publication, shape.scope, shape.subject);
+                const name = Shape.replicaName(publication, shape.subject);
                 const replicas = new ReplicaSet(database);
                 const recorded = await replicas.subscription(name, shape.scope);
                 if (recorded === undefined || !(await replicas.isSynced(name, shape.scope))) {

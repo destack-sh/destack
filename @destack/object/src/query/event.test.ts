@@ -40,7 +40,6 @@ const visit = defineObject(
             flush: { maxAge: { hours: 1 }, maxRows: 1000 },
             retention: { days: 30 },
             delivery: "exactly-once",
-            // index each page's visits
             indexes: ["page"],
         },
         fields: {
@@ -58,7 +57,7 @@ const visit = defineObject(
         },
     },
     (method) => ({
-        list: method.list("read"),
+        list: method.list(),
         get: method.get("read"),
         record: method.createMany("record", {
             visibility: "package",

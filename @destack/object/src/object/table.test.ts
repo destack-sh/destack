@@ -70,7 +70,7 @@ const tier = defineObject(
         },
     },
     (method) => ({
-        list: method.list("read"),
+        list: method.list(),
         create: method.create("manage"),
         update: method.update("manage", { fields: ["name"] }),
         updateMany: method.updateMany("manage", { fields: ["name"], match: ["name"] }),

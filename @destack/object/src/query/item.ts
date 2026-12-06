@@ -14,7 +14,7 @@ export type FindOptions<
 > = db.FindOptions<ModelOf<Object, Objects>, Cardinality, Computed> & {
     /** Every scope the follower may read, instead of the followed scope's chain. */
     readonly scopes?: "every";
-    /** Which trashed rows of a recoverable type to select, none by default. */
+    /** Which trashed rows of a trashable type to select, none by default. */
     readonly deleted?: "exclude" | "include" | "only";
     /** Which archived rows of an archivable type to select, none by default. */
     readonly archived?: "exclude" | "include" | "only";

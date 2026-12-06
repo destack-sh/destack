@@ -79,7 +79,6 @@ export const note = defineObject(
         fields: { owner: field.subject().caller(), title: field.string() },
         attachments: [approval.attach({ by: "approve" }), changeRequest.attach({ by: "approve" })],
         access: {
-            // the people an owner asks to review a note, whom a change may ask as one set
             relations: { reviewer: { subjects: [principal.user], grantedBy: "share" } },
             permissions: {
                 read: union(relation("owner"), relation("reviewer")),
@@ -89,15 +88,10 @@ export const note = defineObject(
                 archive: relation("owner"),
                 share: relation("owner"),
             },
-            // ask several factors within fifteen minutes to archive a note
             elevated: { archive: { assurance: 2, maxAge: ARCHIVE_AGE } },
-            // let a change ask a note's approvers as one set, as GitHub asks a team
             contributes: [{ object: () => approval, relation: "approver", members: "reviewer" }],
         },
-        traits: [
-            // let the owner bind the space's roles on a note
-            shareable({ by: "share" }),
-        ],
+        traits: [shareable({ by: "share" })],
     },
     (method) => ({
         publish: method.mutation({

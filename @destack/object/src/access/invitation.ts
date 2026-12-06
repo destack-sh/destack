@@ -153,6 +153,6 @@ export const invitation = defineObject(
                 return Invitation.withdraw(context.target.id, store.authorization);
             },
         }),
-        list: method.list("read"),
+        list: method.list(),
     }),
 );

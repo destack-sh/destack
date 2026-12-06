@@ -22,7 +22,7 @@ import {
     tablesOf,
     controlled,
     nested,
-    recoverable,
+    trashable,
     call,
     CallEvent,
     definePackage,
@@ -58,7 +58,7 @@ const credential = defineObject(
             },
         },
         traits: [
-            recoverable({ within: { minutes: 1 }, by: "write", purge: "purge", retain: "record" }),
+            trashable({ within: { minutes: 1 }, by: "write", purge: "purge", retain: "record" }),
         ],
     },
     (method) => ({
@@ -259,7 +259,7 @@ const letter = defineObject(
         },
         traits: [
             nested({ in: drawer, delete: "trash", add: "write" }),
-            recoverable({ within: { minutes: 1 }, by: "write", retain: "record" }),
+            trashable({ within: { minutes: 1 }, by: "write", retain: "record" }),
         ],
     },
     (method) => ({
@@ -349,10 +349,7 @@ const folder = defineObject(
         title: t`${plural(argument("count"), { one: "Folder", other: "Folders" })}`,
         scope: space,
         fields: { name: field.string(schema.string().min(1)) },
-        traits: [
-            recoverable({ within: { days: 30 }, by: "manage", purge: "manage" }),
-            shareable({}),
-        ],
+        traits: [trashable({ within: { days: 30 }, by: "manage", purge: "manage" }), shareable({})],
     },
     (method) => ({ create: method.create("manage") }),
 );
@@ -366,7 +363,7 @@ const page = defineObject({
     fields: { title: field.string(schema.string().min(1)) },
     traits: [
         nested({ in: folder, delete: "trash", add: "manage" }),
-        recoverable({ within: { days: 30 }, by: "manage" }),
+        trashable({ within: { days: 30 }, by: "manage" }),
         shareable({}),
     ],
 });
@@ -483,7 +480,7 @@ test("refuse invalid child trash", () => {
         refusalOf(() => declareNote({ within: { days: 7 }, by: "manage" })),
     ]).toEqual([
         "object note moves to the trash with its parent, so both must have a trash",
-        "object note moves to the trash with its parent, so it must stay recoverable as long as its parent",
+        "object note moves to the trash with its parent, so it must stay restorable as long as its parent",
     ]);
 });
 
@@ -498,7 +495,7 @@ function declareNote(trash: { within: { days: number }; by: "manage" } | undefin
         traits: [
             nested({ in: folder, delete: "trash", add: "manage" }),
             shareable({}),
-            ...(trash === undefined ? [] : [recoverable(trash)]),
+            ...(trash === undefined ? [] : [trashable(trash)]),
         ],
     }).requireValid();
 }

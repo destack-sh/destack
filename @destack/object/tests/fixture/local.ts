@@ -1,4 +1,4 @@
-import { principal, through } from "@destack/access";
+import { principal, through, permission } from "@destack/access";
 import { schema } from "@destack/schema";
 import { defineObject, definePackage, device, field } from "../../src/index.ts";
 import { testIdentity } from "../../src/test/index.ts";
@@ -65,11 +65,11 @@ export const sticky = defineObject(
         storage: "local",
         fields: { text: field.string(schema.string().max(1000)) },
         access: {
-            permissions: { use: through("device", "use") },
+            permissions: { use: through("device", "use"), list: permission("use") },
         },
     },
     (method) => ({
-        list: method.list("use"),
+        list: method.list(),
         create: method.create("use"),
     }),
 );

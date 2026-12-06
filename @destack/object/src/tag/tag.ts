@@ -25,7 +25,6 @@ export const tag = defineObject(
             once: { kind: "index", on: ["scope", "name"], unique: true },
         },
         access: {
-            // let the space's readers read its tags, and its writers make and change them
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
         traits: [
@@ -57,7 +56,6 @@ export const tagging = defineObject(
             once: { kind: "unique", on: ["parent", "tag"] },
         },
         access: {
-            // read a tag on an object as the object's readers, and put one on as its taggers
             permissions: { read: through("parent", "read"), write: through("parent", "tag") },
         },
         traits: [nested({ in: "any", add: "tag" }), presentable({ title: "tag" })],

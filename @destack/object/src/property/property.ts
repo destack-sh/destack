@@ -64,7 +64,6 @@ export const property = defineObject(
             key: { kind: "index", on: ["scope", "of", "key"], unique: true },
         },
         access: {
-            // let the space's readers read its properties, and its managers define them
             permissions: { read: through("scope", "read"), write: through("scope", "manage") },
         },
         traits: [orderable({ within: "of", move: "write" }), archivable({ by: "write" })],

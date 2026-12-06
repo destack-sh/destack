@@ -40,7 +40,7 @@ import { WriterId } from "../replica/replica.ts";
 import { Method, type MoveParent } from "./method.ts";
 import type { InputObject, InputSchema } from "./input.ts";
 import type { RecordProcedures } from "./builder.ts";
-import type { RecoverableProcedures } from "../trait/recoverable.ts";
+import type { TrashableProcedures } from "../trait/trashable.ts";
 import type { ArchivableProcedures } from "../trait/archivable.ts";
 import type { MoveProcedures } from "../trait/move.ts";
 import type { ShareableProcedures } from "../trait/shareable.ts";
@@ -309,7 +309,7 @@ type MethodProcedureOf<
 > = MethodKind extends Declaration["kind"]
     ? AnyProcedure
     : (RecordProcedures<Object, Declaration> &
-          RecoverableProcedures<Object> &
+          TrashableProcedures<Object> &
           ArchivableProcedures<Object> &
           TransitionProcedures<Object, Declaration> &
           MoveProcedures<Object, Declaration> &

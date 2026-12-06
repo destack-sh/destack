@@ -21,7 +21,6 @@ export const proof = defineObject(
             expiresAt: field.time(),
         },
         access: {
-            // let the scope's principal alone spend proofs, as its owner
             permissions: { spend: none(), expire: none() },
         },
         traits: [expiring([{ after: { milliseconds: 0 }, from: "expiresAt" }])],

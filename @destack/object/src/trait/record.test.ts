@@ -17,7 +17,7 @@ import {
     defineObject,
     definePackage,
     field,
-    recoverable,
+    trashable,
     tablesOf,
     ObjectDescription,
     type CallableName,
@@ -751,7 +751,7 @@ const desk = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [recoverable({ within: { days: 30 }, by: "write" })],
+        traits: [trashable({ within: { days: 30 }, by: "write" })],
     },
     (method) => ({
         create: method.create("write"),

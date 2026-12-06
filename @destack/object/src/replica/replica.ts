@@ -52,7 +52,7 @@ const RelationQuery: schema.Schema<FindOptions> = schema.lazy(() => schema.objec
 /** The fields of a query of one object type's rows, or of aggregates of them. */
 export const QueryFields = {
     ...RelationFields,
-    /** Which trashed rows of a recoverable type to select, none by default. */
+    /** Which trashed rows of a trashable type to select, none by default. */
     deleted: schema.enum(["exclude", "include", "only"]).exactOptional(),
     /** Which archived rows of an archivable type to select, none by default. */
     archived: schema.enum(["exclude", "include", "only"]).exactOptional(),
@@ -182,7 +182,7 @@ export interface ObjectQueryInput extends FindOptions {
     readonly package: PackageId;
     /** Every scope the follower may read, instead of the followed scope's chain. */
     readonly scopes?: "every";
-    /** Which trashed rows of a recoverable type to select, none by default. */
+    /** Which trashed rows of a trashable type to select, none by default. */
     readonly deleted?: "exclude" | "include" | "only";
     /** Which archived rows of an archivable type to select, none by default. */
     readonly archived?: "exclude" | "include" | "only";

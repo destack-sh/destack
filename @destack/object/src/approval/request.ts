@@ -88,21 +88,17 @@ export const changeRequest = defineObject(
         constraints: { count: { kind: "check", condition: { count: { gte: 1 } } } },
         access: {
             permissions: {
-                // the object's readers, the requester and the space's managers read it, its code through its role
                 read: union(
                     through("parent", "read"),
                     relation("requester"),
                     through("scope", "manage"),
                 ),
-                // the object's approvers, the space's managers, and the approver the call runs as approve it
                 approve: union(
                     through("parent", "approve"),
                     through("scope", "manage"),
                     relation("as"),
                 ),
-                // the object's approvers, anyone reading the space, and the approver the call runs as open it
                 open: union(through("parent", "approve"), through("scope", "read"), relation("as")),
-                // the change's code advances it through its role, and its requester withdraws it
                 advance: none(),
                 withdraw: relation("requester"),
             },
@@ -117,7 +113,7 @@ export const changeRequest = defineObject(
                 approvers: schema.array(Subject).min(1).exactOptional(),
             }),
         }),
-        list: method.list("read"),
+        list: method.list(),
     }),
 ).implement({
     methods: {

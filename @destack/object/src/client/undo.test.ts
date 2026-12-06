@@ -19,7 +19,7 @@ import {
     tablesOf,
     archivable,
     nested,
-    recoverable,
+    trashable,
     shareable,
 } from "../index.ts";
 import { implementPackage } from "../server/index.ts";
@@ -77,7 +77,7 @@ const page = defineObject(
         },
         traits: [
             nested({ in: folder, add: "write", move: "write" }),
-            recoverable({ within: { days: 30 }, by: "write" }),
+            trashable({ within: { days: 30 }, by: "write" }),
             archivable({ by: "write" }),
             shareable({ by: "write" }),
         ],

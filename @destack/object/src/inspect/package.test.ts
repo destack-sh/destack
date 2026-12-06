@@ -201,7 +201,6 @@ test("describe a package", () => {
         mounts: { npm: { path: "/npm" } },
         protocols: [],
         views: [],
-        follows: [],
         permissions: {
             space: {
                 universe: [{ packageId: MODULE.package.id, type: "user", name: "recipient" }],

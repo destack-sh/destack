@@ -14,6 +14,9 @@ import { nestItem } from "./item.ts";
 import type { MethodContext } from "../method/context.ts";
 import type { ObjectType } from "../object/object.ts";
 import { Execution } from "../method/execution.ts";
+import type { Follower } from "../server/follower.ts";
+import type { Authorization } from "../server/authorization.ts";
+import type { ObjectStore } from "../server/store.ts";
 import type {} from "@destack/package/import-meta";
 
 /** A rollup's value: a measure of related objects, absent without any. */
@@ -137,7 +140,12 @@ async function readList<Value>(
         view.database.state === execution.store.database.state &&
         execution.transaction.changes.writes("every") === 0;
     if (isCommitted) {
-        const audience = await execution.store.audience(call.scope, execution.authorization);
+        const audience = await listAudience(
+            call,
+            execution.store,
+            execution.authorization,
+            compiled,
+        );
 
         return execution.store.feed.read(
             { list: compiled },
@@ -150,11 +158,24 @@ async function readList<Value>(
     // read the call's own view: a prediction, a requested position, or its uncommitted writes
     const audience = execution.isPredicted
         ? EVERYONE
-        : await execution.store.audience(call.scope, execution.authorization, call.object.storage);
+        : await listAudience(call, execution.store, execution.authorization, compiled);
     const dataflow = listDataflow(compiled, audience, execution);
     await dataflow.load(await View.of(view.database, requested), after);
 
     return use(dataflow);
+}
+
+/** Open the audience of a call's list, refusing a caller whose grants do not give `list`. */
+async function listAudience(
+    call: MethodContext,
+    store: ObjectStore,
+    authorization: Authorization,
+    compiled: sync.Query,
+): Promise<Follower> {
+    const audience = await store.audience(call.scope, authorization, call.object.storage);
+    audience.requireListed(compiled.table);
+
+    return audience;
 }
 
 /** Build the dataflow listing a call's query, materialized for the call's audience. */

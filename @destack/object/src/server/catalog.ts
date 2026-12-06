@@ -126,10 +126,6 @@ export class Catalog {
     readonly follows: readonly ObjectType[];
     /** The shapes the served code follows: fixed, or one per row of its own types. */
     readonly shapes: readonly (Shape | RowShape)[];
-    /** The types whose rows stand for callers, followed where they are missing. */
-    readonly standing: readonly ObjectType[];
-    /** The followed types whose followers' queries the store follows at their home, none there. */
-    readonly onDemand: readonly ObjectType[];
     /** The files with the served external objects. */
     readonly external: readonly ExternalStorage[];
     /** The replicated scope tables the served types live in or relate to, which relist chains. */
@@ -179,8 +175,6 @@ export class Catalog {
         this.installed = fields.installed;
         this.follows = fields.follows;
         this.shapes = fields.shapes;
-        this.standing = fields.standing;
-        this.onDemand = fields.onDemand;
         this.external = fields.external;
         this.chained = fields.chained;
         this.authorizer = fields.authorizer;
@@ -246,11 +240,7 @@ export class Catalog {
         // serve the isolated installations' packages, declared against what the servers make known
         const givenPolicies = given.policies ?? [];
         const implemented = implementations.flatMap((each) => each.objects);
-        const implementedFollows = implementations.flatMap((each) => [
-            ...each.package.follows,
-            ...(each.definition.follows ?? []),
-            ...(each.definition.standing ?? []),
-        ]);
+        const implementedFollows = implementations.flatMap((each) => each.definition.follows ?? []);
         const known = RelationGraph.known(implemented, [
             ...givenPolicies,
             ...ObjectType.referenced(implemented),
@@ -298,16 +288,10 @@ export class Catalog {
         // route every package's types
         const routes = Catalog.#routes(served);
 
-        // answer queries of the replicated types nothing here serves, declared followed ones included
-        const followed = [
-            ...implementations.flatMap((each) => each.package.follows),
-            ...isolates.flatMap((isolate) =>
-                Catalog.#isolateFollows(isolate, [...known, ...(given.known ?? [])]),
-            ),
-        ];
+        // list the replicated types the store does not serve
         const replicas = [
             ...new Map(
-                [...known, ...followed]
+                known
                     .filter((type) => type instanceof ObjectType)
                     .filter(
                         (type) =>
@@ -318,15 +302,7 @@ export class Catalog {
             ).values(),
         ];
         const declared = [...routes.values()].map((route) => route.type);
-
-        // follow the declared types' queries on demand at their homes
-        const isReplica = new Set(
-            replicas.map((type) => ObjectTypeReference.key(type.typeReference)),
-        );
-        const onDemand = followed.filter((type) =>
-            isReplica.has(ObjectTypeReference.key(type.typeReference)),
-        );
-        const follows = [...new Set([...followed, ...implementedFollows])];
+        const follows = [...new Set(implementedFollows)];
 
         // serve each type at its package's installation, else as a builtin
         const installed = new Map(
@@ -423,8 +399,6 @@ export class Catalog {
                     .filter((object) => Published.is(object))
                     .flatMap((object) => Published.shapes(object, [...objects, ...replicas])),
             ],
-            standing: served.flatMap((each) => each.definition.standing ?? []),
-            onDemand: [...new Set(onDemand)],
             external,
             chained,
             authorizer,
@@ -792,30 +766,6 @@ export class Catalog {
         return entry.server !== undefined
             ? `installation '${entry.server.installation}'`
             : `the scope's own '${entry.package.name}'`;
-    }
-
-    /** Resolve the types an isolated installation's packages follow from other scopes. */
-    static #isolateFollows(isolate: Isolate, known: readonly KnownDeclaration[]): ObjectType[] {
-        // resolve the followed types of each package, refusing a type nothing here knows
-        const byReference = new Map(
-            known
-                .filter((declared) => declared instanceof ObjectType)
-                .map((type) => [ObjectTypeReference.key(type.typeReference), type]),
-        );
-
-        return isolate.declarations
-            .filter((entry) => PACKAGE_KIND.has(entry))
-            .flatMap((entry) => PackageDescription.parse(entry.description).follows)
-            .map((reference) => {
-                const type = byReference.get(ObjectTypeReference.key(reference));
-                if (type === undefined) {
-                    throw new TypeError(
-                        `installation '${isolate.server.installation}' follows ${reference.type} objects of '${reference.packageId}', but nothing here knows them`,
-                    );
-                }
-
-                return type;
-            });
     }
 
     /** Serve an installation's package, running the code of its types in its isolate. */

@@ -136,7 +136,8 @@ export type OptionOf<
 
 /** The builder call of a declared method: the builder's name and its arguments as written. */
 export type MethodSource =
-    | { readonly builder: "get" | "list"; readonly arguments: readonly [permission: string] }
+    | { readonly builder: "get"; readonly arguments: readonly [permission: string] }
+    | { readonly builder: "list"; readonly arguments: readonly [] }
     | {
           readonly builder: "create";
           readonly arguments: readonly [

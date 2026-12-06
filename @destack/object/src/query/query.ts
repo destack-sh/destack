@@ -26,7 +26,7 @@ import type {} from "@destack/package/import-meta";
 const SELECTIONS = [
     {
         option: "deleted",
-        trait: "recoverable",
+        trait: "trashable",
         column: "deletedAt",
         noun: "trash",
         required: "TRASH_REQUIRED",

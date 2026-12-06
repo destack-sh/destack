@@ -57,9 +57,6 @@ const SESSION_MILLISECONDS = 60 * 60_000;
 /** The largest broadcast event, in bytes: 16 KiB, far above the tens of bytes a cursor takes. */
 const BROADCAST_BYTES = 16 * 1024;
 
-/** How long a caller's standing row stays followed: an hour, renewed past half of it. */
-const STANDING_TTL = { hours: 1 } as const;
-
 /** An event an object sends, with the object it is about. */
 const SENT_EVENT = ObjectReference.extend({ event: schema.json() });
 
@@ -556,32 +553,28 @@ export class ObjectSource {
         }));
     }
 
-    /** Follow the row standing for a principal from the universe where it is missing. */
-    async stand(subject: Subject | undefined, signal: AbortSignal): Promise<void> {
-        // take the principal standing for itself, or the space an installation lives in
-        if (subject === undefined || this.store.standing.length === 0) {
+    /** Follow a principal's row from the universe where it is missing. */
+    async followPrincipal(subject: Subject | undefined, signal: AbortSignal): Promise<void> {
+        // take the principal, or an installation's space
+        if (subject === undefined) {
             return;
         }
-        const standingFor = principal.installation.is(subject) ? subject.scope : subject.id;
+        const id = principal.installation.is(subject) ? subject.scope : subject.id;
 
-        // find the standing type representing it, unless its row is here
-        const object = this.#representing(standingFor);
-        const isStanding = this.store.standing.some((type) => object?.same(type) === true);
+        // skip the universe's home and rows already here
+        const object = this.#representing(id);
+        const view = this.store.database.snapshot();
         if (
-            object?.represents === undefined ||
-            !isStanding ||
-            (await this.#standing(standingFor)) !== undefined
+            object === undefined ||
+            (await this.store.authorizer.chain.isHome(view, Scope.universe.id)) ||
+            (await this.#standing(id)) !== undefined
         ) {
             return;
         }
 
-        // follow the row standing for it from the universe
-        const query = object.query({ scopes: "every", where: { id: standingFor } });
-        await this.store.acquire(
-            { scope: Scope.universe.id, queries: [query] },
-            STANDING_TTL,
-            signal,
-        );
+        // follow the row from the universe
+        const query = object.query({ scopes: "every", where: { id } });
+        await this.store.acquire({ scope: Scope.universe.id, queries: [query] }, QUERY_TTL, signal);
     }
 
     /** Find the one decided type representing the principal kind of an identifier. */
@@ -668,21 +661,34 @@ export class ObjectSource {
         }
     }
 
-    /** Report whether a queries request reads a type the store follows at its home. */
-    #isReplicated(parameters: JsonObject): boolean {
-        // read the asked queries the store follows on demand at their home
-        const asked = Object.values(QueriesParameters.parse(parameters).queries ?? {});
+    /** List the queries whose rows the store follows at their home. */
+    async #elsewhere(scope: string, parameters: JsonObject): Promise<ObjectQueryInput[]> {
+        // skip a scope homed here
+        const { authorizer, database } = this.store;
+        const view = database.snapshot();
+        if (this.store.isOwn(scope) || (await authorizer.chain.isHome(view, scope))) {
+            return [];
+        }
 
-        // NOTE #Suspicious: one on-demand query relays the whole subscription,
-        //  which drops the store's own types beside it
-        return asked.some((query) =>
-            this.store.onDemand.some(
-                (type) =>
-                    type.name === query.object &&
-                    type.package.id === query.package &&
-                    type.storage !== "local",
-            ),
-        );
+        // keep queries of replicated types the chain does not bring
+        const queries = Object.values(QueriesParameters.parse(parameters).queries ?? {});
+
+        return queries.filter((query) => {
+            const type = this.store.typeOf({
+                type: { packageId: query.package, type: query.object },
+            });
+            const isChained =
+                type !== undefined &&
+                authorizer.schema.mapping(type.typeReference) !== undefined &&
+                authorizer.chain.propagates(type.typeReference, scope);
+
+            return (
+                type !== undefined &&
+                type.storage !== "local" &&
+                database.replicates(type.table) &&
+                !isChained
+            );
+        });
     }
 
     /** Follow a scope's durable objects for a follower. */
@@ -714,7 +720,13 @@ export class ObjectSource {
             const served = this.#served(asked, isHome);
             isPartial ||= Object.keys(served ?? {}).length < Object.keys(asked ?? {}).length;
 
-            return this.store.followed.queries(served, audience.chain);
+            // refuse ungranted listings
+            const compiled = this.store.followed.queries(served, audience.chain);
+            for (const query of Object.values(compiled)) {
+                audience.requireListed(query.table);
+            }
+
+            return compiled;
         };
 
         // end a stream that left queries out once the store serves other types, at whichever change that is
@@ -742,7 +754,7 @@ export class ObjectSource {
                 audience,
                 generation,
                 compile,
-                ...(demand === undefined ? {} : { reshaped: demand.take }),
+                reshaped: demand.take,
                 after: isResumed ? after : undefined,
                 previous: isResumed ? previous : undefined,
                 requested,
@@ -775,11 +787,11 @@ export class ObjectSource {
         );
         // take the asked queries before the first page, letting go of them however the stream ends
         try {
-            await demand?.take(subscription.parameters);
+            await demand.take(subscription.parameters);
             yield* ObjectSource.#decidedBy(pages(), access);
         } finally {
             serving.removeEventListener("abort", onServing);
-            await demand?.end();
+            await demand.end();
         }
     }
 
@@ -807,14 +819,8 @@ export class ObjectSource {
     }
 
     /** Follow a stream's queries of rows homed elsewhere while it asks for them, until it ends. */
-    #followQueries(scope: string, signal: AbortSignal): StreamFollow | undefined {
-        // follow nothing upstream at a store answering the queries from its own rows
-        const { onDemand } = this.store;
-        if (onDemand.length === 0) {
-            return undefined;
-        }
-
-        // follow the stream's queries of the types the store follows on demand, as the stream
+    #followQueries(scope: string, signal: AbortSignal): StreamFollow {
+        // follow the queries as the stream
         const stream = RequestId.create(this.store.environment);
         let followed = new Map<string, ObjectQueryInput>();
         const unfollow = (queries: Iterable<ObjectQueryInput>) =>
@@ -827,15 +833,8 @@ export class ObjectSource {
         return {
             take: async (parameters) => {
                 // follow the newly asked queries, and unfollow the dropped ones
-                const asked = Object.values(
-                    QueriesParameters.parse(parameters).queries ?? {},
-                ).filter((query) =>
-                    onDemand.some(
-                        (object) =>
-                            object.name === query.object && object.package.id === query.package,
-                    ),
-                );
-                const next = new Map(asked.map((query) => [canonicalize(query), query]));
+                const queries = await this.#elsewhere(scope, parameters);
+                const next = new Map(queries.map((query) => [canonicalize(query), query]));
                 const added = [...next].filter(([key]) => !followed.has(key));
                 const shapes = added.map(([, query]) => ({ scope, queries: [query] }));
                 await this.store.follow(stream, shapes);
@@ -1361,7 +1360,6 @@ export class ObjectSource {
         await demand?.take(subscription.parameters);
 
         // trace whether the store relays the follow or serves it, and from which position
-        const isDemanded = demand !== undefined;
         const attributes = {
             "destack.replica.name": subscription.name,
             "destack.replica.scope": subscription.scope,
@@ -1373,12 +1371,7 @@ export class ObjectSource {
             "destack.replica.publish",
             attributes,
             async (span) => {
-                const relayed = await this.#isRelayed(
-                    subscription,
-                    publication,
-                    isDemanded,
-                    signal,
-                );
+                const relayed = await this.#isRelayed(subscription, publication, signal);
                 span.setAttribute("destack.replica.relayed", relayed);
 
                 return relayed;
@@ -1472,23 +1465,16 @@ export class ObjectSource {
     async #isRelayed(
         subscription: sync.Subscription,
         publication: sync.Publication,
-        isDemanded: boolean,
         signal: AbortSignal,
     ): Promise<boolean> {
-        // relay rows the store follows at their home: access rows, or queried types it replicates
-        const { name, scope, parameters } = subscription;
-        const isFollowed =
-            isDemanded &&
-            (publication === this.accessPublication || this.#isReplicated(parameters));
-
-        // relay a scope a predicting store follows beside its own partitions
+        // relay a copied scope, else stream the store's own rows
+        const { name, scope } = subscription;
         const { database, outbox } = this.store;
+        const isAccess = publication === this.accessPublication && outbox !== undefined;
         const isElsewhere = outbox !== undefined && !this.store.isOwn(scope);
-
-        // relay a replica the store has, else stream its own rows
         const has = async () =>
             (await new sync.ReplicaSet(database).origin(name, scope)) !== undefined;
-        if (!isFollowed && !isElsewhere && !(await has())) {
+        if (!isAccess && !isElsewhere && !(await has())) {
             return false;
         }
 
@@ -1587,7 +1573,7 @@ export class ObjectSource {
         subscription: Pick<sync.Subscription, "scope">,
     ): Promise<Pick<sync.Page, "scopes">> {
         // read the chain of the store's replica of the scope, if it follows one
-        const name = Shape.replicaName(QUERIES_PUBLICATION, subscription.scope);
+        const name = Shape.replicaName(QUERIES_PUBLICATION);
         const { database } = this.store;
         const followed = await new sync.ReplicaSet(database).subscription(name, subscription.scope);
         if (followed === undefined) {

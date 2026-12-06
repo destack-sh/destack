@@ -36,7 +36,7 @@ function nestedInOwner<Rows extends typeof textChunkTable | typeof textNodeTable
 }): ObjectOf<{ table: Rows; fields: {} }> {
     // store the rows in the given table, their parent relation open to any owner
     const { table, policy, ...named } = declared;
-    const methods = { list: method.list("read") };
+    const methods = { list: method.list() };
     const definition: ObjectDefinition = {
         ...named,
         represents: policy,

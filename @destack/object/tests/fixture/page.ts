@@ -7,7 +7,7 @@ import { defineObject, field } from "../../src/index.ts";
 import { space } from "../../src/test/space.ts";
 import { tablesOf } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";
-import { nested, orderable, recoverable, shareable } from "../../src/index.ts";
+import { nested, orderable, trashable, shareable } from "../../src/index.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** A page in a tree of pages, shared with its subpages and publishable through links. */
@@ -28,7 +28,7 @@ export const page = defineObject({
             move: "manage",
         }),
         orderable(),
-        recoverable({ within: { days: 30 }, by: "manage" }),
+        trashable({ within: { days: 30 }, by: "manage" }),
         shareable({ isPublic: true }),
     ],
 });

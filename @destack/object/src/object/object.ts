@@ -152,10 +152,10 @@ import { nested, type NestedDefinition } from "../trait/nested.ts";
 import { movable, type MoveMethodMap } from "../trait/move.ts";
 import { transitions, type TransitionMethodMap } from "../trait/transition.ts";
 import {
-    recoverable,
-    type RecoverableDefinition,
-    type RecoverableMethodMap,
-} from "../trait/recoverable.ts";
+    trashable,
+    type TrashableDefinition,
+    type TrashableMethodMap,
+} from "../trait/trashable.ts";
 import { expiring, type ExpiryRule } from "../trait/expiring.ts";
 import { published, type PublishedDefinition } from "../trait/published.ts";
 import {
@@ -427,7 +427,7 @@ const ARCHIVE_METHODS: ReadonlySet<MethodKind> = new Set([
 /** The options an object type over another package's table takes none of. */
 const FOREIGN_REFUSED = [
     "identity",
-    "recoverable",
+    "trashable",
     "archivable",
     "numbered",
     "controlled",
@@ -582,9 +582,9 @@ export interface ObjectContribution {
 /** The traits an object opts into. */
 export interface ObjectTraits<Permissions extends string = string> {
     /** The parent object type, or "self" for a tree. */
-    readonly nested?: NestedDefinition;
+    readonly nested?: NestedDefinition<Permissions>;
     /** Deleted objects stay restorable for a window. */
-    readonly recoverable?: RecoverableDefinition<Permissions>;
+    readonly trashable?: TrashableDefinition<Permissions>;
     /** Holders of the permission archive the objects, read-only until unarchived. */
     readonly archivable?: TraitPermission<Permissions>;
     /** The rules after which their store removes the objects. */
@@ -616,7 +616,7 @@ export interface ObjectTraits<Permissions extends string = string> {
     /** How pickers, mentions and titles show the objects: title, subtitle, icon, accent, cover. */
     readonly presentable?: PresentableDefinition;
     /** How the objects are ordered among their siblings. */
-    readonly orderable?: OrderableDefinition;
+    readonly orderable?: OrderableDefinition<Permissions>;
     /** How the store numbers the objects: across the scope, or within one column's value. */
     readonly numbered?: NumberedDefinition;
     /** Whether the objects hold the properties people define for the type in their space. */
@@ -740,8 +740,8 @@ export type StorageKind<Written> = Written extends { readonly kind: infer Kind }
 export interface ObjectLifecycle<Permissions extends string = string> {
     /** The schema of one declaration in a stack, when stacks may declare the objects. */
     readonly declarationSchema: schema.Schema | undefined;
-    /** How deleted objects stay restorable, for recoverable objects. */
-    readonly recoverable: RecoverableDefinition<Permissions> | undefined;
+    /** How deleted objects stay restorable, for trashable objects. */
+    readonly trashable: TrashableDefinition<Permissions> | undefined;
     /** Who archives the objects, for archivable objects. */
     readonly archivable: TraitPermission<Permissions> | undefined;
     /** When their store removes the objects, for expiring objects. */
@@ -1395,7 +1395,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // read the target's state, and whether the package's own method calls
         const kind = this.name;
         const isOwn = method.visibility === "package";
-        const isTrashed = this.lifecycle.recoverable !== undefined && target["deletedAt"] !== null;
+        const isTrashed = this.lifecycle.trashable !== undefined && target["deletedAt"] !== null;
         const isArchived = this.lifecycle.archivable !== undefined && target["archivedAt"] !== null;
 
         // refuse other methods on a trashed object
@@ -1589,7 +1589,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         return {
             declarationSchema: this.declarationSchema(),
-            recoverable: definition.recoverable,
+            trashable: definition.trashable,
             archivable: definition.archivable,
             expiring: definition.expiring,
             tracked: definition.tracked,
@@ -2637,9 +2637,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const { kind } = this.method(method);
 
         // count a delete as final unless the type has a trash: a controller's deletion removes for good
-        const isRecoverable = this.lifecycle.recoverable !== undefined;
+        const isTrashable = this.lifecycle.trashable !== undefined;
 
-        return kind === "purge" || (DELETING_KINDS.has(kind) && !isRecoverable);
+        return kind === "purge" || (DELETING_KINDS.has(kind) && !isTrashable);
     }
 
     /** Report whether a method runs on an object as it is: in use, archived or in the trash. */
@@ -3868,18 +3868,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Decide whether deleting the objects first records it: in a trash, or for a controller. */
     defersDeletion(): this is ObjectOf<{
-        table: TraitTable<{ readonly recoverable: RecoverableDefinition }>;
+        table: TraitTable<{ readonly trashable: TrashableDefinition }>;
     }> {
         return ObjectTable.defersDeletion(this.declared, this.traits);
     }
 
-    /** Decide whether the type retains purged records, as its recoverable trait declares. */
+    /** Decide whether the type retains purged records, as its trashable trait declares. */
     isRetained(): this is ObjectOf<{
         table: TraitTable<{
-            readonly recoverable: RecoverableDefinition & { readonly retain: "record" };
+            readonly trashable: TrashableDefinition & { readonly retain: "record" };
         }>;
     }> {
-        return this.lifecycle.recoverable?.retain === "record";
+        return this.lifecycle.trashable?.retain === "record";
     }
 
     /** List the fields a declaration sets, its create input's, which its manager owns. */
@@ -4834,7 +4834,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             writable,
             nested,
             transitions,
-            recoverable,
+            trashable,
             archivable,
             expiring,
             published,
@@ -5076,7 +5076,7 @@ type DefinitionTraits<Definition> = TraitOptions<{
     readonly key: Option<Definition, "key">;
     readonly nested: Option<Definition, "nested">;
     readonly orderable: Option<Definition, "orderable">;
-    readonly recoverable: Option<Definition, "recoverable">;
+    readonly trashable: Option<Definition, "trashable">;
     readonly archivable: Option<Definition, "archivable">;
     readonly numbered: Option<Definition, "numbered">;
     readonly controlled: Option<Definition, "controlled">;
@@ -5206,7 +5206,7 @@ type TableConfiguration<Definition extends ObjectDefinition, Methods> = {
             DefinedPermissions<Definition>,
             DefinedTable<Definition>,
             CreatedField<DefinedFields<Definition>>,
-            Option<Definition, "recoverable"> extends undefined ? true : false
+            Option<Definition, "trashable"> extends undefined ? true : false
         > &
         KindMethodsOf<Definition, Methods> &
         SeriesMethodMap<StorageKind<Option<Definition, "storage", "durable">>> &
@@ -5266,6 +5266,8 @@ export type TableTraitsOf<Traits> = {
 
 /** The permissions traits derive for their methods, granted only by roles unless declared. */
 export type TraitPermissionsOf<Traits> =
+    | "read"
+    | "list"
     | ([TraitOf<Traits, "controlled">] extends [undefined] ? never : "control")
     | (TraitOf<Traits, "controlled"> extends { readonly approval: true } ? "approve" : never)
     | ([TraitOf<Traits, "expiring">] extends [undefined] ? never : "expire")
@@ -5297,7 +5299,7 @@ export type TraitMethods<
     Fields extends Readonly<Record<string, Field>>,
     Traits,
 > = TransitionMethodMap<Fields> &
-    RecoverableMethodMap<TraitOf<Traits, "recoverable">> &
+    TrashableMethodMap<TraitOf<Traits, "trashable">> &
     ArchivableMethodMap<TraitPermissionOf<TraitOf<Traits, "archivable">>> &
     ControlledMethodMap<TraitOf<Traits, "controlled">> &
     MoveMethodMap<Fields, TraitOf<Traits, "nested">, TraitOf<Traits, "orderable">> &

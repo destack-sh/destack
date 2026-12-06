@@ -3,7 +3,7 @@ import { Plan, RISKS } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { STATE_ATTRIBUTE } from "@destack/environment";
 import { t } from "@destack/locale";
-import { Recoverable } from "./recoverable.ts";
+import { Trashable } from "./trashable.ts";
 import { derivePermissions, type TraitBehavior, callableTrait } from "./trait.ts";
 import { ObjectError } from "../error/error.ts";
 import { MethodBuilder } from "../method/builder.ts";
@@ -62,10 +62,10 @@ const controlledTrait: TraitBehavior<ControlledDefinition> = {
     key: "controlled",
     storages: ["durable", "local"],
     options: (definition) => definition.controlled,
-    fields: () => Recoverable.fields,
+    fields: () => Trashable.fields,
     columns: (options) => ({
         ...Controlled.columns(),
-        ...Recoverable.columns(),
+        ...Trashable.columns(),
         ...(Controlled.isApproving(options) ? Controlled.approvalColumns() : {}),
     }),
     constraints: (_options, table) => Controlled.checks(table),

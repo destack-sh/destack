@@ -82,7 +82,7 @@ export const writable: TraitBehavior<Writes> = {
             return undefined;
         }
 
-        return { isDeleting: definition.recoverable === undefined };
+        return { isDeleting: definition.trashable === undefined };
     },
     columns: () => ({}),
     constraints: () => [],

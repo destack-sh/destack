@@ -9,15 +9,17 @@ import type { Erasure, TraitBehavior } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
 
 /** The options of ordering objects among their siblings. */
-export interface OrderedDefinition {
+export interface OrderedDefinition<Permissions extends string = string> {
     /** The fields whose values siblings share, the parent of a nested type when absent. */
     readonly within?: string | readonly string[];
     /** The permission moving an object among its siblings, the nesting's when that has one. */
-    readonly move?: string;
+    readonly move?: Permissions;
 }
 
 /** How a type orders its objects: among siblings of one parent, or of one field value. */
-export type OrderableDefinition = true | OrderedDefinition;
+export type OrderableDefinition<Permissions extends string = string> =
+    | true
+    | OrderedDefinition<Permissions>;
 
 /** Where an object goes among its siblings: last, or after one, first for null. */
 export type Placement = "last" | { readonly after: string | null };

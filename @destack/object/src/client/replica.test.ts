@@ -548,6 +548,64 @@ test("read one's own universe row", async () => {
     });
 });
 
+test("read rows in every scope", async () => {
+    // open alice's device in the room
+    const world = testSimulation().environment("test");
+    const served = await serveHomes(world);
+    const storage = await TestDatabase.create(DeviceReplica.tables({ person, preference }), {
+        environment: world,
+        dialect: "sqlite",
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const client = await DeviceReplica.open({
+        database: storage.database,
+        objects: { person, preference },
+        scope: roomId,
+        caller: principal.user.reference(Scope.universe.id, users.alice),
+        environment: world,
+        remote: served.replicaConnection(roomId),
+    });
+    onTestFinished(() => client.$close());
+
+    // replicate a preference of the room and one of another person
+    const row = (scope: string, name: string) =>
+        Table.completeRow(
+            preference.table,
+            Table.values(preference.table, {
+                id: preference.generateId(world),
+                scope,
+                name,
+                value: "on",
+                createdAt: 1,
+                updatedAt: 1,
+            }),
+        );
+    await storage.database.transaction((transaction) =>
+        transaction.log.asReplica(() =>
+            transaction
+                .insert(preference.table)
+                .values([row(roomId, "room"), row(otherPersonId, "other")])
+                .execute(),
+        ),
+    );
+
+    // read the room's preferences, then every scope's
+    const names = async (scopes?: "every") => {
+        const live = client.preference
+            .findMany({ orderBy: { name: "asc" }, ...(scopes === undefined ? {} : { scopes }) })
+            .subscribe();
+        const rows = await live.read();
+        await live.close();
+
+        return rows.map((each) => each.name);
+    };
+    expect({ room: await names(), every: await names("every") }).toEqual({
+        room: ["room"],
+        every: ["other", "room"],
+    });
+});
+
 test("push ancestor rows to early subscribers", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");

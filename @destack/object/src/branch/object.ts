@@ -47,7 +47,6 @@ export const branch = defineObject(
             permissions: {
                 read: union(relation("author"), relation("collaborator")),
                 push: union(relation("author"), relation("collaborator")),
-                // merge as a role of the space gives it: at once, or once a change gathers its approvals
                 merge: none(),
                 approve: union(relation("author"), relation("collaborator")),
                 discard: relation("author"),

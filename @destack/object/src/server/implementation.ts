@@ -37,8 +37,6 @@ export type ImplementationInput<Handle extends ObjectPackage = ObjectPackage> = 
     readonly follows?: readonly ObjectType[];
     /** The shapes the package's code follows: fixed, or one per row of its own types. */
     readonly shapes?: readonly (Shape | RowShape)[];
-    /** The types whose rows stand for callers, followed where they are missing. */
-    readonly standing?: readonly ObjectType[];
     /** The files with the package's external objects. */
     readonly external?: ExternalStorage;
     /** The package's access decisions beside its objects'. */

@@ -90,7 +90,7 @@ test("subscribe fixed and row shapes", async () => {
 
     // follow each scope's shapes as one replica, naming each query by its digest and type
     const followed = (scope: string, queries: readonly ObjectQueryInput[]) => ({
-        name: `follow:${scope}`,
+        name: "queries",
         publication: "queries",
         scope,
         target: spaceId,
@@ -108,7 +108,7 @@ test("subscribe fixed and row shapes", async () => {
     // follow the store's scope chain beside the follows in one replica from the space's publisher, with the grants at the universe
     const chained = [
         {
-            name: `chain:${spaceId}`,
+            name: `chain/${spaceId}`,
             publication: "chain",
             scope: spaceId,
             target: spaceId,

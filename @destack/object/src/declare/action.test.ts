@@ -44,7 +44,7 @@ import type { CallInput } from "../method/index.ts";
 import type { ConditionOf } from "../query/index.ts";
 import type { ObjectType } from "../object/index.ts";
 import { definePackage } from "./package.ts";
-import { archivable, controlled, nested, presentable, recoverable } from "../index.ts";
+import { archivable, controlled, nested, presentable, trashable } from "../index.ts";
 
 /** The declaring package. */
 const notes = PackageVersion.parse({
@@ -111,7 +111,7 @@ const draft = defineObject(
         access: {
             permissions: { update: none() },
         },
-        traits: [recoverable({ within: { days: 30 }, by: "update" })],
+        traits: [trashable({ within: { days: 30 }, by: "update" })],
     },
     () => ({}),
 );
@@ -1115,10 +1115,7 @@ test("offer by object state", () => {
             scope: device,
             fields: { title: field.string() },
             access: { permissions: { write: none() } },
-            traits: [
-                archivable({ by: "write" }),
-                recoverable({ within: { days: 30 }, by: "write" }),
-            ],
+            traits: [archivable({ by: "write" }), trashable({ within: { days: 30 }, by: "write" })],
         },
         (method) => ({ update: method.update("write") }),
     );

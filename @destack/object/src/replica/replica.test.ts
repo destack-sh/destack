@@ -857,7 +857,7 @@ test("end waits on dropped shapes", async () => {
         feed,
         (subscription) => store.source.buildReplica(subscription).queries,
     );
-    const documents = Shape.replicaName(QUERIES_PUBLICATION, otherSpaceId);
+    const documents = Shape.replicaName(QUERIES_PUBLICATION);
     const publisher: sync.Publisher = {
         stream: published.stream,
         request: async (subscription) => {
@@ -943,7 +943,7 @@ test("end waits on dropped shapes", async () => {
         isReached: true,
         followed: [
             [ObjectSink.chainName(spaceId), spaceId],
-            [Shape.replicaName(QUERIES_PUBLICATION, otherSpaceId), otherSpaceId],
+            [Shape.replicaName(QUERIES_PUBLICATION), otherSpaceId],
         ],
     });
 });
@@ -1210,7 +1210,7 @@ test("follow without methods", async () => {
     // store an account and its space at home, and a database with access replicas
     const home = await TestDatabase.create(accessTables, { environment: world, isMigrated: true });
     const follower = await TestDatabase.create(
-        [...accessTables, lock, ...BLOB_TABLES, replicaRequest],
+        [...accessTables, lock, ...BLOB_TABLES, replicaRequest, shapeFollower],
         {
             environment: world,
             isMigrated: true,
@@ -1257,6 +1257,7 @@ test("follow without methods", async () => {
     expect([controllers.map((each) => each.name), cursors.map((each) => each.name)]).toEqual([
         [
             "destack.replica.follow",
+            "destack.follow_key.lapse",
             "destack.blob.release",
             "destack.blob.collect",
             "destack.blob.delete",
@@ -1923,7 +1924,7 @@ test("serve on a confirmed chain", async () => {
     stopping.abort();
     await following;
     expect([...followed].toSorted()).toEqual(
-        [chain, Shape.replicaName(QUERIES_PUBLICATION, Scope.universe.id)].toSorted(),
+        [chain, Shape.replicaName(QUERIES_PUBLICATION)].toSorted(),
     );
 });
 
@@ -2548,7 +2549,7 @@ async function followDocuments(world: Environment) {
         controller.abort();
         await running;
     });
-    const documents = Shape.replicaName(QUERIES_PUBLICATION, otherSpaceId);
+    const documents = Shape.replicaName(QUERIES_PUBLICATION);
     await machine.database.log.waitUntil(
         () => new ReplicaSet(machine.database).isSynced(documents, otherSpaceId),
         controller.signal,
@@ -2737,8 +2738,8 @@ test("follow root and partition chains", async () => {
 
     // follow each chain in one replica of its target, which at the universe has the access grants delegated into it
     expect([await subscriptions(spaceId), await subscriptions(ROOM), called]).toEqual([
-        [[`chain:${spaceId}`, spaceId, "machine"]],
-        [[`chain:${ROOM}`, ROOM, "root"]],
+        [[`chain/${spaceId}`, spaceId, "machine"]],
+        [[`chain/${ROOM}`, ROOM, "root"]],
         [`fixture--${spaceId} ${roomsPackage.id}`],
     ]);
 });

@@ -6,7 +6,7 @@ import { schema } from "@destack/schema";
 import { space } from "../../src/test/space.ts";
 import { tablesOf } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";
-import { nested, numbered, recoverable, shareable } from "../../src/index.ts";
+import { nested, numbered, trashable, shareable } from "../../src/index.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** People, the user principal the example objects reference. */
@@ -120,7 +120,7 @@ export const task = defineObject(
                 tidy: through("scope", "share"),
             },
         },
-        traits: [recoverable({ within: { minutes: 1 }, by: "write" }), shareable({ by: "write" })],
+        traits: [trashable({ within: { minutes: 1 }, by: "write" }), shareable({ by: "write" })],
     },
     (method) => ({
         create: method.create("write", { fields: ["title"] }),

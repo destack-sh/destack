@@ -85,7 +85,7 @@ test("type list conditions", () => {
             fields: { owner: field.reference(principal.user).optional() },
             access: { permissions: { read: relation("owner") } },
         },
-        (method) => ({ list: method.list("read") }),
+        (method) => ({ list: method.list() }),
     );
 
     // take the owner as one value, never its columns

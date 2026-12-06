@@ -66,7 +66,7 @@ const marker = defineObject(
         create: method.create("write", {
             fields: ["target"],
         }),
-        list: method.list("read"),
+        list: method.list(),
     }),
 );
 

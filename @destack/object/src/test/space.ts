@@ -25,7 +25,6 @@ export const space = defineObject({
     container: "partition",
     access: {
         relations: { reader: { subjects: [principal.user, anyone.all()] } },
-        // let its owner manage it, as an account's space does, whose managers approve its plans
         permissions: { read: relation("reader"), manage: none(), share: none() },
     },
     traits: [shareable({ by: "share" })],

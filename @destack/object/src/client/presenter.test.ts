@@ -13,7 +13,7 @@ import { Choice } from "../presentation/choice.ts";
 import { ObjectFacet } from "../presentation/facet.ts";
 import { ObjectTotals } from "../presentation/totals.ts";
 import { ObjectGroup, type ObjectView } from "../presentation/view.ts";
-import { orderable, recoverable } from "../trait/index.ts";
+import { orderable, trashable } from "../trait/index.ts";
 import { testSimulation } from "../test/index.ts";
 
 /** The permissions of a device's own objects. */
@@ -35,10 +35,7 @@ const list = defineObject(
         storage: "local",
         fields: { name: field.string() },
         access,
-        traits: [
-            orderable({ move: "update" }),
-            recoverable({ within: { days: 30 }, by: "update" }),
-        ],
+        traits: [orderable({ move: "update" }), trashable({ within: { days: 30 }, by: "update" })],
     },
     (method) => ({ create: method.create("create") }),
 );

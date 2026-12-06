@@ -1,5 +1,5 @@
 export { archivable, Archivable } from "./archivable.ts";
-export { recoverable, Recoverable } from "./recoverable.ts";
+export { trashable, Trashable } from "./trashable.ts";
 export type { ManagedTable } from "./record.ts";
 export { controlled, Controlled, type ControlledDefinition } from "./controlled.ts";
 export { suspendable, Suspendable } from "./suspendable.ts";

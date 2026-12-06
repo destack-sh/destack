@@ -40,7 +40,7 @@ export const relationship = defineObject(
         },
     },
     (method: MethodBuilder<typeof accessRelationship>) => ({
-        list: method.list("read"),
+        list: method.list(),
         check: defineMethod<{
             kind: "custom";
             permission: "read";

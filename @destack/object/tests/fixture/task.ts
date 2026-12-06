@@ -9,7 +9,7 @@ import { space } from "../../src/test/space.ts";
 import { tablesOf } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";
 import { invitation } from "../../src/access/index.ts";
-import { nested, recoverable, shareable } from "../../src/index.ts";
+import { nested, trashable, shareable } from "../../src/index.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** A body of work in a space, planned by its members and followed by its viewers. */
@@ -38,7 +38,7 @@ export const project = defineObject(
                 manage: relation("owner"),
             },
         },
-        traits: [recoverable({ within: { days: 30 }, by: "manage" }), shareable({ by: "manage" })],
+        traits: [trashable({ within: { days: 30 }, by: "manage" }), shareable({ by: "manage" })],
     },
     (method) => ({
         create: method.create("manage"),

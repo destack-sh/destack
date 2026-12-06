@@ -12,10 +12,8 @@ export const device = defineObject({
     access: {
         represents: principal.device,
         permissions: {
-            // let the device and the people signed in on it, who live inside it, see and use its local objects
             read: contained(principal.user, principal.device),
             use: contained(principal.user, principal.device),
-            // let the device replicate its chain
             replicate: contained(principal.device),
         },
     },

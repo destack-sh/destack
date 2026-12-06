@@ -26,7 +26,6 @@ export const installation = defineObject(
         },
         access: {
             represents: principal.installation,
-            // let permissions read the scope an installation lives in
             attributes: { scope: "string" },
             permissions: {
                 read: none(),
@@ -39,15 +38,10 @@ export const installation = defineObject(
             },
             reserved: ["replicate", "run"],
         },
-        traits: [
-            // let its controller finalize an uninstall
-            controlled({ conditions: ["install"], finalizers: ["install"] }),
-            // propagate each installation into the scopes inside its scope, read there by permission
-            propagated({}),
-        ],
+        traits: [controlled({ conditions: ["install"], finalizers: ["install"] }), propagated({})],
     },
     (method) => ({
-        list: method.list("list"),
+        list: method.list(),
         create: method.create("install", { fields: ["packageId", "name"] }),
         delete: method.delete("delete"),
     }),

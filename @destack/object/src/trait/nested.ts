@@ -13,7 +13,7 @@ export const ParentInput = ObjectReference.extend({
 export type ParentInput = schema.Infer<typeof ParentInput>;
 
 /** The options of nesting under a parent. */
-export type NestedDefinition = {
+export type NestedDefinition<Permissions extends string = string> = {
     /** The parent type, "self" for a tree, or "any" for attachments. */
     readonly in: ObjectType | "self" | "any";
     /** Whether an object may have no parent. */
@@ -25,7 +25,7 @@ export type NestedDefinition = {
     /** The parent permission that adds an object under it, by creating or moving it there. */
     readonly add: string;
     /** The permission moving an object to another parent. */
-    readonly move?: string;
+    readonly move?: Permissions;
 };
 
 /** The parent field of a nested object: a local reference to any type, its owner type or itself. */
@@ -169,13 +169,13 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
             );
         }
 
-        // require a child trashed with its parent to stay recoverable as long as the parent
-        const child = object.lifecycle.recoverable;
-        const held = parent === "any" ? undefined : parent.lifecycle.recoverable;
+        // require a child trashed with its parent to stay restorable as long as the parent
+        const child = object.lifecycle.trashable;
+        const held = parent === "any" ? undefined : parent.lifecycle.trashable;
         if (options.delete === "trash" && child !== undefined && held !== undefined) {
             if (Duration.milliseconds(child.within) < Duration.milliseconds(held.within)) {
                 throw new TypeError(
-                    `object ${object.name} moves to the trash with its parent, so it must stay recoverable as long as its parent`,
+                    `object ${object.name} moves to the trash with its parent, so it must stay restorable as long as its parent`,
                 );
             }
         }
