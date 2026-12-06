@@ -951,7 +951,7 @@ export class Replica {
             const recorded = record;
             ({ position: reached, record } = await this.#scope(database).span(
                 "destack.replica.apply",
-                { ...attributed, ...kind },
+                { ...attributed, ...kind, "destack.replica.pages": staged + 1 },
                 () => this.#complete(database, page, run, recorded, reflected),
                 { duration: { attributes: kind } },
             ));
@@ -1031,7 +1031,7 @@ export class Replica {
                 progress = await Telemetry.detach(telemetry, (links) =>
                     this.#scope(database).span(
                         "destack.replica.receive",
-                        attributed,
+                        { ...attributed, "destack.replica.changes": page.changes.length },
                         () => this.#receive(database, page, options, received),
                         { links },
                     ),
