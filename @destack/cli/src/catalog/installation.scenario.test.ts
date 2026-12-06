@@ -20,7 +20,7 @@ const Statuses = schema.array(
     schema.looseObject({
         version: schema.string(),
         installation: schema.looseObject({
-            servedRevision: schema.looseObject({ id: schema.string() }).nullable(),
+            current: schema.looseObject({ id: schema.string() }).nullable(),
         }),
     }),
 );
@@ -113,9 +113,9 @@ test("install, reinstall and place an app", async () => {
         followed: [
             installed.follows,
             statuses.at(-1)?.version,
-            statuses.at(-1)?.installation.servedRevision?.id,
+            statuses.at(-1)?.installation.current?.id,
         ],
-        served: served.servedRevision?.id,
+        served: served.current?.id,
         installed,
         version: installed.version,
         watched: [watched.code, jsonLines(watched.output), watched.error],
@@ -147,8 +147,8 @@ test("install, reinstall and place an app", async () => {
         ],
         both: [2, "error  option '--no-parent' is invalid: '--parent' gives the option a value\n"],
         // follow the latest release, showing the installation until the space serves its revision
-        followed: ["latest", "latest · updates automatically", served.targetRevision?.id],
-        served: served.targetRevision?.id,
+        followed: ["latest", "latest · updates automatically", served.desired?.id],
+        served: served.desired?.id,
         installed: {
             id: installed.id,
             follows: "latest",

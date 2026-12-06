@@ -51,14 +51,7 @@ export class InstallationStatus {
     /** The installation. */
     readonly installation: Pick<
         Installation,
-        | "id"
-        | "name"
-        | "scope"
-        | "generation"
-        | "conditions"
-        | "targetRevision"
-        | "appliedRevision"
-        | "servedRevision"
+        "id" | "name" | "scope" | "generation" | "conditions" | "desired" | "current"
     >;
     /** The version the installation runs, in words. */
     readonly version: string;
@@ -101,7 +94,7 @@ export class InstallationStatus {
         const lines = [
             terminal.event(word, state, said, cause?.reason),
             `  ${terminal.style("dim", "version ")}  ${this.version}`,
-            `  ${terminal.style("dim", "revision")}  ${this.installation.appliedRevision?.id ?? "-"}`,
+            `  ${terminal.style("dim", "revision")}  ${Installation.revision(this.installation)?.id ?? "-"}`,
         ];
 
         // list each resource with its dot, what it reports, and the reason's code dim for searching

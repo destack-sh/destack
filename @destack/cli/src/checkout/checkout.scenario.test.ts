@@ -59,7 +59,7 @@ async function json(
 /** Read the build an installation's targeted revision runs, through the command line. */
 async function build(terminal: TerminalFixture, target: Installation) {
     // read the revision, then its build
-    const revisionId = present(target.targetRevision, `the revision of ${target.name}`).id;
+    const revisionId = present(target.desired, `the revision of ${target.name}`).id;
     const revision = Revised.parse(await json(terminal, ["installation-revision", revisionId]));
     const built = Built.parse(await json(terminal, ["installation:build", revision.build.id]));
 

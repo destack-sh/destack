@@ -202,7 +202,7 @@ test("serve views live", async () => {
     const { id, space, name: installed, url } = Development.parse(jsonLines(developed.output)[0]);
     const ready = await terminal.installation(
         id,
-        (row) => installation.progress(row) === "current" && row.servedRevision !== null,
+        (row) => installation.progress(row) === "current" && row.current !== null,
         space,
     );
 

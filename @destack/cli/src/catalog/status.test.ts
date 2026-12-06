@@ -95,9 +95,8 @@ test("render resource readiness", async () => {
         revisionId: schema
             .identifier("installation-revision")
             .parse("installation-revision-01996ab0-0000-7000-8000-000000000002"),
-        targetRevision: null,
-        appliedRevision: null,
-        servedRevision: null,
+        desired: null,
+        current: null,
         conditions: { [DEPLOY_CONDITION]: judged(1, "WaitingForResources") },
     };
     const resources: InstallationStatus["resources"] = [
@@ -179,9 +178,8 @@ test("render a pending grant", async () => {
             name: "notes",
             scope: spaceId,
             generation: 2,
-            targetRevision: installationRevision.reference(spaceId, revisionId),
-            appliedRevision: installationRevision.reference(spaceId, revisionId),
-            servedRevision: null,
+            desired: installationRevision.reference(spaceId, revisionId),
+            current: installationRevision.reference(spaceId, revisionId),
             conditions: {
                 [DEPLOY_CONDITION]: judged(
                     2,
