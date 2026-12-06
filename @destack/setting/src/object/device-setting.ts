@@ -29,7 +29,6 @@ export const deviceSetting = defineObject(
             name: { kind: "index", on: ["packageId", "name"], unique: true },
         },
         access: {
-            // let the people signed in on the device read and write them
             permissions: { read: through("device", "use"), write: through("device", "use") },
         },
     },

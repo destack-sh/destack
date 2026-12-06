@@ -26,7 +26,6 @@ export const setting = defineObject(
             /** The setting's name in its declaring package. */
             name: field.string(DeclarationName).immutable(),
 
-            // read the overrides from other databases as identifiers
             /** The consuming package the value applies to. */
             package: field.string(PackageId).optional().immutable(),
             /** The space the value applies in. */
@@ -69,12 +68,7 @@ export const setting = defineObject(
         access: {
             permissions: ["read", "write"],
         },
-        traits: [
-            // propagate every value into the scopes inside its scope
-            propagated({}),
-            // let a stack write a declared value against the release and edition of the build declaring its setting
-            declarable(["release", "edition"]),
-        ],
+        traits: [propagated({}), declarable(["release", "edition"])],
     },
     (method) => ({
         /** Place a setting's first value at its place, as a stack declares one. */
