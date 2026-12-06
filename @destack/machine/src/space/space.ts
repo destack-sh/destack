@@ -941,22 +941,19 @@ export class Space {
 
     /** Pull a published image from its forge, or the space's own image from the space's builds. */
     async #pull(packageId: PackageId, image: Digest): Promise<BuildImage> {
-        // pull a published image from its forge, unless it is pulled for what the machine runs
-        if (!(await this.builds.contains(image))) {
-            const root = { kind: "image", digest: image } as const;
-            const host = await this.machine.provides();
-            if (
-                (await this.machine.builds.storeOf(root, this.machine.targets, host)) === undefined
-            ) {
-                await this.machine.pull(packageId, root);
-            }
-
-            return await this.machine.builds.image(image);
-        }
-
-        // pull the space's own image from the space's builds
+        // find the store keeping what the machine runs of the image, as isPulled does
         const { builds, targets } = this.machine;
-        await builds.pull(this.builds, { kind: "image", digest: image }, targets);
+        const root = { kind: "image", digest: image } as const;
+        const keeper = await this.builds.storeOf(root, targets, await this.machine.provides());
+
+        // pull a published image from its forge
+        if (keeper === undefined) {
+            await this.machine.pull(packageId, root);
+        }
+        // pull the space's own image from the space's builds
+        else if (keeper === this.builds) {
+            await builds.pull(this.builds, root, targets);
+        }
 
         return await builds.image(image);
     }
