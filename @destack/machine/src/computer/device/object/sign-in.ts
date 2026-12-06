@@ -66,19 +66,15 @@ export const signIn = defineObject(
             state: field.json(SignInState).default({ kind: "starting" }),
         },
         access: {
-            // let the programs of this computer start, follow, answer and remove its sign-ins
             permissions: {
                 read: through("device", "use"),
                 start: through("device", "use"),
                 answer: through("device", "use"),
-                remove: through("device", "use"),
+                delete: through("device", "use"),
                 record: none(),
             },
         },
-        traits: [
-            // let the machine run each sign-in and write where it stands
-            controlled(),
-        ],
+        traits: [controlled()],
     },
     (method) => ({
         /** Start signing a person in. */
@@ -93,7 +89,7 @@ export const signIn = defineObject(
             }),
         }),
         /** Remove a sign-in once read. */
-        remove: method.delete("remove"),
+        remove: method.delete("delete"),
         /** Record where the sign-in stands, as the machine running it. */
         advance: method.update("record", { visibility: "package", fields: ["state"] }),
     }),

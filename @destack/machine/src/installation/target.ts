@@ -42,7 +42,7 @@ import {
     schema,
     Version,
 } from "@destack/schema";
-import { ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import { channel, type Release, release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import type { Binder } from "../resource/binding.ts";
@@ -748,24 +748,6 @@ async function mainState(
             .flatMap((type) => type.tables),
     );
 
-    // take the tables of the types it follows, refusing a type this machine does not know
-    const followed = (description?.follows ?? []).map((followedType) => {
-        // find the type among those this machine knows
-        const key = ObjectTypeReference.key(followedType);
-        const type = options.known.find(
-            (each) => ObjectTypeReference.key(each.typeReference) === key,
-        );
-        if (type === undefined) {
-            throw InstallationError.of(
-                "PACKAGE_INVALID",
-                `package '${released.name}' is invalid: follows ${followedType.type} objects of '${followedType.packageId}', which this machine does not know`,
-            );
-        }
-
-        return type;
-    });
-    const followedTables = Table.affected(followed.flatMap((type) => type.tables));
-
     // read the tables the space replicates already
     const { storage } = options.space.machine;
     const replicated = new Set([
@@ -774,13 +756,8 @@ async function mainState(
     ]);
     const isReplicated = (state: TableState) => replicated.has(state.table.name);
 
-    // own the protocols' replicated tables, and replicate the followed tables the space lacks
+    // own the protocols' replicated tables
     const described = DatabaseState.of([...implemented], { packages: protocols }).tables;
-    const added = [...followedTables].filter((table) => !replicated.has(table[TABLE].sqlName));
-    const replicas = DatabaseState.of(added, {
-        replicated: new Set(added.map((table) => table[TABLE].sqlName)),
-        packages: [...new Set(followed.map((type) => type.package.id))],
-    }).tables;
 
     // list them beside its own, those the space replicates as it stores them, none for a build without tables
     const stored = (state: TableState, dialect: keyof typeof own) =>
@@ -789,12 +766,10 @@ async function mainState(
         sqlite: [
             ...own.sqlite.map((each) => stored(each, "sqlite")),
             ...described.sqlite.filter(isReplicated),
-            ...replicas.sqlite,
         ],
         postgresql: [
             ...own.postgresql.map((each) => stored(each, "postgresql")),
             ...described.postgresql.filter(isReplicated),
-            ...replicas.postgresql,
         ],
     };
 

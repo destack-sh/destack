@@ -2969,7 +2969,7 @@ export class Space {
                     }
 
                     // log the build with its package, then note it
-                    this.machine.scope.log.info("destack.space.build.unavailable", {
+                    this.machine.scope.log.info("destack.space.build.missed", {
                         "destack.space.id": this.id,
                         "destack.package.id": packageId,
                         "destack.build.image": image,

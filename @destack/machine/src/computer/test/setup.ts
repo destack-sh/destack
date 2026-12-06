@@ -189,12 +189,12 @@ async function setup(
 
     // open the run's images, keyed by the builds as well as the sources
     for (const [name, image] of Object.entries(built)) {
-        log.debug("destack.test.setup.image", {
+        log.debug("destack.test.image.opened", {
             "destack.package.name": name,
             "destack.image": image,
         });
     }
-    log.info("destack.test.setup.builds", {
+    log.info("destack.test.builds.opened", {
         "destack.test.builds": await Digest.json(built, host.crypto),
     });
     const release = await phase("run", () =>

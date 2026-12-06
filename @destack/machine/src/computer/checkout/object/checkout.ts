@@ -46,22 +46,16 @@ export const checkout = defineObject(
             directory: { kind: "unique", on: ["scope", "directory"] },
         },
         access: {
-            // let the machine's local client and the people who operate the machine work its checkouts
             permissions: {
                 read: union(contained(principal.machine), through("scope", "operate")),
-                create: union(contained(principal.machine), through("scope", "operate")),
-                update: union(contained(principal.machine), through("scope", "operate")),
-                delete: union(contained(principal.machine), through("scope", "operate")),
+                write: union(contained(principal.machine), through("scope", "operate")),
                 push: union(contained(principal.machine), through("scope", "operate")),
             },
         },
-        traits: [
-            // let the machine record whether each installation runs the working tree as saved
-            controlled(),
-        ],
+        traits: [controlled()],
     },
     (method) => ({
-        create: method.create("create", {
+        create: method.create("write", {
             fields: ["directory"],
             input: schema.object({
                 /** Where the working tree comes from. */
@@ -71,12 +65,12 @@ export const checkout = defineObject(
             isPredicted: false,
             onConflict: { key: "directory", update: ["remote"] },
         }),
-        update: method.update("update", {
+        update: method.update("write", {
             fields: ["directory", "debounce"],
             prepared: WorkingTree,
             isPredicted: false,
         }),
-        delete: method.delete("delete", { prepared: schema.string() }),
+        delete: method.delete("write", { prepared: schema.string() }),
         /** List the Destack packages of the workspace at or below the directory. */
         members: method.query({
             title: t.context("action")`List members`,

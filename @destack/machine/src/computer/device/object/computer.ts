@@ -38,7 +38,6 @@ export const computer = defineObject(
             /** The enrollment, absent before the machine enrolled. */
             enrollment: field.json(MachineEnrollment).optional(),
 
-            // process
             /** The machine version running. */
             version: field.string(schema.string().min(1)),
             /** The machine process's operating system identifier. */
@@ -48,7 +47,6 @@ export const computer = defineObject(
             /** Whether the machine process's relay tunnel runs: none, open, or dialing. */
             tunnel: field.enum(COMPUTER_TUNNELS).default("none"),
         },
-        // let the device do the computer's own work, as its owner acts as the device
         access: {
             permissions: {
                 read: contained(principal.device),

@@ -444,7 +444,7 @@ export class CheckoutServer {
                 await held?.[Symbol.asyncDispose]();
 
                 // start the server, then observe its declarations
-                this.machine.scope.log.info("destack.checkout.serve", {
+                this.machine.scope.log.info("destack.checkout.served", {
                     "destack.id": row.id,
                     "destack.checkout.installing": isInstalling,
                     "destack.checkout.changed": [...changed],
@@ -552,7 +552,7 @@ export class CheckoutServer {
 
         // log each update stream a runner opens on the server
         if (path.startsWith(UPDATES_PATH)) {
-            machine.scope.log.info("destack.checkout.follow", { "destack.id": id.data });
+            machine.scope.log.info("destack.checkout.followed", { "destack.id": id.data });
         }
 
         // bridge a socket to the development server, dropping the caller's bearer
