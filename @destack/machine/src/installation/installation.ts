@@ -153,15 +153,14 @@ export function implementInstallations(options: InstallationOptions) {
             open: async (call) => open(call, call.target, options),
             request: async (call) => request(call, call.target, options),
             resources: async (call) => {
-                // read the resources it manages, owns or binds with their conditions
+                // read the resources it manages, owns or binds with what keeps each from current
                 const found = await Installation.resources(call, options.resources, call.target);
 
                 return found.map(({ object, row }) => ({
                     type: object.name,
                     id: row.id,
                     name: row.name,
-                    generation: row.generation,
-                    conditions: row.conditions,
+                    cause: object.cause(row),
                 }));
             },
             plan: async (call) => {
