@@ -387,7 +387,7 @@ export class Compiler implements AsyncDisposable {
             const lines = `${partial}${text}`.split("\n");
             partial = lines.pop() ?? "";
             for (const line of lines.filter((each) => each.trim() !== "")) {
-                this.#scope.log.info("destack.compiler.stderr", {
+                this.#scope.log.info("destack.compiler.printed", {
                     "destack.compiler.stderr": line,
                 });
             }
