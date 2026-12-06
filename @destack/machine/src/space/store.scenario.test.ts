@@ -183,7 +183,7 @@ async function targeted(database: DatabaseConnection, id: Identifier<"installati
         .read(installation.table)
         .findFirst({ where: { id: id } });
 
-    return present(row, `the rollout of ${id}`).targetRevision?.id;
+    return present(row, `the rollout of ${id}`).desired?.id;
 }
 
 test("write account objects at home only", async () => {

@@ -1,4 +1,9 @@
-import { installation, database, installationRevision } from "@destack/installation/object";
+import {
+    DEPLOY_CONDITION,
+    installation,
+    database,
+    installationRevision,
+} from "@destack/installation/object";
 import { testIdentity } from "@destack/object/test";
 import { eq } from "@destack/db";
 import { ChangeSet, ReadSet } from "@destack/db/database";
@@ -6,7 +11,7 @@ import { testBuild } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { Digest, Identifier, nth, present } from "@destack/schema";
-import { type Capability, Package } from "@destack/object";
+import { type Capability, Package, SYNCED } from "@destack/object";
 import { implementPackage } from "@destack/object/server";
 import type { ServerContext } from "@destack/object/workload";
 import { PackageId, PackageVersion } from "@destack/package";
@@ -333,7 +338,7 @@ test("serve once bound", async () => {
         async (transaction) =>
             await transaction
                 .update(installation.table)
-                .set({ targetRevisionId: revision })
+                .set({ desiredId: revision })
                 .where(eq(installation.table.id, ids.notes)),
     );
     const notes = await MemoryBuild.of(
@@ -369,11 +374,18 @@ test("serve once bound", async () => {
     const unbound = await served();
 
     // serve notes once they are bound, which their resources holding their states decides
+    const deployed = {
+        status: "true",
+        reason: SYNCED,
+        message: "",
+        observedGeneration: 1,
+        changedAt: 0,
+    } as const;
     await connection.transaction(
         async (transaction) =>
             await transaction
                 .update(installation.table)
-                .set({ boundGeneration: 1 })
+                .set({ conditions: { [DEPLOY_CONDITION]: deployed } })
                 .where(eq(installation.table.id, ids.notes)),
     );
     const applied = await served();

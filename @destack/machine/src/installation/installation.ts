@@ -192,7 +192,7 @@ export function implementInstallations(options: InstallationOptions) {
                     // present one nothing has applied yet as its pulled release's package does
                     const { prepared } = call;
                     const { pulled } = prepared;
-                    if (pulled !== null && call.target.appliedRevision === null) {
+                    if (pulled !== null && Installation.revision(call.target) === null) {
                         const root = await options.space.root(call.target.packageId, pulled);
                         const presentation = await InstallationPresentation.of(root);
                         const fields = { ...presentation };
@@ -375,7 +375,6 @@ async function planOne(
         );
         await InstallationController.observe(target, reconciliation, () => ({
             decision: { status: "true", reason: SYNCED, message: "" },
-            fields: { plannedGeneration: target.generation },
         }));
 
         // release an uninstall
@@ -561,12 +560,11 @@ async function request(
     // read the applied revision's build, refusing an installation applying none
     const { permission } = context.input;
     const key = PermissionReference.key(permission);
+    const running = Installation.revision(target);
     const revision =
-        target.appliedRevision === null
+        running === null
             ? undefined
-            : await context
-                  .read(installationRevision)
-                  .findFirst({ where: { id: target.appliedRevision.id } });
+            : await context.read(installationRevision).findFirst({ where: { id: running.id } });
     if (revision === undefined) {
         throw InstallationError.of(
             "PERMISSION_DENIED",
@@ -662,12 +660,11 @@ async function open(
 ): Promise<ResultOf<typeof installation, "open">> {
     // require the revision the installation applies, whose build serves its views
     const { view, path } = context.input;
+    const running = Installation.revision(target);
     const revision =
-        target.appliedRevision === null
+        running === null
             ? undefined
-            : await context
-                  .read(installationRevision)
-                  .findFirst({ where: { id: target.appliedRevision.id } });
+            : await context.read(installationRevision).findFirst({ where: { id: running.id } });
     if (revision === undefined) {
         throw InstallationError.of(
             "VIEW_NOT_FOUND",

@@ -278,9 +278,9 @@ export class InstallationTarget {
     async isCurrent(reader: Pick<Snapshot, "read">): Promise<boolean> {
         // follow nothing without a targeted build
         const current =
-            this.row.targetRevision === null
+            this.row.desired === null
                 ? undefined
-                : await InstallationRevision.build(reader, this.row.targetRevision.id);
+                : await InstallationRevision.build(reader, this.row.desired.id);
         if (current === undefined) {
             return false;
         }
@@ -308,11 +308,11 @@ export class InstallationTarget {
     ): Promise<ChosenBuild | undefined> {
         // read the build its targeted revision evaluates
         const revision =
-            this.row.targetRevision === null
+            this.row.desired === null
                 ? undefined
                 : await reader
                       .read(installationRevision.table)
-                      .findFirst({ where: { id: this.row.targetRevision.id } });
+                      .findFirst({ where: { id: this.row.desired.id } });
         const built =
             revision === undefined
                 ? undefined
@@ -393,9 +393,9 @@ export class InstallationTarget {
 
         // leave a channel's release while it is still the targeted one and the machine holds its image
         const current =
-            this.row.targetRevision === null
+            this.row.desired === null
                 ? undefined
-                : await InstallationRevision.build(reader, this.row.targetRevision.id);
+                : await InstallationRevision.build(reader, this.row.desired.id);
         const followed =
             installed.source.kind === "channel"
                 ? (await readRelease(this.space.machine, this.row)).version

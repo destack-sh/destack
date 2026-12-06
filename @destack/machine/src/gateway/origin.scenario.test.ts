@@ -1605,10 +1605,8 @@ test("scope the start page and bind clients", async () => {
     );
 
     // list the applied and the enabled installations
-    const applied = await stack.installation.findMany({
-        scope: home.spaceId,
-        where: { appliedRevision: { isNotNull: true } },
-    });
+    const listed = await stack.installation.findMany({ scope: home.spaceId });
+    const applied = listed.filter((row) => stackObject.Installation.isApplied(row));
     const installations = await stack.installation.findMany({
         scope: home.spaceId,
         where: { status: "enabled" },

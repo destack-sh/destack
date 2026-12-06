@@ -622,7 +622,7 @@ export class InstallationOriginServer {
             credential: within.data,
             grant,
             installation: found.id,
-            revision: found.servedRevision === null ? null : found.servedRevision.id,
+            revision: found.current === null ? null : found.current.id,
             exp: now + SESSION_SECONDS,
         });
         url.searchParams.delete(TOKEN_PARAMETER);
@@ -686,7 +686,7 @@ export class InstallationOriginServer {
         found: Installation,
     ): Promise<{ readonly image: Digest; readonly reader: BuildReader }> {
         // refuse an installation the space serves no revision of yet
-        const following = found.servedRevision;
+        const following = found.current;
         if (following === null) {
             throw MachineError.of(
                 "REVISION_UNAVAILABLE",
@@ -798,7 +798,7 @@ export class InstallationOriginServer {
         // read the session the space signed for this installation
         const session = await this.#read(PageSession, cookie);
         const isForeign = session === undefined || session.installation !== found.id;
-        const revision = found.servedRevision?.id ?? null;
+        const revision = found.current?.id ?? null;
         const isOutdated = session !== undefined && session.revision !== revision;
 
         // load a page with an expired or foreign session as a visitor, who signs in again

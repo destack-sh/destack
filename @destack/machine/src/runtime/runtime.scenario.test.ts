@@ -78,10 +78,7 @@ test("stamp instance telemetry", async () => {
         .from(stackObject.installation.table)
         .innerJoin(
             stackObject.installationRevision.table,
-            eq(
-                stackObject.installationRevision.table.id,
-                stackObject.installation.table.targetRevisionId,
-            ),
+            eq(stackObject.installationRevision.table.id, stackObject.installation.table.desiredId),
         )
         .innerJoin(
             stackObject.build.table,

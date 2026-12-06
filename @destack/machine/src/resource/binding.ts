@@ -22,8 +22,9 @@ import {
     type Resource,
     type ResourceType,
     ObjectController,
+    CONSUMER,
 } from "@destack/object";
-import { AccessContext, Caller, principal } from "@destack/access";
+import { AccessContext, accessRelationship, Caller, principal } from "@destack/access";
 import { and, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
 import type { Controller, Projection, Snapshot, Watch } from "@destack/db/database";
 import { PackageId, Kind, type Provisioning } from "@destack/package";
@@ -37,7 +38,14 @@ import {
     StackPlan,
 } from "@destack/object/server";
 import type { BuildReader } from "@destack/package/manifest";
-import { Digest, type Identifier, type JsonObject, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    Digest,
+    type Identifier,
+    type JsonObject,
+    present,
+    schema,
+} from "@destack/schema";
 import { InstallationError } from "@destack/installation/error";
 
 /** A resource kind bindings target, whose providers provision its objects. */
@@ -805,12 +813,8 @@ export class Binder {
     }
 
     /** Relate an installation as consumer of the objects its live deployments' revisions bind. */
-    async relate(
-        context: MethodContext,
-        target: Installation,
-        related: Digest | null,
-    ): Promise<Digest> {
-        // read the bindings of its revisions, the objects they allow, and their digest
+    async relate(context: MethodContext, target: Installation): Promise<void> {
+        // read the bindings of its revisions and the objects they allow
         const scope = TelemetryScope.of(import.meta.destack.package, context.environment.telemetry);
         const bound = await scope.span("destack.binder.relate.read", {}, async () =>
             this.#bound(context, target),
@@ -818,24 +822,32 @@ export class Binder {
         const wanted = await scope.span("destack.binder.relate.uses", {}, async () =>
             this.#uses(context, target, bound),
         );
-        const { consumed, digest } = await scope.span(
-            "destack.binder.relate.digest",
+        const consumed = await scope.span(
+            "destack.binder.relate.consumed",
             {},
             async () => await this.#consumed(context, wanted),
         );
 
-        // relate it to each used type's objects through their declarer once that changed
-        if (digest !== related) {
-            // skip the types it never related
-            const consumer = principal.installation.reference(target.scope, target.id);
-            const relating = consumed.filter(({ ids }) => related !== null || ids.length > 0);
-            for (const { object, ids } of relating) {
+        // read the objects it consumes now
+        const consumer = principal.installation.reference(target.scope, target.id);
+        const related = await context.read(accessRelationship).findMany({
+            where: { scope: target.scope, relation: CONSUMER, subject: consumer },
+        });
+
+        // relate it to each used type's objects through their declarer where they differ
+        for (const { object, ids } of consumed) {
+            const { packageId } = object.policy.definition;
+            const current = related
+                .filter(
+                    (row) => row.object.packageId === packageId && row.object.type === object.name,
+                )
+                .map((row) => row.object.id)
+                .toSorted();
+            if (canonicalize(current) !== canonicalize(ids)) {
                 const declarer = Binder.#declarer(context, target, object);
                 await context.mutate(declarer, [object.call("bind", { consumer, ids })]);
             }
         }
-
-        return digest;
     }
 
     /** Read the bindings of an installation's revisions to its own space. */
@@ -853,7 +865,7 @@ export class Binder {
             .findFirst({ where: { id: target.id } });
         const applied =
             current?.deletedAt === null && current.status === "enabled"
-                ? [current.appliedRevision?.id].filter((id) => id !== undefined)
+                ? [Installation.revision(current)?.id].filter((id) => id !== undefined)
                 : [];
         const running = [...live.map((entry) => entry.installationRevision.id), ...applied];
 
@@ -885,7 +897,7 @@ export class Binder {
         return wanted.flat();
     }
 
-    /** Group an installation's used objects by type, and digest them. */
+    /** Group an installation's used objects by type. */
     async #consumed(context: MethodContext, wanted: readonly ObjectReference[]) {
         // list the objects of each used type the space serves, since only its installed packages store objects
         const used = [...new Set(this.#kinds.flatMap((kind) => kind.used))].filter((object) =>
@@ -901,15 +913,7 @@ export class Binder {
             return { object, ids };
         });
 
-        // digest the types it uses
-        const digest = await Digest.json(
-            consumed
-                .filter(({ ids }) => ids.length > 0)
-                .map(({ object, ids }) => [object.policy.definition.packageId, object.name, ids]),
-            context.environment.crypto,
-        );
-
-        return { consumed, digest };
+        return consumed;
     }
 
     /** Find the kind whose objects have a target's identifier, refusing a target of no kind. */
@@ -956,7 +960,7 @@ export class Binder {
                 // observe the space's resources once an installation targets another revision
                 {
                     table: installation.table,
-                    fields: ["targetRevisionId", "deletedAt"],
+                    fields: ["desiredId", "deletedAt"],
                     on: { scope: "scope" },
                     isObserving: true,
                 },
@@ -1202,7 +1206,7 @@ async function consumersOf(
 
     // read their revisions once
     const ids = [
-        ...installed.flatMap((row) => (row.targetRevision === null ? [] : [row.targetRevision.id])),
+        ...installed.flatMap((row) => (row.desired === null ? [] : [row.desired.id])),
         ...deployed.map((entry) => entry.installationRevision.id),
     ];
     const revisions = new Map(
@@ -1225,8 +1229,7 @@ async function consumersOf(
 
     // list the targeted revisions of live installations, and the deployments running a revision
     const targeted = installed.flatMap((row) => {
-        const revision =
-            row.targetRevision === null ? undefined : revisions.get(row.targetRevision.id);
+        const revision = row.desired === null ? undefined : revisions.get(row.desired.id);
         const isLive = !isMain || row.deletedAt === null;
 
         return revision === undefined || !isLive
@@ -1241,7 +1244,7 @@ async function consumersOf(
             entry.status === "active" &&
             owner !== undefined &&
             owner.deletedAt === null &&
-            owner.targetRevision?.id === entry.installationRevision.id;
+            owner.desired?.id === entry.installationRevision.id;
 
         return revision === undefined
             ? []

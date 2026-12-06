@@ -34,7 +34,7 @@ import { distribution } from "@destack/update/object";
 import updatePackage from "@destack/update/package";
 import { SignedRepository } from "@destack/update/publish";
 import { createRootKey, TestUpdate } from "@destack/update/test";
-import { installation, installationRevision } from "@destack/installation/object";
+import { Installation, installation, installationRevision } from "@destack/installation/object";
 import accountPackage from "@destack/account/package";
 
 /** The fixture stack package, used as a registered checkout. */
@@ -499,7 +499,7 @@ test("drain the spaces before a revoke", async () => {
     await opened.waitUntil(space.database, async () => {
         const rows = await space.database.snapshot().read(installation.table).findMany();
 
-        return rows.some((row) => row.boundGeneration > 0 && row.servedRevision === null);
+        return rows.some((row) => Installation.isBound(row) && row.current === null);
     });
 
     // revoke the machine while the space's controllers serve its installations
@@ -807,12 +807,12 @@ test("follow the distribution on restart", async () => {
             "the installation after the restart",
         );
         const served =
-            row.servedRevision === null
+            row.current === null
                 ? undefined
                 : await database
                       .snapshot()
                       .read(installationRevision.table)
-                      .findFirst({ where: { id: row.servedRevision.id } });
+                      .findFirst({ where: { id: row.current.id } });
 
         return served?.release;
     };

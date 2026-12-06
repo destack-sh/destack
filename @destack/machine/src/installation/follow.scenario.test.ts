@@ -136,7 +136,7 @@ test("refuse a failed installation in a follow", async () => {
             `cannot follow 'binder': failed with ${message}`,
         ],
         captured: [
-            `cannot serve revision '${present(installed.targetRevision, "the targeted revision").id}': ${message}`,
+            `cannot serve revision '${present(installed.desired, "the desired revision").id}': ${message}`,
         ],
     });
 });

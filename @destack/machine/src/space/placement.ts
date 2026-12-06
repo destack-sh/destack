@@ -143,7 +143,7 @@ async function remove(
         .from(installation.table)
         .leftJoin(
             installationRevision.table,
-            eq(installationRevision.table.id, installation.table.targetRevisionId),
+            eq(installationRevision.table.id, installation.table.desiredId),
         )
         .where(eq(installation.table.scope, row.id));
     const live = installed.filter((entry) => entry.deletedAt === null);

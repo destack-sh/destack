@@ -136,9 +136,9 @@ async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
 
     return {
         status: [installation.progress(rolled), reason, message],
-        target: present(rolled.targetRevision?.id, "the targeted revision"),
-        applied: rolled.appliedRevision?.id ?? null,
-        served: rolled.servedRevision?.id ?? null,
+        target: present(rolled.desired?.id, "the desired revision"),
+        applied: object.Installation.isApplied(rolled) ? (rolled.desired?.id ?? null) : null,
+        served: rolled.current?.id ?? null,
         presented: [rolled.title, rolled.icon, rolled.color, rolled.view],
     };
 }
@@ -305,7 +305,7 @@ test("list enabled installations", async () => {
         await database.transaction(async (transaction) => {
             await transaction
                 .update(installation.table)
-                .set({ targetRevisionId: revisionId })
+                .set({ desiredId: revisionId })
                 .where(eq(installation.table.id, id));
             const changed = {
                 ...(status === undefined ? {} : { status }),
@@ -380,7 +380,7 @@ test("roll an installation back", async () => {
         return {
             id,
             revisionId: present(
-                (await readInstalled(fixture.database, id)).targetRevision,
+                (await readInstalled(fixture.database, id)).desired,
                 `the target of ${id}`,
             ).id,
         };
@@ -409,10 +409,7 @@ test("roll an installation back", async () => {
         await fixture.simulation.idle();
 
         return await buildOf(
-            present(
-                (await readInstalled(fixture.database, id)).targetRevision,
-                `the target of ${id}`,
-            ).id,
+            present((await readInstalled(fixture.database, id)).desired, `the target of ${id}`).id,
         );
     };
 
@@ -476,7 +473,7 @@ test("relate an installation to its bucket", async () => {
         .where(
             eq(
                 object.installationRevision.table.id,
-                present(present(applied, "the installation").appliedRevisionId, "its revision"),
+                present(present(applied, "the installation").desiredId, "its revision"),
             ),
         );
     const bound = { target: nth(present(revision, "its revision").bindings, 0).target };
@@ -495,19 +492,17 @@ test("relate an installation to its bucket", async () => {
     });
 });
 
-test("relate an installation again only once the objects it uses change", async () => {
+test("keep an installation's relations while objects it does not use arrive", async () => {
     // relate the boxes to their bucket on a machine shipping the vault
     const { fixture, reader } = await openBoxes([VAULT]);
     await fixture.serve();
     const installed = await fixture.install(reader);
     await fixture.simulation.idle();
-    const related = await boundOf(fixture, installed);
     const relating = await consumedBy(fixture, installed);
 
     // install the vault and bind its secrets, unused by the boxes
     await fixture.install(VAULT.build);
     await fixture.simulation.idle();
-    const served = await boundOf(fixture, installed);
     const serving = await consumedBy(fixture, installed);
 
     // uninstall the boxes
@@ -519,11 +514,9 @@ test("relate an installation again only once the objects it uses change", async 
 
     // keep what the boxes related while the vault arrives, and clear it once they use nothing
     expect({
-        bound: served,
         consumed: serving,
         uninstalled: await consumedBy(fixture, installed),
     }).toEqual({
-        bound: related,
         consumed: relating,
         uninstalled: [],
     });
@@ -815,14 +808,4 @@ async function consumedBy(fixture: TestSpace, installed: Identifier<"installatio
         .where(eq(accessRelationship.relation, "consumer"));
 
     return rows.filter((row) => row.subject === installed);
-}
-
-/** Read the digest of what an installation last related as consumer. */
-async function boundOf(fixture: TestSpace, installed: Identifier<"installation">) {
-    const [row] = await fixture.database
-        .select()
-        .from(object.installation.table)
-        .where(eq(object.installation.table.id, installed));
-
-    return present(row, "the installation").bound;
 }

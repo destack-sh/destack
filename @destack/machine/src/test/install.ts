@@ -1,6 +1,7 @@
 import {
     installation,
     build,
+    DEPLOY_CONDITION,
     Build,
     deployment,
     installationRevision,
@@ -16,7 +17,7 @@ import { testSimulation } from "@destack/object/test";
 import { Digest, Identifier, present, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { release } from "@destack/registry/object";
-import type { InstallationSource } from "@destack/object";
+import { type InstallationSource, SYNCED } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import { HOME_INSTALLATION, space } from "@destack/account/object";
 import { ids, spaceDatabase } from "./space.ts";
@@ -280,10 +281,18 @@ async function installNotes(
                 digest: Digest.parse("e".repeat(64)),
             }),
     );
+    // observe it deployed at its first generation
+    const deployed = {
+        status: "true",
+        reason: SYNCED,
+        message: "",
+        observedGeneration: 1,
+        changedAt: now,
+    } as const;
     await database.transaction(async (transaction) => {
         await transaction
             .update(installation.table)
-            .set({ targetRevisionId: revisionId, appliedRevisionId: revisionId })
+            .set({ desiredId: revisionId, conditions: { [DEPLOY_CONDITION]: deployed } })
             .where(eq(installation.table.id, ids.notes));
     });
 

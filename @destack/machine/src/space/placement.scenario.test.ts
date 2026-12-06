@@ -98,7 +98,7 @@ test("install Home at birth", async () => {
         .select({
             name: installation.table.name,
             packageId: installation.table.packageId,
-            revisionId: installation.table.targetRevisionId,
+            revisionId: installation.table.desiredId,
         })
         .from(installation.table);
     expect({

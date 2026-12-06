@@ -628,7 +628,7 @@ test("retire a suspended deployment", async () => {
         run: [run.instanceId, run.deploymentId, run.scope, run.output, run.workload],
         resources: run.resources,
         bindings: revision.bindings,
-        applied: installed.appliedRevision?.id === installed.targetRevision?.id,
+        applied: object.Installation.revision(installed)?.id === installed.desired?.id,
     }).toEqual({
         deployments: [["active", "server", "bun", "main", mainWorkload]],
         instance: ["running", fixture.machine.id],
@@ -883,10 +883,10 @@ test("serve again after a restart", async () => {
 
     // keep the applied revision and its one deployment, and start its instance again
     expect({
-        applied: [applied.appliedRevision?.id, causeOf(installation, applied).reason],
+        applied: [object.Installation.revision(applied)?.id, causeOf(installation, applied).reason],
         restarted: [
-            restarted.appliedRevision?.id,
-            restarted.servedRevision?.id,
+            object.Installation.revision(restarted)?.id,
+            restarted.current?.id,
             causeOf(installation, restarted).reason,
         ],
         deployments: (await deployments(fixture)).length,
@@ -894,8 +894,8 @@ test("serve again after a restart", async () => {
         after: after.started.map((run) => run.instanceId),
         instances: recorded.map((entry) => [entry.id, entry.status]),
     }).toEqual({
-        applied: [applied.targetRevision?.id, null],
-        restarted: [applied.targetRevision?.id, applied.targetRevision?.id, null],
+        applied: [applied.desired?.id, null],
+        restarted: [applied.desired?.id, applied.desired?.id, null],
         deployments: 1,
         before: [nth(recorded, 0).id],
         after: [nth(recorded, 0).id],
@@ -949,7 +949,7 @@ test("replace a running deployment", async () => {
             entry.status,
         ]),
         instances: recorded.map((entry) => [entry.deployment.id, entry.status, entry.restarts]),
-        applied: installed.appliedRevision?.id,
+        applied: object.Installation.revision(installed)?.id,
     }).toEqual({
         isServedUntilReplaced: true,
         deployments: [
@@ -1103,7 +1103,7 @@ test("refuse a build without outputs", async () => {
         deployments: await deployments(fixture),
         refused,
         synced: Object.values(causeOf(installation, installed)),
-        applied: installed.appliedRevision,
+        applied: object.Installation.revision(installed),
     }).toEqual({
         deployments: [],
         refused: ["NOT_IMPLEMENTED", "RELEASE_UNSUPPORTED", message],
@@ -1126,10 +1126,16 @@ test("observe Ready per generation", async () => {
     await fixture.simulation.idle();
     const next = await readInstalled(database, notes.id);
     expect({
-        revisions: [first.appliedRevision?.id, next.appliedRevision?.id],
+        revisions: [
+            object.Installation.revision(first)?.id,
+            object.Installation.revision(next)?.id,
+        ],
         ready: [readyOf(first), readyOf(next)],
     }).toEqual({
-        revisions: [first.appliedRevision?.id, first.appliedRevision?.id],
+        revisions: [
+            object.Installation.revision(first)?.id,
+            object.Installation.revision(first)?.id,
+        ],
         ready: [
             [first.generation, null, ""],
             [first.generation + 1, null, ""],
@@ -1852,7 +1858,7 @@ test("grant held access on approval", async () => {
         asked: asked.approver,
         call: [opened.call.method, opened.call.input["plan"], opened.as],
         state: decided?.state,
-        applied: [applied.appliedRevision?.id === applied.targetRevision?.id, await roles()],
+        applied: [object.Installation.revision(applied)?.id === applied.desired?.id, await roles()],
     }).toEqual({
         held: [
             "AwaitingApproval",
@@ -1892,7 +1898,7 @@ test("fail a rejected plan", async () => {
     expect({
         refused,
         progress: [installation.progress(held), causeOf(installation, held).message],
-        upgraded: held.appliedRevision?.id === held.targetRevision?.id,
+        upgraded: object.Installation.revision(held)?.id === held.desired?.id,
     }).toEqual({
         refused: [
             "PRECONDITION_FAILED",

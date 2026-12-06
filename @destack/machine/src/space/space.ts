@@ -794,9 +794,7 @@ export class Space {
         const installed = rows.filter((row) => row.deletedAt === null);
 
         // read the targeted revisions' requirements
-        const targeted = installed.flatMap((row) =>
-            row.targetRevision === null ? [] : [row.targetRevision.id],
-        );
+        const targeted = installed.flatMap((row) => (row.desired === null ? [] : [row.desired.id]));
         const revisions = await reader
             .read(installationRevision.table)
             .findMany({ where: { id: { in: targeted } } });
@@ -805,7 +803,7 @@ export class Space {
         const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
         const requirements: PackageRequirement[] = [];
         for (const row of installed) {
-            const revision = revisions.find((each) => each.id === row.targetRevision?.id);
+            const revision = revisions.find((each) => each.id === row.desired?.id);
             if (revision !== undefined) {
                 const description = await this.#describe(revision.declarations);
                 const required = Installation.requires(row, revision, description);
@@ -857,9 +855,11 @@ export class Space {
             where: { scope: this.id, packageId: { in: [...packageIds] } },
         });
         const rows = found.filter((row) => row.deletedAt === null);
-        const applied = rows.flatMap((row) =>
-            row.appliedRevision === null ? [] : [row.appliedRevision.id],
-        );
+        const applied = rows.flatMap((row) => {
+            const running = Installation.revision(row);
+
+            return running === null ? [] : [running.id];
+        });
         const revisions = await reader
             .read(installationRevision.table)
             .findMany({ where: { scope: this.id, id: { in: applied } } });
@@ -873,8 +873,8 @@ export class Space {
                 const release =
                     row === undefined
                         ? this.machine.distribution.release(packageId)?.package.version
-                        : (revisions.find((each) => each.id === row.appliedRevision?.id)?.release ??
-                          pinned);
+                        : (revisions.find((each) => each.id === Installation.revision(row)?.id)
+                              ?.release ?? pinned);
 
                 return [packageId, release ?? null];
             }),
@@ -932,8 +932,8 @@ export class Space {
             return this.root(packageId, this.machine.require(packageId).image);
         }
         // read the revision's build
-        else if (found !== undefined && found.targetRevision !== null) {
-            return InstallationRevision.reader(snapshot, found.targetRevision.id, packageId, this);
+        else if (found !== undefined && found.desired !== null) {
+            return InstallationRevision.reader(snapshot, found.desired.id, packageId, this);
         }
         // read the release the machine links, which runs until a revision replaces it
         else if (linked !== undefined) {
@@ -1536,13 +1536,7 @@ export class Space {
             reads: [
                 {
                     table: installation.table,
-                    fields: [
-                        "targetRevisionId",
-                        "appliedRevisionId",
-                        "servedRevisionId",
-                        "boundGeneration",
-                        "deletedAt",
-                    ],
+                    fields: ["desiredId", "currentId", "conditions", "deletedAt"],
                 },
                 { table: database.table, fields: ["appliedStates"] },
                 { table: deployment.table, fields: ["status"] },
@@ -1658,9 +1652,7 @@ export class Space {
             .read(installation.table)
             .findMany({ where: { scope: spaceId } });
         const revisionIds = installations.flatMap((entry) =>
-            [entry.targetRevision, entry.appliedRevision].flatMap((each) =>
-                each === null ? [] : [each.id],
-            ),
+            [entry.desired, entry.current].flatMap((each) => (each === null ? [] : [each.id])),
         );
         const revisions = await snapshot
             .read(installationRevision.table)
@@ -1681,8 +1673,8 @@ export class Space {
                     const installed = present(
                         installations.find(
                             (entry) =>
-                                entry.targetRevision?.id === revision.id ||
-                                entry.appliedRevision?.id === revision.id,
+                                entry.desired?.id === revision.id ||
+                                entry.current?.id === revision.id,
                         ),
                         `the installation of revision ${revision.id}`,
                     );
@@ -1711,10 +1703,10 @@ export class Space {
             installations.map(async (entry) => {
                 // serve a bound revision whose build is open
                 const isBound =
-                    entry.targetRevision !== null &&
-                    declared.has(entry.targetRevision.id) &&
+                    entry.desired !== null &&
+                    declared.has(entry.desired.id) &&
                     Installation.isBound(entry);
-                const revision = isBound ? entry.targetRevision : entry.appliedRevision;
+                const revision = isBound ? entry.desired : entry.current;
 
                 return revision === null ? [] : [{ installation: entry, revisionId: revision.id }];
             }),
@@ -1875,7 +1867,7 @@ export class Space {
             const [row] = await snapshot
                 .read(installation.table)
                 .findMany({ where: { id: target.id } });
-            const isApplied = row?.appliedRevision?.id === revisionId;
+            const isApplied = row !== undefined && Installation.revision(row)?.id === revisionId;
             const isGranted =
                 !isLent ||
                 (await Grant.find(snapshot, parties, this.machine.environment.clock.now())) !==
@@ -2114,7 +2106,7 @@ export class Space {
             installations,
             runs: {
                 kind: "store",
-                revisionId: present(row.targetRevision, `the revision of ${row.name}`).id,
+                revisionId: present(row.desired, `the revision of ${row.name}`).id,
             },
         };
     }

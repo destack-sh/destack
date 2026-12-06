@@ -184,7 +184,7 @@ export class InstallationController {
         store: ObjectStore,
         binder: Binder,
     ): Controller<typeof installation.table> {
-        // wake the installations of the space by what any of them waits on
+        // match the rows of the installation's space
         const sameSpace = { on: { scope: "scope" } };
 
         return {
@@ -192,17 +192,15 @@ export class InstallationController {
             table: installation.table,
             when: { scope: served.id },
             reads: [
-                // the plan targeting it, its approval, and its removal
+                // the plan choosing its revision, its approval, and its removal
+                // NOTE #Performance: its own deploy reports wake it once more, since conditions are one field
                 {
                     table: installation.table,
-                    fields: ["plannedGeneration", "targetRevisionId", "approvedPlan", "deletedAt"],
+                    fields: ["conditions", "desiredId", "approvedPlan", "deletedAt"],
                 },
-                // the other installations as they resolve, establish types and serve, bringing providers
-                {
-                    table: installation.table,
-                    fields: ["targetRevisionId", "appliedRevisionId", "servedRevisionId"],
-                    ...sameSpace,
-                },
+                // the other installations as the space serves them, moving the releases it requires
+                // NOTE #Performance: wakes every installation of the space, not only the ones requiring it
+                { table: installation.table, fields: ["currentId"], ...sameSpace },
                 // the decision on the change request for its plan
                 { table: changeRequest.table, fields: ["state"], on: { id: "parentId" } },
                 // its deployments
@@ -232,7 +230,7 @@ export class InstallationController {
                 if (
                     selected === undefined ||
                     !served.isPrimary ||
-                    selected.plannedGeneration !== selected.generation ||
+                    !Installation.isPlanned(selected) ||
                     selected.released.includes(DEPLOY_CONDITION) ||
                     (await InstallationController.#isDeployed(served, store, selected))
                 ) {
@@ -317,13 +315,9 @@ export class InstallationController {
         store: ObjectStore,
         row: Select<typeof installation.table>,
     ): Promise<boolean> {
-        // require it live and applied at its target
-        const applied = row.appliedInputs;
-        if (
-            row.deletedAt !== null ||
-            applied === null ||
-            row.appliedRevisionId !== row.targetRevisionId
-        ) {
+        // require it live and applied at its latest change
+        const applied = row.inputs;
+        if (row.deletedAt !== null || applied === null) {
             return false;
         }
 
@@ -341,7 +335,7 @@ export class InstallationController {
             !inputs.machine.isEnforcingEntitlements ||
             (await InstallationController.#isEntitled(served, snapshot, inputs.features));
 
-        return Installation.isApplied(row, inputs) && isEntitled;
+        return Installation.isCurrent(row, inputs) && isEntitled;
     }
 
     /** Report whether the space's account is entitled to every feature, as its plan decides now. */
@@ -426,10 +420,10 @@ export class InstallationController {
         const unserved = rows.filter(
             (row) =>
                 row.deletedAt === null &&
-                row.targetRevision !== null &&
-                row.servedRevision?.id !== row.targetRevision.id,
+                row.desired !== null &&
+                row.current?.id !== row.desired.id,
         );
-        const targeted = unserved.map((row) => present(row.targetRevision, "the revision").id);
+        const targeted = unserved.map((row) => present(row.desired, "the revision").id);
         const revisions = await call
             .read(installationRevision.table)
             .findMany({ where: { id: { in: targeted } } });
@@ -439,7 +433,7 @@ export class InstallationController {
         const images: Digest[] = [];
         for (const row of unserved) {
             const revision = present(
-                revisions.find((each) => each.id === row.targetRevision?.id),
+                revisions.find((each) => each.id === row.desired?.id),
                 `the revision of ${row.name}`,
             );
             const { image } = await Build.require(
@@ -505,11 +499,11 @@ export class InstallationController {
 
         // leave a targeted revision of the chosen build whose bindings still stand
         const targeted =
-            target.targetRevision === null
+            target.desired === null
                 ? undefined
                 : await call
                       .read(installationRevision)
-                      .findFirst({ where: { id: target.targetRevision.id } });
+                      .findFirst({ where: { id: target.desired.id } });
         const isCurrent =
             chosen !== undefined &&
             targeted !== undefined &&
@@ -538,7 +532,7 @@ export class InstallationController {
             );
 
             // target the revision, with the host's image for a distribution package
-            if (revision.id !== target.targetRevision?.id) {
+            if (revision.id !== target.desired?.id) {
                 isRetargeted = true;
                 const hosted = selected.isDistribution ? { hostImage: chosen.image } : {};
                 await call.mutate(call.self, [
@@ -547,10 +541,7 @@ export class InstallationController {
                         target,
                         {
                             fields: {
-                                targetRevision: installationRevision.reference(
-                                    target.scope,
-                                    revision.id,
-                                ),
+                                desired: installationRevision.reference(target.scope, revision.id),
                                 ...hosted,
                             },
                         },
@@ -707,11 +698,11 @@ export class InstallationController {
         // read the revision it targets and its live deployments
         const target = this.#target;
         const revision =
-            target.targetRevision === null
+            target.desired === null
                 ? undefined
                 : await call
                       .read(installationRevision)
-                      .findFirst({ where: { id: target.targetRevision.id } });
+                      .findFirst({ where: { id: target.desired.id } });
         const live = await call.read(deployment).findMany({
             where: {
                 ...Deployment.live(),
@@ -799,16 +790,7 @@ export class InstallationController {
 
     /** Relate the application as consumer of exactly what its live deployments' revisions bind. */
     async #relate(call: InstallationCall): Promise<void> {
-        // relate it as consumer of what its live deployments' revisions bind
-        const target = this.#target;
-        const digest = await this.#options.binder.relate(call, target, target.bound);
-
-        // record what it related once that changed
-        if (digest !== target.bound) {
-            await call.mutate(call.self, [
-                Report.call(installation, target, { fields: { bound: digest } }, DEPLOY_CONDITION),
-            ]);
-        }
+        await this.#options.binder.relate(call, this.#target);
     }
 
     /** Deploy each new workload output of a revision's build and drain the replaced deployments. */
@@ -893,13 +875,13 @@ export class InstallationController {
             this.#partition(call, revision, workloads, live),
         );
         if (
-            target.appliedRevision?.id === revision.id &&
+            Installation.revision(target)?.id === revision.id &&
             fresh.length === 0 &&
             replaced.length === 0
         ) {
             // skip a revision applied at this generation against what it would apply against now
             const inputs = await this.#inputs(call, revision, description);
-            if (Installation.isApplied(target, inputs)) {
+            if (Installation.isCurrent(target, inputs)) {
                 return;
             }
 
@@ -909,7 +891,7 @@ export class InstallationController {
             }
             await InstallationAccess.upsert(call, target, description);
             await this.#redeclare(call, revision);
-            await this.#observeApplied(call, inputs);
+            await this.#observeApplied(call, inputs, await InstallationPresentation.of(build));
 
             return;
         }
@@ -1034,25 +1016,16 @@ export class InstallationController {
         await this.#span("declare", () => this.#redeclare(call, revision));
 
         // observe the revision applied, presenting the installation as its build's package does
-        await this.#observeApplied(call, await this.#inputs(call, revision, description));
-        const presentation = await InstallationPresentation.of(build);
-        await call.mutate(call.self, [
-            Report.call(
-                installation,
-                target,
-                {
-                    fields: {
-                        appliedRevision: installationRevision.reference(target.scope, revision.id),
-                        ...presentation,
-                    },
-                },
-                DEPLOY_CONDITION,
-            ),
-        ]);
+        const inputs = await this.#inputs(call, revision, description);
+        await this.#observeApplied(call, inputs, await InstallationPresentation.of(build));
     }
 
     /** Observe the applied revision deployed at its generation, against the inputs it applied. */
-    async #observeApplied(call: InstallationCall, inputs: InstallationInputs): Promise<void> {
+    async #observeApplied(
+        call: InstallationCall,
+        inputs: InstallationInputs,
+        presentation: InstallationPresentation | null,
+    ): Promise<void> {
         // fail while its checkout fails, else decide it true once it runs its version, else wait for its plan
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const target = new InstallationTarget(this.#target, this.#options.space);
@@ -1075,10 +1048,10 @@ export class InstallationController {
                 fields: {
                     plan: null,
                     approvedPlan: null,
-                    boundGeneration: this.#target.generation,
-                    appliedInputs: inputs,
+                    inputs,
                     waitTable: null,
                     waitCondition: null,
+                    ...presentation,
                 },
             },
             DEPLOY_CONDITION,
@@ -1304,10 +1277,7 @@ export class InstallationController {
             await call.observe(
                 installation,
                 this.#target,
-                {
-                    ...Installation.waiting("WaitingForSpace", unserved),
-                    fields: { boundGeneration: this.#target.generation },
-                },
+                Installation.waiting("WaitingForSpace", unserved),
                 DEPLOY_CONDITION,
             );
         }
@@ -1338,18 +1308,19 @@ export class InstallationController {
         build: BuildReader,
         image: Digest,
     ): Promise<boolean> {
-        // pass a first deploy and a redeploy of the applied revision
+        // pass a first deploy and a redeploy of the revision it runs
         const target = this.#target;
-        if (target.appliedRevision === null || target.appliedRevision.id === revision.id) {
+        const running = Installation.revision(target);
+        if (running === null || running.id === revision.id) {
             return false;
         }
 
-        // plan the upgrade from the applied revision, with the access the build asks beyond it
+        // plan the upgrade from the revision it runs, with the access the build asks beyond it
         const applied = await call
             .read(installationRevision)
-            .findFirst({ where: { id: target.appliedRevision.id } });
+            .findFirst({ where: { id: running.id } });
         const plan = await this.#planUpgrade(
-            present(applied, `revision ${target.appliedRevision.id}`),
+            present(applied, `revision ${running.id}`),
             build,
             image,
             call.environment.crypto,
@@ -1789,7 +1760,7 @@ export async function describeUngranted(
                   },
               });
     const isResolved = (row: (typeof rows)[number]) =>
-        row.targetRevision !== null || InstallationTarget.isPinned(row);
+        row.desired !== null || InstallationTarget.isPinned(row);
     const waiting = required
         .filter(
             (entry) =>

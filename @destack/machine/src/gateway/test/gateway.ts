@@ -229,9 +229,8 @@ export async function deployNotes(
         await transaction
             .update(installation.table)
             .set({
-                targetRevisionId: revisionId,
-                appliedRevisionId: revisionId,
-                servedRevisionId: revisionId,
+                desiredId: revisionId,
+                currentId: revisionId,
             })
             .where(eq(installation.table.id, ids.notes));
     });
