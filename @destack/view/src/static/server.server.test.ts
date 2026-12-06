@@ -202,7 +202,7 @@ test("fail at the render deadline", async () => {
     );
 
     // pass the deadline after the shell streamed: the page ends with its boundaries' templates and
-    //  scripts, and the render and the refused open are reported
+    //  scripts, and the render and the card query it waits for are reported
     clock.advance(5000);
     const html = await response.text();
     const tail = html.slice(html.indexOf("</html>") + "</html>".length);
@@ -213,7 +213,7 @@ test("fail at the render deadline", async () => {
         "",
         [
             "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
-            "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
+            "FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
         ],
     ]);
 });
