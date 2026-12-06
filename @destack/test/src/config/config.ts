@@ -702,7 +702,7 @@ async function extensionSources(directory: string, files: FileSystem): Promise<s
     );
     const file = manifest.exports?.[subpath];
     if (typeof file !== "string") {
-        throw new TypeError(`'${directory}' exports no build module at '${subpath}'`);
+        throw new TypeError(`'${directory}' must export a build module at '${subpath}'`);
     }
 
     // list the modules of the export's directory, its tests aside
