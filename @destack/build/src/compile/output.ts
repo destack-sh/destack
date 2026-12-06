@@ -882,7 +882,7 @@ export class ModuleOutput implements Compilation {
         const directory = compiled.output.directory;
         const unmapped = this.#unmapped(generated);
         for (const entry of generated) {
-            // skip the source map of a codegen chunk
+            // skip the source map of a generated chunk
             if (unmapped.has(entry.fileName)) {
                 continue;
             }
@@ -953,24 +953,24 @@ export class ModuleOutput implements Compilation {
         }
     }
 
-    /** List the source maps of chunks built from codegen sources only. */
+    /** List the source maps of chunks built from generated sources only. */
     #unmapped(generated: readonly (OutputChunk | OutputAsset)[]): ReadonlySet<string> {
-        // map every chunk of a package without codegen
+        // map every chunk of a package without generated sources
         const { project } = this;
-        const globs = project.packageJson.definition.codegen ?? [];
+        const globs = project.packageJson.definition.generated ?? [];
         if (globs.length === 0) {
             return new Set();
         }
 
-        // take the maps of chunks of codegen sources only
-        const isCodegen = (id: string) =>
+        // take the maps of chunks of generated sources only
+        const isGenerated = (id: string) =>
             id.startsWith(`${project.directory}/`) &&
             SideEffects.has(globs, relativePath(project.directory, modulePath(id)));
         const maps = generated.flatMap((entry) =>
             entry.type === "chunk" &&
             entry.sourcemapFileName !== null &&
             entry.moduleIds.length > 0 &&
-            entry.moduleIds.every(isCodegen)
+            entry.moduleIds.every(isGenerated)
                 ? [entry.sourcemapFileName]
                 : [],
         );

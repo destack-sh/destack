@@ -346,20 +346,20 @@ test("write server assets", async () => {
     }
 });
 
-test("build codegen sources without source maps", async () => {
-    // compile the library with a codegen module
+test("build generated sources without source maps", async () => {
+    // compile the library with a generated module
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
-    const directory = await files.makeTemporaryDirectory("build-codegen-");
+    const directory = await files.makeTemporaryDirectory("build-generated-");
     const source = join(directory, "source");
     await files.copy(
         fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
         source,
     );
     const definition = await files.readTextFile(join(source, "destack.json"));
-    const codegen = definition.replace('"runtimes"', '"codegen": ["src/shape.ts"], "runtimes"');
-    await files.writeTextFile(join(source, "destack.json"), codegen);
+    const generated = definition.replace('"runtimes"', '"generated": ["src/shape.ts"], "runtimes"');
+    await files.writeTextFile(join(source, "destack.json"), generated);
     await files.writeTextFile(join(source, "src/shape.ts"), "export default { sides: 4 };\n");
     const index = await files.readTextFile(join(source, "src/index.ts"));
     const loader = 'export const shape = () => import("./shape.ts");\n';
@@ -371,7 +371,7 @@ test("build codegen sources without source maps", async () => {
     });
 
     try {
-        // build, then read the output's files and the codegen chunk
+        // build, then read the output's files and the generated chunk
         const { build } = await builder.build({
             directory: source,
             dependencies: {},
@@ -384,7 +384,7 @@ test("build codegen sources without source maps", async () => {
             .filter((path) => path.startsWith("output/library/"));
         const shape = present(
             (await build.files()).find((file) => file.path.includes("/shape-")),
-            "the codegen chunk",
+            "the generated chunk",
         );
         const code = new TextDecoder().decode(await build.load(shape.path)).trim();
 
