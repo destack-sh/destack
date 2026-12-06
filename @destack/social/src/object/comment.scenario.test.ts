@@ -55,6 +55,7 @@ test("comment in threads", async () => {
         field: "body",
         anchor: { element: { run: "alice.1", offset: 0 }, side: "before" },
         head: { element: { run: "alice.1", offset: 9 }, side: "after" },
+        kind: "text",
     };
     const first = await fixture.call(
         "alice",

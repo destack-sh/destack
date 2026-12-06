@@ -162,5 +162,5 @@ async function rows(client: TestFollower) {
 function cursor(offset: number): TextSelection {
     const at = { element: { run: "alice.1", offset }, side: "after" } as const;
 
-    return { field: "body", anchor: at, head: at };
+    return { field: "body", anchor: at, head: at, kind: "text" };
 }
