@@ -565,7 +565,13 @@ export class ChangeSet {
             const committed = page.changes.filter((change) => change.sequence <= position.sequence);
             const touched = committed.find((change) => reads.touches(change));
             if (touched !== undefined) {
+                // record the change on the losing span: its table, row key and operation
                 const name = touched.table[TABLE].name;
+                transaction.state.scope.span.current()?.setAttributes({
+                    "destack.conflict.table": name,
+                    "destack.conflict.key": Object.values(touched.key).map(String),
+                    "destack.conflict.operation": touched.operation,
+                });
                 throw DatabaseError.of(
                     "UPDATE_CONFLICT",
                     `cannot commit the transaction: another commit changed what it read in '${name}'`,
