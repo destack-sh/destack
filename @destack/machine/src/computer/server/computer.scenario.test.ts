@@ -318,6 +318,7 @@ test("record each start", async () => {
 });
 
 test("send desktop telemetry", async () => {
+    // open the owner's home, whose Home installs observability
     const { home: computer, login } = await TestComputer.home();
     const { device, machine } = computer;
     const session = await device.session(login);
