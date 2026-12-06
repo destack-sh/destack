@@ -1,51 +1,51 @@
-/** What text comes out by. */
+/** The unit text comes out by. */
 export type TextUnit = "word" | "character" | "line";
 
 /** The milliseconds text waits to come out evenly, about the gap between two bursts. */
 const LATENCY = 200;
 
-/** The milliseconds text that waited longer takes to come out, without a lump. */
+/** The milliseconds to release text that waited longer, without a lump. */
 const LATE = 100;
 
-/** The longest a lone unit waits, in milliseconds, three frames of 60 a second. */
+/** The longest wait of a single unit: three frames at 60 Hz. */
 const LONELY = 50;
 
-/** How much of its past the pace of arrival keeps, per millisecond: half of it after 350 ms. */
+/** The decay of the arrival rate per millisecond: half after 350 ms. */
 const MEMORY = 0.998;
 
-/** The segmenter of words, spaces and punctuation apart. */
+/** The word segmenter. */
 const WORDS = new Intl.Segmenter(undefined, { granularity: "word" });
 
-/** The segmenter of the characters people read. */
+/** The grapheme segmenter. */
 const CHARACTERS = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-/** Text that arrives in bursts, let out evenly and never long after it arrived. */
+/** Text that arrives in bursts and comes out evenly, with bounded delay. */
 export class TextPacer {
-    /** What it comes out by, which may change as it does. */
+    /** The unit, which may change. */
     unit: TextUnit;
-    /** The text let out. */
+    /** The released text. */
     #text = "";
-    /** The text that waits. */
+    /** The waiting text. */
     #waiting = "";
-    /** Whether all of it arrived. */
+    /** Whether all text arrived. */
     #isFinished = false;
-    /** How many units arrive a millisecond, over the last second or so. */
+    /** The arrival rate in units per millisecond, over about a second. */
     #arrival = 0;
-    /** How many units have arrived since the last release. */
+    /** The units that arrived since the last release. */
     #arrived = 0;
-    /** The units due that are not let out yet, under one. */
+    /** The fraction of a due unit not released yet. */
     #due = 0;
     /** The time of the last release, undefined before any. */
     #last: number | undefined;
-    /** Where the text that waits ends that arrived by a time, the oldest first. */
+    /** The end of the waiting text that arrived by each time, oldest first. */
     #arrivals: readonly { readonly time: number; readonly end: number }[] = [];
 
-    /** Let text out by a unit. */
+    /** Release text by a unit. */
     constructor(unit: TextUnit) {
         this.unit = unit;
     }
 
-    /** Read the text let out so far. */
+    /** Read the released text. */
     get text(): string {
         return this.#text;
     }
@@ -55,9 +55,9 @@ export class TextPacer {
         return this.#waiting !== "";
     }
 
-    /** Take the text that arrived so far, which may change what is let out. */
+    /** Set the text that arrived so far. */
     update(text: string): void {
-        // keep what is let out as far as it is the same
+        // retain the released text while it matches
         let same = 0;
         while (same < this.#text.length && this.#text[same] === text[same]) {
             same += 1;
@@ -68,12 +68,12 @@ export class TextPacer {
         this.#arrived += Math.max(0, this.#units().length - before);
     }
 
-    /** Tell that all of the text arrived, its last unit being whole. */
+    /** Mark the text as complete. */
     finish(): void {
         this.#isFinished = true;
     }
 
-    /** Let out all of the text. */
+    /** Release all text. */
     flush(): string {
         this.#text += this.#waiting;
         this.#waiting = "";
@@ -81,9 +81,9 @@ export class TextPacer {
         return this.#text;
     }
 
-    /** Let out what is due at a time in milliseconds, reading the text let out so far. */
+    /** Release the text due at a time, and return the released text. */
     release(now: number): string {
-        // keep the pace of arrival, newer text counting more
+        // update the arrival rate, weighting new text more
         const units = this.#units();
         const passed = this.#last === undefined ? 0 : Math.max(0, now - this.#last);
         const kept = MEMORY ** passed;
@@ -93,7 +93,7 @@ export class TextPacer {
         }
         this.#last = now;
 
-        // note when the newest text arrived, and leave what is out
+        // note the newest arrival
         const end = this.#text.length + this.#waiting.length;
         if (end > (this.#arrivals.at(-1)?.end ?? 0)) {
             this.#arrivals = [...this.#arrivals, { time: now, end }];
@@ -101,14 +101,14 @@ export class TextPacer {
         this.#arrivals = this.#arrivals.filter((arrival) => arrival.end > this.#text.length);
         const [oldest] = this.#arrivals;
         if (oldest === undefined || units.length === 0) {
-            // count a word that is not whole as arriving until it is
+            // count a partial word as still arriving
             this.#arrivals = [];
             this.#due = 0;
 
             return this.#text;
         }
 
-        // let out as fast as it arrives, faster the more waits, and what waited long right away
+        // release at the arrival rate, faster when more waits, and old text at once
         const share = (oldest.end - this.#text.length) / this.#waiting.length;
         const isLate = now - oldest.time > LATENCY;
         const pace = Math.max(
@@ -127,9 +127,9 @@ export class TextPacer {
         return this.#text;
     }
 
-    /** List the whole units that wait, the last one left out while more may join it. */
+    /** List the whole waiting units, except a last one that may grow. */
     #units(): string[] {
-        // split at the ends of lines
+        // split at line ends
         const text = this.#waiting;
         if (this.unit === "line") {
             const lines = text.match(/[^\n]*\n|[^\n]+$/gu) ?? [];
@@ -137,7 +137,7 @@ export class TextPacer {
             return this.#isFinished || text.endsWith("\n") ? lines : lines.slice(0, -1);
         }
 
-        // else into characters, or words with the spaces and punctuation after them
+        // else into characters, or words with their trailing spaces and punctuation
         const isWords = this.unit === "word";
         const segments = Array.from((isWords ? WORDS : CHARACTERS).segment(text));
         const units: string[] = [];

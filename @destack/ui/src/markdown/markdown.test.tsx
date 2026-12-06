@@ -1,4 +1,4 @@
-import { Block } from "@destack/object";
+import { TextBlock } from "@destack/object";
 import { Markdown } from "@destack/object/markdown";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
@@ -20,10 +20,10 @@ test("read and replace text", () => {
     flush();
 
     expect({
-        first: Block.plain(first),
+        first: TextBlock.plain(first),
         second,
         isKept: first[0] === second[0],
-        third: Block.plain(result.blocks()),
+        third: TextBlock.plain(result.blocks()),
     }).toEqual({
         first: "One\nIt is bol\n",
         second: Markdown.parse("# One\n\nIt is **bold** now"),

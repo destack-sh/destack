@@ -1,4 +1,4 @@
-import { Block } from "@destack/object";
+import { TextBlock } from "@destack/object";
 import {
     type Accessor,
     createEffect,
@@ -10,51 +10,51 @@ import {
 } from "@destack/view";
 import { isMotionReduced } from "@destack/view/motion";
 import { loopFrames } from "@destack/view/primitives/raf";
-import { TextPacer } from "./pacer.ts";
+import { TextPacer, type TextUnit } from "./pacer.ts";
 
-/** What text comes up by while it is written. */
-export type RichTextReveal = "line" | "word" | "character" | "none";
+/** The unit of revealed text, or none to show it at once. */
+export type TextReveal = TextUnit | "none";
 
-/** The blocks whose text comes up by their own lines and rows, as half of one jumps. */
+/** The blocks that reveal by line and row, since half a line jumps. */
 const BY_LINE: ReadonlySet<string> = new Set(["codeBlock", "table"]);
 
-/** The milliseconds between two lines, about what an eye takes to start one. */
+/** The milliseconds between two lines, about an eye's saccade. */
 const GAP = 80;
 
-/** The milliseconds all lines that wait take to come up, however many. */
+/** The milliseconds to reveal all waiting lines. */
 const CATCH_UP = 400;
 
-/** The milliseconds a line that is not full waits after its last word, longer than most bursts. */
+/** The wait of a partial line after its last word, longer than most bursts. */
 const IDLE = 350;
 
-/** The milliseconds a line that is not full waits after its first word, however many follow. */
+/** The wait of a partial line after its first word. */
 const PATIENCE = 1000;
 
-/** The attribute of a stretch of text that comes up. */
+/** The attribute of a revealing stretch. */
 export const REVEALED = "data-revealed";
 
-/** The blocks of a text that show, and the stretches of it that come up. */
+/** A text's visible blocks and its revealing stretches. */
 export interface Reveal {
-    /** The blocks that show. */
-    readonly blocks: Accessor<readonly Block[]>;
-    /** Report whether text that is drawn now waits to come up. */
+    /** The visible blocks. */
+    readonly blocks: Accessor<readonly TextBlock[]>;
+    /** Report whether text rendered now waits. */
     readonly isWaiting: () => boolean;
-    /** Report whether text that is drawn now fades in. */
+    /** Report whether text rendered now fades in. */
     readonly isFading: () => boolean;
-    /** Wait to bring up a stretch of text, until it goes. */
+    /** Delay a stretch until it unmounts. */
     readonly add: (stretch: Element) => void;
 }
 
-/** Bring up the text of blocks as it is written, by a unit. */
+/** Reveal blocks by a unit as they stream. */
 export function createReveal(options: {
     /** The blocks. */
-    readonly blocks: Accessor<readonly Block[]>;
-    /** Report whether the text is still being written. */
+    readonly blocks: Accessor<readonly TextBlock[]>;
+    /** Report whether the text is still streaming. */
     readonly isStreaming: Accessor<boolean>;
-    /** Read what the text comes up by. */
-    readonly unit: Accessor<RichTextReveal>;
+    /** Read the unit. */
+    readonly unit: Accessor<TextReveal>;
 }): Reveal {
-    // show text that is whole at once
+    // show complete text at once
     const environment = useEnvironment();
     const start = untrack(options.isStreaming) ? 0 : Number.POSITIVE_INFINITY;
     const [length, setLength] = createSignal(start, { ownedWrite: true });
@@ -67,11 +67,13 @@ export function createReveal(options: {
     };
     onCleanup(pause);
 
-    // bring up what is due on each frame, until all of it is up
+    // reveal due text on each frame
     let plain = "";
+    let whole: readonly TextBlock[] | undefined;
     let isWritten = false;
-    let unit: RichTextReveal = "none";
-    const isLineWise = (): boolean => isByLine(Block.cut(untrack(options.blocks), untrack(length)));
+    let unit: TextReveal = "none";
+    const isLineWise = (): boolean =>
+        isByLine(TextBlock.cut(untrack(options.blocks), untrack(length)));
     const step = (time: number): void => {
         if (unit === "line") {
             setLength(lines.step(time, plain, isWritten, isLineWise()));
@@ -91,19 +93,20 @@ export function createReveal(options: {
             chosen: options.unit(),
         }),
         ({ blocks, isStreaming, chosen }) => {
-            // leave text that shows whole, unless it is written again
+            // skip text that shows whole, unless rewritten
             const isWhole = untrack(length) === Number.POSITIVE_INFINITY;
             if (isWhole && !isStreaming) {
-                plain = Block.plain(blocks);
+                whole = blocks;
 
                 return;
             }
-            const before = plain;
-            const written = Block.plain(blocks);
+            const before = whole === undefined ? plain : TextBlock.plain(whole);
+            whole = undefined;
+            const written = TextBlock.plain(blocks);
             plain = isStreaming ? written.trimEnd() : written;
             isWritten = !isStreaming;
 
-            // go on after what shows whole, and by another unit after what it brought up
+            // continue after the visible text by the unit
             if (isWhole || chosen !== unit) {
                 const shown = isWhole ? before.trimEnd().length : untrack(length);
                 pacer = new TextPacer("word");
@@ -115,7 +118,7 @@ export function createReveal(options: {
             }
             unit = chosen;
 
-            // show it at once where nobody sees it move
+            // show it at once when hidden
             const isStill =
                 unit === "none" || document.hidden || isMotionReduced(document.documentElement);
             if (isStill) {
@@ -126,7 +129,7 @@ export function createReveal(options: {
                 return;
             }
 
-            // else bring it up from where it is
+            // else reveal it from its position
             pacer.update(plain);
             if (isWritten) {
                 pacer.finish();
@@ -136,22 +139,22 @@ export function createReveal(options: {
     );
 
     return {
-        blocks: createMemo(() => Block.cut(options.blocks(), length())),
+        blocks: createMemo(() => TextBlock.cut(options.blocks(), length())),
         isWaiting: () => unit === "line" && stop !== undefined,
         isFading: () => unit !== "line" && unit !== "none" && stop !== undefined,
         add: (stretch) => lines.add(stretch),
     };
 }
 
-/** The lines of a text that come up one after another. */
+/** The lines of a text that reveal in order. */
 class Lines {
-    /** The stretches that wait, with when each was seen first. */
+    /** The waiting stretches and when each appeared. */
     readonly #waiting = new Map<Element, number | undefined>();
-    /** Where the line of the text starts that comes up next. */
+    /** The start of the next line to reveal. */
     #start = 0;
-    /** The length of the text that is drawn. */
+    /** The rendered length. */
     #length = 0;
-    /** When a line came up last. */
+    /** The time of the last revealed line. */
     #last = Number.NEGATIVE_INFINITY;
 
     /** Whether no stretch waits. */
@@ -159,18 +162,18 @@ class Lines {
         return this.#waiting.size === 0;
     }
 
-    /** Start after a length that shows. */
+    /** Start after a visible length. */
     start(length: number): void {
         this.#start = length;
         this.#length = length;
     }
 
-    /** Wait to bring up a stretch. */
+    /** Delay a stretch. */
     add(stretch: Element): void {
         this.#waiting.set(stretch, undefined);
     }
 
-    /** Bring up every stretch. */
+    /** Reveal every stretch. */
     show(): void {
         for (const stretch of this.#waiting.keys()) {
             stretch.setAttribute(REVEALED, "");
@@ -178,9 +181,9 @@ class Lines {
         this.#waiting.clear();
     }
 
-    /** Bring up the line that is due at a time, reading how much of the text to draw. */
+    /** Reveal the line due at a time, and return the length to render. */
     step(time: number, plain: string, isWritten: boolean, isByLineBreak: boolean): number {
-        // draw the line that comes up, as far as it is there, or whole where half of it jumps
+        // render the current line, or all of it if half would jump
         this.#start = Math.min(this.#start, plain.length);
         const lineBreak = plain.indexOf("\n", this.#start);
         const end = lineBreak === -1 ? plain.length : lineBreak + 1;
@@ -188,7 +191,7 @@ class Lines {
         const isDrawn = this.#length >= end;
         this.#length = isWhole || !isByLineBreak ? end : this.#start;
 
-        // wait between two lines, less the more of them wait
+        // wait between lines, less when more wait
         for (const [stretch, since] of this.#waiting) {
             if (!stretch.isConnected) {
                 this.#waiting.delete(stretch);
@@ -201,7 +204,7 @@ class Lines {
             return this.#length;
         }
 
-        // bring up the first visible line, once it is full or waited long
+        // reveal the first line once full or waited long
         const [first, next] = this.#visible();
         if (first !== undefined) {
             const times = first.map((stretch) => this.#waiting.get(stretch) ?? time);
@@ -214,7 +217,7 @@ class Lines {
                 this.#last = time;
             }
         }
-        // else go on to the next line of the text, once this one is drawn
+        // else move to the next line once rendered
         else if (isWhole && isDrawn && end > this.#start) {
             this.#start = end;
             this.#last = time;
@@ -223,9 +226,9 @@ class Lines {
         return this.#length;
     }
 
-    /** Group the stretches that wait by the lines they are drawn on. */
+    /** Group the waiting stretches by line. */
     #visible(): Element[][] {
-        // put them in the order of the page, and start a line below the last
+        // sort them in page order and start a new line below the last
         const lines: Element[][] = [];
         let bottom = Number.NEGATIVE_INFINITY;
         const stretches = [...this.#waiting.keys()].toSorted((one, other) =>
@@ -244,8 +247,8 @@ class Lines {
     }
 }
 
-/** Report whether text at the end of blocks comes up by its own lines. */
-function isByLine(blocks: readonly Block[]): boolean {
+/** Report whether text at the end of the blocks reveals by line. */
+function isByLine(blocks: readonly TextBlock[]): boolean {
     const last = blocks.at(-1);
 
     return last !== undefined && (BY_LINE.has(last.type) || isByLine(last.blocks));

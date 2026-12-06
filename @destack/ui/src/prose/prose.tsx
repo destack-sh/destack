@@ -7,8 +7,8 @@ import { type ElementProperties, renderElement } from "../render/index.ts";
 /** The longest line of running text, in characters, the measure long-form text reads best at. */
 const MEASURE = "65ch";
 
-/** The leading of running text, Tailwind Typography's 28px over 16px. */
-const LEADING = 1.75;
+/** The line height of body text: 25.6px at 16px. */
+const LEADING = 1.6;
 
 /** The styles of a prose container; its elements take theirs from `prose.css`. */
 const styles = style.create({

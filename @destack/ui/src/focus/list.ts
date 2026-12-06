@@ -175,6 +175,8 @@ export interface ListStateOptions extends ListDelegateOptions {
     readonly mode?: FocusMode;
     /** Read the key that has the focus until one is focused from the items. */
     readonly initial?: (collection: Collection<ListItem>) => string | undefined;
+    /** Report whether an item shows, every item by default. */
+    readonly isShown?: (item: ListItem) => boolean;
 }
 
 /** The items child components add in document order and the one focused key moving through them. */
@@ -193,7 +195,7 @@ export class ListState {
         // collect the items in the order of their elements and move one focused key through them
         this.items = new CollectionBuilder((item) => item.element());
         this.collection = new Collection({
-            sections: () => [{ key: "items", items: this.items.items() }],
+            sections: () => [{ key: "items", items: this.#shown(options) }],
             key: (item) => item.key,
             text: (item) => item.text(),
             isDisabled: (item) => item.isDisabled(),
@@ -233,5 +235,13 @@ export class ListState {
     add(item: ListItem): void {
         this.items.add(item);
         this.focus.bind(() => item.key, item.element);
+    }
+
+    /** Read the items that show. */
+    #shown(options: ListStateOptions): readonly ListItem[] {
+        const items = this.items.items();
+        const isShown = options.isShown;
+
+        return isShown === undefined ? items : items.filter((item) => isShown(item));
     }
 }

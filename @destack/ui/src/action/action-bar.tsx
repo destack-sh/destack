@@ -1,11 +1,13 @@
 import xIcon from "@destack/icon/phosphor/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { surface } from "@destack/theme/surface";
 import { text } from "@destack/theme/text";
-import { color, motion, radius, shadow, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { motion, space, weight } from "@destack/theme/tokens.stylex";
 import { createContext, type JSX, omit, Show, useContext, useLocale } from "@destack/view";
 import { clearSelection } from "./action.ts";
 import { type ItemPlace, placeItems } from "./place.ts";
+import { Autocomplete } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -29,12 +31,6 @@ const styles = style.create({
         zIndex: 2,
         maxWidth: `calc(100% - 2 * ${space[4]})`,
         padding: space[1],
-        borderWidth: stroke.border,
-        borderStyle: "solid",
-        borderColor: color.border,
-        borderRadius: radius[4],
-        backgroundColor: color.popover,
-        boxShadow: shadow.overlay,
         transform: {
             default: "translateX(-50%)",
             ":dir(rtl)": "translateX(50%)",
@@ -106,7 +102,12 @@ export function ActionBar(properties: ActionBarProperties): JSX.Element {
                     "div",
                     "action-bar",
                     rest,
-                    () => [text.sm, styles.bar, styles[placement()]],
+                    () => [
+                        text.sm,
+                        placement() === "floating" && surface.overlay,
+                        styles.bar,
+                        styles[placement()],
+                    ],
                     {
                         role: "group" as const,
                         ref: placeItems({
@@ -155,24 +156,26 @@ export function ActionBarMenu(properties: ButtonProperties): JSX.Element {
     const locale = useLocale();
 
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger
-                render={(attributes) => (
-                    <Button
-                        {...attributes}
-                        size="sm"
-                        variant="ghost"
-                        data-slot="action-bar-menu"
-                        {...properties}
-                    />
-                )}
-            >
-                {contentOr(properties, () => locale.render(t.context("title")`Actions`))}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top">
-                <MenuActionList />
-            </DropdownMenuContent>
-        </DropdownMenu>
+        <Autocomplete>
+            <DropdownMenu>
+                <DropdownMenuTrigger
+                    render={(attributes) => (
+                        <Button
+                            {...attributes}
+                            size="sm"
+                            variant="ghost"
+                            data-slot="action-bar-menu"
+                            {...properties}
+                        />
+                    )}
+                >
+                    {contentOr(properties, () => locale.render(t.context("title")`Actions`))}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top">
+                    <MenuActionList />
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </Autocomplete>
     );
 }
 

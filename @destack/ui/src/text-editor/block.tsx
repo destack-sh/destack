@@ -1,0 +1,204 @@
+import { type Message, t } from "@destack/locale";
+import type { ChosenIcon, TextBlockNode, TextSpan } from "@destack/object";
+
+/** The column identifiers of a new table. */
+const COLUMNS = ["a", "b", "c"] as const;
+
+/** The rows of a new table, including the header. */
+const ROWS = 3;
+
+/** The TeX of a new inline equation: a variable, opened as TeX by Backspace. */
+const INLINE_EQUATION = "x";
+
+/** The columns of a new column layout. */
+const SIDE_BY_SIDE = 2;
+
+/** The kit's block kinds. */
+export const TEXT_EDITOR_BLOCKS: readonly TextEditorBlock[] = blocksOf();
+
+/** A block kind: its spans, and how people find it. */
+export interface TextEditorBlock {
+    /** The identifier, such as heading1. */
+    readonly id: string;
+    /** The title, such as Heading 1. */
+    readonly title: Message;
+    /** Other search words, such as h1. */
+    readonly keywords: readonly string[];
+    /** The icon. */
+    readonly icon: ChosenIcon;
+    /** The spans to insert: one block node, or a table's rows and cells. */
+    readonly spans: readonly TextSpan[];
+}
+
+/** Build a block node span, at depth zero by default. */
+function nodeOf(type: string, value: TextBlockNode["value"], depth = 0): TextSpan {
+    return { node: { type, value, depth } };
+}
+
+/** Build the kit's block kinds. */
+function blocksOf(): readonly TextEditorBlock[] {
+    // write a table, its rows and their cells
+    const table: TextSpan[] = [
+        nodeOf("table", {
+            columns: COLUMNS.map((id) => ({ id, width: null, align: "start", background: null })),
+            hasHeaderRow: true,
+            hasHeaderColumn: false,
+        }),
+        ...Array.from({ length: ROWS }, () => [
+            nodeOf("tableRow", { background: null }, 1),
+            ...COLUMNS.map((column) => nodeOf("tableCell", { column, background: null }, 2)),
+        ]).flat(),
+    ];
+
+    // write two columns with a paragraph each
+    const columns: TextSpan[] = [
+        nodeOf("columns", null),
+        ...Array.from({ length: SIDE_BY_SIDE }, () => [
+            nodeOf("column", null, 1),
+            nodeOf("paragraph", null, 2),
+        ]).flat(),
+    ];
+
+    return [
+        {
+            id: "text",
+            title: t.context("option")`Text`,
+            keywords: ["paragraph", "plain"],
+            icon: { icon: "text-t" },
+            spans: [nodeOf("paragraph", null)],
+        },
+        {
+            id: "heading1",
+            title: t.context("option")`Heading 1`,
+            keywords: ["h1", "title"],
+            icon: { icon: "text-h-one" },
+            spans: [nodeOf("heading", { level: 1, isToggle: false })],
+        },
+        {
+            id: "heading2",
+            title: t.context("option")`Heading 2`,
+            keywords: ["h2", "subtitle"],
+            icon: { icon: "text-h-two" },
+            spans: [nodeOf("heading", { level: 2, isToggle: false })],
+        },
+        {
+            id: "heading3",
+            title: t.context("option")`Heading 3`,
+            keywords: ["h3"],
+            icon: { icon: "text-h-three" },
+            spans: [nodeOf("heading", { level: 3, isToggle: false })],
+        },
+        {
+            id: "bulletedList",
+            title: t.context("option")`Bulleted list`,
+            keywords: ["ul", "bullet"],
+            icon: { icon: "list-bullets" },
+            spans: [nodeOf("list", { style: "bullet" })],
+        },
+        {
+            id: "numberedList",
+            title: t.context("option")`Numbered list`,
+            keywords: ["ol", "number"],
+            icon: { icon: "list-numbers" },
+            spans: [nodeOf("list", { style: "number", start: 1 })],
+        },
+        {
+            id: "todo",
+            title: t.context("option")`To-do list`,
+            keywords: ["task", "checkbox"],
+            icon: { icon: "check-square" },
+            spans: [nodeOf("todo", { isChecked: false })],
+        },
+        {
+            id: "toggle",
+            title: t.context("option")`Toggle list`,
+            keywords: ["collapse", "fold", "details"],
+            icon: { icon: "caret-circle-right" },
+            spans: [nodeOf("toggle", null)],
+        },
+        {
+            id: "toggleHeading1",
+            title: t.context("option")`Toggle heading 1`,
+            keywords: ["h1", "collapse"],
+            icon: { icon: "text-h-one" },
+            spans: [nodeOf("heading", { level: 1, isToggle: true })],
+        },
+        {
+            id: "toggleHeading2",
+            title: t.context("option")`Toggle heading 2`,
+            keywords: ["h2", "collapse"],
+            icon: { icon: "text-h-two" },
+            spans: [nodeOf("heading", { level: 2, isToggle: true })],
+        },
+        {
+            id: "toggleHeading3",
+            title: t.context("option")`Toggle heading 3`,
+            keywords: ["h3", "collapse"],
+            icon: { icon: "text-h-three" },
+            spans: [nodeOf("heading", { level: 3, isToggle: true })],
+        },
+        {
+            id: "quote",
+            title: t.context("option")`Quote`,
+            keywords: ["blockquote", "citation"],
+            icon: { icon: "quotes" },
+            spans: [nodeOf("quote", null)],
+        },
+        {
+            id: "callout",
+            title: t.context("option")`Callout`,
+            keywords: ["note", "tip", "warning", "info"],
+            icon: { icon: "lightbulb" },
+            spans: [nodeOf("callout", { icon: "💡", color: "gray" })],
+        },
+        {
+            id: "code",
+            title: t.context("option")`Code`,
+            keywords: ["pre", "snippet"],
+            icon: { icon: "code-block" },
+            spans: [nodeOf("codeBlock", { language: null })],
+        },
+        {
+            id: "math",
+            title: t.context("option")`Block equation`,
+            keywords: ["math", "tex", "latex", "formula"],
+            icon: { icon: "sigma" },
+            spans: [nodeOf("mathBlock", null)],
+        },
+        {
+            id: "inlineMath",
+            title: t.context("option")`Inline equation`,
+            keywords: ["math", "tex", "latex", "formula", "inline"],
+            icon: { icon: "sigma" },
+            spans: [{ node: { type: "math", value: INLINE_EQUATION } }],
+        },
+        {
+            id: "divider",
+            title: t.context("option")`Divider`,
+            keywords: ["hr", "rule", "line", "---"],
+            icon: { icon: "minus" },
+            spans: [nodeOf("divider", null)],
+        },
+        {
+            id: "table",
+            title: t.context("option")`Table`,
+            keywords: ["grid", "cells", "rows", "columns"],
+            icon: { icon: "table" },
+            spans: table,
+        },
+        {
+            id: "columns",
+            title: t.context("option")`Columns`,
+            keywords: ["layout", "side by side"],
+            icon: { icon: "columns" },
+            spans: columns,
+        },
+        {
+            id: "contents",
+            title: t.context("option")`Table of contents`,
+            keywords: ["toc", "outline", "headings"],
+            icon: { icon: "list-dashes" },
+            spans: [nodeOf("contents", null)],
+        },
+    ];
+}

@@ -67,21 +67,3 @@ export const goToTab = defineAction({
     category: t.context("title")`Tabs`,
     input: { tab: schema.string() },
 });
-
-/** Move a tab one place left. */
-export const moveTabLeft = defineAction({
-    name: "tab.moveLeft",
-    title: t.context("action")`Move left`,
-    category: t.context("title")`Tabs`,
-    keybinding: "shift+alt+left",
-    input: { items: items.exactOptional() },
-});
-
-/** Move a tab one place right. */
-export const moveTabRight = defineAction({
-    name: "tab.moveRight",
-    title: t.context("action")`Move right`,
-    category: t.context("title")`Tabs`,
-    keybinding: "shift+alt+right",
-    input: { items: items.exactOptional() },
-});

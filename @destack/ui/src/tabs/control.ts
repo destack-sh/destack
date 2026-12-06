@@ -1,4 +1,5 @@
 import type { ObjectReference } from "@destack/sync";
+import { moveItems } from "../action/action.ts";
 import { placeItems } from "../action/place.ts";
 import {
     type Accessor,
@@ -24,8 +25,6 @@ import {
     closeTab,
     closeTabsAfter,
     goToTab,
-    moveTabLeft,
-    moveTabRight,
     nextTab,
     previousTab,
     reopenTab,
@@ -178,14 +177,12 @@ export class TabsControl {
                 },
             });
 
-        // move a tab to a side
-        const sideways = (by: -1 | 1): number => (direction() === "rtl" ? -by : by);
-        const onMove = (action: Action, by: -1 | 1) =>
-            onTab(
-                action,
-                (control, value) => control.canMove(value, sideways(by)),
-                (control, value) => control.move(value, sideways(by)),
-            );
+        // read the places a tab moves left or right, mirrored in right-to-left text
+        const sideways = (side: string): number | undefined => {
+            const by = side === "left" ? -1 : side === "right" ? 1 : undefined;
+
+            return by !== undefined && direction() === "rtl" ? -by : by;
+        };
         const onClose = (action: Action, place: "all" | "others" | "after", least: number) =>
             onTab(
                 action,
@@ -243,8 +240,36 @@ export class TabsControl {
                     ),
                 run: ({ values }) => tabs()?.select(values.tab),
             }),
-            onMove(moveTabLeft, -1),
-            onMove(moveTabRight, 1),
+            handle(moveItems, {
+                isEnabled: (element) => {
+                    const control = tabs();
+                    const value = control?.valueAt(element);
+
+                    return control !== undefined && value !== undefined;
+                },
+                accepts: ({ direction: side }, element) => {
+                    // take a side the tab moves to from where it is
+                    const control = tabs();
+                    const value = control?.valueAt(element);
+                    const by = side === undefined ? undefined : sideways(side);
+
+                    return (
+                        by !== undefined &&
+                        value !== undefined &&
+                        control?.canMove(value, by) === true
+                    );
+                },
+                run: ({ element, values }) => {
+                    // move the tab a place to the side
+                    const control = present(untrack(tabs), "the tabs");
+                    const value = present(
+                        untrack(() => control.valueAt(element)),
+                        "the tab",
+                    );
+                    const by = present(sideways(values.direction), "a side a tab moves to");
+                    untrack(() => control.move(value, by));
+                },
+            }),
         ];
     }
 

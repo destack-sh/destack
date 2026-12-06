@@ -16,14 +16,8 @@ import {
     useActions,
     useLocale,
 } from "@destack/view";
-import {
-    moveItemsDown,
-    moveItemsLeft,
-    moveItemsRight,
-    moveItemsUp,
-    openItem,
-    openMenu,
-} from "./action.ts";
+import { openItem, openMenu } from "./action.ts";
+import { Autocomplete, AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { focusableAround } from "../focus/index.ts";
@@ -35,24 +29,15 @@ import {
     MenuAction,
     MenuContent,
     MenuControl,
+    MenuEmpty,
+    type MenuFocus,
+    MenuSearch,
     MenuSeparator,
-    MenuSubTrigger,
     MenuValue,
     useMenu,
 } from "../menu/index.ts";
 
-/** The actions that move items a step, which a menu lists in a submenu. */
-const STEPS: ReadonlySet<Action> = new Set<Action>([
-    moveItemsUp,
-    moveItemsDown,
-    moveItemsLeft,
-    moveItemsRight,
-]);
-
-/** The place of the group of actions that move items a step. */
-const STEP_GROUP = 3;
-
-/** Render the actions on what the menu opened on: open, set, the rest, move, and remove. */
+/** Render a search and the actions on what the menu opened on: open, set, the rest, and remove. */
 export function MenuActionList(): JSX.Element {
     // list those running as the menu opens, then as the rows of the objects it is on allow
     const actions = useActions();
@@ -89,42 +74,39 @@ export function MenuActionList(): JSX.Element {
     });
 
     return (
-        <For each={groups()}>
-            {([place, group], index) => (
-                <>
-                    <Show when={index() > 0 && place !== STEP_GROUP}>
-                        <MenuSeparator />
-                    </Show>
-                    <Show
-                        when={place === STEP_GROUP}
-                        fallback={
-                            <For each={group}>{(action) => <MenuAction action={action} />}</For>
-                        }
-                    >
-                        <Menu>
-                            <MenuSubTrigger>
-                                {locale.render(t.context("action")`Move`)}
-                            </MenuSubTrigger>
-                            <MenuContent side="right" align="start">
-                                <For each={group}>{(action) => <MenuAction action={action} />}</For>
-                            </MenuContent>
-                        </Menu>
-                    </Show>
-                </>
-            )}
-        </For>
+        <>
+            {/* Search */}
+            <Show when={control.search}>
+                <MenuSearch
+                    aria-label={locale.render(t.context("label")`Search actions`)}
+                    placeholder={locale.render(t.context("label")`Search actions…`)}
+                />
+                <MenuSeparator />
+            </Show>
+
+            {/* Actions by group */}
+            <For each={groups()} keyed={([place]) => place}>
+                {(group, index) => (
+                    <>
+                        <Show when={index() > 0}>
+                            <MenuSeparator />
+                        </Show>
+                        <For each={group()[1]}>{(action) => <MenuAction action={action} />}</For>
+                    </>
+                )}
+            </For>
+            <MenuEmpty />
+        </>
     );
 }
 
 /** Read the place of an action's group in a menu. */
 function groupOf(actions: ActionRegistry, action: Action, element: Element | null): number {
-    // open first, and remove last, after moving
+    // open first, and remove last
     if (action === openItem) {
         return 0;
     } else if (action.isDestructive) {
-        return 4;
-    } else if (STEPS.has(action)) {
-        return STEP_GROUP;
+        return 3;
     }
 
     // put what sets a property a person picks before the rest
@@ -142,26 +124,28 @@ export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
     const locale = useLocale();
 
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger
-                render={(attributes) => (
-                    <Button
-                        {...attributes}
-                        size="sm"
-                        isIconOnly
-                        variant="ghost"
-                        aria-label={locale.render(t.context("label")`More actions`)}
-                        data-slot="action-menu-button"
-                        {...properties}
-                    />
-                )}
-            >
-                <Icon icon={dotsThreeIcon} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-                <MenuActionList />
-            </DropdownMenuContent>
-        </DropdownMenu>
+        <Autocomplete>
+            <DropdownMenu>
+                <DropdownMenuTrigger
+                    render={(attributes) => (
+                        <Button
+                            {...attributes}
+                            size="sm"
+                            isIconOnly
+                            variant="ghost"
+                            aria-label={locale.render(t.context("label")`More actions`)}
+                            data-slot="action-menu-button"
+                            {...properties}
+                        />
+                    )}
+                >
+                    <Icon icon={dotsThreeIcon} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    <MenuActionList />
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </Autocomplete>
     );
 }
 
@@ -169,16 +153,17 @@ export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
 export function ActionMenu(): JSX.Element {
     // open at a point, on the nearest thing around
     const actions = useActions();
-    const control = new MenuControl(null);
+    const search = new AutocompleteControl({});
+    const control = new MenuControl(null, {}, search);
     let content: HTMLElement | undefined;
-    const open = (target: Element, point: Point): boolean => {
+    const open = (target: Element, point: Point, focus: MenuFocus): boolean => {
         // leave the browser's menu where no action acts on anything but the page
         if (actions.targetAt(target)?.element === undefined) {
             return false;
         }
         const element = focusableAround(target, target.ownerDocument.documentElement);
         const change = new OpenChange("trigger-press", undefined, { element, payload: undefined });
-        control.open("first", change, point);
+        control.open(focus, change, point);
 
         return true;
     };
@@ -188,7 +173,7 @@ export function ActionMenu(): JSX.Element {
         run: ({ element }) => {
             const bounds = element?.getBoundingClientRect();
             if (element !== null && bounds !== undefined) {
-                open(element, { x: bounds.left, y: bounds.bottom });
+                open(element, { x: bounds.left, y: bounds.bottom }, "first");
             }
         },
     });
@@ -213,7 +198,10 @@ export function ActionMenu(): JSX.Element {
             !(target instanceof Element) ||
             isTextField(target) ||
             isInSelection(target);
-        if (isLeft || !open(target, { x: event.clientX, y: event.clientY })) {
+        // leave the keyboard down after a long press, as focusing the search raises it
+        const isTouch = event instanceof PointerEvent && event.pointerType === "touch";
+        const point = { x: event.clientX, y: event.clientY };
+        if (isLeft || !open(target, point, isTouch ? "none" : "first")) {
             return;
         }
 
@@ -232,11 +220,13 @@ export function ActionMenu(): JSX.Element {
     });
 
     return (
-        <Menu control={control}>
-            <MenuContent ref={(element) => (content = element)} data-slot="action-menu">
-                <MenuActionList />
-            </MenuContent>
-        </Menu>
+        <AutocompleteContext value={search}>
+            <Menu control={control}>
+                <MenuContent ref={(element) => (content = element)} data-slot="action-menu">
+                    <MenuActionList />
+                </MenuContent>
+            </Menu>
+        </AutocompleteContext>
     );
 }
 

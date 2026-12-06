@@ -562,14 +562,14 @@ test("open a card's context menu", async () => {
     document.querySelectorAll("[data-slot=action-menu]").forEach((menu) => menu.remove());
 
     expect({ titles, columns, moves: board.moves.map(moveOf) }).toEqual({
-        titles: ["OpenEnter", "Move to…", "Move", "DeleteDelete"],
+        titles: ["OpenEnter", "Move", "Move to…", "DeleteDelete"],
         columns: [
+            "UpShift+Alt+↑",
+            "DownShift+Alt+↓",
+            "LeftShift+Alt+←",
+            "RightShift+Alt+→",
             "todo",
             "done",
-            "Move leftShift+Alt+←",
-            "Move rightShift+Alt+→",
-            "Move upShift+Alt+↑",
-            "Move downShift+Alt+↓",
         ],
         moves: ["c → -/done after - before -"],
     });
@@ -1139,13 +1139,13 @@ test("limit the selection menu's moves", async () => {
     document.querySelectorAll("[data-slot=action-menu]").forEach((menu) => menu.remove());
 
     expect({ titles, columns, moves: board.moves.map(moveOf) }).toEqual({
-        titles: ["Move to…", "Move", "DeleteDelete"],
+        titles: ["Move", "Move to…", "DeleteDelete"],
         columns: [
+            "UpShift+Alt+↑",
+            "DownShift+Alt+↓",
+            "LeftShift+Alt+←",
+            "RightShift+Alt+→",
             "doing",
-            "Move leftShift+Alt+←",
-            "Move rightShift+Alt+→",
-            "Move upShift+Alt+↑",
-            "Move downShift+Alt+↓",
         ],
         moves: ["a → -/doing after - before -", "b → -/doing after a before -"],
     });
@@ -1571,14 +1571,26 @@ test("open the menu by keyboard", () => {
         new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 9, clientY: 9 }),
     );
     flush();
-    const byPointer = document.activeElement?.textContent;
+    const byPointer = highlighted();
     pressKeyOn(document.activeElement, "Escape");
     card.focus();
     pressKeyOn(card, "F10", { shiftKey: true });
-    const byKey = document.activeElement?.textContent;
+    const byKey = highlighted();
 
-    expect({ byPointer, byKey }).toEqual({ byPointer: "OpenEnter", byKey: "OpenEnter" });
+    // focus the menu's search, with the first action highlighted
+    expect({ byPointer, byKey }).toEqual({
+        byPointer: ["Search actions", "OpenEnter"],
+        byKey: ["Search actions", "OpenEnter"],
+    });
 });
+
+/** Read the focused search's label and the text of the item it highlights. */
+function highlighted(): readonly [string | null | undefined, string | null | undefined] {
+    const search = document.activeElement;
+    const active = search?.getAttribute("aria-activedescendant") ?? "";
+
+    return [search?.getAttribute("aria-label"), document.getElementById(active)?.textContent];
+}
 
 /** Press a key on an element, with modifiers. */
 function pressKeyOn(target: Element | null, key: string, modifiers: KeyboardEventInit = {}): void {

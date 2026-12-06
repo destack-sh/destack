@@ -1,0 +1,76 @@
+import { TextValue } from "@destack/object";
+import * as style from "@destack/style";
+import { color, space } from "@destack/theme/tokens.stylex";
+import { createUniqueId, type JSX, useContext } from "@destack/view";
+import { Checkbox } from "../checkbox/index.ts";
+import { type TextBlockProperties, TextContext } from "./context.ts";
+import { TextBlocks, TextSpans, textStyles } from "./flow.tsx";
+
+/** The styles of list blocks. */
+const styles = style.create({
+    todo: {
+        display: "flex",
+        alignItems: "baseline",
+    },
+    // the box, centered in the list marker gutter
+    box: {
+        display: "inline-flex",
+        justifyContent: "center",
+        flexShrink: 0,
+        inlineSize: space[5],
+    },
+    todoText: {
+        flexGrow: 1,
+        minWidth: 0,
+    },
+    // an item's text across its whole width, as a selection highlights it
+    line: {
+        display: "block",
+    },
+    checked: {
+        color: color.mutedForeground,
+        textDecorationLine: "line-through",
+    },
+});
+
+/** Render a list item: its text, then its nested blocks. */
+export function ListView(properties: TextBlockProperties): JSX.Element {
+    const { reveal } = useContext(TextContext);
+
+    return (
+        <li {...style.attrs(reveal.isWaiting() && textStyles.marked)}>
+            <TextSpans block={properties.block} element="span" xstyle={styles.line} />
+            <TextBlocks blocks={properties.block.blocks} />
+        </li>
+    );
+}
+
+/** Render a todo: its checkbox and its text. */
+export function TodoView(properties: TextBlockProperties): JSX.Element {
+    // label the box with the text, and disable it without a handler
+    const { onValueChange, reveal } = useContext(TextContext);
+    const id = createUniqueId();
+    const handler = () => onValueChange();
+    const isChecked = () => TextValue.todo.parse(properties.block.value).isChecked;
+
+    return (
+        <li {...style.attrs(styles.todo, reveal.isWaiting() && textStyles.marked)}>
+            <span data-decoration="" contenteditable="false" {...style.attrs(styles.box)}>
+                <Checkbox
+                    aria-labelledby={id}
+                    checked={isChecked()}
+                    readOnly={handler() === undefined}
+                    onCheckedChange={(checked) =>
+                        handler()?.(properties.block, { isChecked: checked })
+                    }
+                />
+            </span>
+            <div {...style.attrs(styles.todoText)}>
+                <span id={id} {...style.attrs(styles.line, isChecked() && styles.checked)}>
+                    <TextSpans block={properties.block} element="span" xstyle={styles.line} />
+                </span>
+                <TextBlocks blocks={properties.block.blocks} />
+            </div>
+        </li>
+    );
+}

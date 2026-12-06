@@ -2,8 +2,9 @@ import closeIcon from "@destack/icon/phosphor/x";
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import * as style from "@destack/style";
+import { surface } from "@destack/theme/surface";
 import { media } from "@destack/style/media.stylex";
-import { color, radius, shadow, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
+import { color, radius, space, weight, width } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -70,6 +71,24 @@ const POPOVER_CONTENT_PROPERTIES = {
         .labeled(t.context("label")`Width`)
         .described(t`Whether the popover keeps a form's width or fits what it holds.`)
         .default("fixed"),
+    popover: field
+        .enum({
+            auto: {
+                title: t.context("option")`Auto`,
+                description: t`Takes the focus, and closes on Escape or a press outside.`,
+            },
+            manual: {
+                title: t.context("option")`Manual`,
+                description: t`Leaves the focus where it is, and closes only when its owner closes it.`,
+            },
+            hint: {
+                title: t.context("option")`Hint`,
+                description: t`Leaves the focus where it is, and closes on Escape or a press outside.`,
+            },
+        })
+        .labeled(t.context("label")`Popover`)
+        .described(t`How it takes the focus and closes, as the popover attribute says.`)
+        .default("auto"),
 };
 
 /** The popover of the nearest popover root, null outside one. */
@@ -92,12 +111,6 @@ const styles = style.create({
         overflowWrap: "anywhere",
         inset: "auto",
         padding: space[4],
-        borderWidth: stroke.border,
-        borderColor: color.border,
-        borderRadius: radius[4],
-        backgroundColor: color.popover,
-        color: color.foreground,
-        boxShadow: shadow.overlay,
     },
     modal: {
         "::backdrop": {
@@ -409,16 +422,27 @@ export class PopoverControl<Payload = unknown> {
         }
     }
 
-    /** Hand the focus back to the trigger, unless it moved on elsewhere. */
+    /** Hand the focus back to the trigger, unless it moved on elsewhere or never moved in. */
     protected exit(): void {
+        // leave the focus of a popover that never takes it
+        if (this.#content?.popover !== "auto") {
+            return;
+        }
+
+        // hand it back from inside or from nowhere
         const focused = document.activeElement;
-        if (focused === document.body || this.#content?.contains(focused) === true) {
+        if (focused === document.body || this.#content?.contains(focused)) {
             untrack(this.state.trigger)?.element.focus({ preventScroll: true });
         }
     }
 
     /** Move the focus into the shown popover, where it was or to its first control. */
     protected enter(content: HTMLElement): void {
+        // leave the focus where it is for a popover that never takes it
+        if (content.popover !== "auto") {
+            return;
+        }
+
         // leave a focus already inside, else focus the first shown autofocused control or the first one
         if (!content.contains(document.activeElement)) {
             const tabbables = tabbablesIn(content);
@@ -713,6 +737,7 @@ export const PopoverContent = defineComponent({
             "sideOffset",
             "onToggle",
             "width",
+            "popover",
             "children",
         );
 
@@ -749,6 +774,7 @@ export const PopoverContent = defineComponent({
                         rest,
                         () => [
                             text.sm,
+                            surface.overlay,
                             styles.content,
                             properties.width === "fit" && styles.fit,
                             Position.beside(properties.side, properties.align),
@@ -756,7 +782,9 @@ export const PopoverContent = defineComponent({
                         ],
                         {
                             id: popover.id,
-                            popover: "auto" as const,
+                            get popover() {
+                                return properties.popover;
+                            },
                             role: "dialog" as const,
                             tabindex: -1,
                             get "aria-labelledby"() {
@@ -822,6 +850,7 @@ export const PopoverContent = defineComponent({
                         {...style.attributes(
                             [
                                 text.sm,
+                                surface.overlay,
                                 styles.content,
                                 properties.width === "fit" && styles.fit,
                                 transition.modalPopover,

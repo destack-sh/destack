@@ -1,6 +1,17 @@
+import { t } from "@destack/locale";
 import type { ObjectType } from "@destack/object";
-import { type JSX, untrack, useText } from "@destack/view";
-import { Editable } from "../editable/index.ts";
+import { type JSX, Show, untrack, useLocale, useTextField } from "@destack/view";
+import {
+    TextEditor,
+    TEXT_EDITOR_BLOCKS,
+    TextEditorBubble,
+    TextEditorBubbleActions,
+    TextEditorContent,
+    TextEditorHandle,
+    TEXT_EDITOR_MARKS,
+    TextEditorMenu,
+    TextEditorMenuBlocks,
+} from "../text-editor/index.ts";
 
 /** The properties of an object's text. */
 export interface ObjectTextProperties {
@@ -16,7 +27,7 @@ export interface ObjectTextProperties {
     readonly placeholder: string;
 }
 
-/** Render an object's text field in place, following it live and writing it once committed. */
+/** Edit an object's text field in place with the blocks and marks its schema allows, live. */
 export function ObjectText(properties: ObjectTextProperties): JSX.Element {
     // follow the one object's text, which a new object renders anew
     const { object, id, field } = untrack(() => ({
@@ -24,14 +35,36 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
         id: properties.id,
         field: properties.field,
     }));
-    const text = useText(object, id, field, { scope: () => properties.scope });
+    const text = useTextField(object, id, field, { scope: () => properties.scope });
+    const locale = useLocale();
+    const label = object.field(field)?.label ?? field;
 
     return (
-        <Editable
-            multiline
-            placeholder={properties.placeholder}
-            value={text.text()}
-            onValueCommitted={(value) => void text.replace(value)}
-        />
+        // build an editor per opened buffer
+        <Show when={text()} keyed>
+            {(buffer) => (
+                <TextEditor text={buffer} kinds={TEXT_EDITOR_BLOCKS} marks={TEXT_EDITOR_MARKS}>
+                    {/* Offers */}
+
+                    {/* Text */}
+                    <TextEditorContent
+                        aria-label={typeof label === "string" ? label : locale.render(label)}
+                        placeholder={properties.placeholder}
+                    />
+
+                    {/* Menus, bubble and handle */}
+                    <TextEditorMenu
+                        trigger="/"
+                        aria-label={locale.render(t.context("title")`Blocks`)}
+                    >
+                        <TextEditorMenuBlocks />
+                    </TextEditorMenu>
+                    <TextEditorBubble>
+                        <TextEditorBubbleActions />
+                    </TextEditorBubble>
+                    <TextEditorHandle />
+                </TextEditor>
+            )}
+        </Show>
     );
 }

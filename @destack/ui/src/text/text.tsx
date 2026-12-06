@@ -1,0 +1,119 @@
+import { type Grammar } from "@destack/code";
+import { type TextBlock, type TextBlockNode } from "@destack/object";
+import { createSignal, type JSX, omit, untrack } from "@destack/view";
+import type { ElementProperties } from "../render/index.ts";
+import { Prose } from "../prose/index.ts";
+import "../prose/prose.css";
+import { createReveal, type TextReveal } from "./reveal.ts";
+import { TEXT_BLOCKS } from "./block.ts";
+import {
+    READING,
+    type TextComponents,
+    TextContext,
+    type TextControl,
+    type TextEditing,
+} from "./context.ts";
+import { Pages } from "./flow.tsx";
+
+/** The properties of rich text, with the native element's attributes. */
+export type TextProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "children"> &
+    ElementProperties & {
+        /** The blocks. */
+        readonly blocks: readonly TextBlock[];
+        /** Whether the text is still streaming. */
+        readonly isStreaming?: boolean;
+        /** The reveal of new text, by line by default. */
+        readonly reveal?: TextReveal;
+        /** The components; the kit's fill the rest. */
+        readonly components?: TextComponents;
+        /** Report whether an image address may load; none by default. */
+        readonly allowsImage?: (source: string) => boolean;
+        /** The code grammars by language. */
+        readonly grammars?: Readonly<Record<string, Grammar>>;
+        /** Handle a block value change, such as a todo's check. */
+        readonly onValueChange?: (block: TextBlock, value: TextBlockNode["value"]) => void;
+        /** The editing state, read-only by default. */
+        readonly editing?: TextEditing;
+        /** Report whether a toggle is open, which makes toggles controlled. */
+        readonly isOpen?: (block: TextBlock) => boolean;
+        /** Handle a toggle opening or closing. */
+        readonly onOpenChange?: (block: TextBlock, isOpen: boolean) => void;
+    };
+
+/** Track open toggles by key, all closed at first. */
+function createToggles(): Pick<TextControl, "isOpen" | "open"> {
+    const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set(), { ownedWrite: true });
+
+    return {
+        isOpen: (block) => opened().has(block.key),
+        open: (block, isOpen) =>
+            void setOpened((before) => {
+                const next = new Set(before);
+                if (isOpen) {
+                    next.add(block.key);
+                } else {
+                    next.delete(block.key);
+                }
+
+                return next;
+            }),
+    };
+}
+
+/** Render rich text, each block by its type. */
+export function Text(properties: TextProperties): JSX.Element {
+    // reveal the text as it streams
+    const rest = omit(
+        properties,
+        "blocks",
+        "isStreaming",
+        "reveal",
+        "components",
+        "allowsImage",
+        "grammars",
+        "onValueChange",
+        "editing",
+        "isOpen",
+        "onOpenChange",
+    );
+    const reveal = createReveal({
+        blocks: () => properties.blocks,
+        isStreaming: () => properties.isStreaming === true,
+        unit: () => properties.reveal ?? "line",
+    });
+
+    // track toggles, or follow the controlled state
+    const toggles = createToggles();
+    const isOpen = (block: TextBlock) => properties.isOpen?.(block) ?? toggles.isOpen(block);
+    const open = (block: TextBlock, isShown: boolean) =>
+        properties.onOpenChange === undefined
+            ? toggles.open(block, isShown)
+            : properties.onOpenChange(block, isShown);
+    const control: TextControl = {
+        components: () => ({
+            ...properties.components,
+            blocks: { ...TEXT_BLOCKS, ...properties.components?.blocks },
+        }),
+        allowsImage: (source) => properties.allowsImage?.(source) ?? false,
+        grammars: () => properties.grammars ?? {},
+        isStreaming: () => properties.isStreaming === true,
+        reveal,
+        onValueChange: () => properties.onValueChange,
+        editing: untrack(() => properties.editing) ?? READING,
+        blocks: () => properties.blocks,
+        isOpen,
+        open,
+    };
+
+    return (
+        <TextContext value={control}>
+            <Prose
+                {...rest}
+                aria-busy={properties.isStreaming === true ? "true" : undefined}
+                data-streaming={properties.isStreaming === true ? "" : undefined}
+            >
+                <Pages blocks={reveal.blocks()} />
+            </Prose>
+        </TextContext>
+    );
+}

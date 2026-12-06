@@ -5,7 +5,8 @@ import {
     type Render,
 } from "../render/index.ts";
 import * as style from "@destack/style";
-import { color, radius, shadow, space, stroke, width } from "@destack/theme/tokens.stylex";
+import { surface } from "@destack/theme/surface";
+import { space, width } from "@destack/theme/tokens.stylex";
 import {
     createContext,
     createEffect,
@@ -57,12 +58,6 @@ const styles = style.create({
         overflowWrap: "anywhere",
         inset: "auto",
         padding: space[4],
-        borderWidth: stroke.border,
-        borderColor: color.border,
-        borderRadius: radius[4],
-        backgroundColor: color.popover,
-        color: color.foreground,
-        boxShadow: shadow.overlay,
     },
 });
 
@@ -209,6 +204,7 @@ export const HoverCardContent = defineComponent({
                     "hover-card-content",
                     rest,
                     () => [
+                        surface.overlay,
                         styles.content,
                         Position.beside(properties.side, properties.align),
                         Position.offset(properties.side, properties.sideOffset),

@@ -3,6 +3,7 @@ import typescript from "@destack/code/grammar/typescript";
 import { Markdown } from "@destack/object/markdown";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For, type JSX, onCleanup, onSettled, useEnvironment } from "@destack/view";
+import { nth, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { Bubble, BubbleContent } from "../bubble/index.ts";
 import { Button } from "../button/index.ts";
@@ -17,7 +18,7 @@ import {
 } from "../message-scroller/index.ts";
 import { Stack } from "../stack/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
-import { RichText, type RichTextReveal } from "./index.ts";
+import { Text, type TextReveal } from "./index.ts";
 
 /** An answer with every block. */
 const ANSWER = `## The order form
@@ -51,7 +52,7 @@ export function margin(width: number): number {
 ![A harbour at dusk](https://example.com/harbour.png)
 `;
 
-/** The characters that arrive at once, and after how long, as a network brings a model's. */
+/** The chunk sizes and delays, as a network streams a model's answer. */
 const PIECES = [
     { length: 24, milliseconds: 120 },
     { length: 6, milliseconds: 30 },
@@ -62,8 +63,11 @@ const PIECES = [
 /** What text comes up by. */
 const REVEALS = ["line", "word", "character", "none"] as const;
 
-/** How often a long answer has the answer, about ten kilobytes. */
-const LENGTH = 14;
+/** The repeats of the answer in the long answer, about ten kilobytes. */
+const REPEATS = 14;
+
+/** The languages code blocks are written in. */
+const GRAMMARS = { ts: typescript };
 
 /** The styles of the conversation. */
 const styles = style.create({
@@ -72,35 +76,30 @@ const styles = style.create({
     },
 });
 
-/** Color TypeScript. */
-function grammarOf(language: string) {
-    return language === "ts" ? typescript : undefined;
-}
-
 /** An answer with every block, read from Markdown. */
-export const richTextAnswer = defineScenario({
-    of: RichText,
+export const textAnswer = defineScenario({
+    of: Text,
     name: "answer",
     description: t`An answer with every block, read from Markdown.`,
-    render: () => <RichText blocks={Markdown.parse(ANSWER)} grammar={grammarOf} />,
+    render: () => <Text blocks={Markdown.parse(ANSWER)} grammars={GRAMMARS} />,
 });
 
-/** An answer as an agent writes it, again on a button. */
+/** An answer as an agent streams it, restarted by a button. */
 function Streamed(): JSX.Element {
     // bring it up as chosen
-    const [reveal, setReveal] = createSignal<RichTextReveal>("line");
-    // add pieces of uneven lengths at uneven times, as a network does
+    const [reveal, setReveal] = createSignal<TextReveal>("line");
+    // add uneven pieces at uneven times
     const { clock } = useEnvironment();
     const [text, setText] = createSignal("", { ownedWrite: true });
     const [isWriting, setWriting] = createSignal(false, { ownedWrite: true });
     const blocks = useMarkdown(text, { isStreaming: isWriting });
     let writing = new AbortController();
     const write = async (signal: AbortSignal): Promise<void> => {
-        // start empty, and end with the whole answer
+        // start empty and end with the whole answer
         setText("");
         setWriting(true);
         for (let from = 0, turn = 0; from < ANSWER.length; turn += 1) {
-            const { length, milliseconds } = PIECES[turn % PIECES.length] ?? PIECES[0];
+            const { length, milliseconds } = nth(PIECES, turn % PIECES.length);
             await clock.sleep(milliseconds, signal);
             from += length;
             setText(ANSWER.slice(0, from));
@@ -108,7 +107,7 @@ function Streamed(): JSX.Element {
         setWriting(false);
     };
     const start = (): void => {
-        // stop writing, and write from the start
+        // stop, then stream from the start
         writing.abort();
         writing = new AbortController();
         const { signal } = writing;
@@ -133,7 +132,12 @@ function Streamed(): JSX.Element {
                     value={reveal()}
                     onValueChange={(next) => {
                         // write again in the way chosen
-                        setReveal(REVEALS.find((each) => each === next) ?? "line");
+                        setReveal(
+                            present(
+                                REVEALS.find((each) => each === next),
+                                "a reveal",
+                            ),
+                        );
                         start();
                     }}
                 >
@@ -142,36 +146,36 @@ function Streamed(): JSX.Element {
                     </For>
                 </ToggleGroup>
             </Cluster>
-            <RichText
+            <Text
                 blocks={blocks()}
                 isStreaming={isWriting()}
                 reveal={reveal()}
-                grammar={grammarOf}
+                grammars={GRAMMARS}
             />
         </Stack>
     );
 }
 
-/** An answer as an agent writes it, its finished blocks staying as they are. */
-export const richTextStreamed = defineScenario({
-    of: RichText,
+/** An answer as an agent streams it, with finished blocks unchanged. */
+export const textStreamed = defineScenario({
+    of: Text,
     name: "streamed",
     description: t`An answer as an agent writes it, its finished blocks staying as they are.`,
     render: () => <Streamed />,
 });
 
-/** A long answer in a conversation, which follows it to its end. */
+/** A long answer in a conversation that scrolls to its end. */
 function Conversation(): JSX.Element {
-    // write the answer several times over, as a network brings it
+    // stream the answer several times
     const { clock } = useEnvironment();
-    const long = ANSWER.repeat(LENGTH);
+    const long = ANSWER.repeat(REPEATS);
     const [text, setText] = createSignal("", { ownedWrite: true });
     const [isWriting, setWriting] = createSignal(true, { ownedWrite: true });
     const blocks = useMarkdown(text, { isStreaming: isWriting });
     const writing = new AbortController();
     const write = async (): Promise<void> => {
         for (let from = 0, turn = 0; from < long.length; turn += 1) {
-            const { length, milliseconds } = PIECES[turn % PIECES.length] ?? PIECES[0];
+            const { length, milliseconds } = nth(PIECES, turn % PIECES.length);
             await clock.sleep(milliseconds, writing.signal);
             from += 2 * length;
             setText(long.slice(0, from));
@@ -198,11 +202,7 @@ function Conversation(): JSX.Element {
                             </Bubble>
                         </MessageScrollerItem>
                         <MessageScrollerItem messageId="answer">
-                            <RichText
-                                blocks={blocks()}
-                                isStreaming={isWriting()}
-                                grammar={grammarOf}
-                            />
+                            <Text blocks={blocks()} isStreaming={isWriting()} grammars={GRAMMARS} />
                         </MessageScrollerItem>
                     </MessageScrollerContent>
                 </MessageScrollerViewport>
@@ -212,9 +212,9 @@ function Conversation(): JSX.Element {
     );
 }
 
-/** A long answer in a conversation, which follows it to its end. */
-export const richTextConversation = defineScenario({
-    of: RichText,
+/** A long answer in a conversation that scrolls to its end. */
+export const textConversation = defineScenario({
+    of: Text,
     name: "conversation",
     description: t`A long answer in a conversation, which follows it to its end.`,
     layout: "padded",

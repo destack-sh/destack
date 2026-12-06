@@ -1,0 +1,536 @@
+import dotsSixIcon from "@destack/icon/phosphor/dots-six";
+import dotsSixVerticalIcon from "@destack/icon/phosphor/dots-six-vertical";
+import { t } from "@destack/locale";
+import { nth, present } from "@destack/schema";
+import { TextTable } from "@destack/object";
+import * as style from "@destack/style";
+import { color, radius, stroke, swatch } from "@destack/theme/tokens.stylex";
+import {
+    type Accessor,
+    createEffect,
+    createSignal,
+    createUniqueId,
+    type JSX,
+    onCleanup,
+    Show,
+    untrack,
+    useActions,
+    useEnvironment,
+    useLocale,
+} from "@destack/view";
+import { openMenu } from "../action/action.ts";
+import { Button } from "../button/index.ts";
+import {
+    DragAnnouncer,
+    type DragManager,
+    DragPreview,
+    Draggable,
+    type DragTarget,
+    Droppable,
+    useDragManager,
+} from "../drag/index.ts";
+import { Icon } from "../icon/index.ts";
+import { TopLayer } from "../layer/index.ts";
+import { type AnchorBox, Position, PositionPopover } from "../position/index.ts";
+import { mergeProperties } from "../render/index.ts";
+import { type TextEditorControl, useTextEditor } from "./control.ts";
+
+/** The gap between the handle and its line, in pixels. */
+const GAP = 4;
+
+/** The size of a row or column grip, which sits across the table's border, in pixels. */
+const CELL_GRIP = 16;
+
+/** The drag item kind of an editor's lines. */
+const LINE = "text-editor-line";
+
+/** What a grip stands for: the pointed line, or the pointed cell's row or column. */
+const GRIP_TARGETS = ["line", "row", "column"] as const;
+
+/** What a grip stands for. */
+type TextEditorGripTarget = (typeof GRIP_TARGETS)[number];
+
+/** A cell's place in its table. */
+interface TextEditorCell {
+    /** The row, from zero at the top. */
+    readonly row: number;
+    /** The column, from zero at the start. */
+    readonly column: number;
+}
+
+/** The styles of an editor's handle. */
+const styles = style.create({
+    content: {
+        display: "flex",
+        alignItems: "center",
+        gap: 0,
+        inset: "auto",
+        margin: 0,
+        padding: 0,
+        borderWidth: 0,
+        backgroundColor: "transparent",
+        color: color.mutedForeground,
+        overflow: "visible",
+    },
+    button: {
+        borderRadius: radius[2],
+        color: color.mutedForeground,
+        cursor: "grab",
+    },
+    // a small grip on the border of a row or column, over the page
+    cell: {
+        blockSize: `${String(CELL_GRIP)}px`,
+        inlineSize: `${String(CELL_GRIP)}px`,
+        minBlockSize: 0,
+        minInlineSize: 0,
+        padding: 0,
+        backgroundColor: color.background,
+        borderStyle: "solid",
+        borderWidth: stroke.border,
+        borderColor: color.border,
+        cursor: "pointer",
+    },
+    drop: {
+        position: "fixed",
+        height: "2px",
+        borderRadius: radius[1],
+        backgroundColor: swatch.accentMark,
+        pointerEvents: "none",
+    },
+});
+
+/** The handle next to the pointed line. */
+export class TextEditorHandleControl {
+    /** The editor. */
+    readonly editor: TextEditorControl;
+    /** The index of the line, undefined while hidden. */
+    readonly line: Accessor<number | undefined>;
+    /** Move to another line, or hide. */
+    readonly #setLine: (line: number | undefined) => void;
+    /** The drags that move lines. */
+    readonly manager: DragManager;
+    /** The dragged line. */
+    readonly draggable: Draggable;
+    /** The drop target between two lines. */
+    readonly drop: Accessor<AnchorBox | undefined>;
+    /** The identifier that names the handle's anchor. */
+    readonly #id: string;
+    /** The drop target's identifier. */
+    readonly #lines: string;
+    /** The line indexes and boxes at drag start, top to bottom. */
+    #boxes: readonly { readonly index: number; readonly box: DOMRect }[];
+    /** The pointed cell's row and column, undefined outside a table. */
+    readonly cell: Accessor<TextEditorCell | undefined>;
+    /** Move to another cell, or leave the table. */
+    readonly #setCell: (cell: TextEditorCell | undefined) => void;
+    /** The grips beside the line, the cell's row and above its column, once they mount. */
+    readonly #popovers: Partial<Record<TextEditorGripTarget, PositionPopover>>;
+
+    /** Place the handle next to an editor's lines and drag them. */
+    constructor(editor: TextEditorControl, manager: DragManager) {
+        // track the line
+        const [line, setLine] = createSignal<number | undefined>(undefined, { ownedWrite: true });
+        this.editor = editor;
+        this.line = line;
+        this.#setLine = (next) => void setLine(() => next);
+        const [cell, setCell] = createSignal<TextEditorCell | undefined>(undefined, {
+            ownedWrite: true,
+        });
+        this.cell = cell;
+        this.#setCell = (next) => void setCell(() => next);
+        this.#popovers = {};
+
+        // drag the line and drop it between lines
+        const id = `text-editor-${createUniqueId().replaceAll(/[^\w-]/gu, "")}`;
+        this.manager = manager;
+        this.#id = id;
+        this.#lines = `${id}-lines`;
+        this.#boxes = [];
+        this.draggable = new Draggable(
+            {
+                id: `${id}-handle`,
+                type: LINE,
+                kind: "move",
+                label: () => this.#lineElement(untrack(this.line))?.textContent?.trim() ?? "",
+                element: () => editor.content(),
+                home: () => ({
+                    kind: "list",
+                    droppable: this.#lines,
+                    index: this.#position(),
+                }),
+            },
+            manager,
+        );
+        void new Droppable(
+            {
+                id: this.#lines,
+                group: this.#lines,
+                axis: "block",
+                element: () => editor.content(),
+                accepts: (source) => source.id === this.draggable.id,
+                measure: () => this.#measure(),
+                targetAt: (_x, y) => this.#targetAt(y),
+                step: (target, step) => this.#step(target, step),
+                enter: (from) => from,
+                describe: (target) => ({
+                    kind: "position",
+                    position: target.kind === "list" ? target.index + 1 : 1,
+                    count: this.#boxes.length,
+                    list: manager.locale.render(t.context("title")`the text`),
+                }),
+                drop: ({ from, target }) => {
+                    // move the selected lines before the target line, else to the end
+                    if (from.kind === "list" && target.kind === "list") {
+                        const before =
+                            this.#boxes[target.index]?.index ?? editor.state.current().length;
+                        editor.state.moveTo(before);
+                    }
+                },
+            },
+            manager,
+        );
+        this.drop = () => this.#dropOf(manager.operation()?.target);
+    }
+
+    /** Set the handle element. */
+    setContent(target: TextEditorGripTarget, element: HTMLElement): void {
+        this.#popovers[target] = new PositionPopover(element, `${this.#id}-${target}`);
+    }
+
+    /** Move next to the line under the pointer, and stay between lines. */
+    point(target: EventTarget | null): void {
+        // stay on the dragged line during a drag
+        if (this.manager.operation() !== undefined) {
+            return;
+        }
+        const element = target instanceof Element ? target.closest("[data-line]") : null;
+        const key = element?.getAttribute("data-line");
+        const index =
+            key === null || key === undefined ? undefined : this.editor.state.indexOf(key);
+        if (index === undefined) {
+            return;
+        }
+
+        // point at a table for a cell in it, and at the cell's row and column
+        const table = TextTable.around(this.editor.state.current(), index);
+        this.#setLine(table?.index ?? index);
+        this.#setCell(table?.place(index));
+    }
+
+    /** Hide when the pointer leaves the text and handle. */
+    leave(target: EventTarget | null): void {
+        const isHandle =
+            target instanceof Node &&
+            Object.values(this.#popovers).some((popover) => popover.content.contains(target));
+        const isText =
+            target instanceof Node && untrack(this.editor.content)?.contains(target) === true;
+        if (!isHandle && !isText) {
+            this.hide();
+        }
+    }
+
+    /** Hide while a person types, until the pointer moves. */
+    hide(): void {
+        this.#setLine(undefined);
+        this.#setCell(undefined);
+    }
+
+    /** Select what a grip stands for: the line as a block, or the cell's row or column. */
+    press(target: TextEditorGripTarget, isExtending: boolean): void {
+        // skip a hidden handle
+        const state = this.editor.state;
+        const index = untrack(this.line);
+        const cell = untrack(this.cell);
+        if (index === undefined) {
+            return;
+        }
+
+        // select the line, extend the selected blocks to it, or keep those it is in
+        const lines = state.current();
+        const key = lines[index]?.key;
+        const isSelected = key !== undefined && untrack(this.editor.selectedKeys).has(key);
+        const { anchor, kind } = state.selected();
+        if (target === "line" && isExtending && kind === "blocks") {
+            state.selectBlocks(state.lineIndex(anchor), index);
+        } else if (target === "line" && !isSelected) {
+            state.selectBlocks(index, index);
+        }
+        // select the cells of the row or column
+        else if (target !== "line" && cell !== undefined) {
+            const table = present(TextTable.around(lines, index), "the pointed table");
+            const isRow = target === "row";
+            const first = isRow ? table.cell(cell.row, 0) : table.cell(0, cell.column);
+            const last = isRow
+                ? table.cell(cell.row, table.value.columns.length - 1)
+                : table.cell(table.rows.length - 1, cell.column);
+            const start = state.start(nth(lines, present(first, "the first cell")));
+            state.select(start, state.end(present(last, "the last cell")));
+        }
+    }
+
+    /** Read the element a grip stands beside: the line, the cell's row, or its column's top. */
+    element(target: TextEditorGripTarget): HTMLElement | undefined {
+        // read the line, else the pointed cell's row or its column's first cell
+        const index = untrack(this.line);
+        const cell = untrack(this.cell);
+        const lines = this.editor.state.current();
+        const table = index === undefined ? undefined : TextTable.around(lines, index);
+        const line = this.#lineElement(index);
+
+        // stand beside a list item's marker or checkbox, else beside the line
+        if (target === "line") {
+            return line?.closest<HTMLElement>("li") ?? line;
+        }
+        // stand nowhere outside a table
+        else if (table === undefined || cell === undefined) {
+            return undefined;
+        }
+        // stand beside the row
+        else if (target === "row") {
+            return this.#lineElement(table.rows[cell.row]?.index);
+        }
+
+        return this.#lineElement(table.cell(0, cell.column))?.closest("td, th") ?? undefined;
+    }
+
+    /** Read a line element by index. */
+    #lineElement(index: number | undefined): HTMLElement | undefined {
+        const key = index === undefined ? undefined : this.editor.state.current()[index]?.key;
+
+        return key === undefined
+            ? undefined
+            : (untrack(this.editor.content)?.querySelector<HTMLElement>(
+                  `[data-line="${CSS.escape(key)}"]`,
+              ) ?? undefined);
+    }
+
+    /** Read the line elements, top to bottom. */
+    #elements(): HTMLElement[] {
+        return [
+            ...(untrack(this.editor.content)?.querySelectorAll<HTMLElement>("[data-line]") ?? []),
+        ];
+    }
+
+    /** Read a line element's index, failing for an element of another text. */
+    #indexOf(element: HTMLElement): number {
+        const key = element.dataset["line"] ?? "";
+
+        return present(this.editor.state.indexOf(key), `the line '${key}'`);
+    }
+
+    /** Read the shown line's position among the line elements. */
+    #position(): number {
+        // find the element of the shown line
+        const index = untrack(this.line);
+        const position = this.#elements().findIndex((element) => this.#indexOf(element) === index);
+        if (position === -1) {
+            throw new RangeError("the dragged line is invalid: the text does not show it");
+        }
+
+        return position;
+    }
+
+    /** Read the dragged line's element, for its preview. */
+    lifted(): HTMLElement | undefined {
+        return this.#lineElement(untrack(this.line));
+    }
+
+    /** Measure the lines at drag start or scroll. */
+    #measure(): void {
+        this.#boxes = this.#elements().map((element) => ({
+            index: this.#indexOf(element),
+            box: element.getBoundingClientRect(),
+        }));
+    }
+
+    /** Target the first line whose middle is below a point, else the end. */
+    #targetAt(y: number): DragTarget {
+        const index = this.#boxes.findIndex(({ box }) => y < box.top + box.height / 2);
+
+        return {
+            kind: "list",
+            droppable: this.#lines,
+            index: index === -1 ? this.#boxes.length : index,
+        };
+    }
+
+    /** Move a target one line up or down. */
+    #step(target: DragTarget, step: string): DragTarget | undefined {
+        // move within the lines
+        if (target.kind !== "list" || (step !== "block-start" && step !== "block-end")) {
+            return undefined;
+        }
+        const index = target.index + (step === "block-start" ? -1 : 1);
+
+        return index < 0 || index > this.#boxes.length ? undefined : { ...target, index };
+    }
+
+    /** Draw a target: above its line, or below the last. */
+    #dropOf(target: DragTarget | undefined): AnchorBox | undefined {
+        // skip a target outside the lines
+        const content = untrack(this.editor.content);
+        if (target?.kind !== "list" || target.droppable !== this.#lines || content === undefined) {
+            return undefined;
+        }
+
+        // draw between the lines
+        const { left, width } = content.getBoundingClientRect();
+        const after = this.#boxes[target.index]?.box;
+        const before = this.#boxes[target.index - 1]?.box;
+        const y = after === undefined ? (before?.bottom ?? 0) : after.top;
+
+        return { x: left, y: y - 1, width, height: 2 };
+    }
+
+    /** Show each grip beside what it stands for, else hide it; hide all when not shown. */
+    sync(isShown = true): void {
+        for (const target of GRIP_TARGETS) {
+            const popover = this.#popovers[target];
+            const element = isShown ? this.element(target) : undefined;
+            if (element !== undefined) {
+                popover?.show(element, () => untrack(this.line) !== undefined);
+            } else {
+                popover?.hide();
+            }
+        }
+    }
+}
+
+/** Render the grips beside the pointed line, and beside the pointed cell's row and column. */
+export function TextEditorHandle(): JSX.Element {
+    // follow the pointed line and hide while typing
+    const editor = useTextEditor();
+    const drags = useDragManager();
+    const locale = useLocale();
+    const control = new TextEditorHandleControl(editor, drags.manager);
+    createEffect(
+        () => [control.line(), control.cell(), editor.lines()],
+        () => control.sync(),
+    );
+    onCleanup(() => control.sync(false));
+    createEffect(editor.content, (element) => {
+        if (element === undefined) {
+            return undefined;
+        }
+        const stopping = new AbortController();
+        const { signal } = stopping;
+        element.addEventListener("pointermove", (event) => control.point(event.target), {
+            signal,
+            passive: true,
+        });
+
+        // follow the tapped line too, as a finger moves no pointer before it taps
+        element.addEventListener("pointerdown", (event) => control.point(event.target), {
+            signal,
+            passive: true,
+        });
+
+        // hide as a mouse or pen leaves, and leave the tapped line shown as a finger lifts
+        element.addEventListener(
+            "pointerleave",
+            (event) => event.pointerType !== "touch" && control.leave(event.relatedTarget),
+            { signal },
+        );
+        element.addEventListener("keydown", () => control.hide(), { signal });
+
+        return () => stopping.abort();
+    });
+
+    return (
+        <>
+            {/* Grips beside the line, beside the cell's row, and above its column */}
+            <TextEditorGrip
+                control={control}
+                target="line"
+                label={locale.render(t.context("action")`Open block menu`)}
+                isDraggable
+            />
+            <TextEditorGrip
+                control={control}
+                target="row"
+                label={locale.render(t.context("action")`Open row menu`)}
+                isDraggable={false}
+            />
+            <TextEditorGrip
+                control={control}
+                target="column"
+                label={locale.render(t.context("action")`Open column menu`)}
+                isDraggable={false}
+            />
+
+            {/* Drop target and preview */}
+            <Show when={control.drop()}>
+                {(box) => (
+                    <div
+                        aria-hidden="true"
+                        data-slot="text-editor-drop"
+                        {...style.attrs(styles.drop, Position.box(box()))}
+                    />
+                )}
+            </Show>
+            <DragPreview manager={drags.manager} element={() => control.lifted()} />
+            <Show when={!drags.isShared}>
+                <DragAnnouncer manager={drags.manager} />
+            </Show>
+        </>
+    );
+}
+
+/** Render a grip: a press selects, a drag moves lines, and a click opens the menu. */
+function TextEditorGrip(properties: {
+    /** The handle. */
+    readonly control: TextEditorHandleControl;
+    /** What it stands for. */
+    readonly target: TextEditorGripTarget;
+    /** The accessible label. */
+    readonly label: string;
+    /** Whether a drag moves the selected lines. */
+    readonly isDraggable: boolean;
+}): JSX.Element {
+    // stand beside the line or row, or above the column
+    const { scheduler } = useEnvironment();
+    const actions = useActions();
+    const { control, target } = properties;
+    const side = target === "column" ? "top" : "left";
+    const press = (event: PointerEvent | MouseEvent) => control.press(target, event.shiftKey);
+
+    return (
+        <div
+            popover="manual"
+            data-slot="text-editor-handle"
+            data-target={target}
+            ref={(element: HTMLElement) => {
+                TopLayer.of(element).watch(element, scheduler);
+                control.setContent(target, element);
+            }}
+            onPointerLeave={(event) => control.leave(event.relatedTarget)}
+            {...style.attrs(
+                ...Position.beside(side, target === "column" ? "center" : "start"),
+                Position.offset(side, target === "line" ? GAP : -CELL_GRIP / 2),
+                styles.content,
+            )}
+        >
+            <Button
+                size="sm"
+                variant="ghost"
+                isIconOnly
+                aria-haspopup="menu"
+                aria-label={properties.label}
+                {...mergeProperties(
+                    properties.isDraggable ? control.draggable.pointerAttributes() : {},
+                    { onPointerDown: press },
+                )}
+                onClick={(event) => {
+                    // select it, extend the selection on Shift, else open the menu at the grip
+                    press(event);
+                    if (!event.shiftKey) {
+                        void actions.run(openMenu, event.currentTarget).catch(reportError);
+                    }
+                }}
+                xstyle={[styles.button, target !== "line" && styles.cell]}
+            >
+                <Icon icon={target === "column" ? dotsSixIcon : dotsSixVerticalIcon} />
+            </Button>
+        </div>
+    );
+}

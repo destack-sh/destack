@@ -4,7 +4,7 @@ import { TextPacer } from "./pacer.ts";
 /** The milliseconds of a frame. */
 const FRAME = 16;
 
-/** Let text out frame by frame as pieces arrive at times, reading what came out when. */
+/** Release text frame by frame as pieces arrive, and record each release. */
 function paced(
     pacer: TextPacer,
     pieces: readonly (readonly [time: number, text: string])[],
@@ -24,7 +24,7 @@ function paced(
             pacer.finish();
         }
 
-        // keep what came out
+        // record the release
         const before = pacer.text.length;
         const text = pacer.release(time).slice(before);
         if (text !== "") {
@@ -59,7 +59,7 @@ test("smooth bursts", () => {
     ]);
     const out = paced(new TextPacer("word"), pieces, 3200);
 
-    // count the most words of one frame, and how long after its arrival each came out
+    // count the most words per frame and each word's delay
     let count = 0;
     const delays = out.flatMap(({ time, text }) =>
         text
@@ -76,7 +76,7 @@ test("smooth bursts", () => {
 });
 
 test("smooth mid-word pieces", () => {
-    // send uneven pieces of a long sentence, as a network does
+    // send uneven pieces of a long sentence
     const text = Array.from({ length: 120 }, (_, index) => `word${index}`).join(" ");
     const lengths = [24, 6, 60, 15];
     const waits = [120, 30, 280, 60];
@@ -102,7 +102,7 @@ test("keep up with fast text", () => {
     expect((out.at(-1)?.time ?? 0) <= 2300).toBe(true);
 });
 
-/** List what a text comes out by. */
+/** List the units. */
 function unitsOf(pacer: TextPacer, text: string): string[] {
     return paced(pacer, [[0, text]], 0).map((each) => each.text);
 }

@@ -410,7 +410,7 @@ test("offer tab and pane menus", () => {
             "tab.closeOthers",
             "tab.closeAfter",
             "tab.closeAll",
-            "tab.moveRight",
+            "item.move",
             "pane.splitRight",
             "pane.splitDown",
             "pane.moveTabTo",

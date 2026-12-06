@@ -16,10 +16,7 @@ import {
 import type { PaletteUse } from "@destack/view/setting";
 import {
     clearSelection,
-    moveItemsDown,
-    moveItemsLeft,
-    moveItemsRight,
-    moveItemsUp,
+    moveItems,
     nextItem,
     previousItem,
     selectAll,
@@ -43,10 +40,7 @@ const STEPS: ReadonlySet<Action> = new Set<Action>([
     toggleSelection,
     selectAll,
     clearSelection,
-    moveItemsUp,
-    moveItemsDown,
-    moveItemsLeft,
-    moveItemsRight,
+    moveItems,
 ]);
 
 /** The properties of a palette of actions. */
@@ -97,7 +91,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
 
     // list each with its keys, running it where the person was
     const itemOf = (action: Action): PaletteItem => {
-        const shortcut = actions.keybindings(action, isCommand())[0];
+        const shortcut = actions.shortcut(action, isCommand());
         const title = locale.render(action.title);
 
         return {

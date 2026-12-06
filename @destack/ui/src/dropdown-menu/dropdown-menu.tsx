@@ -10,12 +10,14 @@ import {
     MenuLabel,
     MenuRadioGroup,
     MenuRadioItem,
+    MenuEmpty,
     MenuSeparator,
     MenuShortcut,
     type MenuShortcutProperties,
     MenuControl,
     MenuSubTrigger,
     useMenu,
+    useMenuSearch,
     type MenuContentProperties,
     type MenuElementProperties,
     type MenuItemProperties,
@@ -44,7 +46,8 @@ export type DropdownMenuTriggerProperties<Payload = unknown> = ElementProperties
 export function DropdownMenu<Payload = unknown>(
     properties: MenuRootProperties<Payload>,
 ): JSX.Element {
-    const control = controlOf(properties, () => new MenuControl<Payload>(null, properties));
+    const search = useMenuSearch(null);
+    const control = controlOf(properties, () => new MenuControl<Payload>(null, properties, search));
 
     return <Menu control={control}>{properties.children}</Menu>;
 }
@@ -176,6 +179,11 @@ export function DropdownMenuSeparator(
     properties: MenuElementProperties<HTMLDivElement>,
 ): JSX.Element {
     return <MenuSeparator data-slot="dropdown-menu-separator" {...properties} />;
+}
+
+/** Render a message while the search shows no item. */
+export function DropdownMenuEmpty(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
+    return <MenuEmpty data-slot="dropdown-menu-empty" {...properties} />;
 }
 
 /** Render the keyboard shortcut of an item. */

@@ -1,7 +1,8 @@
 import { Shortcut } from "@destack/locale";
 import * as style from "@destack/style";
+import { surface } from "@destack/theme/surface";
 import { text } from "@destack/theme/text";
-import { color, motion, radius, shadow, space, stroke } from "@destack/theme/tokens.stylex";
+import { motion, space } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
     For,
@@ -28,12 +29,6 @@ const styles = style.create({
         rowGap: space[2],
         paddingBlock: space[3],
         paddingInline: space[4],
-        borderWidth: stroke.border,
-        borderStyle: "solid",
-        borderColor: color.border,
-        borderRadius: radius[4],
-        backgroundColor: color.popover,
-        boxShadow: shadow.overlay,
         opacity: { default: 1, "@starting-style": 0 },
         transitionProperty: "opacity",
         transitionDuration: motion.durationShort,
@@ -64,16 +59,22 @@ export function ShortcutHint(): JSX.Element {
         const count = Shortcut.strokes(typed?.typed ?? "").length;
 
         return (typed?.next ?? []).flatMap(({ key, target }) => {
-            const action = actions.find(target);
+            const action = actions.find(target.action);
             const keys = Shortcut.strokes(key).slice(count).join(" ");
 
-            return action === undefined ? [] : [{ keys, title: locale.render(action.title) }];
+            return action === undefined
+                ? []
+                : [{ keys, title: actions.sentence(action, null, locale, target.input) }];
         });
     };
 
     return (
         <Show when={next().length > 0}>
-            <div role="status" data-slot="shortcut-hint" {...style.attrs(text.sm, styles.hint)}>
+            <div
+                role="status"
+                data-slot="shortcut-hint"
+                {...style.attrs(text.sm, surface.overlay, styles.hint)}
+            >
                 <For each={next()}>
                     {(row) => (
                         <>

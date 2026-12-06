@@ -1,0 +1,528 @@
+import typescript from "@destack/code/grammar/typescript";
+import { t } from "@destack/locale";
+import {
+    RICH_TEXT,
+    type TextBlockNode,
+    type TextMark,
+    LocalTextBuffer,
+    TextRope,
+    TextSchema,
+    TextType,
+    TextValue,
+    type TextSpan,
+    type TextTransaction,
+} from "@destack/object";
+import { present } from "@destack/schema";
+import type { Hue } from "@destack/style";
+import { Mention } from "@destack/object/markdown";
+import { Subject } from "@destack/sync";
+import { defineScenario } from "@destack/scenario";
+import * as style from "@destack/style";
+import { text } from "@destack/theme/text";
+import { space, weight } from "@destack/theme/tokens.stylex";
+import fileTextIcon from "@destack/icon/phosphor/file-text";
+import { createEffect, createSignal, For, handle, type JSX, untrack } from "@destack/view";
+import { ActionMenu } from "../action/index.ts";
+import { Icon } from "../icon/index.ts";
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "../item/index.ts";
+import { type TextBlockProperties, type TextNodeProperties, TextVoid } from "../text/index.ts";
+import { TextEditorBubble, TextEditorBubbleActions } from "./bubble.tsx";
+import { TextEditorHandle } from "./handle.tsx";
+import { TEXT_EDITOR_BLOCKS } from "./block.tsx";
+import { TEXT_EDITOR_MARKS } from "./mark.tsx";
+import { TextEditorMenu, TextEditorMenuBlocks, TextEditorMenuItem } from "./menu.tsx";
+import { TextEditorGroup } from "./group.tsx";
+import { commentText } from "./actions.ts";
+import { useTextEditor } from "./control.ts";
+import {
+    TextEditorCursors,
+    TextEditorHighlights,
+    type TextEditorRange,
+    TextEditorSuggestions,
+} from "./range.tsx";
+import { TextEditor, TextEditorContent } from "./text-editor.tsx";
+
+/** The languages code blocks are written in. */
+const GRAMMARS = { ts: typescript };
+
+/** The sections of the long text: about a thousand lines of every kind. */
+const LARGE_SECTIONS = 200;
+
+/** The package of the plan's objects. */
+const PACKAGE = "package-01a1075a-34ee-7343-832f-9faf3e1c456c";
+
+/** The plan's brief, an embedded page. */
+const BRIEF = { packageId: PACKAGE, type: "page", scope: "launch", id: "brief" };
+
+/** The mentioned people, by identifier. */
+const PEOPLE: readonly { readonly id: string; readonly name: string }[] = [
+    { id: "ada", name: "Ada Lovelace" },
+    { id: "grace", name: "Grace Hopper" },
+    { id: "linus", name: "Linus Pauling" },
+];
+
+/** The styles of the scenarios' pages. */
+const styles = style.create({
+    // leave a gutter for the handle, and limit the line width
+    page: {
+        maxWidth: `calc(180 * ${space[1]})`,
+        paddingInlineStart: `calc(14 * ${space[1]})`,
+    },
+    // set the title large and bold over the page's body
+    title: {
+        fontWeight: weight.bold,
+        marginBlockEnd: space[4],
+    },
+});
+
+/** The lines of a launch plan: a heading, a paragraph, a page, a nested list, todos and a quote. */
+const PLAN: readonly (readonly TextSpan[])[] = [
+    line("heading", { level: 1, isToggle: false }, 0, [{ text: "Launch plan" }]),
+    line("paragraph", null, 0, [
+        { text: "Ship the " },
+        { text: "beta", marks: { bold: true } },
+        { text: " to the first ten teams." },
+    ]),
+    line("embed", { object: BRIEF, view: null }, 0, []),
+    line("list", { style: "bullet" }, 0, [{ text: "Invite the teams" }]),
+    line("list", { style: "bullet" }, 1, [{ text: "Write the email" }]),
+    line("todo", { isChecked: true }, 0, [{ text: "Pick a date" }]),
+    line("todo", { isChecked: false }, 0, [{ text: "Book the venue" }]),
+    line("quote", null, 0, [{ text: "Small and early beats big and late." }]),
+];
+
+/** The lines of a launch document: one block of each kind, with marks and inline nodes. */
+const DOCUMENT: readonly (readonly TextSpan[])[] = [
+    line("heading", { level: 1, isToggle: false }, 0, [{ text: "Launch plan" }]),
+    line("contents", null, 0, []),
+    line("paragraph", null, 0, [
+        { text: "Ship the " },
+        { text: "beta", marks: { bold: true } },
+        { text: " to the " },
+        { text: "first ten teams", marks: { background: "yellow" } },
+        { text: " by " },
+        { node: { type: "date", value: "2027-03-01" } },
+        { text: ", with " },
+        { node: Mention.node(personOf("ada")) },
+        { text: " leading and " },
+        { text: "red flags", marks: { color: "red", italic: true } },
+        { text: " in " },
+        { text: "the brief", marks: { link: { href: "https://destack.sh/brief" } } },
+        { text: "." },
+    ]),
+    line("callout", { icon: "💡", color: "blue" }, 0, [
+        { text: "Teams get a week of support before the launch." },
+    ]),
+    line("embed", { object: BRIEF, view: null }, 0, []),
+    line("heading", { level: 2, isToggle: false }, 0, [{ text: "Steps" }]),
+    line("list", { style: "bullet" }, 0, [{ text: "Invite the teams" }]),
+    line("list", { style: "bullet" }, 1, [{ text: "Write the email" }]),
+    line("list", { style: "number", start: 1 }, 0, [{ text: "Draft the agenda" }]),
+    line("list", { style: "number", start: 1 }, 0, [{ text: "Send the invites" }]),
+    line("todo", { isChecked: true }, 0, [{ text: "Pick a date" }]),
+    line("todo", { isChecked: false }, 0, [{ text: "Book the venue" }]),
+    line("toggle", null, 0, [{ text: "Open questions" }]),
+    line("paragraph", null, 1, [{ text: "Who hosts the second session?" }]),
+    line("quote", null, 0, [{ text: "Small and early beats big and late." }]),
+    line("heading", { level: 2, isToggle: false }, 0, [{ text: "Budget" }]),
+    line(
+        "table",
+        {
+            columns: [
+                { id: "item", width: 200, align: "start", background: null },
+                { id: "cost", width: null, align: "end", background: null },
+                { id: "owner", width: null, align: "start", background: "gray" },
+            ],
+            hasHeaderRow: true,
+            hasHeaderColumn: false,
+        },
+        0,
+        [],
+    ),
+    line("tableRow", { background: null }, 1, []),
+    cell("item", "Item"),
+    cell("cost", "Cost"),
+    cell("owner", "Owner"),
+    line("tableRow", { background: null }, 1, []),
+    cell("item", "Venue"),
+    cell("cost", "4,000"),
+    cell("owner", "Grace", "green"),
+    line("tableRow", { background: "red" }, 1, []),
+    cell("item", "Food"),
+    cell("cost", "1,200"),
+    cell("owner", "Linus"),
+    line("columns", null, 0, []),
+    line("column", null, 1, []),
+    line("heading", { level: 3, isToggle: false }, 2, [{ text: "Before" }]),
+    line("paragraph", null, 2, [{ text: "Send the invites and the agenda." }]),
+    line("column", null, 1, []),
+    line("heading", { level: 3, isToggle: false }, 2, [{ text: "After" }]),
+    line("paragraph", null, 2, [{ text: "Collect feedback within a day." }]),
+    line("divider", null, 0, []),
+    line("codeBlock", { language: "ts" }, 0, [
+        { text: "const launch = await plan.ship({ teams: 10 });\nconsole.log(launch.date);" },
+    ]),
+    line("mathBlock", null, 0, [{ text: "\\sum_{i=1}^{n} t_i \\le \\frac{B}{2}" }]),
+    line("codeBlock", { language: "mermaid" }, 0, [
+        { text: "flowchart LR\n    Invite --> Agenda --> Launch" },
+    ]),
+];
+
+/** Build a line: its block node, then its text. */
+function line(
+    type: string,
+    value: TextBlockNode["value"],
+    depth: number,
+    spans: readonly TextSpan[],
+): readonly TextSpan[] {
+    return [{ node: { type, value, depth } }, ...spans];
+}
+
+/** Build a cell of the plan's table. */
+function cell(column: string, words: string, background: Hue | null = null): readonly TextSpan[] {
+    return line("tableCell", { column, background }, 2, [{ text: words }]);
+}
+
+/** Write lines into an empty text in one transaction, marks last. */
+function seed(field: LocalTextBuffer, lines: readonly (readonly TextSpan[])[]): LocalTextBuffer {
+    void field.edit((transaction) => {
+        // write each node and text at the end, and note the marks
+        const marks: Parameters<TextTransaction["mark"]>[] = [];
+        for (const span of lines.flat()) {
+            const at = transaction.rope.length;
+            if ("text" in span) {
+                transaction.change({ from: at, to: at, insert: span.text });
+                for (const [name, mark] of Object.entries(span.marks ?? {})) {
+                    marks.push([at, at + span.text.length, field.schema.markType(name), mark]);
+                }
+            } else {
+                transaction.change({ from: at, to: at, insert: span.node });
+            }
+        }
+
+        // add the marks last, so no mark grows over later text
+        for (const mark of marks) {
+            transaction.mark(...mark);
+        }
+    });
+
+    return field;
+}
+
+/** Write a long text of repeated sections of every block kind. */
+function large(sections: number): readonly (readonly TextSpan[])[] {
+    return Array.from({ length: sections }, (_, index) => [
+        line("heading", { level: 2, isToggle: false }, 0, [
+            { text: `Section ${String(index + 1)}` },
+        ]),
+        ...DOCUMENT.slice(2, 15),
+    ]).flat();
+}
+
+/** Make the subject of a person of the plan. */
+function personOf(id: string): Subject {
+    return Subject.parse({
+        packageId: PACKAGE,
+        type: "person",
+        scope: "launch",
+        id,
+    });
+}
+
+/** Render a person mention as their name. */
+function PlanMention(properties: TextNodeProperties): JSX.Element {
+    const { id } = Subject.parse(properties.value);
+
+    const person = present(
+        PEOPLE.find((each) => each.id === id),
+        `the person '${id}'`,
+    );
+
+    return <span data-mention="">@{person.name}</span>;
+}
+
+/** Offer the plan's people to mention. */
+function PlanPeople(): JSX.Element {
+    return (
+        <For each={PEOPLE}>
+            {(person) => (
+                <TextEditorMenuItem
+                    node={Mention.node(personOf(person.id))}
+                    textValue={person.name}
+                >
+                    {person.name}
+                </TextEditorMenuItem>
+            )}
+        </For>
+    );
+}
+
+/** Render the embedded page through its view. */
+function PlanPage(properties: TextBlockProperties): JSX.Element {
+    return (
+        <TextVoid block={properties.block}>
+            <Item variant="outline" size="sm" data-object={properties.block.key}>
+                <ItemMedia variant="icon">
+                    <Icon icon={fileTextIcon} />
+                </ItemMedia>
+                <ItemContent>
+                    <ItemTitle>Launch brief</ItemTitle>
+                    <ItemDescription>Goals, audience and dates</ItemDescription>
+                </ItemContent>
+            </Item>
+        </TextVoid>
+    );
+}
+
+/** Edit a text with all kit blocks, menus, bubble and handle. */
+function PlanEditor(properties: {
+    /** The text to edit. */
+    readonly text: LocalTextBuffer;
+    /** Extra overlays, such as others' cursors. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    return (
+        <TextEditor text={properties.text} kinds={TEXT_EDITOR_BLOCKS} marks={TEXT_EDITOR_MARKS}>
+            <TextEditorContent
+                aria-label="Plan"
+                components={{ blocks: { embed: PlanPage }, nodes: { mention: PlanMention } }}
+                grammars={GRAMMARS}
+                xstyle={styles.page}
+            />
+            <TextEditorMenu trigger="/" aria-label="Blocks">
+                <TextEditorMenuBlocks />
+            </TextEditorMenu>
+            <TextEditorMenu trigger="@" aria-label="People">
+                <PlanPeople />
+            </TextEditorMenu>
+            <TextEditorBubble>
+                <TextEditorBubbleActions />
+            </TextEditorBubble>
+            <TextEditorHandle />
+            <ActionMenu />
+            {properties.children}
+        </TextEditor>
+    );
+}
+
+/** A launch plan to edit: a heading, a paragraph, a page, a nested list, todos and a quote. */
+export const textEditorPlan = defineScenario({
+    of: TextEditor,
+    name: "plan",
+    description: t`A launch plan to edit: a heading, a paragraph, a page, a nested list, todos and a quote.`,
+    layout: "padded",
+    render: () => (
+        <PlanEditor text={seed(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), PLAN)} />
+    ),
+});
+
+/** A page with a title and a body; keys move the caret between them. */
+export const textEditorPage = defineScenario({
+    of: TextEditor,
+    name: "page",
+    description: t`A page to edit: its title and its body, the caret passing between them by keys.`,
+    layout: "padded",
+    render: () => {
+        // write the title as one line with marks, mentions and dates
+        const title = new LocalTextBuffer(
+            TextSchema.of(
+                TextType.bold,
+                TextType.italic,
+                TextType.code,
+                TextType.mention,
+                TextType.date,
+            ),
+        );
+        void title.replace("Q3 launch");
+
+        return (
+            <TextEditorGroup>
+                <TextEditor text={title} kinds={[]} marks={TEXT_EDITOR_MARKS}>
+                    <TextEditorContent
+                        aria-label="Title"
+                        placeholder="Untitled"
+                        xstyle={[text["3xl"], styles.page, styles.title]}
+                    />
+                    <TextEditorBubble>
+                        <TextEditorBubbleActions />
+                    </TextEditorBubble>
+                </TextEditor>
+                <PlanEditor text={seed(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), PLAN)} />
+            </TextEditorGroup>
+        );
+    },
+});
+
+/** Show the plan's comments, and add one with the comment action. */
+function PlanComments(properties: {
+    /** The comment there at first. */
+    readonly first: TextEditorRange;
+}): JSX.Element {
+    // add a comment on the selection's anchors, as an app would
+    const control = useTextEditor();
+    const [ranges, setRanges] = createSignal<readonly TextEditorRange[]>(
+        [untrack(() => properties.first)],
+        { ownedWrite: true },
+    );
+    const attach = handle(commentText, {
+        run: () => {
+            const { anchor, head } = control.edges();
+            setRanges((before) => [
+                ...before,
+                {
+                    key: `thread${String(before.length)}`,
+                    anchor,
+                    head,
+                    color: "yellow",
+                    title: "You",
+                },
+            ]);
+        },
+    });
+    createEffect(control.content, (element) => {
+        if (element !== undefined) {
+            attach(element);
+        }
+    });
+
+    return <TextEditorHighlights ranges={ranges()} />;
+}
+
+/** A plan that two others edit: one selects, one types, and a word has a comment. */
+export const textEditorTogether = defineScenario({
+    of: TextEditor,
+    name: "together",
+    description: t`A plan two others edit too, one selecting and one typing, with a comment on a word.`,
+    layout: "padded",
+    render: () => {
+        // anchor each range to the characters around a phrase
+        const body = seed(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), PLAN);
+        const rope = body.read();
+        const around = (phrase: string, isCaret = false) => {
+            const from = rope.read().text().indexOf(phrase);
+            const to = from + phrase.length;
+
+            return { anchor: rope.anchor(isCaret ? to : from), head: rope.anchor(to) };
+        };
+
+        return (
+            <PlanEditor text={body}>
+                <PlanComments
+                    first={{ key: "thread", ...around("beta"), color: "yellow", title: "Ada" }}
+                />
+                <TextEditorCursors
+                    ranges={[
+                        { key: "ada", ...around("first ten teams"), color: "purple", title: "Ada" },
+                        { key: "ben", ...around("Invite", true), color: "green", title: "Ben" },
+                    ]}
+                />
+            </PlanEditor>
+        );
+    },
+});
+
+/** A plan with Ada's suggestions to accept or reject: a changed word and a new sentence. */
+export const textEditorSuggestions = defineScenario({
+    of: TextEditor,
+    name: "suggestions",
+    description: t`A plan with Ada's suggestions to accept or reject: a changed word and a new sentence.`,
+    layout: "padded",
+    render: () => {
+        // write Ada's version of the plan on her run
+        const schema = TextSchema.of(...RICH_TEXT);
+        const main = seed(new LocalTextBuffer(schema), PLAN);
+        const version = new LocalTextBuffer(schema, "ada");
+        void version.edit((transaction) => transaction.restore(main.read()));
+        void version.edit((transaction) => {
+            // change the teams' count
+            const ten = version.read().read().text().indexOf("ten");
+            transaction.change({ from: ten, to: ten + "ten".length, insert: "twenty" });
+        });
+        void version.edit((transaction) => {
+            // add a sentence after them
+            const end = version.read().read().text().indexOf("teams.") + "teams.".length;
+            transaction.change({ from: end, to: end, insert: " Start with design partners." });
+        });
+
+        // show her changes as suggestions
+        const shown = new LocalTextBuffer(schema, "review");
+        const suggested = main.read().read().suggest(version.read().read());
+        void shown.edit((transaction) => transaction.restore(new TextRope([suggested])));
+        const resolve = (mark: TextMark, isAccepted: boolean) =>
+            void shown.edit((transaction) => {
+                // accept by dropping the mark, or reject by removing the added text
+                const rope = shown.read();
+                const from = rope.offset(mark.start);
+                const to = rope.offset(mark.end);
+                const isKept =
+                    isAccepted === (TextValue.suggestion.parse(mark.value).kind === "insert");
+                if (isKept) {
+                    transaction.mark(from, to, TextType.suggestion, null);
+                } else {
+                    transaction.change({ from, to, insert: "" });
+                }
+            });
+
+        return (
+            <PlanEditor text={shown}>
+                <TextEditorSuggestions
+                    onAccept={(mark) => resolve(mark, true)}
+                    onReject={(mark) => resolve(mark, false)}
+                />
+            </PlanEditor>
+        );
+    },
+});
+
+/** A launch document with each block kind, colors, dates and mentions. */
+export const textEditorDocument = defineScenario({
+    of: TextEditor,
+    name: "document",
+    description: t`A launch document to edit: one of each kind of block, with colors, dates and mentions.`,
+    layout: "padded",
+    render: () => (
+        <PlanEditor text={seed(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), DOCUMENT)} />
+    ),
+});
+
+/** A long text to edit: two hundred sections of every kind of block. */
+export const textEditorLarge = defineScenario({
+    of: TextEditor,
+    name: "large",
+    description: t`A long text to edit: two hundred sections of every kind of block.`,
+    layout: "padded",
+    render: () => (
+        <PlanEditor
+            text={seed(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), large(LARGE_SECTIONS))}
+        />
+    ),
+});
+
+/** An empty text with a placeholder. */
+export const textEditorEmpty = defineScenario({
+    of: TextEditor,
+    name: "empty",
+    description: t`An empty text, asking what to write.`,
+    layout: "padded",
+    render: () => (
+        <TextEditor
+            text={new LocalTextBuffer(TextSchema.of(...RICH_TEXT))}
+            kinds={TEXT_EDITOR_BLOCKS}
+            marks={TEXT_EDITOR_MARKS}
+        >
+            <TextEditorContent
+                aria-label="Notes"
+                placeholder="Write, or type / for blocks…"
+                xstyle={styles.page}
+            />
+            <TextEditorMenu trigger="/" aria-label="Blocks">
+                <TextEditorMenuBlocks />
+            </TextEditorMenu>
+            <TextEditorBubble>
+                <TextEditorBubbleActions />
+            </TextEditorBubble>
+            <TextEditorHandle />
+            <ActionMenu />
+        </TextEditor>
+    ),
+});

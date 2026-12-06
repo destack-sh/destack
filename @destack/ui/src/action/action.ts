@@ -1,5 +1,5 @@
-import { t } from "@destack/locale";
-import { defineAction, defineVariable } from "@destack/object";
+import { argument, t } from "@destack/locale";
+import { defineAction, defineVariable, field } from "@destack/object";
 import { schema } from "@destack/schema";
 
 /** The items a person is on in a list: the selection the one they are at is in, else that one. */
@@ -70,40 +70,29 @@ export const moveItemsTo = defineAction({
     input: { items, section: schema.string() },
 });
 
-/** Move the items to the section on the left. */
-export const moveItemsLeft = defineAction({
-    name: "item.moveLeft",
-    title: t.context("action")`Move left`,
-    category: t.context("title")`Edit`,
-    keybinding: "shift+alt+left",
-    input: { items },
-});
+/** The directions items move in: a step up or down their list, or a section left or right. */
+export const DIRECTIONS = field
+    .enum({
+        up: { title: t.context("option")`Up`, icon: "arrow-up" },
+        down: { title: t.context("option")`Down`, icon: "arrow-down" },
+        left: { title: t.context("option")`Left`, icon: "arrow-left" },
+        right: { title: t.context("option")`Right`, icon: "arrow-right" },
+    })
+    .labeled(t.context("label")`Direction`);
 
-/** Move the items to the section on the right. */
-export const moveItemsRight = defineAction({
-    name: "item.moveRight",
-    title: t.context("action")`Move right`,
+/** Move the items a step up or down their list, or to the section on the left or right. */
+export const moveItems = defineAction({
+    name: "item.move",
+    title: t.context("action")`Move`,
+    summary: t.context("action")`Move ${argument("direction")}`,
     category: t.context("title")`Edit`,
-    keybinding: "shift+alt+right",
-    input: { items },
-});
-
-/** Move the items up by one. */
-export const moveItemsUp = defineAction({
-    name: "item.moveUp",
-    title: t.context("action")`Move up`,
-    category: t.context("title")`Edit`,
-    keybinding: "shift+alt+up",
-    input: { items },
-});
-
-/** Move the items down by one. */
-export const moveItemsDown = defineAction({
-    name: "item.moveDown",
-    title: t.context("action")`Move down`,
-    category: t.context("title")`Edit`,
-    keybinding: "shift+alt+down",
-    input: { items },
+    keybinding: [
+        { keys: "shift+alt+up", input: { direction: "up" } },
+        { keys: "shift+alt+down", input: { direction: "down" } },
+        { keys: "shift+alt+left", input: { direction: "left" } },
+        { keys: "shift+alt+right", input: { direction: "right" } },
+    ],
+    input: { items, direction: DIRECTIONS },
 });
 
 /** Save the item as a file. */

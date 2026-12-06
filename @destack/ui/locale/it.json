@@ -82,6 +82,12 @@
             "locations": ["src/timeline/handle.tsx"],
             "translation": "Collega dalla fine di {$p0}"
         },
+        "10z08r0b3bkzk": {
+            "source": "Callout",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Riquadro"
+        },
         "10zo2ypal9qco": {
             "source": "A date picker that types or picks the day a trip starts and ends.",
             "locations": ["src/date-picker/date-picker.scenario.tsx"],
@@ -130,6 +136,11 @@
             "locations": ["src/paint-picker/paint-picker.scenario.tsx"],
             "translation": "Lo sfondo di una scheda: un cielo al tramonto, il suo tipo, la forma, gli stop e la fusione."
         },
+        "11nmkqwpq6g4f": {
+            "source": "How it takes the focus and closes, as the popover attribute says.",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Come prende il focus e si chiude, secondo l’attributo popover."
+        },
         "11sl6gwc06v3c": {
             "source": "Notes",
             "context": "title",
@@ -172,6 +183,12 @@
             "context": "label",
             "locations": ["src/value-field/size.tsx"],
             "translation": "Altezza"
+        },
+        "12phs3h3l68xl": {
+            "source": "Insert row below",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Inserisci riga sotto"
         },
         "12ut4jz0aitle": {
             "source": "A note's view without a grammar or line numbers.",
@@ -296,6 +313,11 @@
             "locations": ["src/value-field/layout.tsx", "src/value-field/text.tsx"],
             "translation": "A capo"
         },
+        "147qyn955hcok": {
+            "source": "Turn a line into a heading from the slash menu, searching it by its keyword.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Trasformare una riga in un titolo dal menu barra, cercandolo per la sua parola chiave."
+        },
         "14ayx280ia6xe": {
             "source": "Speed",
             "context": "label",
@@ -316,6 +338,18 @@
                 "one {{{$p0} riga selezionata}}",
                 "* {{{$p0} righe selezionate}}"
             ]
+        },
+        "14geyjvv9vq24": {
+            "source": "Header row",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Riga di intestazione"
+        },
+        "14gsoxaqecd2b": {
+            "source": "Suggestion",
+            "context": "title",
+            "locations": ["src/text-editor/range.tsx"],
+            "translation": "Suggerimento"
         },
         "14h7jvcx39i1k": {
             "source": "Row",
@@ -373,6 +407,11 @@
             "source": "Select tabs as the arrow keys move the focus, skipping disabled tabs and wrapping.",
             "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Selezionare le schede mentre le frecce spostano il focus, saltando quelle disattivate e ciclicamente."
+        },
+        "15av9ntlnwbcs": {
+            "source": "A TypeScript function to edit, its rows numbered and colored.",
+            "locations": ["src/code-editor/code-editor.scenario.tsx"],
+            "translation": "Una funzione TypeScript da modificare, con le righe numerate e colorate."
         },
         "15brj17vjgmld": {
             "source": "Summary",
@@ -437,6 +476,11 @@
             "source": "Open a combobox's list as the person types, choose an option and close it.",
             "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "Aprire l'elenco di una casella combinata digitando, scegliere un'opzione e chiuderlo."
+        },
+        "167yfdiqm6gzg": {
+            "source": "Break a row after a statement, a new row numbered for it.",
+            "locations": ["src/code-editor/code-editor.browser.scenario.tsx"],
+            "translation": "Spezzare una riga dopo un’istruzione, con un nuovo numero di riga."
         },
         "168bvnnop3trh": {
             "source": "Bump",
@@ -532,11 +576,22 @@
             "locations": ["src/input-group/input-group.scenario.tsx"],
             "translation": "La ricerca di note segnata come non valida."
         },
+        "180k7u7g5vmvb": {
+            "source": "Bulleted list",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Elenco puntato"
+        },
         "180v59w0nzxye": {
             "source": "Top",
             "context": "label",
             "locations": ["src/value-field/box.tsx", "src/value-field/position.tsx"],
             "translation": "Alto"
+        },
+        "181bvnhvk07j9": {
+            "source": "Sweep lines into a block selection from the margin, then select a table row from its grip.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Selezionare righe come blocchi dal margine, poi una riga di tabella dalla sua maniglia."
         },
         "181exc5k142q5": {
             "source": "Tag",
@@ -850,6 +905,12 @@
             "locations": ["src/timeline/timeline.scenario.tsx"],
             "translation": "La settimana di un team, una riga per persona, con attività spostate nel tempo e tra persone."
         },
+        "1cnqqfqrbokkx": {
+            "source": "Heading {$p0}",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Titolo {$p0}"
+        },
         "1cw68cev6l51o": {
             "source": "{$p0} selected",
             "locations": ["src/action/action-bar.tsx"],
@@ -987,6 +1048,29 @@
             "locations": ["src/action/action-menu.scenario.tsx"],
             "translation": "Note le cui azioni compaiono in un menu con clic destro, una barra, una palette, un elenco di tasti e un suggerimento."
         },
+        "1eex6sqqqb2me": {
+            "source": "Duplicate a todo and turn another into a heading from the handle beside them.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Duplicare un'attività e trasformarne un'altra in titolo dalla maniglia accanto."
+        },
+        "1eh77j0y75ycs": {
+            "source": "Heading 2",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Titolo 2"
+        },
+        "1eh77x22400db": {
+            "source": "Heading 3",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Titolo 3"
+        },
+        "1eh78p49xo4ed": {
+            "source": "Heading 1",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Titolo 1"
+        },
         "1eiubilncjfo9": {
             "source": "Reopen closed tab",
             "locations": ["src/tabs/actions.ts"],
@@ -1003,6 +1087,11 @@
             "locations": ["src/object-display/object-display.scenario.tsx"],
             "translation": "Bassa"
         },
+        "1enseifvp6lda": {
+            "source": "Leaves the focus where it is, and closes on Escape or a press outside.",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Lascia il focus dov’è e si chiude con Esc o con un clic all’esterno."
+        },
         "1esjluruhtpx7": {
             "source": "Move the focus with the arrow keys past an unavailable option, stopping at the end, choose with Space, and jump with Home and a typed letter.",
             "locations": ["src/list-box/list-box.scenario.tsx"],
@@ -1010,7 +1099,7 @@
         },
         "1esyog440vspd": {
             "source": "A long answer in a conversation, which follows it to its end.",
-            "locations": ["src/rich-text/rich-text.scenario.tsx"],
+            "locations": ["src/text/text.scenario.tsx"],
             "translation": "Una risposta lunga in una conversazione che la segue fino alla fine."
         },
         "1ez0y8mnujkqr": {
@@ -1225,6 +1314,17 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "File binario"
         },
+        "1gxgscbrfybb": {
+            "source": "Pass the caret between a page's title and body by Enter, Backspace and the arrows.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Passare il cursore tra il titolo e il corpo di una pagina con Invio, Backspace e le frecce."
+        },
+        "1gy9lejwga645": {
+            "source": "Background",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Sfondo"
+        },
         "1h1euz0943jd5": {
             "source": "The edge it slides in from, mirrored right to left.",
             "locations": ["src/sheet/sheet.tsx"],
@@ -1300,12 +1400,6 @@
             "locations": ["src/accordion/accordion.scenario.tsx"],
             "translation": "Le domande di una pagina di aiuto, una risposta aperta alla volta."
         },
-        "1i94o07ebul15": {
-            "source": "Move up",
-            "context": "action",
-            "locations": ["src/action/action.ts"],
-            "translation": "Sposta in alto"
-        },
         "1ia945x7evold": {
             "source": "Move the focus onto the calendar's focused day, the range's start, as the calendar opens.",
             "locations": ["src/date-picker/date-picker.scenario.tsx"],
@@ -1350,6 +1444,12 @@
             "locations": ["src/copy-button/copy-button.tsx"],
             "translation": "Copia"
         },
+        "1in3uxut7hcwc": {
+            "source": "Code",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Codice"
+        },
         "1ioax6tirwz28": {
             "source": "A dialog that renames a note from a form.",
             "locations": ["src/dialog/dialog.scenario.tsx"],
@@ -1371,6 +1471,11 @@
             "locations": ["src/navigation-menu/navigation-menu.scenario.tsx"],
             "translation": "La navigazione principale del sito con il pannello prodotti aperto."
         },
+        "1izlupbbu2lqy": {
+            "source": "Correct a typed word with a keyboard that composes over it, as phone keyboards do.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Correggere una parola digitata con una tastiera che compone sopra di essa, come fanno le tastiere dei telefoni."
+        },
         "1j3cdi9bjok12": {
             "source": "Show each typed digit in its slot and report the code once every slot has one.",
             "locations": ["src/otp-field/otp-field.scenario.tsx"],
@@ -1380,6 +1485,12 @@
             "source": "A search that found nothing, with the action that clears it.",
             "locations": ["src/empty/empty.scenario.tsx"],
             "translation": "Una ricerca senza risultati, con l'azione che la cancella."
+        },
+        "1j5tgxsqjjxux": {
+            "source": "Insert column before",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Inserisci colonna prima"
         },
         "1j8wmhb2zx3jl": {
             "source": "Expand row",
@@ -1415,13 +1526,18 @@
         "1joay542ybz2c": {
             "source": "Search actions",
             "context": "label",
-            "locations": ["src/palette/palette.tsx"],
+            "locations": ["src/action/action-menu.tsx", "src/palette/palette.tsx"],
             "translation": "Cerca azioni"
         },
         "1jtw678yk5tda": {
             "source": "The most elements in one row, above which they always stack.",
             "locations": ["src/switcher/switcher.tsx"],
             "translation": "Il massimo di elementi in una riga, oltre il quale si impilano sempre."
+        },
+        "1jz23gv0vxq4d": {
+            "source": "Italicize and link selected words from the bubble over them.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Mettere in corsivo e collegare le parole selezionate dalla bolla sopra di esse."
         },
         "1k48s53dwfowd": {
             "source": "Estimate",
@@ -1446,7 +1562,11 @@
         "1keao8q2dypf1": {
             "source": "Left",
             "context": "option",
-            "locations": ["src/position/position.ts", "src/sidebar/sidebar.tsx"],
+            "locations": [
+                "src/action/action.ts",
+                "src/position/position.ts",
+                "src/sidebar/sidebar.tsx"
+            ],
             "translation": "Sinistra"
         },
         "1kevv9f2j9rxt": {
@@ -1867,6 +1987,7 @@
                 "src/object-picker/object-picker.tsx",
                 "src/palette/palette.tsx",
                 "src/sort/sort.tsx",
+                "src/text-editor/menu.tsx",
                 "src/value-field/money.tsx",
                 "src/value-field/value-field.tsx"
             ],
@@ -1936,6 +2057,12 @@
             "source": "Lift the first of a thousand tasks and step it past the sixteen rows the list mounts, the list scrolling along.",
             "locations": ["src/sortable/sortable.browser.scenario.tsx"],
             "translation": "Sollevare la prima di mille attività e portarla oltre le sedici righe montate dall'elenco, che scorre con essa."
+        },
+        "1q88r6sa0gv5z": {
+            "source": "Columns",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Colonne"
         },
         "1qbw0cxafqunr": {
             "source": "Top start",
@@ -2020,6 +2147,12 @@
             "locations": ["src/board/board.tsx", "src/data-table/data-table.tsx"],
             "translation": "Opzioni di {$p0}"
         },
+        "1r5ub6g179i90": {
+            "source": "Numbered list",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Elenco numerato"
+        },
         "1r7g10g1psn2k": {
             "source": "Add",
             "context": "action",
@@ -2034,7 +2167,7 @@
         "1rc7wgzfn0pao": {
             "source": "Table",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/object-display/object-display.tsx", "src/text-editor/block.tsx"],
             "translation": "Tabella"
         },
         "1rkyd2gj9so4w": {
@@ -2072,6 +2205,12 @@
             ],
             "locations": ["src/message-scroller/message-scroller.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} nuovo messaggio}} * {{{$p0} nuovi messaggi}}"
+        },
+        "1s9bhb9gok5zi": {
+            "source": "Outdent",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Riduci rientro"
         },
         "1s9muh4ik4csw": {
             "source": "Next",
@@ -2125,8 +2264,18 @@
         "1sq9pznlgmss5": {
             "source": "Hide",
             "context": "action",
-            "locations": ["src/action/action.ts", "src/motion-field/stage.tsx"],
+            "locations": [
+                "src/action/action.ts",
+                "src/motion-field/stage.tsx",
+                "src/text/heading.tsx"
+            ],
             "translation": "Nascondi"
+        },
+        "1ss86szstt1xh": {
+            "source": "Divider",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Divisore"
         },
         "1st8n00if70vc": {
             "source": "A part of a photo, its sides moved by handles.",
@@ -2206,6 +2355,12 @@
             "locations": ["src/tag-field/tag-field.scenario.tsx"],
             "translation": "Le etichette di una nota: digitare, incollare, modificare sul posto e rimuovere."
         },
+        "1ttdi4quwwcdy": {
+            "source": "Reject suggestion",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts", "src/text-editor/range.tsx"],
+            "translation": "Rifiuta suggerimento"
+        },
         "1ttgnvdi23hic": {
             "source": "the pane",
             "context": "title",
@@ -2247,6 +2402,17 @@
             "source": "{$p0} is over no place to drop.",
             "locations": ["src/drag/drag.ts"],
             "translation": "{$p0} non può essere rilasciato qui."
+        },
+        "1uv9qw2qyy0rp": {
+            "source": "Italic",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Corsivo"
+        },
+        "1uw3de91eo4e2": {
+            "source": "Mention a person by typing an at sign and the start of their name.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Menzionare una persona digitando una chiocciola e l'inizio del suo nome."
         },
         "1uwf288kv01ma": {
             "source": "Top end",
@@ -2372,6 +2538,11 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Ignorato"
         },
+        "1wofujvg8bflg": {
+            "source": "Tap the text with a finger and write lines with a phone keyboard that composes each word.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Toccare il testo con un dito e scrivere righe con una tastiera del telefono che compone ogni parola."
+        },
         "1wr7vvhr1bwt7": {
             "source": "Whiteness",
             "context": "label",
@@ -2389,6 +2560,12 @@
             "locations": ["src/color-swatch-picker/color-swatch-picker.scenario.tsx"],
             "translation": "I colori di un'etichetta, l'arancione impostato a parte."
         },
+        "1wsclo1a41gik": {
+            "source": "Open column menu",
+            "context": "action",
+            "locations": ["src/text-editor/handle.tsx"],
+            "translation": "Apri menu colonna"
+        },
         "1wvtf802f8wh7": {
             "source": "Select the focused item with Enter and a clicked item, reporting each.",
             "locations": ["src/tree/tree.scenario.tsx"],
@@ -2399,6 +2576,12 @@
             "context": "option",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "In avanti"
+        },
+        "1wy6iz1ya7ft5": {
+            "source": "Callout",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Riquadro"
         },
         "1wzawlicyjdbr": {
             "source": "Numbers each week in a column, by ISO 8601.",
@@ -2420,6 +2603,11 @@
             "source": "The photos of a message: one to four of them, and the first five of many.",
             "locations": ["src/gallery/gallery.scenario.tsx"],
             "translation": "Le foto di un messaggio: da una a quattro, e le prime cinque di molte."
+        },
+        "1xak8sq5khj0a": {
+            "source": "Type, break and erase lines in a short document, as a baseline for long texts.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Digitare, spezzare e cancellare righe in un documento breve, come riferimento per i testi lunghi."
         },
         "1xcjicmb9w8uh": {
             "source": "Ten thousand photos in rows that fill the page, only those in view in the document.",
@@ -2580,11 +2768,7 @@
         "1yy53q9itoufi": {
             "source": "Move right",
             "context": "action",
-            "locations": [
-                "src/action/action.ts",
-                "src/data-table/actions.ts",
-                "src/tabs/actions.ts"
-            ],
+            "locations": ["src/data-table/actions.ts"],
             "translation": "Sposta a destra"
         },
         "1z281yqrnfhlp": {
@@ -2694,7 +2878,7 @@
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",
-            "locations": ["src/rich-text/rich-text.tsx"],
+            "locations": ["src/text/span.tsx"],
             "translation": "Nessun accesso"
         },
         "20jrw3285vb8q": {
@@ -2821,6 +3005,12 @@
             "locations": ["src/slider/slider.tsx"],
             "translation": "Massimo"
         },
+        "22dngpry9ob0y": {
+            "source": "Header column",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Colonna di intestazione"
+        },
         "22fpxjhd1hjho": {
             "source": "Link",
             "context": "option",
@@ -2853,11 +3043,22 @@
             "locations": ["src/checkbox/checkbox.scenario.tsx"],
             "translation": "Canali con cui si viene avvisati, con una casella per tutti e una che resta."
         },
+        "22m8p5d17u4on": {
+            "source": "Pass the caret from the function's last row to its check by the arrow keys.",
+            "locations": ["src/code-editor/code-editor.browser.scenario.tsx"],
+            "translation": "Passare il cursore dall’ultima riga della funzione al suo test con le frecce."
+        },
         "22n4jz51jsd66": {
             "source": "Remove color",
             "context": "action",
             "locations": ["src/value-field/color.tsx"],
             "translation": "Rimuovi colore"
+        },
+        "22n88afoarwc5": {
+            "source": "Table of contents",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Indice"
         },
         "22nap4m0cbjix": {
             "source": "In shortened words.",
@@ -3036,6 +3237,12 @@
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Campo numerico"
         },
+        "256gycricebiw": {
+            "source": "Block",
+            "context": "label",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Blocco"
+        },
         "2575t1621vcn0": {
             "source": "Marks the control and colors the field, as for a refused value.",
             "locations": ["src/field/field.tsx"],
@@ -3158,6 +3365,12 @@
             "locations": ["src/value-field/duration.tsx"],
             "translation": "Nanosecondi"
         },
+        "26x9qt195jx7v": {
+            "source": "Auto",
+            "context": "option",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Automatico"
+        },
         "2704qeya2n6mi": {
             "source": "Tabs over a rule, the shown one underlined.",
             "locations": ["src/tabs/tabs.tsx"],
@@ -3217,6 +3430,12 @@
             "locations": ["src/value-field/text.tsx"],
             "translation": "Decorazione"
         },
+        "27jwthnb9bnvd": {
+            "source": "Inline equation",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Equazione in linea"
+        },
         "27ko7khds42vm": {
             "source": "Card",
             "context": "option",
@@ -3243,6 +3462,12 @@
             "source": "Text",
             "context": "label",
             "locations": ["src/editable/editable.tsx", "src/value-field/design.scenario.tsx"],
+            "translation": "Testo"
+        },
+        "27whwt0s6c2mz": {
+            "source": "Text",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
             "translation": "Testo"
         },
         "27wp1l7ib0uf": {
@@ -3376,7 +3601,7 @@
         },
         "29fgfjn217fdl": {
             "source": "An answer with every block, read from Markdown.",
-            "locations": ["src/rich-text/rich-text.scenario.tsx"],
+            "locations": ["src/text/text.scenario.tsx"],
             "translation": "Una risposta con ogni blocco, letta da Markdown."
         },
         "29hij9p97i4tl": {
@@ -3426,6 +3651,12 @@
             "locations": ["src/otp-field/otp-field.scenario.tsx"],
             "translation": "Il codice a sei cifre di un accesso, confermato quando ci sono tutte."
         },
+        "2a0in1sasthsx": {
+            "source": "Up",
+            "context": "option",
+            "locations": ["src/action/action.ts"],
+            "translation": "Su"
+        },
         "2a1znsk2pio10": {
             "source": "A note's actions behind a button, reporting the action it runs.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
@@ -3457,6 +3688,12 @@
             "locations": ["src/pagination/pagination.scenario.tsx"],
             "translation": "La prima pagina di una ricerca, senza via di ritorno."
         },
+        "2agn81dhet700": {
+            "source": "Format",
+            "context": "label",
+            "locations": ["src/text-editor/bubble.tsx"],
+            "translation": "Formattazione"
+        },
         "2ago58sm6vn24": {
             "source": "Offset",
             "context": "label",
@@ -3473,6 +3710,12 @@
             "context": "label",
             "locations": ["src/date-segment/format.ts"],
             "translation": "Minuto"
+        },
+        "2ajjl0immjr05": {
+            "source": "Insert row above",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Inserisci riga sopra"
         },
         "2akemt4mv8h6e": {
             "source": "Hover an app on the rail to read its name in a hint.",
@@ -3515,11 +3758,22 @@
             "locations": ["src/value-field/recurrence.tsx"],
             "translation": "Ogni"
         },
+        "2atedayt4akto": {
+            "source": "To-do",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Da fare"
+        },
         "2audfy3aj51rk": {
             "source": "dark",
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "scuro"
+        },
+        "2aulprzc8o6cy": {
+            "source": "Paste or type a link…",
+            "locations": ["src/text-editor/bubble.tsx"],
+            "translation": "Incolla o digita un link…"
         },
         "2auvtmva36nvo": {
             "source": "Inspector",
@@ -3553,6 +3807,12 @@
             "source": "A form without a draft, whose fields show what the browser says.",
             "locations": ["src/form/form.scenario.tsx"],
             "translation": "Un modulo senza bozza i cui campi mostrano ciò che dice il browser."
+        },
+        "2b7r7tffk51yg": {
+            "source": "Insert {$kind}",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Inserisci {$kind}"
         },
         "2bcc9409hiuu": {
             "source": "Today",
@@ -3744,6 +4004,12 @@
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Rifiuta l'immissione quando il numero non può cambiare ora; se assente, come il suo campo."
         },
+        "2dmpasjswk1yp": {
+            "source": "Quote",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Citazione"
+        },
         "2dodawrs7pmdm": {
             "source": "Where each row's elements sit along it.",
             "locations": ["src/cluster/cluster.tsx"],
@@ -3787,6 +4053,12 @@
                 "src/toggle/toggle.tsx"
             ],
             "translation": "Variante"
+        },
+        "2e2cno0xg3duo": {
+            "source": "Color",
+            "context": "action",
+            "locations": ["src/text-editor/bubble.tsx"],
+            "translation": "Colore"
         },
         "2e671qi6mioik": {
             "source": "Add a note to the drafts from their heading, where it starts as a draft.",
@@ -3867,11 +4139,22 @@
             "locations": ["src/dropzone/dropzone.tsx", "src/input/input.tsx"],
             "translation": "Semplice"
         },
+        "2f2ufll6kvven": {
+            "source": "Continue the todos with Enter, then leave them with Enter on an empty one.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Continuare le attività con Invio, poi uscirne con Invio su un'attività vuota."
+        },
         "2f4223vgugthf": {
             "source": "Saturation",
             "context": "label",
             "locations": ["src/color-picker/control.ts"],
             "translation": "Saturazione"
+        },
+        "2f4oxyiddelo7": {
+            "source": "Underline",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Sottolineato"
         },
         "2f80kgq84pr1e": {
             "source": "Put on desk",
@@ -3882,6 +4165,11 @@
             "source": "A note's actions open beside their button, laid out by the menu's side and alignment.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Le azioni di una nota aperte accanto al loro pulsante, disposte secondo il lato e l'allineamento del menu."
+        },
+        "2fd5a1fmvdycf": {
+            "source": "Leaves the focus where it is, and closes only when its owner closes it.",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Lascia il focus dov’è e si chiude solo quando il suo proprietario lo chiude."
         },
         "2ffqbsq5khs1b": {
             "source": "In line with the stream.",
@@ -3958,10 +4246,21 @@
             "locations": ["src/motion-field/animation.tsx", "src/value-field/design.scenario.tsx"],
             "translation": "Riempimento"
         },
+        "2g91tj477jhbo": {
+            "source": "Format",
+            "context": "title",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Formato"
+        },
         "2ge3ox331z6tk": {
             "source": "Run an action by its key, as a browser presses it.",
             "locations": ["src/action/action-palette.browser.scenario.tsx"],
             "translation": "Eseguire un’azione con il suo tasto, come lo preme un browser."
+        },
+        "2gh0d0os7vs6t": {
+            "source": "Add a line below another from the handle, and choose its block from the menu that opens.",
+            "locations": [],
+            "translation": "Aggiungere una riga sotto un'altra dalla maniglia e sceglierne il blocco dal menu che si apre."
         },
         "2gig2qk6se76k": {
             "source": "Refuses the number and the unit, so the length cannot change now.",
@@ -3995,10 +4294,22 @@
             "locations": ["src/sidebar/sidebar.tsx"],
             "translation": "Barra laterale"
         },
+        "2gts2de8q24rt": {
+            "source": "Language",
+            "context": "label",
+            "locations": ["src/text/code.tsx"],
+            "translation": "Lingua"
+        },
         "2gvs8f653iwk7": {
             "source": "{$p0} dropped at position {$p1} of {$p2} in {$p3}.",
             "locations": ["src/drag/drag.ts"],
             "translation": "{$p0} rilasciato in posizione {$p1} di {$p2} in {$p3}."
+        },
+        "2h28anq1jsp83": {
+            "source": "Indent",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Aumenta rientro"
         },
         "2h3i6v7mybq3t": {
             "source": "Width",
@@ -4064,6 +4375,12 @@
                 "src/value-field/text.tsx"
             ],
             "translation": "Allineamento"
+        },
+        "2hpbelsp5kw8u": {
+            "source": "Bold",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Grassetto"
         },
         "2hpe0xjbkcc21": {
             "source": "{$p0} is another kind of file",
@@ -4188,6 +4505,12 @@
             "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Bloccata"
         },
+        "2jco2pv7qv1so": {
+            "source": "Popover",
+            "context": "label",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Popover"
+        },
         "2jdk1gv98sopg": {
             "source": "A card apart from the edge.",
             "locations": ["src/sidebar/sidebar.tsx"],
@@ -4279,6 +4602,12 @@
             "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Note in una tabella che ordina, filtra, seleziona, nasconde colonne e pagina."
         },
+        "2krdtpaoron79": {
+            "source": "Blocks",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx", "src/text-editor/actions.ts"],
+            "translation": "Blocchi"
+        },
         "2kw7q5bu5zmh1": {
             "source": "{$p0} dropped at {$p1}.",
             "locations": ["src/drag/drag.ts"],
@@ -4298,6 +4627,12 @@
             "source": "Refuses changes where the curve cannot change now.",
             "locations": ["src/curve-field/curve-field.tsx"],
             "translation": "Rifiuta le modifiche quando la curva non può cambiare ora."
+        },
+        "2ldwe2t0h2f8q": {
+            "source": "Manual",
+            "context": "option",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Manuale"
         },
         "2lfsy7assbc93": {
             "source": "A dot per note of its length against its edits.",
@@ -4351,6 +4686,11 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "ciano"
+        },
+        "2m6f1e9s7vkpq": {
+            "source": "Select lines as blocks with Escape and Shift, move them, then remove them.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Seleziona righe come blocchi con Esc e Maiusc, spostale, poi rimuovile."
         },
         "2m77ay2pdr5h8": {
             "source": "A file under review, whose changes are accepted, rejected and commented on.",
@@ -4476,7 +4816,11 @@
         "2nt5uim6jm0pu": {
             "source": "Delete",
             "context": "action",
-            "locations": ["src/action/action.scenario.tsx", "src/action/action.ts"],
+            "locations": [
+                "src/action/action.scenario.tsx",
+                "src/action/action.ts",
+                "src/text-editor/actions.ts"
+            ],
             "translation": "Elimina"
         },
         "2nvadoov1dhbb": {
@@ -4583,6 +4927,11 @@
             "context": "label",
             "locations": ["src/paint-picker/paint-picker.tsx"],
             "translation": "Miscela"
+        },
+        "2pmac4xf3pkq8": {
+            "source": "Takes the focus, and closes on Escape or a press outside.",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Prende il focus e si chiude con Esc o con un clic all’esterno."
         },
         "2prt0lmej95s4": {
             "source": "A lost connection's toast that stays while it retries, then turns into one that it is back.",
@@ -4791,6 +5140,11 @@
             "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "Spostarsi tra i pulsanti di una barra dei menu e passare da un menu aperto al successivo."
         },
+        "2sfnxiiuj43h2": {
+            "source": "Write at the end of a long text and at its start, as fast as in a short one.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Scrivere alla fine di un testo lungo e all'inizio, veloce come in uno breve."
+        },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
             "context": "title",
@@ -4827,6 +5181,11 @@
             "source": "Last under {$p0}",
             "locations": ["src/timeline/drag.ts"],
             "translation": "Ultimo sotto {$p0}"
+        },
+        "2sqqmer6cpr8": {
+            "source": "Drag a todo by its handle above the todo before it, and drop it there.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Trascina un'attività dalla maniglia sopra quella precedente e rilasciala lì."
         },
         "2ssgafdb2m4o7": {
             "source": "Health and wellness",
@@ -4934,6 +5293,11 @@
             "source": "Open a dropdown menu from its trigger onto its first item and move through it.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Aprire un menu a discesa dal pulsante sul primo elemento e scorrerlo."
+        },
+        "2ut16mj154dy3": {
+            "source": "Write a heading and a bold word into an empty text, by its shortcuts.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Scrivere un titolo e una parola in grassetto in un testo vuoto, con le sue scorciatoie."
         },
         "2uu2odlb5p6nj": {
             "source": "Sort ascending",
@@ -5047,6 +5411,12 @@
             "locations": ["src/grid-list/grid-list.scenario.tsx"],
             "translation": "Cinquemila persone in una colonna sotto un campo di ricerca, solo le righe visibili nel documento."
         },
+        "2wb0kiw1mjf0w": {
+            "source": "Turn into {$kind}",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Trasforma in {$kind}"
+        },
         "2wbrj6pt04xb6": {
             "source": "Stagger",
             "context": "label",
@@ -5072,12 +5442,6 @@
             "source": "With a line below.",
             "locations": ["src/marker/marker.tsx"],
             "translation": "Con una linea sotto."
-        },
-        "2wmlz7ng4qvz4": {
-            "source": "Move down",
-            "context": "action",
-            "locations": ["src/action/action.ts"],
-            "translation": "Sposta in basso"
         },
         "2wnoxz4rderjy": {
             "source": "None",
@@ -5282,6 +5646,11 @@
             "locations": ["src/overflow/overflow.scenario.tsx"],
             "translation": "I menu di un'app, quelli che non stanno aperti da uno in più."
         },
+        "2zkleqqt1vw2v": {
+            "source": "Turn the quote into a paragraph with Backspace at its start, then join it to the todo before.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Trasformare la citazione in un paragrafo con Backspace all'inizio, poi unirlo all'attività precedente."
+        },
         "2zn4fh5w854n9": {
             "source": "Something that went wrong or cannot be undone.",
             "locations": ["src/alert/alert.tsx"],
@@ -5330,6 +5699,12 @@
             "source": "A password a person gives.",
             "locations": ["src/password-field/password-field.scenario.tsx"],
             "translation": "Una password che una persona inserisce."
+        },
+        "30k072pz9kp8h": {
+            "source": "the text",
+            "context": "title",
+            "locations": ["src/text-editor/handle.tsx"],
+            "translation": "il testo"
         },
         "30mioomgnwwbr": {
             "source": "The symbol grid with two symbols unavailable, which the arrow keys pass over.",
@@ -5409,6 +5784,11 @@
             "context": "option",
             "locations": ["src/icon/icon.tsx"],
             "translation": "Chiaro"
+        },
+        "31qo1k2aa8hmj": {
+            "source": "An empty text, asking what to write.",
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "translation": "Un testo vuoto, che chiede cosa scrivere."
         },
         "31wxzqp1s0mkf": {
             "source": "The notes written each month in the work notebook as a filled area.",
@@ -5502,7 +5882,7 @@
         "33efq55jxfavh": {
             "source": "Table",
             "context": "title",
-            "locations": ["src/data-table/actions.ts"],
+            "locations": ["src/data-table/actions.ts", "src/text-editor/actions.ts"],
             "translation": "Tabella"
         },
         "33lougtg6bc9w": {
@@ -5514,7 +5894,7 @@
         "33nnf67k14f0z": {
             "source": "Unavailable",
             "context": "label",
-            "locations": ["src/rich-text/rich-text.tsx"],
+            "locations": ["src/text/span.tsx"],
             "translation": "Non disponibile"
         },
         "33ocswbljqyh3": {
@@ -5602,7 +5982,7 @@
         "34ztxbes0kac5": {
             "source": "Address",
             "context": "label",
-            "locations": ["src/paint-picker/paint-picker.tsx"],
+            "locations": ["src/paint-picker/paint-picker.tsx", "src/text-editor/bubble.tsx"],
             "translation": "Indirizzo"
         },
         "354ew35wqlwoo": {
@@ -5619,7 +5999,7 @@
         },
         "3596uuqgh2q2o": {
             "source": "An answer as an agent writes it, its finished blocks staying as they are.",
-            "locations": ["src/rich-text/rich-text.scenario.tsx"],
+            "locations": ["src/text/text.scenario.tsx"],
             "translation": "Una risposta mentre un agente la scrive, con i blocchi finiti che restano come sono."
         },
         "3596x8ywzdi2f": {
@@ -5771,6 +6151,12 @@
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Aumenta"
         },
+        "36xbvz3mio3yd": {
+            "source": "Hint",
+            "context": "option",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Suggerimento"
+        },
         "36z3s8uzle0fk": {
             "source": "High",
             "context": "option",
@@ -5822,10 +6208,22 @@
             "locations": ["src/filter/filter.tsx"],
             "translation": "Altra condizione"
         },
+        "37l0x6x79ru6j": {
+            "source": "Open block menu",
+            "context": "action",
+            "locations": ["src/text-editor/handle.tsx"],
+            "translation": "Apri menu del blocco"
+        },
         "37ldhnkxs30wr": {
             "source": "{$p0} chosen",
             "locations": ["src/filter/filter.tsx"],
             "translation": "{$p0} scelti"
+        },
+        "37ovlfdlqz0uo": {
+            "source": "Search actions…",
+            "context": "label",
+            "locations": ["src/action/action-menu.tsx"],
+            "translation": "Cerca azioni…"
         },
         "37zwm5rexw2jl": {
             "source": "A comment box that grows with what the person writes.",
@@ -5921,6 +6319,7 @@
                 "src/sidebar/sidebar.tsx",
                 "src/switch/switch.tsx",
                 "src/tabs/tabs.tsx",
+                "src/text-editor/actions.ts",
                 "src/toggle/toggle.tsx"
             ],
             "translation": "Predefinito"
@@ -5938,7 +6337,7 @@
         "38u0l58mhsshd": {
             "source": "Link",
             "context": "action",
-            "locations": ["src/timeline/actions.ts"],
+            "locations": ["src/text-editor/actions.ts", "src/timeline/actions.ts"],
             "translation": "Collega"
         },
         "38z3ifd1cuw1l": {
@@ -5957,6 +6356,11 @@
             "context": "label",
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Fotogramma chiave a {$p0}"
+        },
+        "39c23h59lrcyp": {
+            "source": "A page to edit: its title and its body, the caret passing between them by keys.",
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "translation": "Una pagina da modificare: il titolo e il corpo, il cursore passa tra i due con i tasti."
         },
         "39ed4zrpmx6g2": {
             "source": "A note's actions open below their button.",
@@ -6082,6 +6486,7 @@
                 "src/bubble/bubble.tsx",
                 "src/color-picker/color-picker.tsx",
                 "src/glyph-picker/glyph-picker.tsx",
+                "src/text-editor/actions.ts",
                 "src/value-field/shadow.tsx",
                 "src/value-field/stroke.tsx",
                 "src/value-field/text.tsx"
@@ -6415,10 +6820,21 @@
             "locations": ["src/fill/fill.ts"],
             "translation": "Bordato del suo colore, per il minor peso."
         },
+        "3eajh4ylmyclg": {
+            "source": "Open a formula's TeX by pressing it, edit the TeX, then fold it by leaving.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Aprire il TeX di una formula premendola, modificare il TeX, poi richiuderlo uscendo."
+        },
         "3eerysz70bdc2": {
             "source": "Constraints that take no change now.",
             "locations": ["src/constraint-field/constraint-field.scenario.tsx"],
             "translation": "Vincoli che ora non accettano modifiche."
+        },
+        "3egci7mfmsiw": {
+            "source": "Down",
+            "context": "option",
+            "locations": ["src/action/action.ts"],
+            "translation": "Giù"
         },
         "3eigyinl8tbcv": {
             "source": "A grid list without symbols, showing its empty note.",
@@ -6446,6 +6862,24 @@
             "locations": ["src/board/board.scenario.tsx"],
             "translation": "Un backlog di cinquecento schede che monta solo quelle visibili."
         },
+        "3eqv9vbvevgfv": {
+            "source": "Link",
+            "context": "label",
+            "locations": ["src/text-editor/bubble.tsx"],
+            "translation": "Link"
+        },
+        "3ewelgbknmm7j": {
+            "source": "List",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Elenco"
+        },
+        "3ewghqzjhyeuj": {
+            "source": "Move {$direction}",
+            "context": "action",
+            "locations": ["src/action/action.ts", "src/text-editor/actions.ts"],
+            "translation": "Sposta verso {$direction}"
+        },
         "3ez4h1yhk0cfa": {
             "source": "Add tag",
             "context": "label",
@@ -6461,6 +6895,11 @@
             "source": "A launch plan in three columns, cards and columns moving by pointer, touch and keys.",
             "locations": ["src/board/board.scenario.tsx"],
             "translation": "Un piano di lancio in tre colonne, schede e colonne spostate con puntatore, tocco e tasti."
+        },
+        "3ff90mbi2lewo": {
+            "source": "Read a document of every kind of block from top to bottom, then select its table's cells.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Leggere un documento con ogni tipo di blocco dall'alto in basso, poi selezionare le celle della sua tabella."
         },
         "3fl2npfabbhuq": {
             "source": "A search for a project, its list empty until projects are found.",
@@ -6513,6 +6952,11 @@
             "context": "option",
             "locations": ["src/board/board.tsx"],
             "translation": "Nascosto"
+        },
+        "3gfgtnj7lnq15": {
+            "source": "A plan with Ada's suggestions to accept or reject: a changed word and a new sentence.",
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "translation": "Un piano con i suggerimenti di Ada da accettare o rifiutare: una parola cambiata e una nuova frase."
         },
         "3gjdl9om8hd9u": {
             "source": "Show no menu where everything fits.",
@@ -6664,6 +7108,12 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Cerca emoji"
         },
+        "3igpmg7zu51dx": {
+            "source": "Block equation",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Equazione in blocco"
+        },
         "3iou5gm24ve13": {
             "source": "A project's head, its icon, name and summary each set in place.",
             "locations": ["src/object-header/object-header.scenario.tsx"],
@@ -6715,6 +7165,11 @@
             "context": "action",
             "locations": ["src/diff/actions.ts"],
             "translation": "Rifiuta"
+        },
+        "3j99eo7c9k92i": {
+            "source": "A plan two others edit too, one selecting and one typing, with a comment on a word.",
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "translation": "Un piano che modificano anche altri due, uno seleziona e uno scrive, con un commento su una parola."
         },
         "3ja4lqzmuc7d3": {
             "source": "yes",
@@ -6832,6 +7287,12 @@
             "source": "Badges in a row, with a trigger that counts and a menu of its own.",
             "locations": ["src/overflow/overflow.scenario.tsx"],
             "translation": "Badge in fila, con un pulsante che conta e un menu proprio."
+        },
+        "3lb31w0wwap9v": {
+            "source": "Remove link",
+            "context": "action",
+            "locations": ["src/text-editor/bubble.tsx"],
+            "translation": "Rimuovi link"
         },
         "3lfs9h3ebystc": {
             "source": "Bottom left",
@@ -7036,6 +7497,12 @@
             "locations": ["src/data-table/data-table.tsx"],
             "translation": "Seleziona riga"
         },
+        "3nov4o6dgh1do": {
+            "source": "Open row menu",
+            "context": "action",
+            "locations": ["src/text-editor/handle.tsx"],
+            "translation": "Apri menu riga"
+        },
         "3ns7f0i9xf7fr": {
             "source": "The months shown side by side.",
             "locations": ["src/calendar/calendar.tsx"],
@@ -7111,6 +7578,12 @@
             "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Le attività di un lancio con un filtro, colonne fissate ridimensionabili, titoli modificabili e azioni di riga."
         },
+        "3ox4xu5lyxaqj": {
+            "source": "Toggle",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Elenco a comparsa"
+        },
         "3oy4kj0m95r5u": {
             "source": "Try again",
             "context": "action",
@@ -7138,6 +7611,17 @@
             "source": "Arrows and brands",
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Frecce e marchi"
+        },
+        "3pb7kzly13ceg": {
+            "source": "Turn into",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Trasforma in"
+        },
+        "3peqhawbuhqwz": {
+            "source": "A function and its check, the caret passing between them by the arrow keys.",
+            "locations": ["src/code-editor/code-editor.scenario.tsx"],
+            "translation": "Una funzione e il suo test, il cursore passa dall’una all’altro con le frecce."
         },
         "3pf5oqhghupp": {
             "source": "Navigation",
@@ -7400,9 +7884,10 @@
             "source": "Move",
             "context": "action",
             "locations": [
-                "src/action/action-menu.tsx",
+                "src/action/action.ts",
                 "src/pane/pane.tsx",
-                "src/sortable/sortable.tsx"
+                "src/sortable/sortable.tsx",
+                "src/text-editor/actions.ts"
             ],
             "translation": "Sposta"
         },
@@ -7488,7 +7973,7 @@
         "3tuywjjuh5jpu": {
             "source": "Code",
             "context": "title",
-            "locations": ["src/code-block/code-block.tsx", "src/rich-text/rich-text.tsx"],
+            "locations": ["src/code-block/code-block.tsx"],
             "translation": "Codice"
         },
         "3u1uig2083xod": {
@@ -7906,7 +8391,7 @@
         "8bp7pal78em": {
             "source": "Change icon",
             "context": "action",
-            "locations": ["src/glyph-picker/glyph-picker.tsx"],
+            "locations": ["src/glyph-picker/glyph-picker.tsx", "src/text/quote.tsx"],
             "translation": "Cambia icona"
         },
         "8ep4u833z0yy": {
@@ -7952,6 +8437,7 @@
             "source": "Direction",
             "context": "label",
             "locations": [
+                "src/action/action.ts",
                 "src/message-scroller/message-scroller.tsx",
                 "src/motion-field/animation.tsx",
                 "src/resizable/resizable.tsx",
@@ -8362,11 +8848,41 @@
             "locations": ["src/accordion/accordion.tsx"],
             "translation": "Se le sezioni si impilano in una colonna o stanno in una riga."
         },
+        "er5el5whoxcq": {
+            "source": "Delete row",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Elimina riga"
+        },
+        "esonfmnmgia8": {
+            "source": "Toggle heading 2",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Titolo a comparsa 2"
+        },
+        "esontnrjakar": {
+            "source": "Toggle heading 3",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Titolo a comparsa 3"
+        },
+        "esoolpzcyobt": {
+            "source": "Toggle heading 1",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Titolo a comparsa 1"
+        },
         "euc8rmgg9gxw": {
             "source": "No tokens.",
             "context": "title",
             "locations": ["src/value-field/bindable.tsx"],
             "translation": "Nessun token."
+        },
+        "evavxs8vrmsw": {
+            "source": "Insert",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Inserisci"
         },
         "evtidcxgr7ke": {
             "source": "Transforms",
@@ -8393,7 +8909,7 @@
         "f1738p57zylq": {
             "source": "Duplicate",
             "context": "action",
-            "locations": ["src/action/action.ts"],
+            "locations": ["src/action/action.ts", "src/text-editor/actions.ts"],
             "translation": "Duplica"
         },
         "f4g35467wgo9": {
@@ -8456,6 +8972,12 @@
             "locations": ["src/select/select.tsx"],
             "translation": "Se il selettore mostra la sua cornice a riposo."
         },
+        "fueous69u6uk": {
+            "source": "No results.",
+            "context": "label",
+            "locations": ["src/menu/menu.tsx"],
+            "translation": "Nessun risultato."
+        },
         "fuwajezfxjby": {
             "source": "Properties",
             "context": "label",
@@ -8465,8 +8987,13 @@
         "g5n23a6s20dg": {
             "source": "Show",
             "context": "action",
-            "locations": ["src/palette/palette.tsx"],
+            "locations": ["src/palette/palette.tsx", "src/text/heading.tsx"],
             "translation": "Mostra"
+        },
+        "g5w0h5gzf0ss": {
+            "source": "Show others' cursors and comments, the comment under the caret stronger, and add a comment.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Mostrare i cursori e i commenti degli altri, il commento sotto il cursore più marcato, e aggiungere un commento."
         },
         "g7dr2l0y21ii": {
             "source": "Lift an item from its handle with Space, move it down with the arrow keys and drop it with Space, announcing each step.",
@@ -8478,6 +9005,11 @@
             "context": "title",
             "locations": ["src/field/field.tsx"],
             "translation": "Modificato nel frattempo:"
+        },
+        "gdk7w9becxea": {
+            "source": "A long text to edit: two hundred sections of every kind of block.",
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "translation": "Un testo lungo da modificare: duecento sezioni con ogni tipo di blocco."
         },
         "gebe22wsqi7m": {
             "source": [
@@ -8503,6 +9035,11 @@
             "source": "Change a project's color to blue, find and pick a star, then open the picker on the emoji.",
             "locations": ["src/glyph-picker/glyph-picker.browser.scenario.tsx"],
             "translation": "Cambiare il colore di un progetto in blu, cercare e scegliere una stella, poi aprire il selettore sulle emoji."
+        },
+        "gkklv42mvr8p": {
+            "source": "Accept, then reject suggestions from the bar under the caret and by the keys.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Accetta e poi rifiuta suggerimenti dalla barra sotto il cursore e con i tasti."
         },
         "glaxrjzjlha1": {
             "source": "Active",
@@ -8571,6 +9108,12 @@
             "source": "In the fewest letters.",
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Con il minor numero di lettere."
+        },
+        "hjmzye50e7lk": {
+            "source": "Quote",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Citazione"
         },
         "hsf4quw60fst": {
             "source": "AM/PM",
@@ -8663,6 +9206,11 @@
             "locations": ["src/motion-field/animation.tsx", "src/scroll-area/scroll-area.tsx"],
             "translation": "Entrambi"
         },
+        "jemw7u3fardb": {
+            "source": "Show what each empty line asks for: the text's placeholder, then a heading's name.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Mostra cosa chiede ogni riga vuota: il segnaposto del testo, poi il nome di un titolo."
+        },
         "jrsuz9vvulap": {
             "source": "Volume",
             "context": "label",
@@ -8749,6 +9297,12 @@
             "locations": ["src/dropzone/dropzone.tsx"],
             "translation": "Questi file non vanno bene"
         },
+        "l3tgc34l1ves": {
+            "source": "Insert column after",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Inserisci colonna dopo"
+        },
         "l4m0zghu2byo": {
             "source": "A site's main navigation with a products panel and a company panel.",
             "locations": ["src/navigation-menu/navigation-menu.scenario.tsx"],
@@ -8768,6 +9322,12 @@
             "source": "Press Enter to edit",
             "locations": ["src/editable/editable.tsx"],
             "translation": "Premi Invio per modificare"
+        },
+        "lbkmhdlcmtu5": {
+            "source": "Equation",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Equazione"
         },
         "lk13rsouxxeo": {
             "source": "Show week",
@@ -8795,6 +9355,12 @@
             "locations": ["src/player/player.scenario.tsx"],
             "translation": "Un film che non si riesce a riprodurre."
         },
+        "lo3wjn73t87f": {
+            "source": "To-do list",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Elenco di attività"
+        },
         "lp9san7mqpjy": {
             "source": "The six-digit sign-in code unavailable.",
             "locations": ["src/otp-field/otp-field.scenario.tsx"],
@@ -8809,6 +9375,11 @@
             "source": "What a message being written answers, which can be taken back.",
             "locations": ["src/quote/quote.scenario.tsx"],
             "translation": "A cosa risponde un messaggio in scrittura, che si può ritirare."
+        },
+        "lwrtbvy2g0j2": {
+            "source": "A launch document to edit: one of each kind of block, with colors, dates and mentions.",
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "translation": "Un documento di lancio da modificare: un blocco per tipo, con colori, date e menzioni."
         },
         "m1gg6cn2vkw0": {
             "source": "What happened to a task: small changes, a comment as a card, and its end.",
@@ -8866,6 +9437,12 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Uscita"
         },
+        "mm9yk3y1nn1n": {
+            "source": "Accept suggestion",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts", "src/text-editor/range.tsx"],
+            "translation": "Accetta suggerimento"
+        },
         "ms880kyy2y1j": {
             "source": "The editor's View menu, the ruler set on its own.",
             "locations": ["src/menubar/menubar.scenario.tsx"],
@@ -8879,7 +9456,7 @@
         "mx0r1uhtkpn5": {
             "source": "Copy code",
             "context": "action",
-            "locations": ["src/rich-text/rich-text.tsx"],
+            "locations": ["src/text/code.tsx"],
             "translation": "Copia codice"
         },
         "n0j6dpnt6agd": {
@@ -8895,7 +9472,11 @@
         "n86zgfxn6nc6": {
             "source": "Right",
             "context": "option",
-            "locations": ["src/position/position.ts", "src/sidebar/sidebar.tsx"],
+            "locations": [
+                "src/action/action.ts",
+                "src/position/position.ts",
+                "src/sidebar/sidebar.tsx"
+            ],
             "translation": "Destra"
         },
         "ncrbebhnl1e0": {
@@ -8903,6 +9484,11 @@
             "context": "option",
             "locations": ["src/toast/toast.tsx"],
             "translation": "In alto a sinistra"
+        },
+        "nkznr6kmnzqa": {
+            "source": "A launch plan to edit: a heading, a paragraph, a page, a nested list, todos and a quote.",
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "translation": "Un piano di lancio da modificare: un titolo, un paragrafo, una pagina, un elenco annidato, attività e una citazione."
         },
         "nr82ycnnk64c": {
             "source": "videos",
@@ -8988,6 +9574,12 @@
             "context": "label",
             "locations": ["src/field/field.tsx"],
             "translation": "Non valido"
+        },
+        "o98fq8020x0c": {
+            "source": "Delete column",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Elimina colonna"
         },
         "oe9d1wdd9cwy": {
             "source": "Filled with its color, for what stands out.",
@@ -9082,7 +9674,7 @@
         "pfr8upwomgnq": {
             "source": "Comment",
             "context": "action",
-            "locations": ["src/diff/actions.ts"],
+            "locations": ["src/diff/actions.ts", "src/text-editor/actions.ts"],
             "translation": "Commenta"
         },
         "pllj4xqis037": {
@@ -9273,6 +9865,12 @@
             "context": "option",
             "locations": ["src/value-field/duration.tsx"],
             "translation": "Microsecondi"
+        },
+        "ryqv0l1nxktb": {
+            "source": "Plain text",
+            "context": "option",
+            "locations": ["src/text/code.tsx"],
+            "translation": "Testo semplice"
         },
         "s0wexirzxo9c": {
             "source": "pink",
@@ -9534,6 +10132,12 @@
             "locations": ["src/sidebar/sidebar.tsx"],
             "translation": "Barra laterale"
         },
+        "vg89br8252u8": {
+            "source": "Toggle list",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Elenco a comparsa"
+        },
         "vi2vgzsgcspq": {
             "source": "In full words.",
             "locations": ["src/relative-time/relative-time.tsx"],
@@ -9567,6 +10171,12 @@
             "locations": ["src/field/field.tsx"],
             "translation": "Se l'etichetta sta sopra il suo controllo o accanto."
         },
+        "vzr3xmb3i0s9": {
+            "source": "Code",
+            "context": "option",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Codice"
+        },
         "w0vmhlx32yan": {
             "source": "24-hour",
             "context": "option",
@@ -9583,6 +10193,12 @@
             "context": "option",
             "locations": ["src/message/message.tsx"],
             "translation": "Fluttuante"
+        },
+        "w7cbad1tc7xo": {
+            "source": "Strikethrough",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Barrato"
         },
         "wb2je97eiqb8": {
             "source": "A note's actions, duplicating it unavailable.",
@@ -9634,6 +10250,11 @@
             "source": "A picker whose search finds no emoji, showing its note.",
             "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
             "translation": "Un selettore la cui ricerca non trova emoji, con la sua nota."
+        },
+        "wx2tgt1oa2xl": {
+            "source": "Compose words with an input method, then write a heading and a list by their shortcuts.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Comporre parole con un metodo di input, poi scrivere un titolo e un elenco con le loro scorciatoie."
         },
         "x09dtd2jjxd4": {
             "source": "A space's apps down a rail, beside the shown app's places in a sidebar.",
@@ -9708,11 +10329,7 @@
         "xs6w9kzliwmt": {
             "source": "Move left",
             "context": "action",
-            "locations": [
-                "src/action/action.ts",
-                "src/data-table/actions.ts",
-                "src/tabs/actions.ts"
-            ],
+            "locations": ["src/data-table/actions.ts"],
             "translation": "Sposta a sinistra"
         },
         "xyzyctp05vuv": {
@@ -9768,6 +10385,12 @@
             "source": "Open a controlled dropdown menu by its open property onto its first item.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Aprire un menu a discesa controllato dalla sua proprietà open sul primo elemento."
+        },
+        "ynvkx8r4xrx1": {
+            "source": "Text color",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Colore del testo"
         },
         "yvem180y7b50": {
             "source": "The hue or CSS color it shows, as its picker's does when absent.",
@@ -9833,6 +10456,12 @@
             "source": "A label's color in a popover, with its opacity, presets and the screen's colors.",
             "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "Il colore di un'etichetta in un popover, con opacità, preimpostazioni e i colori dello schermo."
+        },
+        "zxi8rp24krkj": {
+            "source": "Review",
+            "context": "title",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Revisione"
         }
     }
 }

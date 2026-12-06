@@ -13,12 +13,14 @@ import {
     MenuLabel,
     MenuRadioGroup,
     MenuRadioItem,
+    MenuEmpty,
     MenuSeparator,
     MenuShortcut,
     type MenuShortcutProperties,
     MenuControl,
     MenuSubTrigger,
     useMenu,
+    useMenuSearch,
     type MenuContentProperties,
     type MenuElementProperties,
     type MenuItemProperties,
@@ -50,7 +52,8 @@ const styles = style.create({
 export function ContextMenu<Payload = unknown>(
     properties: MenuRootProperties<Payload>,
 ): JSX.Element {
-    const control = controlOf(properties, () => new MenuControl<Payload>(null, properties));
+    const search = useMenuSearch(null);
+    const control = controlOf(properties, () => new MenuControl<Payload>(null, properties, search));
 
     return <Menu control={control}>{properties.children}</Menu>;
 }
@@ -199,6 +202,11 @@ export function ContextMenuSeparator(
     properties: MenuElementProperties<HTMLDivElement>,
 ): JSX.Element {
     return <MenuSeparator data-slot="context-menu-separator" {...properties} />;
+}
+
+/** Render a message while the search shows no item. */
+export function ContextMenuEmpty(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
+    return <MenuEmpty data-slot="context-menu-empty" {...properties} />;
 }
 
 /** Render the keyboard shortcut of an item. */

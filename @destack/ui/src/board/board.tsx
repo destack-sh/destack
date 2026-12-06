@@ -48,11 +48,8 @@ import {
     clearSelection,
     createItem,
     hideColumn,
-    moveItemsDown,
-    moveItemsLeft,
-    moveItemsRight,
+    moveItems,
     moveItemsTo,
-    moveItemsUp,
     openItem,
     placeItems,
     removeItems,
@@ -1196,15 +1193,30 @@ export class BoardControl {
                 },
             ),
 
-            // move the cards a column over, and a lane over on a board with lanes
-            onCard(moveItemsLeft, isMoving, (key) =>
-                this.step(key, this.targetsOf(key), -sign(), 0),
-            ),
-            onCard(moveItemsRight, isMoving, (key) =>
-                this.step(key, this.targetsOf(key), sign(), 0),
-            ),
-            onCard(moveItemsUp, canRank, (key) => this.rank(key, -1)),
-            onCard(moveItemsDown, canRank, (key) => this.rank(key, 1)),
+            // move the cards a column over, or a step up or down where they rank
+            handle(moveItems, {
+                isEnabled: (element) => {
+                    const key = this.keyAt(element);
+
+                    return key !== undefined && this.collection.has(key) && isMoving();
+                },
+                accepts: ({ direction: side }, element) => {
+                    const key = this.keyAt(element);
+                    const isStep = side === "up" || side === "down";
+
+                    return !isStep || (key !== undefined && canRank(key));
+                },
+                run: ({ element, values }) => {
+                    const key = present(this.keyAt(element), "the card it moves");
+                    const side = values.direction;
+                    if (side === "left" || side === "right") {
+                        const by = side === "left" ? -sign() : sign();
+                        this.step(key, this.targetsOf(key), by, 0);
+                    } else {
+                        this.rank(key, side === "up" ? -1 : 1);
+                    }
+                },
+            }),
 
             // move the cards to a column that takes them all
             handle(moveItemsTo, {

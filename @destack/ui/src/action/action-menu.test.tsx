@@ -6,8 +6,7 @@ import { render, stubPopovers, wait } from "@destack/view/test";
 import {
     duplicateItems,
     items,
-    moveItemsDown,
-    moveItemsUp,
+    moveItems,
     openItem,
     openMenu,
     placeItems,
@@ -36,8 +35,10 @@ function drawNotes() {
     const { container } = render(
         () => {
             handleOnPage(removeItems, record("remove"));
-            handleOnPage(moveItemsUp, record("up"));
-            handleOnPage(moveItemsDown, record("down"));
+            handleOnPage(moveItems, {
+                ...record("move"),
+                accepts: ({ direction }) => direction !== "left" && direction !== "right",
+            });
             handleOnPage(paint, record("paint"));
             handleOnPage(duplicateItems, record("duplicate"));
             handleOnPage(openItem, record("open"));
@@ -88,7 +89,7 @@ function listed(): (string | undefined)[] {
     );
 }
 
-test("run a grouped item action", () => {
+test("run a grouped item action", async () => {
     // ask at the second note
     const { container, ran } = drawNotes();
     const isTaken = askAt(container.querySelector("[data-key=b]"));
@@ -99,10 +100,32 @@ test("run a grouped item action", () => {
     duplicate?.click();
     flush();
 
-    expect({ isTaken, titles, ran }).toEqual({
+    // open the move submenu, which offers the directions the list takes, and move down
+    askAt(container.querySelector("[data-key=b]"));
+    const move = [...document.querySelectorAll<HTMLElement>("[data-menu-item]")].find(
+        (item) => item.firstChild?.textContent === "Move",
+    );
+    move?.click();
+    await wait(0);
+    flush();
+    const submenu = document.getElementById(move?.getAttribute("aria-controls") ?? "");
+    const moves = [...(submenu?.querySelectorAll("[data-menu-item]") ?? [])].map(
+        (item) => item.textContent,
+    );
+    [...document.querySelectorAll<HTMLElement>("[data-menu-item]")]
+        .find((item) => item.textContent.startsWith("Down"))
+        ?.click();
+    await wait(0);
+    flush();
+
+    expect({ isTaken, titles, moves, ran }).toEqual({
         isTaken: true,
-        titles: ["Open", "Paint", "Duplicate", "Move", "Move up", "Move down", "Delete"],
-        ran: [["duplicate", { items: ["b"] }]],
+        titles: ["Open", "Move", "Paint", "Duplicate", "Delete"],
+        moves: ["UpShift+Alt+↑", "DownShift+Alt+↓"],
+        ran: [
+            ["duplicate", { items: ["b"] }],
+            ["move", { items: ["b"], direction: "down" }],
+        ],
     });
 });
 

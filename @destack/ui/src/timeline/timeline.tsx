@@ -16,8 +16,7 @@ import {
 import { DragAnnouncer, useDragManager } from "../drag/index.ts";
 import {
     clearSelection,
-    moveItemsDown,
-    moveItemsUp,
+    moveItems,
     openItem,
     placeItems,
     selectAll,
@@ -191,8 +190,14 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
             () => control.options.onAction !== undefined,
             (key) => control.open(key),
         ),
-        onRow(moveItemsUp, isMovable, (key) => control.stepRow(key, -1)),
-        onRow(moveItemsDown, isMovable, (key) => control.stepRow(key, 1)),
+        handle(moveItems, {
+            isEnabled: (element) => rowAt(element) !== undefined && isMovable(),
+            accepts: ({ direction }) => direction !== "left" && direction !== "right",
+            run: ({ element, values }) => {
+                const key = present(rowAt(element), "the row it moves");
+                control.stepRow(key, values.direction === "up" ? -1 : 1);
+            },
+        }),
         onRow(
             linkItem,
             () => isLinkable,

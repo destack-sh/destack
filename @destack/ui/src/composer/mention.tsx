@@ -3,8 +3,9 @@ import type { Choice } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
+import { surface } from "@destack/theme/surface";
 import { Subject } from "@destack/sync";
-import { color, radius, shadow, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, size, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createEffect,
@@ -21,7 +22,7 @@ import { ChoiceIcon } from "../choice-icon/index.ts";
 import { AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
 import { ListBox, ListBoxControl, ListBoxEmpty, ListBoxItem } from "../list-box/index.ts";
 import { TopLayer } from "../layer/index.ts";
-import { Position } from "../position/index.ts";
+import { Position, PositionPopover } from "../position/index.ts";
 import { type ComposerControl, useComposer } from "./composer.tsx";
 
 /** The text before the caret that asks for a mention: an @ at a word's start, then its search. */
@@ -36,13 +37,6 @@ const styles = style.create({
         inset: "auto",
         margin: 0,
         padding: space[1],
-        borderWidth: stroke.border,
-        borderStyle: "solid",
-        borderColor: color.border,
-        borderRadius: radius[4],
-        backgroundColor: color.popover,
-        color: color.foreground,
-        boxShadow: shadow.overlay,
     },
     item: {
         display: "flex",
@@ -86,10 +80,8 @@ export class ComposerMentionControl {
     #start: number;
     /** Where the @ a person closed the list on stands, which stays closed until another. */
     #closed: number | undefined;
-    /** The list element. */
-    #content: HTMLElement | undefined;
-    /** Stop placing the list beside the text. */
-    #unplace: () => void;
+    /** The list, once it mounts. */
+    #popover: PositionPopover | undefined;
 
     /** Follow the @ searches of a composer's text. */
     constructor(properties: ComposerMentionProperties, composer: ComposerControl) {
@@ -108,13 +100,12 @@ export class ComposerMentionControl {
         this.#composer = composer;
         this.#start = 0;
         this.#closed = undefined;
-        this.#content = undefined;
-        this.#unplace = () => undefined;
+        this.#popover = undefined;
     }
 
     /** Set the list element. */
     setContent(element: HTMLElement): void {
-        this.#content = element;
+        this.#popover = new PositionPopover(element, this.list.id);
     }
 
     /** Read the @ search before the caret, asking the owner for its choices. */
@@ -189,32 +180,17 @@ export class ComposerMentionControl {
     /** Show the list beside the text while a search asks for a mention, else hide it. */
     sync(isOpen: boolean): void {
         // leave a list or text not yet on screen
-        const content = this.#content;
+        const popover = this.#popover;
         const input = this.#composer.input;
-        if (content === undefined || input === undefined) {
+        if (popover === undefined || input === undefined) {
             return;
         }
 
-        // attach the list to the text before showing it, and place it once it has a size
-        this.#unplace();
+        // show the list beside the text, or hide it
         if (isOpen) {
-            TopLayer.of(content).showPopover(
-                content,
-                () => {
-                    // attach the list, show it, then place it once it has a size
-                    const detach = Position.attach(content, input, this.list.id);
-                    content.showPopover({ source: input });
-                    const unplace = Position.place(content, input);
-                    this.#unplace = () => {
-                        detach();
-                        unplace();
-                        this.#unplace = () => undefined;
-                    };
-                },
-                () => untrack(this.search) !== undefined,
-            );
+            popover.show(input, () => untrack(this.search) !== undefined);
         } else {
-            content.hidePopover();
+            popover.hide();
         }
     }
 }
@@ -244,7 +220,7 @@ export function ComposerMention(properties: ComposerMentionProperties): JSX.Elem
                     TopLayer.of(element).watch(element, scheduler);
                     control.setContent(element);
                 }}
-                xstyle={[...Position.beside("top", "start"), styles.content]}
+                xstyle={[...Position.beside("top", "start"), surface.overlay, styles.content]}
             >
                 <For each={properties.choices}>
                     {(choice, index) => (

@@ -1,15 +1,20 @@
 import { expect, test } from "@destack/test";
+import { present } from "@destack/schema";
 import { createSignal, flush, type JSX } from "@destack/view";
 import { focused, press, render, stubPopovers } from "@destack/view/test";
+import { Autocomplete, AutocompleteInput } from "../autocomplete/index.ts";
 import {
     Menu,
     MenuCheckboxItem,
     MenuContent,
     MenuControl,
+    MenuEmpty,
     MenuItem,
     MenuRadioGroup,
     MenuRadioItem,
+    MenuSeparator,
     MenuSubTrigger,
+    useMenuSearch,
 } from "./index.ts";
 
 /** The items of a test menu: two actions, a submenu and a disabled action. */
@@ -96,6 +101,80 @@ test("navigate items by keys", () => {
     ]);
 });
 
+/** Render a menu with a search, a separator and a note for no results. */
+function SearchedMenu(properties: { readonly onSelect: (name: string) => void }): JSX.Element {
+    const control = new MenuControl(null, {}, useMenuSearch(null));
+
+    return (
+        <Menu control={control}>
+            <button
+                ref={(element) => control.setTrigger(element)}
+                onClick={() => control.open("first")}
+            >
+                Note
+            </button>
+            <MenuContent>
+                <AutocompleteInput aria-label="Search" />
+                <Items onSelect={properties.onSelect} />
+                <MenuSeparator />
+                <MenuEmpty />
+            </MenuContent>
+        </Menu>
+    );
+}
+
+test("filter items by a search and run the highlighted one", () => {
+    // open the menu, which focuses its search
+    const chosen: string[] = [];
+    stubPopovers();
+    const { container } = render(() => (
+        <Autocomplete>
+            <SearchedMenu onSelect={(name) => chosen.push(name)} />
+        </Autocomplete>
+    ));
+    open(container);
+    const document = container.ownerDocument;
+    const input = present(document.querySelector("input"), "the search");
+    const isInput = document.activeElement === input;
+
+    // read the top menu's parts that show
+    const shown = () =>
+        [...document.querySelectorAll("[data-slot=menu-content] > :not([hidden], input)")]
+            .filter((element) => element.closest("[popover] [popover]") === null)
+            .map((element) => element.textContent);
+    const type = (text: string) => {
+        input.value = text;
+        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        flush();
+    };
+    const all = shown();
+    type("pa");
+    const searched = shown();
+    type("zz");
+    const empty = shown();
+
+    // move the highlight down from the first item and run it with Enter
+    const highlighted = () =>
+        document.getElementById(input.getAttribute("aria-activedescendant") ?? "")?.textContent;
+    type("");
+    const first = highlighted();
+    press("ArrowDown");
+    flush();
+    const second = highlighted();
+    press("Enter");
+    flush();
+
+    expect({ isInput, all, searched, empty, first, second, chosen }).toEqual({
+        isInput: true,
+        first: "Copy",
+        second: "Paste",
+        all: ["Copy", "Paste", "Move to", "Delete", ""],
+        searched: ["Paste"],
+        empty: ["No results."],
+        chosen: ["Paste"],
+    });
+});
+
 test("open and close submenus", () => {
     const [container, menu] = drawMenu(() => <Items onSelect={() => undefined} />);
     open(container);
@@ -105,13 +184,16 @@ test("open and close submenus", () => {
         .keys()
         .filter((key) => list.delegate.has(key))
         .map((key) => list.collection.text(key));
+    const trigger = container.querySelector("[data-slot=menu-sub-trigger]");
+    const controlled = document.getElementById(trigger?.getAttribute("aria-controls") ?? "");
+    const controls = controlled?.textContent;
     const closed = walk(["ArrowLeft"]);
-    const expanded = container
-        .querySelector("[data-slot=menu-sub-trigger]")
-        ?.getAttribute("aria-expanded");
+    const expanded = trigger?.getAttribute("aria-expanded");
 
-    expect({ opened, items, closed, expanded }).toEqual({
+    // expect the trigger to point at its submenu
+    expect({ opened, items, controls, closed, expanded }).toEqual({
         opened: ["Move to", "Inbox"],
+        controls: "InboxArchive",
         items: ["Copy", "Paste", "Move to"],
         closed: ["Move to"],
         expanded: "false",

@@ -6,6 +6,7 @@ import { createSignal, For, handleOnPage, type JSX, useActions, useLocale } from
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../dialog/index.ts";
 import { KbdShortcut, useCommandPlatform } from "../kbd/index.ts";
 import { SearchField } from "../search-field/index.ts";
+import { Keybinding } from "@destack/view/palette";
 import { showShortcuts } from "./action.ts";
 
 /** The styles of a dialog of shortcuts. */
@@ -63,14 +64,19 @@ export function ShortcutDialog(): JSX.Element {
         // list those with keys
         const sought = words().trim().toLowerCase();
         const rows = (isOpen() ? actions.actions(place()) : []).flatMap((action) => {
-            // take its first keys
-            const keys = actions.keybindings(action, isCommand())[0];
-            const title = locale.render(action.title);
+            // take the first keys of each binding's input values, titled by what they run
             const category = locale.render(action.category ?? t.context("title")`Other`);
+            const bindings = actions.keybindings(action, isCommand());
+            const firsts = bindings.filter(
+                (binding, index) =>
+                    bindings.findIndex((other) => Keybinding.isFor(other, binding.input)) === index,
+            );
 
-            return keys === undefined || !title.toLowerCase().includes(sought)
-                ? []
-                : [{ title, keys, category }];
+            return firsts.flatMap(({ key, input }) => {
+                const title = actions.sentence(action, place(), locale, input);
+
+                return title.toLowerCase().includes(sought) ? [{ title, keys: key, category }] : [];
+            });
         });
 
         // put those of no category last

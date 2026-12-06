@@ -2,17 +2,9 @@ import xIcon from "@destack/icon/phosphor/x";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { surface } from "@destack/theme/surface";
 import { transition } from "@destack/theme/motion";
-import {
-    color,
-    motion,
-    radius,
-    shadow,
-    space,
-    stroke,
-    weight,
-    width,
-} from "@destack/theme/tokens.stylex";
+import { color, motion, radius, space, weight, width } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -68,12 +60,7 @@ const styles = style.create({
         maxWidth: "none",
         margin: "auto",
         padding: space[5],
-        borderWidth: stroke.border,
-        borderColor: color.border,
         borderRadius: radius[5],
-        backgroundColor: color.popover,
-        color: color.foreground,
-        boxShadow: shadow.overlay,
         // take the focus without a ring where nothing inside takes it
         outlineStyle: "none",
         // fade the backdrop with the dialog, which a drag may fade further
@@ -370,7 +357,7 @@ export const DialogContent = defineComponent({
                     "dialog",
                     "dialog-content",
                     rest,
-                    [styles.content, transition.dialog],
+                    [surface.overlay, styles.content, transition.dialog],
                     {
                         id: control.id,
                         get "data-open"() {

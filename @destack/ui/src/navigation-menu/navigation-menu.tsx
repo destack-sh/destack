@@ -6,16 +6,8 @@ import { state } from "@destack/theme/state";
 import type { Clock } from "@destack/environment";
 import { Icon } from "@destack/ui/icon";
 import * as style from "@destack/style";
-import {
-    color,
-    motion,
-    radius,
-    shadow,
-    size,
-    space,
-    stroke,
-    weight,
-} from "@destack/theme/tokens.stylex";
+import { surface } from "@destack/theme/surface";
+import { color, motion, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -131,12 +123,6 @@ const styles = style.create({
         alignSelf: { default: null, [ANCHORED]: "start" },
         maxHeight: { default: null, [ANCHORED]: `calc(100% - ${space[4]})` },
         overflowY: "auto",
-        borderWidth: stroke.border,
-        borderColor: color.border,
-        borderRadius: radius[4],
-        backgroundColor: color.popover,
-        color: color.foreground,
-        boxShadow: shadow.overlay,
     },
     content: {
         padding: space[2],
@@ -561,7 +547,7 @@ export function NavigationMenuContent(
             "div",
             "navigation-menu-content",
             rest,
-            () => [isFramed && styles.surface, styles.content],
+            () => [isFramed && [surface.overlay, styles.surface], styles.content],
             {
                 get id() {
                     return control.contentId(item);
@@ -593,12 +579,18 @@ export function NavigationMenuViewport(
 ): JSX.Element {
     const control = useNavigationMenu();
 
-    return renderElement("div", "navigation-menu-viewport", properties, styles.surface, {
-        get hidden() {
-            return control.open() === undefined;
+    return renderElement(
+        "div",
+        "navigation-menu-viewport",
+        properties,
+        [surface.overlay, styles.surface],
+        {
+            get hidden() {
+                return control.open() === undefined;
+            },
+            ref: (element) => control.setViewport(element),
         },
-        ref: (element) => control.setViewport(element),
-    });
+    );
 }
 
 /** Render the arrow under the open item's trigger, through CSS anchor positioning. */

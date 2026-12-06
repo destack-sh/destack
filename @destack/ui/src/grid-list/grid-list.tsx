@@ -37,8 +37,7 @@ import { Hover, type InteractionEvent, Press } from "../interaction/index.ts";
 import { placeItems } from "../action/place.ts";
 import {
     clearSelection,
-    moveItemsDown,
-    moveItemsUp,
+    moveItems,
     nextItem,
     openItem,
     previousItem,
@@ -506,9 +505,19 @@ export class GridListControl<Item> {
                 run: () => selection?.clear(),
             }),
 
-            // move the item with the selection it is in
-            onItem(moveItemsUp, canStep, (key) => this.step(key, -1)),
-            onItem(moveItemsDown, canStep, (key) => this.step(key, 1)),
+            // move the item with the selection it is in, up or down the list
+            handle(moveItems, {
+                isEnabled: (element) => {
+                    const key = this.keyAt(element);
+
+                    return key !== undefined && this.collection.has(key) && canStep();
+                },
+                accepts: ({ direction }) => direction !== "left" && direction !== "right",
+                run: ({ element, values }) => {
+                    const key = present(this.keyAt(element), "the item it moves");
+                    this.step(key, values.direction === "up" ? -1 : 1);
+                },
+            }),
         ];
     }
 

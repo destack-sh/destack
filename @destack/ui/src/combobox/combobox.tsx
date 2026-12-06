@@ -5,9 +5,10 @@ import { Icon } from "@destack/ui/icon";
 import caretDown from "@destack/icon/phosphor/caret-down";
 import { type Direction, t } from "@destack/locale";
 import * as style from "@destack/style";
+import { surface } from "@destack/theme/surface";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
-import { color, radius, shadow, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { size, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -88,12 +89,6 @@ const styles = style.create({
         overflowY: "auto",
         inset: "auto",
         padding: space[1],
-        borderWidth: stroke.border,
-        borderColor: color.border,
-        borderRadius: radius[4],
-        backgroundColor: color.popover,
-        color: color.foreground,
-        boxShadow: shadow.overlay,
     },
 });
 
@@ -472,6 +467,7 @@ export function ComboboxContent(
                 }}
                 xstyle={[
                     text.sm,
+                    surface.overlay,
                     styles.content,
                     Position.beside("bottom", "start"),
                     properties.xstyle,

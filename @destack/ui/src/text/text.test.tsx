@@ -1,16 +1,17 @@
 import { Markdown, MarkdownParser, Mention } from "@destack/object/markdown";
+import { RICH_TEXT, TextSchema, TextSequence } from "@destack/object";
 import { Subject } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { markup, render, testWorld } from "@destack/view/test";
-import { RichText, type RichTextReveal } from "./index.ts";
+import { Text, type TextReveal, TextSpans } from "./index.ts";
 
-/** Render Markdown, reading its markup without the prose around it. */
+/** Render Markdown and read its markup inside the prose and page elements. */
 function drawn(text: string): string {
-    const { container } = render(() => <RichText blocks={Markdown.parse(text)} />);
+    const { container } = render(() => <Text blocks={Markdown.parse(text)} />);
     flush();
 
-    return markup(container).replace(/^<div[^>]*>|<\/div>$/gu, "");
+    return markup(container).replace(/^<div[^>]*><div data-page="">|<\/div><\/div>$/gu, "");
 }
 
 /** Write a link as the page has it. */
@@ -24,7 +25,7 @@ test("draw blocks by element", () => {
         drawn("- one\n- two\n  1. nested"),
         drawn("> quoted\n\n---"),
     ]).toEqual([
-        "<h2>Plan</h2><p><strong>bold </strong><strong><em>both</em></strong> <s>gone</s> <code>code</code><br>next</p>",
+        '<h2 data-heading="0">Plan</h2><p><strong>bold </strong><strong><em>both</em></strong> <s>gone</s> <code>code</code><br>next</p>',
         "<ul><li>one</li><li>two<ol><li>nested</li></ol></li></ul>",
         "<blockquote><p>quoted</p></blockquote><hr>",
     ]);
@@ -43,11 +44,11 @@ test("guard links and images", () => {
 });
 
 test("keep shown text while streaming", () => {
-    // draw a list and a paragraph being written, and select a word of it
+    // render a streaming list and paragraph, and select a word
     const parser = new MarkdownParser();
     parser.append("# Title\n\n- one\n- two\n\nA long **sen");
     const [blocks, setBlocks] = createSignal(parser.blocks(true));
-    const { container } = render(() => <RichText blocks={blocks()} isStreaming reveal="none" />);
+    const { container } = render(() => <Text blocks={blocks()} isStreaming reveal="none" />);
     flush();
     const nodes = () => {
         const found: Node[] = [];
@@ -87,7 +88,7 @@ test("redraw a retyped block", () => {
     const parser = new MarkdownParser();
     parser.append("Title");
     const [blocks, setBlocks] = createSignal(parser.blocks(true));
-    const { container } = render(() => <RichText blocks={blocks()} />);
+    const { container } = render(() => <Text blocks={blocks()} />);
     flush();
     const before = container.querySelector("p, h1")?.outerHTML;
     parser.append("\n=====\n\nText");
@@ -96,25 +97,25 @@ test("redraw a retyped block", () => {
 
     expect([before, container.querySelector("p, h1")?.outerHTML]).toEqual([
         "<p>Title</p>",
-        "<h1>Title</h1>",
+        '<h1 data-heading="0">Title</h1>',
     ]);
 });
 
 test("reveal by unit", async () => {
     // write a text that another is added to once it is whole
     const { simulation } = testWorld();
-    const shownBy = async (reveal: RichTextReveal) => {
+    const shownBy = async (reveal: TextReveal) => {
         const [blocks, setBlocks] = createSignal(Markdown.parse("One two"));
         const [isStreaming, setStreaming] = createSignal(true);
         const { container } = render(() => (
-            <RichText blocks={blocks()} isStreaming={isStreaming()} reveal={reveal} />
+            <Text blocks={blocks()} isStreaming={isStreaming()} reveal={reveal} />
         ));
         const shown: string[] = [];
         const run = async () => {
             for (let frame = 0; frame < 60; frame += 1) {
                 await simulation.sleep(17);
                 flush();
-                const waiting = [...container.querySelectorAll("[data-slot=rich-text-stretch]")];
+                const waiting = [...container.querySelectorAll("[data-slot=text-stretch]")];
                 const hidden = waiting.filter(
                     (each) => reveal === "line" && !each.hasAttribute("data-revealed"),
                 );
@@ -166,10 +167,16 @@ test("draw types by component", () => {
         },
     ];
     const { container } = render(() => (
-        <RichText
+        <Text
             blocks={blocks}
             components={{
-                blocks: { callout: (properties) => <aside>{properties.children}</aside> },
+                blocks: {
+                    callout: (properties) => (
+                        <aside>
+                            <TextSpans block={properties.block} element="span" />
+                        </aside>
+                    ),
+                },
                 marks: { tint: (properties) => <b>{properties.children}</b> },
                 nodes: { mention: (properties) => <i>{JSON.stringify(properties.value)}</i> },
             }}
@@ -183,15 +190,15 @@ test("draw types by component", () => {
 });
 
 test("label todo boxes", () => {
-    // draw todos no one handles, then those someone does
+    // render todos without a handler, then with one
     const [todo] = Markdown.parse("- [ ] Ask the printer");
     const changes: unknown[] = [];
     const { container } = render(() => (
         <>
-            <RichText blocks={Markdown.parse("- [x] Send the proof")} />
-            <RichText
+            <Text blocks={Markdown.parse("- [x] Send the proof")} />
+            <Text
                 blocks={todo === undefined ? [] : [todo]}
-                onTodoChange={(block, isChecked) => changes.push([block === todo, isChecked])}
+                onValueChange={(block, value) => changes.push([block === todo, value])}
             />
         </>
     ));
@@ -214,7 +221,7 @@ test("label todo boxes", () => {
             ["Send the proof", "true", "true"],
             ["Ask the printer", "false", null],
         ],
-        changes: [[true, true]],
+        changes: [[true, { isChecked: true }]],
     });
 });
 
@@ -227,8 +234,42 @@ test("draw mentions by type outside a view", () => {
         id: "ada",
     });
     const text = `Ask ${Mention.markdown(ada, "Ada")}`;
-    const { container } = render(() => <RichText blocks={Markdown.parse(text)} />);
+    const { container } = render(() => <Text blocks={Markdown.parse(text)} />);
     flush();
 
     expect(container.querySelector("p")?.textContent).toBe("Ask @mention");
+});
+
+test("draw a version's suggestions as insertions and deletions", () => {
+    // suggest a version that replaces a word over a paragraph
+    const main = new TextSequence().apply({
+        insert: { type: "paragraph", value: null, depth: 0 },
+        run: "main",
+        start: 0,
+    });
+    const written = main.apply({
+        insert: "Ship the beta",
+        run: "main",
+        start: 1,
+        after: { run: "main", offset: 0 },
+    });
+    const version = written
+        .apply({ delete: [{ run: "main", start: 6, text: 3 }] })
+        .apply({ insert: "our", run: "ada", start: 0, after: { run: "main", offset: 5 } });
+    const suggested = written.suggest(version);
+
+    // draw the added word as an insertion and the removed one as a deletion
+    const { container } = render(() => (
+        <Text blocks={suggested.blocks(TextSchema.of(...RICH_TEXT))} />
+    ));
+    flush();
+    expect(
+        [...container.querySelectorAll("[data-suggestion]")].map((element) => [
+            element.tagName,
+            element.textContent,
+        ]),
+    ).toEqual([
+        ["INS", "our"],
+        ["DEL", "the"],
+    ]);
 });

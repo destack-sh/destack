@@ -1,4 +1,4 @@
-import type { Block } from "@destack/object";
+import type { TextBlock } from "@destack/object";
 import { MarkdownParser } from "@destack/object/markdown";
 import { type Accessor, createMemo } from "@destack/view";
 
@@ -12,7 +12,7 @@ export interface MarkdownOptions {
 export function useMarkdown(
     text: Accessor<string>,
     options: MarkdownOptions = {},
-): Accessor<readonly Block[]> {
+): Accessor<readonly TextBlock[]> {
     // read on from the last text, or over where another text starts
     let parser = new MarkdownParser();
 
