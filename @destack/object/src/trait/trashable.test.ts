@@ -106,7 +106,6 @@ test("purge and restore records", async () => {
             chain: async () => undefined,
             principal: spacePrincipal(spaceId),
             servers: serversOf([object]),
-            database,
             callKey: testCallKey,
             events,
             origin: {
@@ -300,7 +299,6 @@ test("discard after purge", async () => {
         chain: async () => undefined,
         principal: spacePrincipal(spaceId),
         servers: serversOf([drawer, purging]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: drawer.package },

@@ -9,9 +9,8 @@ import {
     testEvents,
     testServerContext,
     serversOf,
-    TestObjectStore,
+    testBlobs,
 } from "../test/index.ts";
-import { MemoryBlobStorage } from "@destack/resource";
 import { defineDatabase, eq, Key, TABLE, BLOB_TABLES, lease, lock, Table } from "@destack/db";
 import { ControlLoop, type DatabaseConnection, ReadSet } from "@destack/db/database";
 import { subjectContext, testCallKey } from "@destack/object/test";
@@ -248,12 +247,11 @@ test("decide over relayed access", async () => {
 
     // serve the documents of one space over the installation's database to each call's user, replicating its chain from the home database
     const feed = new Feed(home.database, accessTables);
-    const store: ObjectStore = TestObjectStore.of({
+    const store: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: accountId }),
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([document]),
-        database: installed.database,
         remote: TestRemote.of(
             FeedPublisher.of(
                 feed,
@@ -350,7 +348,7 @@ test("record replica listing reads", async () => {
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => machine.close());
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -363,7 +361,6 @@ test("record replica listing reads", async () => {
                 }),
             ],
         }),
-        database: machine.database,
         remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
         callKey: testCallKey,
         events: await testEvents(machine.database, world),
@@ -447,7 +444,6 @@ test("reread only touched keys", async () => {
                 }),
             ],
         }),
-        database: machine.database,
         remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
         callKey: testCallKey,
         events: await testEvents(machine.database, world),
@@ -555,7 +551,6 @@ test("watch the tables row shapes read", async () => {
                 }),
             ],
         }),
-        database: machine.database,
         remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
         callKey: testCallKey,
         events: await testEvents(machine.database, world),
@@ -590,7 +585,6 @@ test("serve before follows are listed", async () => {
             follows: [annotation],
             shapes: [Shape.per(document, { shape: async () => undefined })],
         }),
-        database: machine.database,
         remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
         callKey: testCallKey,
         events: await testEvents(machine.database, world),
@@ -654,7 +648,6 @@ test("skip follows at home", async () => {
                 }),
             ],
         }),
-        database: machine.database,
         remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
         callKey: testCallKey,
         events: await testEvents(machine.database, world),
@@ -722,7 +715,7 @@ test("report and drop refused follows", async () => {
 
         return refused;
     };
-    const store: ObjectStore = TestObjectStore.of({
+    const store: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: accountId }),
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -737,7 +730,6 @@ test("report and drop refused follows", async () => {
                 }),
             ],
         }),
-        database: machine.database,
         publisher: (scope) => {
             // publish the feed, ending each stream once its scope's publisher closes
             const published = FeedPublisher.of(
@@ -868,7 +860,7 @@ test("end waits on dropped shapes", async () => {
     };
 
     // follow the other space's activity, and its documents while the document asks for them
-    const store: ObjectStore = TestObjectStore.of({
+    const store: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: accountId }),
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -884,7 +876,6 @@ test("end waits on dropped shapes", async () => {
                 }),
             ],
         }),
-        database: machine.database,
         publisher: () => publisher,
         callKey: testCallKey,
         events: await testEvents(machine.database, world),
@@ -1060,12 +1051,11 @@ test("replicate grants into the space", async () => {
 
     // follow the space's replicas from home
     const feed = new Feed(home.database, accessTables);
-    const store: ObjectStore = TestObjectStore.of({
+    const store: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: accountId }),
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([document]),
-        database: machine.database,
         remote: TestRemote.of(
             FeedPublisher.of(
                 feed,
@@ -1120,12 +1110,11 @@ test("serve woken stores once live", async () => {
             feed,
             (subscription) => store.source.buildReplica(subscription).queries,
         );
-        const store: ObjectStore = TestObjectStore.of({
+        const store: ObjectStore = new ObjectStore({
             chain: async () => ({ kind: "follower", parent: accountId }),
             environment: world,
             principal: spacePrincipal(spaceId),
             servers: serversOf([document]),
-            database: installed.database,
             remote: TestRemote.of({
                 ...published, // block the chain's pages until released
                 async *stream(subscription, signal) {
@@ -1225,13 +1214,13 @@ test("follow without methods", async () => {
 
     // follow the universe's rows the space reads, without a journal
     const feed = new Feed(home.database, accessTables);
-    const store: ObjectStore = TestObjectStore.of({
+    const store: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: accountId }),
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([]),
         policies: [document],
-        database: follower.database,
+        blobs: testBlobs(follower.database, world),
         remote: TestRemote.of(
             FeedPublisher.of(
                 feed,
@@ -1261,6 +1250,7 @@ test("follow without methods", async () => {
             "destack.blob.release",
             "destack.blob.collect",
             "destack.blob.delete",
+            "destack.blob.pack",
         ],
         ["destack.replica.request"],
     ]);
@@ -1328,7 +1318,6 @@ test("replicate two spaces' chains", async () => {
         principal: spacePrincipal(spaceId),
         servers: serversOf([accountSpace]),
         policies: [document],
-        database: home.database,
         callKey: testCallKey,
         events: await testEvents(home.database, world),
         origin: { package: document.package },
@@ -1343,7 +1332,7 @@ test("replicate two spaces' chains", async () => {
 
     // replicate the universe's spaces to the installation, decided at home for it
     const follower = { subject, parent: Scope.universe.id };
-    const replicating: ObjectStore = TestObjectStore.of({
+    const replicating: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         // serve the documents in both spaces, the installation's partitions
         partitions: [spaceId, otherSpaceId],
@@ -1359,7 +1348,6 @@ test("replicate two spaces' chains", async () => {
             ],
         }),
         policies: [accountSpace],
-        database: installed.database,
         remote: TestRemote.of({
             request: (asked) => source.source.request(asked),
             stream: (asked, signal) =>
@@ -1469,7 +1457,6 @@ test("refuse unvia'd chain follows", async () => {
         principal: spacePrincipal(spaceId),
         servers: serversOf([accountSpace]),
         policies: [document],
-        database: home.database,
         callKey: testCallKey,
         events: await testEvents(home.database, world),
         origin: { package: document.package },
@@ -1591,7 +1578,6 @@ test("replicate a partition's chain", async () => {
         principal: spacePrincipal(spaceId),
         servers: serversOf([accountSpace]),
         policies: [document],
-        database: home.database,
         callKey: testCallKey,
         events: await testEvents(home.database, world),
         origin: { package: document.package },
@@ -1744,13 +1730,12 @@ test("skip via for subject rows", async () => {
     });
 
     // list the installation's chains below its space
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spacePrincipal(followingSpaceId),
         servers: serversOf([document], { follows: [accountSpace] }),
         policies: [accountSpace],
-        database,
         remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
         callKey: testCallKey,
         events: await testEvents(database, world),
@@ -1807,13 +1792,12 @@ test("wait only for chain replicas", async () => {
     const { database } = installed;
 
     // serve the installation's store, whose publisher refuses every follow, with an accounts key a use acquired
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spacePrincipal(followingSpaceId),
         servers: serversOf([document], { follows: [accountSpace, account], shapes }),
         policies: [accountSpace],
-        database,
         publisher: () => ({
             request: async () => {},
             stream: async function* () {
@@ -1872,7 +1856,7 @@ test("serve on a confirmed chain", async () => {
     // serve the space, its chain from home and its followed documents from a source that never answers
     const feed = new Feed(home.database, accessTables, { heartbeat: 3_600_000 });
     const chain = ObjectSink.chainName(spaceId);
-    const store: ObjectStore = TestObjectStore.of({
+    const store: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: accountId }),
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -1880,7 +1864,6 @@ test("serve on a confirmed chain", async () => {
             follows: [accountSpace],
             shapes: [DOCUMENTS_SHAPE],
         }),
-        database: installed.database,
         remote: TestRemote.of({
             ...FeedPublisher.of(
                 feed,
@@ -1999,7 +1982,6 @@ test("replicate a declared scoped table", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([accountSpace, document]),
-        database: home.database,
         callKey: testCallKey,
         events: await testEvents(home.database, world),
         origin: { package: document.package },
@@ -2028,7 +2010,6 @@ test("replicate a declared scoped table", async () => {
         // serve the comments in both spaces, the installation's partitions
         partitions: [followingSpaceId, spaceId, otherSpaceId],
         environment: world,
-        blobs: new MemoryBlobStorage(world.crypto),
         server: followingServer,
         servers: testInstalled(
             followingServer,
@@ -2046,7 +2027,6 @@ test("replicate a declared scoped table", async () => {
             }),
         ),
         policies: [accountSpace, document],
-        database: installed.database,
         callKey: testCallKey,
         events: await testEvents(installed.database, world),
         origin: { package: document.package },
@@ -2154,18 +2134,17 @@ test("replicate related accounts' chains", async () => {
     );
 
     // replicate the universe's accounts to the installation, decided at home for it
-    const source = TestObjectStore.of({
+    const source = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([account]),
-        database: home.database,
         callKey: testCallKey,
         events: await testEvents(home.database, world),
         origin: { package: account.package },
     });
     const follower = { subject, parent: Scope.universe.id };
-    const replicating: ObjectStore = TestObjectStore.of({
+    const replicating: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spacePrincipal(followingSpaceId),
@@ -2174,7 +2153,6 @@ test("replicate related accounts' chains", async () => {
             shapes: [{ scope: Scope.universe.id, queries: [account.query({})] }],
         }),
         policies: [account],
-        database: installed.database,
         remote: TestRemote.of({
             request: (asked) => source.source.request(asked),
             stream: (asked, signal) =>
@@ -2263,12 +2241,11 @@ test("replicate an account brought earlier", async () => {
     );
 
     // serve the accounts at home, and record the first chain request via the account
-    const source = TestObjectStore.of({
+    const source = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([account]),
-        database: home.database,
         callKey: testCallKey,
         events: await testEvents(home.database, world),
         origin: { package: account.package },
@@ -2295,13 +2272,12 @@ test("replicate an account brought earlier", async () => {
     });
 
     // replicate the universe's rows under another name first, as a residents replica does
-    const replicating: ObjectStore = TestObjectStore.of({
+    const replicating: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spacePrincipal(followingSpaceId),
         servers: serversOf([annotation], { follows: [account], shapes: [ACCOUNTS_SHAPE] }),
         policies: [account],
-        database: installed.database,
         remote: publisher,
         callKey: testCallKey,
         events: await testEvents(installed.database, world),
@@ -2448,7 +2424,6 @@ test("require via for in-process followers", async () => {
             principal: spacePrincipal(otherSpaceId),
             servers: serversOf([accountSpace]),
             policies: [region, machine],
-            database: home.database,
             callKey: testCallKey,
             events: await testEvents(home.database, world),
             origin: { package: accountSpace.package },
@@ -2516,17 +2491,16 @@ async function followDocuments(world: Environment) {
         accountSpace.reference(accountId, otherSpaceId),
         accountSpace.policy,
     );
-    const home: ObjectStore = TestObjectStore.of({
+    const home: ObjectStore = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(otherSpaceId),
         servers: serversOf([document]),
-        database: homeDatabase.database,
         callKey: testCallKey,
         events: await testEvents(homeDatabase.database, world),
         origin: { package: document.package },
     });
-    const store: ObjectStore = TestObjectStore.of({
+    const store: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: accountId }),
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -2534,7 +2508,6 @@ async function followDocuments(world: Environment) {
             follows: [document],
             shapes: [{ scope: otherSpaceId, queries: [document.query()] }],
         }),
-        database: machine.database,
         remote: home.asRemote(Caller.of(spacePrincipal(spaceId))),
         callKey: testCallKey,
         events: await testEvents(machine.database, world),
@@ -2638,12 +2611,11 @@ test("route calls by partition", async () => {
     await openSpace(storage.database, world, spaceId);
     const events = await testEvents(storage.database, world);
     const serve = async (partition?: string) =>
-        TestObjectStore.of({
+        new ObjectStore({
             chain: async () => undefined,
             environment: world,
             principal: spacePrincipal(spaceId),
             servers: serversOf([card]),
-            database: storage.database,
             callKey: testCallKey,
             events,
             origin: { package: card.package },
@@ -2715,11 +2687,9 @@ test("follow root and partition chains", async () => {
                 parent: partition === spaceId ? Scope.universe.id : spaceId,
             }),
             environment: world,
-            blobs: new MemoryBlobStorage(world.crypto),
             origin: { package: PackageVersion.of(roomsPackage) },
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
-            database: storage.database,
             server: installed,
         });
         const subscriber = present(store.subscriber, "the store's subscriber");
@@ -2781,11 +2751,9 @@ test("list decided types", async () => {
             servers: testInstalled(installed, serversOf(types)),
             chain: async () => ({ kind, parent: Scope.universe.id }),
             environment: world,
-            blobs: new MemoryBlobStorage(world.crypto),
             origin: { package: card.package },
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
-            database: storage.database,
             server: installed,
         });
         const listed = await store.sink.chains(spaceId, storage.database.snapshot());

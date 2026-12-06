@@ -1,10 +1,4 @@
-import {
-    testSimulation,
-    testEvents,
-    serversOf,
-    TestObjectStore,
-    followReplicas,
-} from "../test/index.ts";
+import { testSimulation, testEvents, serversOf, followReplicas } from "../test/index.ts";
 import { testCallKey } from "../test/context.ts";
 import { expect, onTestFinished, test } from "@destack/test";
 import {
@@ -167,12 +161,11 @@ test("redecide on access changes", async () => {
     );
 
     // follow the space as ada
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: principal.space.reference(Scope.universe.id, spaceId),
         servers: serversOf([space, notebook, note]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: notebook.package },
@@ -356,12 +349,11 @@ test("redecide on followed relationships", async () => {
                     ),
                 ),
     );
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: principal.space.reference(Scope.universe.id, spaceId),
         servers: serversOf([space, shelf, album]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: album.package },
@@ -474,12 +466,11 @@ test("drop expired shares live", async () => {
     );
 
     // follow the notebooks as ada on the test's clock, with a second identical audience deciding alike
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: principal.space.reference(Scope.universe.id, spaceId),
         servers: serversOf([space, notebook, note]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: notebook.package },
@@ -626,12 +617,11 @@ test("propagate account keys", async () => {
     }
 
     // decide the propagated keys for ada in the room, by listing and by her use of them
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: principal.space.reference(Scope.universe.id, roomId),
         servers: serversOf([account, room, key]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: key.package },
@@ -779,7 +769,7 @@ const MEMBERS = { scope: Scope.universe.id, queries: [person.query({})] };
 
 /** Serve people and profiles over a database, following them at the universe through a remote. */
 async function serve(world: Environment, database: DatabaseConnection, remote?: ObjectRemote) {
-    return TestObjectStore.of({
+    return new ObjectStore({
         chain: async () =>
             remote === undefined ? undefined : { kind: "follower", parent: Scope.universe.id },
         environment: world,
@@ -788,7 +778,6 @@ async function serve(world: Environment, database: DatabaseConnection, remote?: 
             [person, profile],
             remote === undefined ? {} : { follows: [person, profile], shapes: [PEOPLE] },
         ),
-        database,
         ...(remote === undefined ? {} : { remote }),
         callKey: testCallKey,
         events: await testEvents(database, world),
@@ -1030,12 +1019,11 @@ test("replicate shown badges", async () => {
     );
 
     // let the space read ada, and show it the first and the last badge
-    const served = TestObjectStore.of({
+    const served = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: principal.space.reference(Scope.universe.id, spaceId),
         servers: serversOf([person, team, badge]),
-        database: home.database,
         callKey: testCallKey,
         events: await testEvents(home.database, world),
         origin: { package: person.package },
@@ -1052,12 +1040,11 @@ test("replicate shown badges", async () => {
     }
 
     // replicate the universe the space reads into its database, which serves only people and badges
-    const replicating: ObjectStore = TestObjectStore.of({
+    const replicating: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: principal.space.reference(Scope.universe.id, spaceId),
         servers: serversOf([person, badge], { follows: [person, badge], shapes: [SHOWN] }),
-        database: spaceStorage.database,
         remote: TestRemote.of({
             request: async () => {},
             stream: (asked, signal) =>
@@ -1135,22 +1122,20 @@ test("replicate guarded rows whole", async () => {
     );
 
     // serve the cards at home and replicate what the space lists
-    const served = TestObjectStore.of({
+    const served = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spaceSubject,
         servers: serversOf([card]),
-        database: home.database,
         callKey: testCallKey,
         events: await testEvents(home.database, world),
         origin: { package: card.package },
     });
-    const replicating: ObjectStore = TestObjectStore.of({
+    const replicating: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spaceSubject,
         servers: serversOf([card], { follows: [card], shapes: [CARDS] }),
-        database: spaceStorage.database,
         remote: TestRemote.of({
             request: async () => {},
             stream: (asked, signal) =>
@@ -1230,22 +1215,20 @@ test("replicate each person once", async () => {
     const joined = await join(home.database, adaId);
 
     // serve the people and their relationships as objects, and replica what the space reads
-    const served = TestObjectStore.of({
+    const served = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spaceSubject,
         servers: serversOf([person, relationship]),
-        database: home.database,
         callKey: testCallKey,
         events: await testEvents(home.database, world),
         origin: { package: person.package },
     });
-    const replicating: ObjectStore = TestObjectStore.of({
+    const replicating: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spaceSubject,
         servers: serversOf([person], { follows: [person], shapes: [MEMBERS] }),
-        database: spaceStorage.database,
         remote: TestRemote.of({
             request: async () => {},
             stream: (asked, signal) =>

@@ -1,4 +1,5 @@
-import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
+import { ObjectStore } from "../server/store.ts";
 import { defineObject, field, tablesOf } from "../index.ts";
 import { expect, onTestFinished, test } from "@destack/test";
 import { AccessContext, Caller, none } from "@destack/access";
@@ -80,12 +81,11 @@ test("hand pages of ticks per scope", async () => {
         );
         onTestFinished(() => storage.close());
         const { database } = storage;
-        const store = TestObjectStore.of({
+        const store = new ObjectStore({
             chain: async () => undefined,
             environment: world,
             principal: spacePrincipal(SPACE_ID),
             servers: serversOf([tick]),
-            database,
             callKey: testCallKey,
             events: await testEvents(database, world, [tick.eventKind()]),
             origin: { package: tick.package },

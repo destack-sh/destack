@@ -208,7 +208,6 @@ async function serveHomes(world: Environment, options: { readonly isFollowing?: 
         principal: spacePrincipal(personId),
         servers: serversOf([preference]),
         policies: [person, room],
-        database: homeStorage.database,
         callKey: testCallKey,
         events: await testEvents(homeStorage.database, world),
         origin: { package: preference.package },
@@ -220,7 +219,7 @@ async function serveHomes(world: Environment, options: { readonly isFollowing?: 
         [...accessTables, person.table, room.table, preference.table],
         {},
     );
-    const replica: ObjectStore = TestObjectStore.of({
+    const replica: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spacePrincipal(roomId),
@@ -229,7 +228,6 @@ async function serveHomes(world: Environment, options: { readonly isFollowing?: 
             shapes: [HOME_SHAPE],
         }),
         policies: [person, room],
-        database: replicateStorage.database,
         remote: TestRemote.of(
             FeedPublisher.of(
                 feed,
@@ -698,14 +696,13 @@ test("enter a scope after its chain", async () => {
 
     // serve the person's preferences through a store of the universe over the home's database
     const served = await serveHomes(world);
-    const universal = TestObjectStore.of({
+    const universal = new ObjectStore({
         chain: async () => undefined,
         environment: served.home.environment,
         principal: Scope.universe,
         partitions: [personId],
         servers: serversOf([preference]),
         policies: [person, room],
-        database: served.homeDatabase,
         callKey: testCallKey,
         events: await testEvents(served.homeDatabase, world),
         origin: { package: preference.package },
@@ -1054,7 +1051,6 @@ test("allow only moving calls when fenced", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([marker]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: marker.package },

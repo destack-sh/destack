@@ -51,7 +51,6 @@ test("number versions per parent", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([task, taskVersion]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {

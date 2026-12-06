@@ -189,7 +189,6 @@ test("invoke as the caller", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([book, shelf, slip]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -270,7 +269,6 @@ test("invoke as the space", async () => {
                 },
             }),
         ]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -363,7 +361,6 @@ test("validate invoked input", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([book, shelf, slip]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: book.package },

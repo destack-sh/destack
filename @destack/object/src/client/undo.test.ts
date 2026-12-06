@@ -677,7 +677,6 @@ test("undo an exact integer", async () => {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
-            database: storage.database,
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
@@ -755,7 +754,6 @@ test("undo a bytes field", async () => {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
-            database: storage.database,
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
@@ -829,7 +827,6 @@ test("undo an upsert", async () => {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
-            database: storage.database,
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());

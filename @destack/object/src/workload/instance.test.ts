@@ -609,7 +609,6 @@ async function serve(world: Environment, database: DatabaseConnection) {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([notebook, note]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {

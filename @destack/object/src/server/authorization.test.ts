@@ -1,11 +1,5 @@
 import type { Environment } from "@destack/environment";
-import {
-    testSimulation,
-    testEvents,
-    serversOf,
-    TestObjectStore,
-    testIdentity,
-} from "../test/index.ts";
+import { testSimulation, testEvents, serversOf, testIdentity } from "../test/index.ts";
 import { users, userContext } from "../../tests/fixture/user.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import {
@@ -30,7 +24,6 @@ import { relationship, tablesOf, defineObject, field } from "../index.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
 import objectPackage from "../package.ts";
 import { BuildLayer } from "@destack/package/manifest";
-import { MemoryBlobStorage } from "@destack/resource";
 import { MemoryBuild } from "@destack/package/test";
 import { ResourceContext } from "@destack/resource/context";
 import { definePackage } from "@destack/object";
@@ -297,14 +290,13 @@ async function serveSpace(world: Environment, partition?: string) {
                 ),
             ),
     );
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         ...(partition === undefined ? {} : { partitions: [partition] }),
         principal: spacePrincipal(SPACE_ID),
         servers: serversOf([relationship]),
         policies: [space],
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: relationship.package },
@@ -423,7 +415,6 @@ test("act by installation delegation", async () => {
     const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
-        blobs: new MemoryBlobStorage(world.crypto),
         server,
         servers: [
             {
@@ -432,7 +423,6 @@ test("act by installation delegation", async () => {
                 server,
             },
         ],
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: probe.package },
@@ -702,12 +692,11 @@ test("show private spaces to object readers", async () => {
     );
 
     // serve the documents to the user each call refers to, through the delegates it lists
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([document]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {
@@ -823,12 +812,11 @@ test("find nothing outside the scope", async () => {
     );
 
     // serve documents and desks to alice, unpinned to any scope
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([document, desk]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {

@@ -89,7 +89,6 @@ async function serve(world: Environment) {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([item, card]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: item.package },

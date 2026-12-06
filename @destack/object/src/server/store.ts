@@ -4,7 +4,7 @@ import type { Health } from "./health.ts";
 import { Casing } from "../object/name.ts";
 import { RelationGraph } from "../query/query.ts";
 import { CLIENT_HEAD_HEADER, ROUTE_HEADER } from "../workload/start.ts";
-import { type BlobStorage, MemoryBlobStorage } from "@destack/resource";
+import type { BlobStorage } from "@destack/resource";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { CallError } from "../error/call.ts";
 import { PackageVersion, type PackageId } from "@destack/package";
@@ -388,7 +388,14 @@ export interface PendingChain {
 /** The options of an object store: its package servers over one database, and its call log. */
 export type ObjectStoreOptions = Omit<
     StoreComposition,
-    "objects" | "replicas" | "installed" | "external" | "provisioned" | "principal"
+    | "objects"
+    | "replicas"
+    | "installed"
+    | "external"
+    | "provisioned"
+    | "principal"
+    | "database"
+    | "blobs"
 > &
     CallLog & {
         /** The package servers, the first one running the store's controllers. */
@@ -414,26 +421,26 @@ export type ObjectStoreOptions = Omit<
           }
     );
 
-/** The options of a store in memory: each form of a store's, without blobs, with a principal. */
-export type MemoryStoreOptions = (ObjectStoreOptions extends infer Options
-    ? Options extends unknown
-        ? Omit<Options, "blobs">
-        : never
-    : never) & { readonly principal: Subject };
+/** The options of a store in memory: each form of a store's, with a principal. */
+export type MemoryStoreOptions = ObjectStoreOptions & { readonly principal: Subject };
 
-/** How a store records calls: journaled in its event log when serving methods, else not at all. */
+/** How a store records calls: journaled in its event log over its blobs, else not at all. */
 export type CallLog =
     | {
           /** The journal's key for fingerprinting sensitive call inputs. */
           readonly callKey: CallKey;
-          /** The event log of the store's database, with its calls and served events types. */
+          /** The event log of the store, over its blobs and database. */
           readonly events: EventStore;
+          /** The event log's blobs. */
+          readonly blobs?: never;
       }
     | {
           /** No journal: the store serves no methods. */
           readonly callKey?: never;
           /** No event log: the store records no calls and no events. */
           readonly events?: never;
+          /** The blobs over the store's database. */
+          readonly blobs: BlobStore;
       };
 
 /** An object store's objects over one database and its adjacent stores, as composed. */
@@ -635,7 +642,7 @@ export class ObjectStore {
         });
     }
 
-    /** Open a store homing a scope with its blobs in memory, its scope's row written. */
+    /** Open a store homing a scope with its row written. */
     static async memory(scope: ObjectReference, options: MemoryStoreOptions): Promise<ObjectStore> {
         // serve the packages as the scope's own, homing a partition scope's partition
         const types = options.servers.flatMap((server) =>
@@ -652,7 +659,6 @@ export class ObjectStore {
         const store = new ObjectStore({
             ...(isPartition ? { partitions: [scope.id] } : {}),
             ...options,
-            blobs: new MemoryBlobStorage(options.environment.crypto),
         });
 
         // write the scope's row below its parent once, which the universe has without storing it
@@ -680,12 +686,9 @@ export class ObjectStore {
 
     /** Serve object types over one database. */
     constructor(given: ObjectStoreOptions) {
-        // keep the partition's blobs over the store's database
-        this.blobs = new BlobStore({
-            storage: given.blobs,
-            database: given.database,
-            environment: given.environment,
-        });
+        // take the blobs of the event log, else the given ones, and their database
+        this.blobs = given.events === undefined ? given.blobs : given.events.blobs;
+        this.database = this.blobs.database;
 
         // run as the installation serving the store, else as the given principal, refusing a second remote
         const { server } = given;
@@ -701,7 +704,6 @@ export class ObjectStore {
         // store the stores, machines, releases and settings the store runs with
         this.release = given.release;
         this.#callKey = given.callKey;
-        this.database = given.database;
         this.environment = given.environment;
         this.directory = given.directory;
         this.chain = given.chain;
@@ -720,6 +722,7 @@ export class ObjectStore {
         const partition = this.home;
         this.#compiling = {
             ...given,
+            database: this.database,
             blobs: this.blobs,
             principal: this.principal,
             ...(partition === undefined ? {} : { partition }),
@@ -731,7 +734,7 @@ export class ObjectStore {
             isolates: given.isolates ?? [],
         });
         this.#recordCompile("open", this.#catalog, undefined, start);
-        this.feed = new dataflow.Feed(given.database, this.#catalog.tables, {});
+        this.feed = new dataflow.Feed(this.database, this.#catalog.tables, {});
         this.#declare();
 
         // place the followed replicas, write ephemeral rows as one writer, and bound the replicas by the budget
@@ -1685,7 +1688,7 @@ export class ObjectStore {
     /** Open a method store's journal with its call key, refusing a call key without methods. */
     static #journalOf(
         catalog: Pick<Catalog, "isServing" | "hasMethods">,
-        options: Pick<ObjectStoreOptions, "database" | "callKey" | "environment" | "events">,
+        options: Pick<ObjectStoreOptions, "callKey" | "environment" | "events">,
     ): Journal | undefined {
         // require the call key and the event log recording the calls of a store serving methods, refusing them without any
         const { callKey, events } = options;
@@ -1700,7 +1703,7 @@ export class ObjectStore {
 
         return callKey === undefined || events === undefined
             ? undefined
-            : new Journal(options.database, callKey, { events, environment: options.environment });
+            : new Journal(events.database, callKey, { events, environment: options.environment });
     }
 
     /** The scope the store's database is home to: its partition, its space, else its principal. */

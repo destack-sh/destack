@@ -78,7 +78,6 @@ test("present an object", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([board]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: board.package },

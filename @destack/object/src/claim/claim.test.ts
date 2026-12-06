@@ -604,7 +604,6 @@ async function storeUnindexed(world: Environment, handles: readonly string[]) {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
-            database: storage.database,
         }),
     );
 
@@ -640,7 +639,6 @@ async function receiveProfiles(
         principal: spacePrincipal(spaceId),
         callKey: testCallKey,
         events: await testEvents(database, world),
-        database,
         directory: claims,
     });
 

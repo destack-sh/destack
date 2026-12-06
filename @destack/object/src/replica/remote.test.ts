@@ -257,7 +257,6 @@ test("read within the bound space", async () => {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
-            database: storage.database,
             environment: world,
         }),
     );

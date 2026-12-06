@@ -1,5 +1,4 @@
 import { testSimulation, worldTelemetry } from "./world.ts";
-import { MemoryBlobStorage } from "@destack/resource";
 import type { Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { anyone, type Authentication, Caller, principal, universe } from "@destack/access";
@@ -32,7 +31,7 @@ import {
 import { testLocal } from "./server.ts";
 import { EphemeralStorage } from "../server/ephemeral.ts";
 import type { TestTelemetry } from "@destack/telemetry/test";
-import { type MemoryStoreOptions, ObjectStore } from "../server/store.ts";
+import { ObjectStore } from "../server/store.ts";
 import type { Isolate } from "../hook/isolate.ts";
 import objectPackage from "../package.ts";
 import { TestBearer } from "./bearer.ts";
@@ -240,14 +239,6 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         );
     }
 
-    /** Open a store of packages, its blobs in memory. */
-    static of(options: MemoryStoreOptions): ObjectStore {
-        return new ObjectStore({
-            ...options,
-            blobs: new MemoryBlobStorage(options.environment.crypto),
-        });
-    }
-
     /** Serve packages in a scope, a new space by default, over a database derived from them. */
     static async open(options: TestObjectStoreOptions): Promise<TestObjectStore> {
         // take the test's world, else open one paused at a fixed start
@@ -320,7 +311,6 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
                     .filter((type) => type.storage === "events")
                     .map((type) => type.eventKind()),
             ),
-            database: storage.database,
             ...(ephemeral === undefined ? {} : { ephemeral }),
             ...(options.publisher === undefined ? {} : { publisher: options.publisher }),
             ...(options.release === undefined ? {} : { release: options.release }),

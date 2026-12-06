@@ -1,10 +1,5 @@
-import {
-    testSimulation,
-    testEvents,
-    serversOf,
-    auditedCalls,
-    TestObjectStore,
-} from "../test/index.ts";
+import { testSimulation, testEvents, serversOf, auditedCalls } from "../test/index.ts";
+import { ObjectStore } from "../server/store.ts";
 import { AccessContext, Caller, none, through } from "@destack/access";
 import { call, journal, defineObject, field, tablesOf } from "../index.ts";
 import { defineDatabase, TABLE } from "@destack/db";
@@ -84,12 +79,11 @@ test("hide sensitive input everywhere", async () => {
     onTestFinished(() => telemetry.shutdown());
     const traced = { ...world, telemetry };
     const spaceId = `space-${Uuid.v7(world)}`;
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: traced,
         principal: spacePrincipal(spaceId),
         servers: serversOf([holder]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: holder.package },

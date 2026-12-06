@@ -115,12 +115,11 @@ test("report conflicts to permitted callers", async () => {
 
     // serve the handles to the user each call refers to
     let level = 2;
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([handle]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -262,12 +261,11 @@ test("answer the conflicting object", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([handle]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: handle.package },
@@ -329,12 +327,11 @@ test("relate the creator", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([team]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -371,12 +368,11 @@ test("limit one-method grants", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([team]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: team.package },
@@ -484,12 +480,11 @@ test("create sum type variants", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([contact]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: contact.package },
@@ -580,7 +575,7 @@ test("fill a create-filled field", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -596,7 +591,6 @@ test("fill a create-filled field", async () => {
                 },
             }),
         ]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: ticket.package },
@@ -674,12 +668,11 @@ test("create by natural key", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([channel, post]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: channel.package },
@@ -773,12 +766,11 @@ test("free keys on deletion", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([desk]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: desk.package },
@@ -861,12 +853,11 @@ test("create once per request", async () => {
         );
         onTestFinished(() => storage.close());
         await openSpace(storage.database, world, spaceId);
-        const store = TestObjectStore.of({
+        const store = new ObjectStore({
             chain: async () => undefined,
             environment: world,
             principal: spacePrincipal(spaceId),
             servers: serversOf([topic]),
-            database: storage.database,
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
             origin: { package: topic.package },
@@ -944,12 +935,11 @@ test("fill subject fields", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([watch]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: watch.package },
@@ -987,12 +977,11 @@ test("recreate past retired flags", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([flag]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: flag.package },
@@ -1076,12 +1065,11 @@ test("pass a reference on conflict", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([badge]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: badge.package },
@@ -1162,7 +1150,6 @@ test("update many by permission", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([chore]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -1340,12 +1327,11 @@ test("insert from another method", async () => {
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => storage.close());
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(SPACE_ID),
         servers: serversOf([board, card, pinboard]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: board.package },

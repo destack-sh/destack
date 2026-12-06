@@ -1,12 +1,6 @@
 import { ReplicaSet, RequestId, Scope } from "@destack/sync";
 import type { Environment } from "@destack/environment";
-import {
-    testSimulation,
-    followReplicas,
-    serversOf,
-    testEvents,
-    TestObjectStore,
-} from "../test/index.ts";
+import { testSimulation, followReplicas, serversOf, testEvents } from "../test/index.ts";
 import { testCallKey } from "../test/context.ts";
 import { TestDatabase } from "@destack/db/test";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
@@ -153,23 +147,21 @@ async function serveHome(world: Environment) {
     );
 
     // serve people at home, and replicate them into the space over the home's uplink
-    const universe = TestObjectStore.of({
+    const universe = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: Scope.universe,
         servers: serversOf([greeted]),
-        database: home.database,
         callKey: testCallKey,
         events: await testEvents(home.database, world),
         origin: { package: person.package },
     });
-    const store: ObjectStore = TestObjectStore.of({
+    const store: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: space,
         servers: serversOf([label], { follows: [person], shapes: [PEOPLE] }),
         policies: [person],
-        database: replicating.database,
         remote: universe.asRemote(Caller.of(space)),
         callKey: testCallKey,
         events: await testEvents(replicating.database, world),

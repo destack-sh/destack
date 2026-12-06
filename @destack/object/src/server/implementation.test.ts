@@ -40,7 +40,6 @@ test("plan a project", async () => {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(database, world),
-            database,
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
@@ -215,7 +214,6 @@ test("serve a handled type", async () => {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
-            database: storage.database,
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());

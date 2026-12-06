@@ -4,8 +4,8 @@ import {
     serversOf,
     subjectContext,
     testEvents,
-    TestObjectStore,
     testIdentity,
+    testBlobs,
 } from "../test/index.ts";
 import {
     accessRelationship,
@@ -179,7 +179,6 @@ async function openStores(): Promise<{
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([card, machine]),
-        database: homeDatabase.database,
         callKey: testCallKey,
         events: await testEvents(homeDatabase.database, world),
         origin: { package: card.package },
@@ -192,7 +191,7 @@ async function openStores(): Promise<{
         stream: (asked: Subscription, signal: AbortSignal) =>
             home.source.replicate(asked, asked.after, decided, signal),
     });
-    const follower = TestObjectStore.of({
+    const follower = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spacePrincipal(followerId),
@@ -203,7 +202,7 @@ async function openStores(): Promise<{
                 }),
             ),
         ],
-        database: followerTest.database,
+        blobs: testBlobs(followerTest.database, world),
         origin: { package: card.package },
         publisher: () => publisher,
         remote: publisher,
@@ -392,12 +391,11 @@ test("refuse lapsed follows", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([mention]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: mention.package },
@@ -450,12 +448,11 @@ test("follow mentions as replicas", async () => {
     const other = Identifier.create("space", world);
     await openSpace(database, world, spaceId);
     await openSpace(database, world, other);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([mention]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: mention.package },
@@ -596,12 +593,11 @@ test("follow mentions for a person", async () => {
     const home = Identifier.create("space", world);
     const stranger = Identifier.create("space", world);
     await openSpace(database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([mention, person]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: mention.package },
@@ -698,12 +694,11 @@ test("allow bound home follows", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([mention, person]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: mention.package },
@@ -809,12 +804,11 @@ test("refuse anonymous and foreign followers", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([mention, person]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: mention.package },
@@ -871,12 +865,11 @@ test("refuse malformed chains", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([mention]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: mention.package },
@@ -935,12 +928,11 @@ test("end streams on newly served types", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([mention]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: mention.package },
@@ -1102,12 +1094,11 @@ test("filter replicated rows by permission", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([loan]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: loan.package },
@@ -1242,12 +1233,11 @@ test("answer uninstalled follows empty", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([mention]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: mention.package },
@@ -1293,12 +1283,11 @@ test("answer unserved follows empty", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([mention]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: mention.package },
@@ -1507,7 +1496,7 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
     );
 
     // serve the notes, which make the enclosing realm known
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         servers: [
             testLocal(
                 implementPackage(
@@ -1522,7 +1511,6 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(realmId),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: note.package },
@@ -1577,7 +1565,6 @@ async function serveTasks(world: Environment) {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([task, team, comment, taskVersion, folder]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {
@@ -1943,7 +1930,7 @@ async function openChained() {
             policies: [space],
             chain: async () => undefined,
             principal: Scope.universe,
-            database: homing.database,
+            blobs: testBlobs(homing.database, world),
             origin: { package: PackageVersion.of(objectPackage) },
             environment: world,
         },
@@ -1980,7 +1967,6 @@ async function openChained() {
         chain: async () => ({ kind: "home", parent: Scope.universe.id }),
         publisher: () => home.source.publisher(subject),
         principal: subject,
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: note.package },

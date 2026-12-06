@@ -1,4 +1,4 @@
-import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf, testBlobs } from "../test/index.ts";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { principal, relation, through, union } from "@destack/access";
@@ -220,17 +220,17 @@ test("refuse untracked history", async () => {
     onTestFinished(() => storage.close());
     const events = await testEvents(storage.database, world);
     const servers = serversOf([activity, folder, sheet]);
-    expect(() =>
-        TestObjectStore.of({
-            chain: async () => undefined,
-            environment: world,
-            principal: spacePrincipal(spaceId),
-            servers,
-            database: storage.database,
-            callKey: testCallKey,
-            events,
-            origin: { package: activity.package },
-        }),
+    expect(
+        () =>
+            new ObjectStore({
+                chain: async () => undefined,
+                environment: world,
+                principal: spacePrincipal(spaceId),
+                servers,
+                callKey: testCallKey,
+                events,
+                origin: { package: activity.package },
+            }),
     ).toThrow(
         new TypeError(
             "object 'sheet' records history but reads through 'folder', which has no history",
@@ -239,7 +239,7 @@ test("refuse untracked history", async () => {
 
     // serve the same package as an installation
     const installation = await testServerContext(activity.package, spaceId, world);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -248,7 +248,7 @@ test("refuse untracked history", async () => {
             implementation,
             server: installation,
         })),
-        database: storage.database,
+        blobs: testBlobs(storage.database, world),
         origin: { package: activity.package },
     });
 
@@ -296,7 +296,7 @@ test("refuse unserved activity types", async () => {
     );
     onTestFinished(() => storage.close());
     const installation = await testServerContext(memo.package, spaceId, world);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -305,7 +305,7 @@ test("refuse unserved activity types", async () => {
             implementation,
             server: installation,
         })),
-        database: storage.database,
+        blobs: testBlobs(storage.database, world),
         origin: { package: memo.package },
     });
 
@@ -361,12 +361,11 @@ test("serve relationship-decided history", async () => {
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => storage.close());
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([activity, shelf, sheet]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: activity.package },
@@ -408,7 +407,6 @@ async function servePages() {
         chain: async () => undefined,
         principal: spacePrincipal(spaceId),
         servers: serversOf(objects),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {

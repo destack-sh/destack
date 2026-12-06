@@ -46,7 +46,6 @@ export async function serveClaims(
         environment,
         principal: owner,
         servers: serversOf([claim]),
-        database,
         directory: { claim },
         callKey: testCallKey,
         events: await testEvents(database, environment),

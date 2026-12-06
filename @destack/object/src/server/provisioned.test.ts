@@ -244,7 +244,6 @@ async function serve(
         principal: spacePrincipal(spaceId),
         servers: serversOf(served, { providers: [boxes.provider(), wires] }),
         machine: machineId,
-        database,
         directory: await serveClaims(universe.database, world),
         callKey: testCallKey,
         events: await testEvents(database, world),

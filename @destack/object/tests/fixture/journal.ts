@@ -6,12 +6,12 @@ import { type Duration, schema } from "@destack/schema";
 import type { JsonCondition } from "@destack/db";
 import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
-import type { DatabaseConnection } from "@destack/db/database";
+import { BlobStore, type DatabaseConnection } from "@destack/db/database";
+import { MemoryBlobStorage } from "@destack/resource";
 import { CallEvent, defineAuditAction } from "../../src/index.ts";
 import { AuditRecorder, Journal } from "../../src/server/index.ts";
 import { call, tablesOf } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";
-import { MemoryBucket } from "@destack/bucket";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalKeyring } from "@destack/identity";
 
@@ -58,10 +58,10 @@ const TABLES = tablesOf({
     tables: [document, accountRecord],
 }).tables;
 
-/** The bucket and keyring the call events of every connection share. */
+/** The blob storage and keyring the call events of every connection share. */
 interface CallFiles {
-    /** The bucket with the segments. */
-    readonly bucket: MemoryBucket;
+    /** The blob storage with the segments. */
+    readonly storage: MemoryBlobStorage;
     /** The keyring sealing personal values. */
     readonly keyring: LocalKeyring;
 }
@@ -82,7 +82,7 @@ export class AuditStorage {
     readonly telemetry: TestTelemetry;
     /** The test's world, whose clock the database, the events and the journal read. */
     readonly simulation: Simulation;
-    /** The bucket and keyring every connection's event log shares. */
+    /** The blob storage and keyring every connection's event log shares. */
     readonly #files: CallFiles;
 
     /** The world the storage's journal runs in. */
@@ -129,7 +129,7 @@ export class AuditStorage {
         const world = simulation.environment("store");
         const test = await TestDatabase.create(TABLES, { environment: world, isMigrated: true });
         const files = {
-            bucket: new MemoryBucket(world),
+            storage: new MemoryBlobStorage(world.crypto),
             keyring: await LocalKeyring.read(LocalKeyring.generate(world), world),
         };
 
@@ -150,11 +150,12 @@ export class AuditStorage {
         simulation: Simulation,
     ): EventStore {
         const kind = call.eventKind();
+        const environment = { clock: simulation.clock };
+        const blobs = new BlobStore({ storage: files.storage, database, environment });
 
         return new EventStore({
-            database,
+            blobs,
             kinds: [kind],
-            files: () => files.bucket,
             personal: new DatabasePersonalKeyring(
                 database,
                 files.keyring,

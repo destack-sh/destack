@@ -25,11 +25,11 @@ import {
     testIdentity,
     testEvents,
     TestBearer,
+    testBlobs,
 } from "../test/index.ts";
 import { note, notebook, notesPackage, notesDatabase } from "../test/note.ts";
 import { space, openSpace, spacePrincipal } from "../test/space.ts";
 import { users, userContext } from "../../tests/fixture/user.ts";
-import { MemoryBlobStorage } from "@destack/resource";
 import { defineDatabase, TABLE } from "@destack/db";
 import { Failure } from "@destack/error";
 import { principal, relation } from "@destack/access";
@@ -230,7 +230,6 @@ async function serveCards(
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: card.package },
@@ -881,9 +880,7 @@ test("refuse two installations of a package", async () => {
             servers: [],
             chain: async () => undefined,
             environment: world,
-            blobs: new MemoryBlobStorage(world.crypto),
             principal: spacePrincipal(spaceId),
-            database: storage.database,
             callKey: testCallKey,
             events,
             origin: { package: card.package },
@@ -936,7 +933,6 @@ test("serve platform and package cards", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: card.package },
@@ -991,7 +987,6 @@ test("describe both packages", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: card.package },
@@ -1113,9 +1108,8 @@ test("describe a view-only installation", async () => {
         servers: [],
         chain: async () => undefined,
         environment: world,
-        blobs: new MemoryBlobStorage(world.crypto),
+        blobs: testBlobs(storage.database, world),
         principal: spacePrincipal(spaceId),
-        database: storage.database,
         origin: { package: PackageVersion.of(objectPackage) },
         policies: [space],
         isolates: [isolate],
@@ -1342,7 +1336,6 @@ async function serveInstalledNotes(world: Environment) {
     const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
-        blobs: new MemoryBlobStorage(world.crypto),
         server,
         servers: [
             {
@@ -1351,7 +1344,6 @@ async function serveInstalledNotes(world: Environment) {
                 server,
             },
         ],
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: note.package },
@@ -1461,7 +1453,6 @@ async function servePages(
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events,
-            database: storage.database,
         });
 }
 
@@ -1663,7 +1654,6 @@ async function serveBookmarks(world: Environment) {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
-            database: storage.database,
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());

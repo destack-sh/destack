@@ -26,7 +26,7 @@ import {
     declareState,
     Search,
 } from "@destack/db";
-import { type DatabaseConnection, Transaction } from "@destack/db/database";
+import { BlobStore, type DatabaseConnection, Transaction } from "@destack/db/database";
 import {
     canonicalize,
     Digest,
@@ -328,8 +328,11 @@ class Replica<
                 isLocalServed: !this.#isLocalFollowed,
             }),
             principal: options.caller,
-            database: options.database,
-            blobs: new MemoryBlobStorage(options.environment.crypto),
+            blobs: new BlobStore({
+                storage: new MemoryBlobStorage(options.environment.crypto),
+                database: options.database,
+                environment: options.environment,
+            }),
             origin: { package: nth(this.$objects, 0).package },
             chain: async () => undefined,
             remote: options.remote,

@@ -17,7 +17,6 @@ import { t, argument, plural } from "@destack/locale";
 import { defineDatabase, TABLE } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import type { Environment } from "@destack/environment";
-import { MemoryBlobStorage } from "@destack/resource";
 import { RequestId } from "@destack/sync";
 import {
     defineObject,
@@ -391,9 +390,7 @@ test("serve two packages from one store", async () => {
         servers: [],
         chain: async () => undefined,
         environment: world,
-        blobs: new MemoryBlobStorage(world.crypto),
         principal: spacePrincipal(spaceId),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: notebooks },

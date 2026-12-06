@@ -55,7 +55,6 @@ test("derive create and update", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([label]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: label.package },

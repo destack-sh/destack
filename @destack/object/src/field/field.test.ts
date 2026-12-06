@@ -93,7 +93,6 @@ test("store a reference's columns", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([label, note, marker]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: marker.package },

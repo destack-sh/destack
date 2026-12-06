@@ -1,4 +1,5 @@
-import { testSimulation, testEvents, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents } from "../test/index.ts";
+import { ObjectStore } from "../server/store.ts";
 import { AccessContext, Caller } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { PackageVersion } from "@destack/package";
@@ -42,7 +43,7 @@ test("subscribe fixed and row shapes", async () => {
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
     const publishers = new Map<string, Publisher>();
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         servers: [testLocal(implementPackage(pagesPackage, { shapes: [plans, icons] }))],
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
@@ -50,7 +51,6 @@ test("subscribe fixed and row shapes", async () => {
         principal: spacePrincipal(spaceId),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
-        database: storage.database,
         publisher: (scope) => {
             // use one publisher per scope
             const publisher = publishers.get(scope) ?? {

@@ -247,7 +247,6 @@ test("list published objects from another space", async () => {
         principal: spacePrincipal(otherSpaceId),
         servers: serversOf([space], { follows: [note] }),
         remote: universe.asRemote(Caller.of(spacePrincipal(otherSpaceId))),
-        database: database.database,
         callKey: testCallKey,
         events: await testEvents(database.database, world),
         origin: { package: note.package },
@@ -664,13 +663,12 @@ async function openPublishing(): Promise<{
     await openSpace(followed.database, world, spaceId);
 
     // serve the universe, then the space publishing to it
-    const universe = TestObjectStore.of({
+    const universe = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: Scope.universe,
         partitions: [Scope.universe.id],
         servers: serversOf([space], { follows: [note, excerpt, star] }),
-        database: followed.database,
         callKey: testCallKey,
         events: await testEvents(followed.database, world),
         origin: { package: space.package },
@@ -681,7 +679,6 @@ async function openPublishing(): Promise<{
         principal: spacePrincipal(spaceId),
         servers: serversOf([note, scribble, excerpt, star]),
         remote: universe.asRemote(Caller.of(spacePrincipal(spaceId))),
-        database: owned.database,
         callKey: testCallKey,
         events: await testEvents(owned.database, world),
         origin: { package: note.package },

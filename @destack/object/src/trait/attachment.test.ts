@@ -254,7 +254,6 @@ test("map attached types", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([photo]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: photo.package },
@@ -509,7 +508,6 @@ async function serveObjects(objects: Readonly<Record<string, ObjectType>>) {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf(Object.values(objects)),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {

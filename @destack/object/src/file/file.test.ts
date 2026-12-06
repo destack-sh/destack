@@ -86,7 +86,6 @@ async function open() {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([photo]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: photo.package },

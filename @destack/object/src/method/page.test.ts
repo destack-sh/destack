@@ -45,7 +45,6 @@ async function servePages(world: Environment) {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(database, world),
-            database,
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());

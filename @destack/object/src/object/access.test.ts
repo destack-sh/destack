@@ -1,5 +1,5 @@
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { users, userName } from "../../tests/fixture/user.ts";
 import { expect, expectTypeOf, onTestFinished, single, test, refusal } from "@destack/test";
 import {
@@ -80,13 +80,12 @@ test("follow roles and members", async () => {
     const object = space.reference("universe", SPACE_ID);
 
     // serve the space's roles and relationships to the owner
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(SPACE_ID),
         servers: serversOf([role, relationship]),
         policies: [space],
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {
@@ -373,7 +372,6 @@ test("authorize repeated types", async () => {
         principal: spacePrincipal(SPACE_ID),
         servers: serversOf([role, relationship]),
         policies: [space, role, role],
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: role.package },
@@ -412,7 +410,6 @@ test("delete grants on uninstall", async () => {
         environment: world,
         principal: spacePrincipal(SPACE_ID),
         servers: serversOf([installation]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: installation.package },
@@ -763,7 +760,6 @@ test("let owner roles create", async () => {
         environment: world,
         principal: spacePrincipal(homeId),
         servers: serversOf([asset]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: asset.package },
@@ -863,7 +859,6 @@ test("allow owners into private homes", async () => {
         environment: world,
         principal: spacePrincipal(homeId),
         servers: serversOf([asset, sticker]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: asset.package },

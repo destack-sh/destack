@@ -537,7 +537,6 @@ async function serveBoards(world: Environment) {
             environment: world,
             principal: spacePrincipal(spaceId),
             servers: [testLocal(implementPackage(boardsPackage, {}))],
-            database: durable,
             ephemeral,
             callKey: testCallKey,
             events: await testEvents(durable, world),

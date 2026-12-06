@@ -113,7 +113,6 @@ async function serveDocuments(world: Environment) {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(database, world),
-            database,
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
@@ -821,7 +820,6 @@ test("query a body's elements", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([document]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: document.package },

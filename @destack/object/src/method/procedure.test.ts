@@ -138,7 +138,6 @@ test("convert earlier edition calls", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([card]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {

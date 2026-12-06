@@ -5,7 +5,6 @@ import { Recording } from "@destack/test/scenario";
 import { field } from "../field/index.ts";
 import { defineObject, ObjectType } from "../object/index.ts";
 import { type Clock, Environment } from "@destack/environment";
-import { MemoryBlobStorage } from "@destack/resource";
 import {
     testSimulation,
     testIdentity,
@@ -475,12 +474,10 @@ test("refuse foreign local objects", async () => {
                     servers: [drafts],
                     chain: async () => undefined,
                     environment: environment,
-                    blobs: new MemoryBlobStorage(environment.crypto),
                     origin: { package: draft.package },
                     principal: spacePrincipal(spaceId),
                     callKey: testCallKey,
                     events,
-                    database,
                 }).packages,
                 0,
             ),
@@ -572,12 +569,11 @@ test("serve local objects to signed-in people", async () => {
     await new TestAccess(storage.database, world).replicateScope(laptop, device.policy);
 
     // serve them at the laptop's store
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: principal.device.reference(Scope.universe.id, laptop.id),
         servers: serversOf([sticky]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: sticky.package },
@@ -635,12 +631,11 @@ test("scope local objects to a device", async () => {
 
     // serve them at the laptop's store, as the laptop
     const itself = principal.device.reference(Scope.universe.id, laptop.id);
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: itself,
         servers: serversOf([sticky]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: sticky.package },
@@ -988,7 +983,6 @@ async function serveLabels(world: Environment) {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([label]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: label.package },
@@ -1175,7 +1169,6 @@ test("undo a bulk creation", async () => {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
-            database: storage.database,
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
@@ -1436,7 +1429,6 @@ test("perform an action as one", async () => {
             principal: spacePrincipal(spaceId),
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
-            database: storage.database,
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());

@@ -1,4 +1,5 @@
-import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
+import { ObjectStore } from "../server/store.ts";
 import { through } from "@destack/access";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -110,12 +111,11 @@ test("reveal sensitive fields to the package", async () => {
     );
     onTestFinished(() => storage.close());
     const spaceId = `space-${Uuid.v7(world)}`;
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([holder, peeker]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: holder.package },

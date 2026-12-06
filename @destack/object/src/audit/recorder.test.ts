@@ -337,7 +337,6 @@ test("record a read's version", async () => {
         environment: world,
         principal: spacePrincipal(SPACE_ID),
         servers: serversOf([handled]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {
@@ -411,7 +410,6 @@ test("record under the method's package", async () => {
         environment: world,
         principal: spacePrincipal(SPACE_ID),
         servers: serversOf([handled]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: HOST },

@@ -98,7 +98,6 @@ test("store predefined rows", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([tier]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: tier.package },

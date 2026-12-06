@@ -1,4 +1,5 @@
 import { none, principal, through } from "@destack/access";
+import { ObjectStore } from "../server/store.ts";
 import { connectBunSqlite } from "@destack/db/bun";
 import { argument, plural, t } from "@destack/locale";
 import { Identifier, present, schema } from "@destack/schema";
@@ -11,7 +12,7 @@ import { defineObject } from "../object/index.ts";
 import type { ObjectView } from "../presentation/view.ts";
 import type { Simulation } from "@destack/environment/simulation";
 import { device } from "../object/device.ts";
-import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { subjectContext, testCallKey } from "@destack/object/test";
@@ -301,13 +302,12 @@ test("record transition fields", async () => {
     );
     onTestFinished(() => storage.close());
     const { database } = storage;
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(SPACE_ID),
         servers: serversOf([article]),
         policies: [space],
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: article.package },
@@ -389,13 +389,12 @@ test("require a created state's transition permission", async () => {
     );
     onTestFinished(() => storage.close());
     const { database } = storage;
-    const store = TestObjectStore.of({
+    const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(SPACE_ID),
         servers: serversOf([article]),
         policies: [space],
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: article.package },

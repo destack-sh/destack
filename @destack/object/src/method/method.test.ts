@@ -926,7 +926,6 @@ test("prepare and settle external work", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([handled, comment, taskVersion, folder]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -1080,7 +1079,6 @@ test("run prepare and cancel apart", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([handled, comment, taskVersion, folder]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: task.package },
@@ -1151,7 +1149,6 @@ test("settle after failed confirmation", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([task, comment, taskVersion, copies, folder]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -1239,7 +1236,6 @@ test("key prepared system work", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([task, comment, taskVersion, copies, folder]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: task.package },
@@ -1306,7 +1302,6 @@ test("cancel overdue calls", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([task, comment, taskVersion, copies, folder]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -1519,7 +1514,6 @@ async function serveTasks(simulation: Simulation) {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([handled, comment, taskVersion, handleDraw(), invitation]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {
@@ -1608,7 +1602,6 @@ test("key the call's place", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([task, comment, taskVersion, copies, folder]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -1677,7 +1670,6 @@ test("settle work once per call", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([task, comment, taskVersion, copies, folder]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {

@@ -58,7 +58,6 @@ test("rate-limit posts per author", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([post]),
-        database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: post.package },

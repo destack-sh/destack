@@ -89,7 +89,6 @@ test("remove expired objects", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([alert]),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {
@@ -173,7 +172,6 @@ test("leave replicated expiry to home", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([alert], { follows: [alert] }),
-        database,
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: alert.package },
