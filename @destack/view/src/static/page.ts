@@ -25,8 +25,6 @@ export class ViewPage {
     readonly component: Component;
     /** The page shell wrapping the component. */
     readonly document: Component<{ readonly children?: JSX.Element }>;
-    /** The actions the components handle. */
-    readonly actions: ActionRegistry;
     /** The package's theme, Destack's without one. */
     readonly theme: Theme;
     /** The icons the package and its dependencies declare. */
@@ -43,7 +41,6 @@ export class ViewPage {
         this.view = view;
         this.component = component;
         this.document = document;
-        this.actions = new ActionRegistry({ keys: view.keys });
         this.theme = themeOf(declared.theme);
         this.icons = new IconLibrary(declared.icons);
     }
@@ -119,7 +116,7 @@ export class ViewPage {
         });
     }
 
-    /** Read the view root a page first renders with: its own actions, in the source language. */
+    /** Read the view root a render starts with: actions of its own, in the source language. */
     root(
         environment: BrowserEnvironment,
     ): Pick<
@@ -127,7 +124,7 @@ export class ViewPage {
         "actions" | "localization" | "environment" | "components" | "icons"
     > {
         return {
-            actions: this.actions,
+            actions: new ActionRegistry({ keys: this.view.keys }),
             localization: Localization.of(SOURCE_LOCALE, []),
             environment,
             components: () => this.theme.components,

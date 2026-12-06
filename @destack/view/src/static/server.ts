@@ -144,12 +144,22 @@ export class ViewServer {
         const deadline = this.#deadline();
         const mounted = mount === null ? null : mount(deadline.signal);
 
+        // run the render's actions for the mount's person in its space, as the browser's do
+        const root = page.root(rendered);
+        if (mounted !== null) {
+            root.actions.attach({
+                clients: mounted.clients(),
+                scope: mounted.context.space,
+                person: mounted.context.user,
+            });
+        }
+
         // stream the page under the request, refusing a document without a head
         const { provideRequestEvent } = await import("@solidjs/web/storage");
         const event = createRequestEvent(request);
         let failure: { readonly error: unknown } | undefined;
         const stream = provideRequestEvent(event, () =>
-            renderToStream(() => page.render(mounted, page.root(rendered)), {
+            renderToStream(() => page.render(mounted, root), {
                 // report each render error, keeping the first for a page that renders no shell
                 onError: (error: unknown) => {
                     failure ??= { error };

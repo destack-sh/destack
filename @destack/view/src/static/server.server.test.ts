@@ -11,7 +11,7 @@ import { defineScreen, defineView } from "../declare/view.ts";
 import { none } from "@destack/access";
 import { defineObject, field, ObjectType } from "@destack/object";
 import { firstOnServer } from "../scope/query.ts";
-import { useClient, useQuery } from "../scope/index.ts";
+import { useActionContext, useClient, useQuery } from "../scope/index.ts";
 import { useMount } from "../page/context.ts";
 import { createMemo } from "../solid/reactive.ts";
 import { connectBunSqlite } from "@destack/db/bun";
@@ -263,6 +263,19 @@ test("name a pending read at the render deadline", async () => {
     ]);
 });
 
+test("run a render's actions for the mount's person in its space", async () => {
+    // render where the page's actions run, which a row's appearance reads
+    const reported = captureReports();
+    const response = await renderTasks(Acting, testHost(), unreachable);
+
+    // the page ends acting for the context's visitor in its space, with nothing reported
+    const html = await response.text();
+    expect([/\[acting [^\]]*\]/u.exec(html)?.[0], reported]).toEqual([
+        "[acting for anonymous in space-home]",
+        [],
+    ]);
+});
+
 test("fail a read of a type the open replica lacks", async () => {
     // open the space with notes alone, before the page reads its cards
     const reported = captureReports();
@@ -313,6 +326,13 @@ function Cards(): JSX.Element {
     const cards = useQuery(() => objects.card.findMany({}));
 
     return `${cards().length} cards`;
+}
+
+/** Show where the page's actions run. */
+function Acting(): JSX.Element {
+    const { subject, scope } = useActionContext()();
+
+    return `[acting for ${present(subject, "the acting subject").id} in ${scope}]`;
 }
 
 /** Show a setting whose first value never comes. */
