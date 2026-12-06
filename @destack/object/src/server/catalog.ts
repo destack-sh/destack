@@ -272,7 +272,7 @@ export class Catalog {
             provisioned: this.provisioned,
             providers: this.providers,
             machine: this.machine,
-            known: this.relations.known(established),
+            known: RelationGraph.known(this.objects, established),
             branch: this.branch,
             refused: this.refused,
             waiting: this.waiting,
@@ -307,7 +307,7 @@ export class Catalog {
             ...(each.definition.follows ?? []),
             ...(each.definition.standing ?? []),
         ]);
-        const known = new RelationGraph(implemented).known([
+        const known = RelationGraph.known(implemented, [
             ...givenPolicies,
             ...ObjectType.referenced(implemented),
             ...implementedFollows,
@@ -494,7 +494,7 @@ export class Catalog {
             ),
             providers,
             machine,
-            known: relations.known(policies),
+            known: RelationGraph.known(objects, policies),
             branch: objects.some((type) => type.same(branchType.object)) ? branchType : undefined,
             refused,
             waiting,

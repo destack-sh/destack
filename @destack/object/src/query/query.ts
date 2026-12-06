@@ -64,11 +64,7 @@ export class RelationGraph {
     /** Derive served types' relations: references, parents, children, attachments, join types. */
     constructor(served: readonly ObjectType[]) {
         // serve the text types beside types with text
-        const isText = served.some((object) => object.text.length > 0);
-        const missing = [textChunk, textNode].filter(
-            (type) => !served.some((each) => each.same(type)),
-        );
-        const objects = isText ? [...served, ...missing] : [...served];
+        const objects = RelationGraph.#withText(served);
         this.objects = objects;
 
         // index the listed types by table, keeping the first of each as `same` finds it
@@ -243,9 +239,12 @@ export class RelationGraph {
     }
 
     /** List the declarations installed types resolve against: served types, scopes and policies. */
-    known(policies: readonly (Policy | ObjectType | TableMapping)[]): KnownDeclaration[] {
-        // add the scope types enclosing the served types, up to the universe
-        const served = this.objects;
+    static known(
+        types: readonly ObjectType[],
+        policies: readonly (Policy | ObjectType | TableMapping)[],
+    ): KnownDeclaration[] {
+        // add the scope types enclosing the served types with their text types, up to the universe
+        const served = RelationGraph.#withText(types);
         const scopes = new Set(served.flatMap((type) => type.scopes));
         for (const scope of scopes) {
             scope.scopes.forEach((enclosing) => scopes.add(enclosing));
@@ -413,6 +412,16 @@ export class RelationGraph {
         return type === undefined || type === "any"
             ? undefined
             : this.#byTable.get(RelationGraph.#table(type));
+    }
+
+    /** Add the text types to served types any of which has text. */
+    static #withText(served: readonly ObjectType[]): ObjectType[] {
+        const isText = served.some((object) => object.text.length > 0);
+        const missing = [textChunk, textNode].filter(
+            (type) => !served.some((each) => each.same(type)),
+        );
+
+        return isText ? [...served, ...missing] : [...served];
     }
 
     /** Read a type's table name, which identifies it across copies. */

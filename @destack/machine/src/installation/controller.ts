@@ -26,6 +26,7 @@ import {
     type MethodContext,
     type MethodContextOf,
     PackageDescription,
+    RelationGraph,
     SYNCED,
 } from "@destack/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
@@ -249,9 +250,9 @@ export class InstallationController {
         // declare each image's types once what they refer to outside it is known, leaving the others to wait
         const { store } = call.execution;
         const known = new Map(
-            store.relations
-                .known(KNOWN_TYPES)
-                .map((each) => [ObjectTypeReference.key(each.typeReference), each] as const),
+            RelationGraph.known(store.relations.objects, KNOWN_TYPES).map(
+                (each) => [ObjectTypeReference.key(each.typeReference), each] as const,
+            ),
         );
         const resolve = (reference: ObjectTypeReference) =>
             known.get(ObjectTypeReference.key(reference));
