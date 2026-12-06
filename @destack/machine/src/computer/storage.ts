@@ -8,9 +8,10 @@ import { SettingValue } from "@destack/setting/object";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LOOPBACK_DOMAIN, S3Origin } from "@destack/account/address";
-import { LocalBlobStorage, LocalBucket, LocalBucketHost } from "@destack/bucket/bun";
+import { LocalBlobStorage, LocalBucketHost } from "@destack/bucket/bun";
 import type { S3Credentials } from "@destack/bucket/s3";
 import {
+    BlobStore,
     type DatabaseCluster,
     type DatabaseConnection,
     databaseProvider,
@@ -40,6 +41,9 @@ const SPACE_PREFIX = "space-";
 
 /** The region a machine's S3 requests are signed for. */
 const S3_REGION = "local";
+
+/** The directory below the spaces' directory with each space's blobs in a directory of its own. */
+const BLOBS_DIRECTORY = "blobs";
 
 /** What a computer stores its spaces with. */
 export interface LocalSpaceStorageOptions {
@@ -125,6 +129,13 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
         return new LocalSpaceStorage(options, { ...declared, databases, sockets, providers });
     }
 
+    /** Open a space's blob directory. */
+    #blobs(space: string): Promise<LocalBlobStorage> {
+        const directory = join(this.#options.directory, BLOBS_DIRECTORY, space);
+
+        return LocalBlobStorage.open(directory, this.#options.environment, { synchronous: "full" });
+    }
+
     /** List the spaces whose own databases the host keeps. */
     async list(): Promise<readonly Identifier<"space">[]> {
         const scopes = await this.#databases.scopes(SPACE_PREFIX);
@@ -152,19 +163,16 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
                     await database.migrate(definition.tables);
                     await database.declareApplied(this.replicated);
 
-                    // open its events, their segments in a bucket of the space's own
-                    const segments = lifetime.use(
-                        await LocalBucket.open(
-                            join(this.#directory("events"), space),
-                            space,
-                            environment,
-                        ),
-                    );
+                    // open its blobs in a directory of its own, and its events over them
+                    const blobs = new BlobStore({
+                        storage: await this.#blobs(space),
+                        database,
+                        environment,
+                    });
                     const events = new EventStore({
                         environment,
-                        database,
+                        blobs,
                         kinds: this.kinds,
-                        files: () => segments,
                         personal: new DatabasePersonalKeyring(database, keyring, environment),
                         settings: capRetention(
                             database,
@@ -179,12 +187,8 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
                         databases: this.#databases,
                         lifetime,
                         database,
+                        blobs,
                         events,
-                        blobs: await LocalBlobStorage.open(
-                            join(this.#options.directory, "blobs", space),
-                            environment,
-                            { synchronous: "full" },
-                        ),
                         sockets: this.#sockets,
                         providers: [
                             ...this.#providers,
@@ -213,19 +217,15 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
         );
     }
 
-    /** Delete a closed space's own database, events and blobs. */
+    /** Delete a closed space's own database and blobs. */
     async delete(space: Identifier<"space">): Promise<void> {
         // drop the space's own database and its folder, its other databases dropped by their providers before
         const { files } = this.#options.environment;
         await this.#databases.drop(this.#databases.reference(space, space));
         await files.remove(join(this.#options.directory, space), { recursive: true, force: true });
 
-        // delete its events and blobs
-        await files.remove(join(this.#directory("events"), space), {
-            recursive: true,
-            force: true,
-        });
-        await files.remove(join(this.#options.directory, "blobs", space), {
+        // delete its blobs
+        await files.remove(join(this.#options.directory, BLOBS_DIRECTORY, space), {
             recursive: true,
             force: true,
         });
@@ -254,7 +254,7 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
     }
 
     /** Locate one of the host's directories. */
-    #directory(name: "events" | "buckets" | "git"): string {
+    #directory(name: "buckets" | "git"): string {
         return join(this.#options.directory, name);
     }
 }
@@ -263,10 +263,10 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
 export class LocalVolume implements Volume {
     /** The space's database: its SQLite file, or its schema in a cluster. */
     readonly database: DatabaseConnection & { readonly close: () => Promise<void> };
-    /** The space's events, their segments in a bucket of its own. */
-    readonly events: EventStore;
     /** The space's blobs, in a directory of its own. */
-    readonly blobs: LocalBlobStorage;
+    readonly blobs: BlobStore<LocalBlobStorage>;
+    /** The space's events, their segments in its blobs. */
+    readonly events: EventStore;
     /** The machine's one registry of live sockets. */
     readonly sockets: SocketRegistry;
     /** The providers of the space's resources: SQLite files, Git and mail. */
@@ -290,7 +290,7 @@ export class LocalVolume implements Volume {
     constructor(
         fields: Pick<
             LocalVolume,
-            "database" | "events" | "blobs" | "sockets" | "providers" | "connectors"
+            "database" | "blobs" | "events" | "sockets" | "providers" | "connectors"
         > & {
             readonly space: Identifier<"space">;
             readonly options: LocalSpaceStorageOptions;
@@ -300,8 +300,8 @@ export class LocalVolume implements Volume {
     ) {
         // set the space's stores, then what measures and closes them
         this.database = fields.database;
-        this.events = fields.events;
         this.blobs = fields.blobs;
+        this.events = fields.events;
         this.sockets = fields.sockets;
         this.providers = fields.providers;
         this.connectors = fields.connectors;

@@ -40,6 +40,7 @@ import { UNIVERSE_NODE } from "@destack/universe/test";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import { JWS_ALGORITHMS, Jwks, Jwt, Recipient } from "@destack/identity";
 import { join } from "node:path";
+import { eventSegment } from "@destack/event";
 import type { DatabaseConnection } from "@destack/db/database";
 import { ProviderIndex, SpaceTransfer } from "../index.ts";
 import {
@@ -903,7 +904,7 @@ test("move a space's tables", async () => {
     // apply an installed package's pins to the space's provisioned main database
     const pinState = DatabaseState.of([pin]);
     const digest = await Digest.json(pinState, fixture.environment.crypto);
-    await (await fixture.space).blobs.writeJson(pinState);
+    await (await fixture.space).volume.blobs.writeJson(pinState);
     const main = and(
         eq(object.database.table.scope, ids.space),
         eq(object.database.table.name, MAIN_DATABASE),
@@ -922,17 +923,23 @@ test("move a space's tables", async () => {
     );
 
     // plan the move with the pins and the space's tables, and read their state at the handoff
-    const states = (await SpaceTransfer.main(await fixture.space, ids.space))?.states;
-    const moved = names(await SpaceTransfer.of(await fixture.space, moving, UNKNOWN_MACHINE));
-    const own = names(await SpaceTransfer.of(await fixture.space, moving, UNKNOWN_MACHINE, []));
+    const states = (await SpaceTransfer.main((await fixture.space).volume, ids.space))?.states;
+    const moved = names(
+        await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE),
+    );
+    const own = names(
+        await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE, []),
+    );
 
     // read only the applied states while the main database waits to apply its desired ones
     await database.transaction(
         async (transaction) =>
             await transaction.update(object.database.table).set({ appliedStates: [] }).where(main),
     );
-    const waiting = (await SpaceTransfer.main(await fixture.space, ids.space))?.states;
-    const pending = names(await SpaceTransfer.of(await fixture.space, moving, UNKNOWN_MACHINE));
+    const waiting = (await SpaceTransfer.main((await fixture.space).volume, ids.space))?.states;
+    const pending = names(
+        await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE),
+    );
 
     // move the space's own tables and then the pins, a plan waiting or not
     expect({ states, moved, waiting, pending }).toEqual({
@@ -965,7 +972,7 @@ test("stop instances at the fence", async () => {
 
     // fence the moving space on the machine running it
     const moving = { space: ids.space, scope: ids.account, machine: space.machine.id, epoch: 1 };
-    const transfer = await SpaceTransfer.of(await space.space, moving, UNKNOWN_MACHINE);
+    const transfer = await SpaceTransfer.of((await space.space).volume, moving, UNKNOWN_MACHINE);
     await transfer.fence(
         { providers: new ProviderIndex(space.machine.id, []), runtimes: [runtime] },
         space.machine.clock.now(),
@@ -1160,7 +1167,7 @@ test("collect snapshot blobs", async () => {
     // serve the fixture's space on the machine that stores the snapshots of it
     const fixture = await TestSpace.open({});
     const { database } = fixture;
-    const { blobs } = await fixture.space;
+    const { blobs } = (await fixture.space).volume;
     const start = fixture.machine.clock.now();
 
     // put a blob a taken snapshot references, and a stray blob none references
@@ -1181,6 +1188,12 @@ test("collect snapshot blobs", async () => {
         return digest;
     };
     const [taken] = [await put("taken"), await put("stray")];
+    const segmentPacks = async () => {
+        const segments = await database.select({ digest: eventSegment.digest }).from(eventSegment);
+        const placements = await blobs.placements(segments.map((segment) => segment.digest));
+
+        return placements.map((placed) => placed.pack);
+    };
     await database.transaction(
         async (transaction) =>
             await transaction.insert(object.snapshot.table).values({
@@ -1198,10 +1211,12 @@ test("collect snapshot blobs", async () => {
             }),
     );
 
-    // collect the stray blob a grace past its lease, then the snapshot's blob a grace after the snapshot expires, leaving the blobs main and the revisions refer to
+    // collect the stray blob a grace past its lease, then the snapshot's blob a grace after the snapshot expires,
+    //  leaving the blobs main and the revisions refer to, and the call segments' locked packs
     await fixture.simulation.jump(start + blobs.leaseMilliseconds + 1);
     await fixture.simulation.jump(fixture.simulation.clock.now() + GRACE_MILLISECONDS);
     const leased = await Array.fromAsync(blobs.storage.packs());
+    const flushed = await segmentPacks();
     await fixture.simulation.jump(start + 2 * DAY_MILLISECONDS);
     await fixture.simulation.jump(fixture.simulation.clock.now() + GRACE_MILLISECONDS);
     const [main] = await database
@@ -1220,8 +1235,8 @@ test("collect snapshot blobs", async () => {
         expired: (await Array.fromAsync(blobs.storage.packs())).toSorted(),
         snapshots: await database.select().from(object.snapshot.table),
     }).toEqual({
-        leased: [taken, ...kept].toSorted(),
-        expired: [...kept].toSorted(),
+        leased: [taken, ...kept, ...flushed].toSorted(),
+        expired: [...kept, ...(await segmentPacks())].toSorted(),
         snapshots: [],
     });
 });

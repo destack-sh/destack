@@ -315,8 +315,8 @@ test("serve once bound", async () => {
         image: Digest.parse("d".repeat(64)),
     };
     const pulled = await insertRelease(connection, ids.space, release, [], fixture.machine);
-    const state = await space.blobs.writeJson(STATE);
-    const declarations = await space.blobs.writeJson([]);
+    const state = await space.volume.blobs.writeJson(STATE);
+    const declarations = await space.volume.blobs.writeJson([]);
     await connection.transaction(
         async (transaction) =>
             await transaction.insert(installationRevision.table).values({

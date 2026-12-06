@@ -224,8 +224,6 @@ export class ComputerServer {
             principal: principal.machine.reference(Scope.universe.id, machine),
             partitions: [machine],
             policies: ComputerServer.POLICIES,
-            database: this.machine.database,
-            blobs: this.machine.builds.blobs.storage,
             environment: context.environment,
             callKey: this.callKey,
             events: this.events,
@@ -237,13 +235,14 @@ export class ComputerServer {
         });
         this.receive.machine(store);
 
-        // receive the machine's scope and run the steps placed here
+        // receive the machine's scope, run the steps placed here and expire unused builds
         const control = () => [
             {
                 controllers: [
                     ScopeReceiver.controller(store, machine),
                     ...this.runner.controllers(),
                     checkouts.controller(store),
+                    this.build.compilers.store.cache.controller(),
                 ],
                 projections: [],
                 cursors: [],

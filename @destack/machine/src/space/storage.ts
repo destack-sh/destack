@@ -10,10 +10,10 @@ import { packageObject } from "@destack/registry/object";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import type { S3Credentials } from "@destack/bucket/s3";
 import { defineDatabase, type Table } from "@destack/db";
-import type { DatabaseConnection } from "@destack/db/database";
+import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import type { EventKind } from "@destack/event";
 import type { EventStore } from "@destack/event/store";
-import type { BlobStorage, Connector } from "@destack/resource";
+import type { Connector } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import type { BuildStore } from "@destack/build/store";
 import type { ExternalStorage } from "@destack/object/server";
@@ -47,14 +47,14 @@ export interface SpaceStorage {
     readonly delete: (space: Identifier<"space">) => Promise<void>;
 }
 
-/** One space's volume while it runs: its database, events, blobs, buckets, sockets and graphs. */
+/** One space's volume while it runs: its database, blobs, events, buckets, sockets and graphs. */
 export interface Volume {
     /** The space's database. */
     readonly database: DatabaseConnection;
-    /** The space's events: its calls, its telemetry and analytics. */
+    /** The space's blobs, which its rows' blob columns and its event segments keep alive. */
+    readonly blobs: BlobStore;
+    /** The space's events: its calls, telemetry and analytics, their segments in its blobs. */
     readonly events: EventStore;
-    /** The storage of the space's blobs, which its database's blob columns reference. */
-    readonly blobs: BlobStorage;
     /** The registry of the space's live sockets and presence. */
     readonly sockets: SocketRegistry;
     /** The providers of the resources the space's installations bind, such as databases. */

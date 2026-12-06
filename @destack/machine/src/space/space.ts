@@ -83,7 +83,6 @@ import { type Identity, IdentityKeystore, type IdentityRegistry } from "@destack
 import { SpaceAddress, type UniverseOrigin } from "@destack/account/address";
 import accountPackage from "@destack/account/package";
 import {
-    BlobStore,
     type Controller,
     type ControllerSet,
     type Cursor,
@@ -347,8 +346,6 @@ export class Space {
     readonly keystore: IdentityKeystore;
     /** The universe the space's machine enrolled at. */
     readonly universe: UniverseOrigin;
-    /** The space's blobs, stored while its rows reference them. */
-    readonly blobs: BlobStore;
     /** The space's own builds, over the machine's bundled layer and builds. */
     readonly builds: BuildStore;
     /** The import maps of the space's images, by image, runtime and base, each mapped once. */
@@ -391,7 +388,7 @@ export class Space {
 
     /** Host a space over its volume on a machine, its keys under the machine's keyring. */
     constructor(
-        fields: Pick<Space, "id" | "machine" | "volume" | "universe" | "blobs"> & {
+        fields: Pick<Space, "id" | "machine" | "volume" | "universe"> & {
             /** The universe's registry of identities, which the space's keystore publishes to. */
             readonly identities: IdentityRegistry;
         },
@@ -401,9 +398,8 @@ export class Space {
         this.machine = fields.machine;
         this.volume = fields.volume;
         this.universe = fields.universe;
-        this.blobs = fields.blobs;
         this.builds = new BuildStore({
-            blobs: fields.blobs,
+            blobs: fields.volume.blobs,
             environment: fields.machine.environment,
             layer: fields.machine.builds.layer,
             sources: [fields.machine.builds],
@@ -433,22 +429,16 @@ export class Space {
                 "destack.space.start",
                 { "destack.space.id": id },
                 async () => {
-                    // open the space's volume and its blobs
+                    // open the space's volume
                     const volume = await machine.storage.open(id);
                     try {
                         const { environment } = machine;
-                        const blobs = new BlobStore({
-                            storage: volume.blobs,
-                            database: volume.database,
-                            environment,
-                        });
                         const space = new Space({
                             id,
                             machine,
                             volume,
                             universe: await machine.universe(),
                             identities: await machine.identities(),
-                            blobs,
                         });
 
                         // keep the space store's sockets at the machine's host, sending through it in this process
@@ -697,7 +687,7 @@ export class Space {
         // read the package's definition once, serving it as a static one
         const { implementation: server } = served;
         const context = served.kind === "installation" ? served.server : undefined;
-        const definition = server.definition(PackageContext.of(context, this.blobs));
+        const definition = server.definition(PackageContext.of(context, this.volume.blobs));
         const resolved = implementPackage(server.package, definition);
 
         // list the package's types, the handled ones in place, whose resources the stack provisions
@@ -890,7 +880,7 @@ export class Space {
         }
 
         // parse the declarations and keep their description
-        const description = this.blobs
+        const description = this.volume.blobs
             .readJson(declarations, schema.array(graph.Declaration))
             .then((parsed) => PackageDescription.find(parsed));
         this.#descriptions.set(declarations, description);
@@ -1186,9 +1176,8 @@ export class Space {
                 // destroy the resources restored here
                 await SpaceTransfer.forgetRestores(this.database, providers, this.id, undefined);
 
-                // clear its events, blobs and builds and forget its keys
-                await this.volume.events.clear();
-                await this.blobs.clear();
+                // clear its blobs and builds, and forget its keys
+                await this.volume.blobs.clear();
                 await this.builds.clear();
                 await this.keystore.forget(this.database, this.id);
 

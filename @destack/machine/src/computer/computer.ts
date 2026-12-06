@@ -23,10 +23,10 @@ import { distribution } from "@destack/update/object";
 import { MachineKey } from "@destack/account/client";
 import { login, type NativeClient } from "@destack/account/native";
 import type { Server, ObjectStore } from "@destack/object/server";
-import { LocalBlobStorage, LocalBucket } from "@destack/bucket/bun";
+import { LocalBlobStorage } from "@destack/bucket/bun";
 import { CompilerPool, LocalBuildStore, type LocalBuildStoreOptions } from "@destack/build";
 import { BuildLayer } from "@destack/package/manifest";
-import { BlobStore, type DatabaseConnection, type Snapshot } from "@destack/db/database";
+import { BlobStore, type Snapshot } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import type { SqliteDatabase } from "@destack/db/sqlite";
 import type { EventKind } from "@destack/event";
@@ -107,6 +107,9 @@ const MACHINE_FILE = "machine.db";
 
 /** The directory below the machine's with its builds' blobs and trees. */
 const BUILDS_DIRECTORY = "builds";
+
+/** The directory below the machine's with the blobs of the device's database. */
+const DEVICE_BLOBS_DIRECTORY = "device-blobs";
 
 /** The identifier schema of machines, whose partitions answer remote callers. */
 const MACHINE_IDENTIFIER = schema.identifier("machine");
@@ -299,14 +302,6 @@ export class Computer implements AsyncDisposable {
                     options.keychain(MACHINE_KEYS),
                     options.environment,
                 );
-                const events = await Computer.#openEvents(
-                    stack,
-                    options,
-                    database,
-                    "events",
-                    keyring,
-                    machineId,
-                );
 
                 // read the releases the distribution ships on the host, its builtins linked to the servers the machine loads
                 const platform = DistributionPlatform.of(options.environment.host);
@@ -321,6 +316,9 @@ export class Computer implements AsyncDisposable {
 
                 // open the machine's builds over the distribution's builds read in place, the compilers and the spaces' storage
                 const builds = stack.use(await Computer.#openBuilds(options, database));
+
+                // open the machine's call events, their segments in its builds' blobs
+                const events = Computer.#openEvents(builds.blobs, keyring, options.environment);
 
                 // share the builtins with the servers the machine loads, from its compiled table or its files
                 const program = await Program.current(
@@ -664,30 +662,16 @@ export class Computer implements AsyncDisposable {
         return row?.enrollment ?? undefined;
     }
 
-    /** Open the call events of a database, their segments in a directory of the machine's. */
-    static async #openEvents(
-        stack: AsyncDisposableStack,
-        options: Pick<ComputerOptions, "directory" | "environment">,
-        database: DatabaseConnection,
-        directory: string,
-        keyring: Keyring,
-        machineId: Identifier<"machine">,
-    ): Promise<EventStore> {
+    /** Open the call events of a database, their segments in its blobs. */
+    static #openEvents(blobs: BlobStore, keyring: Keyring, environment: Environment): EventStore {
         const kinds: readonly EventKind[] = [call.eventKind()];
-        const bucket = stack.use(
-            await LocalBucket.open(
-                join(options.directory, directory),
-                machineId,
-                options.environment,
-            ),
-        );
+        const { database } = blobs;
 
         return new EventStore({
-            database,
-            environment: options.environment,
+            blobs,
+            environment,
             kinds,
-            files: () => bucket,
-            personal: new DatabasePersonalKeyring(database, keyring, options.environment),
+            personal: new DatabasePersonalKeyring(database, keyring, environment),
             settings: SettingValue.retention(database),
         });
     }
@@ -705,8 +689,10 @@ export class Computer implements AsyncDisposable {
         // store the blobs in a directory, indexed in the machine's database, layered over the bundled builds
         const { environment } = options;
         const directory = join(options.directory, BUILDS_DIRECTORY);
+
+        // sync each write, since the blobs hold the machine's call segments too
         const storage = await LocalBlobStorage.open(join(directory, "files"), environment, {
-            synchronous: "off",
+            synchronous: "full",
         });
         const blobs = new BlobStore({ storage, database, environment });
         const packages = await LocalBuildStore.of({
@@ -846,14 +832,19 @@ export class Computer implements AsyncDisposable {
     > {
         // serve the device's calls beside its local objects
         const { machine, device } = opened;
-        const deviceEvents = await Computer.#openEvents(
-            stack,
-            options,
-            device.database,
-            "device-events",
-            machine.keyring,
-            machine.id,
-        );
+        const { environment } = options;
+        const deviceBlobs = new BlobStore({
+            storage: await LocalBlobStorage.open(
+                join(options.directory, DEVICE_BLOBS_DIRECTORY),
+                environment,
+                {
+                    synchronous: "full",
+                },
+            ),
+            database: device.database,
+            environment,
+        });
+        const deviceEvents = Computer.#openEvents(deviceBlobs, machine.keyring, environment);
 
         // create the machine package's server, handing each partition's store back as it starts
         const deviceStarted = Promise.withResolvers<ObjectStore>();

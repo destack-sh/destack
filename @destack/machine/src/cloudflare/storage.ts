@@ -249,10 +249,10 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
 export class DurableObjectVolume implements Volume {
     /** The space's database. */
     readonly database: DatabaseConnection;
-    /** The space's events, their segments in the region's files. */
-    readonly events: EventStore;
     /** The space's blobs, below its prefix of the region's files. */
-    readonly blobs: BucketBlobStorage;
+    readonly blobs: BlobStore<BucketBlobStorage>;
+    /** The space's events, their segments in its blobs. */
+    readonly events: EventStore;
     /** The registry of the space's sockets and presence in the object's storage. */
     readonly sockets: SocketRegistry;
     /** The providers of the space's databases in objects, Git in Artifacts and mail. */
@@ -291,19 +291,21 @@ export class DurableObjectVolume implements Volume {
         this.database = database;
         this.sockets = fields.sockets;
 
-        // store the space's events and blobs below its prefix of the region's bucket
+        // store the space's blobs below its prefix of the region's bucket, and its events in them
         const { environment, space } = options;
         const prefix = DurableObjectSpaceStorage.prefix(space);
+        this.blobs = new BlobStore({
+            storage: new BucketBlobStorage(fields.bucket, `${prefix}blobs/`, environment.random),
+            database,
+            environment,
+        });
         this.events = new EventStore({
             environment,
-            database,
+            blobs: this.blobs,
             kinds: fields.kinds,
-            files: () => fields.bucket,
-            prefix: `${prefix}events`,
             personal: new DatabasePersonalKeyring(database, options.keyring, environment),
             settings: capRetention(database, SettingValue.retention(database), environment.clock),
         });
-        this.blobs = new BucketBlobStorage(fields.bucket, `${prefix}blobs/`, environment.random);
 
         // provide databases in objects, Git in Artifacts and mail
         const { artifacts, send, mail: transport } = options;

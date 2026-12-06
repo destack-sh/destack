@@ -108,7 +108,7 @@ function stackServer(
                 providers,
                 keystore: space.keystore,
                 runtimes: space.machine.runtimes,
-                blobs: space.blobs,
+                blobs: space.volume.blobs,
             }),
             push: pushMount(space.builds),
             hook: hookMount,
@@ -128,8 +128,6 @@ export function openStore(
         servers,
         principal: space.principal,
         partitions: start.partitions,
-        database: space.database,
-        blobs: space.blobs.storage,
         // know the account's hostnames, which its spaces' routes are declared on, as replicated rows
         policies: [accountObject.hostname],
         // know the built-in types the installations refer to, such as the identities a relay follows
@@ -337,7 +335,7 @@ function installationOptions(
     return {
         resources: providers.objects(),
         space,
-        blobs: space.blobs,
+        blobs: space.volume.blobs,
         binder,
         runtimes: space.machine.runtimes,
         destack: space.machine.destack,
@@ -400,7 +398,7 @@ function configureTransfers(
         remote: start.remote,
         source: (source, spaceId) => space.machine.handoff.bind(space.machine)(source, spaceId),
         providers,
-        blobs: space.blobs,
+        blobs: space.volume.blobs,
         builds: space.builds,
         keystore: space.keystore,
         runtimes: space.machine.runtimes,

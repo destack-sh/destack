@@ -1034,7 +1034,9 @@ export class Machine {
                 await this.#closeSpaces();
             } finally {
                 await this.scope.span("destack.machine.relay.close", {}, async () => {
-                    await (await this.#relay.take())?.[Symbol.asyncDispose]();
+                    // stop the relay while its tunnels still take their sockets' closes, then forget it
+                    await (await this.#relay.current())?.[Symbol.asyncDispose]();
+                    await this.#relay.take();
                 });
                 this.#closeConnections();
             }

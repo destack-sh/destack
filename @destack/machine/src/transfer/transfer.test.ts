@@ -6,7 +6,6 @@ import {
     testSimulation,
     testEvents,
     serversOf,
-    TestObjectStore,
     subjectContext,
     testCallKey,
 } from "@destack/object/test";
@@ -130,17 +129,19 @@ test("hand a database over", async () => {
         [source.database, await testEvents(source.database, world)],
         [target.database, await testEvents(target.database, world)],
     ]);
-    const open = (database: DatabaseConnection) =>
-        TestObjectStore.of({
+    const open = (database: DatabaseConnection) => {
+        const log = present(events.get(database), "the database's events");
+
+        return new ObjectStore({
             chain: async () => undefined,
             environment: world,
             principal: principal.space.reference("universe", spaceId),
             servers: serversOf([key]),
-            database,
             callKey: testCallKey,
-            events: present(events.get(database), "the database's events"),
+            events: log,
             origin: { package: key.package },
         });
+    };
     const stores = new Map<DatabaseConnection, ObjectStore>([
         [source.database, open(source.database)],
         [target.database, open(target.database)],

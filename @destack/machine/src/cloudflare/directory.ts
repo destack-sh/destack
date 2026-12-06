@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { type BlobStorage, ResourceHandle } from "@destack/resource";
-import type { DatabaseConnection, Controller } from "@destack/db/database";
+import { BlobStore, type DatabaseConnection, type Controller } from "@destack/db/database";
 import { implementPackage, ObjectStore } from "@destack/object/server";
 import { Package } from "@destack/object";
 import { PackageVersion } from "@destack/package";
@@ -57,8 +57,7 @@ export const directoryWorkload = defineWorkload({
             chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
             principal: principal.machine.reference(Scope.universe.id, machineId),
             publisher: () => publisher,
-            database,
-            blobs,
+            blobs: new BlobStore({ storage: blobs, database, environment: context.environment }),
             environment: context.environment,
             origin: { package: PackageVersion.of(machinePackage), machineId },
             machine: machineId,

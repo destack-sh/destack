@@ -1,6 +1,5 @@
 import { join } from "node:path";
 import type { Table, SelectRecord } from "@destack/db";
-import { MemoryBlobStorage } from "@destack/resource";
 import { pathToFileURL } from "node:url";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
 import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
@@ -392,12 +391,9 @@ export class Device<
     ): Promise<ObjectStore> {
         // serve each package as the device's own, acting as the device
         const { clock } = this;
-        const { crypto } = this.environment;
         const store = new ObjectStore({
-            blobs: new MemoryBlobStorage(crypto),
             servers,
             chain: async () => undefined,
-            database: this.database,
             principal: this.subject,
             partitions: [this.subject.id],
             callKey,

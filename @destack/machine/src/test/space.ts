@@ -2040,7 +2040,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     ): Promise<object.RevisionDescription> {
         // read the options a submission describes with
         const space = await this.space;
-        const options = { space, blobs: space.blobs, known: KNOWN_TYPES };
+        const options = { space, blobs: space.volume.blobs, known: KNOWN_TYPES };
 
         // make an image of the build alone in the space's store
         const { image } = await this.#image(reader, []);
@@ -2130,7 +2130,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         );
 
         // record the release and declarations a revision of it plans its upgrade from
-        const declarations = await space.blobs.writeJson(await reader.declarations());
+        const declarations = await space.volume.blobs.writeJson(await reader.declarations());
 
         return { ...inserted, recorded: { release: version, declarations } };
     }

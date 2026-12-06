@@ -5,14 +5,15 @@ import { TestDatabase } from "@destack/db/test";
 import type { defineDatabase, Table } from "@destack/db";
 import type { Environment, HostCapability } from "@destack/environment";
 import type { EventKind } from "@destack/event";
-import { ObjectType } from "@destack/object";
-import { testEvents } from "@destack/object/test";
+import { call, ObjectType } from "@destack/object";
+import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
+import { LocalKeyring } from "@destack/identity";
 import type { Connector } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import { SettingValue } from "@destack/setting/object";
 import type { SpaceProvider, StoreProvider } from "@destack/installation/object";
 import * as stackObject from "@destack/installation/object";
-import { type DatabaseCluster, databaseProvider } from "@destack/db/database";
+import { BlobStore, type DatabaseCluster, databaseProvider } from "@destack/db/database";
 import { SpaceDatabaseHost } from "../space/database.ts";
 import { BunGraphStorage } from "../computer/graph.ts";
 import { SocketRegistry } from "../space/socket.ts";
@@ -78,33 +79,36 @@ export class TestSpaceStorage implements SpaceStorage {
         const { database } = test;
         await database.declareApplied(this.replicated);
 
-        // open its events, sockets, blobs and graphs, closed with the volume, each served type registering its events
+        // open its blobs, events, sockets and graphs, closed with the volume, each served type registering its events
         const objects = this.#options.objects;
-        const events = await testEvents(
-            database,
-            environment,
-            [],
-            SettingValue.retention(database),
-        );
-        const sockets = await SocketRegistry.open({
-            objects,
-            environment,
-            tracker: database.tracker,
-            memory: (tables) => connectBunSqlite(":memory:", tables, { environment }),
-        });
-        const blobs = await LocalBlobStorage.open(
+        const storage = await LocalBlobStorage.open(
             join(files.directory, "blobs", space),
             environment,
             {
                 synchronous: "off",
             },
         );
+        const blobs = new BlobStore({ storage, database, environment });
+        const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
+        const events = new EventStore({
+            blobs,
+            kinds: [call.eventKind()],
+            personal: new DatabasePersonalKeyring(database, keyring, environment),
+            settings: SettingValue.retention(database),
+            environment,
+        });
+        const sockets = await SocketRegistry.open({
+            objects,
+            environment,
+            tracker: database.tracker,
+            memory: (tables) => connectBunSqlite(":memory:", tables, { environment }),
+        });
         const opened: { graphs?: BunGraphStorage } = {};
 
         return {
             database,
-            events,
             blobs,
+            events,
             sockets,
             providers: [
                 ...this.#options.providers,

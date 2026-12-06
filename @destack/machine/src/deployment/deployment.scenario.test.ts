@@ -670,7 +670,7 @@ test("retain an uninstalled app's tables", async () => {
         present(revision, "the deployed revision").states["main"],
         "main's tables",
     );
-    const bound = await (await fixture.space).blobs.readJson(required, DatabaseState);
+    const bound = await (await fixture.space).volume.blobs.readJson(required, DatabaseState);
     expect({
         main: [applied.name, applied.ownerId, causeOf(object.database, applied).reason],
         tables: bound.tables.sqlite.map((state) => state.table.name),

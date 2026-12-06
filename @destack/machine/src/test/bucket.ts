@@ -2,7 +2,7 @@ import { installation, bucket } from "@destack/installation/object";
 import { space, account } from "@destack/account/object";
 import { and, defineDatabase, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { MemoryBlobStorage, type Lease } from "@destack/resource";
+import type { Lease } from "@destack/resource";
 import { Scope, Subject } from "@destack/sync";
 import {
     AccessContext,
@@ -212,14 +212,12 @@ export class TestBucket implements AsyncDisposable {
         });
 
         return new ObjectStore({
-            blobs: new MemoryBlobStorage(this.environment.crypto),
             chain: async () => undefined,
             environment: this.environment,
             principal: principal.space.reference(Scope.universe.id, this.spaceId),
             servers: serversOf([implemented]),
             policies: [space],
             directory,
-            database,
             callKey: testCallKey,
             events: this.#events,
             origin: { package: installationPackage },
