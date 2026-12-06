@@ -31,10 +31,13 @@ import {
     TUNNELS_PATH,
 } from "./tunnel.ts";
 
+/** The universe's directory and identities, which route and verify tunnels. */
+const FOLLOWS = [...Directory.objects, ...Identity.objects];
+
 /** The tables of a relay's memory replica: its own and the followed ones. */
 const REPLICA_TABLES = tablesOf({
     packages: [objectPackage],
-    follows: relayPackage.follows,
+    follows: FOLLOWS,
     tables: [],
 });
 
@@ -98,9 +101,7 @@ async function serveRoot(
             // wait until the directory's and the identities' replicas synced
             const isSynced = async () => {
                 const synced = await Promise.all(
-                    shapes.map((shape) =>
-                        Shape.isSynced(store.database, shape, relayPackage.follows),
-                    ),
+                    shapes.map((shape) => Shape.isSynced(store.database, shape, FOLLOWS)),
                 );
 
                 return synced.every(Boolean);
@@ -146,9 +147,7 @@ async function servePartition(
             // wait until the replicas of the universe's identities and regions synced
             const isSynced = async () => {
                 const synced = await Promise.all(
-                    shapes.map((shape) =>
-                        Shape.isSynced(store.database, shape, relayPackage.follows),
-                    ),
+                    shapes.map((shape) => Shape.isSynced(store.database, shape, FOLLOWS)),
                 );
 
                 return synced.every(Boolean);
@@ -206,6 +205,7 @@ async function openReplica(
             {
                 kind: "local",
                 implementation: implementPackage(relayPackage, {
+                    follows: FOLLOWS,
                     shapes,
                     mounts: { tunnels, names },
                 }),

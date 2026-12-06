@@ -229,7 +229,7 @@ export class Relay {
         const here = { relay: this.#origin.origin };
 
         return {
-            name: "tunnel",
+            name: "destack.tunnel.serve",
             key: "parentId",
             result: "process",
             all: [{ table: endpoint.table, column: "parentId", where: here }],
