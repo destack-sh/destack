@@ -198,3 +198,38 @@ test("count an entry's blocks", () => {
         512, 1024, 1024, 1024, 1536, 1536,
     ]);
 });
+
+test("read an archive to the end of its stream", async () => {
+    // archive one file, then pad it with a zero record, as tar pads to its record size
+    const archived = await read(
+        Tarball.stream(
+            (async function* () {
+                yield TarballEntry.of("file.txt", new TextEncoder().encode("contents"));
+            })(),
+        ),
+    );
+    const padded = new Uint8Array([...archived, ...new Uint8Array(10_240)]);
+    let isEnded = false;
+    const source = new ReadableStream<Uint8Array>({
+        start(controller) {
+            controller.enqueue(padded);
+        },
+        pull(controller) {
+            isEnded = true;
+            controller.close();
+        },
+    });
+    const paths = (await Array.fromAsync(Tarball.read(source))).map((entry) => entry.path);
+
+    // refuse bytes after the end blocks
+    const trailed = new Uint8Array([...archived, 1]);
+    const refused = await Array.fromAsync(Tarball.read(new Blob([trailed]).stream())).then(
+        () => "read",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    expect({ paths, isEnded, refused }).toEqual({
+        paths: ["file.txt"],
+        isEnded: true,
+        refused: "tarball is invalid: has bytes after its end",
+    });
+});

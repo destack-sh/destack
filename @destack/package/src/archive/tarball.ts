@@ -120,6 +120,7 @@ export const Tarball = {
             // end at the first zero block, and refuse a header whose checksum fails
             const head = await reader.read(BLOCK_BYTES);
             if (head.every((byte) => byte === 0)) {
+                await readEnd(reader);
                 return;
             }
             if (readOctal(head, 148, 8) !== checksum(head)) {
@@ -152,6 +153,15 @@ export const Tarball = {
         }
     },
 };
+
+/** Read the rest of an archive's stream, refusing bytes other than zero padding. */
+async function readEnd(reader: ChunkReader): Promise<void> {
+    for await (const chunk of reader.rest()) {
+        if (!chunk.every((byte) => byte === 0)) {
+            throw PackageError.of("FILE_INVALID", "tarball is invalid: has bytes after its end");
+        }
+    }
+}
 
 /** Read an octal field of a header, ending at its first NUL or space. */
 function readOctal(head: Uint8Array, offset: number, length: number): number {
