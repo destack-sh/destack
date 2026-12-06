@@ -12,7 +12,14 @@ import { Driver } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { SHOW_VARIABLE } from "@destack/test";
 import type { JSX } from "@solidjs/web";
-import { type Browser, type BrowserContext, chromium, type Page, type Response } from "playwright";
+import {
+    type Browser,
+    type BrowserContext,
+    type CDPSession,
+    chromium,
+    type Page,
+    type Response,
+} from "playwright";
 import { SCREEN } from "../preview/screen.ts";
 import { type ActionMode, LOG_PARAMETER, STAGE } from "../preview/stage.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
@@ -31,6 +38,9 @@ import { BrowserScreen, VIEWPORT } from "./screen.ts";
 
 /** The milliseconds a page may take to load. */
 const LOAD_TIME = 60_000;
+
+/** The microseconds between a step profile's samples, 80 to an 8 ms frame. */
+const STEP_SAMPLING = 100;
 
 /** Where a run plays its view scenarios: the package's preview page, or a space. */
 export type ScenarioHost =
@@ -96,19 +106,29 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     readonly #bound: ReadonlyMap<string, readonly JsonValue[]>;
     /** How run steps run actions. */
     readonly #mode: ActionMode;
+    /** The scenario the page plays. */
+    readonly #scenario: Scenario;
+    /** The page's profiler, profiling each step when the run profiles. */
+    readonly #profiler: CDPSession | undefined;
     /** Whether a step other than a call or a set was taken, after which calls are refused. */
     #hasActed = false;
+    /** The steps taken so far. */
+    #steps = 0;
 
     /** Create a driver of a page playing a scenario. */
     private constructor(
+        scenario: Scenario,
         kind: ScenarioHost["kind"],
         screen: BrowserScreen,
         browser: Browser,
         simulation: Simulation,
         address: string,
         mode: ActionMode,
+        profiler: CDPSession | undefined,
     ) {
-        // set the page's screen, the run's world and the space the steps name
+        // set the scenario, its page's screen and profiler, the run's world and the space the steps name
+        this.#scenario = scenario;
+        this.#profiler = profiler;
         this.clock = simulation.clock;
         this.#kind = kind;
         this.#simulation = simulation;
@@ -165,7 +185,21 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // bind the steps to the preview's space in a preview, else to the run's space
         const address = host.kind === "preview" ? PREVIEW_ADDRESS : host.space;
         const mode = scenario.globals?.action ?? "control";
-        const driver = new BrowserViewDriver(host.kind, screen, browser, simulation, address, mode);
+        const profiler = Driver.isProfiling()
+            ? await page.context().newCDPSession(page)
+            : undefined;
+        await profiler?.send("Profiler.enable");
+        await profiler?.send("Profiler.setSamplingInterval", { interval: STEP_SAMPLING });
+        const driver = new BrowserViewDriver(
+            scenario,
+            host.kind,
+            screen,
+            browser,
+            simulation,
+            address,
+            mode,
+            profiler,
+        );
 
         // take the start's steps with real input, as the scenario's own, but for the properties
         //  and calls the view took as it opened
@@ -185,8 +219,25 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         }
     }
 
-    /** Take one step with real input. */
+    /** Take one step with real input, saving its CPU profile when the run profiles. */
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
+        // take the step alone outside a profiling run
+        const profiler = this.#profiler;
+        if (profiler === undefined) {
+            return await this.#act(step);
+        }
+
+        // profile the step, then save its profile by its place among the steps
+        this.#steps += 1;
+        await profiler.send("Profiler.start");
+        await this.#act(step);
+        const { profile } = await profiler.send("Profiler.stop");
+        const name = `step-${String(this.#steps)}.cpuprofile`;
+        await Driver.save(this.#scenario, name, schema.json().parse(profile));
+    }
+
+    /** Take one step with real input. */
+    async #act(step: SetStep | Step | SimulationStep): Promise<void> {
         // take a call the view made as it opened as done
         if ("call" in step && !this.#hasActed && this.#kind === "preview") {
             return;
