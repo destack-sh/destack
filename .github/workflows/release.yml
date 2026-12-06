@@ -33,7 +33,6 @@ jobs:
             unsigned: ${{ steps.release.outputs.unsigned }}
             installers: ${{ steps.release.outputs.installers }}
             names: ${{ steps.release.outputs.names }}
-            renew: ${{ steps.release.outputs.renew }}
             published: ${{ steps.release.outputs.published }}
         steps:
             - name: Check out repository
@@ -576,47 +575,9 @@ jobs:
             - name: Install the published release through its install script, and verify restart and updates
               run: bun run src/main.ts distribution install-check
 
-    renew:
-        name: Renew release metadata
-        needs: [prepare]
-        if: needs.prepare.outputs.renew == 'true'
-        runs-on: ubuntu-24.04
-        timeout-minutes: 10
-        environment: renewal
-        permissions:
-            contents: read
-        concurrency:
-            group: update-repository
-            cancel-in-progress: false
-        steps:
-            - name: Check out repository
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  ref: ${{ needs.prepare.outputs.commit }}
-            - name: Set up
-              uses: ./.github/actions/setup
-            - name: Prepare freshness signing keys
-              run: bun run src/main.ts github credential renew
-              env:
-                  DESTACK_SNAPSHOT_KEY: ${{ secrets.DESTACK_SNAPSHOT_KEY }}
-                  DESTACK_TIMESTAMP_KEY: ${{ secrets.DESTACK_TIMESTAMP_KEY }}
-            - name: Sign snapshot and timestamp
-              run: bun run src/main.ts update renew freshness
-            - name: Publish signed freshness
-              run: bun run src/main.ts update publish dist/refresh
-              env:
-                  CLOUDFLARE_RELEASE_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_RELEASE_ACCESS_KEY_ID }}
-                  CLOUDFLARE_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_RELEASE_SECRET_ACCESS_KEY }}
-            - name: Verify published metadata
-              run: bun run src/main.ts update verify dist/refresh
-            - name: Remove freshness signing keys
-              if: always()
-              run: bun run src/main.ts github credential remove
-
     expiry:
         name: Check release metadata expiry
-        needs: [prepare, publish, renew]
+        needs: [prepare, publish]
         if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.prepare.outputs.published == 'true' || needs.publish.result == 'success') }}
         runs-on: ubuntu-24.04
         timeout-minutes: 5

@@ -1,0 +1,66 @@
+name: Renew
+
+on:
+    schedule:
+        # sign fresh snapshot and timestamp metadata daily, well inside their fourteen days
+        - cron: "17 4 * * *"
+    workflow_dispatch:
+
+permissions: {}
+
+defaults:
+    run:
+        working-directory: "@platform/distribution"
+
+jobs:
+    renew:
+        name: Renew release metadata
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        environment: renewal
+        permissions:
+            contents: read
+        concurrency:
+            group: update-repository
+            cancel-in-progress: false
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Set up
+              uses: ./.github/actions/setup
+            - name: Prepare freshness signing keys
+              run: bun run src/main.ts github credential renew
+              env:
+                  DESTACK_SNAPSHOT_KEY: ${{ secrets.DESTACK_SNAPSHOT_KEY }}
+                  DESTACK_TIMESTAMP_KEY: ${{ secrets.DESTACK_TIMESTAMP_KEY }}
+            - name: Sign snapshot and timestamp
+              run: bun run src/main.ts update renew freshness
+            - name: Publish signed freshness
+              run: bun run src/main.ts update publish dist/refresh
+              env:
+                  CLOUDFLARE_RELEASE_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_RELEASE_ACCESS_KEY_ID }}
+                  CLOUDFLARE_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_RELEASE_SECRET_ACCESS_KEY }}
+            - name: Verify published metadata
+              run: bun run src/main.ts update verify dist/refresh
+            - name: Remove freshness signing keys
+              if: always()
+              run: bun run src/main.ts github credential remove
+
+    expiry:
+        name: Check release metadata expiry
+        needs: [renew]
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        permissions:
+            contents: read
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Set up
+              uses: ./.github/actions/setup
+            - name: Check every role outlives its renewal window
+              run: bun run src/main.ts update expiry

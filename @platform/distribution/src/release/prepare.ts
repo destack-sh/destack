@@ -25,11 +25,10 @@ export async function prepareRelease(environment: Environment<HostCapability>): 
     );
     const release = selectRelease(published?.version, environment);
 
-    // build when main moved past the published release's commit, else renew what is published
+    // build when main moved past the published release's commit
     const commit = await readCommit(CHECKOUT, environment);
     const isBuilding = published === undefined || !published.isBuiltFrom(commit);
     const isPublishingBuild = isPublishing && isBuilding;
-    const isRenewing = published !== undefined && !isBuilding;
 
     // require one runner for the platforms with a signer, as one job notarizes them together
     const signed = PLATFORMS.filter(({ signer }) => signer !== undefined);
@@ -55,14 +54,13 @@ export async function prepareRelease(environment: Environment<HostCapability>): 
         ),
         installers: JSON.stringify(describeInstallers()),
         names: PLATFORMS.map(({ target }) => target).join(" "),
-        renew: String(isRenewing),
         published: String(published !== undefined),
     };
     await writeOutputs(outputs, environment);
 
     // report the selected work
     print(
-        `Destack ${release.version} from ${commit}: build ${outputs.build}, publish ${outputs.publish}, renew ${outputs.renew}, published ${outputs.published}`,
+        `Destack ${release.version} from ${commit}: build ${outputs.build}, publish ${outputs.publish}, published ${outputs.published}`,
         environment,
     );
 }
