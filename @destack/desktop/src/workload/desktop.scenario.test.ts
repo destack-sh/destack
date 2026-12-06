@@ -29,6 +29,9 @@ function isAction(action: Command["action"]): (command: Command) => boolean {
     return (command) => command.action === action;
 }
 
+// build the home world the tests copy before they run
+TestComputer.prepare();
+
 test("follow sign-in and sign-out", async () => {
     // run the owner's home in the cloud, and their laptop with the desktop's objects through the relay
     const { home } = await TestComputer.home();
