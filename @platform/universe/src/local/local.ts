@@ -20,6 +20,7 @@ import {
 } from "@destack/machine/computer";
 import { Device, type MachineEnrollment } from "@destack/machine/device";
 import { PrintTransport } from "@destack/mail/print";
+import { RetryAfter } from "@destack/object";
 import { Bookmark } from "@destack/object/client";
 import type { HostListening } from "@destack/object/workload";
 import {
@@ -91,6 +92,9 @@ const MACHINE_START_MILLISECONDS = 30_000;
 
 /** How long to wait between asks whether the local universe's machine answers, in milliseconds. */
 const MACHINE_POLL_MILLISECONDS = 100;
+
+/** How long the stage's machines may take to serve every space, as a workload may take to start. */
+const READY_MILLISECONDS = 60_000;
 
 /** How long a started managed machine may take to replicate its enabled status, in milliseconds. */
 const MACHINE_SERVE_MILLISECONDS = 5_000;
@@ -246,6 +250,7 @@ export class LocalUniverse {
         // serve the stage, and roll it onto each new distribution a publish writes, until a signal
         while (!signal.aborted) {
             await using stage = await this.#stage(build, definition, custody, mail);
+            await this.#waitReady(signal);
             if (signal.aborted) {
                 break;
             }
@@ -284,6 +289,26 @@ export class LocalUniverse {
         stack.use(await this.#startMachine());
 
         return stack.move();
+    }
+
+    /** Wait until each machine of the stage is ready, printing why one is not by the deadline. */
+    async #waitReady(signal: AbortSignal): Promise<void> {
+        // probe the regions' machines and this computer's, each until ready or the deadline
+        const { clock, network } = this.environment;
+        const deadline = clock.now() + READY_MILLISECONDS;
+        const origins = [
+            ...REGIONS.map((region) => this.deployment.machineOrigin(region)),
+            `http://${LOOPBACK}:${this.stage.ports.machine}`,
+        ];
+        for (const origin of origins) {
+            // print the reason of a machine not ready, which serves anyway
+            const send = () => network.fetch(new Request(`${origin}/readyz`, { signal }));
+            const answered = await RetryAfter.wait(send, clock, deadline, signal);
+            const reason = (await answered.text()).trim();
+            if (!answered.ok) {
+                this.print("waiting", `${origin} is not ready: ${reason}`);
+            }
+        }
     }
 
     /** Wait for a manifest other than the one shipped, absent once the watch ends. */
