@@ -7,7 +7,7 @@ import { MAX_REPLY_LINE_OCTETS, Reply, type ReplyLine } from "./reply.ts";
 const CRLF = new Uint8Array([13, 10]);
 
 /** The server a connection opens, how long it waits on it, and the network and clock it runs on. */
-export interface ConnectionOptions {
+export interface SmtpConnectionOptions {
     /** The server's host name or IP address. */
     readonly host: string;
     /** The server's port. */
@@ -23,7 +23,7 @@ export interface ConnectionOptions {
 /** One SMTP session's transport: a TCP socket, plain or in TLS, and the replies read from it. */
 export class SmtpConnection {
     /** The server the connection opens, and how long it waits. */
-    readonly #options: ConnectionOptions;
+    readonly #options: SmtpConnectionOptions;
     /** The socket of the session, the TLS one after an upgrade. */
     #socket: Socket;
     /** The writer of the socket's bytes. */
@@ -44,7 +44,7 @@ export class SmtpConnection {
     #abort: ((error: FamilyFailure) => void) | undefined;
 
     /** Wrap a socket and read replies from it. */
-    private constructor(socket: Socket, options: ConnectionOptions) {
+    private constructor(socket: Socket, options: SmtpConnectionOptions) {
         // take the options and lock the socket's streams
         this.#options = options;
         this.#socket = socket;
@@ -53,7 +53,7 @@ export class SmtpConnection {
     }
 
     /** Connect to the server, in TLS from the first byte under implicit TLS. */
-    static async open(options: ConnectionOptions): Promise<SmtpConnection> {
+    static async open(options: SmtpConnectionOptions): Promise<SmtpConnection> {
         // dial per secure transport
         const { host, port, secureTransport, environment } = options;
         const socket = environment.network.connect({ hostname: host, port }, { secureTransport });
