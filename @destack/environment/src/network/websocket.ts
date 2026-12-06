@@ -52,57 +52,64 @@ export const WebSocketMessage = {
     },
 };
 
-/** The bearer tokens clients offer as subprotocols, as browsers set no header on an opening. */
-export const BearerProtocol = {
-    /** Write a bearer token as the subprotocol a client offers in its place. */
-    write(token: string): string {
+/** A header a socket opening carries as a base64url subprotocol, as browsers send none. */
+export class HeaderProtocol {
+    /** The prefix the subprotocol starts with. */
+    readonly prefix: string;
+
+    /** Encode values under a prefix. */
+    constructor(prefix: string) {
+        this.prefix = prefix;
+    }
+
+    /** Write a value as the subprotocol a client offers in place of its header. */
+    write(value: string): string {
         const encoded = new TextEncoder()
-            .encode(token)
+            .encode(value)
             .toBase64({ alphabet: "base64url", omitPadding: true });
 
-        return `${BEARER_PROTOCOL_PREFIX}${encoded}`;
-    },
+        return `${this.prefix}${encoded}`;
+    }
 
-    /** Report whether a subprotocol is a bearer token. */
+    /** Report whether a subprotocol is one of these values. */
     is(protocol: string): boolean {
-        return protocol.startsWith(BEARER_PROTOCOL_PREFIX);
-    },
+        return protocol.startsWith(this.prefix);
+    }
 
-    /** Read the one bearer token the headers' subprotocols offer, absent for none or several. */
+    /** Read the one value the headers' subprotocols offer, absent for none or several. */
     read(headers: Headers): string | undefined {
-        // require one bearer subprotocol
-        const bearers = offered(headers).filter((protocol) =>
-            protocol.startsWith(BEARER_PROTOCOL_PREFIX),
-        );
-        const [bearer] = bearers;
-        if (bearers.length !== 1 || bearer === undefined) {
+        // require one such subprotocol
+        const values = offered(headers).filter((protocol) => this.is(protocol));
+        const [value] = values;
+        if (values.length !== 1 || value === undefined) {
             return undefined;
         }
 
-        // decode its token, absent for invalid base64url
+        // decode it, absent for invalid base64url
         try {
-            const encoded = bearer.slice(BEARER_PROTOCOL_PREFIX.length);
+            const encoded = value.slice(this.prefix.length);
             const bytes = Uint8Array.fromBase64(encoded, { alphabet: "base64url" });
 
             return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
         } catch {
             return undefined;
         }
-    },
+    }
 
-    /** Remove the bearer subprotocols from headers, keeping the others the client offers. */
+    /** Remove these subprotocols from headers, keeping the others the client offers. */
     remove(headers: Headers): void {
-        // keep the subprotocols other than bearer tokens, dropping the header once none remain
-        const kept = offered(headers).filter(
-            (protocol) => !protocol.startsWith(BEARER_PROTOCOL_PREFIX),
-        );
+        // keep the other subprotocols, dropping the header once none remain
+        const kept = offered(headers).filter((protocol) => !this.is(protocol));
         if (kept.length === 0) {
             headers.delete("sec-websocket-protocol");
         } else {
             headers.set("sec-websocket-protocol", kept.join(", "));
         }
-    },
-};
+    }
+}
+
+/** The bearer tokens clients offer as subprotocols. */
+export const BearerProtocol = new HeaderProtocol(BEARER_PROTOCOL_PREFIX);
 
 /** A request's WebSocket upgrade (RFC 6455 4.1): the request and the subprotocols it offers. */
 export class WebSocketUpgrade {
