@@ -209,7 +209,7 @@ export class OpenState<Payload = unknown> {
 
     /** Render a root's content, for the trigger it opened from where it asks. */
     render(children: OpenChildren<Payload>): JSX.Element {
-        return typeof children === "function" ? untrack(() => children(this.payload)) : children;
+        return isAsking(children) ? untrack(() => children(this.payload)) : children;
     }
 
     /** Take the element of a root's own trigger. */
@@ -375,4 +375,11 @@ function isOutside(event: PointerEvent, content: Element): boolean {
     const { clientX, clientY } = event;
 
     return clientX < left || clientX > right || clientY < top || clientY > bottom;
+}
+
+/** Report whether children ask for a payload, unlike rendered content, which may be an accessor. */
+function isAsking<Payload>(
+    children: OpenChildren<Payload>,
+): children is (payload: Accessor<Payload | undefined>) => JSX.Element {
+    return typeof children === "function" && children.length > 0;
 }
