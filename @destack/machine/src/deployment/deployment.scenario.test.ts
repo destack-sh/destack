@@ -2469,6 +2469,7 @@ test("assign a compile's machine", async () => {
         key: "key",
         signal: new AbortController().signal,
         changed: async () => {},
+        after: [],
     };
     const assignments = async () => {
         // wait for the space's replica of the universe's assignments, which the fixture follows

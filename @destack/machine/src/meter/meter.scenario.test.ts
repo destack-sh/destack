@@ -208,6 +208,7 @@ test("read use after idling", async () => {
         signal: stopping.signal,
         changed: async () => undefined,
         synced: () => undefined,
+        after: [],
     });
 
     // idle into the next month, then serve a request and let a minute pass

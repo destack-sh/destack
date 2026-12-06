@@ -1296,6 +1296,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             signal: stopping.signal,
             changed,
             synced: () => caught.resolve(),
+            after: [],
         });
 
         // stop once the world ends, then wait until caught up
@@ -2513,7 +2514,7 @@ export async function reconcile(
         const { sequence } = await log.position();
         await log.waitUntil(async () => (await log.position()).sequence > sequence, settled.signal);
     };
-    const reconciliation = { signal: new AbortController().signal, changed };
+    const reconciliation = { signal: new AbortController().signal, changed, after: [] };
 
     // reconcile the key's rows through the controller of the name, else project the key
     const sets = store.control();

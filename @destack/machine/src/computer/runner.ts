@@ -7,7 +7,7 @@ import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { CallError, ObjectRemote, type RowShape, Shape } from "@destack/object";
 import { type Identifier, type JsonValue, present, schema } from "@destack/schema";
-import { Scope, Subject } from "@destack/sync";
+import { ReplicaSet, Scope, Subject } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import type { StepType, Workflow } from "@destack/workflow";
 import type { Machine } from "../machine/index.ts";
@@ -134,6 +134,10 @@ export class Runner {
         if (row === undefined) {
             return;
         }
+
+        // wait for the writes the step follows
+        const replicas = new ReplicaSet(this.#machine.database);
+        await replicas.waitAfter(reconciliation.after, reconciliation.signal);
 
         // call the step's methods in its space
         const spaceId = schema.identifier("space").parse(row.scope);
