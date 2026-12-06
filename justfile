@@ -191,7 +191,7 @@ postgres action:
     options="-p 55432 -k /tmp -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300"
     "$bin/pg_ctl" --pgdata "$data" --log "$data/server.log" --options "$options" --wait "{{action}}"
 
-# run the local universe: serve, reset, publish, seed, desktop or cli; `--release` first runs it as this month's release, in its own universe
+# run the local universe: serve, reset, publish, desktop or cli; `--release` first runs it as this month's release, in its own universe
 [no-exit-message]
 [positional-arguments]
 local *arguments:
