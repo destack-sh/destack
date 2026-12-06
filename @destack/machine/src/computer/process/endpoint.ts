@@ -2,7 +2,7 @@ import type { SelectRecord } from "@destack/db";
 import { join } from "node:path";
 import type { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
-import { type Package, PackageMount } from "@destack/object";
+import { type Package, PackageMount, RetryAfter } from "@destack/object";
 import { PARTITION_PARAMETER } from "@destack/object/workload/start";
 import {
     type Bookmark,
@@ -54,6 +54,18 @@ export class Loopback {
         this.directory = directory;
         this.environment = environment;
         this.bookmark = bookmark;
+    }
+
+    /** Wait until the machine is ready or a deadline passes, absent once ready, else why not. */
+    async waitReady(deadline: number): Promise<string | undefined> {
+        // ask the machine's readiness again each pause it asks for while it starts
+        const { port } = await this.read();
+        const { clock, network } = this.environment;
+        const send = () => network.fetch(new Request(`http://127.0.0.1:${port}/readyz`));
+        const answered = await RetryAfter.wait(send, clock, deadline);
+        const reason = (await answered.text()).trim();
+
+        return answered.ok ? undefined : reason;
     }
 
     /** Read the current endpoint without creating or repairing machine state. */
