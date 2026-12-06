@@ -21,7 +21,6 @@ export const snapshot = defineObject(
             /** The recipient the content's machine-bound values are encrypted to. */
             recipient: field.string(),
 
-            // the replica the controller took
             /** The digest of the replica in the machine's content store, absent until taken. */
             digest: field.string(Digest).optional(),
             /** The time the replica was taken, in UTC epoch milliseconds. */
@@ -42,7 +41,6 @@ export const snapshot = defineObject(
             },
         },
         access: {
-            // the space a record serves reads and writes it
             permissions: { read: permission("record"), record: relation("space") },
         },
     },
@@ -76,7 +74,6 @@ export const restore = defineObject(
             /** The epoch the source served the space at when the restore was requested. */
             sourceEpoch: field.integer(),
 
-            // the resource the controller restored
             /** The digest of the restored replica in the source's content store. */
             digest: field.string(Digest).optional(),
             /** The provider that stores the restored resource here. */
@@ -90,7 +87,6 @@ export const restore = defineObject(
             /** The time the content was restored, in UTC epoch milliseconds. */
             restoredAt: field.time().optional(),
 
-            // the catch-up from the fenced source
             /** The time the source fenced the space. */
             fencedAt: field.time().optional(),
             /** The time the content caught up with the fenced source, in UTC epoch milliseconds. */
@@ -134,7 +130,6 @@ export const restore = defineObject(
             },
         },
         access: {
-            // the space a record serves reads and writes it
             permissions: { read: permission("record"), record: relation("space") },
         },
     },

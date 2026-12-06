@@ -53,14 +53,12 @@ export const usage = defineObject(
         },
         access: {
             permissions: {
-                // let the payer's readers and servers read every use, a space's readers and servers its own
                 read: union(
                     through("scope", "read"),
                     through("scope", "serve"),
                     through("space", "read"),
                     through("space", "serve"),
                 ),
-                // let whoever serves what a use measures append it: the space's machine, else the payer's
                 append: union(through("space", "serve"), through("scope", "serve")),
             },
         },

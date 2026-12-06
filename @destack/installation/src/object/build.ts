@@ -93,13 +93,11 @@ export const build = defineObject(
         title: t`${plural(argument("count"), { one: "Build", other: "Builds" })}`,
         scope: space,
         fields: {
-            // what to build
             /** The source compiled. */
             source: field.json(BuildSource),
             /** The outputs, by the names the exports imply; every one while absent. */
             outputs: field.json(schema.array(schema.string().min(1))).optional(),
 
-            // how it runs
             /** Where the build stands. */
             state: field.enum(BUILD_STATES),
             /** The version the build releases its package at, absent for a development build. */
@@ -126,7 +124,6 @@ export const build = defineObject(
         constraints: {
             state: { kind: "index", on: ["state"] },
             live: { kind: "index", on: ["scope", "expiredAt", "state"] },
-            // build each source of a space once while its build runs or succeeded
             source: {
                 kind: "index",
                 on: ["scope", "key"],
@@ -196,7 +193,6 @@ export const build = defineObject(
         },
         container: "scope",
         access: {
-            // let the space's readers read its builds and their index
             permissions: {
                 read: through("scope", "read"),
                 create: none(),

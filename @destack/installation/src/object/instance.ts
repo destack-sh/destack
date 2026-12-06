@@ -41,7 +41,6 @@ export const instance = defineObject(
             restartAt: field.time().optional(),
         },
         constraints: {
-            // relate each instance to its deployment and index it by status
             deployment: {
                 kind: "foreignKey",
                 on: ["scope", "deployment"],
@@ -51,7 +50,6 @@ export const instance = defineObject(
             deploymentStatus: { kind: "index", on: ["deployment", "status"] },
             machineStatus: { kind: "index", on: ["machine", "status"] },
 
-            // check the times of each status
             times: {
                 kind: "check",
                 condition: {

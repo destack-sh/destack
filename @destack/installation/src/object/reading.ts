@@ -48,7 +48,6 @@ export const reading = defineObject(
         },
         access: {
             permissions: {
-                // let the space's observers read its readings, and the machine serving it append them
                 read: through("scope", "observe"),
                 append: through("scope", "serve"),
             },

@@ -238,17 +238,14 @@ export const installation = defineObject(
             /** The generation whose bound resources and settings are ready, zero before. */
             boundGeneration: field.integer().default(0),
         },
-        // ask approval of a waiting plan through a change request on the installation
         attachments: [changeRequest.attach({ by: "apply" })],
         constraints: {
-            // place a child below an installation of its own space, which cannot go while it has children
             parentInstallation: {
                 kind: "foreignKey",
                 on: ["scope", "parent"],
                 references: { object: "self", on: ["scope", "id"] },
                 onDelete: "no action",
             },
-            // record a checkout's declarations or its failure, never both
             served: {
                 kind: "check",
                 condition: {
@@ -280,10 +277,8 @@ export const installation = defineObject(
         },
         access: {
             represents: principal.installation,
-            // let permissions read the scope an installation lives in
             attributes: { scope: "string" },
             permissions: {
-                // let the space's readers see its apps, and a machine the ones running its checkouts
                 read: union(through("scope", "read"), relation("machine")),
                 list: union(through("scope", "read"), relation("machine")),
                 install: none(),
@@ -292,34 +287,28 @@ export const installation = defineObject(
                 replicate: self(),
                 run: self(),
                 observe: none(),
-                // let a machine observe the declarations of its checkout, beside the space's controller
                 control: union(self(), relation("machine")),
                 analyze: none(),
-                unmask: none(),
+                reveal: none(),
                 allow: none(),
                 apply: none(),
                 open: none(),
-                // let the space's managers commit changes to the branch an installation follows
             },
             reserved: ["replicate", "run"],
         },
         traits: [
-            // present it by its package's title, icon and color, as launchers and sidebars show apps
             presentable({ title: "title", icon: true, color: true }),
-            // plan and deploy each generation, then release an uninstall
             controlled({
                 approval: true,
                 conditions: [DEPLOY_CONDITION, PLAN_CONDITION],
                 finalizers: [DEPLOY_CONDITION, PLAN_CONDITION],
             }),
-            // propagate each installation into the scopes inside its scope, read there by permission
             propagated({}),
-            // bind roles on an installation directly
             shareable({ by: "update" }),
         ],
     },
     (method) => ({
-        list: method.list("list"),
+        list: method.list(),
         create: method.create("install", {
             fields: [
                 "packageId",

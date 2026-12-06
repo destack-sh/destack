@@ -56,7 +56,6 @@ export const deployment = defineObject(
             retiredAt: field.time().optional(),
         },
         constraints: {
-            // key deployments by space and allow one active per workload
             scopeId: { kind: "unique", on: ["scope", "id"] },
             workload: {
                 kind: "index",
@@ -65,7 +64,6 @@ export const deployment = defineObject(
                 where: { status: "active" },
             },
 
-            // relate each deployment to its installation and index it by status
             installation: {
                 kind: "foreignKey",
                 on: ["scope", "installation", "packageId"],
@@ -74,7 +72,6 @@ export const deployment = defineObject(
             },
             installationStatus: { kind: "index", on: ["installation", "status"] },
 
-            // check the workload and the retirement time
             workloadForm: { kind: "check", condition: { workload: { length: { gt: 0 } } } },
             times: {
                 kind: "check",
@@ -97,7 +94,7 @@ export const deployment = defineObject(
         },
     },
     (method) => ({
-        list: method.list("list"),
+        list: method.list(),
         create: method.create("record", { visibility: "package" }),
         update: method.update("record", { visibility: "package" }),
         delete: method.delete("record", { visibility: "package" }),
