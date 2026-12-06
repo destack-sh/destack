@@ -86,11 +86,11 @@ export interface SpanRunner {
     ): Promise<Result>;
     /** Read the active span, such as the call the platform traces. */
     readonly current: () => Span | undefined;
-    /** Record work timed before telemetry could start, as a span over its start and end. */
+    /** Record work timed apart from a span. */
     readonly record: (
         name: string,
         attributes: Attributes,
-        times: { readonly start: number; readonly end: number },
+        times: { readonly start: number; readonly end: number; readonly elapsed: number },
     ) => void;
     /** Time work apart from any span, recording its seconds and failure, and handing them over. */
     readonly measure: <Result>(
@@ -257,15 +257,20 @@ export const SpanRunner = {
             }
         };
 
-        // record work timed before telemetry could start, as a span over its start and end
+        // record work timed apart from a span
         const record = (
             name: string,
             attributes: Attributes,
-            times: { readonly start: number; readonly end: number },
+            times: { readonly start: number; readonly end: number; readonly elapsed: number },
         ): void => {
+            // add the host's seconds on a simulated clock
+            const seconds = times.elapsed / MILLISECONDS_PER_SECOND;
+            const elapsed = clock === Clock.system ? {} : { [SPAN_ELAPSED_ATTRIBUTE]: seconds };
+
+            // span the work over its start and end
             const span = tracer.startSpan(
                 name,
-                { attributes, startTime: times.start },
+                { attributes: { ...attributes, ...elapsed }, startTime: times.start },
                 context.active(),
             );
             span.end(times.end);
