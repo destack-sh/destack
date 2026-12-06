@@ -86,6 +86,8 @@ class Watchdog {
     #transformed = 0;
     /** The last module the server transformed, and when. */
     #last: { readonly id: string; readonly at: number } | undefined;
+    /** The modules the server began loading and has not transformed yet, with when each began. */
+    readonly #loading = new Map<string, number>();
 
     /** Watch the files of a run, each by its project's limit. */
     constructor(
@@ -136,11 +138,19 @@ class Watchdog {
     plugin(): Plugin {
         return {
             name: "destack-watchdog",
+            // note each module as loading until its transform, before any plugin loads it
+            load: {
+                order: "pre",
+                handler: (id) => {
+                    this.#loading.set(id, this.#environment.clock.now());
+                },
+            },
             transform: (_code, id) => {
                 // note the module, then move each file in its setup on
                 const at = this.#environment.clock.now();
                 this.#transformed += 1;
                 this.#last = { id, at };
+                this.#loading.delete(id);
                 for (const [module, file] of this.#running) {
                     if (file.test === undefined) {
                         this.#running.set(module, { ...file, at });
@@ -185,7 +195,7 @@ class Watchdog {
         process.exit(1);
     }
 
-    /** Describe a file's setup: its time, the modules transformed since it began, and the last. */
+    /** Describe a file's setup: its time, its transforms, the last, and the loads still waiting. */
     #describeSetup(file: TestFile, now: number): string {
         // read the setup's time, its transforms and the latest
         const elapsed = `it ran ${now - file.queuedAt} ms`;
@@ -194,7 +204,13 @@ class Watchdog {
         const latest =
             last === undefined ? "none yet" : `the last '${last.id}' ${now - last.at} ms ago`;
 
-        return `${elapsed}, ${count} since it began, ${latest}`;
+        // name the loads still waiting for their transform, the oldest first
+        const waiting = [...this.#loading]
+            .toSorted(([, first], [, second]) => first - second)
+            .map(([id, at]) => `'${id}' for ${now - at} ms`);
+        const loading = waiting.length === 0 ? "no load waiting" : `loading ${waiting.join(", ")}`;
+
+        return `${elapsed}, ${count} since it began, ${latest}, ${loading}`;
     }
 }
 
