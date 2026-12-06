@@ -67,7 +67,7 @@ export const ObjectValue = {
         localization: Localization,
         properties: Readonly<Record<string, Field>> = {},
     ): ObjectValue {
-        // read absence, an event's time, then a column outside the fields by its JSON type
+        // read absence, an event's time, a record's time, then a column by its JSON type
         const field = type.field(name, properties);
         if (value === undefined || value === null) {
             return { kind: "absent" };
@@ -77,6 +77,10 @@ export const ObjectValue = {
             const time = schema.number().parse(value);
 
             return { kind: "time", value: EventTime.milliseconds(time), precision: "millisecond" };
+        }
+        // read a record's time, such as when it was created, as a time
+        else if (field === undefined && type.isRecordTime(name)) {
+            return { kind: "time", value: schema.number().parse(value), precision: "minute" };
         }
         // read a text column as text
         else if (field === undefined && typeof value === "string") {

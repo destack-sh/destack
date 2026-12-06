@@ -2,7 +2,7 @@ import { principal, through } from "@destack/access";
 import { argument, type Message, plural, t } from "@destack/locale";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
-import { nested } from "../trait/index.ts";
+import { nested, presentable } from "../trait/index.ts";
 
 /** The kinds of link, each titled from the object that links and from the object it links to. */
 export const linkKinds = {
@@ -46,7 +46,7 @@ export const link = defineObject(
             // read a link as its object's readers, and make one as the people who link it
             permissions: { read: through("parent", "read"), write: through("parent", "link") },
         },
-        traits: [nested({ in: "any", add: "link" })],
+        traits: [nested({ in: "any", add: "link" }), presentable({ title: "target" })],
     },
     (method) => ({
         // link an object to another once, and remove the link by both objects and its kind

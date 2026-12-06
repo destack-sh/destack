@@ -85,8 +85,8 @@ test("offer a feed of events", () => {
 });
 
 test("read view groups", () => {
-    expect(task.groupValues(grouped("state"))).toEqual(["todo", "started", "done"]);
-    expect(() => task.groupValues(grouped("title"))).toThrow(
+    expect(task.groupValues(grouped("state"), "state")).toEqual(["todo", "started", "done"]);
+    expect(() => task.groupValues(grouped("title"), "title")).toThrow(
         ObjectError.of(
             "DECLARATION_BROKEN",
             "view 'board' groups by 'title', which is not an enum, state, integer with choices, subject or reference to ordered objects",
@@ -101,7 +101,7 @@ test("extend list queries", () => {
         name: "board",
         title: t`Board`,
         layout: { kind: "board" as const },
-        groupBy: "state",
+        groupBy: ["state"],
     };
     const list = { name: "list", title: t`List`, layout: { kind: "list" as const } };
     const top = { parentId: { isNull: true } };
@@ -217,10 +217,10 @@ test("lay out boards calendars timelines", () => {
         name: "board",
         title: t`Board`,
         layout: { kind: "board" as const },
-        groupBy: "state",
+        groupBy: ["state"],
         hasEmptyGroups: true,
     };
-    const groups = task.groups(view, tasks, task.groupValues(view) ?? []);
+    const groups = task.groups(view, tasks, [task.groupValues(view, "state") ?? []]);
 
     // place them on days, and on an axis from the first start to the last end
     const days = ObjectCalendarLayout.days({ kind: "calendar", by: "dueAt" }, tasks, "UTC");
@@ -300,5 +300,5 @@ test("mark failures and critical path", () => {
 
 /** Build a board view grouping by a field. */
 function grouped(by: string): ObjectView {
-    return { name: "board", title: t`Board`, layout: { kind: "board" }, groupBy: by };
+    return { name: "board", title: t`Board`, layout: { kind: "board" }, groupBy: [by] };
 }

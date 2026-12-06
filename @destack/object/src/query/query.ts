@@ -501,9 +501,9 @@ const QueryDerivation = {
             ...(where === undefined ? {} : { where }),
             ...(options.orderBy !== undefined
                 ? { orderBy: options.orderBy }
-                : object.ordering === undefined
+                : object.order === undefined || options.aggregate !== undefined
                   ? {}
-                  : { orderBy: { position: "asc", id: "asc" } }),
+                  : { orderBy: object.order }),
             ...(options.limit === undefined ? {} : { limit: options.limit }),
             ...(options.aggregate === undefined ? {} : { aggregate: options.aggregate }),
             ...(Object.keys(included).length === 0 ? {} : { with: included }),

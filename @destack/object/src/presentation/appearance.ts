@@ -38,7 +38,7 @@ export const ObjectAppearance = {
         };
     },
 
-    /** Read an object's icon: the type's one, its choice's, or its own, none without one. */
+    /** Read an object's icon: the type's one, its choice's, or its own, else its type's if any. */
     icon(type: ObjectType, row: JsonObject, localization: Localization): Icon | undefined {
         // show the type's one icon
         const { icon } = type.presentation;
@@ -49,11 +49,13 @@ export const ObjectAppearance = {
         else if ("choice" in icon) {
             return ObjectAppearance.chosen(type, icon.choice, row, localization)?.icon;
         }
-        // show the icon stored, none without one
+        // show the icon stored, else the icon beside the type's name, none without either
         else {
             const value = row[icon.field];
+            const typed = type.declared.icon;
+            const fallback = typed === undefined ? undefined : { icon: typed };
 
-            return value === null || value === undefined ? undefined : Icon.parse(value);
+            return value === null || value === undefined ? fallback : Icon.parse(value);
         }
     },
 

@@ -6,6 +6,7 @@ import type { ObjectReference } from "@destack/sync";
 import type { Hit } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { FieldChoice } from "../field/choice.ts";
+import type { Field } from "../field/field.ts";
 import type { Icon } from "../trait/presentable.ts";
 import type { ObjectValue } from "./value.ts";
 import type { ObjectGroup, ObjectView } from "./view.ts";
@@ -49,9 +50,11 @@ export const Choice = {
         };
     },
 
-    /** The choice of the objects with none of the listed values, as a group of them is headed. */
-    none(localization: Localization): Choice {
-        return { value: null, title: localization.render(t.context("option")`No value`) };
+    /** The choice of the objects without a listed value, titled as their field labels it. */
+    none(localization: Localization, field: Field | undefined): Choice {
+        const title = field?.none ?? t.context("option")`No value`;
+
+        return { value: null, title: localization.render(title) };
     },
 
     /** Read an object as a choice in a locale, as its type presents its row where it shows. */
@@ -73,16 +76,19 @@ export const Choice = {
         context: ActionContext,
         localization: Localization,
     ): Choice {
-        // read the field the view groups by, and the type it refers to
-        const { field } = type.grouping(view);
+        // every object, or those without a value as the field titles them
+        if (group.by === null) {
+            return Choice.none(localization, undefined);
+        } else if (group.value === null) {
+            return Choice.none(localization, type.grouping(view, group.by).field);
+        }
+
+        // read the field the group groups by, and the type it refers to
+        const { field } = type.grouping(view, group.by);
         const target = field.target?.();
 
-        // the objects without a value
-        if (group.value === null) {
-            return Choice.none(localization);
-        }
         // a referenced object, as its type presents it
-        else if (group.object !== undefined && target !== undefined) {
+        if (group.object !== undefined && target !== undefined) {
             return {
                 value: group.value,
                 ...target.appearance(group.object, context, localization),

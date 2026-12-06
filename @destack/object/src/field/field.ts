@@ -191,14 +191,19 @@ export type StateStage = "initial" | "active" | "final";
 
 /** A state machine a field follows. */
 export const StateMachine = {
-    /** List a machine's states, the initial one first, the others as transitions reach them. */
+    /** Name the field holding the time a state field last changed, such as statusChangedAt. */
+    changed(name: string): string {
+        return `${name}ChangedAt`;
+    },
+
+    /** List a machine's states: the initial one, then those its transitions leave or enter. */
     states(machine: StateMachine): [string, ...string[]] {
         // list what transitions leave and enter beside the initial state
-        const reached = Object.values(machine.transitions).flatMap((each) => [
+        const touched = Object.values(machine.transitions).flatMap((each) => [
             ...each.from,
             each.to,
         ]);
-        const others = new Set(reached);
+        const others = new Set(touched);
         others.delete(machine.initial);
 
         return [machine.initial, ...others];
@@ -211,6 +216,15 @@ export const StateMachine = {
         );
 
         return found?.[0];
+    },
+
+    /** List the states an object moves to from a state: itself, then those transitions enter. */
+    next(machine: StateMachine, from: string): string[] {
+        const entered = Object.values(machine.transitions).flatMap((transition) =>
+            transition.from.includes(from) ? [transition.to] : [],
+        );
+
+        return [...new Set([from, ...entered])];
     },
 
     /** Read where a state lies in a machine. */
@@ -285,6 +299,7 @@ export const FIELD_MODIFIERS = [
     "sensitive",
     "personal",
     "labeled",
+    "labeledNone",
     "described",
     "formatted",
     "open",
@@ -613,6 +628,8 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly icon?: IconName;
     /** One sentence on what the field stores and when to change it. */
     readonly description?: Message;
+    /** What heads the objects without a value, such as No project. */
+    readonly none?: Message;
     /** How people read a number field's values. */
     readonly format?: NumberFormat;
     /** The values an integer field takes, with how each looks. */
@@ -659,6 +676,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly icon: IconName | undefined;
     /** One sentence on what the field stores and when to change it, absent for none. */
     readonly description: Message | undefined;
+    /** What heads the objects without a value, such as No project, absent for the plain one. */
+    readonly none: Message | undefined;
     /** How people read a number field's values, absent for plain numbers and other fields. */
     readonly format: NumberFormat | undefined;
     /** The values an integer field takes, with how each looks, absent for any whole number. */
@@ -693,6 +712,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         this.label = definition.label;
         this.icon = definition.icon;
         this.description = definition.description;
+        this.none = definition.none;
         this.format = definition.format;
         this.#choices = definition.choices;
         this.isOpen = definition.isOpen ?? false;
@@ -781,6 +801,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                       source: "picked",
                       where: undefined,
                       within: this.within,
+                      under: undefined,
                   }
                 : this.types !== undefined
                   ? {
@@ -789,6 +810,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                         source: "picked",
                         where: undefined,
                         within: undefined,
+                        under: undefined,
                     }
                   : this.choices !== undefined
                     ? { kind: "choice", choices: this.choices }
@@ -889,7 +911,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     get isGrouping(): boolean {
         return (
             this.choices !== undefined ||
-            this.target?.().ordering !== undefined ||
+            this.target?.().order !== undefined ||
             this.type === "subject"
         );
     }
@@ -995,6 +1017,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         });
     }
 
+    /** Label the objects without a value, such as No project. */
+    labeledNone(none: Message): Field<Configuration> {
+        return new Field<Configuration>({ ...this.#options, ...this.#flags, none });
+    }
+
     /** Describe in one sentence what the field stores and when to change it. */
     described(description: Message): Field<Configuration> {
         return new Field<Configuration>({ ...this.#options, ...this.#flags, description });
@@ -1067,6 +1094,20 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         });
     }
 
+    /** Declare the field holding the time this state field last changed, read as the field is. */
+    changeTime(): Field {
+        // stamp the time, guarding its reads by this field's own read permission
+        const time = field.time().optional().stamped();
+        const read = this.access?.read;
+
+        return read === undefined ? time : time.guard({ read });
+    }
+
+    /** Leave the value to the store, which stamps it, callers never writing it. */
+    stamped(): Field<Override<Configuration, { readonly default: true; readonly written: false }>> {
+        return this.#with({ ...this.#flags, isDefault: true, written: false });
+    }
+
     /** Require a permission to read the value, and optionally another to write it. */
     guard(access: {
         readonly read: string;
@@ -1136,6 +1177,9 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                               this.icon === undefined ? [this.label] : [this.label, this.icon],
                       },
                   ]),
+            ...(this.none === undefined
+                ? []
+                : [{ builder: "labeledNone", arguments: [this.none] }]),
             ...(this.description === undefined
                 ? []
                 : [{ builder: "described", arguments: [this.description] }]),
@@ -1470,6 +1514,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...(this.label === undefined ? {} : { label: this.label }),
             ...(this.icon === undefined ? {} : { icon: this.icon }),
             ...(this.description === undefined ? {} : { description: this.description }),
+            ...(this.none === undefined ? {} : { none: this.none }),
             ...(this.format === undefined ? {} : { format: this.format }),
             ...(this.#choices === undefined ? {} : { choices: this.#choices }),
             isOpen: this.isOpen,

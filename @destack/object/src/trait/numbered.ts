@@ -1,3 +1,4 @@
+import { t } from "@destack/locale";
 import { defineTable, identifier, integer, TABLE, text, unique } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { JsonValue, present, schema } from "@destack/schema";
@@ -119,7 +120,12 @@ export const Numbered = {
 
     /** The field storing an object's number, set once, by holders of the assign permission only. */
     numberField() {
-        return field.integer().optional().immutable().guardWrite(ASSIGN);
+        return field
+            .integer()
+            .optional()
+            .immutable()
+            .guardWrite(ASSIGN)
+            .labeled(t.context("label")`ID`, "hash");
     },
 
     /** The field storing a frozen identifier, set once, by holders of the assign permission. */

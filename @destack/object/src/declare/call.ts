@@ -165,6 +165,7 @@ export class ActionCall {
                 source: "selected",
                 where: undefined,
                 within: undefined,
+                under: undefined,
             },
         });
         const isTargeted = object.method(method).target !== "scope";
@@ -193,6 +194,7 @@ export class ActionCall {
                 source: "selected",
                 where: undefined,
                 within: undefined,
+                under: undefined,
             },
         });
         const input = present(
@@ -218,6 +220,13 @@ export class ActionCall {
     /** Whether the call creates an object, rather than acting on objects there are. */
     get isCreation(): boolean {
         return this.target === undefined && this.object.method(this.method).kind === "create";
+    }
+
+    /** Whether the call writes a value of its own, such as the caller as a task's assignee. */
+    get isPresetting(): boolean {
+        return Object.keys(this.template.value).some(
+            (field) => this.template.inputAt(field) === undefined,
+        );
     }
 
     /** Whether the call takes everything its method takes, presetting nothing. */

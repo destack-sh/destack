@@ -5,28 +5,54 @@ import { ObjectGroup, ObjectView, ObjectViewArrangement } from "./view.ts";
 test("key groups apart by value", () => {
     // tell a missing value, a text and a number apart, even where they print alike
     const values = [null, "null", "1", 1];
-    const keys = values.map((value) => ObjectGroup.key({ value, rows: [], object: undefined }));
+    const keys = values.map(
+        (value) =>
+            new ObjectGroup({ by: "status", value, rows: [], object: undefined, outer: undefined })
+                .key,
+    );
 
     expect(keys).toEqual(["null", '"null"', '"1"', "1"]);
+});
+
+test("key an inner group after its outer group", () => {
+    // key the assignee's group inside the started group by both values
+    const outer = new ObjectGroup(
+        { by: "status", value: "started", rows: [], object: undefined, outer: undefined },
+        (group) => [
+            new ObjectGroup({
+                by: "assignee",
+                value: "ada",
+                rows: [],
+                object: undefined,
+                outer: group,
+            }),
+        ],
+    );
+    const [inner] = outer.groups;
+
+    expect([inner?.key, inner?.chain.map((each) => each.by)]).toEqual([
+        '"started"/"ada"',
+        ["status", "assignee"],
+    ]);
+});
+
+test("chain no field for the one group of every object", () => {
+    expect(ObjectGroup.all([]).chain).toEqual([]);
 });
 
 test("place a moved row after the row before the next", () => {
     // move b before d, to the end, and to the start
     const rows = ["a", "b", "c", "d"].map((id) => ({ id }));
-    const group = { value: null, rows, object: undefined };
-    const places = [
-        ObjectGroup.after(group, "b", "d"),
-        ObjectGroup.after(group, "b", undefined),
-        ObjectGroup.after(group, "b", "a"),
-    ];
+    const group = ObjectGroup.all(rows);
+    const places = [group.after("b", "d"), group.after("b", undefined), group.after("b", "a")];
 
     expect(places).toEqual(["c", "d", null]);
 });
 
 test("refuse a next row the group does not have", () => {
-    const group = { value: null, rows: [{ id: "a" }], object: undefined };
+    const group = ObjectGroup.all([{ id: "a" }]);
 
-    expect(() => ObjectGroup.after(group, "a", "z")).toThrow(
+    expect(() => group.after("a", "z")).toThrow(
         new TypeError("row 'z' is missing: the group has no such row"),
     );
 });
@@ -37,7 +63,7 @@ test("arrange a view in place of its own arrangement", () => {
         name: "active",
         title: t`Active`,
         where: { status: "todo" },
-        groupBy: "status",
+        groupBy: ["status"],
         collapsed: ['"done"'],
         layout: { kind: "list" },
     });
@@ -45,7 +71,7 @@ test("arrange a view in place of its own arrangement", () => {
     const person = { layout: { kind: "table" } } satisfies ObjectViewArrangement;
 
     // keep the view as it is under its own, and drop its grouping and folds under the person's
-    expect(own).toEqual({ groupBy: "status", collapsed: ['"done"'], layout: { kind: "list" } });
+    expect(own).toEqual({ groupBy: ["status"], collapsed: ['"done"'], layout: { kind: "list" } });
     expect(ObjectViewArrangement.apply(view, own)).toEqual(view);
     expect(ObjectViewArrangement.apply(view, person)).toEqual({
         name: "active",

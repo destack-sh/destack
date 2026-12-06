@@ -643,6 +643,9 @@ export const RecordExecution = {
                       execution,
                   );
 
+        // stamp the time each state field starts in its state
+        const states = object.stamps(decoded, undefined, context.now);
+
         // give a customizable object the defaults of the properties covering it
         const properties = object.isCustomizable
             ? await Property.created(object, decoded, context, execution)
@@ -655,6 +658,7 @@ export const RecordExecution = {
             ...(context.id === undefined ? {} : { id: context.id }),
             scope: context.scope,
             ...numbered,
+            ...states,
             ...(object.storage === "ephemeral" ? { writerId: context.writerId } : {}),
             ...callers,
             ...(isTimed ? { createdAt: context.now, updatedAt: context.now } : {}),

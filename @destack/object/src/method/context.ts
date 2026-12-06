@@ -932,8 +932,12 @@ export class MethodContext<
         const target = RecordedRow.parse(this.target);
         const columns = this.object.table[TABLE].columns;
 
+        // stamp the time of each state the changes move
+        const moved = this.object.stamps(changes, this.target, this.now);
+
         return {
             ...changes,
+            ...moved,
             revision: target.revision + 1,
             ...(Object.hasOwn(columns, "updatedAt") ? { updatedAt: this.now } : {}),
             ...(Object.hasOwn(columns, "updatedById")

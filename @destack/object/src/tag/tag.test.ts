@@ -189,17 +189,33 @@ test("offer tag actions", async () => {
     }
     const added = await healthy();
     const taggings = await work.tagging.findMany({ scope: spaceId });
-    for (const input of await inputs(remove)) {
-        await work.tagging.untag({ scope: spaceId, ...input });
+
+    // remove Health from both by picking one of its taggings, which the removal reads the tag of
+    const picked = present(taggings[0], "a tagging of Health");
+    const removals = await present(remove.call, "the removal's call").calls(
+        { values: { tasks: values.tasks, tagging: tagging.reference(spaceId, picked.id) } },
+        { context, read: async () => [picked] },
+    );
+    for (const removal of removals) {
+        await work.tagging.untag({ scope: spaceId, ...Tagged.parse(removal.input) });
     }
 
+    // expect the removal to pick a tagging under the tasks
     expect({
         titles: [add.title, remove.title],
+        asked: remove.inputs.map(({ name, value }) => [
+            name,
+            value.kind === "object" ? value.under : undefined,
+        ]),
         added,
         taggings: taggings.length,
         removed: await healthy(),
     }).toEqual({
         titles: [t.context("action")`Add tag`, t.context("action")`Remove tag`],
+        asked: [
+            ["tasks", undefined],
+            ["tagging", "parent"],
+        ],
         added: ["Post", "Run"],
         taggings: 2,
         removed: [],

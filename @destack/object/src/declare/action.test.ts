@@ -551,15 +551,9 @@ test("offer available actions", () => {
         started: names([started]),
         both: names([todo, started]),
     }).toEqual({
-        todo: [
-            "ticket.escalate",
-            "ticket.edit",
-            "ticket.delete",
-            "ticket.start",
-            "ticket.setTitle",
-        ],
-        started: ["ticket.edit", "ticket.delete", "ticket.finish", "ticket.setTitle"],
-        both: ["ticket.edit", "ticket.delete", "ticket.setTitle"],
+        todo: ["ticket.escalate", "ticket.delete", "ticket.start", "ticket.setTitle"],
+        started: ["ticket.delete", "ticket.finish", "ticket.setTitle"],
+        both: ["ticket.delete", "ticket.setTitle"],
     });
 });
 
@@ -1138,12 +1132,42 @@ test("offer by object state", () => {
         managed: names({ managerInstallationId: "installation-1" }),
         detached: names({ managerInstallationId: "installation-1", detachedAt: 1 }),
     }).toEqual({
-        used: ["page.update", "page.delete", "page.archive", "page.setTitle"],
+        used: ["page.delete", "page.archive", "page.setTitle"],
         archived: ["page.delete", "page.unarchive"],
         deleted: ["page.restore", "page.purge"],
-        managed: ["page.update", "page.delete", "page.archive", "page.detach", "page.setTitle"],
-        detached: ["page.update", "page.delete", "page.archive", "page.attach", "page.setTitle"],
+        managed: ["page.delete", "page.archive", "page.detach", "page.setTitle"],
+        detached: ["page.delete", "page.archive", "page.attach", "page.setTitle"],
     });
+});
+
+test("leave out what setters cover", () => {
+    // let people set a step's state and title, through a move or an edit of both
+    const step = defineObject(
+        {
+            name: "step",
+            plural: "steps",
+            title: t`${plural(argument("count"), { one: "Step", other: "Steps" })}`,
+            scope: device,
+            fields: {
+                title: field.string(schema.string()),
+                state: field.state({
+                    initial: "todo",
+                    final: ["done"],
+                    transitions: {
+                        finish: { from: ["todo"], to: "done", permission: "update" },
+                    },
+                }),
+            },
+            access: { permissions: { update: none() } },
+        },
+        (method) => ({ edit: method.update("update", { fields: ["title", "state"] }) }),
+    );
+    const names = step
+        .actions([{ id: "step-1", title: "Plan", state: "todo" }], [], PERSON)
+        .map(({ name }) => name);
+
+    // expect only the setters, which offer the states the move enters and the title the edit writes
+    expect(names).toEqual(["step.setTitle", "step.setState"]);
 });
 
 test("offer preset actions", () => {
@@ -1170,11 +1194,28 @@ test("offer preset actions", () => {
     const names = (declared: readonly Action[]) =>
         team.actions([{ id: "team-1" }], declared, PERSON).map((action) => action.name);
 
-    // expect the edit beside both, and the methods every object takes
+    // expect both beside the setters, which leave the edit nothing to add
     expect([names([close]), names([rename])]).toEqual([
-        ["team.close", "team.edit", "team.setName", "team.setStatus"],
-        ["team.rename", "team.edit", "team.setName", "team.setStatus"],
+        ["team.close", "team.setName", "team.setStatus"],
+        ["team.rename", "team.setName", "team.setStatus"],
     ]);
+});
+
+test("tell the calls that write values of their own", () => {
+    // close teams by a preset status, and rename them by a name the person gives
+    const owner = { package: notes };
+    const close = defineAction(
+        {
+            name: "team.close",
+            title: t`Close`,
+            input: { teams: selected(team) },
+            call: ({ teams }) => teams.prepare("edit", { status: "closed" }),
+        },
+        owner,
+    );
+    const setter = team.setter("name");
+
+    expect([close.call?.isPresetting, setter.call?.isPresetting]).toEqual([true, false]);
 });
 
 test("refuse invalid inputs", async () => {

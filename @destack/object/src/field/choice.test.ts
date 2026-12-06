@@ -165,18 +165,18 @@ test("group by reference order", () => {
         name: "board",
         title: t`Board`,
         layout: { kind: "board" },
-        groupBy: "status",
+        groupBy: ["status"],
         hasEmptyGroups: true,
     };
     const rows = [
         { title: "a", status: status.reference("space-1", "status-2") },
         { title: "b", status: status.reference("space-1", "status-9") },
     ];
-    const groups = task.groups(view, rows, ["status-1", "status-2"]);
+    const groups = task.groups(view, rows, [["status-1", "status-2"]]);
 
     // a reference lists no values of its own, so the caller gives the referenced objects' order
     expect({
-        listed: task.groupValues(view),
+        listed: task.groupValues(view, "status"),
         groups: groups.map((group) => [group.value, group.rows.map((row) => row.title)]),
     }).toEqual({
         listed: undefined,

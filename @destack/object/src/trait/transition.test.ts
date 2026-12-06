@@ -8,6 +8,8 @@ import { ObjectRemote } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
+import type { ObjectView } from "../presentation/view.ts";
+import type { Simulation } from "@destack/environment/simulation";
 import { device } from "../object/device.ts";
 import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
 import { defineDatabase } from "@destack/db";
@@ -76,6 +78,69 @@ test("complete by labeled transition", async () => {
     expect([task.fields.status.label, done?.status]).toEqual([t`Status`, "done"]);
 });
 
+test("stamp the time a state changes", async () => {
+    // create a task, then finish it a day later
+    const simulation = testSimulation();
+    const tasks = await openTasks(simulation);
+    const created = await tasks.task.create({ title: "Write" }).predicted;
+    const start = simulation.clock.now();
+    await simulation.jump(start + DAY);
+    await tasks.task.complete({ id: created.id });
+    const done = await tasks.task.findFirst({ where: { id: created.id } });
+
+    // stamp the creation's time, then the completion's
+    expect([created.statusChangedAt, done?.statusChangedAt]).toEqual([start, start + DAY]);
+});
+
+test("show the objects finished within a window", async () => {
+    // finish one task, a second two days later, and leave a third open
+    const simulation = testSimulation();
+    const tasks = await openTasks(simulation);
+    const [early, late] = await Promise.all(
+        ["Plan", "Write"].map(async (title) => await tasks.task.create({ title }).predicted),
+    );
+    await tasks.task.create({ title: "Ship" }).predicted;
+    await tasks.task.complete({ id: present(early, "a task").id });
+    await simulation.jump(simulation.clock.now() + 2 * DAY);
+    await tasks.task.complete({ id: present(late, "a task").id });
+
+    // show the open task and the one finished within the past day, then the open one alone
+    const titles = async (completed: ObjectView["completed"]) => {
+        const view: ObjectView = {
+            name: "all",
+            title: t`All`,
+            layout: { kind: "list" },
+            orderBy: { title: "asc" },
+            ...(completed === undefined ? {} : { completed }),
+        };
+        const [group] = await tasks.task.groups({ view });
+
+        return present(group, "the one group").rows.map((row) => row.title);
+    };
+
+    expect([await titles("all"), await titles("day"), await titles("none")]).toEqual([
+        ["Plan", "Ship", "Write"],
+        ["Ship", "Write"],
+        ["Ship"],
+    ]);
+});
+
+test("guard the time a state changes as the state", () => {
+    // follow a review only reviewers read, and a stage anyone with the object reads
+    const review = {
+        initial: "pending",
+        final: ["approved"],
+        transitions: { approve: { from: ["pending"], to: "approved", permission: "review" } },
+    };
+    const guarded = field.state(review).guard({ read: "review" });
+    const open = field.state(review);
+
+    expect([guarded.changeTime().access, open.changeTime().access]).toEqual([
+        { read: "review" },
+        undefined,
+    ]);
+});
+
 test("refuse unreachable states", async () => {
     // finish a task, then cancel it, which only an open task may be
     const tasks = await openTasks();
@@ -135,8 +200,10 @@ test("undo along transitions", () => {
 });
 
 /** Store a device's tasks in memory, as the device. */
-async function openTasks(): Promise<DeviceReplica<{ task: typeof task }>> {
-    const environment = testSimulation().environment("device");
+async function openTasks(
+    simulation: Simulation = testSimulation(),
+): Promise<DeviceReplica<{ task: typeof task }>> {
+    const environment = simulation.environment("device");
     const database = await connectBunSqlite(":memory:", [], { environment });
     onTestFinished(() => database.close());
     const id = Identifier.create("device", environment);
@@ -154,6 +221,9 @@ async function openTasks(): Promise<DeviceReplica<{ task: typeof task }>> {
 
     return client;
 }
+
+/** A day in milliseconds. */
+const DAY = 86_400_000;
 
 /** The space the articles live in. */
 const SPACE_ID = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000051");

@@ -754,6 +754,12 @@
             "locations": ["src/text/text.scenario.ts"],
             "translation": "Het ‘quick’ van elke pagina verwijderen en het woord behouden dat een andere persoon erin typte, elke bewerking binnen haar statements."
         },
+        "oh9einko2o8a": {
+            "source": "ID",
+            "context": "label",
+            "locations": ["src/trait/numbered.ts"],
+            "translation": "ID"
+        },
         "p8eovlqfj5h6": {
             "source": "Duplicates",
             "context": "option",

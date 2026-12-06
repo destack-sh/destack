@@ -2,7 +2,12 @@ import type { IconName } from "@destack/icon/name";
 import { argument, type Localization, type Message, t } from "@destack/locale";
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { ObjectLayout } from "../layout/layout.ts";
-import { type ObjectGroup, ObjectView } from "../presentation/view.ts";
+import {
+    type ObjectCompleted,
+    ObjectGroup,
+    type ObjectGroupListing,
+    ObjectView,
+} from "../presentation/view.ts";
 import { AuditTarget } from "../audit/execution.ts";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { Issues } from "../error/detail.ts";
@@ -41,12 +46,14 @@ import {
     sql,
     type SQL,
     TABLE,
+    type Scalar,
     type Table,
     type TreeColumns,
     type RecordImage,
     type SelectRecord,
     type TableCondition,
     JsonKey,
+    now,
 } from "@destack/db";
 import type { Cursor, RowChange, Snapshot } from "@destack/db/database";
 import {
@@ -89,6 +96,7 @@ import {
     type ReferenceOf,
     RollupField,
     type TextField,
+    StateMachine,
 } from "../field/field.ts";
 import type { Handler, TypesOf } from "../method/context.ts";
 import { CallSite } from "../method/site.ts";
@@ -271,6 +279,14 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     /** The references held within a field their row shares with their target, by reference. */
     withinFields?: ReadonlyMap<string, string>;
 }
+
+/** How far back each window of finished objects goes, a month as 30 days. */
+const COMPLETED_WINDOWS: Readonly<Record<Exclude<ObjectCompleted, "all">, Duration | undefined>> = {
+    day: { days: 1 },
+    week: { weeks: 1 },
+    month: { days: 30 },
+    none: undefined,
+};
 
 /** The caches of object types. */
 const ObjectCache = {
@@ -1080,6 +1096,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.derived.ordering();
     }
 
+    /** The order the objects list in by default: by place, by number, else none. */
+    get order(): Readonly<Record<string, "asc">> | undefined {
+        // by the place a person gives each
+        if (this.ordering !== undefined) {
+            return { position: "asc", id: "asc" };
+        }
+        // by the number the store issues each
+        else if (this.numbering !== undefined) {
+            return { number: "asc", id: "asc" };
+        }
+        // in no order
+        else {
+            return undefined;
+        }
+    }
+
     /** How the store numbers the objects, absent for a type numbering none. */
     get numbering(): Numbering | undefined {
         return this.derived.numbering();
@@ -1638,7 +1670,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         context: ActionContext,
         window?: TimeScale,
     ): Query {
-        // meet the view's condition where it runs, and show only a tree's top objects unless it nests
+        // meet the view's condition where it runs, show only a tree's top objects unless it nests,
+        //  and leave out the finished objects the view hides
         const bound =
             view.where === undefined ? undefined : ActionContext.bind(view.where, context);
         const { tree } = this;
@@ -1646,11 +1679,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             tree === undefined || view.hasNested === true
                 ? []
                 : [{ [tree.parent]: { isNull: true } }];
-        const conditions = [query.where, bound, ...top].filter((each) => each !== undefined);
+        const unfinished =
+            view.completed === undefined || view.completed === "all"
+                ? []
+                : this.unfinished(COMPLETED_WINDOWS[view.completed]).map((each) =>
+                      ActionContext.bind(each, context),
+                  );
+        const conditions = [query.where, bound, ...top, ...unfinished].filter(
+            (each) => each !== undefined,
+        );
         const where = conditions.length <= 1 ? conditions[0] : { AND: conditions };
 
-        // order by its group, then its own order
-        const grouped = view.groupBy === undefined ? {} : { [view.groupBy]: "asc" };
+        // order by its groups, outer first, then its own order
+        const grouped = Object.fromEntries((view.groupBy ?? []).map((by) => [by, "asc"]));
         const orderBy = { ...grouped, ...view.orderBy, ...query.orderBy };
         const ordered = {
             ...query,
@@ -1667,30 +1708,95 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** List the values a view groups by in order, none for a reference or a subject field. */
-    groupValues(
-        view: ObjectView,
-        properties: Readonly<Record<string, Field>> = {},
-    ): readonly (string | number)[] | undefined {
-        return this.grouping(view, properties).field.choices?.map((choice) => choice.value);
+    /** Read the times a write stamps on the state fields it moves, all of them on a creation. */
+    stamps(
+        changes: Readonly<Record<string, unknown>>,
+        before: Readonly<Record<string, unknown>> | undefined,
+        time: number,
+    ): Readonly<Record<string, number>> {
+        return Object.fromEntries(
+            Object.entries(this.fields).flatMap(([name, field]) =>
+                field.machine !== undefined &&
+                (before === undefined ||
+                    (Object.hasOwn(changes, name) && changes[name] !== before[name]))
+                    ? [[StateMachine.changed(name), time]]
+                    : [],
+            ),
+        );
     }
 
-    /** Group rows by a view's field, ordered by its values, its referenced objects or the rows. */
+    /** The reference field whose object titles each object, such as a tagging's tag, else none. */
+    get titledBy(): string | undefined {
+        const { title } = this.presentation;
+
+        return title !== undefined && this.fields[title]?.isObjectReference === true
+            ? title
+            : undefined;
+    }
+
+    /** Check whether any of the objects' fields has a final state, such as a task's done status. */
+    get isFinishable(): boolean {
+        return Object.values(this.fields).some((field) => (field.machine?.final ?? []).length > 0);
+    }
+
+    /** List the conditions leaving out objects in a final state, but those finished in a window. */
+    unfinished(window: Duration | undefined): JsonCondition[] {
+        return Object.entries(this.fields).flatMap(([name, field]): JsonCondition[] => {
+            // leave out a field without final states
+            const final = field.machine?.final ?? [];
+            if (final.length === 0) {
+                return [];
+            }
+
+            // leave out the final states, except those entered within the window
+            const open = { [name]: { notIn: [...final] } };
+            if (window === undefined) {
+                return [open];
+            }
+            const recent = { [StateMachine.changed(name)]: { gte: now.minus(window) } };
+
+            return [Condition.json({ OR: [open, recent] })];
+        });
+    }
+
+    /** List the values a view's field groups by in order, none for a reference or a subject. */
+    groupValues(
+        view: ObjectView,
+        by: string,
+        properties: Readonly<Record<string, Field>> = {},
+    ): readonly (string | number)[] | undefined {
+        return this.grouping(view, by, properties).field.choices?.map((choice) => choice.value);
+    }
+
+    /** Group rows by a view's fields, outer first, each level ordered by its listing. */
     groups<Item extends JsonObject>(
         view: ObjectView,
         rows: readonly Item[],
-        values: readonly (string | number)[] | readonly JsonObject[] | undefined,
+        listings: readonly ObjectGroupListing[],
         properties: Readonly<Record<string, Field>> = {},
     ): ObjectGroup<Item>[] {
-        // bucket the rows by their value in one pass, a reference's by its identifier
-        const { field, name } = this.grouping(view, properties);
-        const valueOf = (row: Item) => {
-            const value = JsonKey.read(row, name);
+        return this.#groupsAt(view, rows, listings, properties, undefined);
+    }
 
-            return !field.isObjectReference || value === null || value === undefined
-                ? value
-                : ObjectReference.parse(value).id;
-        };
+    /** Group rows by the view's field after an outer group's, ordered by its listing. */
+    #groupsAt<Item extends JsonObject>(
+        view: ObjectView,
+        rows: readonly Item[],
+        listings: readonly ObjectGroupListing[],
+        properties: Readonly<Record<string, Field>>,
+        outer: ObjectGroup<Item> | undefined,
+    ): ObjectGroup<Item>[] {
+        // read the field of the level, none past the view's last one
+        const level = outer?.chain.length ?? 0;
+        const by = view.groupBy?.[level];
+        if (by === undefined) {
+            return [];
+        }
+        const values = listings[level];
+
+        // bucket the rows by their value in one pass, a reference's by its identifier
+        const { field } = this.grouping(view, by, properties);
+        const valueOf = (row: Item) => this.grouped(view, by, row, properties);
         const bucketed = Map.groupBy(rows, (row) => valueOf(row));
         const found = [...bucketed.keys()].filter((value) => typeof value === "string");
 
@@ -1706,25 +1812,38 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const ordered =
             values === undefined ? found : objects.size > 0 ? [...objects.keys()] : choices;
 
-        // group in that order, leaving out the empty groups the view hides and empty archived ones
-        const groups = ordered.map((value) => ({
-            value,
-            rows: bucketed.get(value) ?? [],
-            object: objects.get(String(value)),
-        }));
-        const shown = groups.filter(
-            (each) =>
-                each.rows.length > 0 ||
-                (view.hasEmptyGroups === true && !field.isArchived(each.value)),
-        );
-
-        // put the rows without a listed value first
+        // put the rows without a listed value first, then each value in that order
         const ordering = new Set<unknown>(ordered);
         const rest = rows.filter((row) => !ordering.has(valueOf(row)));
+        const buckets = [
+            ...(rest.length === 0 ? [] : [{ value: null, rows: rest }]),
+            ...ordered.map((value) => ({ value, rows: bucketed.get(value) ?? [] })),
+        ];
 
-        return rest.length === 0
-            ? shown
-            : [{ value: null, rows: rest, object: undefined }, ...shown];
+        // leave out the empty groups the view hides and empty archived ones
+        const shown = buckets.filter(
+            (each) =>
+                each.rows.length > 0 ||
+                (each.value !== null &&
+                    view.hasEmptyGroups === true &&
+                    !field.isArchived(each.value)),
+        );
+
+        // group each bucket's rows by the next field, inside the group
+        return shown.map(
+            (bucket) =>
+                new ObjectGroup(
+                    {
+                        by,
+                        value: bucket.value,
+                        rows: bucket.rows,
+                        object:
+                            bucket.value === null ? undefined : objects.get(String(bucket.value)),
+                        outer,
+                    },
+                    (group) => this.#groupsAt(view, bucket.rows, listings, properties, group),
+                ),
+        );
     }
 
     /** Read the values an object takes to show in a view's group: its filter's and the group's. */
@@ -1746,11 +1865,78 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }),
         );
 
-        // then the value of the group's field, as an object of the group holds it
-        const grouped =
-            view.groupBy === undefined ? [] : [this.#groupValue(view, group, properties)];
+        // then the value of the group's field and of each group around it
+        const grouped = this.#groupValues(view, group, properties);
 
         return Object.fromEntries([...fixed, ...grouped]);
+    }
+
+    /** Read the values of a group and its outer groups, as an object of the group stores them. */
+    #groupValues(
+        view: ObjectView,
+        group: ObjectGroup,
+        properties: Readonly<Record<string, Field>>,
+    ): [string, JsonValue][] {
+        return group.chain.map((each) => this.#groupValue(view, each, properties));
+    }
+
+    /** Group an aggregate by the columns the table stores, a reference by each column of it. */
+    stored(groupBy: readonly string[]): string[] {
+        // read a reference by its stored parts and the row's own parts it shares
+        const { composites } = this.table[TABLE];
+        const columns = groupBy.flatMap((name) => {
+            const composite = composites[name];
+
+            return composite === undefined
+                ? [name]
+                : [...composite.columns, ...Object.values(composite.shared)];
+        });
+
+        return [...new Set(columns)];
+    }
+
+    /** Read a measured group's values as an object stores them, a reference from its columns. */
+    composed(
+        groupBy: readonly string[],
+        group: Readonly<Record<string, Scalar>>,
+    ): Record<string, JsonValue> {
+        const { composites } = this.table[TABLE];
+
+        return Object.fromEntries(
+            groupBy.map((name) => {
+                const composite = composites[name];
+
+                return [
+                    name,
+                    composite === undefined ? (group[name] ?? null) : composite.read(group),
+                ];
+            }),
+        );
+    }
+
+    /** Read the value a row groups under by a view's field, an object by its identifier. */
+    grouped(
+        view: ObjectView,
+        by: string,
+        row: JsonObject,
+        properties: Readonly<Record<string, Field>> = {},
+    ): unknown {
+        // read the field the view groups by, and the row's value of it
+        const { field, name } = this.grouping(view, by, properties);
+        const value = JsonKey.read(row, name);
+
+        // read the value as it is, else an object's identifier, refusing an object without one
+        if (!field.isObjectReference || value === null || value === undefined) {
+            return value;
+        }
+        const id = ObjectType.#idOf(value);
+        if (id === undefined) {
+            throw new TypeError(
+                `group value of '${name}' is invalid: ${JSON.stringify(value)} has no identifier`,
+            );
+        }
+
+        return id;
     }
 
     /** Read the value of a group's field as an object of the group holds it. */
@@ -1760,7 +1946,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         properties: Readonly<Record<string, Field>>,
     ): [string, JsonValue] {
         // read the grouping field, an object of the group, and the key a property path names
-        const { field, name } = this.grouping(view, properties);
+        const { field, name } = this.grouping(
+            view,
+            present(group.by, "the field the group groups by"),
+            properties,
+        );
         const [member] = group.rows;
         const key = JsonKey.split(name);
 
@@ -1786,12 +1976,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
     }
 
-    /** Read the label of a field, or of the attachments under their plural. */
+    /** Read the label of a field, of the attachments under their plural, or of a record time. */
     label(name: string): Message | string | undefined {
         return (
             this.fields[name]?.label ??
-            this.attachments.find(({ object }) => object.plural === name)?.label
+            this.attachments.find(({ object }) => object.plural === name)?.label ??
+            RECORD_TIMES.find((input) => input.name === name)?.label
         );
+    }
+
+    /** Check whether a column is a time every record stores, such as `createdAt`. */
+    isRecordTime(name: string): boolean {
+        return this.storage !== "events" && RECORD_TIMES.some((input) => input.name === name);
     }
 
     /** Find a field by name: a declared one, else a property's, as `properties.priority`. */
@@ -1836,6 +2032,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     source: "picked",
                     where: undefined,
                     within: undefined,
+                    under: undefined,
                 },
             });
 
@@ -1890,13 +2087,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
-    /** Read the field a view groups by and its name, refusing one that groups nothing. */
+    /** Read a field a view groups by, refusing one that groups nothing. */
     grouping(
         view: ObjectView,
+        by: string,
         properties: Readonly<Record<string, Field>> = {},
     ): { readonly field: Field; readonly name: string } {
         // require a declared field or a property that groups objects
-        const by = present(view.groupBy, `the field view '${view.name}' groups by`);
         const { fields = {} } = this.declared.source;
         const field = fields[by] ?? properties[by];
         if (field === undefined || !field.isGrouping) {
@@ -2153,11 +2350,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     : [],
             ),
         );
+        const settable = this.#settable();
         const derived = Object.keys(this.methods).flatMap((name) => {
             // title the method when clients call it on an object
             const title = this.#actionTitle(name, rows);
 
             return covered.has(name) ||
+                this.#isSetterCovered(name, settable) ||
                 !this.#isClientMethod(name) ||
                 title === undefined ||
                 !rows.every((row) => this.#runsOn(name, row))
@@ -2180,6 +2379,33 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const attached = this.attachers().filter((action) => !named.has(action.name));
 
         return [...own, ...derived, ...set, ...attached];
+    }
+
+    /** Report whether setters cover a method: an update or transition of settable fields. */
+    #isSetterCovered(
+        this: ObjectType,
+        name: string,
+        settable: ReadonlyMap<string, string>,
+    ): boolean {
+        // hide a transition of a state field that has a setter
+        const { kind } = this.method(name);
+        if (kind === "transition") {
+            const [field] = Object.entries(this.fields).find(
+                ([, each]) => each.machine?.transitions[name] !== undefined,
+            ) ?? [undefined];
+
+            return field !== undefined && settable.has(field);
+        }
+        // hide an update whose fields all have setters, labels aside
+        else if (kind === "update") {
+            const fields = this.inputs(name).filter(
+                (input) => this.#fieldOf(input.name) !== undefined,
+            );
+
+            return fields.length > 0 && fields.every((input) => settable.has(input.name));
+        }
+
+        return false;
     }
 
     /** Build the action calling an attachment's titled method under each selected object. */
@@ -2207,15 +2433,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 source: "selected",
                 where: undefined,
                 within: undefined,
+                under: undefined,
             },
         });
-        const inputs = attachment
-            .inputs(name)
-            .filter((input) => input.name !== "parent")
-            .map((input) => input.narrow(this.narrowed(attachment, input.name)));
-        const template = Template.of(
-            Object.fromEntries(inputs.map((input) => [input.name, new Variable(input.name)])),
-        );
+        const { inputs, template } =
+            method.kind === "delete"
+                ? this.#removing(attachment, name)
+                : this.#adding(attachment, name);
         const call = new ActionCall(name, {
             object: attachment,
             method: name,
@@ -2230,6 +2454,54 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             { name: Action.nameOf(attachment, name), title: method.title },
             call,
         );
+    }
+
+    /** Read what adding an attachment under each selected object asks, the parent aside. */
+    #adding(
+        this: ObjectType,
+        attachment: ObjectType,
+        name: string,
+    ): { readonly inputs: ActionInput[]; readonly template: Template } {
+        // ask each input the method takes, narrowed to the types the attachment allows here
+        const inputs = attachment
+            .inputs(name)
+            .filter((input) => input.name !== "parent")
+            .map((input) => input.narrow(this.narrowed(attachment, input.name)));
+        const template = Template.of(
+            Object.fromEntries(inputs.map((input) => [input.name, new Variable(input.name)])),
+        );
+
+        return { inputs, template };
+    }
+
+    /** Read what removing an attachment asks: one of those under the selected objects. */
+    #removing(
+        this: ObjectType,
+        attachment: ObjectType,
+        name: string,
+    ): { readonly inputs: ActionInput[]; readonly template: Template } {
+        // pick one of the attachments under the selected objects
+        const picked = new ActionInput({
+            name: attachment.name,
+            label: undefined,
+            presence: "required",
+            value: {
+                kind: "object",
+                types: [attachment],
+                source: "picked",
+                where: undefined,
+                within: undefined,
+                under: "parent",
+            },
+        });
+
+        // read each field the method finds it by, but its parent, from the picked one
+        const keys = (attachment.method(name).key ?? []).filter((key) => key !== "parent");
+        const template = Template.of(
+            Object.fromEntries(keys.map((key) => [key, new Variable(`${attachment.name}.${key}`)])),
+        );
+
+        return { inputs: [picked], template };
     }
 
     /** Build the action setting an input people set, refusing an input no update takes. */
@@ -2263,6 +2535,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         return action;
+    }
+
+    /** Check whether people set an input one value at a time, through an update clients call. */
+    isSettable(this: ObjectType, input: string): boolean {
+        return this.#settable().has(input);
     }
 
     /** List the action setting each input people set one value of. */
@@ -4825,7 +5102,17 @@ type DefinedFields<Definition extends ObjectDefinition> = NonNullable<Definition
     PresentationFieldsOf<Option<Definition, "presentable">> &
     OrderedFieldsOf<Option<Definition, "orderable">> &
     NumberedFieldsOf<Option<Definition, "numbered">> &
-    CustomizedFieldsOf<Option<Definition, "customizable">>;
+    CustomizedFieldsOf<Option<Definition, "customizable">> &
+    StateTimesOf<NonNullable<Definition["fields"]>>;
+
+/** The times a definition's state fields last changed, such as statusChangedAt. */
+type StateTimesOf<Fields> = {
+    readonly [
+        Key in keyof Fields as Fields[Key] extends { readonly machine: StateMachine }
+            ? `${Key & string}ChangedAt`
+            : never
+    ]: ReturnType<Field["changeTime"]>;
+};
 
 /** The permissions a definition's objects have. */
 type DefinedPermissions<Definition> =

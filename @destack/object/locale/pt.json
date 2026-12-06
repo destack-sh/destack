@@ -754,6 +754,12 @@
             "locations": ["src/text/text.scenario.ts"],
             "translation": "Eliminar o «quick» de cada página mantendo a palavra que outra pessoa escreveu lá dentro, cada edição dentro das suas instruções."
         },
+        "oh9einko2o8a": {
+            "source": "ID",
+            "context": "label",
+            "locations": ["src/trait/numbered.ts"],
+            "translation": "ID"
+        },
         "p8eovlqfj5h6": {
             "source": "Duplicates",
             "context": "option",

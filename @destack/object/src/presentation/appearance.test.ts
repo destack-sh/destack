@@ -45,7 +45,7 @@ const task = defineObject({
                 title: t`Open`,
                 where: { state: { ne: "done" } },
                 layout: { kind: "board" },
-                groupBy: "state",
+                groupBy: ["state"],
             },
         ],
     },

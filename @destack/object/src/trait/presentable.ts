@@ -82,7 +82,7 @@ export const OBJECT_SCHEMAS: SchemaRegistry = {
 
 /** How an object type presents its objects, piece by piece. */
 export interface PresentableOptions {
-    /** The field titling each object, its `title` or `name` field when absent. */
+    /** The field titling each object, a string or a reference, `title` or `name` when absent. */
     readonly title?: string;
     /** The field shown under the title. */
     readonly subtitle?: string;
@@ -234,12 +234,20 @@ export const Presentable = {
         const options = Presentable.options(definition) ?? {};
         const fields = definition.fields ?? {};
         const title = options.title ?? TITLE_FIELDS.find((name) => Object.hasOwn(fields, name));
-        for (const named of [title, options.subtitle]) {
-            if (named !== undefined && !Presentable.isText(fields[named])) {
-                throw new TypeError(
-                    `object '${definition.name}' presents '${named}', which is not a string field`,
-                );
-            }
+        if (
+            title !== undefined &&
+            !Presentable.isText(fields[title]) &&
+            fields[title]?.isObjectReference !== true
+        ) {
+            throw new TypeError(
+                `object '${definition.name}' presents '${title}', which is not a string or a reference field`,
+            );
+        }
+        const { subtitle } = options;
+        if (subtitle !== undefined && !Presentable.isText(fields[subtitle])) {
+            throw new TypeError(
+                `object '${definition.name}' presents '${subtitle}', which is not a string field`,
+            );
         }
         const { icon, color } = options;
 

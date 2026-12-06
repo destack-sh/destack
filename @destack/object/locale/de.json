@@ -754,6 +754,12 @@
             "locations": ["src/text/text.scenario.ts"],
             "translation": "Das „quick“ jeder Seite löschen und das Wort behalten, das eine andere Person darin getippt hat, jede Bearbeitung innerhalb ihrer Anweisungen."
         },
+        "oh9einko2o8a": {
+            "source": "ID",
+            "context": "label",
+            "locations": ["src/trait/numbered.ts"],
+            "translation": "ID"
+        },
         "p8eovlqfj5h6": {
             "source": "Duplicates",
             "context": "option",

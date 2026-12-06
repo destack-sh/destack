@@ -198,12 +198,17 @@ test("define, set and query properties", async () => {
         name: "priority",
         title: t`By priority`,
         layout: { kind: "board" as const },
-        groupBy: "properties.priority",
+        groupBy: ["properties.priority"],
         hasEmptyGroups: true,
     };
     const fields = Property.fields(active);
     const rows = await sales.deal.findMany({ scope, orderBy: { title: "asc" } });
-    const board = deal.groups(view, rows, deal.groupValues(view, fields), fields);
+    const board = deal.groups(
+        view,
+        rows,
+        [deal.groupValues(view, "properties.priority", fields)],
+        fields,
+    );
 
     // offer the active properties to filter, sort and group by, and show one in a deal's detail
     const localization = Localization.of(SOURCE_LOCALE, []);

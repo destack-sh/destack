@@ -149,4 +149,29 @@ test("refuse invalid presentations", () => {
     expect(declare({ traits: [searchable({ sort: ["body"] })] })).toThrow(
         "object card declares body 'sort', which is not a 'sort' field",
     );
+    expect(declare({ traits: [presentable({ title: "body" })] })).toThrow(
+        "object 'card' presents 'body', which is not a string or a reference field",
+    );
+});
+
+test("title an object by the object it refers to", () => {
+    // title a pin by what it pins, and a note by its own title
+    const pin = defineObject({
+        name: "pin",
+        plural: "pins",
+        title: t`${plural(argument("count"), { one: "Pin", other: "Pins" })}`,
+        scope: space,
+        fields: { object: field.reference() },
+        traits: [presentable({ title: "object" })],
+    });
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        traits: [presentable()],
+    });
+
+    expect([pin.titledBy, note.titledBy]).toEqual(["object", undefined]);
 });

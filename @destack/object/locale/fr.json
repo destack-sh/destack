@@ -754,6 +754,12 @@
             "locations": ["src/text/text.scenario.ts"],
             "translation": "Supprimer le « quick » de chaque page en gardant le mot qu'une autre personne y a tapé, chaque modification dans ses instructions."
         },
+        "oh9einko2o8a": {
+            "source": "ID",
+            "context": "label",
+            "locations": ["src/trait/numbered.ts"],
+            "translation": "ID"
+        },
         "p8eovlqfj5h6": {
             "source": "Duplicates",
             "context": "option",

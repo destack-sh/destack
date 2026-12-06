@@ -45,6 +45,7 @@ import {
 import { ObjectConstraint } from "./constraint.ts";
 import { claimReservation } from "../claim/reservation.ts";
 import { type SnakeCase, Casing } from "./name.ts";
+import { StateMachine } from "../field/field.ts";
 import {
     ObjectScope,
     ObjectType,
@@ -232,17 +233,27 @@ export const ObjectTable = {
         return definition.recoverable !== undefined || isFinalized;
     },
 
-    /** Read the fields an object has: its traits' and its declaration's, by name. */
+    /** Read the fields an object has: its traits', its declaration's, and its states' times. */
     fields(
         definition: ObjectDefinition,
         applied: readonly TraitInstance[],
         object: TraitObject,
     ): Readonly<Record<string, Field>> {
+        // read the traits' fields and the declared ones
         const added = applied.map(({ trait, options }) => trait.fields?.(options, object) ?? {});
+        const declared = definition.fields ?? {};
 
-        return Object.fromEntries(
-            [...added, definition.fields ?? {}].flatMap((each) => Object.entries(each)),
+        // add the time each state field last changed, which the store stamps
+        const times = Object.entries(declared).flatMap(([name, each]) =>
+            each.machine === undefined
+                ? []
+                : [[StateMachine.changed(name), each.changeTime()] as const],
         );
+
+        return Object.fromEntries([
+            ...[...added, declared].flatMap((each) => Object.entries(each)),
+            ...times,
+        ]);
     },
 
     /** Read the references a type's rows store over several columns, each as one value. */

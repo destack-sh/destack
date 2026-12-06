@@ -60,7 +60,7 @@ export const tagging = defineObject(
             // read a tag on an object as the object's readers, and put one on as its taggers
             permissions: { read: through("parent", "read"), write: through("parent", "tag") },
         },
-        traits: [nested({ in: "any", add: "tag" })],
+        traits: [nested({ in: "any", add: "tag" }), presentable({ title: "tag" })],
     },
     (method) => ({
         // put a tag on an object, once, and take it off again by the object and the tag

@@ -1,7 +1,13 @@
 import type { ActionContext } from "../declare/template.ts";
 import type { Extras } from "@destack/db";
 import type { Environment } from "@destack/environment";
-import { type JsonObject, mapValues, type TimeScale } from "@destack/schema";
+import {
+    type JsonObject,
+    type JsonValue,
+    mapValues,
+    present,
+    type TimeScale,
+} from "@destack/schema";
 import type * as sync from "@destack/sync";
 import type { AggregateGroup, ObjectReference } from "@destack/sync";
 import { CallError } from "../error/call.ts";
@@ -10,8 +16,16 @@ import { COLLECTION_READS, type CollectionRead, Method } from "../method/method.
 import type { CallInput, MethodOutput, MutationName, QueryName } from "../method/procedure.ts";
 import type { Field } from "../field/field.ts";
 import type { ObjectType } from "../object/object.ts";
-import type { ObjectGroup, ObjectView } from "../presentation/view.ts";
-import type { AggregateOptions, FindInput, FindOptions, FindResult } from "../query/item.ts";
+import { ObjectGroup, type ObjectGroupListing, type ObjectView } from "../presentation/view.ts";
+import { ObjectFacet } from "../presentation/facet.ts";
+import { ObjectTotals } from "../presentation/totals.ts";
+import type {
+    AggregateOptions,
+    ConditionOf,
+    FindInput,
+    FindOptions,
+    FindResult,
+} from "../query/item.ts";
 import type { ObjectQueryInput } from "../replica/replica.ts";
 import type { Submission } from "./submission.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
@@ -21,6 +35,14 @@ import { Subscription, ObjectQuery, type SubscribeOptions } from "./query.ts";
 import type { Observable } from "./observable.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
 import type { Upload, UploadInput, UploadSource } from "../file/client.ts";
+
+/** One group of an aggregate's objects: its fields' values as rows store them, and its measures. */
+export type ObjectAggregateGroup<Options extends sync.Aggregate = sync.Aggregate> = {
+    /** The values of the group fields, a reference whole. */
+    readonly group: { readonly [Name in keyof AggregateGroup<Options>["group"]]: JsonValue };
+    /** The measures, by name. */
+    readonly values: AggregateGroup<Options>["values"];
+};
 
 /** What a read takes beside its query: the scope it reads, and the view it shows. */
 export interface ReadOptions {
@@ -337,55 +359,143 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             ReadOptions & { readonly view: ObjectView },
         properties: Readonly<Record<string, Field>> = {},
     ): ObjectQuery<readonly ObjectGroup<FindResult<Object, Objects, Options>>[]> {
-        // read the view's rows, all in one group for a view grouping none
+        // read the view's rows
         const { view } = options;
         const object: ObjectType = this.object;
         const rows = this.findMany<Computed, Options>(options);
-        if (view.groupBy === undefined) {
-            return new ObjectQuery(
-                this.object,
-                rows.options,
-                this.#source.connection,
-                (subscribed) =>
-                    Subscription.presented(rows.subscribe(subscribed), (items) => [
-                        { value: null, rows: items, object: undefined },
-                    ]),
+
+        // list each level's values: its choices, else its referenced objects read live, else none
+        const levels = (view.groupBy ?? []).map((by) => {
+            const listed = object.groupValues(view, by, properties);
+            const target = object.grouping(view, by, properties).field.target?.();
+
+            return listed === undefined && target !== undefined
+                ? Collection.of(this.#source, target, this.#context).findMany()
+                : listed;
+        });
+
+        // join the rows with each level's listing, its objects read live, then group them
+        return new ObjectQuery(this.object, rows.options, this.#source.connection, (subscribed) => {
+            const start = Subscription.presented(rows.subscribe(subscribed), (items) => ({
+                items,
+                listings: new Array<ObjectGroupListing>(),
+            }));
+            const joined = levels.reduce(
+                (read, level) =>
+                    level instanceof ObjectQuery
+                        ? Subscription.joined(
+                              read,
+                              level.subscribe(subscribed),
+                              (earlier, found) => ({
+                                  items: earlier.items,
+                                  listings: earlier.listings.concat([found]),
+                              }),
+                          )
+                        : Subscription.presented(read, (earlier) => ({
+                              items: earlier.items,
+                              listings: earlier.listings.concat([level]),
+                          })),
+                start,
             );
-        }
 
-        // read the values the view's field or property lists, else its referenced type
-        const listed = object.groupValues(view, properties);
-        const target = object.grouping(view, properties).field.target?.();
-
-        // group by a reference in its objects' order, read live beside the rows
-        if (listed === undefined && target !== undefined) {
-            const referenced = Collection.of(this.#source, target, this.#context).findMany();
-
-            return new ObjectQuery(
-                this.object,
-                rows.options,
-                this.#source.connection,
-                (subscribed) =>
-                    Subscription.joined(
-                        rows.subscribe(subscribed),
-                        referenced.subscribe(subscribed),
-                        (items, objects) => object.groups(view, items, objects),
-                    ),
+            // group them, all in one group for a view grouping none
+            return Subscription.presented(joined, ({ items, listings }) =>
+                levels.length === 0
+                    ? [ObjectGroup.all(items)]
+                    : object.groups(view, items, listings, properties),
             );
-        }
+        });
+    }
 
-        // else group by the field's choices, or by the subjects in the order the rows give them
-        return new ObjectQuery(this.object, rows.options, this.#source.connection, (subscribed) =>
-            Subscription.presented(rows.subscribe(subscribed), (items) =>
-                object.groups(view, items, listed, properties),
-            ),
+    /** Measure a view's totals for the whole view and each group, one grouped read per depth. */
+    totals(
+        options: { readonly where?: ConditionOf<Object, Objects> } & ReadOptions & {
+                readonly view: ObjectView;
+            },
+    ): ObjectQuery<ObjectTotals> {
+        // measure the view's totals by no field, then by one more of its fields at each depth
+        const { view, where, scope, window } = options;
+        const values = view.totals ?? {};
+        const groupBy = view.groupBy ?? [];
+        const depths = [0, ...groupBy.map((_by, index) => index + 1)];
+        const levels = depths.map((depth) =>
+            this.aggregate({
+                view,
+                values,
+                groupBy: groupBy.slice(0, depth),
+                ...(where === undefined ? {} : { where }),
+                ...(scope === undefined ? {} : { scope }),
+                ...(window === undefined ? {} : { window }),
+            }),
+        );
+
+        // join each depth's groups live into the totals
+        const object: ObjectType = this.object;
+        const [first, ...rest] = levels;
+        const whole = present(first, "the measure of the whole view");
+
+        return new ObjectQuery(
+            this.object,
+            whole.options,
+            this.#source.connection,
+            (subscribed) => {
+                const start = Subscription.presented(
+                    whole.subscribe(subscribed),
+                    (groups): readonly (readonly ObjectAggregateGroup[])[] => [groups],
+                );
+                const joined = rest.reduce(
+                    (read, level) =>
+                        Subscription.joined(read, level.subscribe(subscribed), (earlier, groups) =>
+                            earlier.concat([groups]),
+                        ),
+                    start,
+                );
+
+                return Subscription.presented(
+                    joined,
+                    (read) => new ObjectTotals(object, view, read),
+                );
+            },
+        );
+    }
+
+    /** Count a view's objects by each value of a field, as a facet beside them shows. */
+    facet(
+        options: {
+            readonly name: string;
+            readonly where?: ConditionOf<Object, Objects>;
+        } & ReadOptions & { readonly view: ObjectView },
+    ): ObjectQuery<ObjectFacet> {
+        // count the objects by the field
+        const { name, view, where, scope, window } = options;
+        const counted = this.aggregate({
+            view,
+            groupBy: [name],
+            values: { count: { function: "count" } },
+            ...(where === undefined ? {} : { where }),
+            ...(scope === undefined ? {} : { scope }),
+            ...(window === undefined ? {} : { window }),
+        });
+
+        // read the counts as the facet's values, live
+        const object: ObjectType = this.object;
+
+        return new ObjectQuery(
+            this.object,
+            counted.options,
+            this.#source.connection,
+            (subscribed) =>
+                Subscription.presented(
+                    counted.subscribe(subscribed),
+                    (groups) => new ObjectFacet(object, view, name, groups),
+                ),
         );
     }
 
     /** Measure the objects per group, narrowed by a view when given. */
     aggregate<const Options extends AggregateOptions<Object, Objects>>(
         options: Options & ReadOptions,
-    ): ObjectQuery<readonly AggregateGroup<Options>[]> {
+    ): ObjectQuery<readonly ObjectAggregateGroup<Options>[]> {
         // measure the groups the options ask for, within the view's objects
         const opened: AggregateOptions<ObjectType, ObjectType> & ReadOptions = options;
         const { scope, view, window, where, ...aggregate } = opened;
@@ -395,15 +505,20 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             ...(view === undefined ? {} : { view }),
             ...(window === undefined ? {} : { window }),
         });
+        const object: ObjectType = this.object;
+        const groupBy = aggregate.groupBy ?? [];
         const asked = {
             ...(narrowed.where === undefined ? {} : { where: narrowed.where }),
-            aggregate,
+            aggregate: { ...aggregate, groupBy: object.stored(groupBy) },
         };
 
-        // read each group's values as the options type them
+        // read each group's values as rows store them, a reference whole
         const shape = (rows: readonly sync.AggregateGroup[]) =>
             rows.map((row) =>
-                mapValues<sync.AggregateGroup, AggregateGroup<Options>>(row, (value) => value),
+                mapValues<ObjectAggregateGroup, ObjectAggregateGroup<Options>>(
+                    { group: object.composed(groupBy, row.group), values: row.values },
+                    (value) => value,
+                ),
             );
 
         // measure live groups by the scope's rows, and once through the source, which reads the scope its own way

@@ -28,7 +28,7 @@ test("save and read a view", async () => {
     const board = {
         of: { packageId: viewsPackage.id, type: "task" },
         name: "by-status",
-        view: { title: t`By status`, layout: { kind: "board" as const }, groupBy: "status" },
+        view: { title: t`By status`, layout: { kind: "board" as const }, groupBy: ["status"] },
     };
     const saved = await client.objectView.create({ ...request(), ...board });
     const ungrouped = await refusal(
@@ -45,7 +45,7 @@ test("save and read a view", async () => {
             name: "by-status",
             title: t`By status`,
             layout: { kind: "board" },
-            groupBy: "status",
+            groupBy: ["status"],
         },
         ungrouped: [
             "BAD_REQUEST",

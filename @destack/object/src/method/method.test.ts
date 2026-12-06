@@ -988,6 +988,7 @@ test("prepare and settle external work", async () => {
         origin: null,
         current: null,
         status: "open",
+        statusChangedAt: clock.now(),
     });
     expect(await execute("export", exported)).toEqual(archived);
     expect(external).toEqual(["reserve Plan", `confirm ${reservation}`]);
