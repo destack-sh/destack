@@ -136,7 +136,7 @@ export interface Standing {
     readonly name: string;
     /** How far the condition is with the record's latest change. */
     readonly progress: Progress;
-    /** The condition, null before its first decision. */
+    /** The condition decided at the latest generation, null before then. */
     readonly condition: Condition | null;
 }
 
@@ -163,11 +163,11 @@ export const Status = {
     standings(status: Status, declared: readonly string[]): Standing[] {
         // take each declared condition, which must be decided at every generation
         const required = declared.map((name) => {
-            const condition = status.conditions[name] ?? null;
-            const progress =
-                condition === null || condition.observedGeneration < status.generation
-                    ? "waiting"
-                    : Status.rank(condition);
+            // drop one decided before the latest generation, waiting until decided again
+            const found = status.conditions[name] ?? null;
+            const condition =
+                found === null || found.observedGeneration < status.generation ? null : found;
+            const progress = condition === null ? "waiting" : Status.rank(condition);
 
             return { name, progress, condition };
         });
