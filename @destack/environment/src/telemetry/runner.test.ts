@@ -27,7 +27,7 @@ test("end streams their reader aborts or closes as closed by the reader", async 
     stopping.abort();
     await ending.catch(() => undefined);
     const returned = await run("returned", {}, () => waiting(new AbortController().signal));
-    await returned[Symbol.asyncIterator]().return?.();
+    await returned[Symbol.asyncIterator]().return?.(undefined);
 
     // read both as closed by their reader
     const spans = simulation.telemetry.spans.map((span) => ({
