@@ -625,7 +625,7 @@ export class ReplicaSet {
               );
     }
 
-    /** Refuse relaying a replica that has no position yet. */
+    /** Refuse relaying a replica before it has a position. */
     async requireRelayable(name: string, scope: string): Promise<void> {
         const record = await this.find(name, scope);
         if (record !== undefined && ReplicaRecord.origin(record) === undefined) {
@@ -653,7 +653,7 @@ export class ReplicaSet {
         return stale;
     }
 
-    /** Find the first scope a replica includes while it is not live or has no page yet. */
+    /** Find the first scope a replica includes that is not live or has not received a page. */
     async stale(
         publication: string,
         scopes: readonly string[],
