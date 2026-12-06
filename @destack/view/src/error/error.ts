@@ -38,6 +38,9 @@ export const ViewError = defineErrorFamily({
         // denied
         NOTIFICATION_DENIED: {},
 
+        // unauthenticated
+        SCOPE_UNAUTHENTICATED: {},
+
         // blocked
         PACKAGE_BLOCKED: {},
         SCOPE_BLOCKED: {},
@@ -48,6 +51,7 @@ export const ViewError = defineErrorFamily({
 
         // unavailable
         GEOLOCATION_UNAVAILABLE: {},
+        QUERY_UNAVAILABLE: {},
         RENDER_UNAVAILABLE: {},
 
         // unreachable

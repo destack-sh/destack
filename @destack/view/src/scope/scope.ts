@@ -1,11 +1,13 @@
+import { principal } from "@destack/access";
 import { schema } from "@destack/schema";
 import type { Setting, SettingPlacement, SettingResolution } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import type { ObjectQuery, ObjectReplica, Submission } from "@destack/object/client";
 import { type Accessor, createMemo, onCleanup } from "solid-js";
-import { useView } from "../page/context.ts";
+import { ViewContext } from "../declare/context.ts";
+import { useMount, useView } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
-import { useClient } from "./query.ts";
+import { firstOnServer, useClient } from "./query.ts";
 import { useReplica } from "./replica.ts";
 
 /** A setting where the page stands: its value, and how to place another. */
@@ -39,7 +41,7 @@ export function useSetting<Value extends schema.Schema>(
         const installation = schema.identifier("installation").parse(context.installation);
         const selection =
             kind === "user"
-                ? { scope: context.user.id, space, installation }
+                ? { scope: ViewContext.scope(context, "user"), space, installation }
                 : { scope: space, installation };
         const device =
             context.device === undefined
@@ -52,16 +54,30 @@ export function useSetting<Value extends schema.Schema>(
 
     // resolve the setting once its replica opens, then after each change in its chain or on the device
     const replica = useReplica(setting, { scope });
+    const mounted = useMount();
     const value = createMemo(() => {
+        // resolve a visitor's user setting from its default
+        const context = view();
+        if (kind === "user" && !principal.user.is(context.user)) {
+            const space = schema.identifier("space").parse(context.space);
+            const installation = schema.identifier("installation").parse(context.installation);
+
+            return declared.resolve({ scope: null, space, installation }, [], []).value;
+        }
+
         // stop following once the placement changes or the component goes
         const { selection, at } = placement();
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(
-            replica().replica,
-            (opened) => SettingValue.query(opened, declared, selection, at),
-            stopping.signal,
+        return firstOnServer(
+            follow(
+                replica().replica,
+                (opened) => SettingValue.query(opened, declared, selection, at),
+                stopping.signal,
+            ),
+            mounted,
+            { kind: "setting", name: declared.definition.name },
         );
     });
 

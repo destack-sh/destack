@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import { SpaceAddress } from "@destack/account/address";
 import { PackageMount } from "@destack/object";
 import { DeclarationName, OriginPath } from "@destack/package";
@@ -105,11 +106,21 @@ export const PREVIEW_ADDRESS = "@example";
 
 /** What the host gives a view: where and for whom it runs. */
 export const ViewContext = Object.assign(viewContext, {
-    /** Read one of a context's scopes, refusing one the host opens none for. */
-    scope(context: ViewContext, name: ContextScope): string {
-        // require a scope the host opens
-        const found = context[name];
-        if (found === undefined) {
+    /** Read one of a context's scopes, or its person's own, asking a visitor to sign in. */
+    scope(context: ViewContext, name: ContextScope | "user"): string {
+        // read the person's own scope, else one the host opens
+        const isPerson = principal.user.is(context.user);
+        const found = name === "user" ? (isPerson ? context.user.id : undefined) : context[name];
+
+        // ask a visitor to sign in for a missing scope
+        if (found === undefined && !isPerson) {
+            throw ViewError.of(
+                "SCOPE_UNAUTHENTICATED",
+                `authentication required: a visitor cannot open '${name}'`,
+            );
+        }
+        // refuse a scope the host does not open
+        else if (found === undefined) {
             throw ViewError.of(
                 "SCOPE_BLOCKED",
                 `cannot open '${name}': the host does not open it for this view`,

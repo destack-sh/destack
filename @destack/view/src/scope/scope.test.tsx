@@ -17,7 +17,7 @@ import { useClient, useObject, useQuery, useSetting, useSync } from "./index.ts"
 import { defineSetting } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { changed, frame } from "../test/dom.ts";
-import { type Environment, waitAborted } from "@destack/environment";
+import { type Environment, waitAborted, yieldToEventLoop } from "@destack/environment";
 import { ActionRegistry } from "../page/action.ts";
 
 /** A page origin that calls nothing, as a test page has none. */
@@ -383,6 +383,58 @@ test("follow a changing filter", async () => {
     expect([...new Set(shown)]).toEqual(["Apples", "Bread"]);
 });
 
+test("end a query quietly once its scope stops opening", async () => {
+    // follow cards of a scope that opens only when aborted
+    const { tab } = testWorld();
+    const reported: unknown[] = [];
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
+        reported.push(error);
+    });
+    onTestFinished(() => report.mockRestore());
+    const element = document.createElement("main");
+    const unmount = renderView(
+        () => {
+            const objects = useClient({ card });
+            const cards = useQuery(() => objects.card.findMany({}));
+
+            return (
+                <Loading fallback={<p>Loading</p>}>
+                    <p>{cards().length}</p>
+                </Loading>
+            );
+        },
+        element,
+        {
+            package: import.meta.destack.package,
+            actions: new ActionRegistry(),
+            components: () => [],
+            icons: new IconLibrary([]),
+            mount: {
+                context: CONTEXT,
+                signal: new AbortController().signal,
+                clients: () => new Map(),
+                packages: new Map(),
+                open: async (_scope, signal) => {
+                    await waitAborted(signal);
+                    throw new DOMException("signal is aborted without reason", "AbortError");
+                },
+                origin: noOrigin,
+                connect: noConnect,
+                host: null,
+            },
+            localization: Localization.of(SOURCE_LOCALE, []),
+            environment: tab,
+        },
+    );
+    await changed(element, () => element.textContent === "Loading", RENDER_MILLISECONDS);
+
+    // unmount while the scope opens: the open aborts, and the query ends without a failure
+    const shown = element.textContent;
+    unmount();
+    await yieldToEventLoop();
+    expect([shown, reported]).toEqual(["Loading", []]);
+});
+
 test("follow objects by reference", async () => {
     // refer to two cards and one that does not exist, read in one query
     const { simulation, tab } = testWorld();
@@ -501,6 +553,69 @@ test("open and close a space", async () => {
 
     // open the space once, and stop it with the component
     expect({ asked, isClosed: closing?.aborted }).toEqual({ asked: [BOARD_ID], isClosed: true });
+});
+
+test("keep an opened space as the page's tabs arrive", async () => {
+    // open a space before the page's tabs arrive
+    const { simulation, tab } = testWorld();
+    const client = await openClient(simulation.environment("view"));
+    await client.$mutation(async (mutation) => {
+        await mutation.collection(card).create({ title: "Apples" });
+    }).predicted;
+    const [clients, setClients] = createSignal<ReadonlyMap<string, typeof client>>(new Map());
+    const closings: AbortSignal[] = [];
+    const open = async (_scope: string, signal: AbortSignal) => {
+        closings.push(signal);
+
+        return client;
+    };
+
+    // list the space's cards
+    const Opened = () => {
+        const objects = useClient({ card }, { scope: () => BOARD_ID });
+        const cards = useQuery(() => objects.card.findMany({ orderBy: { title: "asc" } }));
+
+        return <For each={cards()}>{(entry) => <li>{entry.title}</li>}</For>;
+    };
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(
+            () => (
+                <Loading fallback={<p>Loading</p>}>
+                    <Opened />
+                </Loading>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                components: () => [],
+                icons: new IconLibrary([]),
+                mount: {
+                    context: CONTEXT,
+                    signal: new AbortController().signal,
+                    clients,
+                    open,
+                    packages: new Map(),
+                    origin: noOrigin,
+                    connect: noConnect,
+                    host: null,
+                },
+                localization: Localization.of(SOURCE_LOCALE, []),
+                environment: tab,
+            },
+        ),
+    );
+    await changed(element, () => element.textContent === "Apples", RENDER_MILLISECONDS);
+
+    // keep the opened space and its rows once the tabs arrive with the same scope
+    setClients(new Map([[BOARD_ID, client]]));
+    await frame();
+    expect({
+        text: element.textContent,
+        opens: closings.length,
+        isClosed: closings.some((signal) => signal.aborted),
+    }).toEqual({ text: "Apples", opens: 1, isClosed: false });
 });
 
 test("fail unheld types", async () => {

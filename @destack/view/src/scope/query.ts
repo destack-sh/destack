@@ -208,10 +208,21 @@ function deferred<Value>(opening: Promise<Subscription<Value>>): Subscription<Va
         ready,
         read: async () => await (await opening).read(),
         watch: async function* (signal) {
-            yield* (await opening).watch(signal);
+            // watch once open, ending quietly when aborted first
+            const opened = await opening.catch((error: unknown) => {
+                if (signal.aborted) {
+                    return undefined;
+                }
+                throw error;
+            });
+            if (opened !== undefined) {
+                yield* opened.watch(signal);
+            }
         },
         close: async () => {
-            await (await opening).close();
+            // close what opened
+            const opened = await opening.catch(() => undefined);
+            await opened?.close();
         },
     };
 }
@@ -230,7 +241,7 @@ export function scopeOf(view: ViewContext, object: ObjectType, options: ScopeOpt
     if (!object.livesInType(space) && object.livesInType(account)) {
         return ViewContext.scope(view, "account");
     } else if (!object.livesInType(space) && object.livesInType(user)) {
-        return view.user.id;
+        return ViewContext.scope(view, "user");
     } else {
         return ViewContext.scope(view, "space");
     }
@@ -290,9 +301,13 @@ async function* follow<Value>(
                         yield latest.value;
                     }
                 }
-                // stop with the subscription
+                // fail a view still following once its replica closed
                 else if (step.done === true) {
-                    break;
+                    signal.throwIfAborted();
+                    throw ViewError.of(
+                        "QUERY_UNAVAILABLE",
+                        `query of '${query.object.name}' is unavailable: its replica closed`,
+                    );
                 }
                 // show rows as they arrive, and nothing only once it is known
                 else {
@@ -318,6 +333,37 @@ function isOffline(state: ObjectConnectionState): boolean {
 /** Report whether a query's value holds nothing: no rows, or no object. */
 function isNone(value: unknown): boolean {
     return Array.isArray(value) ? value.length === 0 : value === undefined || value === null;
+}
+
+/** Follow every value in the browser, and take the first on the server by the render's deadline. */
+export function firstOnServer<Value>(
+    values: AsyncIterable<Value>,
+    mounted: Accessor<ViewMount>,
+    read: { readonly kind: string; readonly name: string },
+): AsyncIterable<Value> | Promise<Value> {
+    // follow every value in the browser
+    if (!isServer) {
+        return values;
+    }
+
+    // take the first value and close the rest
+    const first = (async () => {
+        for await (const value of values) {
+            return value;
+        }
+
+        throw new TypeError("a followed value ended without a first value");
+    })();
+
+    // refuse it at the render's deadline, by what it reads
+    const mount = mounted();
+    const refuse = () =>
+        ViewError.of(
+            "RENDER_UNAVAILABLE",
+            `render of view '${mount.context.view}' is unavailable: its ${read.kind} '${read.name}' is not ready after ${RENDER_DEADLINE} ms`,
+        );
+
+    return abortable(first, mount.signal, refuse);
 }
 
 /** Read a query once on the server, refusing it once the signal aborts before it is ready. */

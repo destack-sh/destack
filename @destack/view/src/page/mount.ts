@@ -20,6 +20,7 @@ import {
     TelemetryContext,
     type ViewMount,
     ViewMountContext,
+    HostWait,
 } from "./context.ts";
 
 /** What a view's components render under, mounted in a page or prerendered as a static page. */
@@ -38,6 +39,8 @@ export interface ViewRootProperties {
     readonly icons: IconLibrary;
     /** The mounted view, absent on a static page. */
     readonly mount?: ViewMount;
+    /** The render's wait for a host. */
+    readonly hostless?: HostWait;
     /** The view's components. */
     readonly children: JSX.Element;
 }
@@ -63,7 +66,16 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                 });
             },
         });
-    const { mount } = properties;
+    const { mount, hostless } = properties;
+
+    // read a page without a mount through the render's wait for a host
+    const unmounted = (wait: HostWait) =>
+        createComponent(ViewMountContext, {
+            value: () => wait.fail(),
+            get children() {
+                return localized();
+            },
+        });
 
     return createComponent(PageRoot, {
         environment: properties.environment,
@@ -73,7 +85,9 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                 value: telemetry,
                 get children() {
                     return mount === undefined
-                        ? localized()
+                        ? hostless === undefined
+                            ? localized()
+                            : unmounted(hostless)
                         : createComponent(MountRoot, {
                               mount,
                               get children() {

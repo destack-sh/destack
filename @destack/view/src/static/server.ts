@@ -1,10 +1,11 @@
-import { abortable, type Environment, yieldToEventLoop } from "@destack/environment";
+import { abortable, type Environment } from "@destack/environment";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { DeviceRole } from "../browser/request.ts";
 import type { ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import type { EphemeralHost, Workload, WorkloadContext } from "@destack/object/workload";
 import { present } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import type { PageDeclarations } from "../page/view.ts";
 import type { StaticSite, View } from "../declare/view.ts";
 import { CONTEXT_ELEMENT } from "../declare/context.ts";
@@ -12,6 +13,7 @@ import { type PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render
 import { type RouteTable, Site } from "../declare/site.ts";
 import { ViewError } from "../error/error.ts";
 import type { ViewMount } from "../page/context.ts";
+import { ActionHost } from "../page/action.ts";
 import { createRequestEvent, createSSRResponse, renderToStream } from "@solidjs/web";
 import { TELEMETRY_META, ViewPage } from "./page.ts";
 
@@ -125,16 +127,41 @@ export class ViewServer {
             `<script type="module" src="${escape(head.script)}" async></script>`,
         ].join("");
 
+        // time the render until its page ends, by whether it rendered or passed its deadline
+        const instruments = TelemetryScope.of(
+            import.meta.destack.package,
+            this.environment.telemetry,
+        );
+        const ended = Promise.withResolvers<"rendered" | "expired">();
+        void instruments.span(
+            "destack.view.serve",
+            { "destack.view.name": view.name },
+            async (span) => {
+                span.setAttributes({ "destack.view.outcome": await ended.promise });
+            },
+        );
+
         // start the render's deadline, the mount's lifetime
         const deadline = this.#deadline();
         const mounted = mount === null ? null : mount(deadline.signal);
+
+        // run the render's actions for the mount's person in its space
+        const root = page.root(rendered, deadline.signal);
+        if (mounted !== null) {
+            root.actions.attach({
+                clients: mounted.clients(),
+                open: ActionHost.closed,
+                scope: mounted.context.space,
+                person: mounted.context.user,
+            });
+        }
 
         // stream the page under the request, refusing a document without a head
         const { provideRequestEvent } = await import("@solidjs/web/storage");
         const event = createRequestEvent(request);
         let failure: { readonly error: unknown } | undefined;
         const stream = provideRequestEvent(event, () =>
-            renderToStream(() => page.render(mounted, page.root(rendered)), {
+            renderToStream(() => page.render(mounted, root), {
                 // report each render error, keeping the first for a page that renders no shell
                 onError: (error: unknown) => {
                     failure ??= { error };
@@ -156,38 +183,18 @@ export class ViewServer {
         let isEnded = false;
         const flushed = Promise.withResolvers<void>();
 
-        // end the page once: by the render, or by its deadline
-        const end = () => {
-            isEnded = true;
-            writable?.end();
-            flushed.resolve();
-        };
-
-        // fail a render that passes its deadline
+        // report a render that passes its deadline
         const lifetime = deadline.signal;
+        let outcome: "rendered" | "expired" = "rendered";
         const expire = () => {
-            // report the render unavailable, the failure of a page without a shell
-            const error: unknown = lifetime.reason;
-            failure ??= { error };
-            globalThis.reportError(error);
-
-            // end the page on the next turn, after the refused waits report
-            void yieldToEventLoop().then(() => {
-                if (!isEnded) {
-                    end();
-                }
-            });
+            outcome = "expired";
+            globalThis.reportError(lifetime.reason);
         };
         lifetime.addEventListener("abort", expire, { once: true });
 
         // stream the chunks into the response
         stream.pipe({
             write: (chunk: string) => {
-                // drop what a render writes after the page ended
-                if (isEnded) {
-                    return;
-                }
-
                 // link the head once, into the chunk closing it
                 const isClosing = !isLinked && chunk.includes("</head>");
                 isLinked ||= isClosing;
@@ -202,12 +209,13 @@ export class ViewServer {
                 flushed.resolve();
             },
             end: () => {
-                // stop the deadline, and end the page unless it ended
+                // stop the deadline, close the response, then end the render's span
                 lifetime.removeEventListener("abort", expire);
                 deadline.clear();
-                if (!isEnded) {
-                    end();
-                }
+                isEnded = true;
+                writable?.end();
+                flushed.resolve();
+                ended.resolve(outcome);
             },
         });
         await flushed.promise;

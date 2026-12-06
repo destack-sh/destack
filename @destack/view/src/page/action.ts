@@ -7,7 +7,6 @@ import {
     type Accessor,
     createEffect,
     createSignal,
-    NotReadyError,
     onCleanup,
     type Setter,
     untrack,
@@ -39,11 +38,8 @@ import { type Observable, type ObjectReplica, Subscription } from "@destack/obje
 import { FamilyError } from "@destack/error";
 import { type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
 import { type JsonCondition, Moment } from "@destack/db";
-import { ActionRegistryContext } from "./context.ts";
+import { ActionRegistryContext, HostWait } from "./context.ts";
 import { isModifier, type ShortcutBinding, ShortcutSequence } from "./sequence.ts";
-
-/** What an unattached page's action contexts wait on: a host that comes with the page's clients. */
-const UNATTACHED = new Promise<never>(() => {});
 
 /** The roles of widgets whose keys type text, after ARIA. */
 const FIELD_ROLES: ReadonlySet<string> = new Set(["textbox", "searchbox", "combobox"]);
@@ -225,6 +221,8 @@ export interface ActionRegistryOptions {
     readonly keys?: Readonly<Record<DeclarationKey, ActionKeybinding>>;
     /** The page's environment, whose display paints each run's result, absent off a page. */
     readonly environment?: BrowserEnvironment;
+    /** The render's wait for a host. */
+    readonly hostless?: HostWait;
 }
 
 /** The actions a running page's components handle, and the objects the person selects in it. */
@@ -263,6 +261,8 @@ export class ActionRegistry {
     readonly #keys: Readonly<Record<DeclarationKey, ActionKeybinding>>;
     /** The page's environment, which spans each run, absent off a page. */
     readonly #environment: BrowserEnvironment | undefined;
+    /** The wait for a host before one attaches, ending with the render's lifetime. */
+    readonly #hostless: HostWait;
     /** The strokes a person types of shortcuts pressed after one another. */
     readonly sequence = new ShortcutSequence<DeclarationReference>();
     /** Count the changes to the handlers, which readers of the actions follow. */
@@ -276,6 +276,7 @@ export class ActionRegistry {
         this.#keybindings = options.keybindings ?? (() => ({}));
         this.#keys = options.keys ?? {};
         this.#environment = options.environment;
+        this.#hostless = options.hostless ?? new HostWait();
         const [revision, setRevision] = createSignal(0, { ownedWrite: true });
         this.#revision = revision;
         this.#setRevision = setRevision;
@@ -1076,7 +1077,7 @@ export class ActionRegistry {
         this.#attachments();
         const host = this.#host;
         if (host === undefined) {
-            throw new NotReadyError(UNATTACHED);
+            this.#hostless.fail();
         }
         const { packageId, type, scope, id } = host.person;
 

@@ -10,7 +10,7 @@ import {
 import type { JsonCondition } from "@destack/db";
 import { zip } from "@destack/schema";
 import { useContext } from "solid-js";
-import { ActionRegistryContext, useEnvironment } from "../page/context.ts";
+import { ActionRegistryContext, useEnvironment, useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { debounce, leadingAndTrailing } from "../primitives/scheduled.ts";
 import {
@@ -21,6 +21,7 @@ import {
     isPending,
     onCleanup,
 } from "../solid/reactive.ts";
+import { firstOnServer } from "./query.ts";
 
 /** How long typing pauses before a search follows it, in milliseconds: a fast typist's gap. */
 const PAUSE = 150;
@@ -79,6 +80,7 @@ export function useSearch(
 
         return typed === undefined ? undefined : { typed, replicas, where: where?.() };
     };
+    const mounted = useMount();
     const result = createDeferred(() => {
         // find nothing without a text
         const search = searched();
@@ -106,8 +108,12 @@ export function useSearch(
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(searches, stopping.signal, (results) =>
-            listing(typed, results, options.limit, locale),
+        return firstOnServer(
+            follow(searches, stopping.signal, (results) =>
+                listing(typed, results, options.limit, locale),
+            ),
+            mounted,
+            { kind: "search", name: typed },
         );
     });
 

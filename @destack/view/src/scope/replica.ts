@@ -1,7 +1,7 @@
 import type { ObjectType } from "@destack/object";
 import type { ObjectReplica } from "@destack/object/client";
-import { useMount } from "../page/context.ts";
-import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
+import { useMount, type ViewMount } from "../page/context.ts";
+import { type Accessor, createMemo, NotReadyError, onCleanup } from "../solid/reactive.ts";
 import { type ScopeOptions, scopeOf } from "./query.ts";
 
 /** A replica as a hook follows it, boxed since a memo of a promise would await it. */
@@ -21,24 +21,46 @@ export function useReplica(object: ObjectType, options: ScopeOptions): Accessor<
         onCleanup(() => stopping.abort());
         const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
-        // refuse a replica without the type, as a failed open for an open one too
-        const held = (replica: ObjectReplica) => {
-            if (!replica.$objects.some((type) => type.same(object))) {
-                throw new TypeError(`the replica has no object ${object.name}`);
-            }
+        // open the scope's replica, refusing a scope the page cannot open
+        const replica = refusing(() => scopeOf(mount.context, object, options)).then((scope) =>
+            open(mount, object, scope, signal),
+        );
 
-            return replica;
-        };
-
-        // take the open replica of the scope, else open it, observing a refused open each reader takes
-        const scope = scopeOf(mount.context, object, options);
-        const open = mount.clients().get(scope);
-        const replica =
-            open === undefined
-                ? mount.open(scope, signal).then(held)
-                : Promise.resolve(open).then(held);
+        // observe a refused open for each reader
         replica.catch(() => undefined);
 
         return { replica };
     });
+}
+
+/** Read a value at once, passing a pending read to Solid and any other failure as a rejection. */
+function refusing<Value>(read: () => Value): Promise<Value> {
+    try {
+        return Promise.resolve(read());
+    } catch (error) {
+        // suspend the memo on a pending read
+        if (error instanceof NotReadyError) {
+            throw error;
+        }
+
+        return Promise.reject(error);
+    }
+}
+
+/** Take the open replica of a scope, else open it, refusing one without the type. */
+async function open(
+    mount: ViewMount,
+    object: ObjectType,
+    scope: string,
+    signal: AbortSignal,
+): Promise<ObjectReplica> {
+    // take the open replica of the scope, else open it
+    const replica = mount.clients().get(scope) ?? (await mount.open(scope, signal));
+
+    // refuse a replica without the type
+    if (!replica.$objects.some((type) => type.same(object))) {
+        throw new TypeError(`the replica has no object ${object.name}`);
+    }
+
+    return replica;
 }
