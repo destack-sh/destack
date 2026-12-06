@@ -15,6 +15,7 @@ import {
 } from "@destack/access";
 import {
     and,
+    Condition,
     eq,
     inArray,
     isNotNull,
@@ -28,6 +29,7 @@ import {
     changeRequest,
     controlled,
     defineObject,
+    FeatureReference,
     field,
     InstallationBindings,
     InstallationName,
@@ -57,7 +59,14 @@ import {
 import { type BuildReader, ViewDescription, ViewPath } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
 import { Failure } from "@destack/error";
-import { Digest, type Identifier, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    Digest,
+    type Identifier,
+    present,
+    schema,
+    VersionRange,
+} from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
 import { InstallationError } from "../error/index.ts";
@@ -121,6 +130,32 @@ export const WaitingReason = schema.enum([
 /** Why an installation is not ready yet. */
 export type WaitingReason = schema.Infer<typeof WaitingReason>;
 
+/** What a machine deploys installations on. */
+export const InstallationMachine = schema.object({
+    /** The names of its runtimes, in preference order. */
+    runtimes: schema.array(schema.string()),
+    /** The Destack versions it runs. */
+    destack: VersionRange,
+    /** The digest of the distribution it ships. */
+    distribution: Digest,
+    /** Whether it checks capabilities' features against their accounts' entitlements. */
+    isEnforcingEntitlements: schema.boolean(),
+});
+/** What a machine deploys installations on. */
+export type InstallationMachine = schema.Infer<typeof InstallationMachine>;
+
+/** What a deploy applies a revision against: machine, features and required releases. */
+export const InstallationInputs = schema.object({
+    /** The machine deploying it. */
+    machine: InstallationMachine,
+    /** The features its enabled capabilities need. */
+    features: schema.array(FeatureReference),
+    /** The release of each required package, null for none, by package. */
+    requirements: schema.record(schema.string(), schema.string().nullable()),
+});
+/** What a deploy applies a revision against. */
+export type InstallationInputs = schema.Infer<typeof InstallationInputs>;
+
 /** A package installed in a space at a source, under a name. */
 export const installation = defineObject(
     {
@@ -181,6 +216,12 @@ export const installation = defineObject(
                 .reference(() => installationRevision)
                 .local()
                 .optional(),
+            /** The inputs the applied revision deployed against, absent before the first. */
+            appliedInputs: field.json(InstallationInputs).optional(),
+            /** The table of the row its deploy waits for, absent while it waits for none. */
+            waitTable: field.string().optional(),
+            /** The condition that row meets once ready, absent while it waits for none. */
+            waitCondition: field.json(Condition.schema).optional(),
             /** The revision the space serves, absent before it serves one. */
             servedRevision: field
                 .reference(() => installationRevision)
@@ -917,6 +958,23 @@ export const Installation = {
     /** Report whether its bound resources and settings are ready at the generation it targets. */
     isBound(installed: Pick<Installation, "generation" | "boundGeneration">): boolean {
         return installed.boundGeneration === installed.generation;
+    },
+
+    /** Report whether deploy applied the latest change against the inputs it would apply now. */
+    isApplied(
+        installed: Pick<Installation, "conditions" | "generation" | "appliedInputs">,
+        inputs: InstallationInputs,
+    ): boolean {
+        // read the deploy's decision at the latest change, counting a wait for a plan as applied
+        const deployed = installed.conditions[DEPLOY_CONDITION];
+        const isDecided =
+            deployed?.observedGeneration === installed.generation &&
+            (deployed.status === "true" || deployed.reason === "WaitingForPlan");
+
+        // compare the inputs it applied against
+        const applied = installed.appliedInputs;
+
+        return isDecided && applied !== null && canonicalize(applied) === canonicalize(inputs);
     },
 
     /** Report whether the plan targeted a revision for the installation's latest change. */
