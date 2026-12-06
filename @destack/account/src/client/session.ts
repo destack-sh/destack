@@ -11,7 +11,7 @@ import {
 import {
     type Bookmark,
     type ClientOptions,
-    type ConnectionOptions,
+    type ObjectConnectionOptions,
     ObjectCollection,
     ObjectConnection,
 } from "@destack/object/client";
@@ -112,7 +112,7 @@ export class Session<Principal extends Credential = Credential> {
     connect(
         handle: Package,
         endpoint: string,
-        options: Pick<ConnectionOptions, "scope" | "homes" | "signing" | "machine"> & {
+        options: Pick<ObjectConnectionOptions, "scope" | "homes" | "signing" | "machine"> & {
             readonly binding?: TokenBinding;
         } = {},
     ): ObjectConnection {
