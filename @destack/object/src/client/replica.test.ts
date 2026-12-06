@@ -1707,7 +1707,7 @@ test("end an aborted undo watch", async () => {
     await tab.$close();
 
     // expect the watch ended after the first state, without the abort as its failure
-    expect(states).toEqual([{ canUndo: false, canRedo: false }]);
+    expect(states).toEqual([{ canUndo: false, canRedo: false, groups: [] }]);
 });
 
 test("reject a refused queued write", async () => {

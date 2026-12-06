@@ -250,13 +250,14 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
     /** Restore the text to the snapshot, and snapshot the replaced text. */
     #restore(): void {
         // restore in one transaction
-        const transaction = new TextTransaction(this.#rope, SITE, this.#clock, this.#counter);
+        const writer = { run: SITE, offset: this.#clock, marks: this.#counter };
+        const transaction = new TextTransaction(this.#rope, writer);
         transaction.restore(this.#snapshot);
 
         // swap the texts, so the next restore goes back
         this.#snapshot = this.#rope;
         this.#rope = transaction.rope;
-        this.#counter = transaction.marks;
+        this.#counter = transaction.writer.marks;
     }
 
     /** Let parties edit the same text concurrently, then apply their edits in turn. */

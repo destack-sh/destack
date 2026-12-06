@@ -1,5 +1,7 @@
 import { expect, test } from "@destack/test";
 import { nth } from "@destack/schema";
+import { Observable } from "../client/observable.ts";
+import { Submission } from "../client/submission.ts";
 import {
     CHUNK_CHARACTERS,
     RICH_TEXT,
@@ -100,14 +102,14 @@ test.for([3, 29, 113])(
         const undone: { readonly text: string; readonly undone: string }[] = [];
         const versions: TextRope[] = [rope];
         const readings: { readonly whole: unknown; readonly split: unknown }[] = [];
+        const settled = new Submission(Promise.resolve(), Promise.resolve());
         const state = new TextState(
             {
                 schema: SCHEMA,
                 read: () => rope,
-                edit: () => {},
-                offers: () => true,
-                open: () => {},
-                select: () => {},
+                watch: (signal) => new Observable(rope).watch(signal),
+                edit: () => settled,
+                replace: () => settled,
             },
             "text",
         );
@@ -226,7 +228,7 @@ test.for([3, 29, 113])(
 
         // restore each snapshot in one transaction and compare its text
         const restored = versions.map((version) => {
-            const transaction = new TextTransaction(rope, "restore", 0, 0);
+            const transaction = new TextTransaction(rope, { run: "restore", offset: 0, marks: 0 });
             transaction.restore(version);
 
             return shown(transaction.rope.read());
@@ -235,7 +237,11 @@ test.for([3, 29, 113])(
 
         // bring each snapshot forward to the final text
         const forward = versions.map((version) => {
-            const transaction = new TextTransaction(version, "forward", 0, 0);
+            const transaction = new TextTransaction(version, {
+                run: "forward",
+                offset: 0,
+                marks: 0,
+            });
             transaction.restore(rope);
 
             return shown(transaction.rope.read());

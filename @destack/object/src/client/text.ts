@@ -8,6 +8,7 @@ import {
     TextRun,
     TextSequence,
     TextTransaction,
+    type TextWriter,
 } from "../sequence/index.ts";
 import { textChunk } from "../text/object.ts";
 import type { textChunkTable } from "../text/table.ts";
@@ -46,12 +47,8 @@ export class TextDocument {
     readonly #id: string;
     /** The text field. */
     readonly #field: string;
-    /** The run of the elements this document types, renewed after a refusal. */
-    #site: string;
-    /** The offset of the next element this document types. */
-    #clock = 0;
-    /** The count of marks this document added on its run. */
-    #marks = 0;
+    /** Where this document types, on a run renewed after a refusal. */
+    #writer: TextWriter;
     /** The subscription to the field's chunks. */
     readonly #query: Subscription<readonly TextRow[]>;
     /** The sequence of each chunk row of the replica, by row. */
@@ -79,7 +76,7 @@ export class TextDocument {
         this.#object = object;
         this.#id = id;
         this.#field = field;
-        this.#site = Uuid.v7(client.$environment);
+        this.#writer = { run: Uuid.v7(client.$environment), offset: 0, marks: 0 };
 
         // follow the field's chunks in position order
         const query = client
@@ -115,10 +112,9 @@ export class TextDocument {
     /** Run an action's edits as one transaction, applied locally and sent as one call. */
     edit(build: (transaction: TextTransaction) => void): Submission<void> {
         // build the edits on this document's run
-        const transaction = new TextTransaction(this.rope, this.#site, this.#clock, this.#marks);
+        const transaction = new TextTransaction(this.rope, this.#writer);
         build(transaction);
-        this.#clock = transaction.offset;
-        this.#marks = transaction.marks;
+        this.#writer = transaction.writer;
         const { edits } = transaction;
 
         // send nothing for no edits
@@ -168,13 +164,15 @@ export class TextDocument {
 
     /** Type into a new run, after the store refused elements of the current one. */
     #renew(): void {
-        this.#site = Uuid.v7(this.#client.$environment);
-        this.#clock = 0;
-        this.#marks = 0;
+        this.#writer = { run: Uuid.v7(this.#client.$environment), offset: 0, marks: 0 };
     }
 
     /** Read the replica's chunks, unless a later read finished first or the text closed. */
     async #refresh(): Promise<void> {
+        // read nothing once closed, since the replica may close next
+        if (this.#stop.signal.aborted) {
+            return;
+        }
         const read = ++this.#reads;
         const rows = await this.#query.read();
         if (read > this.#taken && !this.#stop.signal.aborted) {

@@ -2,57 +2,22 @@ import { expect, test } from "@destack/test";
 import { RICH_TEXT, TextType } from "./rich.ts";
 import { Markdown } from "../markdown/markdown.ts";
 import type { TextBlock } from "./block.ts";
-import { CHUNK_CHARACTERS, TextRope } from "./rope.ts";
+import { CHUNK_CHARACTERS } from "./rope.ts";
 import { PLAIN_TEXT, type TextContent, TextSchema } from "./schema.ts";
-import { TextState, type TextStateHost } from "./state.ts";
-import { TextTransaction } from "./transaction.ts";
-
-/** An in-memory text that types into one run and offers every block and mark. */
-class LocalText implements TextStateHost {
-    /** The marks and nodes the text allows. */
-    readonly schema: TextSchema;
-    /** The text as it stands. */
-    #rope = new TextRope();
-    /** The next offset in the run. */
-    #offset = 0;
-    /** The next mark number in the run. */
-    #marks = 0;
-
-    /** Create an empty text of a schema. */
-    constructor(schema: TextSchema) {
-        this.schema = schema;
-    }
-
-    /** Read the text as it stands. */
-    readonly read = (): TextRope => this.#rope;
-
-    /** Run edits as one transaction over the text. */
-    readonly edit = (build: (transaction: TextTransaction) => void): void => {
-        const transaction = new TextTransaction(this.#rope, "local", this.#offset, this.#marks);
-        build(transaction);
-        this.#rope = transaction.rope;
-        this.#offset = transaction.offset;
-        this.#marks = transaction.marks;
-    };
-
-    /** Offer every block and mark. */
-    readonly offers = (): boolean => true;
-
-    /** Leave toggles to a view. */
-    readonly open = (): void => {};
-
-    /** Leave the selection to a view. */
-    readonly select = (): void => {};
-}
+import { LocalTextBuffer } from "./buffer.ts";
+import { TextState } from "./state.ts";
 
 /** Edit an empty text of a schema, rich text by default. */
 function edit(
     schema = TextSchema.of(...RICH_TEXT),
     lineContent: TextContent = "text",
-): { readonly state: TextState; readonly text: LocalText } {
-    const text = new LocalText(schema);
+): { readonly state: TextState; readonly text: LocalTextBuffer } {
+    // offer every rich text type
+    const text = new LocalTextBuffer(schema);
+    const state = new TextState(text, lineContent);
+    state.offer(new Set(RICH_TEXT.map((type) => type.name)));
 
-    return { state: new TextState(text, lineContent), text };
+    return { state, text };
 }
 
 /** Read a state's lines as types, values and text, then its selection. */

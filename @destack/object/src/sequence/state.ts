@@ -1,6 +1,8 @@
 import { Markdown } from "../markdown/markdown.ts";
 import { type JsonObject, JsonValue, nth, present } from "@destack/schema";
 import { TextBlock, type TextLine } from "./block.ts";
+import type { UndoSelection } from "../client/undo.ts";
+import type { TextBuffer } from "./buffer.ts";
 import type { TextChange } from "./edit.ts";
 import { TEXT_DEPTH, type TextBlockNode, TextNode } from "./element.ts";
 import type { TextMark, TextSpan } from "./mark.ts";
@@ -142,21 +144,8 @@ interface Join {
     readonly line: TextLine;
 }
 
-/** The text a state edits, and the editor around it. */
-export interface TextStateHost {
-    /** The marks and nodes the text allows. */
-    readonly schema: TextSchema;
-    /** Read the text with the latest edit. */
-    readonly read: () => TextRope;
-    /** Run edits as one transaction, which one undo reverts. */
-    readonly edit: (build: (transaction: TextTransaction) => void) => unknown;
-    /** Report whether people may add a block or mark type. */
-    readonly offers: (type: string) => boolean;
-    /** Show or hide the blocks in a toggle. */
-    readonly open: (block: Pick<TextLine, "key">, isOpen: boolean) => void;
-    /** Show the selection's new edges. */
-    readonly select: (edges: TextRange) => void;
-}
+/** How a state changed: a verb moved its selection, undo or redo restored it, or it edited. */
+export type TextStateChange = "select" | "restore" | "edit";
 
 /** A text in an editor: its lines, selection, stored marks and edit verbs. */
 export class TextState {
@@ -164,8 +153,12 @@ export class TextState {
     readonly schema: TextSchema;
     /** The content of lines with no block: words, or rows of code. */
     readonly lineContent: TextContent;
-    /** The text and its editor. */
-    readonly #host: TextStateHost;
+    /** The text it edits. */
+    readonly #text: TextBuffer;
+    /** The listeners told of each change. */
+    readonly #listeners = new Set<(edges: TextRange, change: TextStateChange) => void>();
+    /** The block and mark types people may add. */
+    #offered: ReadonlySet<string> = new Set();
     /** The selection's edges as anchors, which move with their characters. */
     #edges: TextRange;
     /** The last rope read. */
@@ -182,21 +175,18 @@ export class TextState {
     readonly #spans = new Map<string, readonly TextSpan[]>();
     /** The block built from each line, reused while its blocks stay. */
     readonly #nested = new WeakMap<TextLine, TextBlock>();
-    /** The selection's edges before the latest edit. */
-    #before: TextRange;
     /** The open transaction, if any. */
     #transaction: TextTransaction | undefined;
     /** The marks to toggle on the next typed characters, by type. */
     #stored: ReadonlyMap<string, boolean>;
 
     /** Edit a text of words or code, with the caret at the start. */
-    constructor(host: TextStateHost, lineContent: TextContent = "text") {
+    constructor(text: TextBuffer, lineContent: TextContent = "text") {
         // start empty with the caret at the start
-        this.schema = host.schema;
+        this.schema = text.schema;
         this.lineContent = lineContent;
-        this.#host = host;
+        this.#text = text;
         this.#edges = { anchor: { edge: "start" }, head: { edge: "start" }, kind: "text" };
-        this.#before = this.#edges;
         this.#reading = new Reading(undefined, [], [], new Map());
         this.#transaction = undefined;
         this.#stored = new Map();
@@ -207,16 +197,23 @@ export class TextState {
         return this.#edges;
     }
 
-    /** The selection's edges as the latest edit found them. */
-    get before(): TextRange {
-        return this.#before;
-    }
-
     /** Restore the selection's edges and clear the stored marks. */
     restore(edges: TextRange): void {
         this.#edges = edges;
         this.#stored = new Map();
-        this.#host.select(edges);
+        this.#tell("restore");
+    }
+
+    /** Tell a listener of each change with the selection, until it stops. */
+    listen(listener: (edges: TextRange, change: TextStateChange) => void): () => void {
+        this.#listeners.add(listener);
+
+        return () => void this.#listeners.delete(listener);
+    }
+
+    /** Set the block and mark types people may add. */
+    offer(types: ReadonlySet<string>): void {
+        this.#offered = types;
     }
 
     /** Read a line's spans between two offsets. */
@@ -342,7 +339,7 @@ export class TextState {
             head: rope.anchor(selection.head),
             kind,
         };
-        this.#host.select(this.#edges);
+        this.#tell("select");
     }
 
     /** Count the visible elements; a node counts as one. */
@@ -427,16 +424,16 @@ export class TextState {
             return;
         }
 
-        // note the selection, then run the verbs in a new transaction
-        this.#before = this.#edges;
-        this.#host.edit((transaction) => {
+        // run the verbs in a new transaction, with the edges before them
+        this.#text.edit((transaction) => {
             this.#transaction = transaction;
             try {
                 build();
             } finally {
                 this.#transaction = undefined;
             }
-        });
+        }, this.#undoSelection(this.#edges));
+        this.#tell("edit");
     }
 
     /** Write characters over the selection, and apply Markdown shortcuts. */
@@ -452,16 +449,16 @@ export class TextState {
             const marked = Markdown.prefix(Markdown.stringify([block]) + written);
             const kind =
                 marked !== undefined &&
-                this.#host.offers(marked.type) &&
+                this.#offered.has(marked.type) &&
                 JSON.stringify([marked.type, marked.value]) !==
                     JSON.stringify([line.type, line.value])
                     ? marked
                     : undefined;
-            const enclosed = ENCLOSED.filter(({ type }) => this.#host.offers(type.name))
+            const enclosed = ENCLOSED.filter(({ type }) => this.#offered.has(type.name))
                 .map(({ pattern, type }) => ({ match: pattern.exec(written), type }))
                 .find(({ match }) => match !== null);
             const isCode = this.contentOf(line) === "code";
-            const math = this.#host.offers("math") ? ENCLOSED_MATH.exec(written) : null;
+            const math = this.#offered.has("math") ? ENCLOSED_MATH.exec(written) : null;
 
             // turn the line into the block its Markdown prefix marks
             if (from === to && kind !== undefined && !isCode) {
@@ -522,16 +519,17 @@ export class TextState {
         });
     }
 
-    /** Split the line at the selection, as Enter does. */
-    split(): void {
+    /** Split the line at the selection, as Enter does, returning a line whose blocks it opens. */
+    split(): TextLine | undefined {
         // skip single-line texts, and break code rows outside blocks
         if (this.isLine) {
-            return;
+            return undefined;
         } else if (this.schema.isLine) {
             this.#breakCode();
 
-            return;
+            return undefined;
         }
+        let opened: TextLine | undefined = undefined;
         this.edit(() => {
             // read the line and its nested blocks
             this.#materialize();
@@ -582,10 +580,12 @@ export class TextState {
                 this.#change({ from, to: this.to(), insert: { ...node, depth } });
                 this.select(from + 1);
                 if (hasBlocks) {
-                    this.#host.open(line, true);
+                    opened = line;
                 }
             }
         });
+
+        return opened;
     }
 
     /** Erase the selection or the character at the caret. */
@@ -1049,9 +1049,24 @@ export class TextState {
         return TextTable.around(this.current(), this.lineIndex(this.from()));
     }
 
+    /** Tell the listeners of a change. */
+    #tell(change: TextStateChange): void {
+        for (const listener of this.#listeners) {
+            listener(this.#edges, change);
+        }
+    }
+
+    /** Build the undo selection of some edges, which restores them here. */
+    #undoSelection(edges: TextRange): UndoSelection {
+        return {
+            restore: () => this.restore(edges),
+            read: () => this.#undoSelection(this.#edges),
+        };
+    }
+
     /** Read the transaction's rope, else the text's. */
     #rope(): TextRope {
-        return this.#transaction?.rope ?? this.#host.read();
+        return this.#transaction?.rope ?? this.#text.read();
     }
 
     /** Read the open transaction. */

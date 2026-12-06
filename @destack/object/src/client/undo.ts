@@ -97,6 +97,24 @@ const STORED_STEPS: schema.Schema<StoredStep[]> = schema.array(
     }),
 );
 
+/** A selection that undo and redo restore, such as a text editor's. */
+export interface UndoSelection {
+    /** Restore the selection. */
+    readonly restore: () => void;
+    /** Read the current selection of the same place. */
+    readonly read: () => UndoSelection;
+}
+
+/** What a party can undo and redo, and the groups on its stacks. */
+export interface UndoHistory {
+    /** Whether a group is left to undo. */
+    readonly canUndo: boolean;
+    /** Whether a group is left to redo. */
+    readonly canRedo: boolean;
+    /** The groups on the stacks, oldest first, each named after its first mutation. */
+    readonly groups: readonly string[];
+}
+
 /** A client's undo and redo stacks of mutations, grouped while they continue each other. */
 export class UndoStack {
     /** The client whose mutations the stacks record. */
@@ -156,24 +174,25 @@ export class UndoStack {
         return entry;
     }
 
-    /** Yield whether the party can undo and redo, now and after each change, until aborted. */
-    async *watch(
-        signal: AbortSignal,
-    ): AsyncGenerator<{ readonly canUndo: boolean; readonly canRedo: boolean }> {
+    /** Yield the party's history now and after each change, until aborted. */
+    async *watch(signal: AbortSignal): AsyncGenerator<UndoHistory> {
         // yield the stacks now
-        let last = await this.#availability();
+        let last = await this.#history();
         yield last;
 
         // yield them again after each commit that changes them
-        const isSame = (next: typeof last) =>
-            next.canUndo === last.canUndo && next.canRedo === last.canRedo;
+        const isSame = (next: UndoHistory) =>
+            next.canUndo === last.canUndo &&
+            next.canRedo === last.canRedo &&
+            next.groups.length === last.groups.length &&
+            next.groups.every((group, position) => group === last.groups[position]);
         while (
             await this.client.$database.log.waitUntil(
-                async () => !isSame(await this.#availability()),
+                async () => !isSame(await this.#history()),
                 signal,
             )
         ) {
-            last = await this.#availability();
+            last = await this.#history();
             yield last;
         }
     }
@@ -290,11 +309,20 @@ export class UndoStack {
         await transaction.delete(undoEntry).where(inArray(undoEntry.mutationId, [...mutations]));
     }
 
-    /** Read whether the party has a group to undo and one to redo. */
-    async #availability(): Promise<{ readonly canUndo: boolean; readonly canRedo: boolean }> {
-        const [done, undone] = await Promise.all([this.latest("done"), this.latest("undone")]);
+    /** Read the party's groups, and whether it can undo and redo. */
+    async #history(): Promise<UndoHistory> {
+        // read each group's first entry, whose state is the group's
+        const heads = await this.client.$database
+            .select({ group: undoEntry.group, state: undoEntry.state })
+            .from(undoEntry)
+            .where(and(eq(undoEntry.scope, this.client.$scope), eq(undoEntry.id, undoEntry.group)))
+            .orderBy(asc(undoEntry.sequence));
 
-        return { canUndo: done !== undefined, canRedo: undone !== undefined };
+        return {
+            canUndo: heads.some((head) => head.state === "done"),
+            canRedo: heads.some((head) => head.state === "undone"),
+            groups: heads.map((head) => head.group),
+        };
     }
 
     /** Drop the client's groups past the depth. */

@@ -9,4 +9,5 @@ export * from "./rope.ts";
 export * from "./rich.ts";
 export * from "./transaction.ts";
 export * from "./table.ts";
+export * from "./buffer.ts";
 export * from "./state.ts";

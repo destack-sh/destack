@@ -5,10 +5,20 @@ import type { TextNode } from "./element.ts";
 import type { TextRope } from "./rope.ts";
 import type { TextMarkType } from "./schema.ts";
 
+/** Where a writer types: its run, the offset of its next element, and its count of marks. */
+export interface TextWriter {
+    /** The run it types into. */
+    readonly run: string;
+    /** The offset of the next element in its run. */
+    readonly offset: number;
+    /** The count of marks added on its run, which sets the next mark identifier. */
+    readonly marks: number;
+}
+
 /** The edits of one action; each applies to the draft before the next. */
 export class TextTransaction {
     /** The run it types into. */
-    readonly run: string;
+    readonly #run: string;
     /** The edits in order. */
     readonly edits: TextEdit[];
     /** The text with the edits. */
@@ -18,14 +28,14 @@ export class TextTransaction {
     /** The count of marks added on its run, which sets the next mark identifier. */
     #marks: number;
 
-    /** Start a transaction on a text, typing into a run at its next offset and mark. */
-    constructor(rope: TextRope, run: string, offset: number, marks: number) {
+    /** Start a transaction on a text, typing where a writer is. */
+    constructor(rope: TextRope, writer: TextWriter) {
         // start with no edits
-        this.run = run;
+        this.#run = writer.run;
         this.edits = [];
         this.#rope = rope;
-        this.#offset = offset;
-        this.#marks = marks;
+        this.#offset = writer.offset;
+        this.#marks = writer.marks;
     }
 
     /** The text with the edits. */
@@ -33,19 +43,14 @@ export class TextTransaction {
         return this.#rope;
     }
 
-    /** The offset of the next element in its run. */
-    get offset(): number {
-        return this.#offset;
-    }
-
-    /** The count of marks added on its run. */
-    get marks(): number {
-        return this.#marks;
+    /** The writer after the edits, which the next transaction continues. */
+    get writer(): TextWriter {
+        return { run: this.#run, offset: this.#offset, marks: this.#marks };
     }
 
     /** Replace the visible elements between two offsets with characters or one node. */
     change(change: TextChange): void {
-        const edits = this.#rope.change(change, { run: this.run, offset: this.#offset });
+        const edits = this.#rope.change(change, { run: this.#run, offset: this.#offset });
         this.#offset += TextChange.inserted(change);
         this.#apply(edits);
     }
@@ -61,7 +66,7 @@ export class TextTransaction {
         // anchor the range by the type's growth, with an identifier on the run
         const range = this.#rope.range(from, to, type);
         this.#marks += 1;
-        const id = `${this.run}.${String(this.#marks)}`;
+        const id = `${this.#run}.${String(this.#marks)}`;
         this.#apply([{ mark: { id, type: type.name, value, ...range, order: null } }]);
     }
 
@@ -87,7 +92,7 @@ export class TextTransaction {
         }
         for (const mark of removed) {
             this.#marks += 1;
-            const id = `${this.run}.${String(this.#marks)}`;
+            const id = `${this.#run}.${String(this.#marks)}`;
             const start = this.#anchor(mark.start, version);
             const end = this.#anchor(mark.end, version);
             this.#apply([{ mark: { ...mark, id, start, end, order: null } }]);

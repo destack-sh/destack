@@ -612,15 +612,17 @@ test("track undo availability", async () => {
     const empty = await next();
     await device.client.note.create({ title: "Draft" }).predicted;
     const created = await next();
+    const group = (await device.client.$undoStack.latest("done"))?.group;
     await device.client.$undoStack.undo().predicted;
     const undone = await next();
     stopping.abort();
     await watched.return(undefined);
 
+    // keep the creation's group on the stacks across its undo
     expect([empty, created, undone]).toEqual([
-        { canUndo: false, canRedo: false },
-        { canUndo: true, canRedo: false },
-        { canUndo: false, canRedo: true },
+        { canUndo: false, canRedo: false, groups: [] },
+        { canUndo: true, canRedo: false, groups: [group] },
+        { canUndo: false, canRedo: true, groups: [group] },
     ]);
     await device.client.$close();
 });

@@ -702,7 +702,11 @@ export class ChannelRemote implements ObjectRemote {
 
             return new Submission(predicted.promise, answered);
         };
-        const history = schema.object({ canUndo: schema.boolean(), canRedo: schema.boolean() });
+        const history = schema.object({
+            canUndo: schema.boolean(),
+            canRedo: schema.boolean(),
+            groups: schema.array(schema.string()),
+        });
         const iterate = this.#iterate.bind(this);
 
         return {

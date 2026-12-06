@@ -5,7 +5,7 @@ export * from "./union.ts";
 export * from "./collection.ts";
 export * from "./link.ts";
 export * from "./text.ts";
-export { UndoStack } from "./undo.ts";
+export { type UndoHistory, type UndoSelection, UndoStack } from "./undo.ts";
 export * from "./query.ts";
 export * from "./package.ts";
 export { Bookmark, BOOKMARK_HEADER } from "../procedure/bookmark.ts";
