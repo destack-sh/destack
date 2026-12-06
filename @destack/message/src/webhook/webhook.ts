@@ -117,6 +117,6 @@ function readSecret(
 
     // read as the installation serving the endpoints
     return store
-        .query(store.as(endpoint), secret.call("read", target))
+        .query(store.as(endpoint), secret.call("access", target))
         .then((read) => SecretReading.text(SecretReading.parse(read)));
 }

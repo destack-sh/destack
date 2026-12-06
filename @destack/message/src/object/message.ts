@@ -145,7 +145,6 @@ export const message = defineObject(
             /** The object it is sent for, a notification or an endpoint. */
             source: field.reference(),
 
-            // sending
             /** Whether it is sending, went out, reached its client, or failed. */
             status: field.enum(MESSAGE_STATES).default("pending"),
             /** The content sealed to the installation's message key, absent for a desktop. */
@@ -183,9 +182,7 @@ export const message = defineObject(
             permissions: ["read", "send"],
         },
         traits: [
-            // decide each provider's send
             controlled(),
-            // expire a settled message 7 days after it settles
             expiring([
                 {
                     after: { days: 7 },

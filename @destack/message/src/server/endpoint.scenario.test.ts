@@ -138,7 +138,7 @@ test("refuse and rotate webhook endpoints", async () => {
         fixture.space
             .as(principal.installation.reference(fixture.space.id, fixture.installation))
             .client(vaultPackage)
-            .secret.read({ scope: fixture.space.id, id: secret.identifier(kept.id) });
+            .secret.access({ scope: fixture.space.id, id: secret.identifier(kept.id) });
 
     expect({
         headers,
