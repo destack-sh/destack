@@ -2,7 +2,14 @@ import type { Crypto } from "@destack/environment";
 import { Digest } from "@destack/schema";
 import { ResourceError } from "../error/error.ts";
 import { BlobPack } from "./pack.ts";
-import type { BlobBody, BlobEntry, BlobPlacement, BlobStorage, ContentStore } from "./provider.ts";
+import type {
+    BlobBody,
+    BlobEntry,
+    BlobPlacement,
+    BlobStorage,
+    BlobWrite,
+    ContentStore,
+} from "./provider.ts";
 
 /** Blob storage in memory, a pack per write. */
 export class MemoryBlobStorage implements BlobStorage {
@@ -24,16 +31,13 @@ export class MemoryBlobStorage implements BlobStorage {
     }
 
     /** Store the bodies in order, a pack per group. */
-    async write(
-        bodies: readonly BlobBody[],
-        lockedUntil: number | null,
-    ): Promise<readonly BlobPlacement[]> {
+    async write(bodies: readonly BlobBody[], lockedUntil: number | null): Promise<BlobWrite> {
         const placements: BlobPlacement[] = [];
         for (const group of BlobPack.groups(bodies)) {
             placements.push(...(await this.#writePack(group, lockedUntil)));
         }
 
-        return placements;
+        return { placements, lockedUntil };
     }
 
     /** Store bodies in one pack. */

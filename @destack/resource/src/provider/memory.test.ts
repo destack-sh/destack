@@ -31,11 +31,12 @@ test("store blobs in packs", async () => {
             body: bytesOf(text),
         };
     };
-    const [first, second] = await storage.write(
-        [await entry("first"), await entry("second")],
-        null,
-    );
-    const [alone] = await storage.write([await entry("alone")], null);
+    const {
+        placements: [first, second],
+    } = await storage.write([await entry("first"), await entry("second")], null);
+    const {
+        placements: [alone],
+    } = await storage.write([await entry("alone")], null);
     const placed = present(alone, "the lone blob's placement");
 
     // delete the pack twice, then refuse reading it and refuse bytes of another digest

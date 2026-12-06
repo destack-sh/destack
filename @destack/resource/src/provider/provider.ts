@@ -187,10 +187,7 @@ export interface Opener<
 /** Content-addressed storage of blobs in packs, laid out as the storage decides. */
 export interface BlobStorage {
     /** Store bodies in the packs `BlobPack.groups` makes, locked until a moment where enforced. */
-    readonly write: (
-        bodies: readonly BlobBody[],
-        lockedUntil: number | null,
-    ) => Promise<readonly BlobPlacement[]>;
+    readonly write: (bodies: readonly BlobBody[], lockedUntil: number | null) => Promise<BlobWrite>;
     /** Read a range of a pack's bytes. */
     readonly slice: (pack: string, offset: number, length: number) => AsyncIterable<Uint8Array>;
     /** Delete a pack, if stored, refusing a lasting enforced lock with DELETION_DENIED. */
@@ -216,6 +213,14 @@ export interface ContentStore {
     ) => Promise<void>;
     /** List the digests the store lacks, in the given order. */
     readonly missing: (digests: readonly Digest[]) => Promise<readonly Digest[]>;
+}
+
+/** The blobs one write stored, and when the storage's lock on their packs ends. */
+export interface BlobWrite {
+    /** Where each blob lies, in the bodies' order. */
+    readonly placements: readonly BlobPlacement[];
+    /** When the lock on the packs ends, at or past the moment asked, or null for unlocked packs. */
+    readonly lockedUntil: number | null;
 }
 
 /** Where a stored blob's bytes lie: their pack, their offset and their size. */
