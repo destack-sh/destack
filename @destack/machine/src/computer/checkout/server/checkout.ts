@@ -432,6 +432,9 @@ export class CheckoutServer {
                     canonicalize(again.declarations.map((each) => each.description)) !==
                         canonicalize(held.declarations.map((each) => each.description));
                 if (held !== undefined && !isInstalling && !isDeclaring) {
+                    // declare the save, which restarts the installation's failed instances
+                    await this.#declare(installed, { outcome: "saved" });
+
                     return { server: held, dependencies, modules };
                 }
 
@@ -481,6 +484,7 @@ export class CheckoutServer {
         installed: Installation,
         served:
             | { readonly outcome: "served"; readonly declarations: Digest }
+            | { readonly outcome: "saved" }
             | { readonly outcome: "failed"; readonly failure: Failure },
     ): Promise<void> {
         // declare it on the installation, calling the space as this machine

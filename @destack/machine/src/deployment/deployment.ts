@@ -61,6 +61,13 @@ const INSTANCE_DEPLOYMENT: Relation = {
     on: { kind: "key", column: "id", parent: "deploymentId" },
 };
 
+/** The deployments of an installation. */
+const INSTALLATION_DEPLOYMENTS: Relation = {
+    table: deployment.table,
+    cardinality: "many",
+    on: { kind: "key", column: "installationId", parent: "id" },
+};
+
 /** The instance statuses of a recorded workload not stopped for good. */
 const UNSTOPPED_STATUSES = ["starting", "running", "failed"] as const;
 
@@ -172,20 +179,30 @@ export function implementInstance(options: DeploymentOptions) {
                 },
                 // keep a worker per instance, as a node's agent keeps one per pod
                 concurrency: Infinity,
-                // see each change of a resource of the space, and each of its provisioner's decisions
-                reads: options.providers.objects().map((object): ObjectWatch => ({
-                    table: object.table,
-                    fields: [
-                        "spec",
-                        "reference",
-                        "provider",
-                        "generation",
-                        "appliedStates",
-                        "conditions",
-                    ],
-                    on: { scope: "scope" },
-                    isObserving: true,
-                })),
+                reads: [
+                    // see each save of the installation's checkout, which restarts a failed instance
+                    {
+                        table: installation.table,
+                        fields: ["savedAt"],
+                        path: [INSTALLATION_DEPLOYMENTS],
+                        on: { deploymentId: "id" },
+                    },
+
+                    // see each change of a resource of the space, and each of its provisioner's decisions
+                    ...options.providers.objects().map((object): ObjectWatch => ({
+                        table: object.table,
+                        fields: [
+                            "spec",
+                            "reference",
+                            "provider",
+                            "generation",
+                            "appliedStates",
+                            "conditions",
+                        ],
+                        on: { scope: "scope" },
+                        isObserving: true,
+                    })),
+                ],
                 follow: async (following) => {
                     // run the instance while it matches, a step per change, reporting caught up once
                     const { id } = Table.record(instance.table, nth(following.rows, 0));
@@ -516,10 +533,11 @@ class InstanceReconciler {
 
     /** Take one step toward running an instance, waiting for what moves it next or for a change. */
     async run(recorded: Instance, changed: Promise<void>): Promise<void> {
-        // leave a failed instance until its backoff passes
+        // leave a failed instance until its backoff passes or its checkout saves a change after it stopped
         const { clock } = this.#reconciliation.store;
         const running = runtimeOf(this.#current, this.#options);
-        if (recorded.status === "failed" && recorded.restartAt !== null) {
+        const isSaved = await this.#isSavedSince(recorded);
+        if (recorded.status === "failed" && recorded.restartAt !== null && !isSaved) {
             this.#reconciliation.synced();
             await this.#first([changed]);
 
@@ -604,6 +622,7 @@ class InstanceReconciler {
         await this.#observe(recorded, {
             status: "starting",
             restarts,
+            restartAt: null,
             ready: ["Starting", "its workload starts"],
         });
 
@@ -637,6 +656,23 @@ class InstanceReconciler {
         } else if (outcome !== undefined && outcome !== "started") {
             await this.#recordFailure(recorded, restarts, outcome.failure.message, "StartFailed");
         }
+    }
+
+    /** Report whether a failed instance's checkout saved a change after the instance stopped. */
+    async #isSavedSince(recorded: Instance): Promise<boolean> {
+        // read the save of a failed instance's installation, none for another instance
+        if (recorded.status !== "failed" || recorded.stoppedAt === null) {
+            return false;
+        }
+        const installed = present(
+            await this.#reconciliation.database
+                .snapshot()
+                .read(installation.table)
+                .findFirst({ where: { id: this.#current.installation.id } }),
+            `the installation ${this.#current.installation.id}`,
+        );
+
+        return installed.savedAt !== null && installed.savedAt > recorded.stoppedAt;
     }
 
     /** Wait for the first of some outcomes, absent once the follow stops first. */

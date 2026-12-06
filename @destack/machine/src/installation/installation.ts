@@ -246,14 +246,20 @@ export function implementInstallations(options: InstallationOptions) {
                 return {};
             },
             declare: async (call) => {
-                // record what the checkout's server declares
+                // record what the checkout's server declares, a served or saved change restarting failed instances
                 const { input } = call;
-
-                return call.update(
-                    input.outcome === "served"
-                        ? { declarations: input.declarations, failure: null }
-                        : { declarations: null, failure: input.failure },
-                );
+                switch (input.outcome) {
+                    case "served":
+                        return call.update({
+                            declarations: input.declarations,
+                            failure: null,
+                            savedAt: call.now,
+                        });
+                    case "saved":
+                        return call.update({ savedAt: call.now });
+                    case "failed":
+                        return call.update({ declarations: null, failure: input.failure });
+                }
             },
             follow: (call) => call.update({ hostImage: call.input.hostImage }),
             approve: async (call) => {

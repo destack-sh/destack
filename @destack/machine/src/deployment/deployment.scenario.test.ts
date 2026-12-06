@@ -796,6 +796,40 @@ test("restart a failing instance", async () => {
     });
 });
 
+test("restart a failed instance once its checkout saves", async () => {
+    // deploy notes on a runtime whose starts fail, leaving the instance in its backoff
+    const fixture = await TestSpace.open();
+    const { simulation } = fixture;
+    const failing = new FailingRuntime({
+        scheduler: simulation.scheduler,
+        builds: await fixture.builds(),
+    });
+    await serveControllers(fixture, { runtime: failing });
+    await installNotes(fixture);
+    await simulation.idle();
+    const failed = nth(await instances(fixture), 0);
+
+    // save a change through the checkout's declaration a millisecond later, well before the backoff passes
+    await simulation.sleep(1);
+    await installations(fixture).declare({ scope: ids.space, id: ids.notes, outcome: "saved" });
+    await simulation.idle();
+    const restarted = nth(await instances(fixture), 0);
+
+    // start again at once, the next failure backing off from the restart
+    expect({
+        attempts: failing.attempts,
+        isEarly: fixture.machine.clock.now() < (failed.restartAt ?? 0),
+        instances: [failed, restarted].map((entry) => [entry.status, entry.restarts]),
+    }).toEqual({
+        attempts: 2,
+        isEarly: true,
+        instances: [
+            ["failed", 0],
+            ["failed", 1],
+        ],
+    });
+});
+
 test("reset restarts after a stable run", async () => {
     // deploy notes on a runtime whose first start fails
     const fixture = await TestSpace.open();

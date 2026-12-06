@@ -142,6 +142,8 @@ export const installation = defineObject(
             declarations: field.string(Digest).optional(),
             /** The failure its checkout's server met instead of serving. */
             failure: field.json(Failure).optional(),
+            /** When its checkout last saved a change, which restarts its failed instances. */
+            savedAt: field.time().optional(),
             /** The targets it selects for its package's declarations. */
             bindings: field.json(InstallationBindings).default({}).guard({ read: "update" }),
             /** The space-local address. */
@@ -361,7 +363,7 @@ export const installation = defineObject(
             output: schema.object({}),
         }),
 
-        /** Record what its checkout's server serves, or the failure it met instead. */
+        /** Record what its checkout's server serves, a change it saves, or a failure it meets. */
         declare: method.mutation({
             title: t.context("action")`Declare`,
             permission: "control",
@@ -377,6 +379,10 @@ export const installation = defineObject(
                     outcome: schema.literal("failed"),
                     /** The failure. */
                     failure: Failure,
+                }),
+                schema.object({
+                    /** The server serves on a saved change. */
+                    outcome: schema.literal("saved"),
                 }),
             ]),
         }),
