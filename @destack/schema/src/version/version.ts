@@ -84,12 +84,15 @@ function write(year: number, month: number, release: number): string {
 }
 
 /** The versions from an oldest to a newest, both included. */
-export interface VersionRange {
+export const VersionRange = z.strictObject({
     /** The oldest version in the range. */
-    readonly oldest: Version;
+    oldest: Version,
     /** The newest version in the range. */
-    readonly newest: Version;
-}
+    newest: Version,
+});
+
+/** The versions from an oldest to a newest, both included. */
+export type VersionRange = z.infer<typeof VersionRange>;
 
 /** Read a version's calendar numbers, and whether it is source on its way to that release. */
 function components(version: string) {
