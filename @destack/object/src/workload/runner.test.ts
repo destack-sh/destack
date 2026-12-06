@@ -4,7 +4,9 @@ import { PackageVersion, type PackageId } from "@destack/package";
 import { MemoryBuild } from "@destack/package/test";
 import { afterAll, expect, onTestFinished, test } from "@destack/test";
 import { Caller, principal } from "@destack/access";
-import { schema } from "@destack/schema";
+import { Exchange } from "@destack/access/token";
+import { BearerProtocol } from "@destack/environment";
+import { present, schema } from "@destack/schema";
 import { Package } from "../declare/index.ts";
 import { PackageMount } from "../declare/mount.ts";
 import { startTelemetry } from "@destack/telemetry/bun";
@@ -16,6 +18,8 @@ import { defineWorkload, type EphemeralHost } from "./workload.ts";
 import { SOCKET_HEADER, SOCKET_PATH } from "./socket.ts";
 import { testSimulationOptions } from "@destack/test/world";
 import { TestRemote } from "../test/publisher.ts";
+import { CONNECTION_PROTOCOL, REFUSAL_PROTOCOL } from "../replica/connection.ts";
+import type { ServerContext } from "./workload.ts";
 
 /** The OTLP logs or traces export the observability service receives. */
 const OtlpExport = schema
@@ -350,6 +354,73 @@ test("start and export telemetry", async () => {
             },
         ],
     });
+});
+
+test("open a subject's sockets as the subject", async () => {
+    // record the sockets the runner opens, refusing each, as no store serves the test
+    const node = world.environment("test");
+    const opened: (string | readonly string[] | undefined)[] = [];
+    const environment = {
+        ...node,
+        network: {
+            ...node.network,
+            websocket: (url: string, protocols?: string | readonly string[]) => {
+                opened.push(protocols);
+
+                return node.network.websocket(url, protocols);
+            },
+        },
+    };
+
+    // start a workload that keeps its server
+    let server: ServerContext | undefined;
+    const runner = await WorkloadRunner.start(
+        {
+            environment,
+            log: new LineExporter(unprinted),
+            ephemeral: refusingEphemeral,
+            workload: defineWorkload(
+                {
+                    name: "main",
+                    start: async (started) => {
+                        server = started.server;
+
+                        return { packages: [] };
+                    },
+                },
+                { package: NOTES },
+            ),
+            resources: {},
+            remote: () =>
+                TestRemote.of({
+                    request: async () => {},
+                    stream: () => {
+                        throw new Error("the fixture publisher streams no replicas");
+                    },
+                }),
+        },
+        start,
+        await MemoryBuild.write(new Map(), { role: "app", package: NOTES }, environment.crypto),
+        (options) => startSilentTelemetry(options, world.environment("runner")),
+        (error) => {
+            throw error;
+        },
+    );
+    onTestFinished(() => runner[Symbol.asyncDispose]());
+
+    // call the store as a person through the server's connection
+    const asked = { subject: principal.user.reference("universe", "alice"), grants: [] };
+    const connection = present(server, "the workload's server").connectAs(asked);
+    await connection.store.watermark({ scope: spaceId, homes: [] }).catch(() => undefined);
+    connection.close();
+
+    // its socket offers the installation's bearer token and asks to act as the person
+    expect(opened[0]).toEqual([
+        CONNECTION_PROTOCOL,
+        REFUSAL_PROTOCOL,
+        BearerProtocol.write(start.secret),
+        Exchange.protocol(asked),
+    ]);
 });
 
 test("relay hibernated sockets", async () => {

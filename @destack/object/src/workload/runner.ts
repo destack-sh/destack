@@ -295,6 +295,12 @@ export class WorkloadRunner implements AsyncDisposable {
             connectAs: (subject) =>
                 ObjectConnection.open({
                     url: ObjectConnection.url(stack),
+                    // open the socket as the subject too, as its opening sends no headers
+                    websocket: (url, protocols) =>
+                        runner.environment.network.websocket(url, [
+                            ...protocols,
+                            Exchange.protocol(subject),
+                        ]),
                     authorize: async (request) => {
                         // sign as the installation, asking its egress to act as the subject
                         const headers = new Headers(request.headers);
