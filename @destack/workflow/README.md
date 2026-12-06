@@ -88,7 +88,7 @@ const note = defineObject(
     (method) => ({
         create: method.create("write"),
         get: method.get("read"),
-        list: method.list("read"),
+        list: method.list(),
     }),
 );
 
