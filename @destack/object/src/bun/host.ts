@@ -201,7 +201,7 @@ export class BunWorkload {
         if (!BunWorkload.#is(hosted)) {
             throw ObjectError.of(
                 "WORKLOAD_BROKEN",
-                `workload entry '${entry}' is broken: it exports no workload`,
+                `workload entry '${entry}' is broken: it must export a workload`,
             );
         }
 

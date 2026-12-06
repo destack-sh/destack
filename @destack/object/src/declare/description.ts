@@ -123,7 +123,7 @@ export type Capability = schema.Infer<typeof Capability>;
 /** The export a build's package declaration comes from: its module's default export. */
 export const PACKAGE_EXPORT = "default";
 
-/** The subpath a package's build exports its server under. */
+/** The subpath of a package's server code. */
 export const SERVER_EXPORT = "./server";
 
 /** A declared package: its identity, the API its objects derive, its mounts and its views. */
