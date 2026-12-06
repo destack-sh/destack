@@ -15,7 +15,7 @@ import { TestDatabase } from "@destack/db/test";
 import { PackageVersion } from "@destack/package";
 import { definePackage } from "@destack/object";
 import { RequestId, Scope } from "@destack/sync";
-import { type ObjectConnection } from "./index.ts";
+import { type ObjectConnection, TextDocument } from "./index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import {
     textChunkTable,
@@ -28,6 +28,7 @@ import {
     type TextEdit,
     textNodeTable,
     TextSpan,
+    TextSchema,
     TextType,
     type TextMark,
     tablesOf,
@@ -181,6 +182,55 @@ async function chunks(database: DatabaseConnection) {
 function digits(length: number, offset = 0): string {
     return Array.from({ length }, (_, index) => String((index + offset) % 10)).join("");
 }
+
+test("move text across chunks and back", async () => {
+    // type a text of eight chunks
+    const world = testSimulation().environment("test");
+    const { connect: connectAs, database } = await serveDocuments(world);
+    const alice = connectAs(users.alice);
+    const created = await alice.document.create({ spaceId, title: "Plan" });
+    let mirror = new TextSequence();
+    const edit = async (edits: TextEdit[]) => {
+        mirror = edits.reduce((text, each) => text.apply(each), mirror);
+
+        return alice.document.edit({ spaceId, id: created.id, field: "body", edits });
+    };
+    await edit([{ insert: digits(3000), run: "alice", start: 0 }]);
+
+    // move the end to the start across a chunk start, then a range into the middle
+    const moves: TextEdit[] = [
+        { move: mirror.slice(2600, 3000) },
+        { move: mirror.slice(100, 900), after: { run: "alice", offset: 2000 } },
+    ];
+    const undo: TextEdit[][] = [];
+    for (const move of moves) {
+        const { inverse } = await edit([move]);
+        undo.unshift(inverse);
+    }
+    const moved = mirror.text();
+
+    // move back by each inverse
+    for (const inverse of undo) {
+        await edit(inverse);
+    }
+
+    // check each character appears once, chunks stay in bounds, and the server matches the mirror
+    const read = async () => {
+        const rows = await chunks(database);
+        const spans = (await alice.document.get({ scope: spaceId, id: created.id })).body;
+
+        return {
+            text: spans.map((span) => ("text" in span ? span.text : "")).join(""),
+            characters: rows.reduce((sum, row) => sum + row.characters, 0),
+            isBounded: rows.every((row) => row.characters <= CHUNK_CHARACTERS),
+        };
+    };
+    expect([moved.slice(0, 400), moved.length, await read()]).toEqual([
+        digits(400, 2600),
+        3000,
+        { text: digits(3000), characters: 3000, isBounded: true },
+    ]);
+});
 
 test("edit through chunk splits", async () => {
     // run in a world of its own
@@ -433,9 +483,11 @@ test("type after a refused edit", async () => {
     await text.ready;
 
     // type while bob may only read, then again once he may edit
-    const refused = await refusal(text.change({ from: 0, to: 0, insert: "no" }));
+    const refused = await refusal(
+        text.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "no" })),
+    );
     await share("editor");
-    await text.change({ from: 0, to: 0, insert: "yes" });
+    await text.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "yes" }));
     await expect.poll(() => body(alice.live)).toEqual(["yes"]);
     expect({ refused, text: text.rope.read().text() }).toEqual({
         refused: [
@@ -471,7 +523,11 @@ test("type by offsets", async () => {
     // type key by key without waiting, reading each change at once
     const typed = "Hello world"
         .split("")
-        .map((key, offset) => text.change({ from: offset, to: offset, insert: key }));
+        .map((key, offset) =>
+            text.edit((transaction) =>
+                transaction.change({ from: offset, to: offset, insert: key }),
+            ),
+        );
     const local = text.rope.read();
 
     // converge bob's replica and keep the typing in one run
@@ -479,6 +535,51 @@ test("type by offsets", async () => {
     await expect.poll(() => body(bob.live)).toEqual(["Hello world"]);
     const runs = text.rope.read().runs.length;
     expect([local.text(), runs, alice.errors, bob.errors]).toEqual(["Hello world", 1, [], []]);
+});
+
+test("read an earlier version and restore it", async () => {
+    // isolate the world: alice writes a document that bob also edits
+    const world = testSimulation().environment("test");
+    const { connection, database } = await serveDocuments(world);
+    const alice = await openClient(world, users.alice, connection(users.alice));
+    const bob = await openClient(world, users.bob, connection(users.bob));
+    const created = alice.client.document.create({ title: "Plan" });
+    const { id } = await created.predicted;
+    await created;
+    await alice.client.document.grant({
+        id,
+        relation: "editor",
+        subject: principal.user.reference("universe", users.bob),
+    });
+    const text = alice.client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+
+    // write a bold first version, then change it into a second
+    await text.edit((transaction) => {
+        transaction.change({ from: 0, to: 0, insert: "Ship the beta" });
+        transaction.mark(9, 13, TextType.bold, true);
+    });
+    const first = await database.log.position();
+    await text.edit((transaction) => {
+        transaction.change({ from: 0, to: 4, insert: "Hold" });
+        transaction.mark(9, 13, TextType.bold, null);
+        transaction.change({ from: 13, to: 13, insert: " for now" });
+    });
+
+    // read the first version, then restore it in one edit that bob sees
+    const earlier = await TextDocument.read(alice.client, document, id, "body", { at: first });
+    await text.edit((transaction) => transaction.restore(earlier));
+    await expect.poll(() => body(bob.live)).toEqual(["Ship the beta"]);
+    expect({
+        earlier: earlier.read().spans(TextSchema.of(...RICH_TEXT)),
+        restored: text.rope.read().spans(TextSchema.of(...RICH_TEXT)),
+        errors: [alice.errors, bob.errors],
+    }).toEqual({
+        earlier: [{ text: "Ship the " }, { text: "beta", marks: { bold: true } }],
+        restored: [{ text: "Ship the " }, { text: "beta", marks: { bold: true } }],
+        errors: [[], []],
+    });
 });
 
 test("undo typing in bursts", async () => {
@@ -497,7 +598,9 @@ test("undo typing in bursts", async () => {
     const type = async (keys: string) => {
         for (const key of keys) {
             const end = text.rope.read().text().length;
-            await text.change({ from: end, to: end, insert: key }).predicted;
+            await text.edit((transaction) =>
+                transaction.change({ from: end, to: end, insert: key }),
+            ).predicted;
         }
     };
     const pause = () => simulation.jump(world.clock.now() + 1000);
@@ -508,9 +611,11 @@ test("undo typing in bursts", async () => {
     await type(" world");
     for (let key = 0; key < 3; key += 1) {
         const end = text.rope.read().text().length;
-        await text.change({ from: end - 1, to: end, insert: "" }).predicted;
+        await text.edit((transaction) => transaction.change({ from: end - 1, to: end, insert: "" }))
+            .predicted;
     }
-    await text.change({ from: 8, to: 8, insert: " there" }).predicted;
+    await text.edit((transaction) => transaction.change({ from: 8, to: 8, insert: " there" }))
+        .predicted;
     await type("!");
     await alice.client.$undoStack.close();
     await type("?");
@@ -540,6 +645,64 @@ test("undo typing in bursts", async () => {
         { text: "", edits: [1] },
     ]);
     expect(alice.errors).toEqual([]);
+});
+
+test("edit blocks by offsets", async () => {
+    // follow a new document's body
+    const world = testSimulation().environment("test");
+    const { connection } = await serveDocuments(world);
+    const alice = await openClient(world, users.alice, connection(users.alice));
+    const created = alice.client.document.create({ title: "Plan" });
+    const { id } = await created.predicted;
+    await created;
+    const text = alice.client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+
+    // type two lines, split them with a paragraph, head the first, bold a word, embed a document
+    await text.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "Plan" }));
+    await text.edit((transaction) => transaction.change({ from: 4, to: 4, insert: "Ship it" }));
+    await text.edit((transaction) =>
+        transaction.change({
+            from: 4,
+            to: 4,
+            insert: { type: "paragraph", value: null, depth: 0 },
+        }),
+    );
+    await text.edit((transaction) =>
+        transaction.change({
+            from: 0,
+            to: 0,
+            insert: { type: "heading", value: { level: 1, isToggle: false }, depth: 0 },
+        }),
+    );
+    await text.edit((transaction) => transaction.mark(6, 10, TextType.bold, true));
+    const embedded = { object: document.reference(spaceId, id), view: null };
+    await text.edit((transaction) =>
+        transaction.change({
+            from: 13,
+            to: 13,
+            insert: { type: "embed", value: embedded, depth: 0 },
+        }),
+    );
+
+    // read the blocks without keys, as the server stores the text
+    const allowed = present(document.fields.body.textSchema, "the body's text schema");
+    const blocks = text.rope.read().blocks(allowed);
+    const shapes = blocks.map(({ type, value, spans }) => ({ type, value, spans }));
+
+    expect([shapes, alice.errors]).toEqual([
+        [
+            { type: "heading", value: { level: 1, isToggle: false }, spans: [{ text: "Plan" }] },
+            {
+                type: "paragraph",
+                value: null,
+                spans: [{ text: "Ship", marks: { bold: true } }, { text: " it" }],
+            },
+            { type: "embed", value: embedded, spans: [] },
+        ],
+        [],
+    ]);
 });
 
 test("format with marks and nodes", async () => {
@@ -579,7 +742,7 @@ test("format with marks and nodes", async () => {
         ...line.range(6, 11, TextType.link),
         order: null,
     };
-    const heading = { type: "heading", value: { level: 1 } };
+    const heading = { type: "heading", value: { level: 1, isToggle: false }, depth: 0 };
     const mention = { type: "mention", value: principal.user.reference("universe", users.bob) };
     const formatted = await edit([
         { mark: bold },
@@ -622,13 +785,13 @@ test("format with marks and nodes", async () => {
 
     // refuse a mark the body's schema lacks, and any node in the plain summary
     expect([
-        await refusal(edit([{ mark: { ...bold, id: "mark.3", type: "underline" } }])),
+        await refusal(edit([{ mark: { ...bold, id: "mark.3", type: "highlight" } }])),
         await refusal(edit([{ insert: heading, run: "alice.4", start: 0 }], "summary")),
     ]).toEqual([
         [
             "BAD_REQUEST",
             "TEXT_EDIT_INVALID",
-            "text mark underline is invalid: the field does not allow it",
+            "text mark highlight is invalid: the field does not allow it",
         ],
         [
             "BAD_REQUEST",
@@ -776,16 +939,8 @@ test("predict marks until ordered", async () => {
     await text.ready;
 
     // type, then bold the first word, reading the prediction before the store confirms it
-    await text.change({ from: 0, to: 0, insert: "hello world" });
-    const sequence = text.rope.read();
-    const bold: TextMark = {
-        id: "mark.1",
-        type: "bold",
-        value: true,
-        ...sequence.range(0, 5, TextType.bold),
-        order: null,
-    };
-    const marked = text.edit([{ mark: bold }]);
+    await text.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "hello world" }));
+    const marked = text.edit((transaction) => transaction.mark(0, 5, TextType.bold, true));
     const predicted = text.rope.read().marks.map((mark) => mark.order);
     await marked;
     await expect.poll(() => text.rope.read().marks.map((mark) => mark.order)).toEqual([1]);

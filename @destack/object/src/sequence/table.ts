@@ -1,0 +1,330 @@
+import { nth, present, type schema } from "@destack/schema";
+import type { Hue } from "@destack/style";
+import type { TextLine } from "./block.ts";
+import { TextValue } from "./rich.ts";
+import type { TextState } from "./state.ts";
+
+/** A table's value: its columns and header flags. */
+export type TextTableValue = schema.Infer<typeof TextValue.table>;
+
+/** A table row read from lines. */
+export interface TextTableRow {
+    /** The row's line index. */
+    readonly index: number;
+    /** The cell line indexes by column identifier. */
+    readonly cells: ReadonlyMap<string, number>;
+}
+
+/** The first and last index of the selected rows or columns. */
+export interface TextTableStretch {
+    /** The first index. */
+    readonly first: number;
+    /** The last index. */
+    readonly last: number;
+}
+
+/** A table read from a text's lines: its value, rows and cells. */
+export class TextTable {
+    /** The table's line index. */
+    readonly index: number;
+    /** The index of the table's last line. */
+    readonly last: number;
+    /** The table's value. */
+    readonly value: TextTableValue;
+    /** The rows in order. */
+    readonly rows: readonly TextTableRow[];
+
+    /** Read the table at a line from its nested lines. */
+    constructor(lines: readonly TextLine[], index: number) {
+        // read the value, then walk the nested lines
+        const table = lines[index];
+        const value = TextValue.table.parse(table?.value);
+        const depth = table?.depth ?? 0;
+        const rows: { readonly index: number; readonly cells: Map<string, number> }[] = [];
+        let at = index + 1;
+        for (; at < lines.length && (lines[at]?.depth ?? 0) > depth; at += 1) {
+            // start a row, else add a cell to the last row
+            const line = lines[at];
+            const row = rows.at(-1);
+            if (line?.type === "tableRow" && line.depth === depth + 1) {
+                rows.push({ index: at, cells: new Map() });
+            } else if (
+                line?.type === "tableCell" &&
+                line.depth === depth + 2 &&
+                row !== undefined
+            ) {
+                const cell = TextValue.tableCell.parse(line.value);
+                row.cells.set(cell.column, at);
+            }
+        }
+        this.index = index;
+        this.last = at - 1;
+        this.value = value;
+        this.rows = rows;
+    }
+
+    /** Find the table around a line, undefined outside tables. */
+    static around(lines: readonly TextLine[], index: number): TextTable | undefined {
+        // walk up the line's ancestors to the nearest table
+        let depth = lines[index]?.depth ?? 0;
+        for (let at = index; at >= 0 && depth >= 0; at -= 1) {
+            // take an enclosing table, else move up a level
+            const line = lines[at];
+            if (line !== undefined && line.depth <= depth && line.type === "table") {
+                return new TextTable(lines, at);
+            } else if (line !== undefined && line.depth <= depth) {
+                depth = line.depth - 1;
+            }
+        }
+
+        return undefined;
+    }
+
+    /** Find a cell line's row and column index. */
+    place(index: number): { readonly row: number; readonly column: number } | undefined {
+        // find the cell's row, then its column
+        const row = this.rows.findIndex((each) => [...each.cells.values()].includes(index));
+        const id = [...(this.rows[row]?.cells ?? [])].find(([, at]) => at === index)?.[0];
+        const column = this.value.columns.findIndex((each) => each.id === id);
+
+        return row === -1 || column === -1 ? undefined : { row, column };
+    }
+
+    /** Find the cell line at a row and column index, undefined for none. */
+    cell(row: number, column: number): number | undefined {
+        const id = this.value.columns[column]?.id;
+
+        return id === undefined ? undefined : this.rows[row]?.cells.get(id);
+    }
+
+    /** Read the selected cell lines, or the caret's cell. */
+    cells(state: TextState): readonly number[] {
+        const keys = state.selectedCells();
+
+        return keys.size > 0
+            ? [...keys].map((key) => present(state.indexOf(key), `the cell '${key}'`))
+            : [state.lineIndex(state.from())].filter((index) => this.place(index) !== undefined);
+    }
+
+    /** Read the first and last selected row. */
+    rowsSelected(state: TextState): TextTableStretch {
+        const rows = this.cells(state).map((index) => present(this.place(index), "a cell").row);
+
+        return { first: Math.min(...rows), last: Math.max(...rows) };
+    }
+
+    /** Read the first and last selected column. */
+    columnsSelected(state: TextState): TextTableStretch {
+        const columns = this.cells(state).map(
+            (index) => present(this.place(index), "a cell").column,
+        );
+
+        return { first: Math.min(...columns), last: Math.max(...columns) };
+    }
+
+    /** Read the text of the selected cells, row by row. */
+    grid(state: TextState): string[][] {
+        const rows = this.rowsSelected(state);
+        const columns = this.columnsSelected(state);
+
+        return this.rows.slice(rows.first, rows.last + 1).map((row) =>
+            this.value.columns.slice(columns.first, columns.last + 1).map(({ id }) => {
+                const cell = row.cells.get(id);
+
+                return cell === undefined
+                    ? ""
+                    : state.characters(state.start(nth(state.current(), cell)), state.end(cell));
+            }),
+        );
+    }
+
+    /** Add a row before or after the selected rows, with an empty cell per column. */
+    addRow(side: "before" | "after", state: TextState): void {
+        state.edit(() => {
+            // find the neighbor row and its depth
+            const rows = this.rowsSelected(state);
+            const row = nth(this.rows, side === "before" ? rows.first : rows.last);
+            const line = nth(state.current(), row.index);
+
+            // write the row and its cells, with the caret in the first
+            const at = side === "before" ? state.start(line) - 1 : state.end(state.last(row.index));
+            const cells = this.value.columns.map(({ id }) => ({
+                node: {
+                    type: "tableCell",
+                    value: { column: id, background: null },
+                    depth: line.depth + 1,
+                },
+            }));
+            state.writeAt(at, [
+                { node: { type: "tableRow", value: { background: null }, depth: line.depth } },
+                ...cells,
+            ]);
+            state.select(at + 2);
+        });
+    }
+
+    /** Add a column before or after the selected columns, with a cell per row. */
+    addColumn(side: "before" | "after", id: string, state: TextState): void {
+        state.edit(() => {
+            // add the column to the value
+            const columns = this.columnsSelected(state);
+            const place = side === "before" ? columns.first : columns.last + 1;
+            const column = { id, width: null, align: "start" as const, background: null };
+            state.change(this.index, {
+                ...this.value,
+                columns: this.value.columns.toSpliced(place, 0, column),
+            });
+
+            // append an empty cell to each row, last row first
+            for (const row of this.rows.toReversed()) {
+                const depth = nth(state.current(), row.index).depth + 1;
+                const at = state.end(state.last(row.index));
+                state.writeAt(at, [
+                    { node: { type: "tableCell", value: { column: id, background: null }, depth } },
+                ]);
+            }
+        });
+    }
+
+    /** Remove the selected rows. */
+    removeRows(state: TextState): void {
+        state.edit(() => {
+            // erase from the first row's node to the last row's end
+            const rows = this.rowsSelected(state);
+            const from = state.start(nth(state.current(), nth(this.rows, rows.first).index)) - 1;
+            const to = state.end(state.last(nth(this.rows, rows.last).index));
+            state.eraseAt(from, to);
+            state.select(Math.min(from + 2, state.length()));
+        });
+    }
+
+    /** Remove the selected columns and their cells. */
+    removeColumns(state: TextState): void {
+        state.edit(() => {
+            // erase the cells, last first
+            const columns = this.columnsSelected(state);
+            const removed = this.value.columns.slice(columns.first, columns.last + 1);
+            const cells = this.rows
+                .flatMap((row) => removed.map(({ id }) => row.cells.get(id)))
+                .filter((cell) => cell !== undefined)
+                .toSorted((left, right) => right - left);
+            for (const cell of cells) {
+                const start = state.start(nth(state.current(), cell));
+                state.eraseAt(start - 1, state.end(state.last(cell)));
+            }
+
+            // remove the columns from the value
+            state.change(this.index, {
+                ...this.value,
+                columns: this.value.columns.filter((column) => !removed.includes(column)),
+            });
+        });
+    }
+
+    /** Paint the selected cells, rows or columns, or null to clear. */
+    paint(target: "cell" | "row" | "column", background: Hue | null, state: TextState): void {
+        state.edit(() => {
+            // paint each selected cell
+            if (target === "cell") {
+                for (const index of this.cells(state)) {
+                    const cell = TextValue.tableCell.parse(nth(state.current(), index).value);
+                    state.change(index, { ...cell, background });
+                }
+            }
+            // paint each selected row
+            else if (target === "row") {
+                const rows = this.rowsSelected(state);
+                for (const row of this.rows.slice(rows.first, rows.last + 1)) {
+                    state.change(row.index, { background });
+                }
+            }
+            // paint each selected column
+            else {
+                const columns = this.columnsSelected(state);
+                state.change(this.index, {
+                    ...this.value,
+                    columns: this.value.columns.map((column, place) =>
+                        place >= columns.first && place <= columns.last
+                            ? { ...column, background }
+                            : column,
+                    ),
+                });
+            }
+        });
+    }
+
+    /** Turn the header row or column on or off. */
+    header(edge: "row" | "column", isHeader: boolean, state: TextState): void {
+        const value =
+            edge === "row"
+                ? { ...this.value, hasHeaderRow: isHeader }
+                : { ...this.value, hasHeaderColumn: isHeader };
+        state.change(this.index, value);
+    }
+
+    /** Align the text of the selected columns. */
+    align(align: "start" | "center" | "end", state: TextState): void {
+        const columns = this.columnsSelected(state);
+        state.change(this.index, {
+            ...this.value,
+            columns: this.value.columns.map((column, place) =>
+                place >= columns.first && place <= columns.last ? { ...column, align } : column,
+            ),
+        });
+    }
+
+    /** Set a column's width in CSS pixels, null for an equal share. */
+    resize(column: string, width: number | null, state: TextState): void {
+        state.change(this.index, {
+            ...this.value,
+            columns: this.value.columns.map((each) =>
+                each.id === column ? { ...each, width } : each,
+            ),
+        });
+    }
+
+    /** Move the caret to the next or previous cell, adding a row after the last. */
+    step(by: 1 | -1, state: TextState): void {
+        // find the next or previous cell in reading order
+        const place = present(this.place(state.lineIndex(state.from())), "the caret's cell");
+        const count = this.value.columns.length;
+        const order = place.row * count + place.column + by;
+        const cell = this.cell(Math.floor(order / count), order % count);
+
+        // enter it, else add a row
+        if (cell !== undefined && order >= 0) {
+            state.select(state.start(nth(state.current(), cell)), state.end(cell));
+        } else if (by === 1) {
+            this.addRow("after", state);
+        }
+    }
+
+    /** Fill cells from the caret's cell with a grid, adding rows as needed. */
+    fill(grid: readonly (readonly string[])[], state: TextState): void {
+        state.edit(() => {
+            // add the missing rows
+            const start = present(this.place(state.lineIndex(state.from())), "the caret's cell");
+            for (let row = this.rows.length; row < start.row + grid.length; row += 1) {
+                this.addRow("after", state);
+            }
+
+            // write each cell's text, last first
+            const filled = present(state.table(), "the filled table");
+            const cells = grid
+                .flatMap((row, rowAt) =>
+                    row.map((text, columnAt) => ({
+                        cell: filled.cell(start.row + rowAt, start.column + columnAt),
+                        text,
+                    })),
+                )
+                .filter(({ cell }) => cell !== undefined)
+                .toSorted((left, right) => (right.cell ?? 0) - (left.cell ?? 0));
+            for (const { cell, text } of cells) {
+                const index = present(cell, "a filled cell");
+                const from = state.start(nth(state.current(), index));
+                state.eraseAt(from, state.end(index));
+                state.writeAt(from, [{ text }]);
+            }
+        });
+    }
+}

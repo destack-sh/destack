@@ -42,7 +42,7 @@ function closeLink(text: string): string {
     if (image !== null && !/\]\([^)]*\)$/u.test(image[0])) {
         return text.slice(0, image.index);
     }
-    const link = /\[([^\][]*)(?:\]\([^)]*)?$/u.exec(text);
+    const link = /\[([^\][]*)(?:\](?:\([^)]*)?)?$/u.exec(text);
     if (link === null || text.slice(0, link.index).endsWith("`")) {
         return text;
     }

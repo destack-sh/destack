@@ -19,6 +19,11 @@
             "locations": ["src/object/object.ts"],
             "translation": "Mis à jour"
         },
+        "133esmfmecbsm": {
+            "source": "Build a text of about a million characters, take a snapshot, make two hundred edits, then restore it back and forth and read the changes as suggestions.",
+            "locations": ["src/sequence/rope.scenario.ts"],
+            "translation": "Construire un texte d’environ un million de caractères, prendre un instantané, faire deux cents modifications, puis le restaurer dans les deux sens et lire les changements comme suggestions."
+        },
         "13aupf0le6nk4": {
             "source": "is between",
             "context": "option",
@@ -545,6 +550,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "commence par"
         },
+        "3j9atg3gzd9k4": {
+            "source": "Drop",
+            "context": "action",
+            "locations": ["src/branch/object.ts"],
+            "translation": "Abandonner"
+        },
         "3k3fernljvvzc": {
             "source": "Specify",
             "context": "action",
@@ -753,6 +764,12 @@
             "source": "Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.",
             "locations": ["src/text/text.scenario.ts"],
             "translation": "Supprimer le « quick » de chaque page en gardant le mot qu'une autre personne y a tapé, chaque modification dans ses instructions."
+        },
+        "o9nzm1oaav0g": {
+            "source": "Pick",
+            "context": "action",
+            "locations": ["src/branch/object.ts"],
+            "translation": "Reprendre"
         },
         "oh9einko2o8a": {
             "source": "ID",

@@ -2,7 +2,7 @@ import { schema } from "@destack/schema";
 import { TextElement, type TextRun, TextNode } from "./element.ts";
 import { TextMark } from "./mark.ts";
 
-/** One change to a text: an insertion, a deletion or restoration, a node change, or a mark. */
+/** One change to a text: an insertion, deletion, restoration, move, node change or mark. */
 export type TextEdit =
     | {
           /** Insert a run's characters, or one node, right after an element or at the start. */
@@ -23,6 +23,12 @@ export type TextEdit =
           readonly restore: readonly TextRun[];
       }
     | {
+          /** Move pieces of runs after an element, in order. */
+          readonly move: readonly TextRun[];
+          /** The element they follow, absent at the start. */
+          readonly after?: TextElement;
+      }
+    | {
           /** Replace the node at an element. */
           readonly set: TextElement;
           /** The node it becomes. */
@@ -37,7 +43,7 @@ export type TextEdit =
           readonly unmark: readonly TextMark[];
       };
 
-/** A piece of one run deleted: its first element and its length. */
+/** A piece of one run deleted or moved: its first element and its length. */
 const DeletedPiece = schema.object({
     /** The run the elements were inserted in. */
     run: schema.string().min(1),
@@ -88,6 +94,12 @@ export const TextEdit: schema.Schema<TextEdit> = schema.union([
         restore: schema.array(RestoredPiece).min(1),
     }),
     schema.object({
+        /** Move pieces of runs after an element, in order. */
+        move: schema.array(DeletedPiece).min(1),
+        /** The element they follow, absent at the start. */
+        after: TextElement.exactOptional(),
+    }),
+    schema.object({
         /** Replace the node at an element. */
         set: TextElement,
         /** The node it becomes. */
@@ -109,12 +121,17 @@ export interface TextChange {
     readonly from: number;
     /** The offset the replaced characters end before. */
     readonly to: number;
-    /** The characters inserted at the start. */
-    readonly insert: string;
+    /** The characters inserted at the start, or one node. */
+    readonly insert: string | TextNode;
 }
 
 /** Replacements of visible text. */
 export const TextChange = {
+    /** Count the visible elements a change inserts; a node counts as one. */
+    inserted(change: Pick<TextChange, "insert">): number {
+        return typeof change.insert === "string" ? change.insert.length : 1;
+    },
+
     /** Find the one replacement turning a text into another outside their common ends. */
     between(before: string, after: string): TextChange {
         // skip the common start

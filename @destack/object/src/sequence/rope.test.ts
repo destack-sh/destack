@@ -6,6 +6,8 @@ import {
     TextRope,
     TextSchema,
     TextSequence,
+    TextState,
+    TextTransaction,
     TextType,
     type TextEdit,
 } from "./index.ts";
@@ -15,6 +17,9 @@ const SCHEMA = TextSchema.of(...RICH_TEXT);
 
 /** The edits each seeded run makes. */
 const EDITS = 300;
+
+/** The edits between the versions each seeded run restores. */
+const VERSION_EDITS = 40;
 
 /** Draw a pseudo-random number from a seed, the same sequence every run. */
 function random(seed: { value: number }): number {
@@ -42,6 +47,15 @@ function shown(sequence: TextSequence) {
         ),
         spans: sequence.spans(SCHEMA),
     };
+}
+
+/** Read a whole sequence's repaired lines, one empty line for an empty text. */
+function wholeLines(sequence: TextSequence): readonly unknown[] {
+    const { lines } = sequence.lines(SCHEMA);
+
+    return lines.length === 0
+        ? [{ key: "", type: "paragraph", value: null, depth: 0, spans: [], offset: 0 }]
+        : SCHEMA.repair(lines).lines;
 }
 
 /** Split a sequence's pieces into chunks at random piece cuts. */
@@ -83,15 +97,46 @@ test.for([3, 29, 113])(
             readonly split: TextEdit | undefined;
         }[] = [];
         const ranges: { readonly whole: unknown; readonly split: unknown }[] = [];
+        const undone: { readonly text: string; readonly undone: string }[] = [];
+        const versions: TextRope[] = [rope];
+        const readings: { readonly whole: unknown; readonly split: unknown }[] = [];
+        const state = new TextState(
+            {
+                schema: SCHEMA,
+                read: () => rope,
+                edit: () => {},
+                offers: () => true,
+                open: () => {},
+                select: () => {},
+            },
+            "text",
+        );
         for (let step = 0; step < EDITS; step++) {
-            // draw an edit: a typed change, a mark, an unmark, a node or a node change
+            // draw an edit: a move, a typed change, a mark, an unmark, a node or a node change
             const length = sequence.text().length;
             const draw = random(seed);
             const site = step % 3 === 0 ? "bo" : "ada";
             const next = { run: site, offset: clocks[site] };
             let edits: TextEdit[];
+            // move a range after an element outside it, or to the start, checking its inverse
+            if (draw < 0.08 && length > 4) {
+                const from = below(seed, length - 2);
+                const to = from + 1 + below(seed, Math.min(8, length - from - 1));
+                const at = below(seed, length - (to - from) + 1);
+                const outside = at === 0 ? undefined : at - 1 < from ? at - 1 : at - 1 + to - from;
+                const after = outside === undefined ? undefined : sequence.element(outside);
+                const move: TextEdit = {
+                    move: sequence.slice(from, to),
+                    ...(after === undefined ? {} : { after }),
+                };
+                const inverse = TextSequence.inverse(move, sequence);
+                const moved = sequence.apply(move);
+                const back = inverse.reduce((text, edit) => text.apply(edit), moved);
+                undone.push({ text: sequence.text(), undone: back.text() });
+                edits = [move];
+            }
             // type or delete through the rope, recording both insertions
-            if (draw < 0.55 || length < 2) {
+            else if (draw < 0.55 || length < 2) {
                 const from = below(seed, length + 1);
                 const to = Math.min(length, from + (random(seed) < 0.3 ? below(seed, 6) : 0));
                 const insert = random(seed) < 0.8 ? "abcdefgh".slice(0, 1 + below(seed, 3)) : "";
@@ -124,7 +169,7 @@ test.for([3, 29, 113])(
                 const after = offset === 0 ? undefined : sequence.element(offset - 1);
                 edits = [
                     {
-                        insert: { type: "paragraph", value: null },
+                        insert: { type: "paragraph", value: null, depth: 0 },
                         run: `node.${step}`,
                         start: 0,
                         ...(after === undefined ? {} : { after }),
@@ -138,7 +183,11 @@ test.for([3, 29, 113])(
                 edits = [
                     {
                         set: { run: node.run, offset: node.start },
-                        node: { type: "heading", value: { level: 1 + below(seed, 6) } },
+                        node: {
+                            type: "heading",
+                            value: { level: 1 + below(seed, 6), isToggle: false },
+                            depth: 0,
+                        },
                     },
                 ];
             }
@@ -147,6 +196,19 @@ test.for([3, 29, 113])(
             for (const made of edits) {
                 sequence = sequence.apply(made);
                 rope = rope.apply(made);
+            }
+
+            // read the lines chunk by chunk, against the whole sequence
+            readings.push({
+                whole: wholeLines(sequence),
+                split: state
+                    .read(rope)
+                    .lines.map((line) => ({ ...line, offset: state.start(line) })),
+            });
+
+            // snapshot a version now and then
+            if (step % VERSION_EDITS === 0) {
+                versions.push(rope);
             }
         }
 
@@ -157,6 +219,28 @@ test.for([3, 29, 113])(
         });
         expect(insertions.map(({ split }) => split)).toEqual(insertions.map(({ whole }) => whole));
         expect(ranges.map(({ split }) => split)).toEqual(ranges.map(({ whole }) => whole));
+        expect(readings.map(({ split }) => split)).toEqual(readings.map(({ whole }) => whole));
+
+        // undo each move back to the text before it
+        expect(undone.map((each) => each.undone)).toEqual(undone.map(({ text }) => text));
+
+        // restore each snapshot in one transaction and compare its text
+        const restored = versions.map((version) => {
+            const transaction = new TextTransaction(rope, "restore", 0, 0);
+            transaction.restore(version);
+
+            return shown(transaction.rope.read());
+        });
+        expect(restored).toEqual(versions.map((version) => shown(version.read())));
+
+        // bring each snapshot forward to the final text
+        const forward = versions.map((version) => {
+            const transaction = new TextTransaction(version, "forward", 0, 0);
+            transaction.restore(rope);
+
+            return shown(transaction.rope.read());
+        });
+        expect(forward).toEqual(versions.map(() => shown(rope.read())));
     },
 );
 
@@ -221,5 +305,22 @@ test("end chunks between words", () => {
     expect(laidOut).toEqual([
         { isSame: true, isBounded: true, ends: [" "] },
         { isSame: true, isBounded: true, ends: ["。"] },
+    ]);
+});
+
+test("move anchors with edits around them", () => {
+    // anchor offsets in "Ship it", then insert before, delete around and type at them
+    const typed = new TextRope().apply({ insert: "Ship it", run: "a.1", start: 0 });
+    const anchors = [0, 4, 7].map((offset) => typed.anchor(offset));
+    const edited = [
+        { insert: "Go ", run: "b.1", start: 0 },
+        { delete: [{ run: "a.1", start: 3, text: 2 }] },
+        { insert: "!", run: "b.1", start: 3, after: { run: "a.1", offset: 6 } },
+    ].reduce((rope, edit) => rope.apply(edit), typed);
+
+    // check the start anchor stays, a deleted element's anchor stays, and typing follows an anchor
+    expect([edited.read().text(), anchors.map((anchor) => edited.offset(anchor))]).toEqual([
+        "Go Shiit!",
+        [0, 6, 8],
     ]);
 });

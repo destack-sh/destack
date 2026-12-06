@@ -1,13 +1,10 @@
-import { canonicalize, type JsonValue, nth } from "@destack/schema";
+import { canonicalize, type JsonValue, nth, present } from "@destack/schema";
 import type { TextAnchor } from "./anchor.ts";
-import type { TextElement, TextRun, TextNode } from "./element.ts";
-import type { TextEdit, TextChange } from "./edit.ts";
-import { Block } from "./block.ts";
+import { NODE_CHARACTER, type TextElement, type TextRun, TextNode } from "./element.ts";
+import { type TextEdit, TextChange } from "./edit.ts";
+import { TextBlock, type TextLine } from "./block.ts";
 import type { TextMark, TextSpan } from "./mark.ts";
 import type { TextMarkType, TextSchema } from "./schema.ts";
-
-/** The object replacement character, U+FFFC, shown for each node. */
-export const NODE_CHARACTER = "￼";
 
 /** Where a piece of a run starts among all elements, tombstones included. */
 interface PieceOrdinal {
@@ -19,7 +16,19 @@ interface PieceOrdinal {
     readonly ordinal: number;
 }
 
-/** A mark placed on the sequence: its edges as positions between and on elements. */
+/** A stretch of a run that is one whole piece in each of two versions. */
+interface Segment {
+    /** The run and offset of its first element, as a key. */
+    readonly key: string;
+    /** Its first element. */
+    readonly first: TextElement;
+    /** Its last element. */
+    readonly last: TextElement;
+    /** Its length; a tombstone or node counts as one. */
+    readonly piece: TextRun;
+}
+
+/** A mark with its start and end positions. */
 interface PlacedMark {
     /** The mark. */
     readonly mark: TextMark;
@@ -77,6 +86,10 @@ export class TextSequence {
         } else if ("restore" in edit) {
             return this.#set(edit.restore);
         }
+        // move the listed pieces after their anchor
+        else if ("move" in edit) {
+            return this.#move(edit.move, edit.after);
+        }
         // replace a node
         else if ("set" in edit) {
             return this.#replace(edit.set, edit.node);
@@ -99,13 +112,331 @@ export class TextSequence {
         }
     }
 
+    /** Build the edits that turn this text into another version. */
+    restore(version: TextSequence): TextEdit[] {
+        // insert the version's new elements, then align the rest
+        const insertions = this.#insertions(version);
+        if (insertions.length > 0) {
+            const inserted = insertions.reduce<TextSequence>(
+                (text, edit) => text.apply(edit),
+                this,
+            );
+
+            return [...insertions, ...inserted.restore(version)];
+        }
+
+        // cut both versions into the same segments
+        const cuts = TextSequence.#cuts([this, version]);
+        const now = TextSequence.#segments(this.runs, cuts);
+        const kept = new Set(now.map(({ key }) => key));
+        const before = new Map(
+            TextSequence.#segments(version.runs, cuts)
+                .filter((segment) => kept.has(segment.key))
+                .map((segment) => [segment.key, segment]),
+        );
+
+        // show, hide and set each segment as in the version
+        const restored: TextRun[] = [];
+        const deleted: TextRun[] = [];
+        const nodes: TextEdit[] = [];
+        for (const segment of now) {
+            // compare the segment's two versions
+            const old = before.get(segment.key);
+            const wasVisible = old !== undefined && TextSequence.isVisible(old.piece);
+            const isVisible = TextSequence.isVisible(segment.piece);
+            if (old !== undefined && wasVisible && !isVisible) {
+                restored.push(old.piece);
+            } else if (!wasVisible && isVisible) {
+                const length = TextSequence.length(segment.piece);
+                deleted.push({ run: segment.piece.run, start: segment.piece.start, text: length });
+            } else if (
+                old !== undefined &&
+                "node" in old.piece &&
+                "node" in segment.piece &&
+                canonicalize(old.piece.node) !== canonicalize(segment.piece.node)
+            ) {
+                nodes.push({ set: segment.first, node: old.piece.node });
+            }
+        }
+
+        // send the deletions and restorations, then the nodes and moves
+        const visibility: TextEdit[] = [
+            ...(deleted.length === 0 ? [] : [{ delete: deleted }]),
+            ...(restored.length === 0 ? [] : [{ restore: restored }]),
+        ];
+
+        return [...TextSequence.compact(visibility), ...nodes, ...this.#reorder(now, before)];
+    }
+
+    /** Mark a version's changes to this text as suggestions. */
+    suggest(version: TextSequence): TextSequence {
+        // apply the version, but leave removed text visible
+        const shown = this.restore(version)
+            .filter((edit) => !("delete" in edit))
+            .reduce<TextSequence>((text, edit) => text.apply(edit), this);
+
+        // read which segments each version shows
+        const cuts = TextSequence.#cuts([this, version, shown]);
+        const visible = (text: TextSequence) =>
+            new Set(
+                TextSequence.#segments(text.runs, cuts)
+                    .filter((segment) => TextSequence.isVisible(segment.piece))
+                    .map(({ key }) => key),
+            );
+        const [before, after] = [visible(this), visible(version)];
+
+        // mark each run of changed segments with one suggestion
+        const stretches: { kind: "insert" | "delete"; first: TextElement; last: TextElement }[] =
+            [];
+        let previous: "insert" | "delete" | undefined;
+        for (const segment of TextSequence.#segments(shown.runs, cuts)) {
+            // read the segment's change, skipping hidden segments
+            const kind =
+                after.has(segment.key) && !before.has(segment.key)
+                    ? "insert"
+                    : before.has(segment.key) && !after.has(segment.key)
+                      ? "delete"
+                      : undefined;
+            const stretch = stretches.at(-1);
+            if (!TextSequence.isVisible(segment.piece)) {
+                continue;
+            } else if (kind !== undefined && kind === previous && stretch !== undefined) {
+                stretch.last = segment.last;
+            } else if (kind !== undefined) {
+                stretches.push({ kind, first: segment.first, last: segment.last });
+            }
+            previous = kind;
+        }
+        const marks = stretches.map(({ kind, first, last }, index): TextMark => ({
+            id: `suggestion.${String(index + 1)}`,
+            type: "suggestion",
+            value: { kind },
+            start: { element: first, side: "before" },
+            end: { element: last, side: "after" },
+            order: index + 1,
+        }));
+
+        return new TextSequence(shown.runs, [...shown.marks, ...marks]);
+    }
+
+    /** List the visible elements a mark covers, in order. */
+    under(mark: Pick<TextMark, "start" | "end">): TextElement[] {
+        // read the mark's offsets, then their elements
+        const at = (anchor: TextAnchor) =>
+            "edge" in anchor
+                ? anchor.edge === "start"
+                    ? 0
+                    : this.length
+                : anchor.side === "before"
+                  ? this.offset(anchor.element)
+                  : this.after(anchor.element);
+        const from = at(mark.start);
+
+        return Array.from({ length: at(mark.end) - from }, (_, index) =>
+            present(this.element(from + index), `the element at ${String(from + index)}`),
+        );
+    }
+
+    /** Report whether an edit changes any of some elements. */
+    static touches(edit: TextEdit, elements: readonly TextElement[]): boolean {
+        return TextSequence.changed(edit).some((piece) =>
+            elements.some((element) => TextSequence.contains(piece, element)),
+        );
+    }
+
+    /** List the pieces an edit changes, none for a mark. */
+    static changed(edit: TextEdit): readonly TextRun[] {
+        // take an insertion's elements, a set node, or the listed pieces
+        if ("insert" in edit) {
+            return [{ run: edit.run, start: edit.start, text: TextChange.inserted(edit) }];
+        } else if ("set" in edit) {
+            return [{ run: edit.set.run, start: edit.set.offset, text: 1 }];
+        } else if ("delete" in edit || "restore" in edit || "move" in edit) {
+            return "delete" in edit ? edit.delete : "restore" in edit ? edit.restore : edit.move;
+        }
+
+        return [];
+    }
+
+    /** Build the insertions of a version's new elements. */
+    #insertions(version: TextSequence): TextEdit[] {
+        // insert each new visible segment after the one before it
+        const cuts = TextSequence.#cuts([this, version]);
+        const kept = new Set(TextSequence.#segments(this.runs, cuts).map(({ key }) => key));
+        const edits: TextEdit[] = [];
+        let previous: TextElement | undefined;
+        for (const segment of TextSequence.#segments(version.runs, cuts)) {
+            // append characters to the insertion they continue, else start a new one
+            const { piece } = segment;
+            const isNew = !kept.has(segment.key) && TextSequence.isVisible(piece);
+            const last = edits.at(-1);
+            if (
+                isNew &&
+                last !== undefined &&
+                "insert" in last &&
+                typeof last.insert === "string" &&
+                "text" in piece &&
+                typeof piece.text === "string" &&
+                last.run === piece.run &&
+                last.start + last.insert.length === piece.start &&
+                previous?.run === piece.run &&
+                previous.offset === piece.start - 1
+            ) {
+                edits.splice(-1, 1, { ...last, insert: last.insert + piece.text });
+            } else if (isNew) {
+                edits.push({
+                    insert: "node" in piece ? piece.node : String(piece.text),
+                    run: piece.run,
+                    start: piece.start,
+                    ...(previous === undefined ? {} : { after: previous }),
+                });
+            }
+
+            // track the last element in this text
+            if (isNew || kept.has(segment.key)) {
+                previous = segment.last;
+            }
+        }
+
+        return edits;
+    }
+
+    /** Move out-of-order segments after their version neighbors, with the fewest moves. */
+    #reorder(now: readonly Segment[], version: ReadonlyMap<string, Segment>): TextEdit[] {
+        // number each shared segment by its current position, in version order
+        const places = new Map(
+            now.filter(({ key }) => version.has(key)).map(({ key }, index) => [key, index]),
+        );
+        const target = [...version.values()];
+        const order = target.map(({ key }) => present(places.get(key), `segment ${key}`));
+
+        // leave the longest ordered run, and move each other segment after its neighbor
+        const staying = TextSequence.#increasing(order);
+
+        return target.flatMap((segment, index): TextEdit[] => {
+            const previous = target[index - 1];
+
+            return staying.has(index)
+                ? []
+                : [
+                      {
+                          move: [
+                              {
+                                  run: segment.piece.run,
+                                  start: segment.piece.start,
+                                  text: TextSequence.length(segment.piece),
+                              },
+                          ],
+                          ...(previous === undefined ? {} : { after: previous.last }),
+                      },
+                  ];
+        });
+    }
+
+    /** Find the indexes of a longest increasing subsequence by patience sorting. */
+    static #increasing(values: readonly number[]): ReadonlySet<number> {
+        // track each length's smallest tail and each index's predecessor
+        const tails: number[] = [];
+        const previous = new Int32Array(values.length).fill(-1);
+        for (const [index, value] of values.entries()) {
+            // find the first tail not below the value
+            let low = 0;
+            let high = tails.length;
+            while (low < high) {
+                const middle = (low + high) >>> 1;
+                if (nth(values, nth(tails, middle)) < value) {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            previous[index] = low > 0 ? nth(tails, low - 1) : -1;
+            tails[low] = index;
+        }
+
+        // walk back from the longest tail
+        const staying = new Set<number>();
+        for (let index = tails.at(-1) ?? -1; index !== -1; index = previous[index] ?? -1) {
+            staying.add(index);
+        }
+
+        return staying;
+    }
+
+    /** Collect the piece edges of some versions by run, in order. */
+    static #cuts(versions: readonly TextSequence[]): ReadonlyMap<string, readonly number[]> {
+        const cuts = new Map<string, Set<number>>();
+        for (const piece of versions.flatMap((version) => version.runs)) {
+            const listed = cuts.get(piece.run) ?? new Set();
+            listed.add(piece.start).add(piece.start + TextSequence.length(piece));
+            cuts.set(piece.run, listed);
+        }
+
+        return new Map(
+            [...cuts].map(([run, listed]) => [
+                run,
+                [...listed].toSorted((left, right) => left - right),
+            ]),
+        );
+    }
+
+    /** Cut runs into segments at the cuts. */
+    static #segments(
+        runs: readonly TextRun[],
+        cuts: ReadonlyMap<string, readonly number[]>,
+    ): Segment[] {
+        const segments: Segment[] = [];
+        for (const piece of runs) {
+            // find the first cut inside the piece; nodes stay whole
+            const listed = cuts.get(piece.run) ?? [];
+            const end = piece.start + TextSequence.length(piece);
+            let low = 0;
+            let high = listed.length;
+            while (low < high) {
+                const middle = (low + high) >>> 1;
+                if (nth(listed, middle) <= piece.start) {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+
+            // cut the piece at each cut inside it
+            let from = piece.start;
+            for (let index = low; from < end; index += 1) {
+                const cut = listed[index];
+                const to = "node" in piece || cut === undefined || cut >= end ? end : cut;
+                const part: TextRun =
+                    "node" in piece
+                        ? piece
+                        : {
+                              run: piece.run,
+                              start: from,
+                              text:
+                                  typeof piece.text === "number"
+                                      ? to - from
+                                      : piece.text.slice(from - piece.start, to - piece.start),
+                          };
+                segments.push({
+                    key: `${piece.run}:${String(from)}`,
+                    first: { run: piece.run, offset: from },
+                    last: { run: piece.run, offset: to - 1 },
+                    piece: part,
+                });
+                from = to;
+            }
+        }
+
+        return segments;
+    }
+
     /** Derive the edits undoing one edit applied to a sequence. */
     static inverse(edit: TextEdit, before: TextSequence): TextEdit[] {
         // delete what an insertion added
         if ("insert" in edit) {
-            const length = typeof edit.insert === "string" ? edit.insert.length : 1;
-
-            return [{ delete: [{ run: edit.run, start: edit.start, text: length }] }];
+            return [
+                { delete: [{ run: edit.run, start: edit.start, text: TextChange.inserted(edit) }] },
+            ];
         }
         // set a replaced node back
         else if ("set" in edit) {
@@ -124,6 +455,17 @@ export class TextSequence {
             const named = new Set(edit.unmark.map((mark) => mark.id));
 
             return before.marks.filter((mark) => named.has(mark.id)).map((mark) => ({ mark }));
+        }
+        // move each run of moved pieces back after its preceding element
+        else if ("move" in edit) {
+            return before.#stretches(edit.move).map(({ pieces, after }) => ({
+                move: pieces.map((piece) => ({
+                    run: piece.run,
+                    start: piece.start,
+                    text: TextSequence.length(piece),
+                })),
+                ...(after === undefined ? {} : { after }),
+            }));
         }
 
         // restore the named pieces a deletion found visible, or delete those a restoration found deleted
@@ -218,7 +560,7 @@ export class TextSequence {
         // delete the visible pieces between the offsets before inserting
         const pieces = this.slice(change.from, change.to);
         const deleted: TextEdit[] = pieces.length === 0 ? [] : [{ delete: pieces }];
-        if (change.insert.length === 0) {
+        if (TextChange.inserted(change) === 0) {
             return deleted;
         }
 
@@ -236,7 +578,7 @@ export class TextSequence {
 
     /** Decide whether an insertion names elements its run already has here. */
     isRepeating(insert: Extract<TextEdit, { readonly insert: unknown }>): boolean {
-        const end = insert.start + (typeof insert.insert === "string" ? insert.insert.length : 1);
+        const end = insert.start + TextChange.inserted(insert);
 
         return this.runs.some(
             (piece) =>
@@ -260,9 +602,24 @@ export class TextSequence {
 
     /** Translate an edit into text changes at offsets, each applying after the ones before. */
     translate(edit: TextEdit): TextChange[] {
+        // remove the moved characters, then insert them at the target
+        if ("move" in edit) {
+            const removed = this.translate({ delete: edit.move });
+            const moved = this.apply(edit);
+            const parts = moved.#covered(edit.move).filter((part) => TextSequence.isVisible(part));
+            const insert = parts
+                .map((part) => ("node" in part ? NODE_CHARACTER : String(part.text)))
+                .join("");
+            const [first] = parts;
+            const from =
+                first === undefined ? 0 : moved.offset({ run: first.run, offset: first.start });
+
+            return insert === "" ? removed : [...removed, { from, to: from, insert }];
+        }
+
         // insert at the offset after the anchor
         if ("insert" in edit) {
-            const from = edit.after === undefined ? 0 : this.#after(edit.after);
+            const from = edit.after === undefined ? 0 : this.after(edit.after);
             const insert = typeof edit.insert === "string" ? edit.insert : NODE_CHARACTER;
 
             return [{ from, to: from, insert }];
@@ -298,43 +655,78 @@ export class TextSequence {
 
     /** Split the visible text into spans of equal marks, and nodes. */
     spans(schema: TextSchema): TextSpan[] {
-        return this.#spans(schema, new Map());
+        return this.#spans(schema, new Map(), [], isNever).spans;
     }
 
-    /** Split the visible text into blocks, each from its node on, the first a paragraph. */
-    blocks(schema: TextSchema): Block[] {
-        // start a block at each node that starts one
+    /** Split the visible text into blocks, as the schema reads them. */
+    blocks(schema: TextSchema): TextBlock[] {
+        return TextBlock.nested(schema.repair(this.lines(schema).lines).lines);
+    }
+
+    /**
+     * Split the visible text into flat lines, and list the marks still open at its end.
+     *
+     * Carried marks open before the text.
+     * isLater reports whether an anchor is past the text.
+     * A first line without a node has an empty key: it continues the line before the text.
+     */
+    lines(
+        schema: TextSchema,
+        carried: readonly TextMark[] = [],
+        isLater: (anchor: TextAnchor) => boolean = isNever,
+    ): { readonly lines: TextLine[]; readonly open: readonly TextMark[] } {
+        // start a line at each block node
         const elements = new Map<TextSpan, TextElement>();
-        const blocks: (Block & { readonly spans: TextSpan[] })[] = [];
-        for (const span of this.#spans(schema, elements)) {
-            const node = "node" in span ? span.node : undefined;
-            const type = node === undefined ? undefined : schema.nodes.get(node.type);
+        const lines: (TextLine & { readonly spans: TextSpan[] })[] = [];
+        const { spans, open } = this.#spans(schema, elements, carried, isLater);
+        let offset = 0;
+        for (const span of spans) {
+            const node = "node" in span && TextNode.isBlock(span.node) ? span.node : undefined;
             const element = elements.get(span);
-            if (node !== undefined && type?.isBlock === true && element !== undefined) {
+            const length = "text" in span ? span.text.length : 1;
+            if (node !== undefined && element !== undefined) {
                 const key = `${element.run}:${element.offset}`;
-                blocks.push({ key, type: node.type, value: node.value, spans: [], blocks: [] });
+                const { type, value, depth } = node;
+                lines.push({ key, type, value, depth, spans: [], offset: offset + 1 });
             }
-            // add any other to the block it is in
+            // append other spans to the current line, or to a leading paragraph
             else {
-                let block = blocks.at(-1);
-                if (block === undefined) {
-                    block = { key: "", type: "paragraph", value: null, spans: [], blocks: [] };
-                    blocks.push(block);
+                let line = lines.at(-1);
+                if (line === undefined) {
+                    line = {
+                        key: "",
+                        type: "paragraph",
+                        value: null,
+                        depth: 0,
+                        spans: [],
+                        offset: 0,
+                    };
+                    lines.push(line);
                 }
-                block.spans.push(span);
+                line.spans.push(span);
             }
+            offset += length;
         }
 
-        return Block.nested(blocks);
+        return { lines, open };
     }
 
     /** Split the visible text into spans, collecting the element of each node. */
-    #spans(schema: TextSchema, elements: Map<TextSpan, TextElement>): TextSpan[] {
-        // place every mark's edges, element i at 2i + 1
+    #spans(
+        schema: TextSchema,
+        elements: Map<TextSpan, TextElement>,
+        carried: readonly TextMark[],
+        isLater: (anchor: TextAnchor) => boolean,
+    ): { readonly spans: TextSpan[]; readonly open: readonly TextMark[] } {
+        // place each mark's edges, element i at 2i + 1, and carried marks before the text
         const pieces = this.#pieces();
-        const placed = this.marks.flatMap((mark): PlacedMark[] => {
-            const start = TextSequence.#place(pieces, mark.start);
-            const end = TextSequence.#place(pieces, mark.end);
+        const outside = (anchor: TextAnchor) =>
+            isLater(anchor) ? Number.POSITIVE_INFINITY : undefined;
+        const ownStarts = this.marks.map((mark) => TextSequence.#place(pieces, mark.start));
+        const starts = [...carried.map(() => Number.NEGATIVE_INFINITY), ...ownStarts];
+        const placed = [...carried, ...this.marks].flatMap((mark, index): PlacedMark[] => {
+            const start = starts[index];
+            const end = TextSequence.#place(pieces, mark.end) ?? outside(mark.end);
 
             return start === undefined || end === undefined || end <= start
                 ? []
@@ -392,7 +784,12 @@ export class TextSequence {
             ordinal = end;
         }
 
-        return spans;
+        // list the marks still open at the end, in the order they opened
+        const open = opening
+            .filter(({ end }) => end === Number.POSITIVE_INFINITY)
+            .map(({ mark }) => mark);
+
+        return { spans, open };
     }
 
     /** Choose a mark's edges over visible offsets. */
@@ -401,8 +798,7 @@ export class TextSequence {
         const first = this.element(from);
         const last = to > from ? this.element(to - 1) : undefined;
         if (first === undefined || last === undefined) {
-            const [start, end] = [from, to];
-            throw new RangeError(`text has no visible range from ${start} to ${end}`);
+            throw new RangeError(`text has no visible range from '${from}' to '${to}'`);
         }
 
         // anchor the edges outside the range where the type grows
@@ -448,11 +844,7 @@ export class TextSequence {
         for (const piece of this.runs) {
             const length = TextSequence.length(piece);
             const isVisible = TextSequence.isVisible(piece);
-            if (
-                piece.run === element.run &&
-                element.offset >= piece.start &&
-                element.offset < piece.start + length
-            ) {
+            if (TextSequence.contains(piece, element)) {
                 return before + (isVisible ? element.offset - piece.start : 0);
             } else if (isVisible) {
                 before += length;
@@ -463,8 +855,8 @@ export class TextSequence {
         );
     }
 
-    /** Find the text offset right after an element. */
-    #after(element: TextElement): number {
+    /** Find the text offset after an element; a deleted element's is where it was. */
+    after(element: TextElement): number {
         const piece = nth(this.runs, this.#find(element));
 
         return this.offset(element) + (TextSequence.isVisible(piece) ? 1 : 0);
@@ -547,6 +939,64 @@ export class TextSequence {
         });
 
         return new TextSequence(TextSequence.#merge(set), this.marks);
+    }
+
+    /** Move the listed pieces after an element, refusing an element inside them. */
+    #move(named: readonly TextRun[], after: TextElement | undefined): TextSequence {
+        // split the moved pieces from the rest, in order
+        const cut = this.#cutAt(named);
+        const moved = cut.runs.filter((part) => TextSequence.#coverer(named, part) !== undefined);
+        const rest = cut.runs.filter((part) => TextSequence.#coverer(named, part) === undefined);
+        if (after !== undefined && moved.some((part) => TextSequence.contains(part, after))) {
+            throw new RangeError(
+                `move is invalid: element '${after.run}' at ${after.offset} moves`,
+            );
+        }
+
+        // insert them at the start, else after the anchor
+        if (after === undefined) {
+            return new TextSequence(TextSequence.#merge([...moved, ...rest]), this.marks);
+        }
+        const remaining = new TextSequence(rest, this.marks).#cut(after, "after");
+        const index = remaining.#find(after);
+
+        return new TextSequence(
+            TextSequence.#merge([
+                ...remaining.runs.slice(0, index + 1),
+                ...moved,
+                ...remaining.runs.slice(index + 1),
+            ]),
+            this.marks,
+        );
+    }
+
+    /** Group the listed pieces into adjacent stretches, each with its preceding element. */
+    #stretches(
+        named: readonly TextRun[],
+    ): { readonly pieces: readonly TextRun[]; readonly after: TextElement | undefined }[] {
+        // start a stretch at each listed piece after an unlisted one
+        const stretches: { pieces: TextRun[]; after: TextElement | undefined }[] = [];
+        let previous: TextRun | undefined;
+        let isInside = false;
+        for (const part of this.#cutAt(named).runs) {
+            const isNamed = TextSequence.#coverer(named, part) !== undefined;
+            if (isNamed && isInside) {
+                stretches.at(-1)?.pieces.push(part);
+            } else if (isNamed) {
+                const after =
+                    previous === undefined
+                        ? undefined
+                        : {
+                              run: previous.run,
+                              offset: previous.start + TextSequence.length(previous) - 1,
+                          };
+                stretches.push({ pieces: [part], after });
+            }
+            isInside = isNamed;
+            previous = part;
+        }
+
+        return stretches;
     }
 
     /** Read the parts of the sequence the named pieces cover, in sequence order, as they stand. */
@@ -697,7 +1147,35 @@ export class TextSequence {
             return leftOrder - rightOrder;
         }
 
-        return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+        // order by run, then by count as a number
+        const [leftRun, leftCount] = TextSequence.#markId(left.id);
+        const [rightRun, rightCount] = TextSequence.#markId(right.id);
+
+        return leftRun < rightRun ? -1 : leftRun > rightRun ? 1 : leftCount - rightCount;
+    }
+
+    /** Split a mark's identifier into its run and its count in the run. */
+    static #markId(id: string): readonly [run: string, count: number] {
+        const dot = id.lastIndexOf(".");
+
+        return [id.slice(0, dot), Number(id.slice(dot + 1))];
+    }
+
+    /** Join two lists of spans into one. */
+    static join(left: readonly TextSpan[], right: readonly TextSpan[]): TextSpan[] {
+        // merge the text spans at the join when their marks match
+        const last = left.at(-1);
+        const [first, ...rest] = right;
+        const isSame =
+            last !== undefined &&
+            first !== undefined &&
+            "text" in last &&
+            "text" in first &&
+            TextSequence.#same(last.marks ?? {}, first.marks ?? {});
+
+        return isSame
+            ? [...left.slice(0, -1), { ...last, text: last.text + first.text }, ...rest]
+            : [...left, ...right];
     }
 
     /** Append characters to the last span when its marks match, else start a span. */
@@ -780,12 +1258,7 @@ export class TextSequence {
 
     /** Find the index of the piece with an element. */
     #find(element: TextElement): number {
-        const index = this.runs.findIndex(
-            (piece) =>
-                piece.run === element.run &&
-                element.offset >= piece.start &&
-                element.offset < piece.start + TextSequence.length(piece),
-        );
+        const index = this.runs.findIndex((piece) => TextSequence.contains(piece, element));
         if (index === -1) {
             throw new RangeError(
                 `sequence has no element '${element.run}' at offset ${element.offset}`,
@@ -815,31 +1288,16 @@ export class TextSequence {
         ];
     }
 
-    /** Merge neighbouring pieces of one run in the same state. */
+    /** Merge neighboring pieces of one run in the same state. */
     static #merge(runs: readonly TextRun[]): TextRun[] {
         const merged: TextRun[] = [];
         for (const piece of runs) {
-            // extend the previous piece
+            // extend the previous piece, else start a new one
             const previous = merged.at(-1);
-            const isContinued =
-                previous !== undefined &&
-                !("node" in previous) &&
-                !("node" in piece) &&
-                previous.run === piece.run &&
-                previous.start + TextSequence.length(previous) === piece.start &&
-                typeof previous.text === typeof piece.text;
-            if (
-                isContinued &&
-                typeof previous.text === "number" &&
-                typeof piece.text === "number"
-            ) {
-                merged[merged.length - 1] = { ...previous, text: previous.text + piece.text };
-            } else if (
-                isContinued &&
-                typeof previous.text === "string" &&
-                typeof piece.text === "string"
-            ) {
-                merged[merged.length - 1] = { ...previous, text: previous.text + piece.text };
+            const text =
+                previous === undefined ? undefined : TextSequence.#continued(previous, piece);
+            if (previous !== undefined && text !== undefined) {
+                merged[merged.length - 1] = { run: previous.run, start: previous.start, text };
             } else {
                 merged.push(piece);
             }
@@ -873,7 +1331,7 @@ export class TextSequence {
 
     /** Decide whether an edit acts at the text's start. */
     static isAtStart(edit: TextEdit): boolean {
-        if ("insert" in edit) {
+        if ("insert" in edit || "move" in edit) {
             return edit.after === undefined;
         } else if ("mark" in edit || "unmark" in edit) {
             return ("mark" in edit ? [edit.mark] : edit.unmark).some(
@@ -890,6 +1348,16 @@ export class TextSequence {
         if ("insert" in edit) {
             return edit.after === undefined ? [] : [edit.after];
         }
+        // take each moved piece's first and last element, and the anchor
+        else if ("move" in edit) {
+            return [
+                ...edit.move.flatMap((piece) => [
+                    { run: piece.run, offset: piece.start },
+                    { run: piece.run, offset: piece.start + TextSequence.length(piece) - 1 },
+                ]),
+                ...(edit.after === undefined ? [] : [edit.after]),
+            ];
+        }
         // take a set node or a mark's start element
         else if ("set" in edit) {
             return [edit.set];
@@ -904,4 +1372,9 @@ export class TextSequence {
             { run: piece.run, offset: piece.start + TextSequence.length(piece) - 1 },
         ]);
     }
+}
+
+/** Report no anchor past a whole text. */
+function isNever(): boolean {
+    return false;
 }

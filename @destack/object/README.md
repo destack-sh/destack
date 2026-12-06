@@ -828,15 +828,13 @@ const page = defineObject(
 
 /** Type a line into a page's body and bold its first word. */
 export async function write(client: DeviceReplica<{ readonly page: typeof page }>, id: string) {
-    // type the line, shown at once
+    // type the line and bold "Ship" in one transaction, then wait for the store
     const body = client.$text(page, id, "body");
     await body.ready;
-    body.change({ from: 0, to: 0, insert: "Ship the release" });
-
-    // bold "Ship", then wait for the store
-    const range = body.rope.range(0, 4, TextType.bold);
-    const bold = { id: "mark-1", type: "bold", value: true, ...range, order: null };
-    await body.edit([{ mark: bold }]);
+    await body.edit((transaction) => {
+        transaction.change({ from: 0, to: 0, insert: "Ship the release" });
+        transaction.mark(0, 4, TextType.bold, true);
+    });
     await body.close();
 }
 // body: [{ text: "Ship", marks: { bold: true } }, { text: " the release" }]

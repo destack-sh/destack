@@ -238,11 +238,15 @@ test("search rich text as read", async () => {
         id,
         field: "body",
         edits: [
-            { insert: { type: "heading", value: { level: 1 } }, run: "ada.1", start: 0 },
+            {
+                insert: { type: "heading", value: { level: 1, isToggle: false }, depth: 0 },
+                run: "ada.1",
+                start: 0,
+            },
             { insert: "Harb", run: "ada.1", start: 1, after: { run: "ada.1", offset: 0 } },
             { insert: "our", run: "bob.1", start: 0, after: { run: "ada.1", offset: 4 } },
             {
-                insert: { type: "paragraph", value: null },
+                insert: { type: "paragraph", value: null, depth: 0 },
                 run: "bob.1",
                 start: 3,
                 after: { run: "bob.1", offset: 2 },

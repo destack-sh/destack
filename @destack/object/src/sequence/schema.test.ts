@@ -1,0 +1,98 @@
+import { expect, test } from "@destack/test";
+import { TextBlock } from "./block.ts";
+import { RICH_TEXT } from "./rich.ts";
+import { TextSchema } from "./schema.ts";
+
+/** The rich text schema. */
+const SCHEMA = TextSchema.of(...RICH_TEXT);
+
+/** Make a block with a type, text and nested blocks. */
+function block(
+    type: string,
+    value: TextBlock["value"],
+    text: string,
+    blocks: TextBlock[] = [],
+): TextBlock {
+    return { key: type, type, value, spans: text === "" ? [] : [{ text }], blocks };
+}
+
+test("flatten blocks to allowed spans", () => {
+    // quote paragraphs, nest a list, accept an image, and drop unknown blocks and marks
+    const blocks = [
+        block("quote", null, "", [
+            block("paragraph", null, "Small"),
+            block("paragraph", null, "early"),
+        ]),
+        block("list", { style: "bullet" }, "one", [
+            block("list", { style: "number", start: 1 }, "two"),
+        ]),
+        block("image", { source: "x.png", alternative: "" }, ""),
+        block("table", null, "", [block("cell", null, "Venue")]),
+        {
+            ...block("paragraph", null, ""),
+            spans: [
+                { text: "glow", marks: { bold: true, highlight: "yellow" } },
+                { node: { type: "sticker", value: null } },
+            ],
+        },
+    ];
+
+    expect(SCHEMA.split(SCHEMA.flatten(blocks))).toEqual([
+        { type: "quote", value: null, depth: 0, spans: [{ text: "Small" }] },
+        { type: "paragraph", value: null, depth: 1, spans: [{ text: "early" }] },
+        { type: "list", value: { style: "bullet" }, depth: 0, spans: [{ text: "one" }] },
+        { type: "list", value: { style: "number", start: 1 }, depth: 1, spans: [{ text: "two" }] },
+        { type: "image", value: { source: "x.png", alternative: "" }, depth: 0, spans: [] },
+        { type: "paragraph", value: null, depth: 0, spans: [{ text: "Venue" }] },
+        {
+            type: "paragraph",
+            value: null,
+            depth: 0,
+            spans: [{ text: "glow", marks: { bold: true } }],
+        },
+    ]);
+});
+
+test("repair misplaced lines", () => {
+    // skip a level, put a cell outside a row, nest under a divider, and use an unknown type
+    const cell = { column: "a", background: null };
+    const lines = [
+        { type: "paragraph", value: null, depth: 2 },
+        { type: "tableCell", value: cell, depth: 0 },
+        { type: "divider", value: null, depth: 0 },
+        { type: "paragraph", value: null, depth: 1 },
+        { type: "sticker", value: { size: 2 }, depth: 0 },
+        {
+            type: "table",
+            value: { columns: [], hasHeaderRow: false, hasHeaderColumn: false },
+            depth: 0,
+        },
+        { type: "tableRow", value: { background: null }, depth: 1 },
+        { type: "tableCell", value: cell, depth: 2 },
+        { type: "paragraph", value: null, depth: 3 },
+    ];
+
+    expect(SCHEMA.repair(lines)).toEqual({
+        lines: [
+            { type: "paragraph", value: null, depth: 0 },
+            { type: "paragraph", value: null, depth: 0 },
+            { type: "divider", value: null, depth: 0 },
+            { type: "paragraph", value: null, depth: 0 },
+            { type: "paragraph", value: null, depth: 0 },
+            {
+                type: "table",
+                value: { columns: [], hasHeaderRow: false, hasHeaderColumn: false },
+                depth: 0,
+            },
+            { type: "tableRow", value: { background: null }, depth: 1 },
+            { type: "tableCell", value: cell, depth: 2 },
+            { type: "paragraph", value: null, depth: 3 },
+        ],
+        open: ["table", "tableRow", "tableCell", "paragraph"],
+    });
+
+    // repair in two runs, carrying the open types, the same as in one
+    const head = SCHEMA.repair(lines.slice(0, 6));
+    const tail = SCHEMA.repair(lines.slice(6), head.open);
+    expect([...head.lines, ...tail.lines]).toEqual(SCHEMA.repair(lines).lines);
+});

@@ -10,6 +10,7 @@ import {
     TextRope,
     TextSchema,
     TextSequence,
+    TextTransaction,
     TextType,
     type TextEdit,
     type TextMarkType,
@@ -63,6 +64,8 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
     #clock = 0;
     /** The marks the store ordered so far, ordering the next. */
     #order = 0;
+    /** The snapshot for restores and suggestions, empty until taken. */
+    #snapshot = new TextRope();
     /** The state of the world's random draws, the same every play. */
     #seed = 1;
 
@@ -119,8 +122,16 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
             this.#node(length);
         } else if ("convert" in step) {
             this.#convert();
-        } else if ("read" in step) {
+        } else if ("read" in step && step.read.as === "spans") {
             this.#rope.read().spans(SCHEMA);
+        } else if ("read" in step) {
+            this.#rope.read().blocks(SCHEMA);
+        } else if ("snapshot" in step) {
+            this.#snapshot = this.#rope;
+        } else if ("restore" in step) {
+            this.#restore();
+        } else if ("suggest" in step) {
+            this.#rope.read().suggest(this.#snapshot.read());
         } else {
             this.#merge(step.merge.parties, step.merge.changes);
         }
@@ -200,7 +211,7 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
         const after = offset === 0 ? undefined : this.#rope.element(offset - 1);
         this.#counter += 1;
         this.#rope = this.#rope.apply({
-            insert: { type: "paragraph", value: null },
+            insert: { type: "paragraph", value: null, depth: 0 },
             run: `node.${this.#counter}`,
             start: 0,
             ...(after === undefined ? {} : { after }),
@@ -220,6 +231,18 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
                 node: { type: "heading", value: { level } },
             });
         }
+    }
+
+    /** Restore the text to the snapshot, and snapshot the replaced text. */
+    #restore(): void {
+        // restore in one transaction
+        const transaction = new TextTransaction(this.#rope, SITE, this.#clock, this.#counter);
+        transaction.restore(this.#snapshot);
+
+        // swap the texts, so the next restore goes back
+        this.#snapshot = this.#rope;
+        this.#rope = transaction.rope;
+        this.#counter = transaction.marks;
     }
 
     /** Let parties edit the same text concurrently, then apply their edits in turn. */

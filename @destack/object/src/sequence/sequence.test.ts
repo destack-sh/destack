@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { nth, present, schema } from "@destack/schema";
 import {
-    Block,
+    TextBlock,
     RICH_TEXT,
     TextChange,
     type TextEdit,
@@ -11,6 +11,12 @@ import {
     TextSequence,
     TextType,
 } from "./index.ts";
+
+/** The marks of a suggestion's added and removed stretches. */
+const SUGGESTED = {
+    insert: { suggestion: { kind: "insert" } },
+    delete: { suggestion: { kind: "delete" } },
+} as const;
 
 /** The schema the sequence tests resolve marks and nodes with. */
 const SCHEMA = TextSchema.of(
@@ -114,7 +120,7 @@ function edit(
     }
 
     return {
-        insert: { type: "heading", value: { level: 2 } },
+        insert: { type: "heading", value: { level: 2, isToggle: false }, depth: 0 },
         run,
         start: 0,
         ...(after === undefined ? {} : { after }),
@@ -128,6 +134,11 @@ function push(server: { sequence: TextSequence; order: number }, edits: readonly
             "mark" in pushed ? { mark: { ...pushed.mark, order: (server.order += 1) } } : pushed;
         server.sequence = server.sequence.apply(ordered);
     }
+}
+
+/** Read the characters a change inserts, U+FFFC for a node. */
+function insertedText(change: TextChange): string {
+    return typeof change.insert === "string" ? change.insert : "\uFFFC";
 }
 
 /** List the visible elements of a sequence as `run:offset`. */
@@ -242,6 +253,41 @@ test.for([5, 23, 77])(
         }).toEqual(original);
     },
 );
+
+test("suggest a version's changes over a text", () => {
+    // write a main text, and a version that replaces "the" with "our" and adds a word
+    const main = new TextSequence().apply({ insert: "Ship the beta", run: "main", start: 0 });
+    const version = [
+        { delete: [{ run: "main", start: 5, text: 3 }] },
+        { insert: "our", run: "ada", start: 0, after: { run: "main", offset: 4 } },
+        { insert: " now", run: "ada", start: 3, after: { run: "main", offset: 12 } },
+    ].reduce<TextSequence>((text, change: TextEdit) => text.apply(change), main);
+
+    // show the removed and added words as suggestions
+    const suggested = main.suggest(version);
+    const suggestions = suggested.marks.filter((mark) => mark.type === "suggestion");
+    expect({
+        text: suggested.text(),
+        spans: suggested.spans(SCHEMA),
+        under: suggestions.map((mark) =>
+            suggested.under(mark).map(({ run, offset }) => `${run}:${String(offset)}`),
+        ),
+    }).toEqual({
+        text: "Ship ourthe beta now",
+        spans: [
+            { text: "Ship " },
+            { text: "our", marks: SUGGESTED.insert },
+            { text: "the", marks: SUGGESTED.delete },
+            { text: " beta" },
+            { text: " now", marks: SUGGESTED.insert },
+        ],
+        under: [
+            ["ada:0", "ada:1", "ada:2"],
+            ["main:5", "main:6", "main:7"],
+            ["ada:3", "ada:4", "ada:5", "ada:6"],
+        ],
+    });
+});
 
 test("restore only hidden elements", () => {
     // delete "quick " as one party and "the quick brown" as another, undoing only the second
@@ -359,10 +405,13 @@ test("resolve overlapping marks", () => {
 test("edit nodes as elements", () => {
     // insert a heading marker before the text, raise its level, and mention someone after it
     const text = new TextSequence().apply({ insert: "plans", run: "a.1", start: 0 });
-    const heading = { type: "heading", value: { level: 2 } };
+    const heading = { type: "heading", value: { level: 2, isToggle: false }, depth: 0 };
     const steps: TextEdit[] = [
         { insert: heading, run: "b.1", start: 0 },
-        { set: { run: "b.1", offset: 0 }, node: { type: "heading", value: { level: 1 } } },
+        {
+            set: { run: "b.1", offset: 0 },
+            node: { type: "heading", value: { level: 1, isToggle: false }, depth: 0 },
+        },
         { insert: { type: "mention", value: "ada" }, run: "b.2", start: 0, after: at(4) },
         { delete: [{ run: "b.1", start: 0, text: 1 }] },
     ];
@@ -384,9 +433,12 @@ test("edit nodes as elements", () => {
         nth(states, steps.length).text(),
     ]).toEqual([
         [{ node: heading }, { text: "plans" }],
-        [{ node: { type: "heading", value: { level: 1 } } }, { text: "plans" }],
         [
-            { node: { type: "heading", value: { level: 1 } } },
+            { node: { type: "heading", value: { level: 1, isToggle: false }, depth: 0 } },
+            { text: "plans" },
+        ],
+        [
+            { node: { type: "heading", value: { level: 1, isToggle: false }, depth: 0 } },
             { text: "plans" },
             { node: { type: "mention", value: "ada" } },
         ],
@@ -411,7 +463,10 @@ test.for([7, 41])(
             if (step % 2 === 0 || editor.length === 0) {
                 const remote = edit(sequence, seed, "remote", step, clock);
                 for (const change of sequence.translate(remote)) {
-                    editor = editor.slice(0, change.from) + change.insert + editor.slice(change.to);
+                    editor =
+                        editor.slice(0, change.from) +
+                        insertedText(change) +
+                        editor.slice(change.to);
                 }
                 applied.push({ edit: remote, before: sequence });
                 sequence = sequence.apply(remote);
@@ -438,7 +493,10 @@ test.for([7, 41])(
         for (const { edit: undone, before } of applied.toReversed()) {
             for (const inverse of TextSequence.inverse(undone, before)) {
                 for (const change of sequence.translate(inverse)) {
-                    editor = editor.slice(0, change.from) + change.insert + editor.slice(change.to);
+                    editor =
+                        editor.slice(0, change.from) +
+                        insertedText(change) +
+                        editor.slice(change.to);
                 }
                 sequence = sequence.apply(inverse);
             }
@@ -524,16 +582,21 @@ test("find one replacement", () => {
     ]);
 });
 
-/** An item of a list at an indent. */
-function item(indent: number) {
-    return { type: "list", value: { style: "bullet", indent } };
+/** An item of a list at a depth. */
+function item(depth: number) {
+    return { type: "list", value: { style: "bullet" }, depth };
 }
 
 test("read nested blocks", () => {
     // write a first line, a heading and a list with a nested item
     const steps: TextEdit[] = [
         { insert: "first", run: "a.1", start: 0 },
-        { insert: { type: "heading", value: { level: 1 } }, run: "a.1", start: 5, after: at(4) },
+        {
+            insert: { type: "heading", value: { level: 1, isToggle: false }, depth: 0 },
+            run: "a.1",
+            start: 5,
+            after: at(4),
+        },
         { insert: "Plan", run: "a.1", start: 6, after: at(5) },
         { insert: item(0), run: "a.1", start: 10, after: at(9) },
         { insert: "one", run: "a.1", start: 11, after: at(10) },
@@ -543,16 +606,16 @@ test("read nested blocks", () => {
     const sequence = steps.reduce((text, step) => text.apply(step), new TextSequence());
     const blocks = sequence.blocks(SCHEMA);
     const typed = sequence.apply({ insert: "!", run: "b.1", start: 0, after: at(20) });
-    const kept = Block.kept(typed.blocks(SCHEMA), blocks);
+    const kept = TextBlock.kept(typed.blocks(SCHEMA), blocks);
     const list = { type: "list", value: { style: "bullet" } };
 
     // cut them at every length of their plain text
-    const plain = Block.plain(kept);
+    const plain = TextBlock.plain(kept);
     const cuts = Array.from({ length: plain.length + 1 }, (_, length) =>
-        Block.plain(Block.cut(kept, length)).trimEnd(),
+        TextBlock.plain(TextBlock.cut(kept, length)).trimEnd(),
     );
     expect(cuts).toEqual(cuts.map((_, length) => plain.slice(0, length).trimEnd()));
-    expect(Block.cut(kept, plain.length).map((block, index) => block === kept[index])).toEqual([
+    expect(TextBlock.cut(kept, plain.length).map((block, index) => block === kept[index])).toEqual([
         true,
         true,
         true,
@@ -568,7 +631,7 @@ test("read nested blocks", () => {
             {
                 key: "a.1:5",
                 type: "heading",
-                value: { level: 1 },
+                value: { level: 1, isToggle: false },
                 spans: [{ text: "Plan" }],
                 blocks: [],
             },
@@ -582,4 +645,64 @@ test("read nested blocks", () => {
         plain: "first\nPlan\none\nnested!\n\n",
         same: [true, true, false],
     });
+});
+
+test("move lines and back, keeping their elements", () => {
+    // write three lines, then move the last before the first
+    const sequence = new TextSequence()
+        .apply({ insert: "one", run: "a.1", start: 0 })
+        .apply({
+            insert: { type: "paragraph", value: null, depth: 0 },
+            run: "b.1",
+            start: 0,
+            after: { run: "a.1", offset: 2 },
+        })
+        .apply({ insert: "two", run: "a.1", start: 3, after: { run: "b.1", offset: 0 } })
+        .apply({
+            insert: { type: "paragraph", value: null, depth: 0 },
+            run: "c.1",
+            start: 0,
+            after: { run: "a.1", offset: 5 },
+        })
+        .apply({ insert: "six", run: "a.1", start: 6, after: { run: "c.1", offset: 0 } });
+    const move: TextEdit = {
+        move: [
+            { run: "c.1", start: 0, text: 1 },
+            { run: "a.1", start: 6, text: 3 },
+        ],
+    };
+    const moved = sequence.apply(move);
+    const inverse = TextSequence.inverse(move, sequence);
+
+    // read the moved text, its changes and the reverse move
+    expect([
+        moved.text(),
+        moved.offset({ run: "a.1", offset: 7 }),
+        sequence.translate(move),
+        inverse,
+        inverse.reduce((text, each) => text.apply(each), moved).runs,
+    ]).toEqual([
+        "￼sixone￼two",
+        2,
+        [
+            { from: 7, to: 8, insert: "" },
+            { from: 7, to: 10, insert: "" },
+            { from: 0, to: 0, insert: "￼six" },
+        ],
+        [
+            {
+                move: [
+                    { run: "c.1", start: 0, text: 1 },
+                    { run: "a.1", start: 6, text: 3 },
+                ],
+                after: { run: "a.1", offset: 5 },
+            },
+        ],
+        sequence.runs,
+    ]);
+
+    // refuse a move after one of the moved elements
+    expect(() => sequence.apply({ ...move, after: { run: "a.1", offset: 7 } })).toThrow(
+        "move is invalid: element 'a.1' at 7 moves",
+    );
 });

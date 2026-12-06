@@ -9,6 +9,7 @@ import type { MethodContext } from "../method/context.ts";
 import { Step } from "../method/step.ts";
 import type { ObjectType } from "../object/object.ts";
 import {
+    TextChange,
     TextRope,
     TextRun,
     TextSequence,
@@ -292,7 +293,7 @@ async function editField(
 
     // cut the text back into chunks, and count the field's nodes again by the chunks it changed
     const chunks = await recut(context, parent, rows, sequence);
-    const nodes = await recount(context, parent, chunks);
+    const nodes = await recount(context, parent, chunks, allowed);
     await Execution.write(
         execution,
         context,
@@ -429,8 +430,8 @@ interface Segment {
 interface ChunkChange {
     /** The chunk as read, null for a new chunk. */
     readonly before: Chunk | null;
-    /** The chunk as written. */
-    readonly after: Chunk;
+    /** The written chunk, null for a chunk the text no longer needs. */
+    readonly after: Chunk | null;
 }
 
 /** Read a text field's chunks in position order, within positions when given. */
@@ -590,7 +591,7 @@ function editedElements(edits: readonly TextEdit[]): {
         isAtStart ||= TextSequence.isAtStart(edit);
         if ("insert" in edit) {
             const start = edit.start;
-            const length = typeof edit.insert === "string" ? edit.insert.length : 1;
+            const length = TextChange.inserted(edit);
             const before = inserted.get(edit.run);
             inserted.set(edit.run, {
                 start: Math.min(before?.start ?? start, start),
@@ -674,11 +675,12 @@ async function issueOrders(
     return first;
 }
 
-/** Count a field's nodes again from the chunks an edit changed. */
+/** Recount a field's reference nodes, such as mentions, from the changed chunks. */
 async function recount(
     context: MethodContext,
     parent: Parent,
     chunks: readonly ChunkChange[],
+    allowed: TextSchema,
 ): Promise<{ readonly before: TextNodeRow | null; readonly after: TextNodeRow | null }[]> {
     // add each node the changed chunks hold now, and take away each they held before
     const deltas = new Map<
@@ -692,7 +694,7 @@ async function recount(
     >();
     const count = (runs: readonly TextRun[], sign: number) => {
         for (const run of runs) {
-            if ("node" in run) {
+            if ("node" in run && allowed.nodes.get(run.node.type)?.isReferencing === true) {
                 const key = canonicalize(run.node.value);
                 const name = `${run.node.type}\n${key}`;
                 const known = deltas.get(name) ?? {
@@ -707,7 +709,7 @@ async function recount(
     };
     for (const { before, after } of chunks) {
         count(before?.runs ?? [], -1);
-        count(after.runs, 1);
+        count(after?.runs ?? [], 1);
     }
     const changed = [...deltas.values()].filter(({ delta }) => delta !== 0);
     if (changed.length === 0) {
@@ -815,13 +817,20 @@ async function recut(
         }
     }
 
-    // return the new and changed chunks
-    return laid.filter(
-        ({ before, after }) =>
-            before === null ||
-            canonicalize(before.runs) !== canonicalize(after.runs) ||
-            canonicalize(before.marks) !== canonicalize(after.marks),
-    );
+    // remove chunks with no section, such as after a move joins two
+    const removed = rows.slice(sections.length).map((row) => ({ before: row, after: null }));
+
+    // return the new, changed and removed chunks
+    return [
+        ...laid.filter(
+            ({ before, after }) =>
+                before === null ||
+                after === null ||
+                canonicalize(before.runs) !== canonicalize(after.runs) ||
+                canonicalize(before.marks) !== canonicalize(after.marks),
+        ),
+        ...removed,
+    ];
 }
 
 /** Read the position of the chunk after one, absent after the last. */

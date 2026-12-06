@@ -38,7 +38,8 @@ export const editLongText = defineScenario({
         { unmark: {}, operation: "text.unmark", times: "{times}" },
         { insertBlock: {}, operation: "text.insertBlock", times: "{times}" },
         { convert: {}, operation: "text.convert", times: "{times}" },
-        { read: {}, operation: "text.read", times: 20 },
+        { read: { as: "spans" }, operation: "text.read", times: 20 },
+        { read: { as: "blocks" }, operation: "text.blocks", times: 20 },
     ],
     then: [],
 });
@@ -60,7 +61,8 @@ export const editLargeText = defineScenario({
         { unmark: {}, operation: "text.unmark", times: "{times}" },
         { insertBlock: {}, operation: "text.insertBlock", times: "{times}" },
         { convert: {}, operation: "text.convert", times: "{times}" },
-        { read: {}, operation: "text.read", times: 3 },
+        { read: { as: "spans" }, operation: "text.read", times: 3 },
+        { read: { as: "blocks" }, operation: "text.blocks", times: 3 },
     ],
     then: [],
 });
@@ -76,6 +78,26 @@ export const mergeConcurrentEdits = defineScenario({
         { type: { words: 9 }, times: 200 },
         { merge: { parties: 2, changes: 50 }, operation: "text.merge", times: "{times}" },
         { merge: { parties: 20, changes: 5 }, operation: "text.crowd", times: "{times}" },
+    ],
+    then: [],
+});
+
+/** Restore and suggest across a version of a large text two hundred edits apart. */
+export const restoreLargeText = defineScenario({
+    of: TextRope,
+    interaction: textInteraction,
+    name: "restoreLargeText",
+    description: t`Build a text of about a million characters, take a snapshot, make two hundred edits, then restore it back and forth and read the changes as suggestions.`,
+    parameters: { times: 20 },
+    when: [
+        { append: { characters: 2000 }, times: 500 },
+        { mark: "bold", times: 3000 },
+        { insertBlock: {}, times: 1000 },
+        { snapshot: {} },
+        { type: { words: 3 }, times: 100 },
+        { delete: { characters: 20 }, times: 100 },
+        { suggest: {}, operation: "text.suggest", times: "{times}" },
+        { restore: {}, operation: "text.restore", times: "{times}" },
     ],
     then: [],
 });

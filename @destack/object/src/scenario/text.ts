@@ -36,8 +36,20 @@ export const TextStep = schema.union([
         convert: schema.object({}),
     }),
     schema.object({
-        /** Read the whole text as spans. */
-        read: schema.object({}),
+        /** Read the text as spans, or as nested blocks. */
+        read: schema.object({ as: schema.enum(["spans", "blocks"]) }),
+    }),
+    schema.object({
+        /** Snapshot the text for later restores and suggestions. */
+        snapshot: schema.object({}),
+    }),
+    schema.object({
+        /** Restore the text to the snapshot in one transaction. */
+        restore: schema.object({}),
+    }),
+    schema.object({
+        /** Read the snapshot's changes to the text as suggestions. */
+        suggest: schema.object({}),
     }),
     schema.object({
         /** Merge concurrent edits: how many parties, each making how many changes. */

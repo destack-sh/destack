@@ -1,6 +1,6 @@
 import { type JsonValue, schema } from "@destack/schema";
 import { TextAnchor } from "./anchor.ts";
-import { TextNode } from "./element.ts";
+import { NODE_CHARACTER, TextNode } from "./element.ts";
 
 /** A mark's type and value over a range of a text, such as bold, a link or a highlight. */
 export type TextMark = {
@@ -65,6 +65,6 @@ const TextSpanSchema: schema.Schema<TextSpan> = schema.union([
 export const TextSpan = Object.assign(TextSpanSchema, {
     /** Read spans as plain text, with U+FFFC for each node. */
     plain(spans: readonly TextSpan[]): string {
-        return spans.map((span) => ("text" in span ? span.text : "\uFFFC")).join("");
+        return spans.map((span) => ("text" in span ? span.text : NODE_CHARACTER)).join("");
     },
 });

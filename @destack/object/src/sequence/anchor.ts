@@ -28,14 +28,31 @@ export const TextAnchor: schema.Schema<TextAnchor> = schema.union([
     }),
 ]);
 
-/** A selection in a text field. */
-export type TextSelection = {
+/** A selection's kind: text, lines as blocks, or table cells. */
+export type TextSelectionKind = "text" | "blocks" | "cells";
+
+/** A selection in a text: where it started, where the caret is, and what it selects. */
+export type TextRange<Edge = TextAnchor> = {
+    /** The edge the selection started at. */
+    readonly anchor: Edge;
+    /** The edge with the caret. */
+    readonly head: Edge;
+    /** Whether it selects text, lines as blocks, or cells. */
+    readonly kind: TextSelectionKind;
+};
+
+/** Verbs on selections in a text. */
+export const TextRange = {
+    /** Report whether two selections by offsets are the same. */
+    isSame(left: TextRange<number>, right: TextRange<number>): boolean {
+        return left.anchor === right.anchor && left.head === right.head && left.kind === right.kind;
+    },
+};
+
+/** A selection in a text field, as presence and comments store it. */
+export type TextSelection = TextRange & {
     /** The text field. */
     readonly field: string;
-    /** The edge the selection started at. */
-    readonly anchor: TextAnchor;
-    /** The edge the selection ends at, the cursor. */
-    readonly head: TextAnchor;
 };
 
 /** A selection in a text field. */
@@ -46,4 +63,6 @@ export const TextSelection: schema.Schema<TextSelection> = schema.object({
     anchor: TextAnchor,
     /** The edge the selection ends at, the cursor. */
     head: TextAnchor,
+    /** Whether it selects text, lines as blocks, or cells. */
+    kind: schema.enum(["text", "blocks", "cells"]),
 });

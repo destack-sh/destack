@@ -1,9 +1,13 @@
 import { canonicalize, type JsonValue, nth } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Subject } from "@destack/sync";
-import type { Block, TextSpan } from "../sequence/index.ts";
+import type { TextBlock, TextSpan } from "../sequence/index.ts";
 import { Markdown, MarkdownParser, Mention } from "./index.ts";
+import { CALLOUT_KINDS, CALLOUTS } from "./dialect.ts";
 import { Writer } from "./writer.ts";
+
+/** The summaries of drawn toggles, with characters HTML writes as entities. */
+const SUMMARIES = ["Plan", "a < b & c"] as const;
 
 /** A document with every construct. */
 const DOCUMENT = [
@@ -56,13 +60,13 @@ interface Outline {
     /** The value, absent for none. */
     readonly value?: JsonValue;
     /** The spans, absent for none. */
-    readonly spans?: Block["spans"];
+    readonly spans?: TextBlock["spans"];
     /** The blocks, absent for none. */
     readonly blocks?: readonly Outline[];
 }
 
 /** Read blocks without their keys and empty parts. */
-function outlineOf(blocks: readonly Block[]): Outline[] {
+function outlineOf(blocks: readonly TextBlock[]): Outline[] {
     return blocks.map(({ type, value, spans, blocks: inner }) => ({
         type,
         ...(value === null ? {} : { value }),
@@ -87,12 +91,12 @@ function last(text: string): Outline | undefined {
 }
 
 /** Outline a paragraph. */
-function paragraph(...spans: Block["spans"]): Outline {
+function paragraph(...spans: TextBlock["spans"]): Outline {
     return { type: "paragraph", spans };
 }
 
 /** Mark a text. */
-function marked(text: string, mark: string): Block["spans"][number] {
+function marked(text: string, mark: string): TextBlock["spans"][number] {
     return { text, marks: { [mark]: true } };
 }
 
@@ -101,7 +105,7 @@ test("read every construct as blocks", () => {
     expect(outlineOf(Markdown.parse(DOCUMENT))).toEqual([
         {
             type: "heading",
-            value: { level: 1 },
+            value: { level: 1, isToggle: false },
             spans: [{ text: "Plan " }, { text: "now", marks: bold }],
         },
         {
@@ -154,33 +158,34 @@ test("read every construct as blocks", () => {
         },
         {
             type: "table",
-            value: { alignments: ["start", "end"] },
+            value: {
+                columns: [
+                    { id: "column-0", width: null, align: "start", background: null },
+                    { id: "column-1", width: null, align: "end", background: null },
+                ],
+                hasHeaderRow: true,
+                hasHeaderColumn: false,
+            },
             blocks: [
                 {
-                    type: "row",
-                    value: { isHeader: true },
-                    blocks: [
-                        { type: "cell", spans: [{ text: "Name" }] },
-                        { type: "cell", spans: [{ text: "Price" }] },
-                    ],
+                    type: "tableRow",
+                    value: { background: null },
+                    blocks: [cellIn(0, [{ text: "Name" }]), cellIn(1, [{ text: "Price" }])],
                 },
                 {
-                    type: "row",
-                    value: { isHeader: false },
-                    blocks: [
-                        { type: "cell", spans: [{ text: "A", marks: bold }] },
-                        { type: "cell", spans: [{ text: "1" }] },
-                    ],
+                    type: "tableRow",
+                    value: { background: null },
+                    blocks: [cellIn(0, [{ text: "A", marks: bold }]), cellIn(1, [{ text: "1" }])],
                 },
                 {
-                    type: "row",
-                    value: { isHeader: false },
-                    blocks: [{ type: "cell", spans: [{ text: "b | c" }] }, { type: "cell" }],
+                    type: "tableRow",
+                    value: { background: null },
+                    blocks: [cellIn(0, [{ text: "b | c" }]), cellIn(1)],
                 },
                 {
-                    type: "row",
-                    value: { isHeader: false },
-                    blocks: [{ type: "cell" }, { type: "cell", spans: [{ text: "x\ny" }] }],
+                    type: "tableRow",
+                    value: { background: null },
+                    blocks: [cellIn(0), cellIn(1, [{ text: "x\ny" }])],
                 },
             ],
         },
@@ -248,7 +253,7 @@ test.for([1, 3, 7, 40])("read text in pieces of %i as whole, finished blocks the
     // collect the blocks after each piece
     const parser = new MarkdownParser();
     let redrawn = 0;
-    let before: readonly Block[] = [];
+    let before: readonly TextBlock[] = [];
     for (let start = 0; start < DOCUMENT.length; start += size) {
         parser.append(DOCUMENT.slice(start, start + size));
         const blocks = parser.blocks(false);
@@ -355,17 +360,21 @@ class Random {
     }
 
     /** Draw the blocks at a depth. */
-    blocks(depth: number): Block[] {
+    blocks(depth: number): TextBlock[] {
         return this.many(3, () => this.block(depth));
     }
 
     /** Draw a block, with others in it but for deep ones. */
-    block(depth: number): Block {
+    block(depth: number): TextBlock {
         // draw one with text alone
         const inner = depth < 3 && this.below(2) === 0 ? this.blocks(depth + 1) : [];
-        switch (this.below(depth < 3 ? 8 : 4)) {
+        switch (this.below(depth < 3 ? 12 : 4)) {
             case 0:
-                return blockOf("heading", { level: 1 + this.below(6) }, this.spans());
+                return blockOf(
+                    "heading",
+                    { level: 1 + this.below(6), isToggle: false },
+                    this.spans(),
+                );
             case 1:
                 return blockOf("divider", null);
             case 2: {
@@ -377,27 +386,53 @@ class Random {
             case 4:
                 return blockOf("list", { style: "bullet" }, this.spans(), inner);
             case 5:
-                return blockOf("list", { style: "number" }, this.spans(), inner);
+                return blockOf("list", { style: "number", start: 1 }, this.spans(), inner);
             case 6:
                 return blockOf("todo", { isChecked: this.below(2) === 0 }, this.spans(), inner);
             case 7:
                 return this.below(2) === 0
                     ? blockOf("quote", null, [], this.blocks(depth + 1))
                     : this.table();
+            case 8: {
+                const kind = this.one(CALLOUT_KINDS);
+
+                return blockOf("callout", { ...CALLOUTS[kind] }, this.spans(), inner);
+            }
+            case 9:
+                return blockOf("toggle", null, [{ text: this.one(SUMMARIES) }], inner);
+            case 10: {
+                const level = 1 + this.below(6);
+                const summary = [{ text: this.one(SUMMARIES) }];
+
+                return blockOf("heading", { level, isToggle: true }, summary, inner);
+            }
+            case 11:
+                return blockOf("mathBlock", null, [{ text: this.one(["x^2", "a\n\\le b"]) }]);
             default:
                 return blockOf("paragraph", null, this.spans());
         }
     }
 
     /** Draw a table, some of its cells empty. */
-    table(): Block {
-        const alignments = this.many(3, () => this.one(["start", "center", "end"]));
-        const cell = () => blockOf("cell", null, this.below(5) === 0 ? [] : this.spans());
-        const rows = this.many(3, (row) =>
-            blockOf("row", { isHeader: row === 0 }, [], alignments.map(cell)),
+    table(): TextBlock {
+        const columns = this.many(3, (index) => ({
+            id: `column-${String(index)}`,
+            width: null,
+            align: this.one(["start", "center", "end"]),
+            background: null,
+        }));
+        const cell = ({ id }: { readonly id: string }) =>
+            blockOf(
+                "tableCell",
+                { column: id, background: null },
+                this.below(5) === 0 ? [] : this.spans(),
+            );
+        const rows = this.many(3, () =>
+            blockOf("tableRow", { background: null }, [], columns.map(cell)),
         );
+        const value = { columns, hasHeaderRow: true, hasHeaderColumn: false };
 
-        return blockOf("table", { alignments }, [], rows);
+        return blockOf("table", value, [], rows);
     }
 
     /** Draw spans, each with some marks. */
@@ -422,15 +457,15 @@ class Random {
 /** Write a block. */
 function blockOf(
     type: string,
-    value: Block["value"],
+    value: TextBlock["value"],
     spans: readonly TextSpan[] = [],
-    blocks: readonly Block[] = [],
-): Block {
+    blocks: readonly TextBlock[] = [],
+): TextBlock {
     return { key: "", type, value, spans, blocks };
 }
 
 /** Write blocks as they show: each word and code with its marks, the space between without. */
-function shownOf(blocks: readonly Block[]): unknown[] {
+function shownOf(blocks: readonly TextBlock[]): unknown[] {
     return blocks.map((block) => {
         // put a same mark's stretches together
         const stretches: [marks: string, text: string][] = [];
@@ -473,4 +508,155 @@ test("roundtrip mentions as links", () => {
         spans: [{ text: "Ask " }, { node: { type: "mention", value: ada } }, { text: " today" }],
         written: text,
     });
+});
+
+test("read line ends as breaks if asked", () => {
+    // read a paragraph with spaces, then with breaks that drop the indent
+    const text = "Ship the\n  **beta** now\n\n- one\n  two";
+    const read = (breaks: boolean) =>
+        Markdown.parse(text, { breaks }).map(({ type, spans }) => ({ type, spans }));
+
+    expect([read(false), read(true)]).toEqual([
+        [
+            {
+                type: "paragraph",
+                spans: [
+                    { text: "Ship the " },
+                    { text: "beta", marks: { bold: true } },
+                    { text: " now" },
+                ],
+            },
+            { type: "list", spans: [{ text: "one two" }] },
+        ],
+        [
+            {
+                type: "paragraph",
+                spans: [
+                    { text: "Ship the\n" },
+                    { text: "beta", marks: { bold: true } },
+                    { text: " now" },
+                ],
+            },
+            { type: "list", spans: [{ text: "one\ntwo" }] },
+        ],
+    ]);
+});
+
+/** Outline a table cell by its Markdown column. */
+function cellIn(column: number, spans?: readonly TextSpan[]) {
+    return {
+        type: "tableCell",
+        value: { column: `column-${String(column)}`, background: null },
+        ...(spans === undefined ? {} : { spans }),
+    };
+}
+
+test("read the block a typed line start marks", () => {
+    const written = [
+        "# ",
+        "- ",
+        "* ",
+        "2. ",
+        "- [ ] ",
+        "- [x] ",
+        "> ",
+        "---",
+        "```ts ",
+        "#",
+        "hello ",
+        "## x ",
+        "$$ ",
+        "$$",
+        "> [!WARNING] ",
+    ];
+
+    expect(written.map((each) => [each, Markdown.prefix(each)])).toEqual([
+        ["# ", { type: "heading", value: { level: 1, isToggle: false }, depth: 0 }],
+        ["- ", { type: "list", value: { style: "bullet" }, depth: 0 }],
+        ["* ", { type: "list", value: { style: "bullet" }, depth: 0 }],
+        ["2. ", { type: "list", value: { style: "number", start: 2 }, depth: 0 }],
+        ["- [ ] ", { type: "todo", value: { isChecked: false }, depth: 0 }],
+        ["- [x] ", { type: "todo", value: { isChecked: true }, depth: 0 }],
+        ["> ", { type: "quote", value: null, depth: 0 }],
+        ["---", { type: "divider", value: null, depth: 0 }],
+        ["```ts ", { type: "codeBlock", value: { language: "ts" }, depth: 0 }],
+        ["#", undefined],
+        ["hello ", undefined],
+        ["## x ", undefined],
+        ["$$ ", { type: "mathBlock", value: null, depth: 0 }],
+        ["$$", undefined],
+        ["> [!WARNING] ", { type: "callout", value: { icon: "⚠️", color: "yellow" }, depth: 0 }],
+    ]);
+});
+
+test("read and write math, callouts and toggles", () => {
+    const written = [
+        "$$",
+        "\\sum_{i=1}^{n} t_i",
+        "\\le B",
+        "$$",
+        "",
+        "$$x^2$$",
+        "",
+        "Costs $c_i \\ge 0$ for each team, not \\$5 or $ 6$.",
+        "",
+        "> [!TIP]",
+        "> Book the venue",
+        ">",
+        "> - early",
+        "",
+        "> [!unknown]",
+        "",
+        "<details>",
+        "<summary>Agenda &amp; notes</summary>",
+        "",
+        "Invite",
+        "",
+        "<details>",
+        "<summary><h2>Launch</h2></summary>",
+        "</details>",
+        "",
+        "</details>",
+    ].join("\n");
+
+    const blocks = Markdown.parse(written);
+    expect(outlineOf(blocks)).toEqual([
+        { type: "mathBlock", spans: [{ text: "\\sum_{i=1}^{n} t_i\n\\le B" }] },
+        { type: "mathBlock", spans: [{ text: "x^2" }] },
+        {
+            type: "paragraph",
+            spans: [
+                { text: "Costs " },
+                { node: { type: "math", value: "c_i \\ge 0" } },
+                { text: " for each team, not $5 or $ 6$." },
+            ],
+        },
+        {
+            type: "callout",
+            value: { icon: "✅", color: "green" },
+            spans: [{ text: "Book the venue" }],
+            blocks: [{ type: "list", value: { style: "bullet" }, spans: [{ text: "early" }] }],
+        },
+        { type: "quote", blocks: [{ type: "paragraph", spans: [{ text: "[!unknown]" }] }] },
+        {
+            type: "toggle",
+            spans: [{ text: "Agenda & notes" }],
+            blocks: [
+                { type: "paragraph", spans: [{ text: "Invite" }] },
+                {
+                    type: "heading",
+                    value: { level: 2, isToggle: true },
+                    spans: [{ text: "Launch" }],
+                },
+            ],
+        },
+    ]);
+
+    // write them back as they were read, the one-line math on its own lines
+    expect(Markdown.stringify(blocks)).toBe(
+        written
+            .replace("$$x^2$$", () => "$$\nx^2\n$$")
+            .replace("or $ 6$", () => "or \\$ 6\\$")
+            .replace("> [!unknown]", "> \\[!unknown\\]"),
+    );
 });

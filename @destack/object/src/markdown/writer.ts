@@ -19,7 +19,7 @@ const WORD = /[\p{L}\p{N}]/u;
 const START_OF_WORD = /^[\p{L}\p{N}]./su;
 
 /** The characters of a text that Markdown may read as more than themselves. */
-const SPECIAL = /[\\`*_~[\]<&#]|!(?=\[)|(?<=https?|ftp|mailto|xmpp):|(?<=www)\.|(?<=\S)@(?=\S)/giu;
+const SPECIAL = /[\\`*_~[\]<&#$]|!(?=\[)|(?<=https?|ftp|mailto|xmpp):|(?<=www)\.|(?<=\S)@(?=\S)/giu;
 
 /** The start of a line that Markdown may read as a block's. */
 const START = /^(\s*)(\d{1,9}(?=[.)])|(?=[>+=|-]))/gmu;
@@ -28,8 +28,8 @@ const START = /^(\s*)(\d{1,9}(?=[.)])|(?=[>+=|-]))/gmu;
 interface Run {
     /** The text. */
     readonly text: string;
-    /** Whether it is code. */
-    readonly isCode: boolean;
+    /** What it writes as: text, code or a formula. */
+    readonly kind: "text" | "code" | "math";
     /** Its marks but code, by what tells them apart. */
     readonly marks: ReadonlyMap<string, { readonly type: string; readonly value: JsonValue }>;
 }
@@ -43,7 +43,7 @@ export class Writer {
     /** The marks that are open, the innermost last. */
     readonly #open: string[] = [];
 
-    /** Write spans, a mention as its labelled link and any other inline node as nothing. */
+    /** Write spans: a mention as its link, a formula as its TeX, other inline nodes as nothing. */
     static write(
         spans: readonly TextSpan[],
         label: (subject: Subject) => string = (subject) => subject.id,
@@ -88,11 +88,16 @@ export class Writer {
         const [key] = added;
         const only = added.length === 1 && key !== undefined ? run.marks.get(key) : undefined;
         const href = only?.type === "link" ? Link.safeParse(only.value).data?.href : undefined;
-        const written = run.isCode ? codeOf(run.text) : escaped(run.text);
+        const written =
+            run.kind === "code"
+                ? codeOf(run.text)
+                : run.kind === "math"
+                  ? `$${run.text}$`
+                  : escaped(run.text);
         const isFirst = this.#open.length === 0 && run.marks.size === 1;
         if (
             isFirst &&
-            !run.isCode &&
+            run.kind === "text" &&
             href === run.text &&
             /^[a-z][a-z0-9+.-]+:[^\s<>]+$/iu.test(href)
         ) {
@@ -151,7 +156,12 @@ function runsOf(spans: readonly TextSpan[]): Run[] {
     // put what has the same marks together
     const joined: Run[] = [];
     for (const span of spans) {
-        if (!("text" in span)) {
+        // write a formula as its own stretch, and skip other inline nodes
+        const math = "node" in span && span.node.type === "math" ? span.node.value : undefined;
+        if (typeof math === "string") {
+            joined.push({ text: math, kind: "math", marks: new Map() });
+            continue;
+        } else if (!("text" in span)) {
             continue;
         }
         const marks = new Map(
@@ -161,22 +171,23 @@ function runsOf(spans: readonly TextSpan[]): Run[] {
                 return [`${type} ${canonicalize(value)}`, { type, value }] as const;
             }),
         );
-        const isCode = span.marks?.["code"] !== undefined;
+        const kind = span.marks?.["code"] === undefined ? "text" : "code";
         const last = joined.at(-1);
         const isSame =
-            last?.isCode === isCode &&
+            last?.kind === kind &&
             last.marks.size === marks.size &&
             [...marks.keys()].every((key) => last.marks.has(key));
         if (isSame) {
             joined[joined.length - 1] = { ...last, text: last.text + span.text };
         } else {
-            joined.push({ text: span.text, isCode, marks });
+            joined.push({ text: span.text, kind, marks });
         }
     }
 
-    // take the space around a text apart, but within code
+    // take the space around a text apart, but within code and formulas
     const runs = joined.flatMap((run) => {
-        const pieces = run.isCode ? [run.text] : run.text.match(/^\s+|\S(?:[\s\S]*\S)?|\s+$/gu);
+        const pieces =
+            run.kind !== "text" ? [run.text] : run.text.match(/^\s+|\S(?:[\s\S]*\S)?|\s+$/gu);
 
         return (pieces ?? []).map((text) => ({ ...run, text }));
     });
@@ -196,8 +207,8 @@ function runsOf(spans: readonly TextSpan[]): Run[] {
 }
 
 /** Report whether a stretch is space, which no mark opens or closes at. */
-function isSpace({ text, isCode }: Run): boolean {
-    return !isCode && text.trim() === "";
+function isSpace({ text, kind }: Run): boolean {
+    return kind === "text" && text.trim() === "";
 }
 
 /** Write code between more backticks than it has, apart from its own at its ends. */

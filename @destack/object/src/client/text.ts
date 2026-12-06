@@ -1,6 +1,14 @@
-import { Uuid } from "@destack/schema";
+import { LogPosition } from "@destack/db";
+import { type JsonObject, schema, Uuid } from "@destack/schema";
 import type { ObjectType } from "../object/index.ts";
-import { TextRope, TextSequence, type TextChange, type TextEdit } from "../sequence/index.ts";
+import {
+    type TextEdit,
+    TextMark,
+    TextRope,
+    TextRun,
+    TextSequence,
+    TextTransaction,
+} from "../sequence/index.ts";
 import { textChunk } from "../text/object.ts";
 import type { textChunkTable } from "../text/table.ts";
 import { Submission } from "./submission.ts";
@@ -10,6 +18,21 @@ import { Observable } from "./observable.ts";
 
 /** A chunk row of the replica. */
 type TextRow = Pick<typeof textChunkTable.$inferSelect, "runs" | "marks">;
+
+/** A page of a text's chunks from a list call; the cursor is null on the last. */
+const CHUNK_PAGE = schema.object({
+    /** The chunks. */
+    items: schema.array(
+        schema.looseObject({
+            /** The chunk's pieces. */
+            runs: schema.array(TextRun),
+            /** The chunk's marks. */
+            marks: schema.array(TextMark),
+        }),
+    ),
+    /** Where the next page starts, null after the last. */
+    cursor: schema.jsonObject().nullable(),
+});
 
 /** One text field of an object as an editor edits it. */
 export class TextDocument {
@@ -27,6 +50,8 @@ export class TextDocument {
     #site: string;
     /** The offset of the next element this document types. */
     #clock = 0;
+    /** The count of marks this document added on its run. */
+    #marks = 0;
     /** The subscription to the field's chunks. */
     readonly #query: Subscription<readonly TextRow[]>;
     /** The sequence of each chunk row of the replica, by row. */
@@ -87,24 +112,23 @@ export class TextDocument {
         return this.#rope.watch(signal);
     }
 
-    /** Replace visible characters between two offsets. */
-    change(change: TextChange): Submission<void> {
-        const edits = this.rope.change(change, { run: this.#site, offset: this.#clock });
-        this.#clock += change.insert.length;
+    /** Run an action's edits as one transaction, applied locally and sent as one call. */
+    edit(build: (transaction: TextTransaction) => void): Submission<void> {
+        // build the edits on this document's run
+        const transaction = new TextTransaction(this.rope, this.#site, this.#clock, this.#marks);
+        build(transaction);
+        this.#clock = transaction.offset;
+        this.#marks = transaction.marks;
+        const { edits } = transaction;
 
-        return this.edit(edits);
-    }
-
-    /** Apply edits here at once and call the object's edit method with them, none for no edits. */
-    edit(edits: readonly TextEdit[]): Submission<void> {
         // send nothing for no edits
         if (edits.length === 0) {
             return new Submission(Promise.resolve(), Promise.resolve());
         }
 
-        // apply the edits here
+        // apply the edits locally
         this.#pending.push(edits);
-        this.#rope.set(edits.reduce((rope, edit) => rope.apply(edit), this.rope));
+        this.#rope.set(transaction.rope);
 
         // predict and push them as one call
         const submission = this.#client.$call(this.#object, "edit", {
@@ -146,13 +170,14 @@ export class TextDocument {
     #renew(): void {
         this.#site = Uuid.v7(this.#client.$environment);
         this.#clock = 0;
+        this.#marks = 0;
     }
 
-    /** Read the replica's chunks and take them, unless a later read's chunks came first. */
+    /** Read the replica's chunks, unless a later read finished first or the text closed. */
     async #refresh(): Promise<void> {
         const read = ++this.#reads;
         const rows = await this.#query.read();
-        if (read > this.#taken) {
+        if (read > this.#taken && !this.#stop.signal.aborted) {
             this.#taken = read;
             this.#rebase(rows);
         }
@@ -171,8 +196,39 @@ export class TextDocument {
         this.#rope.set(
             this.#pending
                 .flat()
-                .reduce((rope, edit) => (rope.contains(edit) ? rope : rope.apply(edit)), replica),
+                .reduce(
+                    (rope, edit) =>
+                        "insert" in edit && rope.isRepeating(edit) ? rope : rope.apply(edit),
+                    replica,
+                ),
         );
+    }
+
+    /** Read a text field at a log position, on a branch, or both. */
+    static async read(
+        client: Pick<ObjectReplica, "$ask">,
+        object: ObjectType,
+        id: string,
+        field: string,
+        view: { readonly at?: LogPosition; readonly branch?: string },
+    ): Promise<TextRope> {
+        // page through the field's chunks in position order
+        const rows: TextRow[] = [];
+        let cursor: JsonObject | null = null;
+        do {
+            const page = CHUNK_PAGE.parse(
+                await client.$ask(textChunk, "list", {
+                    where: { parent: { type: object.name, id }, field },
+                    orderBy: { position: "asc" },
+                    ...view,
+                    ...(cursor === null ? {} : { cursor }),
+                }),
+            );
+            rows.push(...page.items);
+            cursor = page.cursor;
+        } while (cursor !== null);
+
+        return new TextRope(rows.map((row) => TextDocument.sequence(row)));
     }
 
     /** Read a chunk row's sequence. */

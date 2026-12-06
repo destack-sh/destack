@@ -1,8 +1,10 @@
 import { nth, present } from "@destack/schema";
-import type { TextChange, TextEdit } from "./edit.ts";
+import type { TextAnchor } from "./anchor.ts";
+import { TextChange, type TextEdit } from "./edit.ts";
 import type { TextElement, TextRun } from "./element.ts";
+import type { TextLine } from "./block.ts";
 import type { TextMark } from "./mark.ts";
-import type { TextMarkType } from "./schema.ts";
+import type { TextMarkType, TextSchema } from "./schema.ts";
 import { TextSequence } from "./sequence.ts";
 
 /** The most characters per chunk: a keystroke syncs one ~1 KiB row, 1 MB is ~2,000 rows. */
@@ -16,6 +18,16 @@ const LAST_GAP = /[^\p{L}\p{N}\p{M}](?=[\p{L}\p{N}\p{M}]*$)/u;
 
 /** The characters left in each chunk after a split: three quarters, with room to type. */
 const FILL_CHARACTERS = (CHUNK_CHARACTERS * 3) / 4;
+
+/** Where a stretch of a run is: its offsets and its chunk. */
+interface Placement {
+    /** The offset of its first element. */
+    readonly start: number;
+    /** The offset after its last element. */
+    readonly end: number;
+    /** The index of its chunk. */
+    readonly chunk: number;
+}
 
 /** A text as a list of small sequences, its chunks. */
 export class TextRope {
@@ -51,7 +63,7 @@ export class TextRope {
             nth(this.chunks, index).slice(from, to),
         );
         const edits: TextEdit[] = deleted.length === 0 ? [] : [{ delete: deleted }];
-        if (change.insert.length === 0) {
+        if (TextChange.inserted(change) === 0) {
             return edits;
         }
 
@@ -69,6 +81,21 @@ export class TextRope {
 
     /** Apply one edit to the span of chunks it names, returning the chunks it makes. */
     apply(edit: TextEdit): TextRope {
+        // apply a multi-chunk deletion or restoration per chunk, last first
+        const parts =
+            "delete" in edit || "restore" in edit ? this.#split(edit) : new Map<number, TextEdit>();
+        if (parts.size > 1) {
+            const chunks = [...this.chunks];
+            const lengths = [...this.lengths];
+            for (const [index, part] of [...parts].toSorted(([left], [right]) => right - left)) {
+                const laid = TextRope.layout(nth(chunks, index).apply(part), []).flat();
+                chunks.splice(index, 1, ...laid);
+                lengths.splice(index, 1, ...laid.map((chunk) => chunk.length));
+            }
+
+            return new TextRope(chunks, lengths);
+        }
+
         // find the chunks containing the named elements
         const indices = TextSequence.elements(edit).map((element) => this.#require(element));
         if (indices.length === 0 || TextSequence.isAtStart(edit)) {
@@ -112,6 +139,47 @@ export class TextRope {
         const joined = new TextSequence(span.flatMap((chunk) => chunk.runs));
 
         return joined.range(from - before, to - before, type);
+    }
+
+    /** Build the edit that moves the visible elements between two offsets to another offset. */
+    move(from: number, to: number, at: number): TextEdit {
+        // refuse a target inside the range
+        if (from >= to || (at > from && at < to)) {
+            throw new RangeError(`move from '${from}' to '${to}' is invalid: it goes to '${at}'`);
+        }
+
+        // move the range after the element before the target
+        const after =
+            at === 0 ? undefined : present(this.element(at - 1), `the text's element at ${at - 1}`);
+
+        return { move: this.read().slice(from, to), ...(after === undefined ? {} : { after }) };
+    }
+
+    /** Anchor a visible offset to the element before it. */
+    anchor(offset: number): TextAnchor {
+        return offset === 0
+            ? { edge: "start" }
+            : {
+                  element: present(this.element(offset - 1), `the text's element at ${offset - 1}`),
+                  side: "after",
+              };
+    }
+
+    /** Find the visible offset of an anchor. */
+    offset(anchor: TextAnchor): number {
+        // place the edges at the ends
+        if ("edge" in anchor) {
+            return anchor.edge === "start" ? 0 : this.length;
+        }
+
+        // count the chunks before the element's chunk, then the offset in it
+        const index = this.#require(anchor.element);
+        const before = this.lengths.slice(0, index).reduce((sum, length) => sum + length, 0);
+        const chunk = nth(this.chunks, index);
+        const within =
+            anchor.side === "before" ? chunk.offset(anchor.element) : chunk.after(anchor.element);
+
+        return before + within;
     }
 
     /** Find the element at a visible offset, absent past the end. */
@@ -158,9 +226,27 @@ export class TextRope {
         return covered;
     }
 
-    /** Report whether an edit is an insertion whose elements a chunk contains already. */
-    contains(edit: TextEdit): boolean {
-        return "insert" in edit && this.#find({ run: edit.run, offset: edit.start }) !== undefined;
+    /** Split a chunk into flat lines, with the marks carried in from the chunks before it. */
+    lines(
+        index: number,
+        schema: TextSchema,
+        carried: readonly TextMark[],
+    ): { readonly lines: TextLine[]; readonly open: readonly TextMark[] } {
+        // an anchor is past the chunk when its element is in a later chunk or it is the end
+        const isLater = (anchor: TextAnchor) =>
+            "edge" in anchor ? anchor.edge === "end" : (this.#find(anchor.element) ?? -1) > index;
+
+        return nth(this.chunks, index).lines(schema, carried, isLater);
+    }
+
+    /** Report whether the text has an element, visible or deleted. */
+    has(element: TextElement): boolean {
+        return this.#find(element) !== undefined;
+    }
+
+    /** Report whether an insertion repeats elements the text has. */
+    isRepeating(insert: Extract<TextEdit, { readonly insert: unknown }>): boolean {
+        return this.has({ run: insert.run, offset: insert.start });
     }
 
     /** Find the chunk containing an element, none when no chunk contains it, in one tight pass. */
@@ -176,6 +262,80 @@ export class TextRope {
         return undefined;
     }
 
+    /** Split a deletion or restoration into one edit per chunk. */
+    #split(
+        edit: Extract<TextEdit, { readonly delete: unknown } | { readonly restore: unknown }>,
+    ): ReadonlyMap<number, TextEdit> {
+        // cut each piece at its placements and group the pieces by chunk
+        const pieces = "delete" in edit ? edit.delete : edit.restore;
+        const placed = this.#placements();
+        const parts = new Map<number, TextRun[]>();
+        for (const piece of pieces) {
+            const placements = placed.get(piece.run) ?? [];
+            const end = piece.start + TextSequence.length(piece);
+            let from = piece.start;
+            for (let index = TextRope.#before(placements, from); from < end; index += 1) {
+                // take the piece's stretch in this chunk
+                const placement = placements[index];
+                if (placement === undefined || from >= placement.end) {
+                    throw TextRope.#missing({ run: piece.run, offset: from });
+                }
+                const to = Math.min(end, placement.end);
+                const [, tail] = TextSequence.split(piece, from - piece.start);
+                const [part] = TextSequence.split(tail ?? piece, to - from);
+                const listed = parts.get(placement.chunk) ?? [];
+                listed.push(part);
+                parts.set(placement.chunk, listed);
+                from = to;
+            }
+        }
+
+        return new Map(
+            [...parts].map(([chunk, listed]): [number, TextEdit] => [
+                chunk,
+                "delete" in edit ? { delete: listed } : { restore: listed },
+            ]),
+        );
+    }
+
+    /** List each run's placements by offset. */
+    #placements(): ReadonlyMap<string, readonly Placement[]> {
+        // list each piece's offsets by run
+        const placements = new Map<string, Placement[]>();
+        for (const [chunk, sequence] of this.chunks.entries()) {
+            for (const piece of sequence.runs) {
+                const listed = placements.get(piece.run) ?? [];
+                const end = piece.start + TextSequence.length(piece);
+                listed.push({ start: piece.start, end, chunk });
+                placements.set(piece.run, listed);
+            }
+        }
+
+        // sort each run's placements
+        for (const listed of placements.values()) {
+            listed.sort((left, right) => left.start - right.start);
+        }
+
+        return placements;
+    }
+
+    /** Find the last placement that starts at or before an offset, -1 for none. */
+    static #before(placements: readonly Placement[], offset: number): number {
+        // binary search
+        let low = 0;
+        let high = placements.length;
+        while (low < high) {
+            const middle = (low + high) >>> 1;
+            if (nth(placements, middle).start <= offset) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+
+        return low - 1;
+    }
+
     /** Find the chunk containing an element, refusing one no chunk contains. */
     #require(element: TextElement): number {
         // take the containing chunk
@@ -184,7 +344,12 @@ export class TextRope {
             return index;
         }
 
-        throw new RangeError(
+        throw TextRope.#missing(element);
+    }
+
+    /** Build the error for an element in no chunk. */
+    static #missing(element: TextElement): RangeError {
+        return new RangeError(
             `element '${element.run}' at offset ${element.offset} is invalid: missing chunk`,
         );
     }
@@ -194,7 +359,15 @@ export class TextRope {
         sequence: TextSequence,
         starts: readonly TextElement[],
     ): [TextSequence, ...TextSequence[]][] {
-        return TextRope.#cut(sequence.runs, starts).map((runs, section) => {
+        // cut at the starts in their current order, since a move may reorder them,
+        //  and skip a start at the very beginning
+        const placed = starts
+            .map((element) => ({ element, at: TextRope.#position(sequence.runs, element) }))
+            .filter(({ at }) => at > 0)
+            .toSorted((left, right) => left.at - right.at)
+            .map(({ element }) => element);
+
+        return TextRope.#cut(sequence.runs, placed).map((runs, section) => {
             // fill the section and place each mark in its start's chunk
             const [first, ...rest] = TextRope.#fill(runs);
 
@@ -221,6 +394,20 @@ export class TextRope {
         const first = nth(chunk.runs, 0);
 
         return { run: first.run, offset: first.start };
+    }
+
+    /** Count the elements before one in runs, including deleted ones. */
+    static #position(runs: readonly TextRun[], element: TextElement): number {
+        // walk the pieces to the element
+        let before = 0;
+        for (const piece of runs) {
+            if (TextSequence.contains(piece, element)) {
+                return before + element.offset - piece.start;
+            }
+            before += TextSequence.length(piece);
+        }
+
+        throw new RangeError(`runs have no element '${element.run}' at offset ${element.offset}`);
     }
 
     /** Split runs into sections starting at each cut element. */

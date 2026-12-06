@@ -1,5 +1,5 @@
 import type { SyntaxNode } from "@lezer/common";
-import { type JsonObject, JsonValue } from "@destack/schema";
+import { type JsonObject, JsonValue, nth } from "@destack/schema";
 import type { TextSpan } from "../sequence/index.ts";
 import { Mention } from "./mention.ts";
 
@@ -45,17 +45,23 @@ const HIDDEN: ReadonlySet<string> = new Set([
 /** The marks on a stretch of text. */
 type Marks = Readonly<Record<string, JsonValue>>;
 
+/** A stretch of text with its marks, or an inline node. */
+type Piece = { text: string; marks?: Marks } | Extract<TextSpan, { readonly node: unknown }>;
+
 /** Reads the text within the blocks of some Markdown. */
 export class Inline {
     /** The Markdown. */
     readonly #text: string;
     /** The addresses it defines for links, by their labels. */
     readonly #references: ReadonlyMap<string, string>;
+    /** Whether a line end in a paragraph is a break, else a space. */
+    readonly #isBreaking: boolean;
 
     /** Read the text of some Markdown. */
-    constructor(text: string, references: ReadonlyMap<string, string>) {
+    constructor(text: string, references: ReadonlyMap<string, string>, isBreaking: boolean) {
         this.#text = text;
         this.#references = references;
+        this.#isBreaking = isBreaking;
     }
 
     /** Read a label as links compare it, without its brackets. */
@@ -63,22 +69,28 @@ export class Inline {
         return text.slice(1, -1).trim().replace(/\s+/gu, " ").toLowerCase();
     }
 
-    /** Read the text of a node with its marks. */
-    spans(node: SyntaxNode): TextSpan[] {
+    /** Read the text of a node with its marks, from an offset in it or its start. */
+    spans(node: SyntaxNode, start = node.from): TextSpan[] {
         // drop the space around the text and after a task's mark
-        const spans: { text: string; marks?: Marks }[] = [];
-        this.#walk(node, {}, spans);
+        const spans: Piece[] = [];
+        this.#walk(node, {}, spans, start);
         const first = spans[0];
         const last = spans.at(-1);
-        if (first !== undefined && last !== undefined) {
+        if (first !== undefined && "text" in first) {
             first.text = first.text.trimStart();
+        }
+        if (last !== undefined && "text" in last) {
             last.text = last.text.trimEnd();
         }
 
-        // read a link to a subject from its at sign as a mention
+        // read an at sign's link as a mention, and keep inline nodes
         return spans
-            .filter(({ text }) => text !== "")
+            .filter((span) => !("text" in span) || span.text !== "")
             .map((span): TextSpan => {
+                if (!("text" in span)) {
+                    return span;
+                }
+
                 // take the subject of the span's link address
                 const link = span.marks?.["link"];
                 const href =
@@ -91,6 +103,21 @@ export class Inline {
             });
     }
 
+    /** Read the Markdown of a node as written. */
+    written(node: SyntaxNode): string {
+        return this.#text.slice(node.from, node.to);
+    }
+
+    /** Read a math block's TeX, without the marks of the blocks around it. */
+    math(node: SyntaxNode): TextSpan[] {
+        const lines = node
+            .getChildren("MathText")
+            .map((each) => this.#text.slice(each.from, each.to));
+        const math = lines.length === 1 ? nth(lines, 0).trim() : lines.join("\n");
+
+        return math === "" ? [] : [{ text: math }];
+    }
+
     /** Read the code of a block, line by line as it stands in the block. */
     code(node: SyntaxNode): TextSpan[] {
         const text = node
@@ -101,15 +128,15 @@ export class Inline {
         return text === "" ? [] : [{ text }];
     }
 
-    /** Read the language of a block of code, none for plain text. */
-    language(node: SyntaxNode): JsonObject {
+    /** Read the language of a block of code, null for plain text. */
+    language(node: SyntaxNode): string | null {
         const written = node.getChild("CodeInfo");
         const language =
             written === null
                 ? ""
                 : (this.#text.slice(written.from, written.to).split(/\s/u)[0] ?? "");
 
-        return language === "" ? {} : { language };
+        return language === "" ? null : language;
     }
 
     /** Read the number a list starts at. */
@@ -127,13 +154,13 @@ export class Inline {
     }
 
     /** Read how the columns of a table align. */
-    alignments(table: SyntaxNode): JsonObject {
+    alignments(table: SyntaxNode): ("start" | "center" | "end")[] {
         // take the line under the header
         const delimiter = table.getChild("TableDelimiter");
         const written = delimiter === null ? "" : this.#text.slice(delimiter.from, delimiter.to);
 
         // read each column's colons
-        const alignments = written
+        return written
             .replace(/^\s*\||\|\s*$/gu, "")
             .split("|")
             .map((each) => {
@@ -142,8 +169,6 @@ export class Inline {
 
                 return column.startsWith(":") && isEnd ? "center" : isEnd ? "end" : "start";
             });
-
-        return { alignments };
     }
 
     /** Read a paragraph that is one image, undefined for any other. */
@@ -158,11 +183,14 @@ export class Inline {
         return isAlone ? this.#imageOf(firstChild) : undefined;
     }
 
-    /** Add a node's text to spans, with the marks around it. */
-    #walk(node: SyntaxNode, marks: Marks, spans: { text: string; marks?: Marks }[]): void {
-        // add the text between the node's children, and theirs
-        let from = node.from;
+    /** Add a node's text from an offset to spans, with the marks around it. */
+    #walk(node: SyntaxNode, marks: Marks, spans: Piece[], start = node.from): void {
+        // add the text between the children from the start, then each child
+        let from = start;
         for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+            if (child.to <= start) {
+                continue;
+            }
             this.#add(this.#plain(from, child.from), marks, spans);
             this.#child(child, marks, spans);
             from = child.to;
@@ -171,7 +199,7 @@ export class Inline {
     }
 
     /** Add a child's text to spans. */
-    #child(child: SyntaxNode, marks: Marks, spans: { text: string; marks?: Marks }[]): void {
+    #child(child: SyntaxNode, marks: Marks, spans: Piece[]): void {
         const written = this.#text.slice(child.from, child.to);
         const mark = MARKS[child.name];
         if (HIDDEN.has(child.name)) {
@@ -194,6 +222,10 @@ export class Inline {
                   ? `mailto:${text}`
                   : `https://${text}`;
             this.#add(text, { ...marks, link: { href } }, spans);
+        }
+        // read a formula as its node
+        else if (child.name === "InlineMath") {
+            spans.push({ node: { type: "math", value: written.slice(1, -1) } });
         }
         // show an image within text by its words
         else if (child.name === "Image") {
@@ -218,12 +250,15 @@ export class Inline {
     }
 
     /** Add a link's words to spans, linked to its address when it has one. */
-    #link(link: SyntaxNode, marks: Marks, spans: { text: string; marks?: Marks }[]): void {
+    #link(link: SyntaxNode, marks: Marks, spans: Piece[]): void {
         // take the words between its first two marks, an address among them as words
         const href = this.#addressOf(link);
         const own = href === undefined ? marks : { ...marks, link: { href } };
         const [open, close] = link.getChildren("LinkMark");
         let from = open?.to ?? link.from;
+        if (href === undefined) {
+            this.#add("[", marks, spans);
+        }
         for (
             let child = open?.nextSibling ?? null;
             child !== null && child.from < (close?.from ?? 0);
@@ -238,15 +273,21 @@ export class Inline {
             from = child.to;
         }
         this.#add(this.#plain(from, close?.from ?? from), own, spans);
+
+        // keep the brackets of an unlinked label
+        if (href === undefined && close !== undefined) {
+            this.#add(this.#plain(close.from, link.to), marks, spans);
+        }
     }
 
     /** Add text to the last span with the same marks, else to a new one. */
-    #add(text: string, marks: Marks, spans: { text: string; marks?: Marks }[]): void {
+    #add(text: string, marks: Marks, spans: Piece[]): void {
         const last = spans.at(-1);
         if (text === "") {
             return;
         } else if (
             last !== undefined &&
+            "text" in last &&
             JSON.stringify(last.marks ?? {}) === JSON.stringify(marks)
         ) {
             last.text += text;
@@ -270,9 +311,11 @@ export class Inline {
         return /^ [\s\S]*[^ ][\s\S]* $/u.test(text) ? text.slice(1, -1) : text;
     }
 
-    /** Read text between nodes, a line's end and the next line's indent as one space. */
+    /** Read text between nodes; a line end and the next indent read as one space or a break. */
     #plain(from: number, to: number): string {
-        return this.#text.slice(from, to).replace(/[ \t]*\n[ \t]*/gu, " ");
+        return this.#text
+            .slice(from, to)
+            .replace(/[ \t]*\n[ \t]*/gu, this.#isBreaking ? "\n" : " ");
     }
 
     /** Read the address a link or an image has, or its label is defined for. */

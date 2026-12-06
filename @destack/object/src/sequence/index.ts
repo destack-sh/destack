@@ -7,3 +7,6 @@ export * from "./edit.ts";
 export * from "./sequence.ts";
 export * from "./rope.ts";
 export * from "./rich.ts";
+export * from "./transaction.ts";
+export * from "./table.ts";
+export * from "./state.ts";

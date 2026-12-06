@@ -1,52 +1,80 @@
-import { schema } from "@destack/schema";
-import type { Block } from "../sequence/block.ts";
-import type { TextSpan } from "../sequence/index.ts";
+import type { TextBlock } from "../sequence/block.ts";
+import { type TextBlockNode, type TextSpan, TextValue } from "../sequence/index.ts";
+import { kindOfColor } from "./dialect.ts";
 import { MarkdownParser } from "./parser.ts";
 import { addressOf, Writer } from "./writer.ts";
 
-/** The value of a heading. */
-const Heading = schema.looseObject({ level: schema.number() });
+/** The first characters of block marks: headings, quotes, lists, rules, fences and math. */
+const MARKERS = /^[#>*+\-_`$\d]/u;
 
-/** The value of a list's item. */
-const Item = schema.looseObject({ style: schema.string(), start: schema.number().exactOptional() });
+/** The blocks a fence and a space start. */
+const FENCED: ReadonlySet<string> = new Set(["codeBlock", "mathBlock"]);
 
-/** The value of a todo. */
-const Todo = schema.looseObject({ isChecked: schema.boolean() });
-
-/** The value of a block of code. */
-const Code = schema.looseObject({ language: schema.string().exactOptional() });
-
-/** The value of an image. */
-const Image = schema.looseObject({ source: schema.string(), alternative: schema.string() });
-
-/** The value of a table. */
-const Table = schema.looseObject({ alignments: schema.array(schema.string()) });
+/** The text appended to a line start to parse its block. */
+const PROBE = "x";
 
 /** Text as Markdown writes it, with GitHub's tables, task lists and strikethrough. */
 export const Markdown = {
-    /** Read the blocks of Markdown. */
-    parse(text: string): readonly Block[] {
-        const parser = new MarkdownParser();
+    /** Read the blocks of Markdown, with optional line breaks in paragraphs. */
+    parse(text: string, options: { readonly breaks?: boolean } = {}): readonly TextBlock[] {
+        const parser = new MarkdownParser(options);
         parser.append(text);
 
         return parser.blocks(false);
     },
 
+    /** Read the block that a typed line start marks, such as `# `. */
+    prefix(written: string): TextBlockNode | undefined {
+        // skip lines that start as plain text
+        if (!MARKERS.test(written)) {
+            return undefined;
+        }
+
+        // read a mark followed by text, such as a heading's
+        const [marked, ...rest] = Markdown.parse(`${written}${PROBE}`);
+        const nested = marked?.blocks[0];
+        const isProbed =
+            marked !== undefined &&
+            rest.length === 0 &&
+            marked.type !== "paragraph" &&
+            (isProbe(marked.spans)
+                ? marked.blocks.length === 0
+                : marked.spans.length === 0 &&
+                  marked.blocks.length === 1 &&
+                  nested?.type === "paragraph" &&
+                  isProbe(nested.spans));
+        if (isProbed) {
+            return { type: marked.type, value: marked.value, depth: 0 };
+        }
+
+        // read a mark alone, such as a rule, or a fence with a trailing space
+        const [alone, ...others] = Markdown.parse(written.trimEnd());
+        const isAlone =
+            alone !== undefined &&
+            others.length === 0 &&
+            alone.spans.length === 0 &&
+            alone.blocks.length === 0 &&
+            (alone.type === "divider" || (written.endsWith(" ") && FENCED.has(alone.type)));
+
+        return isAlone ? { type: alone.type, value: alone.value, depth: 0 } : undefined;
+    },
+
     /** Write blocks as Markdown, what it has no writing for as its text. */
-    stringify(blocks: readonly Block[]): string {
+    stringify(blocks: readonly TextBlock[]): string {
         return linesOf(blocks).join("\n");
     },
 };
 
 /** Write blocks as lines, with an empty one between but for a list's items. */
-function linesOf(blocks: readonly Block[]): string[] {
+function linesOf(blocks: readonly TextBlock[]): string[] {
     let number = 0;
 
     return blocks.flatMap((block, index) => {
         // count on from the number a list starts at
         const before = blocks[index - 1];
         const isFollowing = before !== undefined && isItem(block) && isSameList(block, before);
-        const start = Item.safeParse(block.value).data?.start ?? 1;
+        const item = TextValue.list.safeParse(block.value).data;
+        const start = item?.style === "number" ? item.start : 1;
         number = isFollowing ? number + 1 : start;
 
         return [...(index === 0 || isFollowing ? [] : [""]), ...blockLines(block, number)];
@@ -54,32 +82,49 @@ function linesOf(blocks: readonly Block[]): string[] {
 }
 
 /** Write a block as lines. */
-function blockLines(block: Block, number: number): string[] {
+function blockLines(block: TextBlock, number: number): string[] {
     const text = Writer.write(block.spans);
 
     // write each type as Markdown does, and any other as a paragraph
     switch (block.type) {
-        case "heading":
+        case "heading": {
+            const heading = TextValue.heading.safeParse(block.value).data;
+            const level = heading?.level ?? 1;
+
+            return heading?.isToggle === true
+                ? detailsLines(`<h${level}>${html(plainOf(block.spans))}</h${level}>`, block.blocks)
+                : [`${"#".repeat(level)} ${text.replace(/\n/gu, " ")}`];
+        }
+        case "toggle":
+            return detailsLines(html(plainOf(block.spans)), block.blocks);
+        case "callout": {
+            const color = TextValue.callout.safeParse(block.value).data?.color ?? null;
+
+            return quoteLines(
+                [`[!${kindOfColor(color)}]`, ...(text === "" ? [] : text.split("\n"))],
+                block.blocks,
+            );
+        }
+        case "mathBlock":
             return [
-                `${"#".repeat(Heading.safeParse(block.value).data?.level ?? 1)} ${text.replace(/\n/gu, " ")}`,
+                "$$",
+                ...plainOf(block.spans)
+                    .split("\n")
+                    .filter((line) => line.trim() !== ""),
+                "$$",
             ];
         case "list": {
-            const isNumbered = Item.safeParse(block.value).data?.style === "number";
+            const isNumbered = TextValue.list.safeParse(block.value).data?.style === "number";
 
             return itemLines(isNumbered ? `${number}. ` : "- ", text, block.blocks);
         }
         case "todo": {
-            const isChecked = Todo.safeParse(block.value).data?.isChecked === true;
+            const isChecked = TextValue.todo.safeParse(block.value).data?.isChecked === true;
 
             return itemLines(`- [${isChecked ? "x" : " "}] `, text, block.blocks, 2);
         }
-        case "quote": {
-            const own = text === "" ? [] : text.split("\n");
-            const inner = linesOf(block.blocks);
-            const gap = own.length > 0 && inner.length > 0 ? [""] : [];
-
-            return [...own, ...gap, ...inner].map((line) => (line === "" ? ">" : `> ${line}`));
-        }
+        case "quote":
+            return quoteLines(text === "" ? [] : text.split("\n"), block.blocks);
         case "codeBlock": {
             const code = plainOf(block.spans);
             const longest = Math.max(
@@ -89,7 +134,7 @@ function blockLines(block: Block, number: number): string[] {
             const fence = "`".repeat(longest + 1);
 
             return [
-                `${fence}${Code.safeParse(block.value).data?.language ?? ""}`,
+                `${fence}${TextValue.codeBlock.safeParse(block.value).data?.language ?? ""}`,
                 ...code.split("\n"),
                 fence,
             ];
@@ -97,7 +142,7 @@ function blockLines(block: Block, number: number): string[] {
         case "divider":
             return ["---"];
         case "image": {
-            const image = Image.safeParse(block.value).data;
+            const image = TextValue.image.safeParse(block.value).data;
 
             return [`![${image?.alternative ?? ""}](${addressOf(image?.source ?? "")})`];
         }
@@ -113,11 +158,31 @@ function blockLines(block: Block, number: number): string[] {
     }
 }
 
+/** Write a quote's lines and blocks behind its marks. */
+function quoteLines(own: readonly string[], blocks: readonly TextBlock[]): string[] {
+    const inner = linesOf(blocks);
+    const gap = own.length > 0 && inner.length > 0 ? [""] : [];
+
+    return [...own, ...gap, ...inner].map((line) => (line === "" ? ">" : `> ${line}`));
+}
+
+/** Write a toggle as a details element. */
+function detailsLines(summary: string, blocks: readonly TextBlock[]): string[] {
+    const inner = blocks.length === 0 ? [] : ["", ...linesOf(blocks), ""];
+
+    return ["<details>", `<summary>${summary}</summary>`, ...inner, "</details>"];
+}
+
+/** Escape text for HTML. */
+function html(text: string): string {
+    return text.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
+}
+
 /** Write an item as lines, those after the first under its text. */
 function itemLines(
     mark: string,
     text: string,
-    blocks: readonly Block[],
+    blocks: readonly TextBlock[],
     indent: number = mark.length,
 ): string[] {
     // write the blocks in it after an empty line, but a list right below
@@ -131,20 +196,27 @@ function itemLines(
     ];
 }
 
-/** Write a table as lines: its header, how its columns align, and its rows. */
-function tableLines(table: Block): string[] {
-    // write each row, and how the columns align after the first
-    const alignments = Table.safeParse(table.value).data?.alignments ?? [];
-    const rows = table.blocks.map(
-        ({ blocks }) =>
-            `| ${blocks.map(({ spans }) => Writer.write(spans).replace(/\|/gu, "\\|").replace(/\n/gu, "<br>")).join(" | ")} |`,
-    );
-    const columns = table.blocks[0]?.blocks.length ?? 0;
-    const delimiters = Array.from({ length: columns }, (_, column) => {
-        const alignment = alignments[column];
+/** Write a table as lines: the header row, the column alignments, then the rows. */
+function tableLines(table: TextBlock): string[] {
+    // write each row's cells in column order
+    const columns = TextValue.table.safeParse(table.value).data?.columns ?? [];
+    const rows = table.blocks.map(({ blocks }) => {
+        const cells = columns.map(({ id }) =>
+            blocks.find((cell) => TextValue.tableCell.safeParse(cell.value).data?.column === id),
+        );
+        const written = cells.map((cell) =>
+            Writer.write(cell?.spans ?? [])
+                .replace(/\|/gu, "\\|")
+                .replace(/\n/gu, "<br>"),
+        );
 
-        return alignment === "center" ? ":-:" : alignment === "end" ? "--:" : "---";
+        return `| ${written.join(" | ")} |`;
     });
+
+    // write each column's alignment
+    const delimiters = columns.map(({ align }) =>
+        align === "center" ? ":-:" : align === "end" ? "--:" : "---",
+    );
     const [header, ...body] = rows;
 
     return header === undefined ? [] : [header, `| ${delimiters.join(" | ")} |`, ...body];
@@ -156,16 +228,29 @@ function plainOf(spans: readonly TextSpan[]): string {
 }
 
 /** Report whether a block is an item of a list. */
-function isItem({ type }: Block): boolean {
+function isItem({ type }: TextBlock): boolean {
     return type === "list" || type === "todo";
 }
 
 /** Report whether two items stand in one list. */
-function isSameList(one: Block, other: Block): boolean {
+function isSameList(one: TextBlock, other: TextBlock): boolean {
     return isItem(one) && isItem(other) && styleOf(one) === styleOf(other);
 }
 
 /** Read the style of an item, a bullet's for a todo. */
-function styleOf({ value }: Block): string {
-    return Item.safeParse(value).data?.style ?? "bullet";
+function styleOf({ value }: TextBlock): string {
+    return TextValue.list.safeParse(value).data?.style ?? "bullet";
+}
+
+/** Report whether spans are only the probe text. */
+function isProbe(spans: readonly TextSpan[]): boolean {
+    const [only, ...rest] = spans;
+
+    return (
+        rest.length === 0 &&
+        only !== undefined &&
+        "text" in only &&
+        only.text === PROBE &&
+        only.marks === undefined
+    );
 }

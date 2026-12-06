@@ -2,7 +2,7 @@ import { canonicalize, type JsonValue, schema } from "@destack/schema";
 import { TextSpan } from "./mark.ts";
 
 /** A block of a text, such as a heading, with the blocks in it. */
-export type Block = {
+export type TextBlock = {
     /** What tells it from its siblings as the text changes: an element, an object or a place. */
     readonly key: string;
     /** The type, such as heading. */
@@ -12,11 +12,19 @@ export type Block = {
     /** The text, with its marks and inline nodes. */
     readonly spans: readonly TextSpan[];
     /** The blocks in it, such as a list item's. */
-    readonly blocks: readonly Block[];
+    readonly blocks: readonly TextBlock[];
+};
+
+/** A block as one line before nesting: its node, depth and text. */
+export type TextLine = Omit<TextBlock, "blocks"> & {
+    /** The nesting depth, zero at the top. */
+    readonly depth: number;
+    /** The offset of its text in the chunk it was read from, right after its node. */
+    readonly offset: number;
 };
 
 /** A block of a text, such as a heading, with the blocks in it. */
-const BlockSchema: schema.Schema<Block> = schema.lazy(() =>
+const TextBlockSchema: schema.Schema<TextBlock> = schema.lazy(() =>
     schema.object({
         /** What tells it from its siblings. */
         key: schema.string(),
@@ -27,45 +35,32 @@ const BlockSchema: schema.Schema<Block> = schema.lazy(() =>
         /** The text. */
         spans: schema.array(TextSpan),
         /** The blocks in it. */
-        blocks: schema.array(BlockSchema),
+        blocks: schema.array(TextBlockSchema),
     }),
 );
 
-/** How deep a block's value indents it, none for a value without an indent. */
-const Indented = schema.looseObject({ indent: schema.number().int().nonnegative() });
-
 /** Blocks of a text, and how they read. */
-export const Block = Object.assign(BlockSchema, {
-    /** Nest blocks in those before them that their values indent less, leaving out the indent. */
-    nested(blocks: readonly Block[]): Block[] {
-        // keep the open blocks by their indents, the innermost last
-        const roots: Block[] = [];
-        const open: { readonly indent: number; readonly into: Block[] }[] = [];
-        for (const block of blocks) {
-            // place a block without an indent at the root
-            const indented = Indented.safeParse(block.value).data;
-            if (indented === undefined) {
-                open.length = 0;
-                roots.push(block);
-                continue;
-            }
-
-            // place an indented one in the nearest that is indented less
-            const { indent, ...value } = indented;
-            while ((open.at(-1)?.indent ?? -1) >= indent) {
-                open.pop();
-            }
-            const into: Block[] = [...block.blocks];
-            const nested = { ...block, value: schema.jsonObject().parse(value), blocks: into };
-            (open.at(-1)?.into ?? roots).push(nested);
-            open.push({ indent, into });
+export const TextBlock = Object.assign(TextBlockSchema, {
+    /** Nest lines under the less deep lines before them. */
+    nested(
+        lines: readonly Pick<TextLine, "key" | "type" | "value" | "spans" | "depth">[],
+    ): TextBlock[] {
+        // track the open blocks by depth, innermost last
+        const roots: TextBlock[] = [];
+        const open: TextBlock[][] = [];
+        for (const { key, type, value, spans, depth } of lines) {
+            // add each line to the open block one level up, else to the root
+            open.length = Math.min(open.length, depth);
+            const into: TextBlock[] = [];
+            (open.at(-1) ?? roots).push({ key, type, value, spans, blocks: into });
+            open.push(into);
         }
 
         return roots;
     },
 
     /** Keep the blocks of before that are the same, so what draws them leaves them. */
-    kept(blocks: readonly Block[], before: readonly Block[]): Block[] {
+    kept(blocks: readonly TextBlock[], before: readonly TextBlock[]): TextBlock[] {
         // find each by its key
         const byKey = new Map(before.map((block) => [block.key, block]));
 
@@ -75,7 +70,7 @@ export const Block = Object.assign(BlockSchema, {
             if (last === undefined || last === block) {
                 return block;
             }
-            const inner = Block.kept(block.blocks, last.blocks);
+            const inner = TextBlock.kept(block.blocks, last.blocks);
             const spans = block.spans.map((span, index) => {
                 const known = last.spans[index];
 
@@ -96,27 +91,27 @@ export const Block = Object.assign(BlockSchema, {
     },
 
     /** Read blocks as plain text, a line for each, a table's cells apart by tabs. */
-    plain(blocks: readonly Block[]): string {
+    plain(blocks: readonly TextBlock[]): string {
         return blocks.map((block) => lineOf(block)).join("");
     },
 
     /** Cut blocks where their plain text has a length, whole ones staying as they are. */
-    cut(blocks: readonly Block[], length: number): readonly Block[] {
-        return cutBlocks(blocks, { left: length });
+    cut(blocks: readonly TextBlock[], length: number): readonly TextBlock[] {
+        return Number.isFinite(length) ? cutBlocks(blocks, { left: length }) : blocks;
     },
 });
 
 /** Write a block's plain text, the blocks in it under its own. */
-function lineOf(block: Block): string {
+function lineOf(block: TextBlock): string {
     const own = TextSpan.plain(block.spans);
     const gap = own !== "" && block.blocks.length > 0 ? "\n" : "";
 
-    return own + gap + Block.plain(block.blocks) + (block.type === "cell" ? "\t" : "\n");
+    return own + gap + TextBlock.plain(block.blocks) + (block.type === "tableCell" ? "\t" : "\n");
 }
 
 /** Cut blocks, taking off the characters left what they have. */
-function cutBlocks(blocks: readonly Block[], rest: { left: number }): readonly Block[] {
-    const kept: Block[] = [];
+function cutBlocks(blocks: readonly TextBlock[], rest: { left: number }): readonly TextBlock[] {
+    const kept: TextBlock[] = [];
     for (const block of blocks) {
         // stop at the end, and keep a block that fits as it is
         if (rest.left <= 0) {

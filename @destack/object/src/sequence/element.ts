@@ -8,13 +8,32 @@ export type TextElement = {
     readonly offset: number;
 };
 
-/** A value in place of a character, such as a heading marker or a mention. */
-export type TextNode = {
-    /** The node's type, a block or an inline node. */
+/** The object replacement character, U+FFFC, which stands for each node. */
+export const NODE_CHARACTER = "\uFFFC";
+
+/** The deepest nesting: 16 levels of 1.5em are 384px, over half of a 720px page. */
+export const TEXT_DEPTH = 15;
+
+/** A node that starts a line. */
+export type TextBlockNode = {
+    /** The block's type, such as heading. */
     readonly type: string;
-    /** The node's value, such as a heading's level or a mentioned subject. */
+    /** The type's value, such as a heading's level. */
+    readonly value: JsonValue;
+    /** The nesting depth, zero at the top. */
+    readonly depth: number;
+};
+
+/** A node within a line's text, such as a mention. */
+export type TextInlineNode = {
+    /** The node's type, such as mention. */
+    readonly type: string;
+    /** The type's value, such as the mentioned subject. */
     readonly value: JsonValue;
 };
+
+/** A node in place of a character: a block or an inline node. */
+export type TextNode = TextBlockNode | TextInlineNode;
 
 /** Consecutive elements of one run in sequence order: characters, a tombstone length or a node. */
 export type TextRun =
@@ -43,12 +62,33 @@ export const TextElement: schema.Schema<TextElement> = schema.object({
     offset: schema.number().int().nonnegative(),
 });
 
-/** A value in place of a character. */
-export const TextNode: schema.Schema<TextNode> = schema.object({
+/** A node starting a line. */
+export const TextBlockNode: schema.Schema<TextBlockNode> = schema.object({
+    /** The block's type. */
+    type: schema.string().min(1),
+    /** The type's value. */
+    value: schema.json(),
+    /** The nesting depth. */
+    depth: schema.number().int().min(0).max(TEXT_DEPTH),
+});
+
+/** A node within a line's text. */
+export const TextInlineNode: schema.Schema<TextInlineNode> = schema.object({
     /** The node's type. */
     type: schema.string().min(1),
-    /** The node's value. */
+    /** The type's value. */
     value: schema.json(),
+});
+
+/** The schema of a block or inline node. */
+const TextNodeSchema: schema.Schema<TextNode> = schema.union([TextBlockNode, TextInlineNode]);
+
+/** Nodes in place of characters. */
+export const TextNode = Object.assign(TextNodeSchema, {
+    /** Report whether a node starts a line. */
+    isBlock(node: TextNode): node is TextBlockNode {
+        return "depth" in node;
+    },
 });
 
 /** Consecutive elements of one run in sequence order. */
@@ -67,6 +107,6 @@ export const TextRun: schema.Schema<TextRun> = schema.union([
         /** The node's offset within its run. */
         start: schema.number().int().nonnegative(),
         /** The node. */
-        node: TextNode,
+        node: TextNodeSchema,
     }),
 ]);
