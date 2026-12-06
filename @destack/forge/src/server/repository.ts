@@ -347,7 +347,7 @@ export class RepositoryHosting {
     ): Promise<Readonly<Record<string, string>>> {
         // read the credential's current version through the forge's vault, as its consumer
         const stored = { scope: this.#vault.scope, id: RepositoryHosting.#secret(target.id) };
-        const read = secret.call("read", secret.target(stored));
+        const read = secret.call("access", secret.target(stored));
         const { value } = SecretReading.parse(await runner.query(runner.self, read));
         if (value.encoding !== "text") {
             throw ForgeError.of(

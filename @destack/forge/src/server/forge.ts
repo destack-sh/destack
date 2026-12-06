@@ -171,9 +171,7 @@ export class Forge {
     definition(): ImplementationInput<typeof forgePackage> {
         return {
             objects: this.handled,
-            follows: [claim],
-            // follow the row of each space calling the forge, which places it inside its account
-            standing: [space],
+            follows: [claim, space],
             // answer builds, npm and Git
             mounts: {
                 builds: (request, _caller, context, store) => this.#builds(request, context, store),
