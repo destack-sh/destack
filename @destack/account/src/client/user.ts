@@ -25,20 +25,24 @@ export class UserIdentity implements Credential {
     readonly issuer: Issuer;
     /** Where the user's account tokens come from. */
     readonly #tokens: TokenSource;
+    /** The proofs the user calls origins with in place of tokens, by origin. */
+    readonly #proofs: ReadonlyMap<string, () => Promise<string>>;
     /** The environment tokens are reused by. */
     readonly #environment: Environment;
 
-    /** Act as a signed-in user at their issuer through their account tokens. */
+    /** Act as a signed-in user at their issuer through their account tokens and proofs. */
     constructor(
         userId: Identifier<"user">,
         issuer: Issuer,
         tokens: TokenSource,
+        proofs: ReadonlyMap<string, () => Promise<string>>,
         environment: Environment,
     ) {
-        // keep the user, their issuer, their tokens and the environment
+        // keep the user, their issuer, their tokens, their proofs and the environment
         this.userId = userId;
         this.issuer = issuer;
         this.#tokens = tokens;
+        this.#proofs = proofs;
         this.#environment = environment;
     }
 
@@ -47,13 +51,26 @@ export class UserIdentity implements Credential {
         return principal.user.reference(Scope.universe.id, this.userId);
     }
 
-    /** Add the user's token for a package to a request, bound as asked. */
+    /** Act as the user, calling an origin with a proof in place of tokens. */
+    withProof(origin: string, prove: () => Promise<string>): UserIdentity {
+        const proofs = new Map([...this.#proofs, [origin, prove]]);
+
+        return new UserIdentity(this.userId, this.issuer, this.#tokens, proofs, this.#environment);
+    }
+
+    /** Add the user's proof for the request's origin, else their package token, bound as asked. */
     async authorize(
         request: Request,
         audience: PackageId,
         binding: TokenBinding,
         stepUp?: StepUp,
     ): Promise<Request> {
+        // prove the user to an origin that takes a proof
+        const prove = this.#proofs.get(new URL(request.url).origin);
+        if (prove !== undefined) {
+            return bearer(request, await prove());
+        }
+
         return bearer(request, await this.token(audience, binding, stepUp));
     }
 
