@@ -382,11 +382,16 @@ export class Evaluation {
 
         // step each run of whole transactions
         let from = sequence;
-        for (const changes of Evaluation.#chunks(read.changes, this.#feed.pageSize)) {
+        const runs = Evaluation.#chunks(read.changes, this.#feed.pageSize);
+        for (const [index, changes] of runs.entries()) {
             if (signal.aborted) {
                 break;
             }
-            const position = { ...after, sequence: nth(changes, -1).sequence };
+
+            // show the last run at the read's end
+            const last = nth(changes, -1).sequence;
+            const isLast = index === runs.length - 1;
+            const position = { ...after, sequence: isLast ? Math.max(last, read.sequence) : last };
             await this.#feed.scheduler.yield();
 
             // read the watermarks the run follows

@@ -156,7 +156,7 @@ test("record the watermarks of replicated writes", async () => {
     expect(await confirmed()).toBe(true);
     await source.transaction(async (transaction) => {
         await transaction.insert(note).values(first);
-        await transaction.log.attribute({ subject: "ada" }, [watermark]);
+        transaction.log.attribute({ subject: "ada" }, [watermark]);
     });
     expect(await confirmed()).toBe(true);
     controller.abort();

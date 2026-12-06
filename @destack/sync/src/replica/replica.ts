@@ -1330,7 +1330,7 @@ export class Replica {
 
                     // record the watermarks the page follows
                     if (page.after !== undefined) {
-                        await transaction.log.attribute(null, page.after);
+                        transaction.log.attribute(null, page.after);
                     }
 
                     // record the position of a run without rows, unless the record has it
