@@ -18,7 +18,7 @@ import { TestDatabase } from "../test/index.ts";
 import { testSimulation } from "@destack/test/world";
 import { testHost } from "@destack/test/host";
 import { canonicalize, nth, found, PlainDate, TimeZone } from "@destack/schema";
-import { ControlLoop, type Controller, type Cursor } from "./control.ts";
+import { ControlLoop, type Controller, type Cursor, type Watch } from "./control.ts";
 import { now } from "../query/now.ts";
 import { waitAborted, yieldToEventLoop } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
@@ -1810,7 +1810,7 @@ test("continue jobs in the next loop", async () => {
             passed.push(`space ${key}`);
         },
     };
-    const start = async (previous?: ControlLoop) => {
+    const start = async () => {
         const stopping = new AbortController();
         const set = {
             controllers: [controller],
@@ -1818,12 +1818,11 @@ test("continue jobs in the next loop", async () => {
             cursors: [],
             position: "set",
         };
-        const loop = new ControlLoop(database, [set], previous === undefined ? {} : { previous });
+        const loop = new ControlLoop(database, [set]);
         const run = loop.run(stopping.signal);
         await loop.idle();
 
         return {
-            loop,
             stop: async () => {
                 stopping.abort();
                 await run;
@@ -1836,10 +1835,10 @@ test("continue jobs in the next loop", async () => {
     const listed = passed.splice(0).toSorted();
     await first.stop();
 
-    // change a space and open a job between the loops, then continue the first loop's jobs
+    // change a space and open a job between the loops, then continue from the saved position
     await append("second", "b");
     await open("next");
-    const second = await start(first.loop);
+    const second = await start();
     const continued = passed.splice(0).toSorted();
     await second.stop();
 
@@ -1852,6 +1851,146 @@ test("continue jobs in the next loop", async () => {
         continued: ["job next", "space b"],
         relisted: [],
     });
+});
+
+test("update the sets, continuing kept jobs under their new definitions", async () => {
+    // record an open job
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    await write([{ id: "first", status: "open", dueAt: 0 }]);
+
+    // pass each open job, leaving it open, or follow it until stopped
+    const events: string[] = [];
+    const passing = (name: string, label: string, reads: readonly Watch[] = []) => {
+        const controller: Controller<typeof job> = {
+            name,
+            table: job,
+            when: { status: "open" },
+            reads,
+            reconcile: async (rows) => {
+                events.push(`${label} ${nth(rows, 0).id}`);
+            },
+        };
+
+        return controller;
+    };
+    const removed: Controller<typeof job> = {
+        name: "removed",
+        table: job,
+        when: { status: "open" },
+        follow: async (rows, { signal, synced }) => {
+            synced();
+            await waitAborted(signal);
+            events.push(`removed ${nth(rows, 0).id} stopped`);
+        },
+    };
+
+    // run the kept and removed jobs
+    const stopping = new AbortController();
+    const loop = new ControlLoop(database, [
+        { controllers: [passing("kept", "kept"), removed], projections: [], cursors: [] },
+    ]);
+    const run = loop.run(stopping.signal);
+    await loop.idle();
+    const started = events.splice(0);
+
+    // update to the kept job reading notes, and an added job
+    const notes = { table: note, fields: ["scope"], on: { scope: "scope" } };
+    loop.update([
+        {
+            controllers: [passing("kept", "rebuilt", [notes]), passing("added", "added")],
+            projections: [],
+            cursors: [],
+        },
+    ]);
+    await loop.idle();
+    const updated = events.splice(0).toSorted();
+
+    // open another job, then write a note of the jobs' space
+    await write([{ id: "second", status: "open", dueAt: 0 }]);
+    await loop.idle();
+    const opened = events.splice(0).toSorted();
+    await database.transaction((transaction) =>
+        transaction.insert(note).values({ id: "note", scope: "space" }).execute(),
+    );
+    await loop.idle();
+    const noted = events.splice(0).toSorted();
+    stopping.abort();
+    await run;
+
+    // list the kept job once, run its new definition, add one job and stop the removed one
+    expect({ started, updated, opened, noted }).toEqual({
+        started: ["kept first"],
+        updated: ["added first", "removed first stopped"],
+        opened: ["added second", "rebuilt second"],
+        noted: ["rebuilt first", "rebuilt second"],
+    });
+});
+
+test("list a kept controller again once its condition changes", async () => {
+    // record an open and a done job
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    await write([
+        { id: "open", status: "open", dueAt: 0 },
+        { id: "done", status: "done", dueAt: 0 },
+    ]);
+
+    // pass the jobs of one status, leaving them as they are
+    const passed: string[] = [];
+    const passing = (status: string): Controller<typeof job> => ({
+        name: "job",
+        table: job,
+        when: { status },
+        reconcile: async (rows) => {
+            passed.push(nth(rows, 0).id);
+        },
+    });
+    const stopping = new AbortController();
+    const loop = new ControlLoop(database, [
+        { controllers: [passing("open")], projections: [], cursors: [] },
+    ]);
+    const run = loop.run(stopping.signal);
+    await loop.idle();
+    const before = passed.splice(0);
+
+    // update the job to the done ones, listing it again
+    loop.update([{ controllers: [passing("done")], projections: [], cursors: [] }]);
+    await loop.idle();
+    const after = passed.splice(0);
+    stopping.abort();
+    await run;
+    expect({ before, after }).toEqual({ before: ["open"], after: ["done"] });
+});
+
+test("take a removed job's lock again once its release ends", async () => {
+    // run a job holding its lock
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    await write([{ id: "first", status: "open", dueAt: 0 }]);
+    const controller: Controller<typeof job> = {
+        name: "job",
+        table: job,
+        when: { status: "open" },
+        reconcile: async () => {},
+    };
+    const set = { controllers: [controller], projections: [], cursors: [] };
+    const stopping = new AbortController();
+    const loop = new ControlLoop(database, [set]);
+    const run = loop.run(stopping.signal);
+    await loop.idle();
+
+    // remove the job and add it back at once, then pass a new row
+    loop.update([]);
+    loop.update([set]);
+    await write([{ id: "second", status: "open", dueAt: 0 }]);
+    await loop.idle();
+    const locks = await database.select({ name: lock.name }).from(lock);
+    stopping.abort();
+    await run;
+
+    // hold the job's lock after its release
+    expect(locks).toEqual([{ name: "controller:job" }]);
 });
 
 test("list a timed controller at every start", async () => {

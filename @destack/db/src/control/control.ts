@@ -71,7 +71,7 @@ const LINK_LIMIT = 128;
 type Wake = "change" | Listing | "retry" | "release" | "page";
 
 /** What lists a job's keys: the loop's start, its set's activation, a watch or a row come due. */
-type Listing = "start" | "activation" | "watch" | "time";
+type Listing = "start" | "activation" | "update" | "watch" | "time";
 
 /** A due key: when it is due, what made it so, and the spans of the transactions that did. */
 interface DueKey {
@@ -215,16 +215,8 @@ export interface ControllerSet {
     readonly position?: string;
 }
 
-/** What a stopped loop leaves of one set: the last change its jobs saw, and the keys still owed. */
-interface Handover {
-    /** The sequence of the last change the set's continued jobs were woken for. */
-    readonly after: number;
-    /** The keys each continued job still owed a pass, by the job's name. */
-    readonly owed: ReadonlyMap<string, readonly string[]>;
-}
-
-/** One job of a loop: a controller, a projection or a cursor, each locked and retried alike. */
-type Job = Controller | Projection | Cursor;
+/** What a set declares a job as: a controller, a projection or a cursor. */
+type JobDefinition = Controller | Projection | Cursor;
 
 /** One running reconciliation of a key. */
 export interface Reconciliation {
@@ -300,6 +292,8 @@ interface TimeTerm {
 
 /** A controller compiled for the loop: its conditions, time terms and key fields. */
 interface Compiled {
+    /** The job running the controller. */
+    readonly job: Job;
     /** The declared controller. */
     readonly controller: Controller;
     /** The condition, matched in memory with the loop's time bound. */
@@ -322,52 +316,28 @@ export class ControlLoop {
     readonly database: DatabaseConnection;
     /** The stored conditions of matching watches, compiled by table and JSON. */
     readonly #conditions = new Map<string, Match>();
-    /** The job sets. */
-    readonly sets: readonly ControllerSet[];
-    /** Every set's jobs. */
-    readonly #control: ControllerSet;
-    /** The jobs waiting for activation. */
-    readonly #inactive = new Set<Job>();
+    /** The job sets, each with its jobs. */
+    #sets = new Map<ControllerSet, readonly Job[]>();
     /** Settles after the first listing. */
     readonly #started = Promise.withResolvers<void>();
-    /** The controllers, projections and cursors as one list of jobs. */
-    readonly #jobs: readonly Job[];
-    /** Each controller compiled, by controller. */
-    readonly #compiled: Map<Job, Compiled>;
+    /** Every set's jobs as one list. */
+    #jobs: readonly Job[] = [];
     /** The loop's spans and captures, on the database's telemetry. */
     readonly #instruments: TelemetryScope;
-    /** The wait of each pass for its key's lock, by job and kind. */
-    readonly #waits;
-    /** The time each follow took to catch up, by job. */
-    readonly #catchUps;
-    /** The keys a table's changes made due or due sooner, by job and table. */
-    readonly #keyWakes;
-    /** Counts each listing of a job's keys, by the job and what listed it. */
-    readonly #listings;
+    /** The pass waits, catch-ups, key wakes and listings, by the jobs' names. */
+    #metrics;
     /** The host clock the waits and catch-ups read. */
     readonly #monotonic: Environment["telemetry"]["monotonic"];
     /** How a transiently failed key retries. */
     readonly #retry: RetryPolicy;
-    /** The keys due, by controller and key. */
-    readonly #due = new Map<Job, Map<string, DueKey>>();
     /** The due keys, earliest first. */
     readonly #queue = new DueQueue();
-    /** When each controller lists its rows again as the earliest waiting one comes due. */
-    readonly #wakes = new Map<Job, number>();
-    /** The consecutive failures by controller and key. */
-    readonly #failures = new Map<Job, Map<string, Backoff>>();
-    /** When each key first failed transiently in its current run of failures. */
-    readonly #transient = new Map<Job, Map<string, number>>();
-    /** The keys reconciling now by controller with their abort controllers. */
-    readonly #running = new Map<Job, Map<string, AbortController>>();
     /** Whether the loop is stopping. */
     #isStopping = false;
     /** The instant the pass counts are for. */
     #instant = -Infinity;
     /** The passes each key ran at that instant, by controller and key. */
     readonly #passes = new Map<string, number>();
-    /** Each controller's latest listing, which the next one waits for. */
-    readonly #listing = new Map<Job, Promise<void>>();
     /** The running reconciliations and follows. */
     readonly #reconciling = new Set<Promise<void>>();
     /** The running keys not settled yet, a follow settling once synced. */
@@ -376,10 +346,6 @@ export class ControlLoop {
     readonly #tracker?: Tracker;
     /** The holder of the controllers' locks, when other connections share the database. */
     readonly #holder?: LockHolder;
-    /** Whether the loop leads each controller, settled once its lock is taken or refused. */
-    readonly #leading = new Map<Job, Promise<boolean>>();
-    /** The keys waiting for another holder's lock, run again once it releases or stops. */
-    readonly #waiting = new Map<Job, Set<string>>();
     /** The count of other holders' releases and stops, which a refused take compares. */
     #releases = 0;
     /** The host's wake-up for the earliest due key. */
@@ -406,26 +372,28 @@ export class ControlLoop {
     #followed = 0;
     /** Aborts once an idle check found the follow behind a compaction, making it list again. */
     #relisting = new AbortController();
+    /** Aborts once an update changed the watched tables. */
+    #retabling = new AbortController();
     /** The logged tables the controllers read and watch, which the follow reads, one per name. */
-    readonly #watched: readonly Table[];
+    #watched: readonly Table[] = [];
     /** Whether the loop stopped, after which nothing more runs. */
     #isStopped = false;
-    /** The waiters for a change of each running key, by controller. */
-    readonly #changes = new Map<Job, Map<string, (() => void)[]>>();
     /** Aborts once work arrives after the worker last looked for it. */
     #woken = new AbortController();
     /** The jobs a start continues from their set's position. */
-    readonly #continued: ReadonlySet<Job>;
-    /** Each set's position as the loop last read or wrote it, absent before the first. */
-    readonly #checkpointed = new Map<ControllerSet, number>();
-    /** The time each set's position was last written at, in UTC epoch milliseconds. */
-    readonly #written = new Map<ControllerSet, number>();
+    #continued: ReadonlySet<Job> = new Set();
+    /** The signal of the running loop, absent before it runs. */
+    #signal: AbortSignal | undefined;
+    /** The loops, activations and settles a run waits for once stopped. */
+    readonly #tasks = new Set<Promise<void>>();
+    /** Each set's position as the loop last read or wrote it, by name, absent before the first. */
+    readonly #checkpointed = new Map<string, number>();
+    /** The time each set's position was last written at, by its name, in UTC epoch milliseconds. */
+    readonly #written = new Map<string, number>();
+    /** The releases of removed jobs' locks in flight, by lock name. */
+    readonly #releasing = new Map<string, Promise<void>>();
     /** How often the loop saves a set's position at most, in milliseconds. */
     readonly #positionInterval: number;
-    /** What the stopped loop this one continues left of each set, by the set's position name. */
-    readonly #previous: ReadonlyMap<string, Handover>;
-    /** What this loop leaves of each set once stopped, by the set's position name. */
-    #handover: ReadonlyMap<string, Handover> = new Map();
     /** The sets whose continued jobs owed nothing when the loop was stopped. */
     #settledAtStop: readonly ControllerSet[] = [];
 
@@ -440,89 +408,25 @@ export class ControlLoop {
             readonly alarm?: Alarm;
             /** How long a key may fail transiently before its failure is captured. */
             readonly transientFor?: number;
-            /** The stopped loop of this process whose sets it continues. */
-            readonly previous?: ControlLoop;
             /** How often it saves a set's position at most, in milliseconds. */
             readonly positionInterval?: number;
         } = {},
     ) {
         // start idle
         this.database = database;
-        this.sets = sets;
-        const control: ControllerSet = {
-            controllers: sets.flatMap((set) => set.controllers),
-            projections: sets.flatMap((set) => set.projections),
-            cursors: sets.flatMap((set) => set.cursors),
-        };
-        this.#control = control;
-        for (const set of sets.filter((each) => each.activation !== undefined)) {
-            for (const job of [...set.controllers, ...set.projections, ...set.cursors]) {
-                this.#inactive.add(job);
-            }
-        }
-        const jobs: readonly Job[] = [
-            ...control.controllers,
-            ...control.projections,
-            ...control.cursors,
-        ];
-        this.#jobs = jobs;
-        this.#continued = new Set(
-            sets
-                .filter((set) => set.position !== undefined)
-                .flatMap((set): Job[] => [...set.controllers, ...set.projections])
-                .filter(
-                    (job) =>
-                        ControlLoop.#isContinuable(job) &&
-                        ControlLoop.#tables(job).every(
-                            (table) => table[TABLE].retention !== "none",
-                        ),
-                ),
-        );
         const instruments = TelemetryScope.of(
             import.meta.destack.package,
             database.state.environment.telemetry,
         );
         this.#instruments = instruments;
-        const passed = {
-            "destack.controller.name": jobs.map((job) => job.name),
-            "destack.controller.kind": ["reconcile", "follow", "project", "take"],
-        };
+        this.#metrics = ControlLoop.#declare(instruments, []);
         this.#monotonic = database.state.environment.telemetry.monotonic;
-        this.#waits = instruments.metric.histogram("destack.controller.wait_time", {
-            unit: "s",
-            attributes: passed,
-        });
-        this.#catchUps = instruments.metric.histogram("destack.controller.catch_up.duration", {
-            unit: "s",
-            attributes: passed,
-        });
-        const watched = jobs.flatMap((job) =>
-            "reads" in job ? (job.reads ?? []).map((watch) => watch.table) : [],
-        );
-        const owned = control.controllers.map((controller) => controller.table);
-        this.#keyWakes = instruments.metric.counter("destack.controller.wakes", {
-            unit: "{wake}",
-            attributes: {
-                "destack.controller.name": passed["destack.controller.name"],
-                "db.collection.name": [
-                    ...new Set([...watched, ...owned].map((table) => table[TABLE].sqlName)),
-                ],
-            },
-        });
-        this.#listings = instruments.metric.counter("destack.controller.listings", {
-            unit: "{listing}",
-            attributes: {
-                "destack.controller.name": passed["destack.controller.name"],
-                "destack.wake.kind": ["start", "activation", "watch", "time"],
-            },
-        });
         this.#retry = { ...RETRY, ...options.retry };
         this.#clock = database.state.environment.clock;
         this.#transientFor = options.transientFor ?? TRANSIENT_REPORT_MILLISECONDS;
         if (options.alarm !== undefined) {
             this.#alarm = options.alarm;
         }
-        this.#previous = options.previous === undefined ? new Map() : options.previous.#handover;
         this.#positionInterval = options.positionInterval ?? POSITION_INTERVAL_MILLISECONDS;
 
         // lock each controller as this loop when instances share the database
@@ -535,35 +439,371 @@ export class ControlLoop {
             );
         }
 
-        // refuse a read with both a path and stored conditions, or of a field its table does not log
-        for (const job of jobs.filter((each) => !ControlLoop.#isCursor(each))) {
-            const reads = ControlLoop.#isCursor(job) ? [] : (job.reads ?? []);
-            for (const read of reads) {
-                const logged = read.table[TABLE].logged;
-                const unknown = read.fields.filter((field) => !Object.hasOwn(logged, field));
-                if (read.matches !== undefined && read.path !== undefined) {
-                    throw new TypeError(`job '${job.name}' matches stored conditions along a path`);
-                } else if (unknown.length > 0) {
-                    throw new TypeError(
-                        `job '${job.name}' reads fields '${unknown.join("', '")}' that table '${read.table[TABLE].sqlName}' does not log`,
-                    );
+        // take the sets as jobs added to an empty loop
+        this.update(sets);
+    }
+
+    /** Run other sets: kept jobs take new definitions, removed ones stop, added ones start. */
+    update(sets: readonly ControllerSet[]): void {
+        // identify each definition, refusing an identity declared twice
+        const declared = sets.flatMap((set) =>
+            ControlLoop.#definitionsOf(set).map((definition) => ({
+                set,
+                definition,
+                identity: ControlLoop.#identity(set, definition),
+            })),
+        );
+        const identities = new Set<string>();
+        for (const { definition, identity } of declared) {
+            if (identities.has(identity)) {
+                throw new TypeError(`job '${definition.name}' is declared twice at one position`);
+            }
+            identities.add(identity);
+        }
+
+        // take the running job of each identity, else a new one
+        const running = new Map(this.#jobs.map((job) => [job.identity, job]));
+        const jobs = declared.map(
+            ({ definition, identity }) => running.get(identity) ?? new Job(identity, definition),
+        );
+        const previous = new Set(this.#jobs);
+        const added = jobs.filter((job) => !previous.has(job));
+
+        // check and compile the definitions before any change, refusing a bad one
+        const compiled = declared.flatMap(({ definition }, index) => {
+            ControlLoop.#check(definition);
+
+            return ControlLoop.#isCursor(definition) || ControlLoop.#isProjection(definition)
+                ? []
+                : [[nth(jobs, index), ControlLoop.#compile(nth(jobs, index), definition)] as const];
+        });
+        // release the locks of removed jobs no other job takes over, once taken
+        const current = new Set(jobs);
+        const removed = this.#jobs.filter((job) => !current.has(job));
+        const locks = new Set(jobs.map((job) => ControlLoop.#lockName(job)));
+        const released = removed.filter((job) => !locks.has(ControlLoop.#lockName(job)));
+        const leading = released.flatMap((job) => {
+            const taking = job.leading;
+
+            return taking === undefined ? [] : [{ name: ControlLoop.#lockName(job), taking }];
+        });
+        const releasing = this.#release(leading);
+        this.#track(releasing);
+
+        // let takes of the released names wait for the release, forgetting it once it ends
+        for (const { name } of leading) {
+            this.#releasing.set(name, releasing);
+            const forget = () => {
+                if (this.#releasing.get(name) === releasing) {
+                    this.#releasing.delete(name);
                 }
+            };
+            void releasing.then(forget, forget);
+        }
+
+        // stop the removed jobs, and drop them from every map and the queue
+        for (const job of removed) {
+            this.#remove(job);
+        }
+        this.#queue.drop(new Set(removed));
+
+        // drop the positions of removed sets
+        const positions = new Set(sets.flatMap((set) => set.position ?? []));
+        for (const position of this.#checkpointed.keys()) {
+            if (!positions.has(position)) {
+                this.#checkpointed.delete(position);
+                this.#written.delete(position);
             }
         }
 
-        // compile each controller, and read the logged tables they read once per name
-        this.#compiled = new Map(
-            control.controllers.map((controller) => [controller, ControlLoop.#compile(controller)]),
-        );
-        const read = jobs.flatMap((each) => ControlLoop.#tables(each));
-        this.#watched = [
-            ...new Map(read.map((table) => [table[TABLE].sqlName, table])).values(),
-        ].filter((table) => table[TABLE].retention !== "none");
-        for (const controller of jobs) {
-            this.#due.set(controller, new Map());
-            this.#failures.set(controller, new Map());
-            this.#running.set(controller, new Map());
+        // find the kept controllers with a changed condition
+        const relisted = declared.flatMap(({ definition }, index) => {
+            // compare a kept controller's condition with its new one
+            const job = nth(jobs, index);
+            const before = job.definition;
+            const isChanged =
+                previous.has(job) &&
+                "when" in before &&
+                "when" in definition &&
+                ControlLoop.#conditionText(before.when) !==
+                    ControlLoop.#conditionText(definition.when);
+
+            return isChanged ? [job] : [];
+        });
+
+        // run each job by its latest definition, and group the jobs by set
+        for (const [index, { definition }] of declared.entries()) {
+            nth(jobs, index).definition = definition;
         }
+        for (const [job, compiledJob] of compiled) {
+            job.compiled = compiledJob;
+        }
+        this.#sets = new Map(
+            sets.map((set) => [set, jobs.filter((_, index) => nth(declared, index).set === set)]),
+        );
+        this.#jobs = jobs;
+        this.#metrics = ControlLoop.#declare(this.#instruments, jobs);
+
+        // continue the jobs the log fully decides from their set's position
+        this.#continued = new Set(
+            jobs.filter(
+                (job, index) =>
+                    nth(declared, index).set.position !== undefined &&
+                    ControlLoop.#isContinuable(job.definition) &&
+                    ControlLoop.#tables(job.definition).every(
+                        (table) => table[TABLE].retention !== "none",
+                    ),
+            ),
+        );
+
+        // note the unlogged tables each job reads
+        for (const job of jobs) {
+            job.unlogged = ControlLoop.#tables(job.definition)
+                .filter((table) => table[TABLE].retention === "none")
+                .map((table) => table[TABLE].sqlName);
+        }
+
+        // follow the new watched tables, once per name
+        const watched = [
+            ...new Map(
+                jobs
+                    .flatMap((job) => ControlLoop.#tables(job.definition))
+                    .map((table) => [table[TABLE].sqlName, table]),
+            ).values(),
+        ].filter((table) => table[TABLE].retention !== "none");
+        const before = new Set(this.#watched.map((table) => table[TABLE].sqlName));
+        const isRetabled =
+            watched.length !== before.size ||
+            watched.some((table) => !before.has(table[TABLE].sqlName));
+        this.#watched = watched;
+        if (isRetabled) {
+            const retabling = this.#retabling;
+            this.#retabling = new AbortController();
+            retabling.abort();
+        }
+
+        // log the update's added, removed and kept jobs
+        this.#instruments.log.info("destack.controller.loop.updated", {
+            "db.namespace": this.database.state.name,
+            "destack.controller.added": added.map((job) => job.name),
+            "destack.controller.removed": removed.map((job) => job.name),
+            "destack.controller.kept": jobs.length - added.length,
+        });
+
+        // list the running controllers with a changed condition again
+        for (const job of relisted) {
+            if (this.#signal !== undefined && this.#isListed && job.status === "active") {
+                this.#track(this.#relist(job));
+            }
+        }
+
+        // activate the added jobs of each set, or leave them to the loop's start
+        for (const [set, members] of this.#sets) {
+            this.#add(
+                set,
+                members.filter((job) => !previous.has(job)),
+            );
+        }
+    }
+
+    /** Write a condition as text, its comparisons to the loop's time by their offsets. */
+    static #conditionText(condition: Condition): string {
+        return JSON.stringify(condition, (_field, value: unknown) =>
+            value instanceof Now ? { now: [value.offset, value.scale, value.unit ?? null] } : value,
+        );
+    }
+
+    /** Read a definition's identity: its set's position, kind, name, own tables and key fields. */
+    static #identity(set: ControllerSet, definition: JobDefinition): string {
+        // take the tables it owns, and the fields its keys are made of
+        const tables = (
+            ControlLoop.#isCursor(definition)
+                ? definition.tables
+                : ControlLoop.#isProjection(definition)
+                  ? definition.all.map((each) => each.table)
+                  : [definition.table]
+        ).map((table) => table[TABLE].sqlName);
+        const key = ControlLoop.#isCursor(definition)
+            ? []
+            : ControlLoop.#isProjection(definition)
+              ? [definition.key]
+              : (definition.by ?? definition.table[TABLE].key);
+
+        return canonicalize([
+            set.position ?? null,
+            ControlLoop.#kind(definition),
+            definition.name,
+            tables,
+            key,
+        ]);
+    }
+
+    /** List a set's controllers, projections and cursors as one list. */
+    static #definitionsOf(set: ControllerSet): JobDefinition[] {
+        return [...set.controllers, ...set.projections, ...set.cursors];
+    }
+
+    /** Refuse a read with a path and stored conditions, or of a field its table does not log. */
+    static #check(job: JobDefinition): void {
+        const reads = ControlLoop.#isCursor(job) ? [] : (job.reads ?? []);
+        for (const read of reads) {
+            const logged = read.table[TABLE].logged;
+            const unknown = read.fields.filter((field) => !Object.hasOwn(logged, field));
+            if (read.matches !== undefined && read.path !== undefined) {
+                throw new TypeError(`job '${job.name}' matches stored conditions along a path`);
+            } else if (unknown.length > 0) {
+                throw new TypeError(
+                    `job '${job.name}' reads fields '${unknown.join("', '")}' that table '${read.table[TABLE].sqlName}' does not log`,
+                );
+            }
+        }
+    }
+
+    /** Declare the loop's metrics, their attributes taking its jobs' names and tables. */
+    static #declare(instruments: TelemetryScope, jobs: readonly Job[]) {
+        // take the jobs' names and the tables whose changes wake them
+        const names = jobs.map((job) => job.name);
+        const passed = {
+            "destack.controller.name": names,
+            "destack.controller.kind": ["reconcile", "follow", "project", "take"],
+        };
+        const tables = jobs.flatMap(({ definition }) =>
+            ControlLoop.#isCursor(definition)
+                ? []
+                : [
+                      ...("table" in definition ? [definition.table] : []),
+                      ...(definition.reads ?? []).map((watch) => watch.table),
+                  ],
+        );
+
+        // declare the pass waits and catch-ups by job and kind
+        const { metric } = instruments;
+        const waits = metric.histogram("destack.controller.wait_time", {
+            unit: "s",
+            attributes: passed,
+        });
+        const catchUps = metric.histogram("destack.controller.catch_up.duration", {
+            unit: "s",
+            attributes: passed,
+        });
+
+        // declare the key wakes by job and table, and the listings by job and what listed them
+        const wakes = metric.counter("destack.controller.wakes", {
+            unit: "{wake}",
+            attributes: {
+                "destack.controller.name": names,
+                "db.collection.name": [...new Set(tables.map((table) => table[TABLE].sqlName))],
+            },
+        });
+        const listings = metric.counter("destack.controller.listings", {
+            unit: "{listing}",
+            attributes: {
+                "destack.controller.name": names,
+                "destack.wake.kind": ["start", "activation", "update", "watch", "time"],
+            },
+        });
+
+        return { waits, catchUps, wakes, listings };
+    }
+
+    /** Stop a removed job and its running keys. */
+    #remove(job: Job): void {
+        // mark it removed, and stop its running keys
+        job.status = "removed";
+        const stopped = DatabaseError.of(
+            "CONTROL_UNAVAILABLE",
+            `job '${job.name}' is unavailable: an update removed it`,
+        );
+        for (const stop of job.running.values()) {
+            stop.abort(stopped);
+        }
+
+        // write what a removed cursor deferred
+        const { definition } = job;
+        if (ControlLoop.#isCursor(definition) && definition.settle !== undefined) {
+            this.#track(definition.settle());
+        }
+    }
+
+    /** Release the locks of removed jobs the loop took, telling the other holders. */
+    async #release(
+        leading: readonly { readonly name: string; readonly taking: Promise<boolean> }[],
+    ): Promise<void> {
+        // read the locks taken, once their takes settle
+        const holder = this.#holder;
+        const taken = await Promise.all(
+            leading.map(async ({ name, taking }) => ((await taking) ? [name] : [])),
+        );
+        const names = taken.flat();
+        if (holder === undefined || names.length === 0) {
+            return;
+        }
+
+        // release them for other holders
+        await holder.release(names);
+        this.#tracker?.broadcast(RELEASED_TOPIC, null);
+    }
+
+    /** List a running job again, keeping the loop busy until listed. */
+    async #relist(job: Job): Promise<void> {
+        const unsettled = Symbol("update");
+        this.#unsettled.add(unsettled);
+        try {
+            await this.#list(job, "update");
+        } finally {
+            this.#unsettled.delete(unsettled);
+            this.#wake();
+        }
+    }
+
+    /** Add a set's new jobs: the running loop activates them, else its start does. */
+    #add(set: ControllerSet, jobs: readonly Job[]): void {
+        // leave a set without new jobs
+        if (jobs.length === 0) {
+            return;
+        }
+
+        // leave them to the start, inactive until a set's activation
+        const signal = this.#signal;
+        if (signal === undefined) {
+            if (set.activation !== undefined) {
+                for (const job of jobs) {
+                    job.status = "inactive";
+                }
+            }
+
+            return;
+        }
+
+        // continue them from their set's saved position once activated, else list them
+        for (const job of jobs) {
+            job.status = "inactive";
+        }
+        this.#track(this.#readPosition(set).then(() => this.#activate(set, jobs, signal)));
+    }
+
+    /** Read the saved position of a set an update added, its name fixing the set's jobs. */
+    async #readPosition(set: ControllerSet): Promise<void> {
+        // leave a set without a position, or one the loop read or wrote
+        const { position } = set;
+        if (position === undefined || this.#checkpointed.has(position)) {
+            return;
+        }
+
+        // take the saved position
+        const saved = (await this.database.log.checkpointed([position])).get(position);
+        if (saved !== undefined) {
+            this.#checkpointed.set(position, saved);
+        }
+    }
+
+    /** Wait for some work before the run ends, failing the loop as the work fails. */
+    #track(work: Promise<void>): void {
+        const tracked = work.catch((error: unknown) => {
+            this.#failing.abort(error);
+        });
+        this.#tasks.add(tracked);
+        void tracked.finally(() => this.#tasks.delete(tracked));
     }
 
     /** Run the controllers until the signal aborts. */
@@ -584,14 +824,12 @@ export class ControlLoop {
                     ...store,
                     "destack.controller.keys": this.#runningKeys(),
                 });
-                this.#leave();
+                this.#settledAtStop = this.#isListed
+                    ? [...this.#sets.keys()].filter((set) => this.#isSettled(set))
+                    : [];
             },
             { once: true },
         );
-        const stopping = (loop: Promise<void>) =>
-            loop.catch((error: unknown) => {
-                this.#failing.abort(error);
-            });
 
         // run the waiting keys again once another holder releases its locks or stops, or the tracker syncs
         const tracker = this.#tracker;
@@ -605,16 +843,26 @@ export class ControlLoop {
             }
         });
         try {
-            // wait for every loop to end, its running reconciliations included
-            await Promise.all(
-                [
-                    this.#listen(running),
-                    this.#follow(running),
-                    ...this.sets.map((set) => this.#activate(set, running)),
-                    this.#listUnlogged(running),
-                    this.#work(running),
-                ].map(stopping),
-            );
+            // start the loops and the activations
+            this.#signal = running;
+            for (const [set, jobs] of this.#sets) {
+                if (set.activation !== undefined) {
+                    this.#track(this.#activate(set, jobs, running));
+                }
+            }
+            for (const loop of [
+                this.#listen(running),
+                this.#follow(running),
+                this.#listUnlogged(running),
+                this.#work(running),
+            ]) {
+                this.#track(loop);
+            }
+
+            // wait for every loop and activation to end, its running reconciliations included
+            while (this.#tasks.size > 0) {
+                await Promise.all(this.#tasks);
+            }
 
             // fail with the first failure that stopped the loops
             if (this.#failing.signal.aborted) {
@@ -643,7 +891,8 @@ export class ControlLoop {
 
             // leave a closing database's locks for the next instance to take over
             if (tracker !== undefined && !this.database.state.isClosing) {
-                const leading = await Promise.all(this.#leading.values());
+                const taking = this.#jobs.flatMap((job) => job.leading ?? []);
+                const leading = await Promise.all(taking);
                 if (leading.some(Boolean)) {
                     await present(this.#holder, "the loop's lock holder").release();
                 }
@@ -657,10 +906,9 @@ export class ControlLoop {
         // count each due key once, leaving the running keys their settling counts
         const at = this.#clock.now();
         let due = 0;
-        for (const [controller, keys] of this.#due) {
-            const running = found(this.#running, controller);
-            for (const [key, entry] of keys) {
-                due += entry.at <= at && !running.has(key) ? 1 : 0;
+        for (const job of this.#jobs) {
+            for (const [key, entry] of job.due) {
+                due += entry.at <= at && !job.running.has(key) ? 1 : 0;
             }
         }
 
@@ -693,7 +941,7 @@ export class ControlLoop {
     }
 
     /** Compile a controller: its condition, the comparisons to the loop's time and its key. */
-    static #compile(controller: Controller): Compiled {
+    static #compile(job: Job, controller: Controller): Compiled {
         // find the comparisons to the loop's time at the top of the condition
         const top = ControlLoop.#termsOf(controller.when);
 
@@ -719,6 +967,7 @@ export class ControlLoop {
         }
 
         return {
+            job,
             controller,
             when: ControlLoop.#match(controller.table, controller.when),
             terms,
@@ -785,17 +1034,17 @@ export class ControlLoop {
     }
 
     /** Report whether a job is a cursor over the log. */
-    static #isCursor(controller: Job): controller is Cursor {
+    static #isCursor(controller: JobDefinition): controller is Cursor {
         return "take" in controller;
     }
 
     /** Report whether a job is a projection over inputs. */
-    static #isProjection(job: Job): job is Projection {
+    static #isProjection(job: JobDefinition): job is Projection {
         return "project" in job;
     }
 
     /** Report whether the log alone decides a job's keys. */
-    static #isContinuable(job: Job): boolean {
+    static #isContinuable(job: JobDefinition): boolean {
         return ControlLoop.#isProjection(job)
             ? job.result === "rows"
             : !ControlLoop.#isCursor(job) &&
@@ -804,12 +1053,12 @@ export class ControlLoop {
     }
 
     /** List a set's continued jobs. */
-    #continuedOf(set: ControllerSet): (Controller | Projection)[] {
-        return [...set.controllers, ...set.projections].filter((each) => this.#continued.has(each));
+    #continuedOf(set: ControllerSet): Job[] {
+        return found(this.#sets, set).filter((each) => this.#continued.has(each));
     }
 
     /** List the tables a job reads: its own and watched tables, or a cursor's. */
-    static #tables(job: Job): readonly Table[] {
+    static #tables(job: JobDefinition): readonly Table[] {
         if (ControlLoop.#isCursor(job)) {
             return job.tables;
         }
@@ -890,53 +1139,59 @@ export class ControlLoop {
     /** List the matching rows, then follow the logged tables from the loop's position. */
     async #follow(signal: AbortSignal): Promise<void> {
         // read each set's saved position
-        const names = this.sets.flatMap((set) =>
-            set.position === undefined ? [] : [set.position],
-        );
+        const names = [...this.#sets.keys()].flatMap((set) => set.position ?? []);
         const saved = await this.database.log.checkpointed(names);
-        for (const set of this.sets) {
-            const position = set.position === undefined ? undefined : saved.get(set.position);
-            if (position !== undefined) {
-                this.#checkpointed.set(set, position);
-            }
+        for (const [name, position] of saved) {
+            this.#checkpointed.set(name, position);
         }
 
         // continue the running sets' jobs at the first listing, else list every job
-        const active = () => this.#jobs.filter((job) => !this.#inactive.has(job));
+        const active = () => this.#jobs.filter((job) => job.status === "active");
         let isFirst = true;
+        let isListing = true;
+        let after = 0;
         while (!signal.aborted) {
-            // read the position before listing
-            const after = (await this.database.log.position()).sequence;
-            const continued = new Set<Job>();
-            const running = isFirst
-                ? this.sets.filter((each) => each.activation === undefined)
-                : [];
-            for (const set of running) {
-                if (await this.#resume(set, after, signal)) {
-                    for (const job of this.#continuedOf(set)) {
-                        continued.add(job);
+            // list the jobs at the start and after a compaction, reading the position before
+            if (isListing) {
+                after = (await this.database.log.position()).sequence;
+                const continued = new Set<Job>();
+                const running = isFirst
+                    ? [...this.#sets].filter(([set]) => set.activation === undefined)
+                    : [];
+                for (const [set, members] of running) {
+                    const jobs = members.filter((job) => job.status === "active");
+                    if (await this.#resume(set, jobs, after, signal)) {
+                        for (const job of jobs.filter((each) => this.#continued.has(each))) {
+                            continued.add(job);
+                        }
                     }
                 }
-            }
-            isFirst = false;
-            for (const controller of active()) {
-                if (!continued.has(controller) || !this.#continued.has(controller)) {
-                    await this.#list(controller, "start");
+                isFirst = false;
+                for (const controller of active()) {
+                    if (!continued.has(controller)) {
+                        await this.#list(controller, "start");
+                    }
                 }
-            }
-            this.#followed = after;
-            this.#selected = after;
-            this.#isListed = true;
-            this.#started.resolve();
-            this.#wake();
-            const tables = this.#watched;
-            if (tables.length === 0) {
-                return;
+                this.#followed = after;
+                this.#selected = after;
+                this.#isListed = true;
+                this.#started.resolve();
+                this.#wake();
             }
 
-            // follow the changes after the listing until stopped or asked to list again
+            // wait for watched tables
+            const retabling = this.#retabling.signal;
+            const tables = this.#watched;
+            if (tables.length === 0) {
+                await waitAborted(AbortSignal.any([signal, retabling]));
+                isListing = false;
+                continue;
+            }
+
+            // follow the changes after the listing until stopped, asked to list again or retabled
             this.#relisting = new AbortController();
-            const following = AbortSignal.any([signal, this.#relisting.signal]);
+            const following = AbortSignal.any([signal, this.#relisting.signal, retabling]);
+            let isCompacted = false;
             try {
                 for await (const page of this.database.log.follow({ tables, after }, following)) {
                     for (const change of page.changes) {
@@ -958,41 +1213,37 @@ export class ControlLoop {
                 if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
                     throw error;
                 }
+                isCompacted = true;
             }
+
+            // list again when asked, else follow the new tables from the last selected change
+            isListing = isCompacted || this.#relisting.signal.aborted;
+            after = this.#selected;
         }
     }
 
-    /** Continue a set's jobs from where they stopped, false to list them. */
-    async #resume(set: ControllerSet, until: number, signal: AbortSignal): Promise<boolean> {
-        // read where the set's jobs stopped, in this process or by its saved position
-        const continued = this.#continuedOf(set);
-        const left = set.position === undefined ? undefined : this.#previous.get(set.position);
-        const from = left?.after ?? this.#checkpointed.get(set);
+    /** Continue some of a set's jobs from its saved position, false to list them. */
+    async #resume(
+        set: ControllerSet,
+        jobs: readonly Job[],
+        until: number,
+        signal: AbortSignal,
+    ): Promise<boolean> {
+        // read where the set's jobs stopped
+        const continued = jobs.filter((job) => this.#continued.has(job));
+        const from = set.position === undefined ? undefined : this.#checkpointed.get(set.position);
         if (continued.length === 0 || from === undefined) {
             return false;
         }
 
-        // wake them for the changes since, then for the keys the stopped loop still owed
-        if (!(await this.#replay(continued, from, until, signal))) {
-            return false;
-        }
-        for (const job of continued) {
-            for (const key of left?.owed.get(job.name) ?? []) {
-                this.#enqueue(job, key, this.#clock.now(), "start");
-            }
-        }
-
-        return true;
+        // wake them for the changes since
+        return await this.#replay(continued, from, until, signal);
     }
 
-    /** Run a set's jobs once activated. */
-    async #activate(set: ControllerSet, signal: AbortSignal): Promise<void> {
-        // wait for activation
-        const { activation } = set;
-        if (activation === undefined) {
-            return;
-        }
-        await activation(signal);
+    /** Run some of a set's jobs once the set is activated. */
+    async #activate(set: ControllerSet, jobs: readonly Job[], signal: AbortSignal): Promise<void> {
+        // wait for activation, then for the first listing
+        await set.activation?.(signal);
         await untilAborted(this.#started.promise, signal);
         if (signal.aborted) {
             return;
@@ -1002,16 +1253,28 @@ export class ControlLoop {
         const unsettled = Symbol("activation");
         this.#unsettled.add(unsettled);
         try {
-            // activate the jobs, noting the last change selected without them
-            const jobs = [...set.controllers, ...set.projections, ...set.cursors];
-            for (const job of jobs) {
-                this.#inactive.delete(job);
+            // activate the jobs still in the loop, noting the last change selected without them
+            const active = jobs.filter((job) => job.status === "inactive");
+            for (const job of active) {
+                job.status = "active";
             }
             const until = this.#selected;
 
             // continue from the position, else list
-            const isResumed = await this.#resume(set, until, signal);
-            for (const job of jobs) {
+            const isResumed = await this.#resume(set, active, until, signal);
+
+            // log whether the set continued from its position or listed its jobs
+            this.#instruments.log.info("destack.controller.set.activated", {
+                "db.namespace": this.database.state.name,
+                ...(set.position === undefined
+                    ? {}
+                    : { "destack.controller.position": set.position }),
+                "destack.controller.jobs": active.map((job) => job.name),
+                "destack.controller.resumed": isResumed,
+            });
+
+            // list the jobs it did not continue
+            for (const job of active) {
                 if (!isResumed || !this.#continued.has(job)) {
                     await this.#list(job, "activation");
                 }
@@ -1024,7 +1287,7 @@ export class ControlLoop {
 
     /** Wake jobs for the changes in a range of the log, false when compacted. */
     async #replay(
-        jobs: readonly (Controller | Projection)[],
+        jobs: readonly Job[],
         from: number,
         until: number,
         signal: AbortSignal,
@@ -1033,7 +1296,7 @@ export class ControlLoop {
         if (until <= from) {
             return true;
         }
-        const tables = [...new Set(jobs.flatMap((each) => ControlLoop.#tables(each)))];
+        const tables = [...new Set(jobs.flatMap((each) => ControlLoop.#tables(each.definition)))];
         const reading = new AbortController();
         try {
             const selection = { tables, after: from };
@@ -1078,42 +1341,54 @@ export class ControlLoop {
         const isObservation = Change.isObservation(change);
 
         // take a read table's change, due once the cursor's batch passed
-        for (const cursor of this.#control.cursors.filter((each) => !this.#inactive.has(each))) {
+        const active = this.#jobs.filter((job) => job.status === "active");
+        for (const job of active) {
+            const cursor = job.definition;
             const isRead = (tables: readonly Table[]) =>
                 tables.some((table) => table[TABLE].sqlName === name);
-            if (isRead(cursor.tables) && (!isObservation || isRead(cursor.observed ?? []))) {
-                this.#enqueue(cursor, ONE_CHECKPOINT, at + (cursor.batch ?? 0), change);
+            if (
+                ControlLoop.#isCursor(cursor) &&
+                isRead(cursor.tables) &&
+                (!isObservation || isRead(cursor.observed ?? []))
+            ) {
+                this.#enqueue(job, ONE_CHECKPOINT, at + (cursor.batch ?? 0), change);
             }
         }
 
-        // wake the active jobs
-        for (const job of [...this.#control.controllers, ...this.#control.projections]) {
-            if (!this.#inactive.has(job)) {
-                await this.#wakeJob(job, change, at);
-            }
+        // wake the active controllers and projections
+        for (const job of active.filter((each) => !ControlLoop.#isCursor(each.definition))) {
+            await this.#wakeJob(job, change, at);
         }
     }
 
     /** Select the keys a committed change wakes in a job. */
-    async #wakeJob(job: Controller | Projection, change: Change, at: number): Promise<void> {
+    async #wakeJob(job: Job, change: Change, at: number): Promise<void> {
+        // leave a job an update removed while the change was selected, and a cursor
+        const { definition } = job;
+        if (job.status === "removed" || ControlLoop.#isCursor(definition)) {
+            return;
+        }
+
         // take the keys a projection's watched inputs' change touches
         const isObservation = Change.isObservation(change);
-        if (ControlLoop.#isProjection(job)) {
-            await this.#wakeWatched(job, change, isObservation, (fields) =>
-                ProjectionKey.parse(fields[job.key]),
+        if (ControlLoop.#isProjection(definition)) {
+            await this.#wakeWatched(job, definition, change, isObservation, (fields) =>
+                ProjectionKey.parse(fields[definition.key]),
             );
         }
         // wake its own rows, then its watched tables
         else {
-            this.#wakeOwn(found(this.#compiled, job), change, isObservation, at);
-            await this.#wakeWatched(job, change, isObservation, (fields) => canonicalize(fields));
+            this.#wakeOwn(present(job.compiled, job.name), change, isObservation, at);
+            await this.#wakeWatched(job, definition, change, isObservation, (fields) =>
+                canonicalize(fields),
+            );
         }
     }
 
     /** Select the row a committed change of a controller's own table leaves. */
     #wakeOwn(compiled: Compiled, change: Change, isObservation: boolean, at: number): void {
         // skip other tables
-        const { controller } = compiled;
+        const { job, controller } = compiled;
         if (controller.table[TABLE].sqlName !== change.table[TABLE].sqlName) {
             return;
         }
@@ -1123,7 +1398,7 @@ export class ControlLoop {
         const before = Change.before(change);
         const after = Change.after(change);
         if (before !== null) {
-            this.#notify(controller, ControlLoop.#keyOf(compiled, before));
+            this.#notify(job, ControlLoop.#keyOf(compiled, before));
         }
         const isRead = [...compiled.fields].some(
             (field) =>
@@ -1136,33 +1411,35 @@ export class ControlLoop {
 
     /** Enqueue the keys a change of a job's watched tables reaches along their references. */
     async #wakeWatched(
-        job: Controller | Projection,
+        job: Job,
+        definition: Controller | Projection,
         change: Change,
         isObservation: boolean,
         keyOf: (fields: KeyFields) => string,
     ): Promise<void> {
         // take the watches of the changed table
         const name = change.table[TABLE].sqlName;
-        const watches = (job.reads ?? []).filter(
+        const watches = (definition.reads ?? []).filter(
             (watch) =>
                 watch.table[TABLE].sqlName === name &&
                 (!isObservation || watch.isObserving === true),
         );
-        const fields = ControlLoop.#isProjection(job)
-            ? [job.key]
-            : (job.by ?? job.table[TABLE].key);
+        const fields = ControlLoop.#isProjection(definition)
+            ? [definition.key]
+            : (definition.by ?? definition.table[TABLE].key);
         for (const watch of watches) {
             // key the watch by the projection's input on its table, else its first, or the controller's rows
-            const source = ControlLoop.#isProjection(job)
-                ? (job.all.find((each) => each.table === watch.table) ?? nth(job.all, 0))
-                : { table: job.table, column: undefined, where: undefined };
+            const source = ControlLoop.#isProjection(definition)
+                ? (definition.all.find((each) => each.table === watch.table) ??
+                  nth(definition.all, 0))
+                : { table: definition.table, column: undefined, where: undefined };
             const { table, where: space } = source;
             const columns = source.column === undefined ? fields : [source.column];
 
             // list the job again once a listing watch's change reaches a row
             if (watch.isListing === true) {
                 if ((await this.#walk(watch, ControlLoop.#images(watch, change))).length > 0) {
-                    this.#keyWakes.add(1, {
+                    this.#metrics.wakes.add(1, {
                         "destack.controller.name": job.name,
                         "db.collection.name": name,
                     });
@@ -1381,20 +1658,20 @@ export class ControlLoop {
     /** Enqueue a matching row's key, or wake the controller once its waiting row comes due. */
     #select(compiled: Compiled, row: Row, at: number, change: Change): void {
         // tell the running key its rows changed
-        const { controller } = compiled;
+        const { job } = compiled;
         const key = ControlLoop.#keyOf(compiled, row);
-        this.#notify(controller, key);
+        this.#notify(job, key);
 
         // take a matching row's key, or wake at a waiting row's due time
         if (this.#matches(compiled, compiled.when, row, at)) {
-            this.#enqueue(controller, key, at, change);
+            this.#enqueue(job, key, at, change);
         } else if (
             compiled.terms.length > 0 &&
             this.#matches(compiled, compiled.when, row, undefined)
         ) {
             const due = ControlLoop.#dueOf(compiled, row);
             if (due !== undefined) {
-                this.#wakeAt(controller, due);
+                this.#wakeAt(job, due);
             }
         }
     }
@@ -1415,9 +1692,15 @@ export class ControlLoop {
 
     /** Wake a controller to list its rows again at a time, keeping an earlier wake. */
     #wakeAt(controller: Job, at: number): void {
-        const current = this.#wakes.get(controller);
+        // leave a job an update removed while its listing ran
+        if (controller.status === "removed") {
+            return;
+        }
+
+        // take the earlier wake
+        const current = controller.wake;
         if (current === undefined || at < current) {
-            this.#wakes.set(controller, at);
+            controller.wake = at;
             this.#wake();
         }
     }
@@ -1426,10 +1709,10 @@ export class ControlLoop {
     #list(controller: Job, by: Listing): Promise<void> {
         // count the listing by what listed it
         const listed = { "destack.controller.name": controller.name, "destack.wake.kind": by };
-        this.#listings.add(1, listed);
+        this.#metrics.listings.add(1, listed);
 
         // read the job's keys in a span after its listing in flight
-        const listing = (this.#listing.get(controller) ?? Promise.resolve()).then(() =>
+        const listing = controller.listing.then(() =>
             this.#instruments.span(
                 "destack.controller.list",
                 listed,
@@ -1437,10 +1720,7 @@ export class ControlLoop {
                 { duration: false },
             ),
         );
-        this.#listing.set(
-            controller,
-            listing.catch(() => {}),
-        );
+        controller.listing = listing.catch(() => {});
 
         return listing;
     }
@@ -1453,24 +1733,25 @@ export class ControlLoop {
     }
 
     /** Read a controller's matching keys, enqueueing those not failing, and its next due row. */
-    async #read(controller: Job, by: Listing): Promise<void> {
+    async #read(job: Job, by: Listing): Promise<void> {
+        // leave a job an update removed before its listing ran
+        if (job.status === "removed") {
+            return;
+        }
+
         // take a listed cursor once its batch passes
-        if (ControlLoop.#isCursor(controller)) {
-            this.#wakes.delete(controller);
-            this.#enqueue(
-                controller,
-                ONE_CHECKPOINT,
-                this.#clock.now() + (controller.batch ?? 0),
-                by,
-            );
+        const { definition } = job;
+        if (ControlLoop.#isCursor(definition)) {
+            job.wake = undefined;
+            this.#enqueue(job, ONE_CHECKPOINT, this.#clock.now() + (definition.batch ?? 0), by);
 
             return;
         }
 
         // take every key of a projection: the distinct values of its key-defining inputs' columns
-        if (ControlLoop.#isProjection(controller)) {
+        if (ControlLoop.#isProjection(definition)) {
             const keys = new Set<string>();
-            for (const { table, column, where } of controller.all) {
+            for (const { table, column, where } of definition.all) {
                 const condition =
                     where === undefined
                         ? undefined
@@ -1486,10 +1767,9 @@ export class ControlLoop {
             }
 
             // enqueue each key once, but the failing ones
-            const failures = found(this.#failures, controller);
             for (const key of keys) {
-                if (!failures.has(key)) {
-                    this.#enqueue(controller, key, this.#clock.now(), by);
+                if (!job.failures.has(key)) {
+                    this.#enqueue(job, key, this.#clock.now(), by);
                 }
             }
 
@@ -1497,7 +1777,8 @@ export class ControlLoop {
         }
 
         // read the matching keys at the loop's time
-        const compiled = found(this.#compiled, controller);
+        const compiled = present(job.compiled, job.name);
+        const { controller } = compiled;
         const { table } = controller;
         const at = this.#clock.now();
         const placeholders = this.#bound(compiled, at);
@@ -1512,16 +1793,15 @@ export class ControlLoop {
             compiled.key.length === 0
                 ? await this.#firstMatch(table, where)
                 : await this.database.selectDistinct(columns).from(table).where(where);
-        const failures = found(this.#failures, controller);
         for (const row of rows) {
             const key = ControlLoop.#keyOf(compiled, row);
-            if (!failures.has(key)) {
-                this.#enqueue(controller, key, at, by);
+            if (!job.failures.has(key)) {
+                this.#enqueue(job, key, at, by);
             }
         }
 
         // wake at the earliest row not yet due, one aggregate per time comparison
-        this.#wakes.delete(controller);
+        job.wake = undefined;
         for (const term of compiled.terms) {
             const column = table[TABLE].column(term.field);
             const bound = term.now.at({ now: at, timeZone: "UTC" });
@@ -1535,13 +1815,13 @@ export class ControlLoop {
                 .where(and(rest, term.isInclusive ? gt(column, bound) : gte(column, bound)));
             const due = term.now.due(oldest?.value, term.isInclusive);
             if (due !== undefined) {
-                this.#wakeAt(controller, due);
+                this.#wakeAt(job, due);
             }
         }
     }
 
     /** Enqueue a cursor with changes past its checkpoint after its batch, unplaced at once. */
-    async #readUntaken(cursor: Cursor): Promise<void> {
+    async #readUntaken(job: Job, cursor: Cursor): Promise<void> {
         // leave a cursor reading no table, which only a start takes
         if (cursor.tables.length === 0) {
             return;
@@ -1570,32 +1850,20 @@ export class ControlLoop {
         const isPlaced = LogColumn.integer(row?.["placed"]) > 0;
         const first = LogColumn.nullableInteger(row?.["first"]);
         if (!isPlaced) {
-            this.#enqueue(cursor, ONE_CHECKPOINT, this.#clock.now(), "page");
+            this.#enqueue(job, ONE_CHECKPOINT, this.#clock.now(), "page");
         } else if (first !== null) {
-            this.#enqueue(cursor, ONE_CHECKPOINT, first + (cursor.batch ?? 0), "page");
+            this.#enqueue(job, ONE_CHECKPOINT, first + (cursor.batch ?? 0), "page");
         }
     }
 
     /** Wake the controllers of unlogged tables once per batch of commits, as a work queue does. */
     async #listUnlogged(signal: AbortSignal): Promise<void> {
-        // find the controllers reading or watching unlogged tables
-        const unlogged = new Map(
-            this.#jobs.map((controller) => [
-                controller,
-                ControlLoop.#tables(controller)
-                    .filter((table) => table[TABLE].retention === "none")
-                    .map((table) => table[TABLE].sqlName),
-            ]),
-        );
-        if (![...unlogged.values()].some((tables) => tables.length > 0)) {
-            return;
-        }
         await this.database.log.waitUntil((committed) => {
-            // wake each controller
+            // wake each active job reading a committed unlogged table
             const at = this.#clock.now();
-            for (const controller of this.#jobs.filter((job) => !this.#inactive.has(job))) {
-                if (found(unlogged, controller).some((table) => committed.has(table))) {
-                    this.#wakeAt(controller, at);
+            for (const job of this.#jobs) {
+                if (job.status === "active" && job.unlogged.some((table) => committed.has(table))) {
+                    this.#wakeAt(job, at);
                 }
             }
 
@@ -1605,8 +1873,13 @@ export class ControlLoop {
 
     /** Mark a key due by a change or another wake. */
     #enqueue(controller: Job, key: string, at: number, by: Change | Exclude<Wake, "change">): void {
+        // leave a job an update removed while its listing or pass ran
+        if (controller.status === "removed") {
+            return;
+        }
+        const { due } = controller;
+
         // find the due key, new without a time yet
-        const due = found(this.#due, controller);
         const known = due.get(key);
         const entry: DueKey = known ?? { at: Infinity, wake: "change", links: [] };
         due.set(key, entry);
@@ -1617,7 +1890,7 @@ export class ControlLoop {
             entry.wake = typeof by === "string" ? by : "change";
             this.#queue.push({ controller, key, at });
             if (typeof by !== "string") {
-                this.#keyWakes.add(1, {
+                this.#metrics.wakes.add(1, {
                     "destack.controller.name": controller.name,
                     "db.collection.name": by.table[TABLE].sqlName,
                 });
@@ -1641,7 +1914,7 @@ export class ControlLoop {
 
     /** Tell a running key that its rows changed. */
     #notify(controller: Job, key: string): void {
-        for (const resolve of this.#changes.get(controller)?.get(key)?.splice(0) ?? []) {
+        for (const resolve of controller.changes.get(key)?.splice(0) ?? []) {
             resolve();
         }
     }
@@ -1685,9 +1958,9 @@ export class ControlLoop {
             // list the controllers whose earliest waiting row came due
             this.#woken = new AbortController();
             const at = this.#clock.now();
-            const woken = [...this.#wakes].filter(([, wake]) => wake <= at);
+            const woken = this.#jobs.filter((job) => job.wake !== undefined && job.wake <= at);
             if (woken.length > 0) {
-                await Promise.all(woken.map(([controller]) => this.#list(controller, "time")));
+                await Promise.all(woken.map((job) => this.#list(job, "time")));
                 continue;
             }
 
@@ -1716,7 +1989,7 @@ export class ControlLoop {
 
                     // write the positions due once the follow read every change
                     const unsaved = this.#unsaved(
-                        this.sets.filter((set) => this.#isSettled(set)),
+                        [...this.#sets.keys()].filter((set) => this.#isSettled(set)),
                         this.#positionInterval,
                     );
                     if (
@@ -1755,8 +2028,8 @@ export class ControlLoop {
             "CONTROL_UNAVAILABLE",
             "the control loop is unavailable: stopping",
         );
-        for (const running of this.#running.values()) {
-            for (const stop of running.values()) {
+        for (const job of this.#jobs) {
+            for (const stop of job.running.values()) {
                 stop.abort(stopped);
             }
         }
@@ -1782,15 +2055,17 @@ export class ControlLoop {
 
     /** List the running keys, each after its controller's name. */
     #runningKeys(): string[] {
-        return [...this.#running].flatMap(([controller, keyed]) =>
-            [...keyed.keys()].map((key) => `${controller.name} ${key}`),
+        return this.#jobs.flatMap((job) =>
+            [...job.running.keys()].map((key) => `${job.name} ${key}`),
         );
     }
 
     /** Write what the cursors deferred, each in turn. */
     async #settleCursors(): Promise<void> {
-        for (const cursor of this.#control.cursors) {
-            await cursor.settle?.();
+        for (const { definition } of this.#jobs) {
+            if (ControlLoop.#isCursor(definition)) {
+                await definition.settle?.();
+            }
         }
     }
 
@@ -1798,65 +2073,24 @@ export class ControlLoop {
     #isSettled(set: ControllerSet): boolean {
         return this.#continuedOf(set).every(
             (job) =>
-                !this.#inactive.has(job) &&
-                found(this.#due, job).size === 0 &&
-                found(this.#running, job).size === 0 &&
-                found(this.#failures, job).size === 0 &&
-                (this.#waiting.get(job)?.size ?? 0) === 0,
+                job.status === "active" &&
+                job.due.size === 0 &&
+                job.running.size === 0 &&
+                job.failures.size === 0 &&
+                job.waiting.size === 0,
         );
-    }
-
-    /** Note what the loop leaves once stopped: the settled sets, and the keys the others owe. */
-    #leave(): void {
-        // leave nothing before the first listing, as no key is known yet
-        if (!this.#isListed) {
-            this.#handover = this.#previous;
-
-            return;
-        }
-
-        // leave each active set's owed keys, and a set never activated as the loop received it
-        const left = new Map<string, Handover>();
-        for (const set of this.sets) {
-            const { position } = set;
-            const continued = this.#continuedOf(set);
-            const received = position === undefined ? undefined : this.#previous.get(position);
-            if (position === undefined) {
-                continue;
-            } else if (continued.some((each) => this.#inactive.has(each))) {
-                if (received !== undefined) {
-                    left.set(position, received);
-                }
-                continue;
-            }
-            const owed = new Map(
-                continued.map((job) => [
-                    job.name,
-                    [
-                        ...new Set([
-                            ...found(this.#due, job).keys(),
-                            ...found(this.#running, job).keys(),
-                            ...found(this.#failures, job).keys(),
-                            ...(this.#waiting.get(job) ?? []),
-                        ]),
-                    ],
-                ]),
-            );
-            left.set(position, { after: this.#selected, owed });
-        }
-        this.#handover = left;
-        this.#settledAtStop = this.sets.filter((set) => this.#isSettled(set));
     }
 
     /** Select the sets whose position moved and was last written an interval ago or never. */
     #unsaved(sets: readonly ControllerSet[], interval: number): ControllerSet[] {
         return sets.filter((set) => {
-            const written = this.#written.get(set);
+            const { position } = set;
+            const written = position === undefined ? undefined : this.#written.get(position);
 
             return (
-                set.position !== undefined &&
+                position !== undefined &&
                 this.#continuedOf(set).length > 0 &&
-                this.#followed !== this.#checkpointed.get(set) &&
+                this.#followed !== this.#checkpointed.get(position) &&
                 (written === undefined || this.#clock.now() - written >= interval)
             );
         });
@@ -1869,34 +2103,32 @@ export class ControlLoop {
         const settled = sets.filter((set) => this.#isSettled(set));
 
         // leave each position to the instance leading every job it covers
-        const cursors: { readonly set: ControllerSet; readonly cursor: LogCursor }[] = [];
+        const cursors: LogCursor[] = [];
         for (const set of settled) {
             const continued = this.#continuedOf(set);
             const leading = await Promise.all(
-                continued.map(async (each) => (await this.#leading.get(each)) ?? true),
+                continued.map(async (each) => (await each.leading) ?? true),
             );
             if (set.position !== undefined && leading.every((isLeading) => isLeading)) {
-                const tables = [...new Set(continued.flatMap((each) => ControlLoop.#tables(each)))];
-                cursors.push({ set, cursor: { name: set.position, tables } });
+                const tables = [
+                    ...new Set(continued.flatMap((each) => ControlLoop.#tables(each.definition))),
+                ];
+                cursors.push({ name: set.position, tables });
             }
         }
 
         // move them forward, holding their changes for a stopped loop
         const expiresAt = this.#clock.now() + POSITION_HOLD_MILLISECONDS;
-        await this.database.log.forward(
-            cursors.map((each) => each.cursor),
-            after,
-            expiresAt,
-        );
-        for (const { set } of cursors) {
-            this.#checkpointed.set(set, after);
-            this.#written.set(set, this.#clock.now());
+        await this.database.log.forward(cursors, after, expiresAt);
+        for (const { name } of cursors) {
+            this.#checkpointed.set(name, after);
+            this.#written.set(name, this.#clock.now());
         }
     }
 
     /** Read the earliest wake of any controller, absent for none. */
     #nextWake(): number | undefined {
-        return earliest([...this.#wakes.values()]);
+        return earliest(this.#jobs.map((job) => job.wake));
     }
 
     /** Take the earliest runnable key, or the next due time. */
@@ -1910,10 +2142,8 @@ export class ControlLoop {
         let taken: { readonly runnable?: Pass; readonly due?: number; readonly skipped?: number } =
             {};
         for (let next = this.#next(); next !== undefined; next = this.#next()) {
-            const running = found(this.#running, next.controller);
-            const limit = ControlLoop.#isCursor(next.controller)
-                ? 1
-                : (next.controller.concurrency ?? 1);
+            const { running, definition } = next.controller;
+            const limit = ControlLoop.#isCursor(definition) ? 1 : (definition.concurrency ?? 1);
             const isFull = running.size >= limit;
             if (next.at > at) {
                 taken = { due: next.at };
@@ -1923,7 +2153,7 @@ export class ControlLoop {
                 skipped.push(next);
             } else {
                 this.#queue.pop();
-                const due = found(this.#due, next.controller);
+                const { due } = next.controller;
                 const { wake, links } = found(due, next.key);
                 due.delete(next.key);
                 taken = { runnable: { ...next, wake, links } };
@@ -1969,7 +2199,7 @@ export class ControlLoop {
         }
 
         // mark the key running with the controller aborting it
-        const running = found(this.#running, work.controller);
+        const { running } = work.controller;
         const stop = new AbortController();
         running.set(work.key, stop);
         this.#busy ??= work.at;
@@ -1994,7 +2224,7 @@ export class ControlLoop {
 
             // free the key and its change waiters, settling it
             running.delete(work.key);
-            this.#changes.get(work.controller)?.delete(work.key);
+            work.controller.changes.delete(work.key);
             settle();
 
             // release the wake-up after the last reconciliation
@@ -2035,7 +2265,10 @@ export class ControlLoop {
     ): Promise<void> {
         // record how long the pass waited for the key's lock
         const attributes = ControlLoop.#attributes(work);
-        this.#waits.record((this.#monotonic.now() - queued) / MILLISECONDS_PER_SECOND, attributes);
+        this.#metrics.waits.record(
+            (this.#monotonic.now() - queued) / MILLISECONDS_PER_SECOND,
+            attributes,
+        );
 
         // run it in its span, timing a reconcile or a take, as a follow lasts until stopped
         const isFollow = attributes["destack.controller.kind"] === "follow";
@@ -2073,7 +2306,7 @@ export class ControlLoop {
             if (!isCaughtUp) {
                 isCaughtUp = true;
                 const seconds = (this.#monotonic.now() - started) / MILLISECONDS_PER_SECOND;
-                this.#catchUps.record(seconds, ControlLoop.#attributes(work));
+                this.#metrics.catchUps.record(seconds, ControlLoop.#attributes(work));
             }
             synced();
         };
@@ -2085,22 +2318,29 @@ export class ControlLoop {
         readonly "destack.controller.kind": "reconcile" | "follow" | "project" | "take";
     } {
         const { controller } = work;
-        const kind = ControlLoop.#isCursor(controller)
-            ? "take"
-            : ControlLoop.#isProjection(controller)
-              ? "project"
-              : "follow" in controller
-                ? "follow"
-                : "reconcile";
 
-        return { "destack.controller.name": controller.name, "destack.controller.kind": kind };
+        return {
+            "destack.controller.name": controller.name,
+            "destack.controller.kind": ControlLoop.#kind(controller.definition),
+        };
+    }
+
+    /** Read a definition's kind: a take, a projection, a follow or a reconcile. */
+    static #kind(definition: JobDefinition): "reconcile" | "follow" | "project" | "take" {
+        if (ControlLoop.#isCursor(definition)) {
+            return "take";
+        } else if (ControlLoop.#isProjection(definition)) {
+            return "project";
+        }
+
+        return "follow" in definition ? "follow" : "reconcile";
     }
 
     /** Reconcile or follow one key's matching rows, retrying failures. */
     async #reconcile(work: Pass, stop: AbortController, synced: () => void): Promise<void> {
         // read the key's failures and the loop's stop
-        const { controller, key } = work;
-        const failures = found(this.#failures, controller);
+        const { controller: job, key } = work;
+        const { failures } = job;
         const stopped = stop.signal;
 
         // report a pass's failure within its span, unless the loop stopped it
@@ -2118,24 +2358,26 @@ export class ControlLoop {
             await this.#locked(work, stopped, (reconciliation) =>
                 this.#pass(work, queued, report, async () => {
                     // take a cursor's changes, then again while changes remain past its checkpoint
-                    if (ControlLoop.#isCursor(controller)) {
-                        await controller.take(reconciliation);
-                        if (controller.isClaimed === true) {
-                            await this.#readUntaken(controller);
+                    const { definition } = job;
+                    if (ControlLoop.#isCursor(definition)) {
+                        await definition.take(reconciliation);
+                        if (definition.isClaimed === true) {
+                            await this.#readUntaken(job, definition);
                         }
 
                         return;
                     }
 
                     // project a projection's key from its inputs as they are now
-                    if (ControlLoop.#isProjection(controller)) {
-                        await controller.project(key, reconciliation);
+                    if (ControlLoop.#isProjection(definition)) {
+                        await definition.project(key, reconciliation);
 
                         return;
                     }
 
                     // leave a key without matching rows
-                    const compiled = found(this.#compiled, controller);
+                    const compiled = present(job.compiled, job.name);
+                    const { controller } = compiled;
                     const rows = await this.#rows(compiled, key);
                     if (rows.length === 0) {
                         return;
@@ -2185,12 +2427,12 @@ export class ControlLoop {
 
                     // take the key's next page of matching rows after a full one
                     if (rows.length === KEY_ROWS) {
-                        this.#enqueue(controller, key, this.#clock.now(), "page");
+                        this.#enqueue(job, key, this.#clock.now(), "page");
                     }
                 }),
             );
             failures.delete(key);
-            this.#transient.get(controller)?.delete(key);
+            job.transient.delete(key);
         }
         // end a reconciliation the loop stopped without a failure
         catch (error) {
@@ -2211,11 +2453,11 @@ export class ControlLoop {
                 // retry a first lost race at once, as the winning commit is in, and back off from the second
                 const isLostRace =
                     failed === 1 && ErrorCondition.find(failure.reason) === "CONFLICT";
-                const drawn = RetryPolicy.draw(`${controller.name} ${key} ${failed}`);
+                const drawn = RetryPolicy.draw(`${job.name} ${key} ${failed}`);
                 const interval =
                     Failure.retryAfter(failure) ??
                     (isLostRace ? 0 : RetryPolicy.interval(this.#retry, failed, () => drawn));
-                this.#enqueue(controller, key, this.#clock.now() + interval, "retry");
+                this.#enqueue(job, key, this.#clock.now() + interval, "retry");
             }
         }
     }
@@ -2254,7 +2496,7 @@ export class ControlLoop {
     #report(work: Due, error: unknown): void {
         // compare it with the key's reported failure
         const { controller, key } = work;
-        const failures = found(this.#failures, controller);
+        const { failures } = controller;
         const previous = failures.get(key);
         const failure = Failure.of(error);
         const failed = (previous?.count ?? 0) + 1;
@@ -2285,8 +2527,7 @@ export class ControlLoop {
     #recordFailure(work: Due, failure: Failure, attempts: number): boolean {
         // report a lasting failure at once
         const at = this.#clock.now();
-        const since = this.#transient.get(work.controller) ?? new Map<string, number>();
-        this.#transient.set(work.controller, since);
+        const since = work.controller.transient;
         if (!Failure.isTransient(failure)) {
             since.delete(work.key);
 
@@ -2309,8 +2550,7 @@ export class ControlLoop {
         // wait for the key's changes while it reconciles
         const changed = () => {
             // add a waiter the key's next change resolves
-            const waiting = this.#changes.get(work.controller) ?? new Map<string, (() => void)[]>();
-            this.#changes.set(work.controller, waiting);
+            const waiting = work.controller.changes;
             const { promise, resolve } = Promise.withResolvers<void>();
             waiting.set(work.key, [...(waiting.get(work.key) ?? []), resolve]);
 
@@ -2326,21 +2566,26 @@ export class ControlLoop {
         // lead the controller, its keys sharing one take of its lock, counting the releases since
         const { controller, key } = work;
         const releases = this.#releases;
-        let leading = this.#leading.get(controller);
+        let { leading } = controller;
         if (leading === undefined) {
-            leading = holder.take(ControlLoop.#lockName(controller));
-            this.#leading.set(controller, leading);
+            // take it once a release of a removed job of its name ends
+            const name = ControlLoop.#lockName(controller);
+            const releasing = this.#releasing.get(name);
+            leading =
+                releasing === undefined
+                    ? holder.take(name)
+                    : releasing.then(() => holder.take(name));
+            controller.leading = leading;
         }
 
         // run the key once the loop leads, else after another holder releases
         if (!(await leading)) {
-            if (this.#leading.get(controller) === leading) {
-                this.#leading.delete(controller);
+            if (controller.leading === leading) {
+                controller.leading = undefined;
             }
             // wait for the next release
             if (this.#releases === releases) {
-                const waiting = this.#waiting.get(controller) ?? new Set();
-                this.#waiting.set(controller, waiting.add(key));
+                controller.waiting.add(key);
             }
             // take the lock again at once after a release during the take
             else {
@@ -2369,7 +2614,7 @@ export class ControlLoop {
     /** Find the earliest due key. */
     #next(): Due | undefined {
         for (let next = this.#queue.peek(); next !== undefined; next = this.#queue.peek()) {
-            if (found(this.#due, next.controller).get(next.key)?.at === next.at) {
+            if (next.controller.due.get(next.key)?.at === next.at) {
                 return next;
             }
             this.#queue.pop();
@@ -2400,11 +2645,11 @@ export class ControlLoop {
     /** Run every waiting key again. */
     #requeueWaiting(): void {
         this.#releases += 1;
-        for (const [controller, keys] of this.#waiting) {
-            for (const key of keys) {
-                this.#enqueue(controller, key, this.#clock.now(), "release");
+        for (const job of this.#jobs) {
+            for (const key of job.waiting) {
+                this.#enqueue(job, key, this.#clock.now(), "release");
             }
-            keys.clear();
+            job.waiting.clear();
         }
     }
 
@@ -2419,6 +2664,54 @@ function earliest(times: readonly (number | undefined)[]): number | undefined {
     const known = times.filter((time) => time !== undefined);
 
     return known.length === 0 ? undefined : Math.min(...known);
+}
+
+/** Whether a job runs: active, waiting for its set's activation, or removed by an update. */
+type JobStatus = "active" | "inactive" | "removed";
+
+/** One job of a loop across updates: one identity, run by its latest definition. */
+class Job {
+    /** Its set's position, kind, name, own tables and key fields. */
+    readonly identity: string;
+    /** Its latest definition. */
+    definition: JobDefinition;
+    /** Its latest definition compiled, null for a cursor or a projection. */
+    compiled: Compiled | null = null;
+    /** Whether it runs. */
+    status: JobStatus = "active";
+    /** The unlogged tables it reads. */
+    unlogged: readonly string[] = [];
+
+    /** Its due keys. */
+    readonly due = new Map<string, DueKey>();
+    /** Its running keys with their abort controllers. */
+    readonly running = new Map<string, AbortController>();
+    /** The waiters for a change of each running key. */
+    readonly changes = new Map<string, (() => void)[]>();
+    /** The consecutive failures by key. */
+    readonly failures = new Map<string, Backoff>();
+    /** When each key first failed transiently in its current run of failures. */
+    readonly transient = new Map<string, number>();
+
+    /** Whether the loop leads it, settled once its lock is taken or refused, absent before. */
+    leading: Promise<boolean> | undefined = undefined;
+    /** The keys waiting for another holder's lock, run again once it releases or stops. */
+    readonly waiting = new Set<string>();
+    /** Its latest listing, awaited by the next one. */
+    listing: Promise<void> = Promise.resolve();
+    /** When it lists its rows again as the earliest waiting one comes due, absent for never. */
+    wake: number | undefined = undefined;
+
+    /** Take a job's identity and first definition. */
+    constructor(identity: string, definition: JobDefinition) {
+        this.identity = identity;
+        this.definition = definition;
+    }
+
+    /** The job's name in reports and locks. */
+    get name(): string {
+        return this.definition.name;
+    }
 }
 
 /** One key due at a time. */
@@ -2464,6 +2757,20 @@ class DueQueue {
             }
             [heap[parent], heap[index]] = [below, above];
             index = parent;
+        }
+    }
+
+    /** Remove every entry of some jobs. */
+    drop(jobs: ReadonlySet<Job>): void {
+        // leave a queue no job left
+        if (jobs.size === 0) {
+            return;
+        }
+
+        // push the other entries again
+        const entries = this.#heap.splice(0);
+        for (const entry of entries.filter((each) => !jobs.has(each.controller))) {
+            this.push(entry);
         }
     }
 
