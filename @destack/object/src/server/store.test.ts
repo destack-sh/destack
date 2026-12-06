@@ -1197,6 +1197,35 @@ test("serve a later applied package", async () => {
     });
 });
 
+test("establish a policy over the served types, then serve its type", async () => {
+    // serve notes over a database that stores labels too
+    const simulation = testSimulation();
+    const scope = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000401");
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        tables: label.tables,
+        scope,
+        simulation,
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { relations } = objects.store;
+    const decides = () => objects.store.authorizer.schema.find(label.typeReference) !== undefined;
+    const before = decides();
+
+    // establish the labels' policy, relating the same served types
+    objects.store.establish([label.policy]);
+    const established = { isDecided: decides(), isRelated: objects.store.relations === relations };
+
+    // serve labels, deciding their policy as served
+    objects.apply([...objects.store.servers, testLocal(implementPackage(labelsPackage, {}))]);
+
+    expect({ before, established, served: decides() }).toEqual({
+        before: false,
+        established: { isDecided: true, isRelated: true },
+        served: true,
+    });
+});
+
 test("wait for the reloaded loop", async () => {
     // serve notes and pages, idle once the loop runs
     const simulation = testSimulation();

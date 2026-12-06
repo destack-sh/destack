@@ -766,15 +766,17 @@ export class ObjectStore {
             return;
         }
 
-        // compile the catalog again with them, reusing its reads of the servers
-        const compiled = this.#compile(
-            this.servers,
-            this.isolates,
-            [...this.#established, ...added],
-            "establish",
-        );
-        this.#established = compiled.established;
-        this.#catalog = compiled.catalog;
+        // authorize them in the catalog, which compiles again only where they may change its types
+        const start = this.environment.clock.now();
+        const catalog = this.#catalog.establish(added, {
+            ...this.#compiling,
+            servers: this.servers,
+            isolates: this.isolates,
+            policies: [...(this.#compiling.policies ?? []), ...this.#established],
+        });
+        this.#recordCompile("establish", catalog, this.#catalog, start);
+        this.#established = [...this.#established, ...added];
+        this.#catalog = catalog;
     }
 
     /** Compile a catalog of some servers and isolates, with the established policies they leave. */
@@ -782,7 +784,6 @@ export class ObjectStore {
         servers: readonly PackageServer[],
         isolates: readonly Isolate[],
         established: readonly Policy[],
-        cause: CatalogCause,
     ): { readonly catalog: Catalog; readonly established: readonly Policy[] } {
         // compile what the servers serve, then keep the established policies none of them decides
         const start = this.environment.clock.now();
@@ -791,12 +792,10 @@ export class ObjectStore {
         const left = established.filter(
             (policy) => served.authorizer.schema.find(policy.typeReference) === undefined,
         );
-        const policies = [...(options.policies ?? []), ...left];
 
-        // compile again with the policies left, then record the compile
-        const catalog =
-            left.length === 0 ? served : Catalog.compile({ ...options, policies }, served);
-        this.#recordCompile(cause, catalog, this.#catalog, start);
+        // authorize the policies left, then record the compile
+        const catalog = left.length === 0 ? served : served.establish(left, options);
+        this.#recordCompile("apply", catalog, this.#catalog, start);
 
         return { catalog, established: left };
     }
@@ -833,7 +832,7 @@ export class ObjectStore {
         isolates: readonly Isolate[],
     ): readonly (PackageHandler & { readonly objects: ObjectStore })[] {
         // compile the new catalog, reusing the current one's reads of unchanged servers
-        const compiled = this.#compile(servers, isolates, this.#established, "apply");
+        const compiled = this.#compile(servers, isolates, this.#established);
         const { catalog } = compiled;
 
         // refuse methods in a store started without the journal recording them

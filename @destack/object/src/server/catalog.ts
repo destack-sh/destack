@@ -165,7 +165,7 @@ export class Catalog {
     private constructor(
         fields: Omit<
             { readonly [Key in keyof Catalog]: Catalog[Key] },
-            "isServing" | "hasMethods" | "objects" | "references"
+            "isServing" | "hasMethods" | "objects" | "references" | "establish"
         >,
     ) {
         // keep each compiled field
@@ -221,6 +221,62 @@ export class Catalog {
     /** Compile a store's servers and isolates into its types, routes, tables and access. */
     static compile(given: CatalogOptions, previous?: Catalog): Catalog {
         return Catalog.#compile(given, previous, []);
+    }
+
+    /** Authorize further policies over the served types, compiling again where they may change. */
+    establish(policies: readonly Policy[], given: CatalogOptions): Catalog {
+        // compile again while an isolate waits, as the policies may declare the types it refers to
+        const compile = () =>
+            Catalog.compile({ ...given, policies: [...(given.policies ?? []), ...policies] }, this);
+        if (this.waiting.length > 0) {
+            return compile();
+        }
+
+        // authorize the policies beside the served types and the replicas no policy decides
+        const established = [...this.policies, ...policies];
+        const policed = new Set(established.map((each) => Catalog.#policyKey(each)));
+        const unpoliced = this.replicas.filter((type) => !policed.has(Catalog.#policyKey(type)));
+        const authorizer = Catalog.#authorizer([...this.objects, ...unpoliced], {
+            database: given.database,
+            policies: established,
+            installed: this.installed,
+            ...(given.partition === undefined ? {} : { partition: given.partition }),
+        });
+
+        // compile again once a tracked type reads through a type without history
+        if (TrackedHistory.refusals(this.objects, authorizer).length > 0) {
+            return compile();
+        }
+
+        return new Catalog({
+            servers: this.servers,
+            isolates: this.isolates,
+            served: this.served,
+            declared: this.declared,
+            durable: this.durable,
+            replicas: this.replicas,
+            policies: established,
+            installed: this.installed,
+            follows: this.follows,
+            shapes: this.shapes,
+            standing: this.standing,
+            onDemand: this.onDemand,
+            external: this.external,
+            chained: this.chained,
+            authorizer,
+            decided: this.decided,
+            replicated: this.replicated,
+            followed: this.followed,
+            relations: this.relations,
+            tables: this.tables,
+            provisioned: this.provisioned,
+            providers: this.providers,
+            machine: this.machine,
+            known: this.relations.known(established),
+            branch: this.branch,
+            refused: this.refused,
+            waiting: this.waiting,
+        });
     }
 
     /** Compile a catalog, leaving out the installations refused so far. */
