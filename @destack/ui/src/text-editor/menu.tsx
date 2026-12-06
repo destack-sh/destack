@@ -1,7 +1,6 @@
-import { type Direction, t } from "@destack/locale";
 import type { TextInlineNode } from "@destack/object";
 import * as style from "@destack/style";
-import { color, size, space } from "@destack/theme/tokens.stylex";
+import { color, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -13,141 +12,71 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
 import { Glyph } from "../glyph/index.ts";
-import { ListBox, ListBoxControl, ListBoxEmpty, ListBoxItem } from "../list-box/index.ts";
-import { Popover, PopoverContent } from "../popover/index.ts";
+import { ListBoxItem, Typeahead, TypeaheadControl } from "../list-box/index.ts";
 import type { AnchorBox } from "../position/index.ts";
 import type { TextEditorBlock } from "./block.tsx";
 import { type TextEditorControl, useTextEditor } from "./control.ts";
 
 /** The styles of an editor's menu. */
 const styles = style.create({
-    content: {
-        width: `calc(56 * ${space[1]})`,
-        maxHeight: `calc(10 * ${size[3]})`,
-        overflowY: "auto",
-    },
     item: {
         display: "flex",
         alignItems: "center",
         gap: space[2],
     },
     icon: {
+        width: "1em",
+        height: "1em",
+        fontSize: "1em",
         color: color.mutedForeground,
     },
 });
 
-/** A search after a trigger in an editor's text, such as a slash, and its menu. */
+/** A typeahead in an editor's text, such as a slash for blocks, and what its choices do. */
 export class TextEditorMenuControl {
-    /** The search text. */
-    readonly autocomplete: AutocompleteControl;
-    /** The list of choices. */
-    readonly list: ListBoxControl;
-    /** The trigger and search before the caret, undefined without one. */
-    readonly search: Accessor<string | undefined>;
+    /** The trigger, search and list. */
+    readonly typeahead: TypeaheadControl;
     /** The trigger's box in the viewport, which places the menu. */
     readonly box: Accessor<AnchorBox | undefined>;
     /** Move the box. */
     readonly #setBox: (box: AnchorBox | undefined) => void;
     /** The editor. */
     readonly #editor: TextEditorControl;
-    /** The trigger and search before the caret. */
-    readonly #pattern: RegExp;
-    /** Set the search. */
-    readonly #setSearch: (search: string | undefined) => void;
-    /** The trigger's offset. */
-    #start: number;
-    /** The offset of a closed trigger, which stays closed. */
-    #closed: number | undefined;
 
-    /** Track the searches after a trigger in an editor's text. */
+    /** Follow the searches after a trigger in an editor's text. */
     constructor(editor: TextEditorControl, trigger: string) {
-        // filter the blocks by title and keywords
-        const [search, setSearch] = createSignal<string | undefined>(undefined, {
-            ownedWrite: true,
-        });
-        this.search = search;
-        this.#setSearch = (next) => void setSearch(() => next);
+        // filter the kinds by title and keywords, and place the menu at the trigger
         const [box, setBox] = createSignal<AnchorBox | undefined>(undefined, { ownedWrite: true });
+        this.typeahead = new TypeaheadControl(trigger, null);
         this.box = box;
         this.#setBox = (next) => void setBox(() => next);
-        this.autocomplete = new AutocompleteControl({
-            get value() {
-                return search() ?? "";
-            },
-        });
-        this.list = new ListBoxControl({ autocomplete: this.autocomplete });
         this.#editor = editor;
-        const escaped = RegExp.escape(trigger);
-        this.#pattern = new RegExp(`(?:^|\\s)${escaped}((?:(?!${escaped})\\S)*)$`, "u");
-        this.#start = 0;
-        this.#closed = undefined;
     }
 
-    /** Update the search and box from the text before the caret, outside code. */
+    /** Read the text before the caret outside code, and place the menu at its trigger. */
     update(): void {
-        // find a trigger at a word's start before a collapsed caret
+        // read the line before a collapsed caret
         const editor = this.#editor;
         const caret = editor.state.from();
         const line = editor.state.lineAt(caret);
-        const before = editor.state.characters(editor.state.start(line), caret);
         const isSearching = caret === editor.state.to() && line.type !== "codeBlock";
-        const search = isSearching ? this.#pattern.exec(before)?.[1] : undefined;
-        const start = search === undefined ? undefined : caret - search.length - 1;
+        const before = isSearching
+            ? editor.state.characters(editor.state.start(line), caret)
+            : undefined;
 
-        // show the search, unless the person closed this trigger
-        if (search === undefined || start === undefined || start === this.#closed) {
-            this.#setSearch(undefined);
-        } else {
-            this.#closed = undefined;
-            this.#start = start;
+        // follow the search, and stand at the trigger
+        if (this.typeahead.read(before, caret)) {
+            const start = this.typeahead.start();
             this.#setBox(editor.box(start, start + 1));
-            if (search !== untrack(this.search)) {
-                this.#setSearch(search);
-                this.list.focus.reset();
-            }
         }
-    }
-
-    /** Close the menu for this trigger. */
-    close(): void {
-        this.#closed = untrack(this.search) === undefined ? undefined : this.#start;
-        this.#setSearch(undefined);
-    }
-
-    /** Handle a key in the open menu, and report whether it did. */
-    press(event: KeyboardEvent, direction: Direction): boolean {
-        // skip keys while closed
-        if (untrack(this.search) === undefined || event.isComposing) {
-            return false;
-        }
-
-        // close on Escape, choose on Tab or Enter, and move with arrows
-        if (event.key === "Escape") {
-            event.preventDefault();
-            this.close();
-
-            return true;
-        } else if (event.key === "Tab" && !event.shiftKey) {
-            const active = this.list.focus.current();
-            if (active === undefined) {
-                return false;
-            }
-            event.preventDefault();
-            this.list.choose(active);
-
-            return true;
-        }
-
-        return this.autocomplete.steer(event, direction);
     }
 
     /** Replace the trigger and search with an inline node and a space. */
     choose(node: TextInlineNode): void {
         const editor = this.#editor;
         editor.state.edit(() => {
-            editor.state.select(this.#start, editor.state.from());
+            editor.state.select(this.typeahead.start(), editor.state.from());
             editor.state.put(node);
             editor.state.write(" ");
         });
@@ -159,10 +88,11 @@ export class TextEditorMenuControl {
         const editor = this.#editor;
         editor.state.edit(() => {
             // erase them, on a new line if the line has other text
-            editor.state.select(this.#start, editor.state.from());
+            const start = this.typeahead.start();
+            editor.state.select(start, editor.state.from());
             editor.state.erase("backward");
-            const index = editor.state.lineIndex(this.#start);
-            if (editor.state.start(editor.state.lineAt(this.#start)) !== editor.state.end(index)) {
+            const index = editor.state.lineIndex(start);
+            if (editor.state.start(editor.state.lineAt(start)) !== editor.state.end(index)) {
                 editor.state.split();
             }
 
@@ -174,7 +104,7 @@ export class TextEditorMenuControl {
 
     /** Close the menu and focus the text. */
     #finish(): void {
-        this.#setSearch(undefined);
+        this.typeahead.finish();
         untrack(this.#editor.content)?.focus();
     }
 }
@@ -211,7 +141,7 @@ export function TextEditorMenu(properties: TextEditorMenuProperties): JSX.Elemen
         editor,
         untrack(() => properties.trigger),
     );
-    editor.menu(control, () => locale.direction);
+    editor.menu(control.typeahead, () => locale.direction);
     createEffect(
         () => [editor.content(), editor.lines(), editor.selection()],
         () => control.update(),
@@ -237,27 +167,16 @@ export function TextEditorMenu(properties: TextEditorMenuProperties): JSX.Elemen
     return (
         <TextEditorMenuContext value={control}>
             {/* Menu below the trigger, which leaves the focus in the text */}
-            <Popover open={control.search() !== undefined}>
-                <PopoverContent
-                    popover="manual"
-                    anchor={control.box()}
-                    side="bottom"
-                    align="start"
-                    width="fit"
-                    data-slot="text-editor-menu"
-                    aria-label={properties["aria-label"]}
-                    xstyle={styles.content}
-                >
-                    <AutocompleteContext value={control.autocomplete}>
-                        <ListBox control={control.list} aria-label={properties["aria-label"]}>
-                            {properties.children}
-                            <ListBoxEmpty>
-                                {locale.render(t.context("title")`No results.`)}
-                            </ListBoxEmpty>
-                        </ListBox>
-                    </AutocompleteContext>
-                </PopoverContent>
-            </Popover>
+            <Typeahead
+                control={control.typeahead}
+                anchor={control.box()}
+                side="bottom"
+                align="start"
+                data-slot="text-editor-menu"
+                aria-label={properties["aria-label"]}
+            >
+                {properties.children}
+            </Typeahead>
         </TextEditorMenuContext>
     );
 }

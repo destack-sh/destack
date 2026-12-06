@@ -178,7 +178,7 @@ export class ComposerControl {
 
     /** Close its mention list, as the text loses the focus. */
     leave(): void {
-        this.#mention?.control.close();
+        this.#mention?.control.typeahead.close();
     }
 
     /** Read how the keys send it. */
@@ -213,7 +213,7 @@ export class ComposerControl {
     press(event: KeyboardEvent): void {
         // leave the keys to an open mention list first
         const mention = this.#mention;
-        if (mention !== undefined && mention.control.press(event, mention.direction())) {
+        if (mention !== undefined && mention.control.typeahead.press(event, mention.direction())) {
             return;
         }
 

@@ -26,7 +26,7 @@ import type { TextEditorMark } from "./mark.tsx";
 import type { TextEditorBubbleControl } from "./bubble.tsx";
 import type { AnchorBox } from "../position/index.ts";
 import { Html } from "./html.ts";
-import type { TextEditorMenuControl } from "./menu.tsx";
+import type { TypeaheadControl } from "../list-box/index.ts";
 
 /** No line keys, for a text selection. */
 const NO_KEYS: ReadonlySet<string> = new Set();
@@ -78,7 +78,7 @@ export class TextEditorControl {
     #bubble: TextEditorBubbleControl | undefined;
     /** The menus, such as blocks after a slash and mentions after an at sign. */
     readonly #menus: Set<{
-        readonly control: TextEditorMenuControl;
+        readonly control: TypeaheadControl;
         readonly direction: () => Direction;
     }>;
 
@@ -223,7 +223,7 @@ export class TextEditorControl {
     }
 
     /** Show a menu until it unmounts. */
-    menu(control: TextEditorMenuControl, direction: () => Direction): void {
+    menu(control: TypeaheadControl, direction: () => Direction): void {
         const menu = { control, direction };
         this.#menus.add(menu);
         onCleanup(() => this.#menus.delete(menu));

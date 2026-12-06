@@ -1981,13 +1981,12 @@
             "locations": [
                 "src/action/action-dialog.tsx",
                 "src/action/shortcut-dialog.tsx",
-                "src/composer/mention.tsx",
                 "src/data-table/data-table.tsx",
                 "src/filter/filter.tsx",
+                "src/list-box/typeahead.tsx",
                 "src/object-picker/object-picker.tsx",
                 "src/palette/palette.tsx",
                 "src/sort/sort.tsx",
-                "src/text-editor/menu.tsx",
                 "src/value-field/money.tsx",
                 "src/value-field/value-field.tsx"
             ],

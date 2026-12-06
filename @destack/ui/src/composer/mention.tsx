@@ -1,43 +1,17 @@
-import { type Direction, t } from "@destack/locale";
+import { t } from "@destack/locale";
 import type { Choice } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { surface } from "@destack/theme/surface";
 import { Subject } from "@destack/sync";
-import { color, size, space } from "@destack/theme/tokens.stylex";
-import {
-    type Accessor,
-    createEffect,
-    createSignal,
-    For,
-    type JSX,
-    onCleanup,
-    Show,
-    untrack,
-    useEnvironment,
-    useLocale,
-} from "@destack/view";
+import { color, space } from "@destack/theme/tokens.stylex";
+import { For, type JSX, Show, useLocale } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
-import { ListBox, ListBoxControl, ListBoxEmpty, ListBoxItem } from "../list-box/index.ts";
-import { TopLayer } from "../layer/index.ts";
-import { Position, PositionPopover } from "../position/index.ts";
+import { ListBoxItem, Typeahead, TypeaheadControl } from "../list-box/index.ts";
 import { type ComposerControl, useComposer } from "./composer.tsx";
-
-/** The text before the caret that asks for a mention: an @ at a word's start, then its search. */
-const ASKING = /(?:^|\s)@([^\s@]*)$/u;
 
 /** The styles of a composer's mention list. */
 const styles = style.create({
-    content: {
-        width: `calc(64 * ${space[1]})`,
-        maxHeight: `calc(8 * ${size[3]})`,
-        overflowY: "auto",
-        inset: "auto",
-        margin: 0,
-        padding: space[1],
-    },
     item: {
         display: "flex",
         alignItems: "center",
@@ -62,105 +36,28 @@ export interface ComposerMentionProperties {
     readonly onMention?: (choice: Choice) => string;
 }
 
-/** The @ search of a composer's text and the list of people and objects it shows. */
+/** The @ typeahead of a composer's text, which finds people and objects to mention. */
 export class ComposerMentionControl {
-    /** The search after the @, which drives the list. */
-    readonly autocomplete: AutocompleteControl;
-    /** The list of choices. */
-    readonly list: ListBoxControl;
-    /** The search after the @ before the caret, undefined while none asks for a mention. */
-    readonly search: Accessor<string | undefined>;
+    /** The @, its search and the list. */
+    readonly typeahead: TypeaheadControl;
     /** The properties of the mention list. */
     readonly #properties: ComposerMentionProperties;
     /** The composer whose text it reads. */
     readonly #composer: ComposerControl;
-    /** Replace the search. */
-    readonly #setSearch: (search: string | undefined) => void;
-    /** Where the @ of the asked mention stands in the text. */
-    #start: number;
-    /** Where the @ a person closed the list on stands, which stays closed until another. */
-    #closed: number | undefined;
-    /** The list, once it mounts. */
-    #popover: PositionPopover | undefined;
 
-    /** Follow the @ searches of a composer's text. */
+    /** Follow the @ searches of a composer's text, leaving the owner to find their choices. */
     constructor(properties: ComposerMentionProperties, composer: ComposerControl) {
-        // drive the list by the search, leaving the owner to filter its choices
-        const [search, setSearch] = createSignal<string | undefined>(undefined);
-        this.search = search;
-        this.#setSearch = (next) => setSearch(() => next);
-        this.autocomplete = new AutocompleteControl({
-            get value() {
-                return search() ?? "";
-            },
-            filter: null,
-        });
-        this.list = new ListBoxControl({ autocomplete: this.autocomplete });
+        this.typeahead = new TypeaheadControl("@", (search) => properties.onSearch(search));
         this.#properties = properties;
         this.#composer = composer;
-        this.#start = 0;
-        this.#closed = undefined;
-        this.#popover = undefined;
     }
 
-    /** Set the list element. */
-    setContent(element: HTMLElement): void {
-        this.#popover = new PositionPopover(element, this.list.id);
-    }
-
-    /** Read the @ search before the caret, asking the owner for its choices. */
+    /** Read the text before a collapsed caret, asking the owner for a new search's choices. */
     read(input: HTMLTextAreaElement): void {
-        // find an @ at a word's start before a collapsed caret, and where the @ stands
+        // read before a collapsed caret
         const caret = input.selectionStart;
-        const before = input.value.slice(0, caret);
-        const search = input.selectionEnd === caret ? ASKING.exec(before)?.[1] : undefined;
-        const start = search === undefined ? undefined : caret - search.length - 1;
-
-        // ask for the choices of a new search, unless the person closed the list on this @
-        if (search === undefined || start === undefined || start === this.#closed) {
-            this.#setSearch(undefined);
-        } else {
-            this.#closed = undefined;
-            this.#start = start;
-            if (search !== untrack(this.search)) {
-                this.#setSearch(search);
-                this.#properties.onSearch(search);
-                this.list.focus.reset();
-            }
-        }
-    }
-
-    /** Close the list, keeping it closed for the @ it was open on. */
-    close(): void {
-        this.#closed = untrack(this.search) === undefined ? undefined : this.#start;
-        this.#setSearch(undefined);
-    }
-
-    /** Steer the open list by a key pressed in the text, reporting whether the list took it. */
-    press(event: KeyboardEvent, direction: Direction): boolean {
-        // leave every key to the text while the list is closed
-        if (untrack(this.search) === undefined || event.isComposing) {
-            return false;
-        }
-
-        // close on Escape, choose on Tab as on Enter, and move through the list
-        if (event.key === "Escape") {
-            event.preventDefault();
-            this.close();
-
-            return true;
-        } else if (event.key === "Tab" && !event.shiftKey) {
-            const active = this.list.focus.current();
-            if (active === undefined) {
-                return false;
-            }
-            event.preventDefault();
-            this.list.choose(active);
-
-            return true;
-        }
-
-        return this.autocomplete.steer(event, direction);
+        const before = input.selectionEnd === caret ? input.value.slice(0, caret) : undefined;
+        this.typeahead.read(before, caret);
     }
 
     /** Put a choice's mention in place of its @ search, and tell the text's owner. */
@@ -169,29 +66,12 @@ export class ComposerMentionControl {
         const input = present(this.#composer.input, "the composer's text");
         const written = this.#properties.onMention?.(choice) ?? markdownOf(choice);
         const caret = input.selectionStart;
-        input.setRangeText(`${written} `, this.#start, caret, "end");
+        input.setRangeText(`${written} `, this.typeahead.start(), caret, "end");
 
         // close the list and tell the owner of the text as typing does
-        this.#setSearch(undefined);
+        this.typeahead.finish();
         input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
         input.focus();
-    }
-
-    /** Show the list beside the text while a search asks for a mention, else hide it. */
-    sync(isOpen: boolean): void {
-        // leave a list or text not yet on screen
-        const popover = this.#popover;
-        const input = this.#composer.input;
-        if (popover === undefined || input === undefined) {
-            return;
-        }
-
-        // show the list beside the text, or hide it
-        if (isOpen) {
-            popover.show(input, () => untrack(this.search) !== undefined);
-        } else {
-            popover.hide();
-        }
     }
 }
 
@@ -202,49 +82,35 @@ export function ComposerMention(properties: ComposerMentionProperties): JSX.Elem
     const locale = useLocale();
     const control = new ComposerMentionControl(properties, composer);
     composer.mention(control, () => locale.direction);
-    const { scheduler } = useEnvironment();
-    createEffect(
-        () => control.search() !== undefined,
-        (isOpen) => control.sync(isOpen),
-    );
-    onCleanup(() => control.sync(false));
 
     return (
-        <AutocompleteContext value={control.autocomplete}>
-            <ListBox
-                control={control.list}
-                popover="manual"
-                data-slot="composer-mention"
-                aria-label={locale.render(t.context("label")`Mention`)}
-                ref={(element: HTMLElement) => {
-                    TopLayer.of(element).watch(element, scheduler);
-                    control.setContent(element);
-                }}
-                xstyle={[...Position.beside("top", "start"), surface.overlay, styles.content]}
-            >
-                <For each={properties.choices}>
-                    {(choice, index) => (
-                        <ListBoxItem
-                            value={String(index())}
-                            textValue={choice.title}
-                            onSelect={() => control.insert(choice)}
-                            xstyle={styles.item}
-                        >
-                            <ChoiceIcon choice={choice} />
-                            {choice.title}
-                            <Show when={choice.description}>
-                                {(description) => (
-                                    <span {...style.attrs(styles.description)}>
-                                        {description()}
-                                    </span>
-                                )}
-                            </Show>
-                        </ListBoxItem>
-                    )}
-                </For>
-                <ListBoxEmpty>{locale.render(t.context("title")`No results.`)}</ListBoxEmpty>
-            </ListBox>
-        </AutocompleteContext>
+        <Typeahead
+            control={control.typeahead}
+            anchor={composer.input}
+            side="top"
+            align="start"
+            data-slot="composer-mention"
+            aria-label={locale.render(t.context("label")`Mention`)}
+        >
+            <For each={properties.choices}>
+                {(choice, index) => (
+                    <ListBoxItem
+                        value={String(index())}
+                        textValue={choice.title}
+                        onSelect={() => control.insert(choice)}
+                        xstyle={styles.item}
+                    >
+                        <ChoiceIcon choice={choice} />
+                        {choice.title}
+                        <Show when={choice.description}>
+                            {(description) => (
+                                <span {...style.attrs(styles.description)}>{description()}</span>
+                            )}
+                        </Show>
+                    </ListBoxItem>
+                )}
+            </For>
+        </Typeahead>
     );
 }
 
