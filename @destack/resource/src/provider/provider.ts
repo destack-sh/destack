@@ -186,11 +186,14 @@ export interface Opener<
 
 /** Content-addressed storage of blobs in packs, laid out as the storage decides. */
 export interface BlobStorage {
-    /** Store bodies read in order in the packs `BlobPack.groups` makes, and place them. */
-    readonly write: (bodies: readonly BlobBody[]) => Promise<readonly BlobPlacement[]>;
+    /** Store bodies in the packs `BlobPack.groups` makes, locked until a moment where enforced. */
+    readonly write: (
+        bodies: readonly BlobBody[],
+        lockedUntil: number | null,
+    ) => Promise<readonly BlobPlacement[]>;
     /** Read a range of a pack's bytes. */
     readonly slice: (pack: string, offset: number, length: number) => AsyncIterable<Uint8Array>;
-    /** Delete a pack, if stored. */
+    /** Delete a pack, if stored, refusing a lasting enforced lock with DELETION_DENIED. */
     readonly delete: (pack: string) => Promise<void>;
     /** List the stored packs. */
     readonly packs: () => AsyncIterable<string>;

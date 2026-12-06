@@ -36,11 +36,15 @@ export const BlobPack = {
         return (body.size ?? 0) >= LONE_BYTES;
     },
 
-    /** Key the pack of some blobs: a lone blob's digest where known, else a fresh pack name. */
-    key(blobs: readonly Pick<BlobBody, "digest">[], fresh: () => string): string {
+    /** Key the pack of some blobs: an unlocked lone blob's digest if known, else a fresh name. */
+    key(
+        blobs: readonly Pick<BlobBody, "digest">[],
+        fresh: () => string,
+        lockedUntil: number | null,
+    ): string {
         const [only] = blobs;
 
-        return blobs.length === 1 && only?.digest !== undefined
+        return blobs.length === 1 && only?.digest !== undefined && lockedUntil === null
             ? only.digest
             : `${PACK_PREFIX}${fresh()}`;
     },

@@ -32,6 +32,9 @@ export const ResourceError = defineErrorFamily({
         // required
         TEXT_REQUIRED: {},
 
+        // denied
+        DELETION_DENIED: {},
+
         // blocked
         PLAN_BLOCKED: { data: UnreachablePlan },
         PROVIDER_BLOCKED: {},
