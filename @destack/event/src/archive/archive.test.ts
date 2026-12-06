@@ -8,6 +8,7 @@ import {
     defineTable,
     Filter,
     sql,
+    TABLE,
     text,
     type JsonCondition,
 } from "@destack/db";
@@ -849,6 +850,34 @@ test("flush the latest images of hot events", async () => {
             [1, false],
         ],
     });
+});
+
+test("flush the log through its end at once", async () => {
+    const fixture = await open([loggedCall]);
+    const { store, database } = fixture;
+    const scopes = ["space-1"] as const;
+
+    // append three calls and flush before their age is due
+    const calls = [
+        personalCall("c1", 1, "ada"),
+        personalCall("c2", 2, "bob"),
+        personalCall("c3", 3, "ada"),
+    ];
+    await database.database.transaction(async (transaction) => {
+        await store.append(loggedCall, calls, transaction);
+    });
+    await store.flush();
+
+    // read every call from the segments alone
+    const segments = await database.database.select().from(eventSegment);
+    const { sequence } = await database.database.log.position();
+    expect({
+        segments: segments.map((segment) => segment.rows),
+        checkpoint: await database.database.log.checkpoint(
+            `${loggedCall.table[TABLE].sqlName}/flush`,
+        ),
+        read: (await store.query(loggedCall, { scopes })).events.map((event) => event.id),
+    }).toEqual({ segments: [2, 1], checkpoint: sequence, read: ["c1", "c2", "c3"] });
 });
 
 test("read an event's latest flush", async () => {

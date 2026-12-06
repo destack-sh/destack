@@ -213,67 +213,72 @@ export class EventStore {
     cursors(): Cursor[] {
         return [...this.#kinds.values()]
             .filter((kind) => kind.buffer === "log")
-            .map((kind): Cursor => {
-                // read the kind's checkpoint and how long a page waits
-                const name = EventStore.#flushCheckpoint(kind);
-                const batch = kind.policy.flush.maxAge;
-                const cursor = { name, tables: [kind.table], batch, isClaimed: true };
-
-                return {
-                    ...cursor,
-                    take: async () => {
-                        // place the checkpoint at the log's oldest retained change once
-                        const { log } = this.database;
-                        const at = this.#clock.now();
-                        const placed = await log.checkpoint(name);
-                        if (placed === undefined) {
-                            await log.place(cursor, at + batch);
-                        }
-
-                        // claim the page through the log's end
-                        const after = placed ?? 0;
-                        const { sequence } = await log.position();
-                        const claim =
-                            sequence > after
-                                ? await log.claim(cursor, after, sequence, at, at + batch)
-                                : undefined;
-                        if (claim === undefined) {
-                            return;
-                        }
-
-                        // record the age of the oldest change the page takes
-                        const changes = await log.range(
-                            { tables: cursor.tables, after },
-                            claim.through,
-                        );
-                        if (changes.length > 0) {
-                            this.#flushLag.record(
-                                at - Math.min(...changes.map((change) => change.changedAt)),
-                            );
-                        }
-
-                        // write the latest images as segments and move the checkpoint with the last
-                        await this.#archive.append(
-                            kind,
-                            kind.latest(changes),
-                            at,
-                            async (transaction) => {
-                                await transaction.log.move(
-                                    cursor,
-                                    after,
-                                    claim.through,
-                                    at + batch,
-                                );
-                            },
-                        );
-                    },
-                };
-            });
+            .map((kind): Cursor => ({
+                ...EventStore.#flushCursor(kind),
+                take: async () => {
+                    await this.#flushPage(kind);
+                },
+            }));
     }
 
-    /** Read the name of a kind's flush checkpoint. */
-    static #flushCheckpoint(kind: EventKind): string {
-        return `${kind.table[TABLE].sqlName}/flush`;
+    /** Flush the events in the log through its end, as a space's move needs before its handoff. */
+    async flush(): Promise<void> {
+        // read the log's end once
+        const { log } = this.database;
+        const { sequence } = await log.position();
+
+        // flush each log kind's pages until its checkpoint passes the end
+        for (const kind of this.#kinds.values()) {
+            if (kind.buffer === "log") {
+                const name = EventStore.#flushCursor(kind).name;
+                while (((await log.checkpoint(name)) ?? 0) < sequence) {
+                    await this.#flushPage(kind);
+                }
+            }
+        }
+    }
+
+    /** Flush a kind's claimed page of the log into segments, moving its checkpoint past it. */
+    async #flushPage(kind: EventKind): Promise<void> {
+        // place the checkpoint at the log's oldest retained change once
+        const { log } = this.database;
+        const cursor = EventStore.#flushCursor(kind);
+        const at = this.#clock.now();
+        const expiresAt = at + cursor.batch;
+        const placed = await log.checkpoint(cursor.name);
+        if (placed === undefined) {
+            await log.place(cursor, expiresAt);
+        }
+
+        // claim the page through the log's end
+        const after = placed ?? 0;
+        const { sequence } = await log.position();
+        const claim =
+            sequence > after ? await log.claim(cursor, after, sequence, at, expiresAt) : undefined;
+        if (claim === undefined) {
+            return;
+        }
+
+        // record the age of the oldest change the page takes
+        const changes = await log.range({ tables: cursor.tables, after }, claim.through);
+        if (changes.length > 0) {
+            this.#flushLag.record(at - Math.min(...changes.map((change) => change.changedAt)));
+        }
+
+        // write the latest images as segments and move the checkpoint with the last
+        await this.#archive.append(kind, kind.latest(changes), at, async (transaction) => {
+            await transaction.log.move(cursor, after, claim.through, expiresAt);
+        });
+    }
+
+    /** Describe a kind's flush cursor: its checkpoint, table and page wait. */
+    static #flushCursor(kind: EventKind) {
+        return {
+            name: `${kind.table[TABLE].sqlName}/flush`,
+            tables: [kind.table],
+            batch: kind.policy.flush.maxAge,
+            isClaimed: true,
+        };
     }
 
     /** Append events of a kind once each, sealing personal values. */
@@ -850,7 +855,7 @@ export class EventStore {
         const selection = {
             tables: [kind.table],
             scopes: filter.scopes,
-            after: (await log.checkpoint(EventStore.#flushCheckpoint(kind))) ?? 0,
+            after: (await log.checkpoint(EventStore.#flushCursor(kind).name)) ?? 0,
             ...(id === undefined ? {} : { contains: JSON.stringify(id) }),
         };
 
