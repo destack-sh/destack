@@ -83,6 +83,8 @@ interface DueKey {
     readonly links: Link[];
     /** The transactions that made it due. */
     readonly transactions: Set<string>;
+    /** The changes that made it due. */
+    changes: number;
 }
 
 /** The most matching rows one reconciliation takes: 1,000 rows of about 0.5 KB, half a megabyte. */
@@ -197,6 +199,8 @@ export interface Cursor extends LogCursor {
     readonly observed?: readonly Table[];
     /** How long its first untaken change waits before it is taken, in ms. */
     readonly batch?: number;
+    /** How many untaken changes it takes before its batch passes, unbounded by default. */
+    readonly size?: number;
     /** Take the changes past its checkpoint, moving the checkpoint past them. */
     readonly take: (reconciliation: Reconciliation) => Promise<void>;
     /** Write what it deferred once the loop goes idle or stops, such as its checkpoint. */
@@ -1348,7 +1352,7 @@ export class ControlLoop {
         // leave an observation to the jobs reading observations, as they alone wait for it
         const isObservation = Change.isObservation(change);
 
-        // take a read table's change, due once the cursor's batch passed
+        // take a read table's change once the cursor's batch passed or its size filled
         const active = this.#jobs.filter((job) => job.status === "active");
         for (const job of active) {
             const cursor = job.definition;
@@ -1359,7 +1363,9 @@ export class ControlLoop {
                 isRead(cursor.tables) &&
                 (!isObservation || isRead(cursor.observed ?? []))
             ) {
-                this.#enqueue(job, ONE_CHECKPOINT, at + (cursor.batch ?? 0), change);
+                const untaken = (job.due.get(ONE_CHECKPOINT)?.changes ?? 0) + 1;
+                const isFull = untaken >= (cursor.size ?? Infinity);
+                this.#enqueue(job, ONE_CHECKPOINT, isFull ? at : at + (cursor.batch ?? 0), change);
             }
         }
 
@@ -1747,11 +1753,13 @@ export class ControlLoop {
             return;
         }
 
-        // take a listed cursor once its batch passes
+        // take a listed cursor once its batch passes, at once when its size filled
         const { definition } = job;
         if (ControlLoop.#isCursor(definition)) {
             job.wake = undefined;
-            this.#enqueue(job, ONE_CHECKPOINT, this.#clock.now() + (definition.batch ?? 0), by);
+            const isFull = await this.#isFull(definition);
+            const wait = isFull ? 0 : (definition.batch ?? 0);
+            this.#enqueue(job, ONE_CHECKPOINT, this.#clock.now() + wait, by);
 
             return;
         }
@@ -1828,7 +1836,7 @@ export class ControlLoop {
         }
     }
 
-    /** Enqueue a cursor with changes past its checkpoint after its batch, unplaced at once. */
+    /** Enqueue a cursor with changes after its batch or size, unplaced at once. */
     async #readUntaken(job: Job, cursor: Cursor): Promise<void> {
         // leave a cursor reading no table, which only a start takes
         if (cursor.tables.length === 0) {
@@ -1836,32 +1844,36 @@ export class ControlLoop {
         }
 
         // read the first change past the checkpoint and whether it is placed, in one statement
-        const log = sql.relation(LOG);
         const checkpoint = sql.relation(LOG_CHECKPOINT);
-        const tables = sql.join(
-            cursor.tables.map((table) => sql`${table[TABLE].sqlName}`),
-            sql.raw(", "),
-        );
         const [row] = await this.database.all(sql`
-            SELECT (
-                SELECT min(entry.changed_at) FROM ${log} AS entry
-                WHERE entry."table" IN (${tables})
-                    AND entry.sequence > coalesce(
-                        (SELECT place.sequence FROM ${checkpoint} AS place WHERE place.name = ${cursor.name}),
-                        -1
-                    )
-            ) AS first,
-            (SELECT count(*) FROM ${checkpoint} AS place WHERE place.name = ${cursor.name}) AS placed
+            SELECT
+                (SELECT min(entry.changed_at) FROM ${untakenOf(cursor)}) AS first,
+                (SELECT count(*) FROM ${checkpoint} AS place WHERE place.name = ${cursor.name}) AS placed
         `);
 
-        // take an unplaced cursor at once, and one with changes once its first change's batch passed
+        // take an unplaced or filled cursor at once, and one with changes once its batch passed
         const isPlaced = LogColumn.integer(row?.["placed"]) > 0;
         const first = LogColumn.nullableInteger(row?.["first"]);
-        if (!isPlaced) {
+        if (!isPlaced || (first !== null && (await this.#isFull(cursor)))) {
             this.#enqueue(job, ONE_CHECKPOINT, this.#clock.now(), "page");
         } else if (first !== null) {
             this.#enqueue(job, ONE_CHECKPOINT, first + (cursor.batch ?? 0), "page");
         }
+    }
+
+    /** Report whether a cursor's untaken changes fill its size. */
+    async #isFull(cursor: Cursor): Promise<boolean> {
+        // leave a cursor without a size or tables
+        if (cursor.size === undefined || cursor.tables.length === 0) {
+            return false;
+        }
+
+        // count the untaken changes up to the size
+        const [row] = await this.database.all(sql`
+            SELECT count(*) AS filled FROM (SELECT 1 FROM ${untakenOf(cursor)} LIMIT ${cursor.size}) AS taken
+        `);
+
+        return LogColumn.integer(row?.["filled"]) >= cursor.size;
     }
 
     /** Wake the controllers of unlogged tables once per batch of commits, as a work queue does. */
@@ -1894,6 +1906,7 @@ export class ControlLoop {
             wake: "change",
             links: [],
             transactions: new Set(),
+            changes: 0,
         };
         due.set(key, entry);
 
@@ -1910,9 +1923,12 @@ export class ControlLoop {
             }
         }
 
-        // note the transaction
-        if (typeof by !== "string" && by.transaction !== null) {
-            entry.transactions.add(by.transaction);
+        // count the change and note its transaction
+        if (typeof by !== "string") {
+            entry.changes += 1;
+            if (by.transaction !== null) {
+                entry.transactions.add(by.transaction);
+            }
         }
 
         // link the key's pass to the span of a change's transaction, once
@@ -2828,4 +2844,19 @@ class DueQueue {
             index = smallest;
         }
     }
+}
+
+/** Select a cursor's changes past its checkpoint as `entry`. */
+function untakenOf(cursor: Cursor): SQL {
+    const tables = sql.join(
+        cursor.tables.map((table) => sql`${table[TABLE].sqlName}`),
+        sql.raw(", "),
+    );
+
+    return sql`${sql.relation(LOG)} AS entry
+        WHERE entry."table" IN (${tables})
+            AND entry.sequence > coalesce(
+                (SELECT place.sequence FROM ${sql.relation(LOG_CHECKPOINT)} AS place WHERE place.name = ${cursor.name}),
+                -1
+            )`;
 }

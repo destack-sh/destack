@@ -1466,6 +1466,69 @@ test("take cursor batches by age", async () => {
     expect(taken).toEqual([50, 110]);
 });
 
+test("take cursor batches by size or age", async () => {
+    // place the cursor and append a full batch before the start
+    const simulation = testSimulation();
+    const { database } = await openJobs(simulation, [note, lock]);
+    const started = simulation.clock.now();
+    await database.log.place({ name: "note-size", tables: [note] }, Number.MAX_SAFE_INTEGER);
+    const append = (...ids: string[]) =>
+        database.transaction((transaction) =>
+            transaction
+                .insert(note)
+                .values(ids.map((id) => ({ id, scope: "a" })))
+                .execute(),
+        );
+    await append("a1", "a2", "a3");
+
+    // record when each page is taken and its notes, moving the checkpoint past it
+    const taken: (readonly [number, readonly unknown[]])[] = [];
+    const cursor: Cursor = {
+        name: "note-size",
+        tables: [note],
+        batch: 1000,
+        size: 3,
+        take: async () => {
+            const after = (await database.log.checkpoint("note-size")) ?? 0;
+            const page = await database.log.read({ tables: [note], after });
+            taken.push([
+                simulation.clock.now() - started,
+                page.changes.map((change) => change.key.id),
+            ]);
+            await database.log.move(
+                { name: "note-size", tables: [note] },
+                after,
+                page.sequence,
+                Number.MAX_SAFE_INTEGER,
+            );
+        },
+    };
+    const loop = new ControlLoop(database, [
+        { projections: [], controllers: [], cursors: [cursor] },
+    ]);
+    const stopping = new AbortController();
+    const run = loop.run(stopping.signal);
+
+    // take the full batch at once, a filled one when it fills, and a short one by its age
+    await loop.idle();
+    await simulation.jump(started + 10);
+    await append("b1");
+    await append("b2", "b3");
+    await loop.idle();
+    await simulation.jump(started + 20);
+    await append("c1");
+    await loop.idle();
+    await simulation.jump(started + 1020);
+    await loop.idle();
+    stopping.abort();
+    await run;
+    expect(taken).toEqual([
+        [0, ["a1", "a2", "a3"]],
+        [10, ["b1", "b2", "b3"]],
+        [1020, ["c1"]],
+    ]);
+});
+
 test("project changed keys across restarts", async () => {
     // record notes in two spaces before the first start
     await using simulation = testSimulation();
