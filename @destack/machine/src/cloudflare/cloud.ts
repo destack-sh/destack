@@ -355,12 +355,21 @@ export class CloudMachine {
 
     /** Host the region's relay, at its region's relay origin, calling its instances' objects. */
     async relay(): Promise<RelayHost> {
-        // read the machine's region and its relay's origin from the directory replica
+        // read the machine's row in the directory replica
         const snapshot = this.replica.snapshot();
-        const row = present(
-            await snapshot.read(accountObject.machine.table).findFirst({ where: { id: this.id } }),
-            `the machine ${this.id}`,
-        );
+        const row = await snapshot
+            .read(accountObject.machine.table)
+            .findFirst({ where: { id: this.id } });
+
+        // refuse a machine before the universe declares it
+        if (row === undefined) {
+            throw MachineError.of(
+                "MACHINE_UNAVAILABLE",
+                `machine '${this.id}' is unavailable: the universe has not declared it`,
+            );
+        }
+
+        // read the machine's region
         const region = await accountObject.Region.require(
             snapshot,
             present(row.region, `the region of the managed machine ${this.id}`).id,

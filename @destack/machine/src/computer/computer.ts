@@ -423,8 +423,7 @@ export class Computer implements AsyncDisposable {
                         return new Response(null, { status: 204 });
                     },
                     alarm: undefined,
-                    server: (image) => processes.server(image),
-                    views: (image) => processes.views(image),
+                    import: (image, subpath) => processes.import(image, subpath),
                     distribution: releases,
                     endpoint,
                     destack: { oldest: OLDEST_DESTACK, newest: shipped.package.version },

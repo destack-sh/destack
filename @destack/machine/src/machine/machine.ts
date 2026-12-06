@@ -67,10 +67,12 @@ import {
     CONNECTION_PATH,
     PackageMount,
     refusal,
+    SERVER_EXPORT,
     SpaceMount,
 } from "@destack/object";
+import { VIEW_EXPORT } from "@destack/view/declare";
 import {
-    type PackageImplementation,
+    PackageImplementation,
     type ProcedureContext,
     type RequestContext,
     type Server,
@@ -92,7 +94,7 @@ import {
     type EphemeralHost,
     HibernationHost,
     type SocketDelivery,
-    type Workload,
+    Workload,
 } from "@destack/object/workload";
 import { ProcessRelay, Tunnel } from "@destack/relay/server";
 import { SocketBridge } from "../gateway/bridge.ts";
@@ -119,6 +121,9 @@ import { MachineError } from "../error/index.ts";
 
 /** How long the machine's and its spaces' services drain accepted requests at a stop. */
 export const DRAIN_TIMEOUT_MILLISECONDS = 10000;
+
+/** The exports a machine imports into its process. */
+export const MACHINE_IMPORTS = [SERVER_EXPORT, VIEW_EXPORT] as const;
 
 /**
  * The declarations of images a machine keeps, the least recently used dropped first.
@@ -171,8 +176,7 @@ export type MachineOptions = Pick<
     | "domain"
     | "runtimes"
     | "alarm"
-    | "server"
-    | "views"
+    | "import"
     | "endpoint"
     | "authenticate"
     | "authorizeSpace"
@@ -263,10 +267,8 @@ export class Machine {
     readonly bridge: SocketBridge | undefined;
     /** Set a wake-up for a space's earliest due controller key, absent where timers wake them. */
     readonly alarm: Alarm | undefined;
-    /** Load the server an image's root exports into the machine's process, absent for none. */
-    readonly server: (image: Digest) => Promise<PackageImplementation | undefined>;
-    /** Load an image's root view workload into the machine's process, absent for none. */
-    readonly views: (image: Digest) => Promise<Workload | undefined>;
+    /** Import an export of an image's root into the machine's process, absent for none. */
+    readonly import: (image: Digest, subpath: string) => Promise<unknown>;
     /** The releases the machine ships with it, some of them builtins it runs in its process. */
     readonly distribution: Distribution;
     /** Open the memory of the instances it runs in its process, absent where its host has none. */
@@ -374,8 +376,7 @@ export class Machine {
                 ? undefined
                 : new SocketBridge(this.hibernation, options.environment);
         this.alarm = options.alarm;
-        this.server = options.server;
-        this.views = options.views;
+        this.import = options.import;
         this.memory = options.memory;
         this.distribution = options.distribution;
         this.#mirror = new NpmMirror(
@@ -487,6 +488,53 @@ export class Machine {
         }
 
         return found;
+    }
+
+    /** Load the server an image's root exports into the machine's process, absent for none. */
+    async server(image: Digest): Promise<PackageImplementation | undefined> {
+        // take none of a root without a server
+        const module = await this.import(image, SERVER_EXPORT);
+        if (module === undefined) {
+            return undefined;
+        }
+
+        // refuse a module without a package implementation
+        const exported = Machine.#default(module);
+        if (!PackageImplementation.is(exported)) {
+            throw MachineError.of(
+                "SERVER_BROKEN",
+                `image '${image}' must export a package implementation as its server`,
+            );
+        }
+
+        return exported;
+    }
+
+    /** Load an image's root view workload into the machine's process, absent for none. */
+    async views(image: Digest): Promise<Workload | undefined> {
+        // take none of a root without a view workload
+        const module = await this.import(image, VIEW_EXPORT);
+        if (module === undefined) {
+            return undefined;
+        }
+
+        // refuse a module without a workload
+        const exported = Machine.#default(module);
+        if (!Workload.is(exported)) {
+            throw MachineError.of(
+                "SERVER_BROKEN",
+                `image '${image}' must export a workload from its view workload module`,
+            );
+        }
+
+        return exported;
+    }
+
+    /** Read a module's default export. */
+    static #default(module: unknown): unknown {
+        return typeof module === "object" && module !== null && "default" in module
+            ? module.default
+            : undefined;
     }
 
     /** Open the build of the distribution's release of a package. */

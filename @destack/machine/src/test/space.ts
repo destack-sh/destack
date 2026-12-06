@@ -64,7 +64,7 @@ import { Account, type Home } from "@destack/account/object";
 import { HOME, OPERATOR_EMAIL, type TestPerson } from "@destack/account/test";
 import accountPackage from "@destack/account/package";
 import { Session } from "@destack/account/client";
-import { ObjectType, type Package, PackageMount, SpaceMount } from "@destack/object";
+import { ObjectType, type Package, PackageMount, SERVER_EXPORT, SpaceMount } from "@destack/object";
 import { ObjectStore, type PackageImplementation } from "@destack/object/server";
 import { BunSqliteDatabaseHost, connectBunSqlite } from "@destack/db/bun";
 import {
@@ -1249,12 +1249,17 @@ export class TestSpace implements AsyncDisposable, TestScope {
                             environment: simulation.environment(test.id),
                         }),
                 }),
-                server: async (image) =>
-                    world.servers.find(
-                        (server) =>
-                            machine.distribution.builtins.get(server.package.id)?.image === image,
-                    ),
-                views: async () => undefined,
+                // import the world's server of a builtin's image, nothing else
+                import: async (image, subpath) => {
+                    const server = world.servers.find(
+                        (each) =>
+                            machine.distribution.builtins.get(each.package.id)?.image === image,
+                    );
+
+                    return subpath === SERVER_EXPORT && server !== undefined
+                        ? { default: server }
+                        : undefined;
+                },
                 distribution,
                 endpoint:
                     options.origin ?? (await test.directory.answering(test.id, test.clock.now())),

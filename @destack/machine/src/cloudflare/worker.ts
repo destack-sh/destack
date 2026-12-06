@@ -8,7 +8,6 @@ import {
 } from "./cloud.ts";
 import { DistributionManifest } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
-import { ServerBundle } from "./bundle.ts";
 import { traceSampling } from "@destack/installation/setting";
 import type { SpaceAddress } from "@destack/account/address";
 import { Directory } from "@destack/account/client";
@@ -149,8 +148,10 @@ export class PartitionObject {
     readonly #facets: FacetHost;
     /** The space store's WebSockets, kept for its machine's host across hibernation. */
     readonly #storeHibernation: DurableObjectHibernation;
-    /** The relay instance the object runs, in a relay object alone. */
-    readonly #relay: Promise<RelayObject> | undefined;
+    /** The relay partition of a relay object. */
+    readonly #relayPartition: { readonly partition?: string } | undefined;
+    /** The started relay instance. */
+    #relay: Promise<RelayObject | undefined>;
     /** A relay tunnel's WebSockets, kept for its sockets' host across hibernation. */
     readonly #tunnelHibernation: DurableObjectHibernation;
 
@@ -165,12 +166,9 @@ export class PartitionObject {
         this.#storeHibernation = new DurableObjectHibernation(state, STORE_SOCKET_TAG);
         this.#tunnelHibernation = new DurableObjectHibernation(state, TUNNEL_SOCKET_TAG);
 
-        // run the relay's root, or a tunnel, in a relay object
-        const relayed = CloudMachine.relayPartition(state.id.name);
-        this.#relay =
-            relayed === undefined
-                ? undefined
-                : state.blockConcurrencyWhile(() => this.#startRelay(relayed.partition));
+        // read the relay partition
+        this.#relayPartition = CloudMachine.relayPartition(state.id.name);
+        this.#relay = Promise.resolve(undefined);
 
         // follow the directory in the machine partition's object
         const objects = Jurisdiction.narrow(bindings.PARTITION, bindings.DESTACK_JURISDICTION);
@@ -200,8 +198,12 @@ export class PartitionObject {
             return (await this.#directory).fetch(request);
         }
         // answer a relay instance's calls and names
-        else if (this.#relay !== undefined) {
-            return this.#relayed(await this.#relay, request);
+        else if (this.#relayPartition !== undefined) {
+            try {
+                return await this.#relayed(await this.#openRelay(), request);
+            } catch (error) {
+                return refusal(error, WorkerdEnvironment.system.telemetry);
+            }
         }
 
         // add the work the tail traced to the space's traffic
@@ -280,7 +282,7 @@ export class PartitionObject {
     ): Promise<void> {
         // hand a tunnel's message to its sockets' host
         if (this.#tunnelHibernation.has(socket)) {
-            const { sockets } = await present(this.#relay, "the tunnel of the socket");
+            const { sockets } = await this.#openRelay();
             this.#tunnelHibernation.message(sockets, socket, message);
         }
         // hand the store's message to its machine's host, which delivers each in order
@@ -297,7 +299,7 @@ export class PartitionObject {
     async webSocketClose(socket: HibernatingSocket, code: number, reason: string): Promise<void> {
         // hand a tunnel's close to its sockets' host
         if (this.#tunnelHibernation.has(socket)) {
-            const { sockets } = await present(this.#relay, "the tunnel of the socket");
+            const { sockets } = await this.#openRelay();
             this.#tunnelHibernation.close(sockets, socket, code, reason);
         }
         // hand the store's close to its machine's host
@@ -326,6 +328,16 @@ export class PartitionObject {
         return isAccepted ? this.#tunnelHibernation.accept(sockets, answer) : answer;
     }
 
+    /** Start the relay once. */
+    #openRelay(): Promise<RelayObject> {
+        // reuse a started relay
+        const { partition } = present(this.#relayPartition, "the relay partition of the object");
+        const starting = this.#relay.then((relay) => relay ?? this.#startRelay(partition));
+        this.#relay = starting.catch(() => undefined);
+
+        return starting;
+    }
+
     /** Start the relay's root or a tunnel over the object's storage, its sockets kept here. */
     async #startRelay(partition: string | undefined): Promise<RelayObject> {
         // keep the instance's memory in the object's storage, which outlives hibernation
@@ -336,7 +348,7 @@ export class PartitionObject {
 
         // hibernate a tunnel's sockets under its partition, delivering their events to the instance
         const sockets: HibernationHost = new HibernationHost(async (instanceId, path, request) => {
-            const { instance } = await present(this.#relay, "the relay instance of the socket");
+            const { instance } = await this.#openRelay();
             await sockets
                 .instance(instanceId)
                 .receive(new Request(`http://relay${path}`, request), instance.sockets);
@@ -522,7 +534,6 @@ export class PartitionObject {
 
         // serve the space on the one machine, enrolled by the universe's declaration of it
         const bundled = await WorkerdDistribution.read();
-        const bundle = await ServerBundle.read(bundled);
         const machine = new Machine({
             id: cloud.id,
             environment: cloud.environment,
@@ -548,9 +559,8 @@ export class PartitionObject {
                 );
             },
             alarm: this.#alarms.alarm(SPACE_PARTY),
-            // run in process the servers the deploy bundled with the machine
-            server: (image) => Promise.resolve(bundle.server(image)),
-            views: (image) => Promise.resolve(bundle.views(image)),
+            // import in process only the exports the deploy compiled in
+            import: (image, subpath) => WorkerdDistribution.import(bundled, image, subpath),
             distribution: DistributionManifest.distribution(bundled, "workerd"),
             endpoint: bindings.DESTACK_ORIGIN,
             destack: { oldest: OLDEST_DESTACK, newest: machinePackage.version },

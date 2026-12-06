@@ -1,8 +1,6 @@
 import type { Program } from "@destack/package/bun";
-import { VIEW_EXPORT } from "@destack/view/declare";
-import { Workload } from "@destack/object/workload";
 import type { PackageRelease } from "@destack/package";
-import { RequestBody, SERVER_EXPORT } from "@destack/object";
+import { RequestBody } from "@destack/object";
 import { Authentication } from "@destack/access";
 import { join } from "node:path";
 import { type Environment, Pipe, untilAborted } from "@destack/environment";
@@ -32,7 +30,6 @@ import { type BunInstanceLayout, BunWorkloadSandbox } from "./sandbox.ts";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
-import { PackageImplementation } from "@destack/object/server";
 
 /** The server runtime this runtime runs instances on. */
 const BUN_RUNTIME = "bun";
@@ -54,7 +51,7 @@ const CALL_PROGRAM = `
 const { module, name, input } = JSON.parse(await Bun.stdin.text());
 const exported = (await import(module))[name];
 if (typeof exported !== "function") {
-    throw new TypeError(\`\${module} exports no function \${name}\`);
+    throw new TypeError(\`\${module} must export a function \${name}\`);
 }
 process.stdout.write(JSON.stringify((await exported(...input)) ?? null));
 `;
@@ -169,74 +166,19 @@ export class BunRuntime implements Runtime {
         this.#registry = new InstanceRegistry(BUN_RUNTIME, options.environment.telemetry);
     }
 
-    /** Load the server an image's root exports into this process, absent for none. */
-    async server(image: Digest): Promise<PackageImplementation | undefined> {
-        // take none of a root without a server export
-        const build = await this.#packages.root(image);
-        const output = Object.values(build.manifest.outputs).find(
-            (each) => each.runtime === BUN_RUNTIME,
-        );
-        if (output?.exports[SERVER_EXPORT] === undefined) {
-            return undefined;
-        }
-
-        // import it, refusing a module exporting no package implementation
-        const module = await this.import(image, SERVER_EXPORT);
-        const exported =
-            typeof module === "object" && module !== null && "default" in module
-                ? module.default
-                : undefined;
-        if (!PackageImplementation.is(exported)) {
-            throw MachineError.of(
-                "SERVER_BROKEN",
-                `'${build.manifest.package.name}' exports no package implementation as its server`,
-            );
-        }
-
-        return exported;
-    }
-
-    /** Load an image's root view workload into this process, absent for none. */
-    async views(image: Digest): Promise<Workload | undefined> {
-        // take none of a root without a view workload
-        const build = await this.#packages.root(image);
-        const output = Object.values(build.manifest.outputs).find(
-            (each) => each.runtime === BUN_RUNTIME,
-        );
-        if (output?.exports[VIEW_EXPORT] === undefined) {
-            return undefined;
-        }
-
-        // import it, refusing a module exporting no workload
-        const module = await this.import(image, VIEW_EXPORT);
-        const exported =
-            typeof module === "object" && module !== null && "default" in module
-                ? module.default
-                : undefined;
-        if (!Workload.is(exported)) {
-            throw MachineError.of(
-                "SERVER_BROKEN",
-                `'${build.manifest.package.name}' exports no workload from its view workload module`,
-            );
-        }
-
-        return exported;
-    }
-
-    /** Import an export of an image's root's Bun output, with this process's builtins. */
+    /** Import an export of an image's root with this process's builtins, absent for none. */
     import(image: Digest, specifier: string): Promise<unknown> {
         return this.#scope.span("destack.runtime.import", {}, async () => {
-            // find the export in the root's Bun output
+            // take none of a root without the export
             const read = await this.#packages.image(image);
             const build = await this.#packages.contents(read.root);
-            const output = present(
-                Object.values(build.manifest.outputs).find((each) => each.runtime === BUN_RUNTIME),
-                `the ${BUN_RUNTIME} output of ${build.manifest.package.name}`,
+            const output = Object.values(build.manifest.outputs).find(
+                (each) => each.runtime === BUN_RUNTIME,
             );
-            const exported = present(
-                output.exports[specifier],
-                `the ${specifier} export of ${build.manifest.package.name}`,
-            );
+            const exported = output?.exports[specifier];
+            if (exported === undefined) {
+                return undefined;
+            }
 
             // import a builtin's export as this process's own instance in one real operation, never a second copy
             const shared = BunRuntime.#shared(build.manifest.package.name, specifier);
@@ -506,7 +448,7 @@ export class BunRuntime implements Runtime {
         if (typeof exported !== "function") {
             throw MachineError.of(
                 "RUNTIME_ACTION_UNREACHABLE",
-                `could not call '${name}': '${module}' exports no such function`,
+                `could not call '${name}': '${module}' must export it as a function`,
             );
         }
 
@@ -647,7 +589,7 @@ export class BunRuntime implements Runtime {
         if (!BunRuntime.#isWorkload(exported)) {
             throw MachineError.of(
                 "RUNNER_BROKEN",
-                `workload runner '${entry}' exports no workload`,
+                `workload runner '${entry}' must export a workload`,
             );
         }
 

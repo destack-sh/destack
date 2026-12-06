@@ -113,7 +113,7 @@ export async function callInProcess(
     const called: unknown =
         typeof module === "object" && module !== null ? Reflect.get(module, name) : undefined;
     if (typeof called !== "function") {
-        throw new TypeError(`'${specifier}' exports no function '${name}'`);
+        throw new TypeError(`'${specifier}' must export a function '${name}'`);
     }
 
     return JsonValue.of(await Reflect.apply(called, undefined, [...input]));
