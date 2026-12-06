@@ -18,7 +18,7 @@ import type {} from "@destack/package/import-meta";
 import { RepositoryName } from "@destack/package";
 import { RegistryError } from "../error/index.ts";
 import { VISIBILITIES } from "./package.ts";
-import { recoverable } from "@destack/object";
+import { trashable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** Where a repository's authoritative history lives. */
@@ -248,13 +248,10 @@ export const repository = defineObject(
                     relation("machine"),
                     through("account", "read"),
                 ),
-                create: through("account", "manage"),
-                update: through("account", "manage"),
-                // the account's servers, observing the origin
+                write: through("account", "manage"),
                 refresh: through("account", "serve"),
                 report: relation("machine"),
                 record: union(permission("refresh"), permission("report")),
-                delete: through("account", "manage"),
                 pull: union(
                     resource({ visibility: { in: ["public", "unlisted"] } }),
                     through("account", "read"),
@@ -264,16 +261,15 @@ export const repository = defineObject(
             reserved: ["report"],
         },
         traits: [
-            recoverable({
+            trashable({
                 within: { days: 30 },
-                by: "delete",
-                // the origin a purge deletes from storage once it commits, by the repository's identifier
+                by: "write",
                 prepared: OriginColumns.extend({ id: schema.identifier("repository") }),
             }),
         ],
     },
     (method) => ({
-        create: method.create("create", {
+        create: method.create("write", {
             isPredicted: false,
             fields: ["account", "name", "visibility", ...ORIGIN_FIELDS],
             input: schema.object({
@@ -310,7 +306,7 @@ export const repository = defineObject(
             permission: "report",
             input: GitListing,
         }),
-        update: method.update("update", {
+        update: method.update("write", {
             fields: ["name", "visibility", ...MOVABLE_ORIGIN_FIELDS],
             input: schema.object({
                 /** A new credential of a Git remote authenticating by credential, written once. */

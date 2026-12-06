@@ -125,14 +125,12 @@ export const packageObject = defineObject(
                     resource({ visibility: { in: ["public", "unlisted"] } }),
                     through("account", "read"),
                 ),
-                discover: resource({ visibility: "public" }),
+                list: resource({ visibility: "public" }),
                 publish: through("account", "publish"),
             },
         },
         traits: [
-            // present it by its last release's title, description, icon and color
             presentable({ title: "title", subtitle: "description", icon: true, color: true }),
-            // publish it to the universe while public
             published({ to: "universe", where: { visibility: "public" } }),
         ],
     },
@@ -164,7 +162,7 @@ export const packageObject = defineObject(
                 releases: schema.array(PackageRelease).readonly(),
             }),
         }),
-        list: method.list("discover"),
+        list: method.list(),
         /** Read the version the package's next release takes. */
         next: method.query({
             title: t.context("action")`Next`,

@@ -52,13 +52,12 @@ export const reference = defineObject(
             },
         },
         access: {
-            // the repository's refreshers and reporters record its references
             permissions: { read: through("parent", "read"), record: through("parent", "record") },
         },
         traits: [nested({ in: repository, delete: "cascade", add: "record" })],
     },
     (method) => ({
-        list: method.list("read"),
+        list: method.list(),
         create: method.create("record", {
             visibility: "package",
             fields: ["name", "object", "commit", "observedAt"],

@@ -44,7 +44,6 @@ export const release = defineObject(
             yankedAt: field.time().optional(),
         },
         constraints: {
-            // record the commit of every stable release
             commit: {
                 kind: "check",
                 condition: {
@@ -68,7 +67,7 @@ export const release = defineObject(
     },
     (method) => ({
         get: method.get("read"),
-        list: method.list("read"),
+        list: method.list(),
         /** Insert a checked image's release, which only the package's publish calls. */
         create: method.create("publish", {
             visibility: "package",

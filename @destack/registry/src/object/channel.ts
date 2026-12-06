@@ -29,7 +29,7 @@ export const channel = defineObject(
     },
     (method) => ({
         get: method.get("read"),
-        list: method.list("read"),
+        list: method.list(),
         /** Point a channel at a release of its package, moving it once it exists. */
         create: method.create("publish", {
             fields: ["name", "release"],
