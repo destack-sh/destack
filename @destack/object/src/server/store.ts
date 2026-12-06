@@ -149,8 +149,7 @@ import {
     type CatalogExclusion,
     type ObjectTypeImplementation,
 } from "./catalog.ts";
-import { ResourceController, type ResourceControllerOptions } from "./provisioned.ts";
-import type { Resource, ResourceType } from "../trait/provisioned.ts";
+import type { ResourceControllerOptions } from "./provisioned.ts";
 import { type ObjectConnectionState, ObjectRemote, type Signer } from "../replica/remote.ts";
 import { Observable } from "../client/observable.ts";
 import { Outbox, type OutboxOptions } from "./outbox.ts";
@@ -1061,13 +1060,6 @@ export class ObjectStore {
     /** The providers reconciling the served kinds' resources, none for a store reconciling none. */
     get providers(): ResourceControllerOptions["providers"] {
         return this.#catalog.providers;
-    }
-
-    /** Report whether the provider a resource requests creates nothing outside the store. */
-    isPure(object: ResourceType<"space">, row: Pick<Resource, "provider" | "placement">): boolean {
-        const provided = this.#catalog.providers.filter((each) => each.object.same(object));
-
-        return ResourceController.select(provided, row)?.provision?.isPure === true;
     }
 
     /** The declarations installed object types resolve against: the types, policies and kinds. */

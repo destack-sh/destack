@@ -135,7 +135,6 @@ test("retry failed provisioning", async () => {
             const flaky: typeof base = {
                 ...base,
                 provision: {
-                    isPure: false,
                     provision: async (record) => {
                         if (isFailing) {
                             isFailing = false;

@@ -36,8 +36,6 @@ export class DurableObjectSpaceDatabaseHost
 {
     /** The provider code of databases in Durable Objects. */
     readonly provider = DURABLE_OBJECT_PROVIDER;
-    /** Whether provisioning creates nothing outside the store, false as it creates the database. */
-    readonly isPure = false;
     /** The space's database, recording each database's owning installation. */
     readonly #records: DatabaseConnection;
     /** The facet of an installation in the space's object, which stores its databases. */

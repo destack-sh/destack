@@ -8,8 +8,6 @@ import { SPACE_PROVIDER } from "@destack/installation/object";
 export class SpaceDatabaseHost implements DatabaseHost {
     /** The provider code of the spaces' own databases. */
     readonly provider = SPACE_PROVIDER;
-    /** Whether provisioning creates nothing outside the store: it answers the space's storage. */
-    readonly isPure = true;
     /** The space's one connection, its volume's. */
     readonly #database: DatabaseConnection;
     /** The reference of the space's own storage. */
