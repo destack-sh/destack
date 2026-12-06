@@ -145,13 +145,18 @@ test("export page errors and sessions", async () => {
     // start the page's telemetry on its window, in a world
     await using simulation = testSimulation();
     const page = new PageWindow();
+    const environment = simulation.environment("page");
     const exporter = OtlpExporter.http(
-        { endpoint: `${ORIGIN}${OriginPath.telemetry}`, isKeepalive: true, fetch: send },
+        {
+            endpoint: `${ORIGIN}${OriginPath.telemetry}`,
+            isKeepalive: true,
+            fetch: send,
+            clock: environment.clock,
+        },
         (error) => {
             throw error;
         },
     );
-    const environment = simulation.environment("page");
     const telemetry = await startTelemetry(
         exporter.options(source, {
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
