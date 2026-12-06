@@ -37,8 +37,8 @@ export const visit = defineObject(
             subject: "person",
         },
         fields: {
-            /** The visit, its personal attributes masked unless the reader may unmask them. */
-            data: field.json(VisitData).guard({ read: "unmask" }),
+            /** The visit, its personal attributes concealed unless the reader may reveal them. */
+            data: field.json(VisitData).guard({ read: "reveal" }),
             /** The installation whose view was opened. */
             installation: field.reference(installation).local().optional(),
             /** The digest of the view's build manifest. */
@@ -57,8 +57,7 @@ export const visit = defineObject(
         access: {
             permissions: {
                 read: union(through("installation", "analyze"), through("scope", "analyze")),
-                unmask: union(through("installation", "unmask"), through("scope", "unmask")),
-                // let the machine serving the scope append what it forwards
+                reveal: union(through("installation", "reveal"), through("scope", "reveal")),
                 append: through("scope", "serve"),
             },
         },

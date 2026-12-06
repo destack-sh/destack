@@ -29,8 +29,8 @@ export const action = defineObject(
             subject: "person",
         },
         fields: {
-            /** The action's personal properties, masked unless the reader may unmask them. */
-            data: field.json(ActionData).guard({ read: "unmask" }),
+            /** The action's personal properties, concealed unless the reader may reveal them. */
+            data: field.json(ActionData).guard({ read: "reveal" }),
             /** The installation that tracked it. */
             installation: field.reference(installation).local().optional(),
             /** The digest of the tracking build's manifest. */
@@ -53,8 +53,7 @@ export const action = defineObject(
         access: {
             permissions: {
                 read: union(through("installation", "analyze"), through("scope", "analyze")),
-                unmask: union(through("installation", "unmask"), through("scope", "unmask")),
-                // let the machine serving the scope append what it forwards
+                reveal: union(through("installation", "reveal"), through("scope", "reveal")),
                 append: through("scope", "serve"),
             },
         },

@@ -123,7 +123,6 @@ export const alert = defineObject(
                 write: none(),
                 manage: none(),
                 detect: none(),
-                // let people who write alerts and the rules' evaluation resolve them alike
                 resolve: union(permission("write"), permission("detect")),
             },
         },

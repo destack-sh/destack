@@ -189,7 +189,6 @@ export const alertRule = defineObject(
             /** Whether an events condition with an empty window fires, or counts as clear. */
             noData: field.enum(NO_DATA).default("ok"),
 
-            // observed
             /** When the evaluation next changes without new input, absent while none is due. */
             evaluateAt: field.time().optional(),
         },

@@ -53,14 +53,12 @@ export const span = defineObject(
         scope: [space, machine],
         storage: {
             kind: "events",
-            // index each trace's spans
             indexes: ["trace"],
             flush: EVENT_FLUSH,
             retention: { setting: telemetryRetention.definition },
             delivery: "at-most-once",
             subject: "person",
         },
-        // present spans by name, as a waterfall of their start and duration and as a tree of their parents
         presentable: {
             views: [
                 {
@@ -84,8 +82,8 @@ export const span = defineObject(
         fields: {
             /** The span, as 16 hexadecimal digits. */
             span: field.string(),
-            /** The span, its personal attributes masked unless the reader may unmask them. */
-            data: field.json(SpanData).guard({ read: "unmask" }),
+            /** The span, its personal attributes concealed unless the reader may reveal them. */
+            data: field.json(SpanData).guard({ read: "reveal" }),
             /** The installation that emitted it, absent for the machine's own spans. */
             installation: field.reference(installation).optional(),
             /** The digest of the emitting build's manifest. */
@@ -112,8 +110,7 @@ export const span = defineObject(
         access: {
             permissions: {
                 read: union(through("installation", "observe"), through("scope", "observe")),
-                unmask: union(through("installation", "unmask"), through("scope", "unmask")),
-                // let the machine serving the scope append what it forwards
+                reveal: union(through("installation", "reveal"), through("scope", "reveal")),
                 append: through("scope", "serve"),
             },
         },

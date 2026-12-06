@@ -25,14 +25,10 @@ export const visitorSalt = defineObject(
         access: {
             permissions: {
                 read: none(),
-                // let observability's code create the day's salt, through its role
                 write: none(),
             },
         },
-        traits: [
-            // expire a salt a day after its day's first visit, as a visitor's hash lasts one day
-            expiring([{ after: { days: 1 }, from: "createdAt" }]),
-        ],
+        traits: [expiring([{ after: { days: 1 }, from: "createdAt" }])],
     },
     (method) => ({
         /** Create the salt of a new day. */

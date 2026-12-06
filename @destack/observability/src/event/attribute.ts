@@ -28,7 +28,7 @@ export const Instrumentation = schema.object({
 /** The library or package that recorded an event. */
 export type Instrumentation = schema.Infer<typeof Instrumentation>;
 
-/** The attributes only a person's key opens and only readers with unmask see. */
+/** The attributes only a person's key opens and only readers with reveal see. */
 export const PersonalAttributes = schema.sensitive(Attributes, "personal");
 
 /** The prefix of attribute keys an emitter marks personal. */

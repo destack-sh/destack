@@ -35,7 +35,6 @@ export const metric = defineObject(
         scope: [space, machine],
         storage: {
             kind: "events",
-            // index each metric's points by name
             indexes: ["name"],
             flush: EVENT_FLUSH,
             retention: { setting: telemetryRetention.definition },
@@ -63,7 +62,6 @@ export const metric = defineObject(
         access: {
             permissions: {
                 read: union(through("installation", "observe"), through("scope", "observe")),
-                // let the machine serving the scope append what it forwards
                 append: through("scope", "serve"),
             },
         },

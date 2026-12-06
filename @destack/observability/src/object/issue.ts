@@ -172,7 +172,6 @@ export const issue = defineObject(
             /** The most severe level of its exceptions. */
             level: field.enum(ISSUE_LEVELS),
 
-            // lifecycle
             /** Where the issue stands: open, resolved, failing again or ignored. */
             status: field.state({
                 initial: "unresolved",
@@ -204,7 +203,6 @@ export const issue = defineObject(
             /** When the issue last regressed or escalated, in Unix milliseconds. */
             reopenedAt: field.time().optional(),
 
-            // occurrence
             /** When the first exception happened, in Unix milliseconds. */
             firstSeenAt: field.time(),
             /** When the latest exception happened, in Unix milliseconds. */
@@ -238,7 +236,6 @@ export const issue = defineObject(
                 read: none(),
                 write: none(),
                 manage: none(),
-                // let the machine serving the space record what it forwards, in the transaction appending it
                 detect: through("scope", "serve"),
             },
         },

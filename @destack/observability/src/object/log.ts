@@ -58,14 +58,12 @@ export const log = defineObject(
         scope: [space, machine],
         storage: {
             kind: "events",
-            // index each trace's logs
             indexes: ["trace"],
             flush: EVENT_FLUSH,
             retention: { setting: telemetryRetention.definition },
             delivery: "at-most-once",
             subject: "person",
         },
-        // present logs as lines: the time, severity, name and attributes
         presentable: {
             views: [
                 {
@@ -77,8 +75,8 @@ export const log = defineObject(
             ],
         },
         fields: {
-            /** The record, its personal attributes masked unless the reader may unmask them. */
-            data: field.json(LogData).guard({ read: "unmask" }),
+            /** The record, its personal attributes concealed unless the reader may reveal them. */
+            data: field.json(LogData).guard({ read: "reveal" }),
             /** The installation that emitted it, absent for the machine's own records. */
             installation: field.reference(installation).optional(),
             /** The digest of the emitting build's manifest. */
@@ -103,8 +101,7 @@ export const log = defineObject(
         access: {
             permissions: {
                 read: union(through("installation", "observe"), through("scope", "observe")),
-                unmask: union(through("installation", "unmask"), through("scope", "unmask")),
-                // let the machine serving the scope append what it forwards
+                reveal: union(through("installation", "reveal"), through("scope", "reveal")),
                 append: through("scope", "serve"),
             },
         },

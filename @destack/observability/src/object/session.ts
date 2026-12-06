@@ -32,8 +32,8 @@ export const session = defineObject(
             subject: "person",
         },
         fields: {
-            /** The session, its personal attributes masked unless the reader may unmask them. */
-            data: field.json(SessionData).guard({ read: "unmask" }),
+            /** The session, its personal attributes concealed unless the reader may reveal them. */
+            data: field.json(SessionData).guard({ read: "reveal" }),
             /** The installation that ran it. */
             installation: field.reference(installation).local().optional(),
             /** The digest of the build that ran it, which release health groups by. */
@@ -48,8 +48,7 @@ export const session = defineObject(
         access: {
             permissions: {
                 read: union(through("installation", "analyze"), through("scope", "analyze")),
-                unmask: union(through("installation", "unmask"), through("scope", "unmask")),
-                // let the machine serving the scope append what it forwards
+                reveal: union(through("installation", "reveal"), through("scope", "reveal")),
                 append: through("scope", "serve"),
             },
         },

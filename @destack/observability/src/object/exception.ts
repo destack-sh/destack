@@ -27,7 +27,6 @@ export const exception = defineObject(
         scope: space,
         storage: {
             kind: "events",
-            // index each issue's exceptions
             indexes: ["issue"],
             flush: EVENT_FLUSH,
             retention: { setting: telemetryRetention.definition },
@@ -47,7 +46,6 @@ export const exception = defineObject(
         access: {
             permissions: {
                 read: through("scope", "observe"),
-                // let the machine serving the space append what it forwards
                 append: through("scope", "serve"),
             },
         },
