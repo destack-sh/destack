@@ -3,11 +3,26 @@ import typescript from "@destack/code/grammar/typescript";
 import { testSimulation } from "@destack/test/world";
 import { afterAll, expect, test, vi } from "@destack/test";
 import { BrowserEnvironment } from "@destack/environment/browser";
-import { ActionHost, ActionRegistry, type JSX, PageRoot, renderToString } from "@destack/view";
+import { t } from "@destack/locale";
+import { PackageVersion } from "@destack/package";
+import { Digest } from "@destack/schema";
+import { testHost } from "@destack/test/host";
+import {
+    ActionHost,
+    ActionRegistry,
+    For,
+    type JSX,
+    Loading,
+    PageRoot,
+    renderToString,
+} from "@destack/view";
+import { defineView, type ViewContext } from "@destack/view/declare";
+import { ViewServer } from "@destack/view/static";
 import { Scenario } from "@destack/scenario";
 import { Scope } from "@destack/sync";
 import { CodeBlockContent } from "@destack/ui/code-block";
 import { Diff } from "@destack/ui/diff";
+import { LazyIcon } from "@destack/ui/icon";
 import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@destack/ui/sidebar";
 import { Toaster } from "@destack/ui/toast";
 import { DIRECTORIES } from "./fixture/components.ts";
@@ -26,6 +41,41 @@ const PERSON = principal.user.reference(
     Scope.universe.id,
     "user-01996ab0-0000-7000-8000-000000000002",
 );
+
+/** The package of the served icons. */
+const ICONS_PACKAGE = PackageVersion.parse({
+    id: "package-01a0c80b-614e-739e-a21a-66fd749e17cc",
+    name: "@example/icons",
+    version: "2026.12.0",
+});
+
+/** What the host gives the served icons. */
+const ICONS_CONTEXT: ViewContext = {
+    installation: "installation-icons",
+    space: "space-home",
+    account: "account-ada",
+    address: "@example",
+    view: "icons",
+    objects: {},
+    build: Digest.parse("c".repeat(64)),
+    base: "",
+    user: { packageId: ICONS_PACKAGE.id, type: "anonymous", scope: "universe", id: "anonymous" },
+    universe: "https://destack.example",
+    catalogs: [],
+};
+
+/** The icons of a space's apps. */
+const APP_ICONS = [
+    "house",
+    "plugs-connected",
+    "chat-circle",
+    "bell",
+    "pulse",
+    "git-branch",
+    "chats-teardrop",
+    "vault",
+    "list-checks",
+] as const;
 
 /** The scenarios module of each component, loaded once before the tests run. */
 const SCENARIOS: readonly (readonly [string, object])[] = await Promise.all(
@@ -100,6 +150,35 @@ test("render sidebar and toaster", async () => {
             '<section _hk=00504n1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );
+});
+
+test("stream icons chosen at run time with their drawings", async () => {
+    // serve a page drawing each app's icon once its module loads
+    const view = defineView(
+        {
+            name: "icons",
+            title: t`Icons`,
+            component: async () => ({
+                default: () => (
+                    <Loading>
+                        <For each={APP_ICONS}>{(name) => <LazyIcon name={name} />}</For>
+                    </Loading>
+                ),
+            }),
+        },
+        { package: ICONS_PACKAGE },
+    );
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost());
+    const response = await server.respond(
+        new Request("https://icons--home--ada.space.example/icons"),
+        { script: "/view.js", stylesheets: [], preloads: [], context: ICONS_CONTEXT },
+        null,
+    );
+
+    // the page ends with each icon drawn once, inline or streamed after its empty fallback
+    const html = await response.text();
+    const icons = [...html.matchAll(/<svg[^>]*data-slot="icon"[^>]*>(.*?)<\/svg>/gu)];
+    expect(icons.filter(([, body]) => body !== "").length).toBe(APP_ICONS.length);
 });
 
 test("render every scenario to strings", async () => {

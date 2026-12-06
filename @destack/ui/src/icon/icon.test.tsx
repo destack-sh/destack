@@ -1,4 +1,4 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { render } from "@destack/view/test";
 import { createSignal, flush } from "@destack/view";
 import { ComponentDefaultsContext } from "@destack/view/declare";
@@ -105,6 +105,28 @@ test("reserve size until loaded", async () => {
             'width="32" height="32" role="img" aria-label="Alarm"',
             alarm.regular.replaceAll("/>", "></path>"),
         ),
+    ]);
+});
+
+test("report a module the page cannot load, drawing it empty", async () => {
+    // fail the module's load as an offline page does, and record what the page reports
+    const offline = new TypeError("module 'anchor.js' is unavailable: the page is offline");
+    const load = vi.spyOn(IconDrawing, "load").mockRejectedValue(offline);
+    const reported: unknown[] = [];
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
+        reported.push(error);
+    });
+    onTestFinished(() => {
+        load.mockRestore();
+        report.mockRestore();
+    });
+
+    // draw the icon empty once the load fails, and report the failure
+    const { container } = render(() => <LazyIcon name="anchor" size={32} label="Anchor" />);
+    await expect.poll(() => reported.length).toBe(1);
+    expect([container.innerHTML, reported]).toEqual([
+        svg('width="32" height="32" role="img" aria-label="Anchor"', ""),
+        [offline],
     ]);
 });
 
