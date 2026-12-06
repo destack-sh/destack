@@ -40,7 +40,6 @@ export const quota = defineObject(
         access: {
             permissions: {
                 ...BILLING_PERMISSIONS,
-                // let the account's readers and the machines serving it read where its usage stands
                 read: union(
                     through("account", "read"),
                     through("account", "serve"),

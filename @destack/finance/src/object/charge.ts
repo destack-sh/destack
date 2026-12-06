@@ -102,7 +102,6 @@ export const charge = defineObject(
                 kind: "check",
                 condition: { chargePeriodStart: { lt: { field: "chargePeriodEnd" } } },
             },
-            // copy a usage line's quantities, unit and service onto its invoice line
             line: {
                 kind: "check",
                 condition: {

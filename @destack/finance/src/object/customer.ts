@@ -116,7 +116,6 @@ export const customer = defineObject(
         access: {
             permissions: {
                 ...BILLING_PERMISSIONS,
-                // let its region's servers read too, announcing the account's usage limits on it
                 read: union(
                     through("account", "read"),
                     through("account", "serve"),
