@@ -22,7 +22,7 @@ import {
     Change,
     now,
 } from "@destack/db";
-import type { DatabaseConnection, Controller } from "@destack/db/database";
+import { ControlLoop, type DatabaseConnection, type Controller } from "@destack/db/database";
 import { canonicalize, type JsonValue, nth, schema } from "@destack/schema";
 import { EventError } from "../error/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -159,14 +159,14 @@ export class EventStore {
         const archive = this.#archive;
         const clock = this.#clock;
         const expiry: Controller<typeof eventSegment> = {
-            name: "event-expiry",
+            name: ControlLoop.controllerName(eventSegment, "expire"),
             table: eventSegment,
             when: { expiresAt: { lte: now } },
             by: ["scope"],
             reconcile: async (rows) => archive.expire(rows, clock.now()),
         };
         const deletion: Controller<typeof segmentDeletion> = {
-            name: "event-deletion",
+            name: ControlLoop.controllerName(segmentDeletion, "delete"),
             table: segmentDeletion,
             when: { deleteAt: { lte: now } },
             by: ["scope"],
@@ -179,7 +179,7 @@ export class EventStore {
 
         return [
             ...[...this.#kinds.values()].map((kind): Controller => ({
-                name: `event-flush:${kind.key}`,
+                name: ControlLoop.controllerName(kind.table, "flush"),
                 table: kind.table,
                 when: {
                     time: {
