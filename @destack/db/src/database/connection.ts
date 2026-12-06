@@ -124,7 +124,7 @@ export class DatabaseConnection<
     /** The relations the database declares, which relational reads follow. */
     readonly relations: Relations<Models>;
     /** The physical connection state. */
-    readonly state: ConnectionState;
+    readonly state: DatabaseConnectionState;
     /** The relational reads, made on first use. */
     #query: Queries<Models> | undefined;
 
@@ -781,7 +781,7 @@ export interface MigrateOptions extends DeclareOptions {
 }
 
 /** Whether a connection writes its database, or only reads one others write unseen. */
-export type ConnectionRole = "writer" | "reader";
+export type DatabaseConnectionRole = "writer" | "reader";
 
 /** The effects a connection runs on: its clock, randomness, crypto and telemetry. */
 export type DatabaseEnvironment = Pick<
@@ -790,11 +790,11 @@ export type DatabaseEnvironment = Pick<
 >;
 
 /** How a physical connection runs: where, over which channels, and who announces commits. */
-export interface ConnectionOptions {
+export interface DatabaseConnectionOptions {
     /** Where the connection runs. */
     readonly locality: Locality;
     /** Whether the connection writes its database, or only reads it, caching none of its reads. */
-    readonly role: ConnectionRole;
+    readonly role: DatabaseConnectionRole;
     /** Open a named channel shared with the database's other writers, absent for one alone. */
     readonly openChannel: ((name: string) => Channel<unknown>) | undefined;
     /** Who announces the commits of logged tables. */
@@ -819,7 +819,7 @@ export interface ConnectionOptions {
 export type Logging = "logged" | "unlogged" | "unknown";
 
 /** The operations, shutdown and commit watch of one physical connection. */
-export class ConnectionState {
+export class DatabaseConnectionState {
     /** Where the connection's database runs. */
     readonly locality: Locality;
     /** The clock, randomness, crypto and telemetry the connection runs on. */
@@ -901,7 +901,7 @@ export class ConnectionState {
     }
 
     /** Create the state of a new connection over declared tables. */
-    constructor(options: ConnectionOptions) {
+    constructor(options: DatabaseConnectionOptions) {
         // store the channels, the namespace and what writes to the declared tables change
         const { openChannel, tables } = options;
         this.locality = options.locality;

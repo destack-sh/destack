@@ -3,7 +3,7 @@ import { quote } from "../dialect/quote.ts";
 import { placed } from "../sql/index.ts";
 import type { Session } from "../database/session.ts";
 import { present, schema, Uuid } from "@destack/schema";
-import type { ConnectionState } from "../database/connection.ts";
+import type { DatabaseConnectionState } from "../database/connection.ts";
 import { CHANGED_AT_SETTING, COMMIT_TOKEN_SETTING, LOG, LOG_TRANSACTION } from "./schema.ts";
 import { relation } from "../table/namespace.ts";
 import { LogColumn } from "./position.ts";
@@ -32,7 +32,7 @@ export class TransactionIdentity {
     /** The session the transaction runs in. */
     readonly #session: Session;
     /** The connection's state: whether it has a log, and the searched tables. */
-    readonly #connection: ConnectionState;
+    readonly #connection: DatabaseConnectionState;
     /** The span the transaction runs in, which a pass its changes wake links to. */
     readonly #span: SpanContext | undefined;
     /** The stamped SQLite marker, absent before the first logged write. */
@@ -47,7 +47,7 @@ export class TransactionIdentity {
     #stamp: Promise<LogStamp | undefined> | undefined;
 
     /** Prepare the identity of a transaction in a session. */
-    constructor(session: Session, connection: ConnectionState) {
+    constructor(session: Session, connection: DatabaseConnectionState) {
         this.#session = session;
         this.#connection = connection;
         this.#span = connection.transactionSpans.current();

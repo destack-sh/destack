@@ -1,7 +1,7 @@
 import { type Channel, type Commit, DELIVERED, type Delivery } from "../channel/channel.ts";
 import type { LogPosition } from "./position.ts";
 import { LOG_TABLES } from "./schema.ts";
-import type { ConnectionRole } from "../database/connection.ts";
+import type { DatabaseConnectionRole } from "../database/connection.ts";
 import type { TelemetryScope } from "@destack/telemetry";
 
 /** Who announces a connection's commits: the connection after commit, or the database inside it. */
@@ -12,7 +12,7 @@ export class CommitWatch {
     /** The channel other writers announce commits on, absent for a sole writer or a reader. */
     readonly #channel: Channel<Commit> | undefined;
     /** Whether the connection writes the database, or only reads it, seeing no writer's commits. */
-    readonly #role: ConnectionRole;
+    readonly #role: DatabaseConnectionRole;
     /** The wakes of the watch, one per commit it announces to its readers, by database. */
     readonly #wakes;
     /** The readers waiting for a commit now, by database. */
@@ -68,7 +68,7 @@ export class CommitWatch {
     constructor(
         channel: Channel<Commit> | undefined,
         unlogged: ReadonlySet<string>,
-        role: ConnectionRole,
+        role: DatabaseConnectionRole,
         scope: TelemetryScope,
         namespace: string,
     ) {
