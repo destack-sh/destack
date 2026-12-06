@@ -372,8 +372,8 @@ export class Gateway {
         } else if (routed.kind === "response") {
             return routed.response;
         }
-        // serve the views below the route's path, without the machine's headers
-        else if (routed.kind === "view") {
+        // serve the installation's origin below the route's path, without the machine's headers
+        else if (routed.kind === "origin") {
             const found = await this.#space.waitServing(
                 () =>
                     Installation.requireServed(this.#space.database, {

@@ -32,7 +32,7 @@ async function described(action: RouteAction | undefined) {
         header,
     ];
 
-    return action.kind === "view" ? [...forwarded, action.installation, action.mount] : forwarded;
+    return action.kind === "origin" ? [...forwarded, action.installation, action.mount] : forwarded;
 }
 
 /** Act on a request the machine routed to the space by its route's rules. */
@@ -158,14 +158,14 @@ test("apply the most specific rule", async () => {
         ["url", "GET", "https://docs.example/destack/start?v=2", null, null, null],
         [404, null],
         [
-            "view",
+            "origin",
             "GET",
             "https://eu.destack.cloud/notes/1",
             null,
             "__Host-session=1",
             null,
             installation.id,
-            { base: "", view: "notes" },
+            { kind: "view", base: "", view: "notes" },
         ],
         undefined,
         [

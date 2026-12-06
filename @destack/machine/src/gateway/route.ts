@@ -32,11 +32,11 @@ export type RouteAction =
           readonly respond: (response: Response) => Response;
       }
     | {
-          /** The route serves an installation's views below its path. */
-          readonly kind: "view";
-          /** The installation whose views serve the request. */
+          /** The route serves an installation's origin below its path: all its views, or one. */
+          readonly kind: "origin";
+          /** The installation whose origin serves the request. */
           readonly installation: Identifier<"installation">;
-          /** The views' mount below the route's path, with the view and object it fixes. */
+          /** The views the origin serves below the route's path. */
           readonly mount: ViewMount;
           /** The request, its headers changed as the rule's filters ask. */
           readonly request: Request;
@@ -154,25 +154,14 @@ export const RouteRequest = {
                 respond,
             };
         }
-        // serve the installation's whole origin below the route's path
-        else if (entry.kind === "origin") {
-            return {
-                kind: "view",
-                installation: installed.id,
-                mount: { base },
-                request: changed,
-                respond,
-            };
-        }
-        // serve the installation's view below the route's path, opening the rule's object
+        // serve the installation's whole origin below the route's path, else its one view
         else {
-            const mount = {
-                base,
-                view: entry.view,
-                ...(entry.object === undefined ? {} : { target: entry.object }),
-            };
+            const mount: ViewMount =
+                entry.kind === "origin"
+                    ? { kind: "origin", base }
+                    : { kind: "view", base, view: entry.view };
 
-            return { kind: "view", installation: installed.id, mount, request: changed, respond };
+            return { kind: "origin", installation: installed.id, mount, request: changed, respond };
         }
     },
 

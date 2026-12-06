@@ -1362,10 +1362,14 @@ export class InstallationOriginServer {
             });
         }
 
+        // read the view a route serves, which picks the static site and the page
+        const routed = page.mount.kind === "view" ? page.mount.view : undefined;
+
         // redirect as the static site's host configuration has it, before serving any file
         const files = StaticHost.publicFiles(reader.manifest, await reader.files());
-        const site = await InstallationOriginServer.#memo(this.#sites, page.image, () =>
-            StaticHost.open(reader.manifest, files, undefined, (file) => reader.load(file.path)),
+        const key = routed === undefined ? page.image : `${page.image} ${routed}`;
+        const site = await InstallationOriginServer.#memo(this.#sites, key, () =>
+            StaticHost.open(reader.manifest, files, routed, (file) => reader.load(file.path)),
         );
         const redirected = site?.redirect(pathname);
         if (redirected !== undefined) {
@@ -1451,10 +1455,10 @@ export class InstallationOriginServer {
             });
         }
 
-        // find the view the path's first segment names, the main view at the root
+        // find the routed view, else the path's view, else the main view at the root
         const [, segment = ""] = pathname.split("/");
         const views = ViewDescription.list(reader.manifest);
-        const name = segment === "" ? ViewDescription.main(views) : segment;
+        const name = routed ?? (segment === "" ? ViewDescription.main(views) : segment);
         const view = name === undefined ? undefined : views[name];
         const missing = site?.missing;
         const isMounted = view?.render.mode === "client";
@@ -1463,7 +1467,7 @@ export class InstallationOriginServer {
         const resolved = site?.resolve(pathname);
         const live =
             found.source.kind === "checkout"
-                ? ViewDescription.site(reader.manifest.outputs, undefined)
+                ? ViewDescription.site(reader.manifest.outputs, routed)
                 : undefined;
         if (live !== undefined && (resolved !== undefined || !isMounted)) {
             return await this.#site(request, url, page, live.name, siteHeaders);
@@ -2065,11 +2069,22 @@ export type ServedAt =
     | { readonly kind: "origin"; readonly origin: InstallationOrigin }
     | { readonly kind: "mount"; readonly mount: ViewMount };
 
-/** Where an origin's pages sit: below a base. */
-export interface ViewMount {
-    /** The path the pages serve below, empty at the installation's own origin. */
-    readonly base: string;
-}
+/** Where an origin's pages sit: all its views, or the one view a route serves, below a base. */
+export type ViewMount =
+    | {
+          /** The mount serves every view of the origin. */
+          readonly kind: "origin";
+          /** The path the pages serve below, empty at the installation's own origin. */
+          readonly base: string;
+      }
+    | {
+          /** The mount serves one view. */
+          readonly kind: "view";
+          /** The path the view serves below. */
+          readonly base: string;
+          /** The view. */
+          readonly view: string;
+      };
 
 /** A person a page serves, within the session or client that launched it. */
 type PagePerson = ExchangeSubject & {
@@ -2089,7 +2104,7 @@ const ANONYMOUS_VISITOR: PageVisitor = { kind: "anonymous" };
 const LAUNCH_BASE = "https://launch.invalid";
 
 /** The mount of an installation's own origin, its pages at the root. */
-const ROOT: ViewMount = { base: "" };
+const ROOT: ViewMount = { kind: "origin", base: "" };
 
 /** A sign-in an origin started at the issuer, as its cookie remembers it until it returns. */
 const SignInAttempt = schema.object({

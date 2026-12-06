@@ -2117,7 +2117,7 @@ const TXT = 16;
 const SITE_DOMAIN = "example.com";
 
 /** Write a site's build in memory: a static view's pages, an asset and a not-found page. */
-function siteBuild(crypto: Crypto): Promise<BuildReader> {
+function siteBuild(crypto: Crypto, views: readonly string[]): Promise<BuildReader> {
     const encoder = new TextEncoder();
     const files = new Map([
         ["browser/view/site/index.html", encoder.encode("<head></head><h1>Home</h1>")],
@@ -2135,6 +2135,10 @@ function siteBuild(crypto: Crypto): Promise<BuildReader> {
             ),
         ],
         ["src/server.ts", encoder.encode("export const secret = 1;")],
+        ...views.map(
+            (view) =>
+                [`browser/view/${view}/index.html`, encoder.encode(`<h1>${view}</h1>`)] as const,
+        ),
     ]);
     const site = PackageVersion.parse({
         id: "package-01996ab0-0000-7000-8000-0000000000d1",
@@ -2142,21 +2146,22 @@ function siteBuild(crypto: Crypto): Promise<BuildReader> {
         version: "2026.9.0",
     });
 
+    // declare the site and each other view as static
+    const view = {
+        entrypoint: "browser/assets/hydrate.js",
+        stylesheets: [],
+        sandbox: {},
+        screens: [],
+        opens: [],
+        categories: [],
+        audience: "person" as const,
+        packages: [],
+        render: { mode: "static" as const },
+    };
+
     return TestViewBuild.of(
         site,
-        {
-            site: {
-                entrypoint: "browser/assets/hydrate.js",
-                stylesheets: [],
-                sandbox: {},
-                screens: [],
-                opens: [],
-                categories: [],
-                audience: "person" as const,
-                packages: [],
-                render: { mode: "static" },
-            },
-        },
+        Object.fromEntries(["site", ...views].map((name) => [name, view])),
         { files },
         crypto,
     );
@@ -2204,10 +2209,61 @@ async function verifyHostname(served: Served, name: string): Promise<void> {
     await simulation.idle();
 }
 
+/** Serve a site space on a hostname, its site installed with more static views. */
+async function openSite(views: readonly string[]): Promise<{
+    readonly served: Served;
+    readonly hostname: string;
+    readonly installationId: Identifier<"installation">;
+    readonly visit: (path: string, init?: RequestInit) => Promise<[number, string]>;
+}> {
+    // serve a space of the owner's account on the region's cloud machine, which its hostnames reach
+    const home = await openHome();
+    const { computer } = home;
+    const { owner } = computer.world;
+    const login = (await computer.device.signedIn(home.login)).row;
+    const spaceId = await computer.space(login.id, owner.account, "site");
+    const served = { ...home, spaceId, address: `@${owner.handle}/site` };
+    const hostname = `www.${SITE_DOMAIN}`;
+    await verifyHostname(served, hostname);
+
+    // wait until the space's replica of its account's hostnames has the new one
+    const database = (await computer.machine.space(spaceId)).database;
+    await computer.waitUntil(database, async () => {
+        const [found] = await database
+            .select({ id: accountObject.hostname.table.id })
+            .from(accountObject.hostname.table)
+            .where(eq(accountObject.hostname.table.name, hostname));
+
+        return found !== undefined;
+    });
+
+    // install the site
+    const build = await siteBuild(computer.environment.crypto, views);
+    const site = await install(served, build, "site");
+
+    // visit as an anonymous visitor through the machine, reading each answer
+    const visit = async (path: string, init: RequestInit = {}): Promise<[number, string]> => {
+        const response = await computer.computer.fetch(
+            new Request(`https://${hostname}${path}`, init),
+        );
+        const location = response.headers.get("location");
+
+        return [response.status, location ?? (await response.text())];
+    };
+
+    return { served, hostname, installationId: site.id, visit };
+}
+
 /** Create a route in a space as its owner, serving it once the space applies it. */
 async function createRoute(
     served: Served,
-    route: { readonly hostname: string; readonly installationId: Identifier<"installation"> },
+    route: {
+        readonly hostname: string;
+        readonly path: string;
+        readonly match: "exact" | "prefix";
+        readonly installationId: Identifier<"installation">;
+        readonly rules: readonly stackObject.RouteRule[];
+    },
 ): Promise<void> {
     // create the route as the owner, at the machine serving the space
     const { device, environment } = served.computer;
@@ -2221,49 +2277,25 @@ async function createRoute(
     await stacks.route.create({
         spaceId: served.spaceId,
         hostname: route.hostname,
-        path: "/",
-        match: "prefix",
+        path: route.path,
+        match: route.match,
         installation: stackObject.installation.reference(served.spaceId, route.installationId),
-        rules: [{ entry: { kind: "origin" } }],
+        rules: [...route.rules],
     });
     await served.computer.world.simulation.idle();
 }
 
 test("serve a site on a hostname", async () => {
-    // serve a space of the owner's account on the region's cloud machine, which its hostnames reach
-    const home = await openHome();
-    const { computer } = home;
-    const { owner } = computer.world;
-    const login = (await computer.device.signedIn(home.login)).row;
-    const spaceId = await computer.space(login.id, owner.account, "site");
-    const opened = { ...home, spaceId, address: `@${owner.handle}/site` };
-    const hostname = `www.${SITE_DOMAIN}`;
-    await verifyHostname(opened, hostname);
-
-    // wait until the space's replica of its account's hostnames has the new one
-    const database = (await computer.machine.space(spaceId)).database;
-    await computer.waitUntil(database, async () => {
-        const [found] = await database
-            .select({ id: accountObject.hostname.table.id })
-            .from(accountObject.hostname.table)
-            .where(eq(accountObject.hostname.table.name, hostname));
-
-        return found !== undefined;
+    // serve the site and route the whole hostname to its origin
+    const { served, hostname, installationId, visit } = await openSite([]);
+    const { computer } = served;
+    await createRoute(served, {
+        hostname,
+        path: "/",
+        match: "prefix",
+        installationId,
+        rules: [{ entry: { kind: "origin" } }],
     });
-
-    // install the site and route the whole hostname to it
-    const site = await install(opened, await siteBuild(opened.computer.environment.crypto), "site");
-    await createRoute(opened, { hostname, installationId: site.id });
-
-    // visit as an anonymous visitor through the machine, reading each answer
-    const visit = async (path: string, init: RequestInit = {}) => {
-        const response = await computer.computer.fetch(
-            new Request(`https://${hostname}${path}`, init),
-        );
-        const location = response.headers.get("location");
-
-        return [response.status, location ?? (await response.text())];
-    };
     const etag = (
         await computer.computer.fetch(new Request(`https://${hostname}/assets/site.js`))
     ).headers.get("etag");
@@ -2332,5 +2364,30 @@ test("serve a site on a hostname", async () => {
             403,
             "link is forbidden: a route serves anonymous visitors, so open links at the installation's origin",
         ),
+    });
+});
+
+test("serve the view a route names", async () => {
+    // route the hostname to the site view, and one path to the welcome view beside it
+    const { served, hostname, installationId, visit } = await openSite(["welcome"]);
+    await createRoute(served, {
+        hostname,
+        path: "/",
+        match: "prefix",
+        installationId,
+        rules: [{ entry: { kind: "view", view: "site" } }],
+    });
+    await createRoute(served, {
+        hostname,
+        path: "/welcome",
+        match: "exact",
+        installationId,
+        rules: [{ entry: { kind: "view", view: "welcome" } }],
+    });
+
+    // serve each route's view at its path
+    expect({ root: await visit("/"), welcome: await visit("/welcome") }).toEqual({
+        root: [200, "<head></head><h1>Home</h1>"],
+        welcome: [200, "<h1>welcome</h1>"],
     });
 });
