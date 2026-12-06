@@ -41,6 +41,7 @@ import {
     type Environment,
     type FetchOptions,
     copyRequest,
+    HostAddress,
     Once,
     untilAborted,
     WebSocketUpgrade,
@@ -1232,6 +1233,13 @@ export class Machine {
         return Promise.all(this.#started.values());
     }
 
+    /** Report whether a request asks the machine's own host: its endpoint, or loopback. */
+    #isOwnHost(request: Request): boolean {
+        const { hostname } = new URL(request.url);
+
+        return hostname === new URL(this.endpoint).hostname || HostAddress.isLoopback(hostname);
+    }
+
     /** Answer liveness, and readiness over the machine and every space it started. */
     async probe(request: Request): Promise<Response | undefined> {
         const isReadiness = new URL(request.url).pathname === "/readyz";
@@ -1424,8 +1432,8 @@ export class Machine {
 
     /** Serve a request at the machine's own hosts, in the space it names. */
     async serve(request: Request, voucher?: Voucher): Promise<Response> {
-        // answer the machine's probes, while it starts too
-        const probed = await this.probe(request);
+        // answer the machine's probes at its own host alone, while it starts too
+        const probed = this.#isOwnHost(request) ? await this.probe(request) : undefined;
         if (probed !== undefined) {
             return probed;
         }

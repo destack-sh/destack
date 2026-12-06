@@ -317,6 +317,9 @@ test("serve a home's probes, schema and registries", async () => {
     }
     const machineProbes = [await machineProbe("/livez"), ready];
 
+    // leave a probe at the universe's origin to its routes, as a machine answers only at its own host
+    const elsewhere = await home.browse(new Request(`${universe.origin}/readyz`));
+
     // ask for the destack.json schema at the universe's origin
     const schemaFile = await home.browse(new Request(`${universe.origin}/schemas/destack.json`));
     const declared = await home.environment.files.readTextFile(
@@ -347,6 +350,7 @@ test("serve a home's probes, schema and registries", async () => {
     expect({
         probes,
         machineProbes,
+        elsewhere: elsewhere.status,
         schema: [
             schemaFile.status,
             schemaFile.headers.get("content-type"),
@@ -375,6 +379,7 @@ test("serve a home's probes, schema and registries", async () => {
             [200, "ok\n"],
             [200, "ok\n"],
         ],
+        elsewhere: 404,
         schema: [200, "application/schema+json", declared],
         // answer the one at the universe from the publisher's forge, and the others as not found
         atUniverse: [
