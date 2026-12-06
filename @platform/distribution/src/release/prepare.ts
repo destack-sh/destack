@@ -5,7 +5,7 @@ import { run } from "../distribution/command.ts";
 import { print } from "../distribution/output.ts";
 import { CHECKOUT } from "../distribution/checkout.ts";
 import { readCommit } from "../distribution/distribution.ts";
-import { Installer, PLATFORMS } from "../distribution/platform.ts";
+import { Installer, PLATFORMS, SIGNERS } from "../distribution/platform.ts";
 import { RepositoryConfiguration } from "../repository/configuration.ts";
 import { RepositoryRenewal } from "../repository/renewal.ts";
 
@@ -30,13 +30,14 @@ export async function prepareRelease(environment: Environment<HostCapability>): 
     const isBuilding = published === undefined || !published.isBuiltFrom(commit);
     const isPublishingBuild = isPublishing && isBuilding;
 
-    // require one runner for the platforms with a signer, as one job notarizes them together
+    // require one signer for the signed platforms, as one job on its runner notarizes them together
     const signed = PLATFORMS.filter(({ signer }) => signer !== undefined);
-    const runners = [...new Set(signed.map(({ runner }) => runner))];
-    const [signing] = runners;
-    if (signing === undefined || runners.length > 1) {
-        throw new Error(`sign the platforms on one runner, not on '${runners.join(", ")}'`);
+    const signers = [...new Set(signed.map(({ signer }) => signer))];
+    const [name] = signers;
+    if (name === undefined || signers.length > 1) {
+        throw new Error(`sign the platforms with one signer, not with '${signers.join(", ")}'`);
     }
+    const signing = SIGNERS[name].runner;
 
     // expose identical public build choices to every job
     const outputs = {
@@ -92,7 +93,7 @@ function describeInstallers(): Record<string, string>[] {
         return {
             format: installer.format,
             name: installer.name,
-            runner: installer.runner,
+            runner: SIGNERS[signer].runner,
             signer,
             targets: globTargets(platforms.map(({ target }) => target)),
         };

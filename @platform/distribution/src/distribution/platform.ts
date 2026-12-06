@@ -2,8 +2,8 @@ import { InstallerFormat } from "./catalog.ts";
 import type { Target } from "@destack/update/release";
 import type { Architecture } from "@destack/environment";
 
-/** The code signers of the platforms that sign their applications. */
-export const SIGNERS = ["apple"] as const;
+/** The code signers of signed platforms, with the runner each signs on. */
+export const SIGNERS = { apple: { runner: "macos-15" } } as const;
 
 /** The macOS application bundle Tauri builds. */
 export const APPLE_BUNDLE: Bundle = {
@@ -25,7 +25,6 @@ const LINUX_BUNDLE: Bundle = {
 const UNIVERSAL_DMG: Installer = {
     format: "dmg",
     name: "universal-apple-darwin",
-    runner: "macos-15",
 };
 
 /** The released targets, each with how it builds, signs and installs. */
@@ -77,13 +76,13 @@ export const PLATFORMS: readonly Platform[] = [
 ];
 
 /** A platform code signer. */
-export type SignerName = (typeof SIGNERS)[number];
+export type SignerName = keyof typeof SIGNERS;
 
 /** One released target: its runner, Bun runtime, native desktop bundle, signer and installers. */
 export interface Platform {
     /** The release target. */
     readonly target: Target;
-    /** The GitHub runner building and signing the target. */
+    /** The GitHub runner building the target. */
     readonly runner: string;
     /** The GitHub runner of the target's own architecture, which installs and runs its release. */
     readonly verifier: string;
@@ -133,8 +132,6 @@ export interface Installer {
     readonly format: InstallerFormat;
     /** The download name the installer publishes under in place of a target. */
     readonly name: string;
-    /** The GitHub runner building the installer. */
-    readonly runner: string;
 }
 
 /** A native installer built from the applications of every target that lists it. */
