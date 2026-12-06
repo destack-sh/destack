@@ -179,6 +179,78 @@ test("time out a silent upstream", async () => {
     expect(await listed).toEqual([
         "BAD_GATEWAY",
         "REMOTE_UNREACHABLE",
-        `could not read '${NPM_UPSTREAM}/@example%2fsilent' from npm: no answer within 10000 ms`,
+        `could not read '${NPM_UPSTREAM}/@example%2fsilent' from npm: nothing arrived for 10000 ms`,
+    ]);
+});
+
+test("read a slow tarball while npm sends it", async () => {
+    // send a listing at once and its tarball in three chunks 6 s apart, 18 s in all
+    await using simulation = testSimulation();
+    const environment = simulation.environment("mirror");
+    const chunks = ["wo", "r", "ds"].map((chunk) => new TextEncoder().encode(chunk));
+    const tarball = new TextEncoder().encode("words");
+    const digest = new Uint8Array(await environment.crypto.digest("SHA-512", tarball));
+    const npm = await upstream(tarball, `sha512-${digest.toBase64()}`, Promise.resolve());
+    const slow = async (request: Request) => {
+        // answer the tarball slowly, and everything else as npm does
+        if (!request.url.endsWith(".tgz")) {
+            return await npm.fetch(request);
+        }
+        const body = new ReadableStream<Uint8Array>({
+            async start(controller) {
+                for (const chunk of chunks) {
+                    await environment.clock.sleep(6_000);
+                    controller.enqueue(chunk);
+                }
+                controller.close();
+            },
+        });
+
+        return new Response(body);
+    };
+    await using store = await TestBuildStore.create(environment);
+    const mirror = new NpmMirror(store.cache, slow, environment);
+
+    // mirror it whole, as no chunk took 10 s
+    await mirror.listing("@example/words", ADDRESS);
+    const read = await simulation.wait(mirror.tarball("@example/words", "words-1.0.0.tgz"));
+    expect(await read.text()).toBe("words");
+});
+
+test("time out a tarball npm stops sending", async () => {
+    // send the tarball's first chunk, then nothing
+    await using simulation = testSimulation();
+    const environment = simulation.environment("mirror");
+    const npm = await upstream(
+        new TextEncoder().encode("words"),
+        "sha512-unused",
+        Promise.resolve(),
+    );
+    const stalled = async (request: Request) =>
+        request.url.endsWith(".tgz")
+            ? new Response(
+                  new ReadableStream<Uint8Array>({
+                      // send a chunk, then fail the body once the request aborts, as fetch does
+                      start(controller) {
+                          controller.enqueue(new TextEncoder().encode("wo"));
+                          request.signal.addEventListener("abort", () =>
+                              controller.error(request.signal.reason),
+                          );
+                      },
+                  }),
+              )
+            : await npm.fetch(request);
+    await using store = await TestBuildStore.create(environment);
+    const mirror = new NpmMirror(store.cache, stalled, environment);
+    await mirror.listing("@example/words", ADDRESS);
+
+    // give up once npm stays silent for 10 s
+    const read = await simulation.wait(
+        refusal(mirror.tarball("@example/words", "words-1.0.0.tgz")),
+    );
+    expect(read).toEqual([
+        "BAD_GATEWAY",
+        "REMOTE_UNREACHABLE",
+        `could not read '${NPM_UPSTREAM}/@example/words/-/words-1.0.0.tgz' from npm: nothing arrived for 10000 ms`,
     ]);
 });

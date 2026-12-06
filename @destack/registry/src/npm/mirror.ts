@@ -1,5 +1,5 @@
 import type { BuildStore } from "@destack/build/store";
-import type { Environment, FetchOptions } from "@destack/environment";
+import { type Clock, type Environment, type FetchOptions, Pipe } from "@destack/environment";
 import { Digest, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { RegistryError } from "../error/index.ts";
@@ -10,7 +10,7 @@ export const NPM_UPSTREAM = "https://registry.npmjs.org";
 /** The upstream fetches a mirror runs at once on HTTP/2: Home's 470 took 1.6 s at 64. */
 const UPSTREAM_FETCHES = 64;
 
-/** The milliseconds an upstream fetch may take: 8x the slowest of 1410 on HTTP/2, 1.2 s. */
+/** The milliseconds npm may send nothing: 8x the slowest headers of 1410 on HTTP/2, 1.2 s. */
 const UPSTREAM_TIMEOUT = 10_000;
 
 /** The packages whose tarballs a mirror notes: 256, as TypeScript's 3k versions take ~300 KB. */
@@ -265,8 +265,9 @@ export class NpmMirror {
         const waited = { ...counted, "destack.npm.fetch.wait_ms": started - asked };
         try {
             return await this.#scope.span("destack.npm.fetch", waited, async (span) => {
-                // send it over HTTP/2, all fetches sharing one connection, failing past the timeout
-                const signal = clock.timeout(UPSTREAM_TIMEOUT);
+                // send it over HTTP/2, all fetches sharing one connection, failing once npm stays silent
+                using idle = new IdleTimeout(clock, UPSTREAM_TIMEOUT);
+                const { signal } = idle;
                 const timed = new Request(request, { signal });
                 const response = await this.#fetch(timed, { protocol: "http2" }).catch(
                     (error: unknown) => {
@@ -274,7 +275,8 @@ export class NpmMirror {
                     },
                 );
 
-                // time its headers
+                // time its headers, which restart the timeout
+                idle.restart();
                 span.setAttributes({
                     "http.response.status_code": response.status,
                     "destack.npm.fetch.headers_ms": clock.now() - started,
@@ -289,8 +291,8 @@ export class NpmMirror {
                     );
                 }
 
-                // read the answer within the same timeout
-                return await read(response).catch((error: unknown) => {
+                // read the answer, each chunk restarting the timeout, as a slow link sends a large tarball for long
+                return await read(idle.watch(response)).catch((error: unknown) => {
                     throw NpmMirror.#unreachable(request, signal, error);
                 });
             });
@@ -305,7 +307,7 @@ export class NpmMirror {
         return signal.aborted
             ? RegistryError.of(
                   "REMOTE_UNREACHABLE",
-                  `could not read '${request.url}' from npm: no answer within ${UPSTREAM_TIMEOUT} ms`,
+                  `could not read '${request.url}' from npm: nothing arrived for ${UPSTREAM_TIMEOUT} ms`,
                   { cause: error },
               )
             : error;
@@ -329,5 +331,65 @@ export class NpmMirror {
     /** Read a tarball URL's file name, such as `typescript-7.0.2.tgz`. */
     static #file(tarball: string): string {
         return present(new URL(tarball).pathname.split("/").at(-1), `the file of '${tarball}'`);
+    }
+}
+
+/** A timeout that each sign of progress restarts, as an idle socket's does. */
+class IdleTimeout implements Disposable {
+    /** The signal aborted once no progress comes within the timeout. */
+    readonly signal: AbortSignal;
+    /** The controller aborting the signal. */
+    readonly #controller = new AbortController();
+    /** The clock the timer runs on. */
+    readonly #clock: Pick<Clock, "setTimeout" | "clearTimeout">;
+    /** The milliseconds without progress before the signal aborts. */
+    readonly #milliseconds: number;
+    /** The running timer's handle. */
+    #timer: number;
+
+    /** Start the timeout on a clock. */
+    constructor(clock: Pick<Clock, "setTimeout" | "clearTimeout">, milliseconds: number) {
+        // keep the clock and the timeout, and start the timer
+        this.#clock = clock;
+        this.#milliseconds = milliseconds;
+        this.signal = this.#controller.signal;
+        this.#timer = this.#start();
+    }
+
+    /** Restart the timeout on progress. */
+    restart(): void {
+        this.#clock.clearTimeout(this.#timer);
+        this.#timer = this.#start();
+    }
+
+    /** Pass a response on, restarting the timeout at each chunk of its body. */
+    watch(response: Response): Response {
+        // pass a response without a body as it is
+        if (response.body === null) {
+            return response;
+        }
+
+        // restart at each chunk, keeping the status and headers
+        const progress = new TransformStream<Uint8Array, Uint8Array>({
+            transform: (chunk, controller) => {
+                this.restart();
+                controller.enqueue(chunk);
+            },
+        });
+
+        return new Response(Pipe.through(response.body, progress), response);
+    }
+
+    /** Stop the timer. */
+    [Symbol.dispose](): void {
+        this.#clock.clearTimeout(this.#timer);
+    }
+
+    /** Start a timer aborting the signal as a timeout does. */
+    #start(): number {
+        return this.#clock.setTimeout(() => {
+            const error = new DOMException("the operation timed out", "TimeoutError");
+            this.#controller.abort(error);
+        }, this.#milliseconds);
     }
 }
