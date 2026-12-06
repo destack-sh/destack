@@ -6,13 +6,20 @@ import type {
 } from "@destack/environment/simulation";
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
-import { JsonValue, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { inject, type TestContext } from "@destack/test";
 import { Driver } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { SHOW_VARIABLE } from "@destack/test";
 import type { JSX } from "@solidjs/web";
-import { type Browser, type BrowserContext, chromium, type Page, type Response } from "playwright";
+import {
+    type Browser,
+    type BrowserContext,
+    type CDPSession,
+    chromium,
+    type Page,
+    type Response,
+} from "playwright";
 import { SCREEN } from "../preview/screen.ts";
 import { type ActionMode, LOG_PARAMETER, STAGE } from "../preview/stage.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
@@ -31,6 +38,9 @@ import { BrowserScreen, VIEWPORT } from "./screen.ts";
 
 /** The milliseconds a page may take to load. */
 const LOAD_TIME = 60_000;
+
+/** The microseconds between a step profile's samples, 80 to an 8 ms frame. */
+const STEP_SAMPLING = 100;
 
 /** Where a run plays its view scenarios: the package's preview page, or a space. */
 export type ScenarioHost =
@@ -79,6 +89,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = {
         "markup.html": { markup: {} },
+        "document.html": { document: {} },
         "screenshot.png": { screenshot: {} },
     };
 
@@ -96,19 +107,29 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     readonly #bound: ReadonlyMap<string, readonly JsonValue[]>;
     /** How run steps run actions. */
     readonly #mode: ActionMode;
+    /** The scenario the page plays. */
+    readonly #scenario: Scenario;
+    /** The page's profiler, profiling each step when the run profiles. */
+    readonly #profiler: CDPSession | undefined;
     /** Whether a step other than a call or a set was taken, after which calls are refused. */
     #hasActed = false;
+    /** The steps taken so far. */
+    #steps = 0;
 
     /** Create a driver of a page playing a scenario. */
     private constructor(
+        scenario: Scenario,
         kind: ScenarioHost["kind"],
         screen: BrowserScreen,
         browser: Browser,
         simulation: Simulation,
         address: string,
         mode: ActionMode,
+        profiler: CDPSession | undefined,
     ) {
-        // set the page's screen, the run's world and the space the steps name
+        // set the scenario, its page's screen and profiler, the run's world and the space the steps name
+        this.#scenario = scenario;
+        this.#profiler = profiler;
         this.clock = simulation.clock;
         this.#kind = kind;
         this.#simulation = simulation;
@@ -165,7 +186,21 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // bind the steps to the preview's space in a preview, else to the run's space
         const address = host.kind === "preview" ? PREVIEW_ADDRESS : host.space;
         const mode = scenario.globals?.action ?? "control";
-        const driver = new BrowserViewDriver(host.kind, screen, browser, simulation, address, mode);
+        const profiler = Driver.isProfiling()
+            ? await page.context().newCDPSession(page)
+            : undefined;
+        await profiler?.send("Profiler.enable");
+        await profiler?.send("Profiler.setSamplingInterval", { interval: STEP_SAMPLING });
+        const driver = new BrowserViewDriver(
+            scenario,
+            host.kind,
+            screen,
+            browser,
+            simulation,
+            address,
+            mode,
+            profiler,
+        );
 
         // take the start's steps with real input, as the scenario's own, but for the properties
         //  and calls the view took as it opened
@@ -185,8 +220,25 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         }
     }
 
-    /** Take one step with real input. */
+    /** Take one step with real input, saving its CPU profile when the run profiles. */
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
+        // take the step without a profile outside a profiling run
+        const profiler = this.#profiler;
+        if (profiler === undefined) {
+            return await this.#act(step);
+        }
+
+        // profile the step, then save its profile by its place among the steps
+        this.#steps += 1;
+        await profiler.send("Profiler.start");
+        await this.#act(step);
+        const { profile } = await profiler.send("Profiler.stop");
+        const name = `step-${String(this.#steps)}.cpuprofile`;
+        await Driver.save(this.#scenario, name, schema.json().parse(profile));
+    }
+
+    /** Take one step with real input. */
+    async #act(step: SetStep | Step | SimulationStep): Promise<void> {
         // take a call the view made as it opened as done
         if ("call" in step && !this.#hasActed && this.#kind === "preview") {
             return;
@@ -322,11 +374,16 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
         // wait for the stage, failing at once on an error while it loads
         const load = async () => {
-            await page.goto(`${host.origin}${OriginPath.preview}?${query.toString()}`);
+            const loaded = await page.goto(
+                `${host.origin}${OriginPath.preview}?${query.toString()}`,
+            );
             await page.waitForFunction((exposed) => exposed in globalThis, SCREEN);
+
+            return present(loaded, "the server's answer to the preview page");
         };
+        let loaded: Response;
         try {
-            await Promise.race([load(), failed]);
+            loaded = await Promise.race([load(), failed]);
         } finally {
             page.off("pageerror", onError);
             page.off("response", onResponse);
@@ -347,7 +404,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             Driver.report(scenario, `profile ${path}`, testHost().clock.now());
         }
 
-        return new BrowserScreen(page, "paused", pointer, errors);
+        return new BrowserScreen(page, "paused", pointer, errors, loaded);
     }
 
     /** Open the scenario's view in the space at its universe, its time real. */
@@ -371,9 +428,15 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             ...view,
             path: "/",
         });
-        await page.goto(`${host.universe}${OpenPath.of(address)}`);
+        const loaded = await page.goto(`${host.universe}${OpenPath.of(address)}`);
         await page.waitForFunction((exposed) => exposed in globalThis, SCREEN);
 
-        return new BrowserScreen(page, "real", pointer, errors);
+        return new BrowserScreen(
+            page,
+            "real",
+            pointer,
+            errors,
+            present(loaded, "the server's answer to the view's page"),
+        );
     }
 }

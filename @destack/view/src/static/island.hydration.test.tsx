@@ -35,7 +35,7 @@ test("hydrate an island alone", async () => {
         container.querySelector<HTMLElement>('[data-island="/src/islands/counter.tsx"]'),
         "the island root",
     );
-    const uninstall = installHydration();
+    const uninstall = installHydration(container);
     const dispose = hydrateIsland(
         root,
         Counter,
@@ -89,7 +89,7 @@ test("hydrate around server children", async () => {
         container.querySelector<HTMLElement>('[data-island="/src/islands/disclosure.tsx"]'),
         "the disclosure's root",
     );
-    const uninstall = installHydration();
+    const uninstall = installHydration(container);
     const dispose = hydrateIsland(
         root,
         Disclosure,
