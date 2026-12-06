@@ -72,10 +72,11 @@ export async function claimNames(
     // reserve the names at the universe, refusing a taken one, then confirm them
     const home = RemoteStore.of(caller.connect(accountPackage), Scope.universe.id);
     const request = RequestId.create(environment);
-    const [reserved] = await home.mutate({
+    const { results } = await home.mutate({
         id: RequestId.create(environment),
         calls: [claim.call("reserve", { ...claimant, request })],
     });
+    const [reserved] = results;
     Reservation.refuse([place], ClaimRefusal.parse(reserved).refused);
     await home.mutate({
         id: RequestId.create(environment),

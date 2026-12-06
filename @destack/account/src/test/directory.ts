@@ -56,7 +56,7 @@ export const TestDirectory = {
             origin: { package: PackageVersion.of(accountPackage) },
         });
 
-        return { claim, home: RemoteStore.served(store, owner) };
+        return { claim, home: RemoteStore.served(store, owner, Scope.universe.id) };
     },
 
     /** Run the placement calls a machine sends the account package over the universe's database. */
