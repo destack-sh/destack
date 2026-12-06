@@ -48,6 +48,7 @@ export const DatabaseError = defineErrorFamily({
         // unavailable
         CONNECTION_UNAVAILABLE: {},
         CONTENT_UNAVAILABLE: {},
+        CONTROL_UNAVAILABLE: {},
         OWNER_UNAVAILABLE: {},
 
         // broken
