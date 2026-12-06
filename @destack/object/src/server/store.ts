@@ -97,7 +97,7 @@ import {
     zip,
 } from "@destack/schema";
 import type { ServerContext } from "../workload/workload.ts";
-import { copyRequest, type Clock, type Environment } from "@destack/environment";
+import { copyRequest, waitAborted, type Clock, type Environment } from "@destack/environment";
 import { implement, type Router } from "./handler.ts";
 import type { ServerAccess, RequestContext } from "./context.ts";
 import type { PackageHandler } from "./http.ts";
@@ -584,17 +584,18 @@ export class ObjectStore {
         Catalog["served"][number],
         PackageHandler & { readonly objects: ObjectStore }
     >();
-    /** The served jobs by name and the tables they watch, which a change restarts the loop over. */
+    /** The served jobs by name and the tables they watch. */
     #controlled = "";
-    /** The next or running loop, its reload and stop signals, and its run until replaced. */
+    /** The next or running loop, its stop signal, and its run. */
     #loop = Promise.withResolvers<{
         readonly loop: ControlLoop;
-        readonly reloading: AbortSignal;
         readonly stopping: AbortSignal;
         readonly stopped: Promise<void>;
     }>();
-    /** Aborts the running loop once the served jobs change. */
+    /** Aborts once the served jobs change. */
     #reloading = new AbortController();
+    /** Settles once the loop runs the jobs of every reload and dropped the positions it left. */
+    #updating: PromiseWithResolvers<void> | undefined;
     /** Aborts once the store serves other types, which streams that left some out recompile at. */
     #serving = new AbortController();
     /** The wait for the replicas gating readiness, shared by every implemented package. */
@@ -921,7 +922,7 @@ export class ObjectStore {
         );
     }
 
-    /** Implement each newly served package, and restart the loop once the served jobs change. */
+    /** Implement each newly served package, and update the loop once the served jobs change. */
     #implement(): void {
         // keep the handlers of packages still served
         const { served } = this.#catalog;
@@ -932,7 +933,7 @@ export class ObjectStore {
             ]),
         );
 
-        // restart the loop over changed jobs
+        // update the loop to changed jobs
         const types = [...this.objects, ...this.#catalog.provisioned].map((object) =>
             ObjectTypeReference.key(object.typeReference),
         );
@@ -948,6 +949,7 @@ export class ObjectStore {
         if (controlled !== this.#controlled) {
             this.#controlled = controlled;
             this.#reloading.abort();
+            this.#updating ??= Promise.withResolvers();
             // install the next signal first, so a stream listening again hears the change after this one
             const previous = this.#serving;
             this.#serving = new AbortController();
@@ -3455,13 +3457,13 @@ export class ObjectStore {
         return [syncing, store, publishing, ...own, ...packages];
     }
 
-    /** Run the store's jobs in one loop until stopped, restarting it as the jobs change. */
+    /** Run the store's jobs in one loop until stopped, updating it as the jobs change. */
     async run(
         signal: AbortSignal,
         options: {
             /** Set a wake-up for the earliest due key, so an evicted instance runs it. */
             readonly alarm?: Alarm;
-            /** Read the process's own job sets, run beside the store's, again at each restart. */
+            /** Read the process's own job sets, run beside the store's, again at each update. */
             readonly sets?: () => readonly ControllerSet[];
         } = {},
     ): Promise<void> {
@@ -3471,43 +3473,78 @@ export class ObjectStore {
             configuration: this.#configuration,
         };
         const digest = await Digest.json(read, this.environment.crypto);
-        let previous: ControlLoop | undefined;
-        while (!signal.aborted) {
-            // take the reload signal before reading the jobs, so a reload meanwhile restarts them
-            const reloading = new AbortController();
-            this.#reloading = reloading;
 
-            // read the store's job sets and the process's
-            const sets = [
-                ...this.control().map((set) =>
-                    set.position === undefined
-                        ? set
-                        : { ...set, position: `${set.position}:${digest}` },
-                ),
-                ...(options.sets?.() ?? []).map((set) => this.#synced(set)),
-            ];
+        // take the reload signal before reading the jobs, so a reload meanwhile updates them again
+        this.#reloading = new AbortController();
 
-            // drop the positions of sets it no longer runs
-            const running = new Set(
-                sets.flatMap((set) => (set.position === undefined ? [] : [set.position])),
-            );
-            for (const name of await this.database.log.checkpoints(POSITION_PREFIX)) {
-                if (!running.has(name)) {
-                    await this.database.log.drop(name);
-                }
+        // create the loop over the jobs, dropping the positions of sets it does not run
+        const sets = this.#controlSets(digest, options.sets);
+        const loop = new ControlLoop(
+            this.database,
+            sets,
+            options.alarm === undefined ? {} : { alarm: options.alarm },
+        );
+        await this.#dropPositions(sets);
+        this.#settleUpdates();
+
+        // run it, ending the updates once it ends
+        const ended = new AbortController();
+        const stopped = loop.run(signal).finally(() => {
+            this.#loop = Promise.withResolvers();
+            ended.abort();
+        });
+        this.#loop.resolve({ loop, stopping: signal, stopped });
+
+        // update the loop as the jobs change, until it ends
+        const ending = AbortSignal.any([signal, ended.signal]);
+        while (!ending.aborted) {
+            // wait for a reload
+            await waitAborted(AbortSignal.any([ending, this.#reloading.signal]));
+            if (ending.aborted) {
+                break;
             }
 
-            // run the loop until stopped or reloaded
-            const loop = new ControlLoop(this.database, sets, {
-                ...(previous === undefined ? {} : { previous }),
-                ...(options.alarm === undefined ? {} : { alarm: options.alarm }),
-            });
-            previous = loop;
-            const stopped = loop.run(AbortSignal.any([signal, reloading.signal])).finally(() => {
-                this.#loop = Promise.withResolvers();
-            });
-            this.#loop.resolve({ loop, reloading: reloading.signal, stopping: signal, stopped });
-            await stopped;
+            // run the new jobs, then drop the positions of the sets it no longer runs
+            this.#reloading = new AbortController();
+            const updated = this.#controlSets(digest, options.sets);
+            loop.update(updated);
+            await this.#dropPositions(updated);
+            this.#settleUpdates();
+        }
+        await stopped;
+    }
+
+    /** Settle the waiters for updates once no reload asks for another. */
+    #settleUpdates(): void {
+        if (!this.#reloading.signal.aborted) {
+            this.#updating?.resolve();
+            this.#updating = undefined;
+        }
+    }
+
+    /** Read the store's job sets and the process's. */
+    #controlSets(
+        digest: string,
+        process: (() => readonly ControllerSet[]) | undefined,
+    ): ControllerSet[] {
+        // complete the store's positions by the digest, and wait for replicas in the process's sets
+        return [
+            ...this.control().map((set) =>
+                set.position === undefined
+                    ? set
+                    : { ...set, position: `${set.position}:${digest}` },
+            ),
+            ...(process?.() ?? []).map((set) => this.#synced(set)),
+        ];
+    }
+
+    /** Drop the saved positions of sets the loop no longer runs. */
+    async #dropPositions(sets: readonly ControllerSet[]): Promise<void> {
+        const running = new Set(sets.flatMap((set) => set.position ?? []));
+        for (const name of await this.database.log.checkpoints(POSITION_PREFIX)) {
+            if (!running.has(name)) {
+                await this.database.log.drop(name);
+            }
         }
     }
 
@@ -3527,10 +3564,11 @@ export class ObjectStore {
             return;
         }
 
-        // wait for it, then for the next loop once a reload, not the store's stop, ended it
+        // wait for it, then again once it runs the jobs a reload asked for
         await running.loop.idle(deadline);
-        if (running.reloading.aborted && !running.stopping.aborted) {
-            await running.stopped;
+        const updating = this.#updating;
+        if (updating !== undefined && !running.stopping.aborted) {
+            await Promise.race([updating.promise, running.stopped]);
             await this.idle(deadline);
         }
     }
