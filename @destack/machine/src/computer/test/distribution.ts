@@ -1,3 +1,5 @@
+import { TelemetryScope } from "@destack/telemetry";
+import type {} from "@destack/package/import-meta";
 import { fixtureGraph } from "@destack/build/test";
 import { Account, account } from "@destack/account/object";
 import type { Environment } from "@destack/environment";
@@ -130,50 +132,61 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         given: readonly BuildReader[] = [],
         variables: Readonly<Record<string, string>> = {},
     ): Promise<TestDistribution> {
-        // read the run's images in its store
-        await using opened = new AsyncDisposableStack();
-        const store = opened.use(await testStore(host));
-        const built = TestDistribution.built(variables);
-        const imageOf = (name: string) => present(built[name], `the run's image of ${name}`);
-        const read = async (name: string) => store.root(imageOf(name));
+        // measure the build on the host
+        const scope = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
 
-        // install the fixture Home the distribution ships in every space
-        const start = BuildManifest.package((await read(START_FIXTURE)).manifest);
-        const home = { packageId: start.id, source: { kind: "distribution" as const } };
+        return await scope.span(
+            "destack.test.distribution.build",
+            {},
+            async () => {
+                // read the run's images in its store
+                await using opened = new AsyncDisposableStack();
+                const store = opened.use(await testStore(host));
+                const built = TestDistribution.built(variables);
+                const imageOf = (name: string) =>
+                    present(built[name], `the run's image of ${name}`);
+                const read = async (name: string) => store.root(imageOf(name));
 
-        // ship the computers' own release, the platform's packages, the fixture Home, and the builds the test adds
-        const extra = await Promise.all(
-            given.map((build) => TestDistribution.#imageAt(build, store)),
-        );
-        const bundled = await TestDistribution.bundled(store, built, extra);
-        const target = DistributionPlatform.of(host.host);
-        const releases = await Promise.all(
-            bundled.map(async (image) => {
-                const root = await store.get((await store.image(image)).root);
+                // install the fixture Home the distribution ships in every space
+                const start = BuildManifest.package((await read(START_FIXTURE)).manifest);
+                const home = { packageId: start.id, source: { kind: "distribution" as const } };
 
-                return {
-                    package: BuildManifest.package(root),
-                    role: root.role,
-                    images: { [target]: image },
-                };
-            }),
-        );
-        const layer = await TestDistribution.layer(bundled, store);
+                // ship the computers' own release, the platform's packages, the fixture Home, and the builds the test adds
+                const extra = await Promise.all(
+                    given.map((build) => TestDistribution.#imageAt(build, store)),
+                );
+                const bundled = await TestDistribution.bundled(store, built, extra);
+                const target = DistributionPlatform.of(host.host);
+                const releases = await Promise.all(
+                    bundled.map(async (image) => {
+                        const root = await store.get((await store.image(image)).root);
 
-        // read the root of every bundled release, which the distribution opens by version
-        const builds = await Promise.all(bundled.map((image) => store.root(image)));
+                        return {
+                            package: BuildManifest.package(root),
+                            role: root.role,
+                            images: { [target]: image },
+                        };
+                    }),
+                );
+                const layer = await TestDistribution.layer(bundled, store);
 
-        // hand the store to the distribution
-        opened.move();
+                // read the root of every bundled release
+                const builds = await Promise.all(bundled.map((image) => store.root(image)));
 
-        return new TestDistribution(
-            home,
-            builds,
-            { releases, isLayered: true },
-            target,
-            layer,
-            TestDistribution.trees(variables),
-            store,
+                // hand the store to the distribution
+                opened.move();
+
+                return new TestDistribution(
+                    home,
+                    builds,
+                    { releases, isLayered: true },
+                    target,
+                    layer,
+                    TestDistribution.trees(variables),
+                    store,
+                );
+            },
+            { level: "info" },
         );
     }
 

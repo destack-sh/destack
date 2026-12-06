@@ -1,6 +1,5 @@
 import { installation } from "@destack/installation/object";
 import { log, LogData } from "@destack/observability/object";
-import observabilityPackage from "@destack/observability/package";
 import { eq } from "@destack/db";
 import { found, Identifier, present } from "@destack/schema";
 import * as stackObject from "@destack/installation/object";
@@ -35,11 +34,9 @@ async function openBoard(
     const { world } = home;
     const served = await TestComputer.serve(world, account, "board", options);
 
-    // install observability, which keeps the space's telemetry as Home requires it
+    // read the space's database, where observability keeps the telemetry, installed with Home
     const { computer, login, space } = served;
     const database = (await computer.machine.space(space)).database;
-    const observability = await computer.release(observabilityPackage.id);
-    await computer.install(login.id, space, observability, "observability");
 
     // publish the board as the platform's operator, and install it
     const build = await TestDistribution.fixture("board");
@@ -60,6 +57,9 @@ async function openBoard(
 
     return served;
 }
+
+// build the home world the tests copy before they run
+TestComputer.prepare({ organizations: [PUBLISHER] });
 
 test("stamp instance telemetry", async () => {
     // run the board sandboxed

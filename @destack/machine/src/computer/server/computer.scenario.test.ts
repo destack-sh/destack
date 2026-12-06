@@ -106,6 +106,9 @@ async function outcome(authorizing: Promise<void>): Promise<string> {
     return refused === "done" ? "allowed" : refused[2];
 }
 
+// build the home world the tests copy before they run
+TestComputer.prepare();
+
 test("authorize a computer's procedures", async () => {
     // allow a served service's permissionless and public procedures, and the owner's alone otherwise
     const computer = await TestComputer.open();
@@ -315,12 +318,11 @@ test("record each start", async () => {
 });
 
 test("send desktop telemetry", async () => {
+    // open the owner's home
     const { home: computer, login } = await TestComputer.home();
     const { device, machine } = computer;
     const session = await device.session(login);
     const home = accountObject.Account.home((await session.personal(session.credential.userId)).id);
-    const observability = await computer.release(observabilityPackage.id);
-    await computer.install(login, home, observability, "observability");
 
     // export a desktop's failure log to the home's observability as its person
     const now = computer.clock.now();

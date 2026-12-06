@@ -36,10 +36,13 @@ import * as accountObject from "@destack/account/object";
 import type { Login } from "@destack/account/native";
 import type { TestPerson } from "@destack/account/test";
 import { activity } from "@destack/notification/object";
-import notificationPackage from "@destack/notification/package";
 import * as stackObject from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
 import boardPackage from "@example/mention/package";
+
+// build the home worlds the tests copy before they run
+TestComputer.prepare();
+TestComputer.prepare({ organizations: [PUBLISHER] });
 
 test("follow a space's rows", async () => {
     // serve a space its universe placed on the machine
@@ -136,12 +139,10 @@ test("refuse untracked reads", async () => {
     const login = await home.signIn(OWNER_EMAIL);
     const space = await home.space(login.id, world.owner.account, "team");
 
-    // install the binders, whose sheets read through binders keeping no history
+    // install the binders, with sheets that need binder history
     const build = await TestDistribution.fixture("binder");
     await home.publish(TestDistribution.imageOf("binder"));
-    const installing: unknown = await home
-        .install(login.id, space, build, "binder")
-        .catch((error: unknown) => error);
+    const installing = await refusal(home.install(login.id, space, build, "binder"));
 
     // read the installation's reason
     const served = await home.machine.space(space);
@@ -162,7 +163,11 @@ test("refuse untracked reads", async () => {
         health: served.health.status,
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
-        installing: new TypeError(`'binder' did not apply: ${message}`),
+        installing: [
+            "PRECONDITION_FAILED",
+            "INSTALLATION_BLOCKED",
+            `cannot follow 'binder': failed with ${message}`,
+        ],
         serving: ["Refused", message],
         health: "up",
         captured: [
@@ -418,11 +423,9 @@ interface Served {
 }
 
 test("project mentions across computers", async () => {
-    // serve the owner's home on the cloud computer with its inbox, as Home requires it
-    const { home, login, organizations } = await TestComputer.home({ organizations: [PUBLISHER] });
+    // serve the owner's home on the cloud computer, its inbox installed with Home
+    const { home, organizations } = await TestComputer.home({ organizations: [PUBLISHER] });
     const { world } = home;
-    const inbox = await home.release(notificationPackage.id);
-    await home.install(login, world.owner.home, inbox, "notification");
 
     // serve the board's space on another computer behind the relay, shared with another person
     const relay = home.relay();

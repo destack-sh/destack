@@ -261,7 +261,10 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // take the fixtures, bindings, invitations and spaces the image recorded
         for (const fixture of restored.installed) {
             const files = world.simulation.environment(FILES_NODE);
-            await driver.#record(fixture, await TestDistribution.fixture(fixture, files));
+            const build = await TestDistribution.fixture(fixture, files, (cleanup) => {
+                stack.defer(cleanup);
+            });
+            await driver.#record(fixture, build);
         }
         for (const [name, outputs] of Object.entries(restored.bound)) {
             driver.#bound.set(name, outputs);
@@ -363,6 +366,9 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             const build = await TestDistribution.fixture(
                 step.release,
                 world.simulation.environment(FILES_NODE),
+                (cleanup) => {
+                    this.#stack.defer(cleanup);
+                },
             );
             await this.home.update(this.login, world.owner.home, step.update, build);
         }
@@ -535,6 +541,9 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const build = await TestDistribution.fixture(
             fixture,
             world.simulation.environment(FILES_NODE),
+            (cleanup) => {
+                this.#stack.defer(cleanup);
+            },
         );
         await this.home.install(this.login, world.owner.home, build, fixture);
         await this.#record(fixture, build);

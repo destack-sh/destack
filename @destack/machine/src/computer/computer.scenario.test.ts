@@ -26,6 +26,10 @@ const OTHER_PERSON = "user-01a10f00-0000-7000-8000-000000000002@https://universe
 /** Another client's entry in the system's keychains, which erasing leaves. */
 const OTHER_CLIENT = "client-01a10f00-0000-7000-8000-000000000005";
 
+// build the home worlds the tests copy before they run
+TestComputer.prepare();
+TestComputer.prepare({ published: ["journal"] });
+
 test("erase a stopped machine", async () => {
     // sign the owner in beside other machines', people's and clients' keychain entries
     const computer = await TestComputer.open();
@@ -58,7 +62,7 @@ test("erase a stopped machine", async () => {
 });
 
 test("answer at loopback or relay", async () => {
-    // serve a space on a computer without a relay, and on one through the region's relay
+    // enroll a computer without a relay, and one through the region's relay
     const world = await TestComputer.world();
     const relay = await TestComputer.relay(world);
     const [local, relayed] = [
@@ -66,13 +70,7 @@ test("answer at loopback or relay", async () => {
         await TestComputer.open({ world, relay: relay.url }),
     ];
     for (const computer of [local, relayed]) {
-        const login = await computer.signIn(OWNER_EMAIL);
-        await computer.enroll(login, world.owner.account);
-        await computer.space(
-            login.id,
-            world.owner.account,
-            `work-${computer.machine.id.slice(-6)}`,
-        );
+        await computer.enroll(await computer.signIn(OWNER_EMAIL), world.owner.account);
     }
 
     // wait until the relay publishes the relayed computer's tunnel, at the name it told the computer
@@ -300,6 +298,22 @@ test("serve a home's probes, schema and registries", async () => {
     };
     const probes = [await probe("/livez"), await probe("/readyz")];
 
+    // probe the machine until every space it started serves, a second at a time for a minute
+    const machineProbe = async (path: string) => {
+        const answered = await home.machine.serve(new Request(`http://127.0.0.1${path}`));
+
+        return [answered.status, await answered.text()];
+    };
+    let ready = await machineProbe("/readyz");
+    for (let second = 0; second < 60 && ready[0] !== 200; second++) {
+        await home.world.simulation.sleep(1000);
+        ready = await machineProbe("/readyz");
+    }
+    const machineProbes = [await machineProbe("/livez"), ready];
+
+    // leave a probe at the universe's origin to its routes
+    const elsewhere = await home.browse(new Request(`${universe.origin}/readyz`));
+
     // ask for the destack.json schema at the universe's origin
     const schemaFile = await home.browse(new Request(`${universe.origin}/schemas/destack.json`));
     const declared = await home.environment.files.readTextFile(
@@ -329,6 +343,8 @@ test("serve a home's probes, schema and registries", async () => {
 
     expect({
         probes,
+        machineProbes,
+        elsewhere: elsewhere.status,
         schema: [
             schemaFile.status,
             schemaFile.headers.get("content-type"),
@@ -353,6 +369,11 @@ test("serve a home's probes, schema and registries", async () => {
             [200, "ok\n"],
             [200, "ok\n"],
         ],
+        machineProbes: [
+            [200, "ok\n"],
+            [200, "ok\n"],
+        ],
+        elsewhere: 404,
         schema: [200, "application/schema+json", declared],
         // answer the one at the universe from the publisher's forge, and the others as not found
         atUniverse: [
