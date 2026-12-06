@@ -320,6 +320,25 @@ function isNone(value: unknown): boolean {
     return Array.isArray(value) ? value.length === 0 : value === undefined || value === null;
 }
 
+/** Follow an iterable's values in the browser, and take its first alone on the server. */
+export function firstOnServer<Value>(
+    values: AsyncIterable<Value>,
+): AsyncIterable<Value> | Promise<Value> {
+    // follow every value in the browser
+    if (!isServer) {
+        return values;
+    }
+
+    // take the first and close the rest, as a server render ends once every value settles
+    return (async () => {
+        for await (const value of values) {
+            return value;
+        }
+
+        throw new TypeError("a followed value ended without a first value");
+    })();
+}
+
 /** Read a query once on the server, refusing it once the signal aborts before it is ready. */
 export async function readOnce<Value>(
     query: ObjectQuery<Value>,

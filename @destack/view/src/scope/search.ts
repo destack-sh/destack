@@ -21,6 +21,7 @@ import {
     isPending,
     onCleanup,
 } from "../solid/reactive.ts";
+import { firstOnServer } from "./query.ts";
 
 /** How long typing pauses before a search follows it, in milliseconds: a fast typist's gap. */
 const PAUSE = 150;
@@ -102,12 +103,14 @@ export function useSearch(
             };
         });
 
-        // follow them together until the text or the scopes change
+        // follow them together until the text or the scopes change, the first listing alone on the server
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(searches, stopping.signal, (results) =>
-            listing(typed, results, options.limit, locale),
+        return firstOnServer(
+            follow(searches, stopping.signal, (results) =>
+                listing(typed, results, options.limit, locale),
+            ),
         );
     });
 

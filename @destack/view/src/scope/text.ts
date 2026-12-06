@@ -1,7 +1,7 @@
 import { type ObjectType, TextChange } from "@destack/object";
 import type { Submission, TextDocument } from "@destack/object/client";
 import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
-import type { ScopeOptions } from "./query.ts";
+import { firstOnServer, type ScopeOptions } from "./query.ts";
 import { useReplica } from "./replica.ts";
 
 /** A text field followed live and replaced by whole values. */
@@ -37,11 +37,11 @@ export function useText(
 
     // follow the text
     const text = createMemo(() => {
-        // follow the field until it reopens or the component goes
+        // follow the field until it reopens or the component goes, the first text alone on the server
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(opened(), stopping.signal);
+        return firstOnServer(follow(opened(), stopping.signal));
     });
 
     return {

@@ -5,7 +5,7 @@ import type { ObjectQuery, ObjectReplica, Submission } from "@destack/object/cli
 import { type Accessor, createMemo, onCleanup } from "solid-js";
 import { useView } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
-import { useClient } from "./query.ts";
+import { firstOnServer, useClient } from "./query.ts";
 import { useReplica } from "./replica.ts";
 
 /** A setting where the page stands: its value, and how to place another. */
@@ -53,15 +53,17 @@ export function useSetting<Value extends schema.Schema>(
     // resolve the setting once its replica opens, then after each change in its chain or on the device
     const replica = useReplica(setting, { scope });
     const value = createMemo(() => {
-        // stop following once the placement changes or the component goes
+        // stop following once the placement changes or the component goes, the first value alone on the server
         const { selection, at } = placement();
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(
-            replica().replica,
-            (opened) => SettingValue.query(opened, declared, selection, at),
-            stopping.signal,
+        return firstOnServer(
+            follow(
+                replica().replica,
+                (opened) => SettingValue.query(opened, declared, selection, at),
+                stopping.signal,
+            ),
         );
     });
 
