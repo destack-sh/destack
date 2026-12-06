@@ -91,16 +91,23 @@ export class Screen {
         } else if ("count" in observation) {
             return this.locateAll(observation.count).length;
         }
-        // read the whole screen's markup, refusing a screenshot, which only the browser takes
+        // read the whole screen's markup
         else if ("markup" in observation) {
             return this.container.ownerDocument.body.outerHTML;
-        } else {
-            throw new TypeError("a page's stage takes no screenshot: a browser driver takes it");
+        }
+        // refuse the served document and a screenshot
+        else {
+            throw new TypeError(
+                "a page's stage reads no served document or screenshot: a browser driver reads them",
+            );
         }
     }
 
     /** Wait until the page's work and loading content settle, refusing loads past the timeout. */
     async settle(): Promise<void> {
+        // pass a frame, so work a page defers past its paint runs on a paused clock too
+        await this.#clock.sleep(REACH_INTERVAL);
+
         // wait out the page's work, then each loading boundary's content
         await this.#idle();
         for (
