@@ -137,10 +137,13 @@ export function testImages(
         // open the key's entry while in use, evicting other keys' entries no run uses
         const cache = new ImageCache(directory, testHost().files);
         const using = await cache.open(key);
-        project.provide("images", {
-            directory: cache.entry(key),
-            openedAt: testHost().clock.now(),
-        });
+        const record = { directory: cache.entry(key), openedAt: testHost().clock.now() };
+        project.provide("images", record);
+
+        // open the same store in the setup process, as its fixture worlds build there
+        STORE.current = Promise.resolve(
+            SimulationImage.store({ ...record, files: testHost().files }),
+        );
 
         return () => using.close();
     };
