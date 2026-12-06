@@ -82,7 +82,6 @@ export const note = defineObject(
                 publish: relation("owner"),
                 archive: relation("owner"),
             },
-            // ask several factors within fifteen minutes to archive a note
             elevated: { archive: { assurance: 2, maxAge: ARCHIVE_AGE } },
         },
     },

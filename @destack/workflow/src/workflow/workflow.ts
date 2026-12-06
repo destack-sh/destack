@@ -350,7 +350,6 @@ function declareRun(
                   }),
             access: {
                 permissions: {
-                    // let the actor read and control a run, and its code advance it through its role
                     read: relation("actor"),
                     control: relation("actor"),
                     advance: none(),
@@ -420,7 +419,6 @@ function declareStep(
                 /** Whether an invoke step's run is cancelled with this run or runs on. */
                 onParentClose: field.enum(["cancel", "abandon"]).optional(),
 
-                // a placed step, which its runner does
                 /** The registered function a placed step runs, by name. */
                 function: field.string().optional(),
                 /** The input of a placed step's function. */
@@ -450,7 +448,6 @@ function declareStep(
             },
             access: {
                 relations: { runner: { subjects: [machine] } },
-                // let the run's readers and a placed step's runner read it, and the runner end it
                 permissions: {
                     read: union(through("parent", "read"), relation("runner")),
                     advance: none(),
@@ -548,7 +545,6 @@ function declareTrigger(
             constraints: { name: { kind: "unique", on: ["scope", "name"] } },
             access: {
                 permissions: {
-                    // let the space's readers read and its managers create and pause triggers, and the store fire them
                     read: through("scope", "read"),
                     manage: through("scope", "manage"),
                     advance: none(),
