@@ -1,7 +1,7 @@
 import { ObjectReference } from "@destack/sync";
 import { Duration, type Identifier, present, schema } from "@destack/schema";
 import { boolean, type ColumnBuilder, index, uniqueIndex } from "@destack/db";
-import type { ObjectType } from "../object/object.ts";
+import type { ObjectType, PermissionOf } from "../object/object.ts";
 import { field, type FieldOf } from "../field/field.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
 
@@ -13,9 +13,12 @@ export const ParentInput = ObjectReference.extend({
 export type ParentInput = schema.Infer<typeof ParentInput>;
 
 /** The options of nesting under a parent. */
-export type NestedDefinition<Permissions extends string = string> = {
+export type NestedDefinition<
+    Permissions extends string = string,
+    Parent extends ObjectType | "self" | "any" = ObjectType | "self" | "any",
+> = {
     /** The parent type, "self" for a tree, or "any" for attachments. */
-    readonly in: ObjectType | "self" | "any";
+    readonly in: Parent;
     /** Whether an object may have no parent. */
     readonly optional?: boolean;
     /** Whether a parent has at most one, which extends it, such as a task extending an email. */
@@ -23,10 +26,17 @@ export type NestedDefinition<Permissions extends string = string> = {
     /** Delete children with their parent, trash them with it, or refuse deleting it. */
     readonly delete?: "cascade" | "trash" | "restrict";
     /** The parent permission that adds an object under it, by creating or moving it there. */
-    readonly add: string;
+    readonly add: ParentPermission<Permissions, Parent>;
     /** The permission moving an object to another parent. */
     readonly move?: Permissions;
 };
+
+/** The permissions of a parent: its type's, the type's own in a tree, any for attachments. */
+type ParentPermission<Permissions extends string, Parent> = Parent extends ObjectType
+    ? PermissionOf<Parent>
+    : Parent extends "self"
+      ? Permissions
+      : string;
 
 /** The parent field of a nested object: a local reference to any type, its owner type or itself. */
 export type ParentFieldMap<Name extends string, Parent> = Parent extends {

@@ -485,6 +485,7 @@ export const notebook = defineObject({
     plural: "notebooks",
     title: t`Notebooks`,
     container: "scope",
+    access: { permissions: ["write"] },
 });
 
 // a note nests in a notebook
@@ -585,7 +586,7 @@ export const task = defineObject(
     },
     (method) => ({
         get: method.get("read"),
-        list: method.list("read"),
+        list: method.list(),
         update: method.update("write"),
     }),
 );
@@ -1329,6 +1330,7 @@ const notebook = defineObject({
     plural: "notebooks",
     title: t`${plural(argument("count"), { one: "Notebook", other: "Notebooks" })}`,
     container: "scope",
+    access: { permissions: ["write"] },
     fields: {
         name: field.string(),
         noteCount: field.rollup("count", "notes", { where: { deletedAt: { isNull: true } } }),
@@ -1667,7 +1669,7 @@ const note = defineObject(
         fields: { title: field.string(), starred: field.boolean().default(false) },
         access: { permissions: ["read", "write"] },
     },
-    (method) => ({ list: method.list("read"), update: method.update("write") }),
+    (method) => ({ list: method.list(), update: method.update("write") }),
 );
 
 /** Print the note titles as they change, star a note, and undo it. */

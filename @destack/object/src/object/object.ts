@@ -5028,6 +5028,15 @@ type DeclaredPermissions<Definition> = Definition extends {
 type Checked<Definition extends ObjectDefinition> = ObjectTraits<
     DefinedPermissions<Definition> | RolePermission
 > & {
+    /** The parent, adding objects by one of its permissions. */
+    readonly nested?: NestedDefinition<
+        DefinedPermissions<Definition> | RolePermission,
+        Option<Definition, "nested"> extends {
+            readonly in: infer Parent extends ObjectType | "self" | "any";
+        }
+            ? Parent
+            : ObjectType | "self" | "any"
+    >;
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: readonly DefinedPermissions<Definition>[];
     /** Sensitive permissions that apply only after the authentication each requires. */
