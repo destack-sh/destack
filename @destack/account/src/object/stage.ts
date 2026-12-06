@@ -43,7 +43,7 @@ export const stage = defineObject(
     (method) => ({
         create: method.create("write", { visibility: "package" }),
         get: method.get("read"),
-        list: method.list("read"),
+        list: method.list(),
         delete: method.delete("write", { visibility: "package" }),
     }),
 );

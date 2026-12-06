@@ -34,10 +34,7 @@ export const hostname = defineObject(
                 manage: through("account", "manage"),
             },
         },
-        traits: [
-            // replicate an account's hostnames into its spaces
-            propagated({}),
-        ],
+        traits: [propagated({})],
     },
     (method) => ({
         create: method.create("manage", { fields: ["name"] }),

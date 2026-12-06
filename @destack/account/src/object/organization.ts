@@ -6,7 +6,7 @@ import { AccountHandle } from "../address/handle.ts";
 import { RegionCode } from "./region.ts";
 import { sudo } from "../authentication/sudo.ts";
 import { DisplayName } from "./display-name.ts";
-import { recoverable } from "@destack/object";
+import { trashable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** A membership in an organization: a relation to its users, granted by its managers. */
@@ -37,7 +37,6 @@ export const organization = defineObject(
         container: "scope",
         access: {
             relations: {
-                // add members by relation, at least one owner
                 owner: { ...MEMBERSHIP, grantedBy: "administer", isRequired: true },
                 admin: MEMBERSHIP,
                 billing: MEMBERSHIP,
@@ -52,25 +51,23 @@ export const organization = defineObject(
                     relation("member"),
                     relation("guest"),
                 ),
-                view: union(relation("owner"), relation("admin"), relation("member")),
+                member: union(relation("owner"), relation("admin"), relation("member")),
                 manage: union(relation("owner"), relation("admin")),
                 bill: union(relation("owner"), relation("billing")),
                 administer: relation("owner"),
-                list: permission("read"),
                 replicate: contained(principal.space),
                 update: permission("manage"),
                 delete: permission("administer"),
                 place: none(),
-                // leave the organization's resources undeclared, as no space is its home
                 provision: none(),
             },
             reserved: ["administer", "replicate", "place", "provision"],
             elevated: { delete: sudo, administer: sudo },
         },
-        traits: [recoverable({ within: { days: 30 }, by: "delete" })],
+        traits: [trashable({ within: { days: 30 }, by: "delete" })],
     },
     (method) => ({
-        list: method.list("list"),
+        list: method.list(),
         create: method.create("update", {
             fields: ["name", "image", "kind"],
             input: schema.object({

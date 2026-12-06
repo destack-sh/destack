@@ -601,7 +601,7 @@ test("decide account access", async () => {
     const decided = await Promise.all(
         [owner.subject, member.subject].map(async (subject) => [
             await decide(subject, group.permission("read"), readers),
-            await decide(subject, group.permission("update"), readers),
+            await decide(subject, group.permission("write"), readers),
             await decide(subject, group.permission("read"), others),
             await decide(subject, account.permission("read"), onAccount),
         ]),

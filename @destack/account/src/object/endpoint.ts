@@ -24,10 +24,8 @@ export const endpoint = defineObject(
         },
         constraints: { machine: { kind: "unique", on: ["parent"] } },
         access: {
-            // let the universe's signed-in role grant reading endpoints, and the machine's declaration and relay record them
             permissions: {
                 read: none(),
-                list: none(),
                 record: through("parent", "record"),
                 withdraw: through("parent", "revoke"),
             },

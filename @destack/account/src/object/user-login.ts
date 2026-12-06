@@ -40,7 +40,7 @@ export const userLogin = defineObject(
             permissions: ["read", "list"],
         },
     },
-    (method) => ({ list: method.list("list") }),
+    (method) => ({ list: method.list() }),
 );
 /** A persisted way a user signs in. */
 export type UserLogin = SelectRecord<typeof userLogin.table>;

@@ -1,7 +1,7 @@
 import { anyone, Contact, none, principal, relation, union, Invitation } from "@destack/access";
 import { and, eq, isNull, type Row, type SQL, type SelectRecord, Table } from "@destack/db";
 import type { DatabaseConnection, Transaction } from "@destack/db/database";
-import { defineObject, field, recoverable, shareable } from "@destack/object";
+import { defineObject, field, trashable, shareable } from "@destack/object";
 import { argument, LocaleTag, plural, t } from "@destack/locale";
 import { type Identifier, schema, TimeZone } from "@destack/schema";
 import { Subject } from "@destack/sync";
@@ -51,34 +51,25 @@ export const user = defineObject(
             represents: principal.user,
             relations: {
                 self: { subjects: [principal.user] },
-                // the person's home space, acting for them in their scope
                 home: { subjects: [principal.space] },
                 delegate: { subjects: [principal.user], grantedBy: "delegate" },
                 public: { subjects: [anyone.all()] },
             },
             permissions: {
-                // anyone reads a person's public profile, the person alone their private fields
                 read: union(relation("self"), relation("public")),
-                // the person's private fields
                 self: relation("self"),
-                // the person's home, following replicas on their behalf
                 follow: relation("home"),
-                // the person's home, reading where the person receives notifications
                 recipient: relation("home"),
                 update: relation("self"),
                 delegate: relation("self"),
                 impersonate: relation("delegate"),
                 delete: relation("self"),
-                // the platform's operators alone, never the person
                 suspend: none(),
             },
             reserved: ["suspend"],
             elevated: { delegate: sudo, impersonate: sudo, delete: sudo, suspend: sudo },
         },
-        traits: [
-            recoverable({ within: { days: 30 }, by: "delete" }),
-            shareable({ by: "delegate" }),
-        ],
+        traits: [trashable({ within: { days: 30 }, by: "delete" }), shareable({ by: "delegate" })],
     },
     (method) => ({
         update: method.update("update", {

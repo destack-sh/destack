@@ -37,8 +37,7 @@ export const identity = defineObject(
             subject: field.string(schema.string().min(1)).immutable(),
         },
         access: {
-            // let the universe's roles grant reading and extending identities, signatures deciding each change
-            permissions: { read: none(), list: none(), start: none(), extend: none() },
+            permissions: { read: none(), start: none(), extend: none() },
         },
     },
     (method) => ({
@@ -90,7 +89,6 @@ export const operation = defineObject(
         access: {
             permissions: {
                 read: through("parent", "read"),
-                list: through("parent", "read"),
                 extend: through("parent", "extend"),
             },
         },

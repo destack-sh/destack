@@ -242,7 +242,7 @@ test("refuse machine self-sharing", async () => {
     const self = fixture.as(enrolled);
     const target = machine.reference(accountId, enrolled.machineId);
 
-    // share it and unmask its telemetry as the machine itself
+    // share it and reveal its telemetry as the machine itself
     const shared = await refusal(
         self.client(objectPackage).relationship.create({
             scope: accountId,
@@ -258,14 +258,14 @@ test("refuse machine self-sharing", async () => {
         accountId,
         AccessContext.of(Caller.of(self.subject), fixture.store.clock.now()),
     );
-    const unmasked = await authorizer.check(snapshot, machine.permission("unmask"), target, access);
-    expect({ shared, unmasked }).toEqual({
+    const revealed = await authorizer.check(snapshot, machine.permission("reveal"), target, access);
+    expect({ shared, revealed }).toEqual({
         shared: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
             "permission 'machine.share' is forbidden: machine 'universe/machine-01a0f4c2-c400-774e-b076-69e9961c2e05' cannot share machine 'account-01a0f4c2-c400-7709-8051-b2000000423b/machine-01a0f4c2-c400-774e-b076-69e9961c2e05'",
         ],
-        unmasked: { isAllowed: false },
+        revealed: { isAllowed: false },
     });
 });
 

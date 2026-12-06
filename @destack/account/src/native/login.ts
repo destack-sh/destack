@@ -35,7 +35,6 @@ export const login = defineObject({
         subject: { kind: "unique", on: ["scope", "issuer", "subject"] },
     },
     access: {
-        // let the people signed in on the device read and write them
         permissions: { read: through("device", "use"), write: through("device", "use") },
     },
 });

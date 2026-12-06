@@ -99,7 +99,6 @@ export const client = defineObject(
                 kind: "check",
                 condition: { OR: [{ push: { isNull: true } }, { kind: "browser" }] },
             },
-            // let each issuer's subject act for one owner alone, while its client stands
             workflow: {
                 kind: "index",
                 on: ["issuer", "subject"],
@@ -127,7 +126,6 @@ export const client = defineObject(
         access: {
             represents: principal.client,
             permissions: {
-                // the person's clients, through roles on their scope, and an account's through its managers
                 read: MANAGERS,
                 list: MANAGERS,
                 trust: MANAGERS,
@@ -137,20 +135,16 @@ export const client = defineObject(
                 update: none(),
                 verify: none(),
                 rotate: none(),
-                // the person's home too, dropping a browser its push service forgot (RFC 8030 410 Gone)
                 unsubscribe: through("user", "recipient"),
                 revoke: MANAGERS,
                 report: none(),
             },
             elevated: { issue: sudo },
         },
-        traits: [
-            // replicate a user's clients into the scopes inside the user's scope
-            propagated({}),
-        ],
+        traits: [propagated({})],
     },
     (method) => ({
-        list: method.list("list"),
+        list: method.list(),
         create: method.create("create", {
             fields: [
                 "name",

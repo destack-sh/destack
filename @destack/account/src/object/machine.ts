@@ -6,7 +6,7 @@ import {
     type MethodInput,
     defineObject,
     field,
-    recoverable,
+    trashable,
 } from "@destack/object";
 import { ServerRuntime } from "@destack/package/runtime";
 import { canonicalize, type Identifier, schema } from "@destack/schema";
@@ -131,7 +131,6 @@ export const machine = defineObject(
             /** Whether its account enrolled it or a provider runs it for the platform. */
             kind: field.enum(["self", "managed"]),
 
-            // the fields of a self-hosted machine, null for a managed one
             /** The operating system of a self-hosted machine. */
             platform: field.enum(PLATFORMS).optional(),
             /** The processor architecture of a self-hosted machine. */
@@ -139,7 +138,6 @@ export const machine = defineObject(
             /** The hardware model of a self-hosted machine. */
             model: field.string(SelfMachine.shape.model).optional(),
 
-            // the fields of a managed machine, null for a self-hosted one
             /** The jurisdiction a managed machine serves. */
             region: field.reference(region, { delete: "restrict" }).optional(),
             /** The provider running a managed machine. */
@@ -151,7 +149,6 @@ export const machine = defineObject(
             /** The SKU rating each meter of the machine's spaces, by meter key. */
             rates: field.json(schema.record(schema.string(), schema.string())).default({}),
 
-            // the machine's status and contact
             /** Whether the machine hosts new work, drains existing work, or neither. */
             status: field.enum(MACHINE_STATUSES).default("enabled"),
             /** The Destack version the machine last reported. */
@@ -164,8 +161,6 @@ export const machine = defineObject(
             update: field.json(MachineUpdate).optional(),
             /** When the machine last left its home, or enrolled, in UTC epoch milliseconds. */
             lastSeenAt: field.time().optional(),
-
-            // its spaces, which stay on it
         },
         constraints: {
             scopeId: { kind: "unique", on: ["scope", "id"] },
@@ -200,17 +195,13 @@ export const machine = defineObject(
         access: {
             represents: principal.machine,
             relations: {
-                // the people of other accounts who operate and observe the machine
                 operator: { subjects: [account.members("member")], grantedBy: "share" },
-                // the accounts whose spaces and steps the machine hosts, every account for a shared pool
                 tenant: { subjects: [account.policy, account.all()], grantedBy: "host" },
                 self: { subjects: [principal.machine], grantedBy: null },
-                // NOTE #Security: every machine verifies every machine's keys, to check its peers in moves
                 peers: { subjects: [principal.machine.all()] },
             },
             permissions: {
                 read: union(relation("operator"), relation("self")),
-                // let the account's servers and its sellers find its machines, the sellers to meter their hours
                 list: union(
                     permission("read"),
                     through("account", "serve"),
@@ -226,41 +217,34 @@ export const machine = defineObject(
                 rotate: relation("self"),
                 rename: relation("self"),
                 operate: union(relation("operator"), relation("self")),
-                // let the accounts it hosts place their spaces and steps on it
                 place: relation("tenant"),
-                // NOTE #Security: let a machine host any account, as it hosts each person signing in on it
                 host: union(relation("self"), through("account", "manage")),
-                // let the machine record its own endpoint and tunnel
                 record: relation("self"),
                 relay: relation("self"),
 
-                // let the account's members read the machine's telemetry, its managers unmasked, and the machine forward it
                 observe: relation("operator"),
                 analyze: relation("operator"),
-                unmask: through("account", "manage"),
+                reveal: through("account", "manage"),
                 serve: relation("self"),
-                // let whoever replicates the account replicate its machines' chains, and its machines each other's
                 replicate: union(
                     relation("self"),
                     through("account", "replicate"),
                     through("account", "serve"),
                 ),
                 delete: relation("self"),
-                // let the machine revoke its own keys, as every key holder declares
                 revoke: relation("self"),
                 update: none(),
                 leave: none(),
-                // let the account's managers share the machine with operators
                 share: through("account", "manage"),
                 declare: none(),
                 rate: none(),
             },
             reserved: ["rotate", "serve", "replicate"],
         },
-        traits: [recoverable({ within: { days: 30 }, by: "delete" })],
+        traits: [trashable({ within: { days: 30 }, by: "delete" })],
     },
     (method) => ({
-        list: method.list("list"),
+        list: method.list(),
         enroll: method.create("enroll", {
             fields: ["name", "version", "runtimes"],
             variants: { kind: { self: SELF_COLUMNS, managed: MANAGED_COLUMNS } },

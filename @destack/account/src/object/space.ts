@@ -94,7 +94,6 @@ export const space = defineObject(
         },
         indexes: { name: { on: ["name"], across: () => account, renamed: "former" } },
         presentable: { card: ["name", "tenancy"] },
-        // keep each change, as the tracked objects read through a space decide their past reads by it
         retention: "history",
         constraints: {
             account: {
@@ -109,43 +108,29 @@ export const space = defineObject(
         container: "scope",
         access: {
             represents: principal.space,
-            // let a change ask the space's managers as one set, as its plans do
             contributes: [{ object: () => approval, relation: "approver", members: "manage" }],
             relations: {
-                // the outsiders who find the space without reading it
                 guest: { subjects: [principal.user, anyone.all()], grantedBy: "manage" },
-                // the machine the space moves to, which its placement relates while the move runs
                 receiver: { subjects: [principal.machine], grantedBy: "receive" },
-                // the machine the space is placed on, related by its placement
                 machine: { subjects: [principal.machine], grantedBy: "receive" },
-                // the home of the space's account, related as the space is created
                 home: { subjects: [principal.space], grantedBy: "receive" },
             },
             permissions: {
-                // let the space's managers, the machines serving it and each space itself read its row
                 read: union(permission("manage"), permission("serve"), contained(principal.space)),
-                // let the space's readers, its guests and the installations living in it find it
                 list: union(permission("read"), relation("guest"), contained()),
                 create: permission("write"),
-                // let the account's managers manage its spaces, beside the owners its sharing binds
                 manage: through("account", "manage"),
                 update: permission("manage"),
                 delete: permission("manage"),
                 rotate: permission("manage"),
-                // leave the space's resources to its installations, which declare them
                 provision: none(),
-                // let the platform relate the machine a move targets
                 receive: none(),
-                // let the space and its installations and the machines serving it or receiving it replicate its chain
                 replicate: union(contained(), relation("receiver"), permission("serve")),
 
-                // let the space's readers read its operational telemetry and product analytics, its managers unmasked
                 observe: permission("read"),
                 analyze: permission("read"),
-                unmask: permission("manage"),
-                // let the machine it is placed on and its account's home serve it
+                reveal: permission("manage"),
                 serve: union(relation("machine"), relation("home")),
-                // let the space and the machines serving it control it, so a machine finalizes the space it removed
                 control: union(self(), permission("serve")),
             },
             reserved: ["replicate", "receive", "serve", "provision"],
@@ -153,7 +138,6 @@ export const space = defineObject(
             suspended: ["read", "list", "update", "manage"],
         },
         traits: [
-            // report the universe's placing and the serving machine's limits, which releases a deleted space
             controlled({
                 conditions: [PLACE_CONDITION, LIMIT_CONDITION],
                 finalizers: [LIMIT_CONDITION],
@@ -163,7 +147,7 @@ export const space = defineObject(
         ],
     },
     (method) => ({
-        list: method.list("list"),
+        list: method.list(),
         // make a new space the owner of itself, since its code acts in it
         create: method.create("create", {
             fields: ["name", "title", "home", "role"],

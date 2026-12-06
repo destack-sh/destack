@@ -82,7 +82,7 @@ export const key = defineObject(
         traits: [nested({ in: "any", add: "rotate" })],
     },
     (method) => ({
-        list: method.list("list"),
+        list: method.list(),
         create: method.create("rotate", {
             fields: ["publicKey"],
             input: schema.object({ proof: CompactProof }),

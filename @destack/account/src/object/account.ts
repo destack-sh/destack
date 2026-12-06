@@ -20,7 +20,7 @@ import {
     defineObject,
     field,
     type MethodContext,
-    recoverable,
+    trashable,
     shareable,
 } from "@destack/object";
 import { Identifier, schema } from "@destack/schema";
@@ -61,7 +61,6 @@ export const account = defineObject(
             handle: { on: ["handle"], across: () => universe, renamed: "former" },
             lookalike: { on: ["handle"], across: () => universe, fold: "hyphens" },
         },
-        // keep each change, as the tracked objects read through its spaces decide their past reads by it
         retention: "history",
         constraints: {
             handle: { kind: "index", on: ["handle"] },
@@ -77,72 +76,54 @@ export const account = defineObject(
         access: {
             attributes: { kind: "string" },
             relations: {
-                // the region's merchant, related as each account is created
                 merchant: { subjects: [region.members("sell")], grantedBy: "place" },
-                // the machines serving the account's spaces, which its sellers meter by
                 server: { subjects: [principal.machine], grantedBy: "place" },
-                // the account's home space, and the installations living in it
                 home: { subjects: [principal.space, principal.space.members(CONTAINED)] },
-                // the people and the clients the account's managers let publish packages under its name
                 publisher: {
                     subjects: [principal.user, principal.client],
                     grantedBy: "manage",
                     open: true,
                 },
-                // anyone, who finds the account's profile without reading it
                 public: { subjects: [anyone.all()] },
             },
             permissions: {
-                // inherit from the organization: its members view and its administrators manage
-                member: through("organization", "view"),
-                // let the person, the organization's viewers, the account's contents and its merchant read it
+                member: through("organization", "member"),
                 read: union(
                     through("user", "self"),
                     contained(principal.space, principal.machine),
-                    through("organization", "view"),
+                    through("organization", "member"),
                     relation("merchant"),
+                    permission("serve"),
                 ),
                 comment: through("organization", "manage"),
-                edit: through("organization", "manage"),
-                // let the person of a personal account and an organization's managers manage it
                 manage: union(through("user", "self"), through("organization", "manage")),
                 bill: union(permission("manage"), through("organization", "bill")),
-                list: union(permission("view"), relation("public")),
-                // let those reading or serving the account see it whole, its replicas among them
-                view: union(permission("read"), permission("serve")),
-                // let the account's region's merchant sell to it: bill, meter and announce its usage
+                list: union(permission("read"), relation("public")),
                 sell: relation("merchant"),
-                // let the account's spaces and its region's merchant replicate it, the merchant to bill and meter it
                 replicate: union(contained(principal.space), relation("merchant")),
-                // let the account's home and its machines serve it
                 serve: union(relation("home"), contained(principal.machine), relation("server")),
-                // let the account's spaces claim the names of their objects in the account
                 claim: contained(principal.space),
-                // let the person or the organization's managers found accounts in their scope
                 create: union(through("user", "self"), through("organization", "manage")),
                 update: permission("manage"),
                 delete: permission("manage"),
-                // let the account's managers and its publishers publish packages under the account's name
                 publish: union(permission("manage"), relation("publisher")),
                 administer: permission("manage"),
                 impersonate: permission("manage"),
                 verify: permission("manage"),
                 place: none(),
-                // let the account's home declare and provision the account's own resources
                 provision: relation("home"),
             },
-            // show those who find the account without reading it its profile, region, revision and trash state
             guard: {
-                read: "view",
+                read: "read",
                 except: ["handle", "name", "kind", "region", "revision", "deletedAt"],
             },
             reserved: ["administer", "replicate", "serve", "sell", "claim", "place", "provision"],
             elevated: { delete: sudo, administer: sudo, impersonate: sudo },
         },
-        traits: [recoverable({ within: { days: 30 }, by: "delete" }), shareable({})],
+        traits: [trashable({ within: { days: 30 }, by: "delete" }), shareable({})],
     },
     (method) => ({
-        list: method.list("list"),
+        list: method.list(),
         create: method.create("create", {
             fields: ["handle", "name", "kind", "region"],
             isPredicted: false,

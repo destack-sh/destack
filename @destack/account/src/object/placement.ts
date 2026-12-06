@@ -265,7 +265,6 @@ export const placement = defineObject(
             status: field.enum(PLACEMENT_STATUSES).default("starting"),
         },
         constraints: {
-            // place each space once, whichever account it belongs to
             space: { kind: "unique", on: ["space"] },
             epoch: { kind: "check", condition: { epoch: { gt: 0 } } },
             target: {
@@ -290,7 +289,6 @@ export const placement = defineObject(
         },
         access: {
             relations: {
-                // the placed space itself
                 space: { subjects: [principal.space], grantedBy: null },
             },
             permissions: {
@@ -305,9 +303,7 @@ export const placement = defineObject(
                 create: none(),
                 place: union(relation("machine"), relation("target")),
                 move: relation("machine"),
-                // the universe decides where the tenancy places the space
                 decide: none(),
-                // the machine serving the space alone, which owners' roles leave out
                 serve: relation("machine"),
             },
             reserved: ["serve"],
@@ -401,7 +397,6 @@ export const assignment = defineObject(
             machine: { kind: "index", on: ["machine"] },
         },
         access: {
-            // let the machine with the work and the machine serving the space read it
             permissions: {
                 read: union(relation("machine"), through("placement", "move")),
                 give: none(),

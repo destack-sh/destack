@@ -38,7 +38,7 @@ export const passkey = defineObject(
             permissions: ["read", "list"],
         },
     },
-    (method) => ({ list: method.list("list") }),
+    (method) => ({ list: method.list() }),
 );
 /** A persisted WebAuthn credential. */
 export type Passkey = SelectRecord<typeof passkey.table>;

@@ -25,16 +25,12 @@ export const claim = defineObject(
         scope: "universe",
         access: {
             relations: {
-                // the space the name belongs to
                 space: { subjects: [principal.space], grantedBy: null },
-                // a space claiming its own name
                 object: { subjects: [principal.space], grantedBy: null },
-                // the account the name belongs to
                 account: { subjects: [account.policy], grantedBy: null },
             },
             permissions: {
                 read: none(),
-                // let a space claim the names it owns, and an account's spaces the account's names
                 claim: union(relation("space"), relation("object"), through("account", "claim")),
                 resolve: none(),
             },

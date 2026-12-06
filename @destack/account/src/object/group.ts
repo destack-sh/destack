@@ -22,7 +22,6 @@ export const group = defineObject(
         },
         access: {
             represents: principal.group,
-            // let a change ask a group's members as one set, as GitHub asks a team
             contributes: [{ object: () => approval, relation: "approver", members: "member" }],
             relations: {
                 member: {
@@ -35,10 +34,8 @@ export const group = defineObject(
                 },
             },
             permissions: {
-                create: through("organization", "manage"),
                 read: through("organization", "read"),
-                update: through("organization", "manage"),
-                delete: through("organization", "manage"),
+                write: through("organization", "manage"),
                 share: through("organization", "manage"),
             },
         },
@@ -47,16 +44,16 @@ export const group = defineObject(
                 in: "self",
                 optional: true,
                 delete: "restrict",
-                add: "update",
-                move: "update",
+                add: "write",
+                move: "write",
             }),
             shareable({ by: "share" }),
         ],
     },
     (method) => ({
-        create: method.create("create", { fields: ["name"] }),
-        update: method.update("update", { fields: ["name"] }),
-        delete: method.delete("delete"),
+        create: method.create("write", { fields: ["name"] }),
+        update: method.update("write", { fields: ["name"] }),
+        delete: method.delete("write"),
     }),
 );
 /** A group of an account or an organization. */
