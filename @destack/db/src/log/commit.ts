@@ -1043,7 +1043,7 @@ export class Transaction {
         this.#records.push(key === undefined ? { write } : { write, key });
     }
 
-    /** Commit without checking the reads: for writes that stand at the base whatever changed since. */
+    /** Commit without checking the reads, for writes that stand whatever changed since the base. */
     ignoreReads(): void {
         this.#isReadChecked = false;
     }
