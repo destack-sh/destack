@@ -202,6 +202,51 @@ test("split a transaction's time into its statements' and the time between them"
     }).toEqual({ statements: 0, idle: 0.005 });
 });
 
+testOn("sqlite")("add a wait for the connection to the spans waiting", async () => {
+    // open a database on a clock that moves only when the test moves it
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    let now = 0;
+    const monotonic = { now: () => now };
+    const environment = { ...world, telemetry: { ...world.telemetry, monotonic } };
+    const storage = await TestDatabase.create([note], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+
+    // hold the connection in a transaction once it wrote a note
+    const written = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const writing = storage.database.transaction(async (transaction) => {
+        await transaction.insert(note).values({ id: "a", body: "first" }).execute();
+        written.resolve();
+        await held.promise;
+    });
+    await written.promise;
+
+    // read in a span meanwhile, which waits 5 ms for the connection
+    const reading = scope.span(
+        "test.read",
+        {},
+        async () => await storage.database.select().from(note),
+    );
+    await simulation.idle();
+    now += 5;
+    held.resolve();
+    await Promise.all([writing, reading]);
+
+    // expect the 5 ms on the reading span as its wait, none in its one statement
+    const span = simulation.telemetry.spans.findLast((each) => each.name === "test.read");
+    expect(span?.attributes).toEqual({
+        "db.client.connection.wait_time": 0.005,
+        "db.client.operation.count": 1,
+        "db.client.operation.duration": 0,
+        "db.client.operation.write.count": 0,
+        "db.response.returned_rows": 1,
+        "destack.span.elapsed": 0.005,
+        "destack.span.outermost": true,
+    });
+});
+
 testOn("sqlite")(
     "measure a transaction's statements in its span after an await loses the context",
     async () => {

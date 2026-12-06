@@ -1,5 +1,5 @@
 import type { DatabaseEnvironment } from "../database/connection.ts";
-import type { Environment, Scheduler } from "@destack/environment";
+import { type Environment, type Scheduler, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 import { Cache } from "../cache/cache.ts";
@@ -9,6 +9,9 @@ import type { SqlLimits } from "../database/session.ts";
 
 /** SQLite's default limits: 32,766 values since 3.32, SQLITE_MAX_COLUMN 2,000. */
 export const SQLITE_LIMITS: SqlLimits = { variables: 32_766, columns: 2_000 };
+
+/** The histogram and span total of the time spent waiting for a connection, after OpenTelemetry. */
+const WAIT = "db.client.connection.wait_time";
 
 /** The most prepared statement texts per connection: a package runs 400 to 600 of 2 to 10 KB. */
 const PREPARED_TEXTS = 512;
@@ -142,11 +145,14 @@ export class SqliteWorkQueue {
         this.#wait = wait;
     }
 
-    /** Wait for a connection, recording how long the wait took. */
+    /** Wait for a connection, recording how long the wait took, on the spans waiting too. */
     #measureWait<Value>(run: () => Promise<Value>): Promise<Value> {
         const attributes = { "db.client.connection.pool.name": this.#pool };
+        const waiting = this.#telemetry.context.active();
 
-        return this.#scope.measure("db.client.connection.wait_time", attributes, run);
+        return this.#scope.measure(WAIT, attributes, run, (seconds) => {
+            SpanPath.add(waiting, { [WAIT]: seconds });
+        });
     }
 
     /** Count an idle connection as used. */

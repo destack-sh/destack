@@ -1,9 +1,12 @@
 import type { DatabaseEnvironment } from "../database/connection.ts";
-import type { Environment, Scheduler } from "@destack/environment";
+import { type Environment, type Scheduler, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 import postgres from "postgres";
 import { DatabaseError, errorCode } from "../error/error.ts";
+
+/** The histogram and span total of the time spent waiting for a connection, after OpenTelemetry. */
+const WAIT = "db.client.connection.wait_time";
 
 /** The connections of one pool: five, within the six a Worker opens per Hyperdrive. */
 const POOL_CONNECTIONS = 5;
@@ -46,6 +49,8 @@ export class PostgresPool {
     readonly #closings = new Set<() => void>();
     /** The pool's spans and durations. */
     readonly #scope: TelemetryScope;
+    /** The telemetry whose active spans add the waits for a connection. */
+    readonly #telemetry: Environment["telemetry"];
     /** The pool's name, as OpenTelemetry's `db.client.connection.pool.name` reports it. */
     readonly #pool: string;
     /** The connections idle and in use. */
@@ -94,6 +99,7 @@ export class PostgresPool {
         this.#connections = Array.from({ length: connections }, open);
         this.#pool = poolName(address);
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+        this.#telemetry = environment.telemetry;
         this.#connectionStates = this.#scope.metric.upDownCounter("db.client.connection.count", {
             unit: "{connection}",
             attributes: {
@@ -128,11 +134,14 @@ export class PostgresPool {
         this.#wait = options.wait ?? RESERVE_WAIT_MILLISECONDS;
     }
 
-    /** Wait for a connection, recording how long the wait took. */
+    /** Wait for a connection, recording how long the wait took, on the spans waiting too. */
     #measureWait<Value>(run: () => Promise<Value>): Promise<Value> {
         const attributes = { "db.client.connection.pool.name": this.#pool };
+        const waiting = this.#telemetry.context.active();
 
-        return this.#scope.measure("db.client.connection.wait_time", attributes, run);
+        return this.#scope.measure(WAIT, attributes, run, (seconds) => {
+            SpanPath.add(waiting, { [WAIT]: seconds });
+        });
     }
 
     /** Count an idle connection as used. */
