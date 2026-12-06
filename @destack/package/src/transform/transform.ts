@@ -59,6 +59,8 @@ export class ModuleTransformer {
     readonly #source: Version;
     /** The digest of the transformer's own code, which every cache key includes. */
     #transformer: Promise<Digest> | undefined;
+    /** The canonical JSON of each package's imported stamps. */
+    readonly #stamps = new WeakMap<ReadonlyMap<string, StampedFunction>, string>();
     /** Each module's text and its transform, by path. */
     readonly #transformed = new Map<
         string,
@@ -139,14 +141,28 @@ export class ModuleTransformer {
             specifier === undefined ? [] : [specifier],
         );
         const stamps = await Promise.all(
-            specifiers.map(async (specifier) => [
-                specifier,
-                [...(await this.packages.imported(specifier, path, owner.metadata))],
-            ]),
+            specifiers.map(async (specifier) => {
+                const imported = await this.packages.imported(specifier, path, owner.metadata);
+
+                return `[${JSON.stringify(specifier)},${this.#canonical(imported)}]`;
+            }),
         );
 
         // digest them with the package and the text
-        return ModuleTransformer.#hash([owner.metadata.package.id, canonicalize(stamps), code]);
+        return ModuleTransformer.#hash([owner.metadata.package.id, `[${stamps.join(",")}]`, code]);
+    }
+
+    /** Write a package's imported stamps as canonical JSON once. */
+    #canonical(imported: ReadonlyMap<string, StampedFunction>): string {
+        // reuse the written text
+        const known = this.#stamps.get(imported);
+        if (known !== undefined) {
+            return known;
+        }
+        const text = canonicalize([...imported]);
+        this.#stamps.set(imported, text);
+
+        return text;
     }
 
     /** Digest the code of the modules that decide every stamp. */
