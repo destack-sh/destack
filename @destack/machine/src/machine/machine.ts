@@ -1681,7 +1681,7 @@ export class Machine {
 
         // wait for both, serve while enabled, and refuse with the status otherwise
         if (enrollment === undefined) {
-            this.health.set("starting", "it has not enrolled yet");
+            this.health.set("down", "it is not enrolled");
         } else if (status === undefined) {
             this.health.set("starting", "its status has not replicated from the universe yet");
         } else if (status === "enabled") {
@@ -1697,7 +1697,7 @@ export class Machine {
         const { signal, synced } = following;
         this.health.set("starting", "it reads its enrollment");
         while ((await this.#enrollment()) === undefined) {
-            this.health.set("starting", "it has not enrolled yet");
+            this.health.set("down", "it is not enrolled");
             synced();
             await untilAborted(following.changed(), signal);
             if (signal.aborted) {
