@@ -1023,7 +1023,9 @@ export class Machine {
             try {
                 await this.#closeSpaces();
             } finally {
-                await (await this.#relay.take())?.[Symbol.asyncDispose]();
+                await this.scope.span("destack.machine.relay.close", {}, async () => {
+                    await (await this.#relay.take())?.[Symbol.asyncDispose]();
+                });
                 this.#closeConnections();
             }
         });
