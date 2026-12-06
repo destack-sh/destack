@@ -261,6 +261,8 @@ export class ObjectSource {
         const subject = context.authentication?.caller.subject;
         const leave = subject === undefined ? undefined : await this.store.connect?.(subject);
         let isPaged = false;
+        let snapshot = 0;
+        let isLogged = false;
         try {
             for await (const page of this.#relay(
                 publication,
@@ -269,6 +271,24 @@ export class ObjectSource {
                 context,
                 requested,
             )) {
+                // log the first complete snapshot
+                snapshot += page.changes.length;
+                if (page.complete && !isLogged) {
+                    isLogged = true;
+                    this.#instruments.log.debug("destack.replica.relayed", {
+                        "destack.replica.name": subscription.name,
+                        "destack.replica.scope": subscription.scope,
+                        ...(subject === undefined
+                            ? {}
+                            : { "destack.replica.caller": Subject.key(subject) }),
+                        "destack.replica.grants": context.authentication?.caller.grants.length ?? 0,
+                        "destack.replica.subjects": (page.subjects ?? []).map((each) =>
+                            Subject.key(each),
+                        ),
+                        "destack.replica.rows": snapshot,
+                    });
+                }
+
                 isPaged = true;
                 yield page;
             }

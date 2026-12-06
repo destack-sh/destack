@@ -171,11 +171,13 @@ export const Controlled = {
                           [condition]: Condition.of(previous, decision, observedGeneration, now),
                       };
 
-            // log the observation as a change of the record's state
+            // log the observation in the observing span
             const { name, version } = object.package;
-            context.environment.telemetry.loggers.getLogger(name, version).emit({
+            const { telemetry } = context.environment;
+            telemetry.loggers.getLogger(name, version).emit({
                 eventName: "destack.status.observed",
                 timestamp: now,
+                context: telemetry.context.active(),
                 attributes: {
                     [STATE_ATTRIBUTE]: `${object.name} ${target.scope}/${target.id}`,
                     "destack.status.generation": observedGeneration,
