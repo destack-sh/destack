@@ -1,5 +1,7 @@
 import { join } from "node:path";
+import type {} from "@destack/package/import-meta";
 import { OtlpExport, OtlpExporter } from "@destack/telemetry/otlp";
+import { TelemetryScope } from "@destack/telemetry";
 import {
     type SimulatedTelemetry,
     Simulation,
@@ -10,6 +12,7 @@ import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 import { afterAll, afterEach, inject, onTestFinished, TestRunner } from "vitest";
 import { type JsonValue, present } from "@destack/schema";
 import { TEST_TIERS } from "../config/tier.ts";
+import { TRACE_VARIABLE } from "../config/variable.ts";
 import { testHost } from "../host/index.ts";
 
 /** The seed of a test's own simulated world. */
@@ -43,10 +46,16 @@ export interface WorldSummary {
     readonly busy: number;
     /** The statements the world's databases ran. */
     readonly statements: number;
+    /** The world's trace, null unless failed or traced. */
+    readonly trace: WorldTrace | null;
+}
+
+/** A world's spans and logs, described as text and written to a file. */
+export interface WorldTrace {
     /** The world's spans as a tree, then its failures and histograms. */
     readonly description: string;
     /** The file with the world's spans and logs as OTLP/JSON lines. */
-    readonly trace: string;
+    readonly file: string;
 }
 
 /** How a test's world starts: fresh from a seed at a moment, or restored from an image. */
@@ -103,7 +112,11 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
 
     // stop the world once its test finishes, or once its file's tests did for a world they share,
     //  summarising a shared world for each of its tests
-    const dispose = () => simulation[Symbol.asyncDispose]();
+    const scope = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+    const dispose = () =>
+        scope.span("destack.test.world.dispose", {}, () => simulation[Symbol.asyncDispose](), {
+            level: "info",
+        });
     const current = TestRunner.getCurrentTest();
     if (current === undefined) {
         afterEach(({ task }) => summarize(simulation.telemetry, task));
@@ -167,15 +180,23 @@ async function summarize(
         return;
     }
 
-    // read the world's busy time and statements, and describe where a failed or slow test spent them
+    // describe and trace the world of a failed or traced test
     const { meta } = current;
+    const isTraced = isFailed || testHost().process.variables[TRACE_VARIABLE] === "1";
+    const trace = isTraced
+        ? {
+              description: await telemetry.describe(),
+              file: await writeTrace(telemetry, current.name, meta.worlds?.length ?? 0),
+          }
+        : null;
+
+    // read the world's busy time and statements
     const counts = await telemetry.counts();
     const summary: WorldSummary = {
         duration: elapsed,
         busy: telemetry.busy,
         statements: counts["db.client.operation.duration.count"] ?? 0,
-        description: await telemetry.describe(),
-        trace: await writeTrace(telemetry, current.name, meta.worlds?.length ?? 0),
+        trace,
     };
     meta.worlds = [...(meta.worlds ?? []), summary];
 }
