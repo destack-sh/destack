@@ -338,9 +338,12 @@ export const BuildImage = Object.assign(image, {
             }
         }
 
-        // add each imported npm unit with the units it links
+        // add each npm unit the runtime loads
         for (let unit = units.pop(); unit !== undefined; unit = units.pop()) {
-            if (!loaded.has(unit)) {
+            const manifest = await once(unit);
+            const isLoadable =
+                manifest !== undefined && BuildManifest.outputs(manifest, runtime).length > 0;
+            if (!loaded.has(unit) && isLoadable) {
                 loaded.add(unit);
                 units.push(...Object.values(BuildImage.links(value, unit)));
             }

@@ -441,3 +441,37 @@ test("map npm packages to units", async () => {
         refused: `/.destack/build/${own}/browser/index.js`,
     });
 });
+
+test("skip unloadable npm units", async () => {
+    // store a unit that links a Bun-only addon
+    const { crypto } = testSimulation().environment("test");
+    const { put, read } = stored();
+    const tool = { name: "tool", version: "1.0.0", integrity: "sha512-tool" };
+    const binding = { name: "tool-binding", version: "1.0.0", integrity: "sha512-binding" };
+    const bun = { ...present(browserOutputs({ ".": [] })["browser"], "the browser output") };
+    const addon = await put(
+        await written(
+            { "src/addon.ts": "export {};\n" },
+            crypto,
+            {
+                bun: { ...bun, runtime: "bun", directory: "bun" },
+            },
+            binding,
+        ),
+    );
+    const unit = await put(
+        await written({ "src/tool.ts": "export {};\n" }, crypto, browserOutputs({ ".": [] }), tool),
+    );
+    const root = await put(
+        await written(SOURCES, crypto, browserOutputs({ "./view": ["tool"] }, "./view")),
+    );
+
+    // skip the addon on the browser
+    const image = BuildImage.of(root, {
+        [root]: { tool: unit },
+        [unit]: { "tool-binding": addon },
+        [addon]: {},
+    });
+    const loaded = await BuildImage.loads(image, "browser", read);
+    expect([...loaded].toSorted()).toEqual([root, unit].toSorted());
+});
