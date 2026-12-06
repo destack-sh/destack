@@ -104,6 +104,38 @@ test("show each statement's text on its span, not a script's", async () => {
     ]);
 });
 
+test("span each statement inside a transaction", async () => {
+    // open a database on a recorded telemetry, then read in a transaction inside a span
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    const telemetry = new SimulatedTelemetry(world);
+    const storage = await TestDatabase.create([note], {
+        environment: { ...world, telemetry },
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const scope = TelemetryScope.of(import.meta.destack.package, telemetry);
+    const opened = telemetry.spans.length;
+    await scope.span("test.read", {}, async () => {
+        await database.transaction(async (transaction) => {
+            await transaction.select({ id: note.id }).from(note);
+        });
+        await database.commit(async (transaction) => {
+            await transaction.view().read(note).findMany({});
+            await transaction.write({ table: note, before: null, after: { id: "a", body: "b" } });
+        });
+    });
+
+    // expect each statement on the notes to have its span: the plain read, then the commit's read, its row check and its insert
+    const table = note[TABLE].sqlName;
+    const named = telemetry.spans
+        .slice(opened)
+        .filter((span) => String(span.attributes["db.query.text"]).includes(`"${table}"`))
+        .map((span) => span.name);
+    expect(named).toEqual(["SELECT", "SELECT", "SELECT", "INSERT"]);
+});
+
 test("announce every write", async () => {
     // open a database with two notes, its commit watch listening
     await using simulation = testSimulation();
@@ -172,6 +204,78 @@ test("notify commit waiters", async () => {
     expect({ isTold, told: told.filter((tables) => tables.length > 0) }).toEqual({
         isTold: true,
         told: [[note[TABLE].sqlName]],
+    });
+});
+
+test("split a transaction's time into statements and idle time", async () => {
+    // open a database on a clock that moves only when the test moves it
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    let now = 0;
+    const monotonic = { now: () => now };
+    const environment = { ...world, telemetry: { ...world.telemetry, monotonic } };
+    const storage = await TestDatabase.create([note], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+
+    // write two notes, 5 ms passing between them
+    await storage.database.transaction(async (transaction) => {
+        await transaction.insert(note).values({ id: "a", body: "first" }).execute();
+        now += 5;
+        await transaction.insert(note).values({ id: "b", body: "second" }).execute();
+    });
+
+    // expect the 5 ms between the statements as idle time, none in the statements, on the last transaction
+    const span = simulation.telemetry.spans.findLast(
+        (each) => each.name === "destack.transaction.run",
+    );
+    expect({
+        statements: span?.attributes["db.client.operation.duration"],
+        idle: span?.attributes["destack.transaction.idle_time"],
+    }).toEqual({ statements: 0, idle: 0.005 });
+});
+
+testOn("sqlite")("add a wait for the connection to the spans waiting", async () => {
+    // open a database on a clock that moves only when the test moves it
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    let now = 0;
+    const monotonic = { now: () => now };
+    const environment = { ...world, telemetry: { ...world.telemetry, monotonic } };
+    const storage = await TestDatabase.create([note], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+
+    // hold the connection in a transaction once it wrote a note
+    const written = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const writing = storage.database.transaction(async (transaction) => {
+        await transaction.insert(note).values({ id: "a", body: "first" }).execute();
+        written.resolve();
+        await held.promise;
+    });
+    await written.promise;
+
+    // read in a span meanwhile, which waits 5 ms for the connection
+    const reading = scope.span(
+        "test.read",
+        {},
+        async () => await storage.database.select().from(note),
+    );
+    await simulation.idle();
+    now += 5;
+    held.resolve();
+    await Promise.all([writing, reading]);
+
+    // expect the 5 ms on the reading span as its wait, none in its one statement
+    const span = simulation.telemetry.spans.findLast((each) => each.name === "test.read");
+    expect(span?.attributes).toEqual({
+        "db.client.connection.wait_time": 0.005,
+        "db.client.operation.count": 1,
+        "db.client.operation.duration": 0,
+        "db.client.operation.write.count": 0,
+        "db.response.returned_rows": 1,
+        "destack.span.elapsed": 0.005,
+        "destack.span.outermost": true,
     });
 });
 

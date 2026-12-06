@@ -6,7 +6,7 @@ import type { Dialect } from "../dialect/dialect.ts";
 import type { DriverStatement } from "../sql/index.ts";
 import type { Session } from "./session.ts";
 import { SpanPath } from "@destack/environment";
-import type { Context } from "@destack/telemetry";
+import { type Context, createContextKey } from "@destack/telemetry";
 import { LOG_TABLES } from "../log/schema.ts";
 import type {} from "@destack/package/import-meta";
 
@@ -15,6 +15,15 @@ const WRITE_OPERATIONS: ReadonlySet<string> = new Set(["INSERT", "UPDATE", "DELE
 
 /** The span total counting the statements that change rows. */
 const WRITES = "db.client.operation.write.count";
+
+/** The span total of the statements' time, their SQLite or PostgreSQL time. */
+const DURATION = "db.client.operation.duration";
+
+/** The span total of a transaction's time between its statements, its idle time. */
+const IDLE = "destack.transaction.idle_time";
+
+/** The context key of a transaction's statement time, apart from concurrent work on its span. */
+const STATEMENT_TIME = createContextKey("destack.transaction.statement_time");
 
 /** The statement verbs, as OpenTelemetry's `db.operation.name`. */
 const OPERATIONS: ReadonlySet<string> = new Set([
@@ -117,42 +126,53 @@ export class DatabaseDriver {
         let rows = 0;
 
         // measure the run, adding it to the totals of the spans running as it starts
+        const isTransaction = operation === "TRANSACTION";
         const measured = () => {
+            // count a transaction's statements in its own context, a statement in its transaction's
             const entered = context.active();
+            const counted = new StatementTime();
+            const running = isTransaction ? entered.setValue(STATEMENT_TIME, counted) : entered;
 
-            return state.scope.measure(
-                "db.client.operation.duration",
-                attributes,
-                async () => {
-                    // run it, counting its rows, none for a transaction
-                    const value = await run();
-                    const isTransaction = operation === "TRANSACTION";
-                    rows = isTransaction
-                        ? 0
-                        : Array.isArray(value)
-                          ? value.length
-                          : typeof value === "number"
-                            ? value
-                            : 0;
+            return context.with(running, () =>
+                state.scope.measure(
+                    DURATION,
+                    attributes,
+                    async () => {
+                        // run it, counting its rows, none for a transaction
+                        const value = await run();
+                        rows = isTransaction
+                            ? 0
+                            : Array.isArray(value)
+                              ? value.length
+                              : typeof value === "number"
+                                ? value
+                                : 0;
 
-                    return value;
-                },
-                (seconds) => {
-                    // add the run to the running spans' totals
-                    SpanPath.add(entered, {
-                        "db.client.operation.count": 1,
-                        [WRITES]: WRITE_OPERATIONS.has(statement.operation) ? 1 : 0,
-                        "db.client.operation.duration": seconds,
-                        "db.response.returned_rows": rows,
-                    });
-                    state.rows.add(rows, attributes);
-                },
+                        return value;
+                    },
+                    (seconds) => {
+                        // split a transaction's time into its statements' and the time between them
+                        StatementTime.of(entered)?.add(seconds);
+                        const timed = isTransaction
+                            ? { [IDLE]: seconds - counted.seconds }
+                            : { [DURATION]: seconds };
+
+                        // add the run to the running spans' totals
+                        SpanPath.add(entered, {
+                            "db.client.operation.count": 1,
+                            [WRITES]: WRITE_OPERATIONS.has(statement.operation) ? 1 : 0,
+                            ...timed,
+                            "db.response.returned_rows": rows,
+                        });
+                        state.rows.add(rows, attributes);
+                    },
+                ),
             );
         };
 
         // run a transaction outside any span in a client span of its own, and each statement inside one
         const isRunning = SpanPath.of(context.active()) !== undefined;
-        const isSpanned = operation === "TRANSACTION" ? !isRunning : isRunning;
+        const isSpanned = isTransaction ? !isRunning : isRunning;
 
         // show each statement's text on its span, except a script's megabytes
         const spanned =
@@ -381,6 +401,24 @@ export class DatabaseDriver {
         else {
             return await operation(session);
         }
+    }
+}
+
+/** The time a transaction's statements took so far, which its idle time excludes. */
+class StatementTime {
+    /** The statements' seconds. */
+    seconds = 0;
+
+    /** Read the statement time a context's transaction counts, absent outside a transaction. */
+    static of(context: Context): StatementTime | undefined {
+        const value = context.getValue(STATEMENT_TIME);
+
+        return value instanceof StatementTime ? value : undefined;
+    }
+
+    /** Add a statement's seconds. */
+    add(seconds: number): void {
+        this.seconds += seconds;
     }
 }
 

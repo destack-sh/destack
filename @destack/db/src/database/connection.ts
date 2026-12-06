@@ -40,6 +40,7 @@ import {
     type TableState,
     DATABASE_MANAGER,
     readStamp,
+    type Stamp,
     STAMP,
     writeStamp,
 } from "../migration/state.ts";
@@ -388,23 +389,27 @@ export class DatabaseConnection<
 
     /** Plan and apply a manager's tables at once. */
     async migrate(tables: readonly Table[], options: MigrateOptions = {}): Promise<TablePlan> {
-        // run the migration in its span, its duration by whether it applied or found its stamp
+        // run the migration in its manager's span, its duration by whether it applied or found its stamp
+        const manager = options.manager ?? DATABASE_MANAGER;
         let outcome: MigrationOutcome = "applied";
 
         return await this.state.scope.span(
             "destack.database.migrate",
-            {},
+            { "destack.migration.manager": manager },
             async (span) => {
-                // migrate, then record its outcome and its steps
+                // migrate, then record its outcome, the stamp it found and its steps
                 const migrated = await this.#migrate(tables, options);
                 ({ outcome } = migrated);
                 const { plan } = migrated;
-                span.setAttribute("destack.migration.steps", plan.steps.length);
+                span.setAttributes({
+                    "destack.migration.stamp": migrated.stamp,
+                    "destack.migration.steps": plan.steps.length,
+                });
 
                 // record a migration that changed the tables, once
                 if (outcome === "applied" && plan.steps.length > 0) {
                     this.state.scope.log.info("destack.database.migrated", {
-                        "destack.migration.manager": options.manager ?? DATABASE_MANAGER,
+                        "destack.migration.manager": manager,
                         "destack.migration.steps": plan.steps.length,
                         "destack.migration.targets": plan.steps.map((step) => step.target),
                     });
@@ -420,7 +425,11 @@ export class DatabaseConnection<
     async #migrate(
         tables: readonly Table[],
         options: MigrateOptions,
-    ): Promise<{ readonly plan: TablePlan; readonly outcome: MigrationOutcome }> {
+    ): Promise<{
+        readonly plan: TablePlan;
+        readonly outcome: MigrationOutcome;
+        readonly stamp: Stamp["kind"];
+    }> {
         // declare the tables, its replicated tables as replicas
         const { manager = DATABASE_MANAGER, states = [], purged = [], ...declaring } = options;
         const { scope } = this.state;
@@ -477,6 +486,7 @@ export class DatabaseConnection<
                     dropped: [],
                 },
                 outcome: "stamped",
+                stamp: stamped.kind,
             };
         }
 
@@ -494,7 +504,7 @@ export class DatabaseConnection<
         );
         this.state.declare(tables);
 
-        return { plan, outcome: "applied" };
+        return { plan, outcome: "applied", stamp: stamped.kind };
     }
 
     /** List the database's tables, bringing a database from before managers up to date first. */

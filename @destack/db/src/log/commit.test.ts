@@ -444,6 +444,36 @@ test("commit over changed reads once the transaction ignores them", async () => 
     });
 });
 
+test("record the change a commit lost its reads to", async () => {
+    const { database, simulation, base } = await open();
+
+    // read a task, then change its priority after the base, as another commit does
+    const reads = new ReadSet();
+    await database.log
+        .at(base)
+        .recording(reads)
+        .read(task)
+        .findFirst({ where: { id: "a" } });
+    await database.transaction((transaction) =>
+        transaction.update(task).set({ priority: 7 }).where(eq(task.id, "a")).execute(),
+    );
+
+    // commit a change over the stale read
+    const changes = new ChangeSet();
+    changes.write({ table: task, before: null, after: { id: "z", scope: "inbox", priority: 0 } });
+    await refusal(changes.commit(database, base, reads, async () => {}));
+
+    // record the task's key and the update on the refused transaction's span
+    const span = simulation.telemetry.spans.findLast(
+        (each) => each.name === "destack.transaction.run" && each.status.message !== undefined,
+    );
+    expect({
+        table: span?.attributes["destack.conflict.table"],
+        key: span?.attributes["destack.conflict.key"],
+        operation: span?.attributes["destack.conflict.operation"],
+    }).toEqual({ table: "commit_task", key: ["a"], operation: "update" });
+});
+
 test("read and count own writes", async () => {
     const { database } = await open();
 
