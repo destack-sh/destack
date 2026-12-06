@@ -1,7 +1,6 @@
 import { PackageVersion, type PackageId } from "@destack/package";
 import { defineDatabase, defineTable, eq, TABLE, Table, text } from "@destack/db";
 import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
-import { MemoryBlobStorage } from "@destack/resource";
 import { TOKEN_LIFETIME_MILLISECONDS, Pkce } from "@destack/access/token";
 import { Account, account, space } from "@destack/account/object";
 import { AccessContext, Authentication, Caller, principal, relation } from "@destack/access";
@@ -682,7 +681,6 @@ export class TestConnection {
 
         // primary the account's integrations at the universe, where an account's inside lives, else serve the space
         return new ObjectStore({
-            blobs: new MemoryBlobStorage(environment.crypto),
             environment,
             principal: TestConnection.#installation(scope),
             ...(primary === undefined ? { partitions: [Scope.universe.id] } : {}),
@@ -708,7 +706,6 @@ export class TestConnection {
                 ),
             ],
             policies: [account, space, placement],
-            database,
             callKey: testCallKey,
             events,
             origin: { package: PackageVersion.of(connectionPackage) },
@@ -740,7 +737,6 @@ export class TestConnection {
         };
 
         return new ObjectStore({
-            blobs: new MemoryBlobStorage(environment.crypto),
             environment,
             principal: principal.installation.reference(serving.id, ISSUER_INSTALLATION),
             servers: [
@@ -753,7 +749,6 @@ export class TestConnection {
                 },
             ],
             policies: [account, space, placement],
-            database,
             callKey: testCallKey,
             events,
             origin: { package: ISSUING },
