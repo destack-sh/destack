@@ -123,7 +123,7 @@ test("put secrets through a vault", async () => {
         fixture
             .installed(installation)
             .client(vaultPackage)
-            .secret.read({ scope: ids.space, id: target.secret });
+            .secret.access({ scope: ids.space, id: target.secret });
     const live = await read(fixture.installation);
     const concealed = await refusal(read(stranger));
     const versions = await fixture.space.database

@@ -73,8 +73,8 @@ test("roundtrip secret values", async () => {
     expect({
         refused,
         listed: listed,
-        current: await client.secret.read(key),
-        first: await client.secret.read({ ...key, version: 1 }),
+        current: await client.secret.access(key),
+        first: await client.secret.access({ ...key, version: 1 }),
     }).toEqual({
         refused: [
             ["BAD_REQUEST", "VALUE_INVALID", "secret value is invalid: exceeds 65536 bytes"],
@@ -100,9 +100,9 @@ test("track the current alias", async () => {
         parent: { id: key.id },
         value: { encoding: "base64", value: "AAECAw==" },
     });
-    const before = await client.secret.read(key);
+    const before = await client.secret.access(key);
     const pointed = await fixture.point(caller, key, Numbered.number(added));
-    const after = await client.secret.read(key);
+    const after = await client.secret.access(key);
 
     // delete the secret, and read it again once restored
     await client.secret.delete({
@@ -110,14 +110,14 @@ test("track the current alias", async () => {
         revision: pointed.revision,
     });
     await client.secret.restore({ ...key });
-    const restored = await client.secret.read(key);
+    const restored = await client.secret.access(key);
 
     // destroy the first version, refusing its value and any change to it
     const destroyed = await client.version.destroy({
         scope: ids.space,
         id: written.id,
     });
-    const unavailable = await refusal(client.secret.read({ ...key, version: 1 }));
+    const unavailable = await refusal(client.secret.access({ ...key, version: 1 }));
     const disabled = await refusal(
         client.version.disable({
             scope: ids.space,
@@ -182,7 +182,7 @@ test("track the current alias", async () => {
     ).events.changes(call.eventKind(), { scopes: [ids.space] }, sequence);
     const reads = events
         .map((event) => CallEvent.parse(event.data))
-        .filter((ended) => ended.method === "secret.read")
+        .filter((ended) => ended.method === "secret.access")
         .map((ended) => [ended.execution.category, ended.execution.details]);
     expect(reads).toEqual([
         ["access", { version: 1 }],
@@ -211,11 +211,11 @@ test("refuse expired versions", async () => {
         expiresAt,
     });
     await fixture.point(caller, key, Numbered.number(expiring));
-    const live = await client.secret.read(key);
+    const live = await client.secret.access(key);
 
     // refuse reading the version once its expiry passed
     await fixture.space.simulation.run(expiresAt);
-    expect([past, live, await refusal(client.secret.read(key))]).toEqual([
+    expect([past, live, await refusal(client.secret.access(key))]).toEqual([
         [
             "BAD_REQUEST",
             "EXPIRY_IN_PAST_INVALID",
@@ -502,8 +502,8 @@ test("refuse copied values", async () => {
                 SecretVersion.requireReadable(copied, fixture.clock.now()),
             ),
         ),
-        await refusal(client.secret.read(key)),
-        await client.secret.read({ ...key, version: 1 }),
+        await refusal(client.secret.access(key)),
+        await client.secret.access({ ...key, version: 1 }),
     ]).toEqual([
         [
             "INTERNAL_SERVER_ERROR",
@@ -529,30 +529,30 @@ test("refuse reveals until allowed", async () => {
     const fixture = await TestVault.open();
     const { key } = await fixture.createSecret(fixture.owner);
     const metadata = await fixture.owner.client(vaultPackage).secret.get(key);
-    const unelevated = await refusal(fixture.owner.client(vaultPackage).secret.read(key));
+    const unelevated = await refusal(fixture.owner.client(vaultPackage).secret.access(key));
     const owner = (await fixture.elevated()).client(vaultPackage);
-    const revealed = await owner.secret.read(key);
+    const revealed = await owner.secret.access(key);
 
     // read as a member who may see the secret but not its value, then a missing version before and after reading is allowed
     const person = await fixture.member(CONCEALING);
     const member = (await fixture.elevated(person)).client(vaultPackage);
     const memberMetadata = await member.secret.get(key);
-    const refused = await refusal(member.secret.read(key));
+    const refused = await refusal(member.secret.access(key));
     const missing = { ...key, version: 2 };
-    const concealed = await refusal(member.secret.read(missing));
+    const concealed = await refusal(member.secret.access(missing));
     await fixture.allow(person, VAULT_PERMISSIONS);
-    const told = await refusal(member.secret.read(missing));
+    const told = await refusal(member.secret.access(missing));
 
     // suspend the space at its primary, then resume it
     await fixture.space.change("suspend");
-    const suspended = [await refusal(owner.secret.read(key)), await owner.secret.get(key)];
+    const suspended = [await refusal(owner.secret.access(key)), await owner.secret.get(key)];
     await fixture.space.change("resume");
-    const resumed = await owner.secret.read(key);
+    const resumed = await owner.secret.access(key);
 
     const denied = [
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        `permission 'secret.read' is forbidden: user '${person.subject.scope}/${person.subject.id}' cannot read secret '${key.scope}/${key.id}'`,
+        `permission 'secret.access' is forbidden: user '${person.subject.scope}/${person.subject.id}' cannot access secret '${key.scope}/${key.id}'`,
     ];
     expect({
         unelevated,

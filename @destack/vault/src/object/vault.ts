@@ -17,10 +17,8 @@ export const vault = defineObject(
         scope: [space, account, organization],
         fields: {},
         access: {
-            // let its consumers read and write its secrets by name
             permissions: {
                 consume: relation("consumer"),
-                // let an account's home declare the account's vaults
                 declare: through("scope", "provision"),
             },
             reserved: ["consume"],

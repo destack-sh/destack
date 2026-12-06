@@ -52,7 +52,8 @@ export const secretConnector: Connector<Secret> = {
         const version = VaultBinding.requireVersion(binding);
 
         return {
-            read: async () => SecretReading.parse(await client.secret.read({ scope, id, version })),
+            read: async () =>
+                SecretReading.parse(await client.secret.access({ scope, id, version })),
             versions: async () =>
                 schema
                     .tuple([SecretReading], SecretReading)

@@ -31,7 +31,7 @@ export function implementSecret(): typeof secret {
                     };
                 },
             },
-            read: (call) => SecretVersion.read(call.target, call.input.version, call),
+            access: (call) => SecretVersion.access(call.target, call.input.version, call),
             generate: async (call) => {
                 // leave a secret that has a version
                 const { target } = call;
@@ -247,7 +247,7 @@ export const secretBindingKind: ObjectBindingKind<typeof secret, Secret> = {
     },
     connect: async (serving, row, bound) => {
         // read the captured version, alone or with the retiring ones
-        const query = async (method: "read" | "versions") => {
+        const query = async (method: "access" | "versions") => {
             // read as the installation, once the store serves
             const store = await serving;
             const id = secret.identifier(bound.target);
@@ -263,7 +263,7 @@ export const secretBindingKind: ObjectBindingKind<typeof secret, Secret> = {
         };
 
         return {
-            read: async () => SecretReading.parse(await query("read")),
+            read: async () => SecretReading.parse(await query("access")),
             versions: async () =>
                 schema.tuple([SecretReading], SecretReading).parse(await query("versions")),
         };

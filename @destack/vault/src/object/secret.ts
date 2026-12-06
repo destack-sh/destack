@@ -11,7 +11,7 @@ import {
     SecretSelection,
 } from "../secret/secret.ts";
 import { vault } from "./vault.ts";
-import { audited, bindable, nested, numbered, recoverable } from "@destack/object";
+import { audited, bindable, nested, numbered, trashable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** The value of a new version and when its reads end. */
@@ -94,49 +94,46 @@ export const secret = defineObject(
         },
         access: {
             relations: {
-                /** The installation that wrote the secret, which gets, deletes and purges it. */
+                /** The installation that wrote the secret, which reads, deletes and purges it. */
                 custodian: { subjects: [principal.installation], grantedBy: null },
             },
             permissions: {
                 create: through("parent", "write"),
-                get: relation("custodian"),
+                read: relation("custodian"),
                 list: none(),
                 update: relation("custodian"),
                 rotate: permission("update"),
-                // let people reveal a value, software bound to the secret or its vault consume it, and both read it
                 reveal: none(),
                 consume: union(relation("consumer"), through("parent", "consume")),
-                read: union(permission("reveal"), permission("consume")),
+                access: union(permission("reveal"), permission("consume")),
                 delete: relation("custodian"),
                 purge: relation("custodian"),
                 bind: permission("update"),
                 provision: none(),
             },
-            // let an account's owners reveal a value only after a fresh step-up, every reveal audited
             elevated: { reveal: sudo },
-            reserved: ["consume", "read"],
-            suspended: ["create", "get", "list", "update", "rotate", "delete", "purge"],
+            reserved: ["consume", "access"],
+            suspended: ["create", "read", "list", "update", "rotate", "delete", "purge"],
         },
         traits: [
             nested({ in: vault, delete: "trash", add: "write" }),
-            recoverable({
+            trashable({
                 within: SECRET_RECOVERY,
                 by: "delete",
                 purge: "purge",
                 retain: "record",
             }),
             audited({ reads: true }),
-            // bind the packages reading a secret on their behalf as its consumers
             bindable({ by: "bind" }),
         ],
     },
     (method) => ({
         create: method.create("create", { fields: ["name"] }),
-        get: method.get("get"),
-        list: method.list("list"),
-        read: method.query({
-            title: t.context("action")`Read`,
-            permission: "read",
+        get: method.get("read"),
+        list: method.list(),
+        access: method.query({
+            title: t.context("action")`Access`,
+            permission: "access",
             input: SecretSelection,
             output: SecretReading,
             audit: { details: SecretDisclosure },
@@ -144,7 +141,7 @@ export const secret = defineObject(
         /** Read the selected version and the earlier ones still retiring, newest first. */
         versions: method.query({
             title: t.context("action")`List versions`,
-            permission: "read",
+            permission: "access",
             input: SecretSelection,
             output: schema.tuple([SecretReading], SecretReading),
         }),
@@ -202,32 +199,30 @@ export const secretVersion = defineObject(
         },
         access: {
             permissions: {
-                get: none(),
+                read: none(),
                 list: none(),
                 rotate: through("parent", "update"),
-                read: relation("consumer"),
+                access: relation("consumer"),
                 disable: none(),
                 enable: none(),
                 destroy: through("parent", "update"),
                 erase: through("parent", "purge"),
                 bind: through("parent", "update"),
             },
-            // let only consumers read a version, so a person reveals values through the secret's step-up
-            reserved: ["read"],
-            suspended: ["get", "list", "disable", "enable", "destroy"],
+            reserved: ["access"],
+            suspended: ["read", "list", "disable", "enable", "destroy"],
         },
         traits: [
             nested({ in: secret, delete: "cascade", add: "update" }),
             numbered({ within: "parent" }),
             audited({ reads: true }),
-            // bind the packages reading a version on their behalf as its consumers
             bindable({ by: "bind" }),
         ],
     },
     (method) => ({
         create: method.create("rotate", { fields: [], input: SecretVersionInput }),
-        get: method.get("get"),
-        list: method.list("list"),
+        get: method.get("read"),
+        list: method.list(),
         /** Set when the version's reads end, as a rotation retires it. */
         expire: method.mutation({
             title: t.context("action")`Expire`,

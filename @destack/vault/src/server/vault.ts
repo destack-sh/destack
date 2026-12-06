@@ -27,12 +27,12 @@ export function implementVault(): typeof vault {
                 const readable =
                     reference === undefined
                         ? undefined
-                        : await call.check(secret.permission("read"), reference);
+                        : await call.check(secret.permission("access"), reference);
                 if (named === undefined || readable?.isAllowed !== true) {
                     throw VaultError.of("SECRET_NOT_FOUND", `secret '${name}' not found`);
                 }
 
-                return SecretVersion.read(named, version, call);
+                return SecretVersion.access(named, version, call);
             },
             put: async (call) => {
                 // find the secret, or create it under its name bound to its caller as the consumer

@@ -11,8 +11,8 @@ export type SecretVersion = SelectRecord<typeof secretVersion.table>;
 
 /** Find, check and read secret versions. */
 export const SecretVersion = {
-    /** Read a secret's selected version, its current one by default, as a caller may. */
-    async read(
+    /** Access a secret's selected version, its current one by default, as a caller may. */
+    async access(
         target: RecordImage<typeof secret.table>,
         version: number | undefined,
         context: MethodContext,
@@ -34,7 +34,7 @@ export const SecretVersion = {
             (selected !== undefined &&
                 (
                     await context.check(
-                        secretVersion.permission("read"),
+                        secretVersion.permission("access"),
                         secretVersion.reference(context.scope, selected.id),
                     )
                 ).isAllowed);
@@ -64,7 +64,7 @@ export const SecretVersion = {
         context: MethodContext,
     ): Promise<[SecretReading, ...SecretReading[]]> {
         // read the selected version as the caller may read it
-        const selected = await SecretVersion.read(target, version, context);
+        const selected = await SecretVersion.access(target, version, context);
 
         // read the earlier versions still retiring, which a caller reading the secret or each version reads
         const earlier = await context.reveal(secretVersion).findMany({
@@ -73,7 +73,7 @@ export const SecretVersion = {
         const retiring = earlier.filter((row) => SecretVersion.isRetiring(row, context.now));
         const isWhole = (
             await context.check(
-                secret.permission("read"),
+                secret.permission("access"),
                 secret.reference(context.scope, target.id),
             )
         ).isAllowed;
@@ -82,7 +82,7 @@ export const SecretVersion = {
             : await Promise.all(
                   retiring.map(async (row) => {
                       const check = await context.check(
-                          secretVersion.permission("read"),
+                          secretVersion.permission("access"),
                           secretVersion.reference(context.scope, row.id),
                       );
 
