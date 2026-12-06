@@ -469,7 +469,7 @@ export class CommandContext implements AsyncDisposable {
             }
         })();
 
-        // open the package through it, refusing a module that exports no project
+        // import the toolchain
         const toolchain: unknown = await import(pathToFileURL(location).href);
         if (!isToolchain(toolchain)) {
             throw CliError.of(
