@@ -84,6 +84,9 @@ const PLUGIN_TIMINGS = "PLUGIN_TIMINGS";
 /** The empty module standing in for a stylesheet a server output imports. */
 const EMPTY_STYLESHEET = "\0destack-empty-stylesheet";
 
+/** A chunk's trailing source map comment. */
+const SOURCE_MAP_COMMENT = /\n\/\/# sourceMappingURL=\S+\s*$/u;
+
 /** A module path, by its extension. */
 const MODULE = /\.[cm]?[jt]sx?$/u;
 
@@ -874,12 +877,28 @@ export class ModuleOutput implements Compilation {
         compiled: OutputBuild,
         facades: Map<string, string>,
     ): void {
+        // find the source maps to skip
         const { project } = this;
         const directory = compiled.output.directory;
+        const unmapped = this.#unmapped(generated);
         for (const entry of generated) {
-            // keep the generated file's bytes
+            // skip the source map of a chunk of generated sources alone
+            if (unmapped.has(entry.fileName)) {
+                continue;
+            }
+
+            // write the generated file's bytes, without the comment pointing at a skipped map
             const path = PackagePath.parse(`${directory}/${entry.fileName}`);
-            const content = entry.type === "chunk" ? entry.code : entry.source;
+            const isMapped =
+                entry.type === "chunk" &&
+                entry.sourcemapFileName !== null &&
+                !unmapped.has(entry.sourcemapFileName);
+            const content =
+                entry.type === "asset"
+                    ? entry.source
+                    : isMapped
+                      ? entry.code
+                      : entry.code.replace(SOURCE_MAP_COMMENT, "\n");
             compiled.files.set(
                 path,
                 typeof content === "string" ? ENCODER.encode(content) : Uint8Array.from(content),
@@ -925,13 +944,38 @@ export class ModuleOutput implements Compilation {
             }
 
             // take a chunk's source map
-            if (entry.type === "chunk" && entry.sourcemapFileName !== null) {
+            if (entry.type === "chunk" && isMapped) {
                 compiled.sourceMaps.push({
                     generated: path,
                     map: `${directory}/${entry.sourcemapFileName}`,
                 });
             }
         }
+    }
+
+    /** List the source maps of chunks built from generated sources alone. */
+    #unmapped(generated: readonly (OutputChunk | OutputAsset)[]): ReadonlySet<string> {
+        // map every chunk without generated sources
+        const { project } = this;
+        const globs = project.packageJson.definition.generated ?? [];
+        if (globs.length === 0) {
+            return new Set();
+        }
+
+        // take the maps of chunks whose every module is a generated source of the package
+        const isGenerated = (id: string) =>
+            id.startsWith(`${project.directory}/`) &&
+            SideEffects.has(globs, relativePath(project.directory, modulePath(id)));
+        const maps = generated.flatMap((entry) =>
+            entry.type === "chunk" &&
+            entry.sourcemapFileName !== null &&
+            entry.moduleIds.length > 0 &&
+            entry.moduleIds.every(isGenerated)
+                ? [entry.sourcemapFileName]
+                : [],
+        );
+
+        return new Set(maps);
     }
 
     /** Export each emitted entry's chunk under its entrypoint, requiring every export. */
