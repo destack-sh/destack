@@ -19,7 +19,15 @@ import { dirname, join } from "node:path";
 import { Session } from "node:inspector/promises";
 import { OtlpExport } from "@destack/telemetry/otlp";
 import { isDeepStrictEqual } from "node:util";
-import { afterAll, expect, inject, onTestFinished, test, type TestContext } from "vitest";
+import {
+    afterAll,
+    beforeAll,
+    expect,
+    inject,
+    onTestFinished,
+    test,
+    type TestContext,
+} from "vitest";
 import { testHost } from "../host/index.ts";
 import { SEED, TEST_START, testSimulationOptions } from "../world/world.ts";
 import { OBSERVE_VARIABLE } from "../config/variable.ts";
@@ -61,8 +69,11 @@ const LOCKFILE = "bun.lock";
 /** Milliseconds per second. */
 const MILLISECONDS_PER_SECOND = 1000;
 
-/** The longest an image's build may take: 60 s, about 8x the longest measured, 7.1 s. */
+/** The longest an image's build may take: 60 s, twice the longest measured, 31 s cold on CI. */
 const BUILD_MILLISECONDS = 60_000;
+
+/** The time past an image's deadline for its own refusal to fail the hook building it. */
+const BUILD_GRACE_MILLISECONDS = 1_000;
 
 /** A driver taking an interaction's steps and reading its observations, after WebDriver. */
 export interface Driver<Step = unknown, Observation = unknown> extends AsyncDisposable {
@@ -321,6 +332,14 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
     const type = driverOf(interaction, scenario.name, types);
     const tier = present(inject("tier"), "a test tier");
     const matrix = Matrix.listed();
+
+    // build the start's image before the tests, as a fixture its own deadline bounds
+    const { from } = scenario;
+    if (from !== undefined && type.from !== "replay") {
+        beforeAll(async () => {
+            await imageOf(from, type, startOf(scenario));
+        }, BUILD_MILLISECONDS + BUILD_GRACE_MILLISECONDS);
+    }
 
     // play it once without a matrix
     if (matrix.axes.length === 0) {
