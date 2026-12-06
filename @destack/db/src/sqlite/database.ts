@@ -1,10 +1,10 @@
 import type { DatabaseEnvironment } from "../database/connection.ts";
 import type { SqliteConnectionClient } from "./client.ts";
 import {
-    ConnectionState,
+    DatabaseConnectionState,
     DatabaseConnection,
     requireDistinct,
-    type ConnectionRole,
+    type DatabaseConnectionRole,
     type Locality,
 } from "../database/connection.ts";
 import type { Channel } from "../channel/channel.ts";
@@ -28,7 +28,7 @@ export class SqliteDatabase<
         client: Client,
         tables: declaration.DatabaseSchema<Models> | readonly Table[],
         locality: Locality,
-        role: ConnectionRole,
+        role: DatabaseConnectionRole,
         options: SqliteConnectOptions & { readonly namespace?: string; readonly name: string },
     ) {
         // declare the distinct tables
@@ -37,7 +37,7 @@ export class SqliteDatabase<
         super(
             new DatabaseDriver(
                 new SqliteSession(client, options.environment.scheduler),
-                new ConnectionState({
+                new DatabaseConnectionState({
                     locality,
                     role,
                     openChannel: options.openChannel,

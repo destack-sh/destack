@@ -1,6 +1,6 @@
 import type { TransactionState } from "./transaction.ts";
 import type { ReadCache } from "../log/cache.ts";
-import type { ConnectionState, Logging, WriteOperation } from "./connection.ts";
+import type { DatabaseConnectionState, Logging, WriteOperation } from "./connection.ts";
 import { classifyError, DatabaseError } from "../error/error.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { DriverStatement } from "../sql/index.ts";
@@ -38,7 +38,7 @@ export class DatabaseDriver {
     /** The session running statements. */
     readonly session: Session;
     /** The shared connection lifecycle. */
-    readonly state: ConnectionState;
+    readonly state: DatabaseConnectionState;
     /** The active transaction's state. */
     readonly transaction: TransactionState | undefined;
     /** The SQL names of the tables the driver's reads touch, absent when unrecorded. */
@@ -47,7 +47,7 @@ export class DatabaseDriver {
     /** Create the driver. */
     constructor(
         session: Session,
-        state: ConnectionState,
+        state: DatabaseConnectionState,
         transaction?: TransactionState,
         reads?: Set<string>,
     ) {
@@ -388,7 +388,7 @@ export class DatabaseDriver {
 async function failing<Value>(
     statement: DriverStatement,
     pending: Promise<Value>,
-    state: ConnectionState,
+    state: DatabaseConnectionState,
 ): Promise<Value> {
     try {
         return await pending;

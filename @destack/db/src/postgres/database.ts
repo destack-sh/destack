@@ -2,7 +2,11 @@ import { type Clock, Random } from "@destack/environment";
 import type { DatabaseEnvironment } from "../database/connection.ts";
 import { errorCode } from "../error/error.ts";
 import { present, Uuid } from "@destack/schema";
-import { ConnectionState, DatabaseConnection, requireDistinct } from "../database/connection.ts";
+import {
+    DatabaseConnectionState,
+    DatabaseConnection,
+    requireDistinct,
+} from "../database/connection.ts";
 import type { Channel, ChannelListener, Delivery } from "../channel/channel.ts";
 import { CHANNEL_PREFIX } from "../log/schema.ts";
 import { DatabaseDriver } from "../database/driver.ts";
@@ -79,7 +83,7 @@ export class PostgresDatabase<
         super(
             new DatabaseDriver(
                 new PostgresSession({ pool }, schema, environment),
-                new ConnectionState({
+                new DatabaseConnectionState({
                     locality: "networked",
                     role: "writer",
                     openChannel:
