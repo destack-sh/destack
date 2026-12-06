@@ -3,6 +3,7 @@ import type { DatabaseEnvironment } from "../database/connection.ts";
 import { Digest, schema, Uuid } from "@destack/schema";
 import { Plan, ResourceId, ResourceRecord, type Snapshotter } from "@destack/resource";
 import { DatabaseHandle } from "../database/handle.ts";
+import type { DatabasePlan } from "../migration/plan.ts";
 import { type DatabaseKind, DatabaseSpec } from "../declare/database.ts";
 import { DatabaseError } from "../error/error.ts";
 import { DatabaseState, type TableState } from "../migration/state.ts";
@@ -196,8 +197,6 @@ export class StorageTransaction {
 export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<typeof DatabaseKind> {
     /** The provider code of databases in Durable Objects. */
     readonly provider = DURABLE_OBJECT_PROVIDER;
-    /** Provisioning starts the log in the object's storage, so it is not pure. */
-    readonly isPure = false;
     /** The object's SQLite storage. */
     readonly storage: DurableObjectStorage;
     /** The work queue of the storage's one connection, one transaction at a time. */
@@ -338,22 +337,21 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
     plan(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
-    ): Promise<Plan> {
+    ): Promise<DatabasePlan> {
         const database = this.#connection(DurableObjectDatabaseHost.#namespace(record));
 
         return DatabaseHandle.plan(database, DurableObjectDatabaseHost.#states(desired), record.id);
     }
 
-    /** Apply the reviewed plan, refusing one that changed since review. */
+    /** Apply a plan, refusing a stale plan. */
     apply(
         record: ResourceRecord<typeof DatabaseKind>,
-        desired: readonly DatabaseState[],
-        digest: Digest,
+        _desired: readonly DatabaseState[],
+        plan: DatabasePlan,
     ): Promise<void> {
         const database = this.#connection(DurableObjectDatabaseHost.#namespace(record));
-        const states = DurableObjectDatabaseHost.#states(desired);
 
-        return DatabaseHandle.apply(database, states, digest, record.id);
+        return database.apply(plan, record.id);
     }
 
     /** Open the tables of the desired states on the database's connection. */
@@ -435,10 +433,19 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
                 return Response.json({});
             case "plan":
                 return Response.json(reviewed(await this.plan(body.record, body.desired)));
-            case "apply":
-                await this.apply(body.record, body.desired, body.digest);
+            case "apply": {
+                // plan again here and apply the reviewed plan
+                const plan = await this.plan(body.record, body.desired);
+                if ((await Plan.digest(plan, this.environment.crypto)) !== body.digest) {
+                    throw DatabaseError.of(
+                        "PLAN_CONFLICT",
+                        `cannot apply the plan of '${body.record.id}': changed since review`,
+                    );
+                }
+                await this.apply(body.record, body.desired, plan);
 
                 return Response.json({});
+            }
             case "snapshot": {
                 const opened = await this.open(body.record, body.desired);
                 const store = content(body.record.scope);

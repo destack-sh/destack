@@ -66,6 +66,12 @@ export interface TablePlan extends Plan<TableStep> {
     readonly dropped: readonly string[];
 }
 
+/** A table plan with the applied times of the tables it read. */
+export interface DatabasePlan extends TablePlan {
+    /** The applied time of each table the plan read, by name. */
+    readonly appliedAt: Readonly<Record<string, number>>;
+}
+
 /** A problem the declarations must fix. */
 type Problem = PlanProblem;
 

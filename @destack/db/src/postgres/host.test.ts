@@ -1,7 +1,7 @@
 import { TestDatabase } from "../test/database.ts";
 import postgres from "postgres";
-import { Plan, ResourceId } from "@destack/resource";
-import { Digest, schema, Uuid } from "@destack/schema";
+import { ResourceId } from "@destack/resource";
+import { schema, Uuid } from "@destack/schema";
 import { expect, onTestFinished, refusal, testOn } from "@destack/test";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { defineDatabase } from "../declare/database.ts";
@@ -101,18 +101,12 @@ onPostgresql(
         const provisioned = { ...record, reference };
         const early = await outcome(host.connector.connect(bound(reference), notes, system));
 
-        // refuse a plan other than the reviewed one, then apply the reviewed plan and connect
+        // apply the plan, then refuse it a second time
         const desired = [notes.state()];
         const plan = await provider.reconcile.plan(provisioned, desired);
-        const stale = await refusal(
-            provider.reconcile.apply(provisioned, desired, Digest.parse("0".repeat(64))),
-        );
-        await provider.reconcile.apply(
-            provisioned,
-            desired,
-            await Plan.digest(plan, system.crypto),
-        );
+        await provider.reconcile.apply(provisioned, desired, plan);
         const applied = await outcome(host.connector.connect(bound(reference), notes, system));
+        const stale = await refusal(provider.reconcile.apply(provisioned, desired, plan));
 
         // count the bytes, then destroy the schema
         const bytes = await host.bytes(reference);
@@ -156,7 +150,7 @@ onPostgresql(
             stale: [
                 "CONFLICT",
                 "PLAN_CONFLICT",
-                `cannot apply the plan of '${id}': changed since review`,
+                `cannot apply the plan of '${id}': its tables were applied again since it was planned`,
             ],
             applied: "connected",
             isCounted: true,
@@ -180,11 +174,7 @@ onPostgresql("snapshot a PostgreSQL database's rows and restore them into anothe
         ids.map(async (id) => {
             const empty = recordOf(id);
             const record = { ...empty, ...(await host.provision(empty)) };
-            await host.apply(
-                record,
-                desired,
-                await Plan.digest(await host.plan(record, desired), system.crypto),
-            );
+            await host.apply(record, desired, await host.plan(record, desired));
 
             return record;
         }),

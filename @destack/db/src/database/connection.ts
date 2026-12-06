@@ -46,7 +46,7 @@ import {
     writeStamp,
 } from "../migration/state.ts";
 import { applyPlan } from "../migration/apply.ts";
-import { changedTables, planTables, type TablePlan } from "../migration/plan.ts";
+import { changedTables, type DatabasePlan, planTables, type TablePlan } from "../migration/plan.ts";
 import { mergeStates, type Merge } from "../migration/merge.ts";
 import type { Selection } from "../query/selection.ts";
 import { type ReplicaMark, type TransactionOptions, TransactionState } from "./transaction.ts";
@@ -558,7 +558,7 @@ export class DatabaseConnection<
     async plan(
         state: Pick<Merge, "declared"> & Partial<Merge> & { readonly purged?: readonly string[] },
         manager: string,
-    ): Promise<TablePlan> {
+    ): Promise<DatabasePlan> {
         // leave a table the declaration only replicates to the other manager that applied it
         const { namespace } = this.state;
         const existing = await readTables(this);
@@ -615,7 +615,9 @@ export class DatabaseConnection<
             others.push((await decodeState(this, entry)).state);
         }
 
-        return planTables({
+        // plan, recording each read table's applied time
+        const read = changed.size === 0 ? stored.filter(isPlanned) : stored;
+        const plan = planTables({
             applied: states,
             others,
             existing,
@@ -630,10 +632,15 @@ export class DatabaseConnection<
             dialect: this.dialect,
             ...(namespace === undefined ? {} : { namespace }),
         });
+
+        return {
+            ...plan,
+            appliedAt: Object.fromEntries(read.map((entry) => [entry.table, entry.appliedAt])),
+        };
     }
 
-    /** Apply a manager's plan in one transaction. */
-    async apply(plan: TablePlan, manager: string): Promise<void> {
+    /** Apply a manager's plan in one transaction, refusing a stale plan. */
+    async apply(plan: DatabasePlan, manager: string): Promise<void> {
         // apply the plan, then forget the tables it dropped by their names in the namespace
         await applyPlan(this, plan, manager);
         const { namespace } = this.state;

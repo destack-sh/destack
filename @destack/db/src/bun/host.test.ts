@@ -3,7 +3,6 @@ import { FileSystemError } from "@destack/environment";
 import { ResourceId } from "@destack/resource";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, onTestFinished, testOn } from "@destack/test";
-import { Plan } from "@destack/resource";
 import { present, schema } from "@destack/schema";
 import { defineDatabase } from "../declare/database.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
@@ -72,7 +71,7 @@ onSqlite(
         // plan and apply the declared tables, then connect
         const desired = [notes.state()];
         const plan = await provider.reconcile.plan(provisioned, desired);
-        await provider.reconcile.apply(provisioned, desired, await Plan.digest(plan, HOST.crypto));
+        await provider.reconcile.apply(provisioned, desired, plan);
         const applied = await outcome(bunSqliteConnector.connect(bound(reference), notes, HOST));
 
         // destroy the file
@@ -108,7 +107,7 @@ onSqlite(
         await provider.reconcile.apply(
             record,
             desired,
-            await Plan.digest(await provider.reconcile.plan(record, desired), HOST.crypto),
+            await provider.reconcile.plan(record, desired),
         );
 
         // migrate a table beside the notes, and write into both through the handle
@@ -194,11 +193,7 @@ onSqlite(
         };
         const record = { ...empty, ...(await host.provision(empty)) };
         const desired = [notes.state()];
-        await host.apply(
-            record,
-            desired,
-            await Plan.digest(await host.plan(record, desired), HOST.crypto),
-        );
+        await host.apply(record, desired, await host.plan(record, desired));
         const written = await host.open(record, desired);
         await written.database.insert(note).values({ id: "n1", title: "First" });
         await written.database.executeScript("PRAGMA wal_checkpoint(TRUNCATE)");
