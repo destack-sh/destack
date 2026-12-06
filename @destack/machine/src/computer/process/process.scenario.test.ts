@@ -15,19 +15,32 @@ test("start on the ready socket", async () => {
     const { files, process } = environment;
     const started = await files.makeTemporaryDirectory("process-");
     const exited = await files.makeTemporaryDirectory("process-");
-    await new MachineProcess(started, environment).start(READY, process.executable, false);
+    const machine = new MachineProcess(started, environment);
+    await machine.start(READY, process.executable, false);
     const refused = await refusal(
         new MachineProcess(exited, environment).start(EXIT, process.executable, false),
     );
 
+    // ask the started machine's readiness: down with its reason, then ready
+    const deadline = environment.clock.now();
+    const readiness = [
+        await machine.loopback.probe(deadline),
+        await machine.loopback.probe(deadline),
+    ];
+
     // leave no ready socket behind, and report the exit with the machine's log
     expect({
+        readiness,
         sockets: [
             await files.exists(join(started, "ready.sock")),
             await files.exists(join(exited, "ready.sock")),
         ],
         refused,
     }).toEqual({
+        readiness: [
+            { status: "down", reason: "space space-1 failed" },
+            { status: "up", reason: "ok" },
+        ],
         sockets: [false, false],
         refused: [
             "INTERNAL_SERVER_ERROR",

@@ -41,6 +41,7 @@ import {
     type Environment,
     type FetchOptions,
     copyRequest,
+    HostAddress,
     Once,
     untilAborted,
     WebSocketUpgrade,
@@ -74,6 +75,7 @@ import {
     type RequestContext,
     type Server,
     Health,
+    type HealthState,
     type Voucher,
 } from "@destack/object/server";
 import { Distribution, PackageId, PackageName, PackageRelease } from "@destack/package";
@@ -313,6 +315,8 @@ export class Machine {
     #accountConnection: Promise<ObjectConnection> | undefined;
     /** Settles once the machine's own job read an enrollment, renewed when it drains. */
     #enrolling = Promise.withResolvers<void>();
+    /** Whether the machine started its spaces since it last drained. */
+    #isSynced = false;
     /** Whether the machine serves its spaces, and why not. */
     readonly health: Health;
     /** The requests the machine's installations serve, the bytes they move and their CPU time. */
@@ -376,7 +380,7 @@ export class Machine {
         this.distribution = options.distribution;
         this.#mirror = new NpmMirror(
             options.builds.cache,
-            (request) => this.send(request),
+            (request, sent) => this.send(request, sent),
             options.environment,
         );
 
@@ -1013,12 +1017,15 @@ export class Machine {
             // refuse requests and pause the follows
             this.health.set("draining", "it drains its spaces");
             this.#enrolling = Promise.withResolvers();
+            this.#isSynced = false;
 
             // close every space and the hosted relay before the connections they follow through
             try {
                 await this.#closeSpaces();
             } finally {
-                await (await this.#relay.take())?.[Symbol.asyncDispose]();
+                await this.scope.span("destack.machine.relay.close", {}, async () => {
+                    await (await this.#relay.take())?.[Symbol.asyncDispose]();
+                });
                 this.#closeConnections();
             }
         });
@@ -1228,6 +1235,55 @@ export class Machine {
         return Promise.all(this.#started.values());
     }
 
+    /** Report whether a request targets the machine's own host. */
+    #isOwnHost(request: Request): boolean {
+        const { hostname } = new URL(request.url);
+
+        return hostname === new URL(this.endpoint).hostname || HostAddress.isLoopback(hostname);
+    }
+
+    /** Answer the machine's liveness and readiness probes. */
+    async probe(request: Request): Promise<Response | undefined> {
+        const isReadiness = new URL(request.url).pathname === "/readyz";
+
+        return Health.probe(request, isReadiness ? await this.#readiness() : this.health.check());
+    }
+
+    /** Read whether the machine serves every space it started. */
+    async #readiness(): Promise<HealthState> {
+        // read the machine's own state, then whether its spaces started
+        if (this.health.status !== "up") {
+            return this.health.check();
+        } else if (!this.#isSynced) {
+            return { status: "starting", reason: "it starts its spaces" };
+        }
+
+        // read each started space, none while it starts or after it failed
+        const settled = await Promise.all(
+            [...this.#started].map(
+                async ([id, starting]): Promise<[Identifier<"space">, Space | undefined]> => [
+                    id,
+                    await Promise.race([starting, Promise.resolve(undefined)]).catch(
+                        () => undefined,
+                    ),
+                ],
+            ),
+        );
+
+        // report the first space that does not serve
+        for (const [id, space] of settled) {
+            const { status, reason } =
+                space === undefined
+                    ? { status: "starting" as const, reason: "it starts" }
+                    : await space.readiness();
+            if (status !== "up") {
+                return { status, reason: `space ${id}: ${reason}` };
+            }
+        }
+
+        return this.health.check();
+    }
+
     /** Start a space once while serving, trying again after a failed start. */
     space(space: Identifier<"space">): Promise<Space> {
         // take a started space, a closing one too while the machine drains
@@ -1378,6 +1434,12 @@ export class Machine {
 
     /** Serve a request at the machine's own hosts, in the space it names. */
     async serve(request: Request, voucher?: Voucher): Promise<Response> {
+        // answer probes at the machine's own host
+        const probed = this.#isOwnHost(request) ? await this.probe(request) : undefined;
+        if (probed !== undefined) {
+            return probed;
+        }
+
         // refuse while not serving, and answer the universe's own paths
         const refused = this.#refusal(request) ?? (await this.serveUniverse(request));
         if (refused !== undefined) {
@@ -1798,6 +1860,7 @@ export class Machine {
                 this.space(space).catch((error: unknown) => this.#capture(error)),
             ),
         );
+        this.#isSynced = true;
 
         // restart each space in its current role
         const started = [...this.#started];

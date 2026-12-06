@@ -14,9 +14,20 @@ const directory = schema.string().parse(environment.process.variables["DESTACK_D
 /** The endpoint's removal once the fixture ends. */
 await using cleanup = new AsyncDisposableStack();
 
+/** The readiness answers the fixture gives in turn: down with a reason, then ready. */
+const answers = [() => new Response("down: space space-1 failed\n", { status: 503 })];
+
+/** The fixture's loopback server, answering its readiness. */
+const server = environment.server.http({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => (answers.shift() ?? (() => new Response("ok\n")))(),
+});
+cleanup.defer(() => server.stop(true));
+
 // publish an endpoint in the directory, then stay up a while
 await new MachineProcess(directory, environment).publish(cleanup, {
-    port: 1,
+    port: Number(server.url.port),
     token: "0".repeat(64),
     machine: schema.identifier("machine").parse("machine-01996ab0-0000-7000-8000-000000000001"),
     device: schema.identifier("device").parse("device-01996ab0-0000-7000-8000-000000000001"),

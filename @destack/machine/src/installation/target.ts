@@ -67,6 +67,7 @@ export interface RevisionOptions {
         | "runner"
         | "requested"
         | "requirements"
+        | "meet"
         | "reader"
         | "settings"
     >;

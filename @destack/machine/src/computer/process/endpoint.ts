@@ -2,8 +2,9 @@ import type { SelectRecord } from "@destack/db";
 import { join } from "node:path";
 import type { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
-import { type Package, PackageMount } from "@destack/object";
-import { PARTITION_PARAMETER } from "@destack/object/workload";
+import { HealthStatus, type Package, PackageMount, RetryAfter } from "@destack/object";
+import type { HealthState } from "@destack/object/server";
+import { PARTITION_PARAMETER } from "@destack/object/workload/start";
 import {
     type Bookmark,
     type ClientOptions,
@@ -54,6 +55,24 @@ export class Loopback {
         this.directory = directory;
         this.environment = environment;
         this.bookmark = bookmark;
+    }
+
+    /** Probe the machine's readiness until it is up or a deadline passes. */
+    async probe(deadline: number): Promise<HealthState> {
+        // ask again after each pause the starting machine asks for
+        const { port } = await this.read();
+        const { clock, network } = this.environment;
+        const send = () => network.fetch(new Request(`http://127.0.0.1:${port}/readyz`));
+        const answered = await RetryAfter.wait(send, clock, deadline);
+        const body = (await answered.text()).trim();
+
+        // read the status and reason of a refusal
+        if (answered.ok) {
+            return { status: "up", reason: body };
+        }
+        const [status = "", ...reason] = body.split(": ");
+
+        return { status: HealthStatus.parse(status), reason: reason.join(": ") };
     }
 
     /** Read the current endpoint without creating or repairing machine state. */
@@ -127,13 +146,17 @@ export class Loopback {
 
     /** Read the computer the running machine records, failing once it does not answer in time. */
     async computer(): Promise<SelectRecord<typeof computer.table>> {
-        const { machine, device } = await this.read();
+        const { machine, device, port } = await this.read();
         const signal = this.environment.clock.timeout(STATUS_TIMEOUT_MILLISECONDS);
 
         return abortable(
             this.connect(machinePackage).computer.get({ scope: device, id: machine }),
             signal,
-            () => signal.reason,
+            () =>
+                MachineError.of(
+                    "MACHINE_UNREACHABLE",
+                    `could not reach port ${port} of the local machine within ${STATUS_TIMEOUT_MILLISECONDS} ms`,
+                ),
         );
     }
 

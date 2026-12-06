@@ -10,6 +10,7 @@ import {
     DEPLOY_CONDITION,
     deployment,
     Deployment,
+    instance,
     installationRevision,
     InstallationRevision,
     Installation,
@@ -43,6 +44,7 @@ import {
     type ExternalStorage,
     type Voucher,
     Health,
+    type HealthState,
     type ImplementationInput,
     implementPackage,
     ObjectSink,
@@ -817,6 +819,32 @@ export class Space {
         return { installed, requirements };
     }
 
+    /** Read the live installations of required packages and the unmet requirements. */
+    async meet(
+        reader: Pick<Snapshot, "read">,
+        requirements: readonly PackageRequirement[],
+    ): Promise<{
+        readonly installed: readonly Installation[];
+        readonly missing: readonly PackageRequirement[];
+    }> {
+        // read the space's live installations of the required packages alone
+        const packages = [...new Set(requirements.map((each) => each.package.id))];
+        const rows = await reader.read(installation.table).findMany({
+            where: { scope: this.id, packageId: { in: packages } },
+        });
+        const installed = rows.filter((row) => row.deletedAt === null);
+
+        // list the unmet requirements, except the space's own packages
+        const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
+        const missing = requirements.filter(
+            (requirement) =>
+                !own.has(requirement.package.id) &&
+                !installed.some((row) => row.packageId === requirement.package.id),
+        );
+
+        return { installed, missing };
+    }
+
     /** Read the package description some declarations carry, parsing each digest once. */
     #describe(declarations: Digest): Promise<PackageDescription | undefined> {
         // reuse the description parsed before, as declarations never change under their digest
@@ -941,22 +969,19 @@ export class Space {
 
     /** Pull a published image from its forge, or the space's own image from the space's builds. */
     async #pull(packageId: PackageId, image: Digest): Promise<BuildImage> {
-        // pull a published image from its forge, unless it is pulled for what the machine runs
-        if (!(await this.builds.contains(image))) {
-            const root = { kind: "image", digest: image } as const;
-            const host = await this.machine.provides();
-            if (
-                (await this.machine.builds.storeOf(root, this.machine.targets, host)) === undefined
-            ) {
-                await this.machine.pull(packageId, root);
-            }
-
-            return await this.machine.builds.image(image);
-        }
-
-        // pull the space's own image from the space's builds
+        // find the store with the machine's builds of the image
         const { builds, targets } = this.machine;
-        await builds.pull(this.builds, { kind: "image", digest: image }, targets);
+        const root = { kind: "image", digest: image } as const;
+        const keeper = await this.builds.storeOf(root, targets, await this.machine.provides());
+
+        // pull a published image from its forge
+        if (keeper === undefined) {
+            await this.machine.pull(packageId, root);
+        }
+        // pull the space's own image from the space's builds
+        else if (keeper === this.builds) {
+            await builds.pull(this.builds, root, targets);
+        }
 
         return await builds.image(image);
     }
@@ -3010,6 +3035,33 @@ export class Space {
         });
     }
 
+    /** Read whether the space and its instances serve. */
+    async readiness(): Promise<HealthState> {
+        // read the space's own state first
+        const own = this.health.check();
+        if (own.status !== "up") {
+            return own;
+        }
+
+        // report the first starting or failed instance
+        const unready = await this.database
+            .snapshot()
+            .read(instance.table)
+            .findMany({ where: { status: { in: ["starting", "failed"] } } });
+        const starting = unready.find((row) => row.status === "starting");
+        const failed = unready.find((row) => row.status === "failed");
+        if (starting !== undefined) {
+            return {
+                status: "starting",
+                reason: `instance ${starting.id} starts: ${starting.message}`,
+            };
+        } else if (failed !== undefined) {
+            return { status: "down", reason: `instance ${failed.id} failed: ${failed.message}` };
+        }
+
+        return own;
+    }
+
     /** Read whether the space serves each installation at its revision, else the lagging one. */
     async #readiness(role: SpaceRole): Promise<["starting" | "up", string]> {
         // report a leaving space or a standby
@@ -3350,11 +3402,14 @@ export class Space {
 
     /** Forward a telemetry export to each installation taking it, as the space itself. */
     async observe(signal: OtlpSignal, body: unknown): Promise<void> {
-        // leave an export no installation receives, whose records the process that made them printed locally
+        // refuse an export without a receiving installation
         const self = principal.space.reference(Scope.universe.id, this.id);
         const receivers = this.#current().mounts.filter((each) => each.name === OTLP_MOUNT);
         if (receivers.length === 0) {
-            return;
+            throw MachineError.of(
+                "TELEMETRY_UNAVAILABLE",
+                `the telemetry receiver is unavailable: space '${this.id}' installs none`,
+            );
         }
         for (const receiver of receivers) {
             // post the export below the receiver's mount, refusing a failed answer
