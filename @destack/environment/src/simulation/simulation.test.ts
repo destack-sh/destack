@@ -1024,14 +1024,24 @@ test("refuse busy work", async () => {
         (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
     stop.abort();
-    await spinning;
+    const spun = await spinning.then(
+        () => "stopped",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
 
-    // refuse at the busy limit, the report leading with the spinning work's count and kind
+    // refuse at the busy limit, the report leading with the spinning work's count and kind,
+    //  and reject the spinning work's waiter with the same failure
     const [heading, site = ""] = refused.split("\n");
-    expect([heading, site.split(" ").slice(0, 2), simulation.clock.now() - START]).toEqual([
+    expect([
+        heading,
+        site.split(" ").slice(0, 2),
+        simulation.clock.now() - START,
+        spun === refused,
+    ]).toEqual([
         "the simulation kept busy for 1000 turns without moving time:",
         ["100x", "task"],
         0,
+        true,
     ]);
 });
 
@@ -1434,6 +1444,22 @@ test("refuse nested world work", async () => {
         operation: [message, { world: "string", isOperationSited: true }],
         disposed: message,
     });
+});
+
+test("reject work in flight once the world fails", async () => {
+    // start a world task and an operation that never settle, then fail the world
+    const simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    const { scheduler } = simulation;
+    const task = settled(scheduler.task(() => Promise.withResolvers<never>().promise));
+    const operation = settled(scheduler.run(() => Promise.withResolvers<never>().promise));
+    scheduler.fail(new Error("the world failed"));
+
+    // reject both waiters with the world's failure, listing both as still running
+    expect({
+        task: await task,
+        operation: await operation,
+        pending: scheduler.pending().length,
+    }).toEqual({ task: "the world failed", operation: "the world failed", pending: 2 });
 });
 
 test("reject throwing starts", async () => {
@@ -2389,4 +2415,12 @@ async function* stream(): AsyncGenerator<Uint8Array> {
 /** Write a digest as hexadecimal. */
 function hex(digest: ArrayBuffer): string {
     return new Uint8Array(digest).toHex();
+}
+
+/** Read how work settled: "settled", else its failure's message. */
+function settled(waited: Promise<unknown>): Promise<string> {
+    return waited.then(
+        () => "settled",
+        (error: Error) => error.message,
+    );
 }

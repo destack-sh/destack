@@ -404,7 +404,7 @@ export class SimulatedScheduler implements Scheduler {
         return Math.floor(unit * (JITTER_MILLISECONDS + 1));
     }
 
-    /** Count work in flight until it settles either way, waking the waiters. */
+    /** Count work in flight until it settles, rejecting its waiter once the world fails. */
     #count<Value>(work: Promise<Value>, flight: Flight): Promise<Value> {
         // count it with where it began, real work apart
         const { kind, began } = flight;
@@ -429,7 +429,11 @@ export class SimulatedScheduler implements Scheduler {
             (error: unknown) => settle({ error }),
         );
 
-        return work;
+        // reject its waiter with the world's failure, as work in flight may never settle once the world failed
+        const waited = Promise.race([work, this.#failed.promise]);
+        waited.catch(() => undefined);
+
+        return waited;
     }
 
     /** Open a span for work while tracing, under the active span, returning its end. */
