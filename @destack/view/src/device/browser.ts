@@ -39,6 +39,7 @@ export function serveDevice(
                     endpoint: `${request.root}${OriginPath.telemetry}`,
                     isKeepalive: false,
                     fetch: (fetched) => environment.network.fetch(fetched),
+                    clock: environment.clock,
                 },
                 reportToDevtools,
             );

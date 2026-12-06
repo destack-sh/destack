@@ -76,6 +76,7 @@ export async function mount(
             endpoint: `${context.base}${OriginPath.telemetry}`,
             isKeepalive: true,
             fetch: (request) => network.fetch(request),
+            clock: environment.clock,
         },
         reportToDevtools,
     );
