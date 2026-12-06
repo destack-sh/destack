@@ -24,8 +24,8 @@ import { SelectBuilder } from "../query/select.ts";
 import { MutationQuery } from "../query/mutation.ts";
 import {
     declareState,
+    decodeState,
     localName,
-    localState,
     namespaceState,
     readEmpty,
     readListing,
@@ -34,6 +34,7 @@ import {
     readReplication,
     type Replication,
     readState,
+    readStored,
     readTables,
     unappliedTables,
     type DeclareOptions,
@@ -560,14 +561,13 @@ export class DatabaseConnection<
     ): Promise<TablePlan> {
         // leave a table the declaration only replicates to the other manager that applied it
         const { namespace } = this.state;
-        const read = (await readState(this)).map((entry) => ({
+        const existing = await readTables(this);
+        const stored = (await readStored(this, existing)).map((entry) => ({
             ...entry,
-            local: localState(entry.state, namespace),
+            local: localName(entry.table, namespace),
         }));
         const foreign = new Set(
-            read
-                .filter((entry) => entry.manager !== manager)
-                .map((entry) => entry.local.table.name),
+            stored.filter((entry) => entry.manager !== manager).map((entry) => entry.local),
         );
         const planned = state.declared.filter(
             (entry) => !(entry.isReplicated === true && foreign.has(entry.table.name)),
@@ -583,36 +583,42 @@ export class DatabaseConnection<
             ),
         );
 
-        // plan against the manager's applied tables and the declared ones
-        const applied = read.filter(
-            (entry) => entry.manager === manager || names.has(entry.local.table.name),
-        );
+        // plan against the manager's applied tables and the declared ones, decoding only those
+        const isPlanned = (entry: (typeof stored)[number]) =>
+            entry.manager === manager || names.has(entry.local);
+        const applied = [];
+        for (const entry of stored.filter(isPlanned)) {
+            const decoded = await decodeState(this, entry);
+            applied.push({ ...entry, state: decoded.state });
+        }
 
         // refuse declared tables another manager owns, taking over the ones it only replicates
         const taken = applied
             .filter(
                 (entry) =>
                     entry.manager !== manager &&
-                    names.has(entry.local.table.name) &&
-                    entry.local.isReplicated !== true,
+                    names.has(entry.local) &&
+                    entry.state.isReplicated !== true,
             )
             .map((entry) => ({
-                table: entry.local.table.name,
+                table: entry.local,
                 reason: `manager '${entry.manager}' applied it, and '${manager}' plans it`,
             }));
 
-        // read the changed tables without rows, then plan
+        // read the changed tables without rows
         const states = applied.map((entry) => entry.state);
         const changed = changedTables(states, declared);
 
-        // rebuild the other managers' tables that reference a rebuilt one with it
-        const planning = new Set(applied);
-        const others = read.filter((entry) => !planning.has(entry)).map((entry) => entry.state);
+        // decode the other managers' tables only when a changed table may rebuild them
+        const others: TableState[] = [];
+        for (const entry of changed.size === 0 ? [] : stored.filter((each) => !isPlanned(each))) {
+            others.push((await decodeState(this, entry)).state);
+        }
 
         return planTables({
             applied: states,
             others,
-            existing: await readTables(this),
+            existing,
             declared,
             purged: new Set(state.purged ?? []),
             changed,
