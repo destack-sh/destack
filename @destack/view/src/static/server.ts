@@ -144,8 +144,9 @@ export class ViewServer {
         const deadline = this.#deadline();
         const mounted = mount === null ? null : mount(deadline.signal);
 
-        // run the render's actions for the mount's person in its space, as the browser's do
-        const root = page.root(rendered);
+        // run the render's actions for the mount's person in its space, as the browser's do,
+        //  ending any wait for a host with the render's lifetime
+        const root = page.root(rendered, deadline.signal);
         if (mounted !== null) {
             root.actions.attach({
                 clients: mounted.clients(),

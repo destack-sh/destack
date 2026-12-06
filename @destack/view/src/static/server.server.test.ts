@@ -276,6 +276,39 @@ test("run a render's actions for the mount's person in its space", async () => {
     ]);
 });
 
+test("end a render without a mount at its deadline", async () => {
+    // serve the cards and where actions run without a mount, on a clock the test moves
+    const reported = captureReports();
+    const clock = new SimulatedClock(0);
+    const view = defineView(
+        {
+            name: "tasks",
+            title: t`Tasks`,
+            objects: [card],
+            component: async () => ({ default: Hostless }),
+        },
+        { package: tasks },
+    );
+    const server = await ViewServer.open(
+        view,
+        { actions: [], icons: [] },
+        { ...testHost(), clock },
+    );
+    const response = await server.respond(
+        new Request("https://tasks--home--ada.space.example/tasks"),
+        { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
+        null,
+    );
+
+    // pass the deadline: the page ends, the render reported, then its reads of the host
+    clock.advance(5000);
+    await response.text();
+    expect(reported.map(String)).toEqual([
+        "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
+        "FamilyError: render of view 'tasks' is unavailable: it waits for a host that never comes",
+    ]);
+});
+
 test("fail a read of a type the open replica lacks", async () => {
     // open the space with notes alone, before the page reads its cards
     const reported = captureReports();
@@ -333,6 +366,11 @@ function Acting(): JSX.Element {
     const { subject, scope } = useActionContext()();
 
     return `[acting for ${present(subject, "the acting subject").id} in ${scope}]`;
+}
+
+/** Show the cards and where actions run, each waiting for a host. */
+function Hostless(): JSX.Element {
+    return [createComponent(Cards, {}), createComponent(Acting, {})];
 }
 
 /** Show a setting whose first value never comes. */

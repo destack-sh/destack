@@ -8,7 +8,8 @@ import { themeOf } from "@destack/theme/declare";
 import { type Component, createComponent, NoHydration } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { View } from "../declare/view.ts";
-import type { ViewMount } from "../page/context.ts";
+import { HostWait, type ViewMount } from "../page/context.ts";
+import { ViewError } from "../error/error.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { ViewDocument } from "./document.tsx";
@@ -75,12 +76,12 @@ export class ViewPage {
         mount: ViewMount | null,
         root: Pick<
             ViewRootProperties,
-            "actions" | "localization" | "environment" | "components" | "icons"
+            "actions" | "localization" | "environment" | "components" | "icons" | "hostless"
         >,
     ): JSX.Element {
         // render the component under its view root, and the mount a host gives a client view, inside the shell
         const { component, view } = this;
-        const { actions, localization, environment, components, icons } = root;
+        const { actions, localization, environment, components, icons, hostless } = root;
         const page = (): JSX.Element =>
             createComponent(this.document, {
                 get children() {
@@ -91,6 +92,7 @@ export class ViewPage {
                         localization,
                         components,
                         icons,
+                        ...(hostless === undefined ? {} : { hostless }),
                         ...(mount === null ? {} : { mount }),
                         get children() {
                             return createComponent(component, {});
@@ -119,12 +121,29 @@ export class ViewPage {
     /** Read the view root a render starts with: actions of its own, in the source language. */
     root(
         environment: BrowserEnvironment,
+        lifetime?: AbortSignal,
     ): Pick<
         ViewRootProperties,
-        "actions" | "localization" | "environment" | "components" | "icons"
+        "actions" | "localization" | "environment" | "components" | "icons" | "hostless"
     > {
+        // wait for a host until the render's lifetime ends, refusing its reads by name then
+        const { name } = this.view;
+        const hostless = new HostWait(
+            lifetime === undefined
+                ? undefined
+                : {
+                      signal: lifetime,
+                      refuse: () =>
+                          ViewError.of(
+                              "RENDER_UNAVAILABLE",
+                              `render of view '${name}' is unavailable: it waits for a host that never comes`,
+                          ),
+                  },
+        );
+
         return {
-            actions: new ActionRegistry({ keys: this.view.keys }),
+            actions: new ActionRegistry({ keys: this.view.keys, hostless }),
+            hostless,
             localization: Localization.of(SOURCE_LOCALE, []),
             environment,
             components: () => this.theme.components,
