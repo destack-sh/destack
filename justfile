@@ -205,6 +205,24 @@ local *arguments:
         arguments=("${arguments[1]:-serve}" --universe release "${arguments[@]:2}")
     fi
     case "${arguments[0]:-serve}" in serve | reset) just postgres up ;; esac
+
+    # run the cli on a stage with the variables it recorded when served
+    if [ "${arguments[0]:-}" = "cli" ]; then
+        name=local runtime=bun index=1
+        while [[ "${arguments[index]:-}" == --universe || "${arguments[index]:-}" == --runtime ]]; do
+            if [ "${arguments[index]}" = --universe ]; then name="${arguments[index + 1]}"; else runtime="${arguments[index + 1]}"; fi
+            index=$((index + 2))
+        done
+        stage="$PWD/target/$name"
+        if [ "$runtime" != bun ]; then stage="${stage}_$runtime"; fi
+        if [ ! -f "$stage/variables.env" ]; then
+            echo "error: '$stage' has no variables.env: serve the stage first" >&2
+            exit 1
+        fi
+        while IFS='=' read -r key value; do export "$key=$value"; done < "$stage/variables.env"
+        cd @destack/cli
+        exec bun run src/main.ts "${arguments[@]:index}"
+    fi
     bun run --cwd @platform/universe local "${arguments[@]}"
 
 # pack

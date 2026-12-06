@@ -7,7 +7,8 @@ const PORTS = LocalPorts.at(4100);
 
 import { PLATFORM, REGIONS } from "../platform/index.ts";
 import { ProviderId } from "@destack/account/authentication";
-import { Custody, Deployment, LocalPorts } from "./index.ts";
+import { Custody, Deployment } from "./index.ts";
+import { LocalPorts } from "../local/stage.ts";
 import { type ScriptTarget, WorkerScript } from "../cloudflare/script.ts";
 import { testSimulation } from "@destack/test/world";
 
