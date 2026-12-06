@@ -30,13 +30,19 @@ export function startTelemetry(
     );
 }
 
-/** Record and export a process's failures nothing caught, before the process ends with them. */
+/** Record a process's failures, exporting an uncaught one before the process ends with it. */
 export function captureProcess(
     telemetry: Telemetry,
     environment: Pick<Environment<"process">, "clock" | "process">,
 ): () => void {
-    const subscription = environment.process.onFailure(async (error) => {
+    const subscription = environment.process.onFailure(async (error, kind) => {
+        // record it, leaving a reported one to the regular export as the process lives on
         telemetry.capture(error);
+        if (kind === "reported") {
+            return;
+        }
+
+        // export it before the process ends
         await within(
             telemetry.flush().catch(telemetry.report),
             FATAL_FLUSH_MILLISECONDS,
