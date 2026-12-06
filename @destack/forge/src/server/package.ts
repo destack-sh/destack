@@ -172,10 +172,10 @@ async function check(
         taken.image !== image &&
         (await store.image(taken.image)).root === read.root;
 
-    // copy up the image and every build it lists that the host's distribution ships
-    const builds = Object.values(entries).map((entry) => ({
+    // copy up the image and every build it lists, its builtins too, as a registry keeps what it serves
+    const builds = BuildImage.builds(read).map((build) => ({
         kind: "manifest" as const,
-        digest: entry.manifest,
+        digest: build,
     }));
     await store.copyUp([{ kind: "image", digest: image }, ...builds]);
 
