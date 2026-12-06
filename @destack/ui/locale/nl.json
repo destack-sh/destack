@@ -6149,6 +6149,11 @@
             ],
             "translation": "Onder"
         },
+        "36rjyodn1brt0": {
+            "source": "Add headings to list them here.",
+            "locations": ["src/text/contents.tsx"],
+            "translation": "Voeg koppen toe om ze hier te tonen."
+        },
         "36tv3eeq2bi0l": {
             "source": "Increase",
             "context": "action",
@@ -7918,6 +7923,12 @@
             "context": "label",
             "locations": ["src/timing-field/timing-field.tsx"],
             "translation": "Vering"
+        },
+        "3tju9wvji1ij4": {
+            "source": "Table of contents",
+            "context": "label",
+            "locations": ["src/text/contents.tsx"],
+            "translation": "Inhoudsopgave"
         },
         "3tkk423ylcmmk": {
             "source": "Whether the file lies in a row or stands as a card, its group's by default.",

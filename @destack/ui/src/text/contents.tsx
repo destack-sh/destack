@@ -1,40 +1,55 @@
 import { type TextBlock, TextValue } from "@destack/object";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color } from "@destack/theme/tokens.stylex";
-import { createMemo, For, type JSX, useContext, useEnvironment } from "@destack/view";
+import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { t } from "@destack/locale";
+import { createMemo, For, type JSX, useContext, useEnvironment, useLocale } from "@destack/view";
 import { type TextBlockProperties, TextContext } from "./context.ts";
 import { NESTED_INDENT, TextLine, TextVoid } from "./flow.tsx";
 
 /** The styles of contents blocks. */
 const styles = style.create({
-    // the headings in small type, one per row
+    // the headings on a thin rule, one quiet row each
     contents: {
         display: "grid",
         gap: 0,
+        marginBlock: 0,
+        paddingInlineStart: space[2],
+        borderInlineStartWidth: stroke.border,
+        borderInlineStartStyle: "solid",
+        borderInlineStartColor: color.border,
         listStyleType: "none",
-        paddingInlineStart: 0,
         fontSize: "0.875em",
+        lineHeight: 1.5,
     },
     contentsItem: (level: number) => ({
         paddingInlineStart: `calc(${String(level - 1)} * ${NESTED_INDENT})`,
     }),
-    // an entry, muted and underlined
+    // an entry, muted until hovered
     contentsLink: {
-        paddingBlock: 0,
-        paddingInline: 0,
+        display: "block",
+        width: "100%",
+        paddingBlock: `calc(${space[1]} / 2)`,
+        paddingInline: space[2],
         border: "none",
-        background: "none",
+        borderRadius: radius[2],
+        backgroundColor: {
+            default: "transparent",
+            ":hover": { default: null, [media.hover]: color.hover },
+        },
         color: {
             default: color.mutedForeground,
             ":hover": { default: null, [media.hover]: color.foreground },
         },
         font: "inherit",
         textAlign: "start",
-        textDecorationLine: "underline",
-        textDecorationColor: color.border,
-        textUnderlineOffset: "0.2em",
         cursor: "pointer",
+    },
+    // the hint without headings
+    contentsEmpty: {
+        paddingBlock: `calc(${space[1]} / 2)`,
+        paddingInline: space[2],
+        color: color.mutedForeground,
     },
 });
 
@@ -43,6 +58,7 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
     // read the headings
     const { blocks, isOpen, open } = useContext(TextContext);
     const environment = useEnvironment();
+    const locale = useLocale();
     const headings = createMemo(() => headingsOf(blocks(), []));
 
     // open the toggles around a heading, then scroll to it
@@ -59,21 +75,32 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
 
     return (
         <TextVoid block={properties.block}>
-            <ul {...style.attrs(styles.contents)}>
-                <For each={headings()} keyed={({ block }) => block.key}>
-                    {(heading) => (
-                        <li {...style.attrs(styles.contentsItem(heading().level))}>
-                            <button
-                                type="button"
-                                {...style.attrs(styles.contentsLink)}
-                                onClick={(event) => show(heading(), event.currentTarget)}
-                            >
-                                <TextLine block={heading().block} element={null} />
-                            </button>
-                        </li>
-                    )}
-                </For>
-            </ul>
+            {/* Headings, else a hint to add some */}
+            <nav aria-label={locale.render(t.context("label")`Table of contents`)}>
+                <ul {...style.attrs(styles.contents)}>
+                    <For
+                        each={headings()}
+                        keyed={({ block }) => block.key}
+                        fallback={
+                            <li {...style.attrs(styles.contentsEmpty)}>
+                                {locale.render(t`Add headings to list them here.`)}
+                            </li>
+                        }
+                    >
+                        {(heading) => (
+                            <li {...style.attrs(styles.contentsItem(heading().level))}>
+                                <button
+                                    type="button"
+                                    {...style.attrs(styles.contentsLink)}
+                                    onClick={(event) => show(heading(), event.currentTarget)}
+                                >
+                                    <TextLine block={heading().block} element={null} />
+                                </button>
+                            </li>
+                        )}
+                    </For>
+                </ul>
+            </nav>
         </TextVoid>
     );
 }
