@@ -721,7 +721,7 @@ function requireSelected(
         if (selected.package.name !== owner.name || selected.package.version !== owner.version) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `dependency resolution of '${owner.name}' is invalid: differs from the installation`,
+                `dependency resolution of '${owner.name}' is invalid: resolved '${key}', but the installation selected '${selected.package.name}@${selected.package.version}'`,
             );
         }
     }

@@ -122,7 +122,7 @@ test("refuse invalid dependencies", async () => {
         );
         expect(refusals).toEqual([
             "runtime dependency '@fixture/undeclared' is invalid: undeclared",
-            "dependency resolution of '@fixture/pinned' is invalid: differs from the installation",
+            `dependency resolution of '@fixture/pinned' is invalid: resolved '@fixture/pinned@${import.meta.destack.package.version}', but the installation selected '@fixture/pinned@2026.8.0'`,
             "dependency '@fixture/server' is invalid: not supported on 'browser'",
         ]);
     } finally {

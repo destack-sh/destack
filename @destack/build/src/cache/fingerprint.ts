@@ -11,7 +11,7 @@ import { BuildError } from "../error/index.ts";
 const COMPILER_ENTRY = new URL("../main.ts", import.meta.url);
 
 /** The version of the compiler's output and keys, bumped whenever either changes. */
-export const COMPILER_VERSION = 23;
+export const COMPILER_VERSION = 24;
 
 /** The version of the npm conversion's output, bumped whenever the conversion changes. */
 export const CONVERSION_VERSION = 13;
@@ -142,7 +142,7 @@ export class CompilerFingerprint {
             );
         }
 
-        // identify the compiler's version, Bun and the npm releases the compiler runs
+        // identify the compiler's version, Bun, its npm releases and its source version
         const compiler = await this.#compilerReleases();
 
         return await Digest.json(
@@ -150,6 +150,7 @@ export class CompilerFingerprint {
                 version: COMPILER_VERSION,
                 bun: runtime.revision,
                 releases: await Digest.json(compiler, this.environment.crypto),
+                source: import.meta.destack.package.version,
             },
             this.environment.crypto,
         );
