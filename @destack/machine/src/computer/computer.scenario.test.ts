@@ -26,6 +26,10 @@ const OTHER_PERSON = "user-01a10f00-0000-7000-8000-000000000002@https://universe
 /** Another client's entry in the system's keychains, which erasing leaves. */
 const OTHER_CLIENT = "client-01a10f00-0000-7000-8000-000000000005";
 
+// build the home worlds the tests copy before they run
+TestComputer.prepare();
+TestComputer.prepare({ published: ["journal"] });
+
 test("erase a stopped machine", async () => {
     // sign the owner in beside other machines', people's and clients' keychain entries
     const computer = await TestComputer.open();

@@ -499,6 +499,9 @@ test.skip("move a space between computers", async () => {
     expect(caller.computer.captured()).toEqual([]);
 });
 
+// build the home world the tests copy before they run
+TestComputer.prepare({ organizations: [PUBLISHER] });
+
 test("authorize a move by step-up", async () => {
     // serve two spaces and enroll a peer computer through the relay
     const world = await TestComputer.world();

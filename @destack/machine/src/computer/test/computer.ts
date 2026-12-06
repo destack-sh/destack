@@ -710,6 +710,14 @@ export class TestComputer implements AsyncDisposable {
         };
     }
 
+    /** Build the image of the home world some tests copy before a file's tests run. */
+    static prepare(
+        options: Pick<TestHomeOptions, "organizations" | "installs" | "published"> = {},
+    ): void {
+        const { organizations = [], installs = [], published = [] } = options;
+        FixtureWorld.prepare(TestComputer.homeFixture(organizations, installs, published));
+    }
+
     /** Describe the world of the owner's home and organizations, which the run writes once. */
     static homeFixture(
         given: readonly TestOrganization[],

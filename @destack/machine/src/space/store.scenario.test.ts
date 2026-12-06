@@ -40,6 +40,10 @@ import * as stackObject from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
 import boardPackage from "@example/mention/package";
 
+// build the home worlds the tests copy before they run
+TestComputer.prepare();
+TestComputer.prepare({ organizations: [PUBLISHER] });
+
 test("follow a space's rows", async () => {
     // serve a space its universe placed on the machine
     const fixture = await TestSpace.open();

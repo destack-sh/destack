@@ -705,6 +705,9 @@ async function launch(
     return await device.launcher(session).open(location, further);
 }
 
+// build the home world the tests copy before they run
+TestComputer.prepare({ organizations: [PUBLISHER] });
+
 test("reload pages on a new build", async () => {
     // install notes and load its page as a visitor, from the build it serves
     const opened = await openHome();
