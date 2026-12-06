@@ -104,6 +104,38 @@ test("show each statement's text on its span, not a script's", async () => {
     ]);
 });
 
+test("span each statement inside a transaction", async () => {
+    // open a database on a recorded telemetry, then read in a transaction inside a span
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    const telemetry = new SimulatedTelemetry(world);
+    const storage = await TestDatabase.create([note], {
+        environment: { ...world, telemetry },
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const scope = TelemetryScope.of(import.meta.destack.package, telemetry);
+    const opened = telemetry.spans.length;
+    await scope.span("test.read", {}, async () => {
+        await database.transaction(async (transaction) => {
+            await transaction.select({ id: note.id }).from(note);
+        });
+        await database.commit(async (transaction) => {
+            await transaction.view().read(note).findMany({});
+            await transaction.write({ table: note, before: null, after: { id: "a", body: "b" } });
+        });
+    });
+
+    // expect each statement on the notes to have its span: the plain read, then the commit's read, its row check and its insert
+    const table = note[TABLE].sqlName;
+    const named = telemetry.spans
+        .slice(opened)
+        .filter((span) => String(span.attributes["db.query.text"]).includes(`"${table}"`))
+        .map((span) => span.name);
+    expect(named).toEqual(["SELECT", "SELECT", "SELECT", "INSERT"]);
+});
+
 test("announce every write", async () => {
     // open a database with two notes, its commit watch listening
     await using simulation = testSimulation();
