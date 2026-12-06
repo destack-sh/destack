@@ -169,7 +169,7 @@ export const installation = defineObject(
 
             /** The principal submitting the targeted revision, absent before the first one. */
             submittedBy: field.subject().optional(),
-            /** The image of the host's release it last ran, when it runs the host's. */
+            /** The image of the host's release it targets, when it follows the host's. */
             hostImage: field.string(Digest).optional(),
             /** The revision it targets, absent before the first. */
             targetRevision: field
@@ -808,11 +808,11 @@ export const Installation = {
             .read(installation.table)
             .findMany({ where: { scope: spaceId, version: { isNull: true } } });
 
-        // record the host's image of each whose image changed
+        // record the host's image of each planned one whose image changed, which its plan records first
         const calls = rows.flatMap((row) => {
             const image = hosted(row.packageId);
 
-            return image === undefined || image === row.hostImage
+            return image === undefined || row.targetRevision === null || image === row.hostImage
                 ? []
                 : [
                       installation.call("follow", {
