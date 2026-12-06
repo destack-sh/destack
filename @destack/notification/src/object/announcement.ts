@@ -52,7 +52,6 @@ export const announcement = defineObject(
                 .json(schema.array(schema.string().min(1)).max(NOTIFY_RECIPIENTS))
                 .default([]),
 
-            // notification
             /** The package declaring the notification. */
             packageId: field.string(PackageId),
             /** The notification's name in its package. */
@@ -66,7 +65,6 @@ export const announcement = defineObject(
             /** When it was posted or last replaced, the occurrence its activities record. */
             postedAt: field.time(),
 
-            // expansion
             /** The last audience entry expanded, absent before the first batch. */
             cursor: field.string().optional(),
             /** When the last batch was expanded. */
@@ -81,14 +79,12 @@ export const announcement = defineObject(
         access: {
             permissions: {
                 read: through("parent", "read"),
-                // the source's readers announce what their calls do to it
                 post: through("parent", "read"),
                 expand: none(),
             },
         },
         traits: [
             nested({ in: "any", add: "announce" }),
-            // expire an expanded announcement after 30 days
             expiring([{ after: { days: 30 }, from: "expandedAt" }]),
         ],
     },

@@ -1,5 +1,5 @@
 import { space } from "@destack/account/object";
-import { intersection, relation, through } from "@destack/access";
+import { intersection, relation, through, permission } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -30,8 +30,8 @@ export const subscription = defineObject(
         },
         access: {
             permissions: {
+                list: permission("own"),
                 own: intersection(relation("owner"), through("parent", "subscribe")),
-                // the source's readers subscribe others
                 subscribe: through("parent", "read"),
             },
         },
@@ -42,7 +42,7 @@ export const subscription = defineObject(
         create: method.create("own", { fields: [] }),
         /** Find a principal's subscription to the parent, or subscribe it. */
         findOrCreate: method.create("subscribe", { visibility: "installation" }),
-        list: method.list("own"),
+        list: method.list(),
         delete: method.delete("own"),
     }),
 );

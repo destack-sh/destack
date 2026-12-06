@@ -42,10 +42,7 @@ export const notification = defineObject(
         access: {
             permissions: { read: through("scope", "read"), plan: none() },
         },
-        traits: [
-            // expire a notification 180 days after it was planned, past its activity's expiry
-            expiring([{ after: { days: 180 }, from: "plannedAt" }]),
-        ],
+        traits: [expiring([{ after: { days: 180 }, from: "plannedAt" }])],
     },
     (method) => ({
         /** Create the notification of an activity replica. */

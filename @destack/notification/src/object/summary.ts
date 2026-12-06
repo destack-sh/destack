@@ -25,10 +25,7 @@ export const summary = defineObject(
         access: {
             permissions: { read: through("scope", "read"), plan: none() },
         },
-        traits: [
-            // expire a summary as the notifications it sent expire
-            expiring([{ after: { days: 180 }, from: "at" }]),
-        ],
+        traits: [expiring([{ after: { days: 180 }, from: "at" }])],
     },
     (method) => ({
         /** Find the summary scheduled at a time, or schedule it. */

@@ -37,7 +37,6 @@ export const activity = defineObject(
             /** The principal who caused it: the notifying caller, or an announcement's author. */
             actor: field.subject().personal(),
 
-            // declaration and identity
             /** The package declaring the notification. */
             packageId: field.string(PackageId),
             /** The notification's name in its package. */
@@ -47,7 +46,6 @@ export const activity = defineObject(
             /** The thread it groups in. */
             thread: field.string(NotificationKey),
 
-            // occurrence
             /** Why the recipient hears of it. */
             reason: field.enum(REASONS),
             /** The values its content renders. */
@@ -59,7 +57,6 @@ export const activity = defineObject(
             /** When it last occurred. */
             occurredAt: field.time(),
 
-            // rendering in the recipient's locale, as their home shows and delivers it
             /** The text every channel shows, rendered in its recipient's locale. */
             content: field.json(NotificationContent),
             /** The line a summary shows for it, such as "3 mentions", in its recipient's locale. */
@@ -81,15 +78,12 @@ export const activity = defineObject(
         },
         access: {
             permissions: {
-                // the recipient reads it through its source
                 read: intersection(relation("recipient"), through("parent", "read")),
-                // the source's readers post what their calls do to it through their apps' code
                 post: through("parent", "read"),
             },
         },
         traits: [
             nested({ in: "any", add: "notify" }),
-            // expire an activity after 180 days, as code forges expire notifications after five months
             expiring([{ after: { days: 180 }, from: "occurredAt" }]),
         ],
     },

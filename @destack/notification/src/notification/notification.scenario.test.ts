@@ -8,7 +8,7 @@ import { message, SEND_CONDITION } from "@destack/message/object";
 import { focus, preferences } from "../setting/index.ts";
 import { Subject, type Page, Scope } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import { journal, QueriesParameters, Shape } from "@destack/object";
+import { journal, QUERIES_PUBLICATION, QueriesParameters, Shape } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { Account, account, space } from "@destack/account/object";
 import { subjectContext } from "@destack/object/test";
@@ -873,7 +873,10 @@ test("follow owned spaces", async () => {
 
         const listed = subscriptions
             .map((entry) => entry.subscription)
-            .filter((page) => page.name.startsWith("follow:") && page.subject?.id === recipientId)
+            .filter(
+                (page) =>
+                    page.publication === QUERIES_PUBLICATION && page.subject?.id === recipientId,
+            )
             .flatMap((page) =>
                 Object.values(QueriesParameters.parse(page.parameters).queries ?? {})
                     .filter((query) => query.object === "space" || query.object === "activity")
