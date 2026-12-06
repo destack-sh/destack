@@ -162,13 +162,17 @@ export class Pager {
         const targets = this.#targets(page);
         const { type } = this;
         const actions = type.actions(targets, this.declared, frame.context);
-        const bound = actions.find((action) =>
-            ActionKeybinding.on(action.keybinding, false, undefined).some((shortcut) =>
-                Shortcut.matches(shortcut, event, false),
-            ),
-        );
+        const bound = actions.flatMap((action) =>
+            action.keybindings
+                .filter((binding) =>
+                    ActionKeybinding.on(binding, false, undefined).some((shortcut) =>
+                        Shortcut.matches(shortcut, event, false),
+                    ),
+                )
+                .map(({ input }) => ({ action, input })),
+        )[0];
         if (bound !== undefined) {
-            return this.#chosen(bound, targets);
+            return this.#chosen(bound.action, targets, bound.input);
         }
 
         // quit on ctrl-c, then answer the pager's own keys
@@ -318,12 +322,12 @@ export class Pager {
             : this.#with({ ...mode, questions: rest, values, text: "" });
     }
 
-    /** Take a chosen action: run it, or ask its input and a confirmation first. */
-    #chosen(chosen: Action, targets: readonly JsonObject[]): PagerAnswer {
+    /** Take a chosen action with given values: run it, or ask its input and a confirmation. */
+    #chosen(chosen: Action, targets: readonly JsonObject[], given: JsonObject = {}): PagerAnswer {
         // ask the call's arguments, and a confirmation when it removes for good
         const questions: Question[] = [
             ...(chosen.call
-                ?.resolve([], {})
+                ?.resolve([], given)
                 .asked.filter((input) => input.name !== chosen.call?.target) ?? []),
             ...(chosen.isDestructive ? ["confirmation" as const] : []),
         ];
@@ -331,14 +335,14 @@ export class Pager {
         return questions.length === 0
             ? {
                   pager: this.#browsing(),
-                  step: { kind: "run", action: chosen, targets, input: {} },
+                  step: { kind: "run", action: chosen, targets, input: given },
               }
             : this.#with({
                   kind: "input",
                   action: chosen,
                   targets,
                   questions,
-                  values: {},
+                  values: given,
                   text: "",
               });
     }
