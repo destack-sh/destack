@@ -241,7 +241,7 @@ test("place stored and layered files", async () => {
 });
 
 test("keep copied-up images", async () => {
-    // lay out an image and its build a store has only through its layer
+    // lay out an image whose build comes only from a layer
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
@@ -281,6 +281,44 @@ test("keep copied-up images", async () => {
     expect(new TextDecoder().decode(await read.load("src/answer.ts"))).toBe(
         "export const answer = 42;",
     );
+});
+
+test("keep images of owned builds once their layer is gone", async () => {
+    // lay out an image whose build comes only from a layer
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const release = await distributor.put(await written("export const answer = 42;", crypto));
+    const image = await imageAlone(distributor, release);
+    const distribution = join(directory, "distribution");
+    await distributor.writeLayer([image], ["bun"], distribution, "linked");
+
+    // copy up the build, then the image, in a store over the layer
+    const path = join(directory, "copied");
+    {
+        await using layered = await LocalBuildStore.of({
+            blobs: store.blobs,
+            directory: path,
+            trees: LocalBuildStore.ownedTrees(path),
+            environment,
+            layer: await BuildLayer.open(distribution, environment),
+        });
+        await layered.copyUp([{ kind: "manifest", digest: release }]);
+        await layered.copyUp([{ kind: "image", digest: image }]);
+    }
+
+    // keep the image over an empty layer
+    await using reopened = await LocalBuildStore.of({
+        blobs: store.blobs,
+        directory: path,
+        trees: LocalBuildStore.ownedTrees(path),
+        environment,
+    });
+
+    expect(await reopened.contains(image)).toBe(true);
 });
 
 test("keep overlay images while mounted", async () => {

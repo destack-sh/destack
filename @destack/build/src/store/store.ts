@@ -2078,22 +2078,30 @@ export class BuildStore<
 
     /** Find which builds the store records, each with the layer it relies on, if any. */
     async #recordedBuilds(digests: readonly Digest[]): Promise<Map<Digest, string | null>> {
-        // take the layered builds, which rely on the mounted layer
-        const recorded = new Map<Digest, string | null>(
-            digests
-                .filter((digest) => this.layer.head(digest) !== undefined)
-                .map((digest) => [digest, this.#layerDigest()]),
-        );
-
-        // read the others' rows a batch at a time, each with the layer it relies on
-        const others = digests.filter((digest) => !recorded.has(digest));
-        for (let start = 0; start < others.length; start += BATCH_ROWS) {
+        // read the rows a batch at a time
+        const recorded = new Map<Digest, string | null>();
+        const owned = new Set<Digest>();
+        for (let start = 0; start < digests.length; start += BATCH_ROWS) {
             const rows = await this.database
-                .select({ digest: buildManifest.digest, layer: buildManifest.layer })
+                .select({
+                    digest: buildManifest.digest,
+                    isComplete: buildManifest.isComplete,
+                    layer: buildManifest.layer,
+                })
                 .from(buildManifest)
-                .where(inArray(buildManifest.digest, others.slice(start, start + BATCH_ROWS)));
+                .where(inArray(buildManifest.digest, digests.slice(start, start + BATCH_ROWS)));
             for (const row of rows) {
                 recorded.set(row.digest, row.layer);
+                if (row.isComplete && row.layer === null) {
+                    owned.add(row.digest);
+                }
+            }
+        }
+
+        // use the mounted layer for builds the store does not own
+        for (const digest of digests) {
+            if (!owned.has(digest) && this.layer.head(digest) !== undefined) {
+                recorded.set(digest, this.#layerDigest());
             }
         }
 
