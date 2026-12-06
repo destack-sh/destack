@@ -40,14 +40,12 @@ export const window = defineObject(
             /** How often the window was asked into focus, which the desktop answers once each. */
             focuses: field.integer().default(0),
 
-            // observed
             /** The title the desktop shows, absent until it shows the window. */
             title: field.string().optional(),
             /** The browser profile isolating the storage of the origin the window shows. */
             profile: field.string(schema.uuid()).optional(),
         },
         access: {
-            // let the people signed in on this computer read, open, change and close its windows
             permissions: {
                 read: through("device", "use"),
                 open: through("device", "use"),
@@ -55,10 +53,7 @@ export const window = defineObject(
                 close: through("device", "use"),
             },
         },
-        traits: [
-            // let the desktop showing the windows observe them and remove the closed ones
-            controlled({ conditions: [SHOW_CONDITION], finalizers: [SHOW_CONDITION] }),
-        ],
+        traits: [controlled({ conditions: [SHOW_CONDITION], finalizers: [SHOW_CONDITION] })],
     },
     (method) => ({
         /** Open a window at a link, where its bounds place it, a view's unless a palette. */
