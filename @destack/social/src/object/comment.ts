@@ -60,15 +60,12 @@ export const comment = defineObject(
         },
         attachments: [
             reaction.attach({ by: "comment" }),
-            // attach a thread's subscriptions and activities
             subscription.attach({ by: "read" }),
             activity.attach({ by: "read" }),
             announcement.attach({ by: "read" }),
         ],
         constraints: {
-            // find a thread's replies
             thread: { kind: "index", on: ["thread"] },
-            // resolve a thread at a time and by someone together
             resolution: {
                 kind: "check",
                 condition: {

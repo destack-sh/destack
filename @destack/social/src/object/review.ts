@@ -39,7 +39,7 @@ export const review = defineObject(
         /** Review an object, once per principal. */
         create: method.create("own"),
         update: method.update("own", { fields: ["rating", "text"] }),
-        list: method.list("read"),
+        list: method.list(),
         delete: method.delete("own"),
     }),
 );

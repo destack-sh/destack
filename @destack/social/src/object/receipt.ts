@@ -1,5 +1,5 @@
 import { space } from "@destack/account/object";
-import { relation } from "@destack/access";
+import { relation, permission } from "@destack/access";
 import { defineObject, field } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -20,13 +20,13 @@ export const receipt = defineObject(
             owner: { kind: "unique", on: ["owner", "object"] },
         },
         access: {
-            permissions: { own: relation("owner") },
+            permissions: { own: relation("owner"), list: permission("own") },
         },
     },
     (method) => ({
         /** Mark the object read now, once per principal. */
         create: method.create("own"),
-        list: method.list("own"),
+        list: method.list(),
         /** Move the mark to now. */
         update: method.update("own", { visibility: "package" }),
         delete: method.delete("own"),

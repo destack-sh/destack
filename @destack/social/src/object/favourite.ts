@@ -1,5 +1,5 @@
 import { space } from "@destack/account/object";
-import { relation } from "@destack/access";
+import { relation, permission } from "@destack/access";
 import { defineObject, field, orderable, presentable, published } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -20,7 +20,7 @@ export const favourite = defineObject(
             owner: { kind: "unique", on: ["owner", "object"] },
         },
         access: {
-            permissions: { own: relation("owner") },
+            permissions: { own: relation("owner"), list: permission("own") },
         },
         traits: [
             orderable({ within: "owner", move: "own" }),
@@ -31,7 +31,7 @@ export const favourite = defineObject(
     (method) => ({
         /** Star an object, once per principal. */
         create: method.create("own"),
-        list: method.list("own"),
+        list: method.list(),
         delete: method.delete("own"),
     }),
 );
