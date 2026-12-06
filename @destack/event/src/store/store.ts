@@ -856,7 +856,7 @@ export class EventStore {
             tables: [kind.table],
             scopes: filter.scopes,
             after: (await log.checkpoint(EventStore.#flushCursor(kind).name)) ?? 0,
-            ...(id === undefined ? {} : { contains: JSON.stringify(id) }),
+            ...(id === undefined ? {} : { key: { id } }),
         };
 
         // read through the log's end
