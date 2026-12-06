@@ -993,7 +993,7 @@ export class ControlLoop {
         );
     }
 
-    /** Build the name of a controller of a table's rows: the package's account, the table and the verb. */
+    /** Build a table controller's name: the package's account, the table and the verb. */
     static controllerName(table: Table, verb: string): string {
         const { handle } = PackageName.split(table[TABLE].package.name);
 

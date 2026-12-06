@@ -764,13 +764,14 @@ A controller's name joins the package's account, the table and the verb, as a si
 `ControlLoop.controllerName` builds it, and locks and reports use it.
 
 ```ts
-const expiry: Controller<typeof segment> = {
-    name: ControlLoop.controllerName(segment, "expire"), // "destack.segment.expire"
-    table: segment,
-    when: { expiresAt: { lte: now } },
-    reconcile: async (rows) => archive.expire(rows, clock.now()),
-};
+import { defineTable, text } from "@destack/db";
+import { ControlLoop } from "@destack/db/database";
+
+const segment = defineTable("segment", { id: text("id").primaryKey() });
+ControlLoop.controllerName(segment, "expire"); // "destack.segment.expire"
 ```
+
+A controller of a process or a role takes its scope in place of the account and the table.
 
 | Controller          | Name                       |
 | ------------------- | -------------------------- |
