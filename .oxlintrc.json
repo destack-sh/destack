@@ -345,7 +345,7 @@
                 {
                     "directory": "@destack/event",
                     "name": "@destack/event",
-                    "description": "Keep the append-only events of scopes, hot in their database and sealed into their bucket, and query, fold and follow them."
+                    "description": "Keep the append-only events of scopes, hot in their database and sealed into their blobs, and query, fold and follow them."
                 },
                 {
                     "directory": "@destack/finance",
