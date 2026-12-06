@@ -161,7 +161,11 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             }));
         if (entries.length > 0) {
             const lockedUntil = lease.isLocked ? lease.until : null;
-            await this.record(await this.storage.write(entries, lockedUntil), lease);
+            const written = await this.storage.write(entries, lockedUntil);
+            const until = lease.isLocked
+                ? present(written.lockedUntil, "the locked write's lock end")
+                : lease.until;
+            await this.record(written.placements, { ...lease, until });
         }
     }
 
@@ -208,7 +212,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     async #write(body: AsyncIterable<Uint8Array>, expected?: Digest): Promise<Digest> {
         // store them, then record where they lie under a lease
         const lease = { until: this.#leaseEnd(), isLocked: false };
-        const placements = await this.storage.write(
+        const { placements } = await this.storage.write(
             [expected === undefined ? { body } : { body, digest: expected }],
             null,
         );
@@ -341,7 +345,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     /** Write blobs as one pack, recorded under a write's lease. */
     async #writePack(entries: readonly BlobEntry[]): Promise<void> {
         const lease = { until: this.#leaseEnd(), isLocked: false };
-        await this.record(await this.storage.write(entries, null), lease);
+        await this.record((await this.storage.write(entries, null)).placements, lease);
     }
 
     /** Count the bytes the store's blobs take, or some of them. */
