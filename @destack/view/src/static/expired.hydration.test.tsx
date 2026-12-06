@@ -9,15 +9,18 @@ import { ViewPage } from "./page.ts";
 /** The milliseconds the browser takes at most to read the rows once hydrated. */
 const READ_TIME = 1000;
 
-test("finish an expired render in the browser", async () => {
-    // serve the page past its deadline, taking what the server reports
-    const reported: unknown[] = [];
-    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
-        reported.push(error);
-    });
-    onTestFinished(() => report.mockRestore());
-    const html = await serveOnServer("src/static/expired.fixture.tsx");
+/** What the server reports while it serves the page past its deadline. */
+const reported: unknown[] = [];
+/** The spy taking the server's reports. */
+const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
+    reported.push(error);
+});
+/** The page served past its deadline, compiled once before the test, as the sibling tests do. */
+const html = await serveOnServer("src/static/expired.fixture.tsx").finally(() =>
+    report.mockRestore(),
+);
 
+test("finish an expired render in the browser", async () => {
     // load the page as the document, as the browser parses it
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     onTestFinished(() => warn.mockRestore());
