@@ -260,6 +260,7 @@ test("post per signal", async () => {
 
                 return new Response(null, { status: 200 });
             },
+            environment,
         },
         (error) => {
             throw error;
@@ -288,6 +289,57 @@ test("post per signal", async () => {
             type: "application/json",
         },
     ]);
+});
+
+test("retry an unavailable receiver", async () => {
+    // answer 503 twice before accepting, and 400 for a malformed export, on a clock that records waits
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const waits: number[] = [];
+    const clock = {
+        ...environment.clock,
+        sleep: async (milliseconds: number) => {
+            waits.push(milliseconds);
+        },
+    };
+    const statuses = (answers: number[]) => {
+        const posted: number[] = [];
+        const target = {
+            endpoint: "http://machine.test/observability",
+            fetch: async () => {
+                const status = answers[posted.length] ?? 200;
+                posted.push(status);
+
+                return new Response(null, { status });
+            },
+            environment: { clock, random: environment.random },
+        };
+
+        return { posted, target };
+    };
+    const body = new TextEncoder().encode("{}");
+    const unavailable = statuses([503, 503]);
+    await OtlpExporter.post(unavailable.target, "logs", body, new AbortController().signal);
+    const malformed = statuses([400]);
+    const refused = await OtlpExporter.post(
+        malformed.target,
+        "logs",
+        body,
+        new AbortController().signal,
+    ).catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
+
+    // retry the unavailable receiver until it accepts, and fail the malformed export at once
+    expect({
+        unavailable: unavailable.posted,
+        waited: waits.length,
+        malformed: malformed.posted,
+        refused,
+    }).toEqual({
+        unavailable: [503, 503, 200],
+        waited: 2,
+        malformed: [400],
+        refused: "otlp 'logs' export failed with 400: ''",
+    });
 });
 
 test("export symbolicated exceptions", async () => {

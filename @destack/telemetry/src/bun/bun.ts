@@ -14,9 +14,7 @@ export function startTelemetry(
     environment: Pick<Environment<"process">, "clock" | "random" | "process" | "network">,
 ): Promise<Telemetry> {
     // export to the endpoint the process's variables set, beside the options' own exports
-    const exported = OtlpExporter.endpoint(options, environment.process.variables, (request) =>
-        environment.network.fetch(request),
-    );
+    const exported = OtlpExporter.endpoint(options, environment);
 
     // add the process start
     const attributes = {

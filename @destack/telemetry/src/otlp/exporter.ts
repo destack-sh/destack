@@ -14,12 +14,24 @@ import { RatioSampler } from "../trace/sampler.ts";
 import { TailSampler } from "../trace/tail.ts";
 import { StackFrame, type Symbolicator } from "@destack/package/stack";
 import type { LineExporter } from "@destack/environment/line";
+import { type Environment, Random, RetryPolicy } from "@destack/environment";
 
 /** The most bytes a keepalive request carries, as browsers refuse a larger body (Fetch). */
 const KEEPALIVE_BYTES = 65_536;
 
 /** How long one export may take by default before it fails: OTLP's OTEL_EXPORTER_OTLP_TIMEOUT. */
 const EXPORT_TIMEOUT_MILLISECONDS = 10_000;
+
+/** How a refused export retries, as OpenTelemetry JS's exporters do. */
+const EXPORT_RETRY = RetryPolicy.of({
+    backoffCoefficient: 1.5,
+    maximumInterval: 5000,
+    maximumAttempts: 5,
+    jitter: "full",
+});
+
+/** The statuses OTLP/HTTP retries: too many requests, a bad gateway, unavailable, a timeout. */
+const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([429, 502, 503, 504]);
 
 /** The base URL OpenTelemetry's exporters post each signal below, as its specification sets. */
 const ENDPOINT_VARIABLE = "OTEL_EXPORTER_OTLP_ENDPOINT";
@@ -89,6 +101,8 @@ export interface OtlpTarget {
     readonly isKeepalive?: boolean;
     /** Send a request: an environment's network fetch, or a local client such as a machine's. */
     readonly fetch: (request: Request) => Promise<Response>;
+    /** The clock and randomness a refused export waits on before it retries. */
+    readonly environment: Pick<Environment, "clock" | "random">;
 }
 
 /** Deliver one OTLP/JSON export request of a signal, rejecting a refused or aborted delivery. */
@@ -164,17 +178,24 @@ export class OtlpExporter {
     /** Add an export of spans and log records to the endpoint a process's variables set. */
     static endpoint(
         options: TelemetryOptions,
-        variables: Readonly<Record<string, string | undefined>>,
-        fetch: (request: Request) => Promise<Response>,
+        environment: Pick<Environment<"process">, "process" | "network" | "clock" | "random">,
     ): TelemetryOptions {
         // leave the options without an endpoint
+        const { variables } = environment.process;
         const endpoint = variables[ENDPOINT_VARIABLE];
         if (endpoint === undefined) {
             return options;
         }
 
         // export every span and record beside the options' own processors, batched as the variables set
-        const exporter = OtlpExporter.http({ endpoint, fetch }, options.report);
+        const exporter = OtlpExporter.http(
+            {
+                endpoint,
+                fetch: (request) => environment.network.fetch(request),
+                environment,
+            },
+            options.report,
+        );
         const scheduledDelayMillis = OtlpExporter.delay(variables);
 
         return {
@@ -213,11 +234,10 @@ export class OtlpExporter {
 
     /** Post spans as one OTLP/JSON request to the endpoint variables set, none without one. */
     static spans(
-        variables: Readonly<Record<string, string | undefined>>,
-        fetch: (request: Request) => Promise<Response>,
+        environment: Pick<Environment<"process">, "process" | "network" | "clock" | "random">,
     ): ((spans: readonly ReadableSpan[]) => Promise<void>) | undefined {
         // post nothing without an endpoint
-        const endpoint = variables[ENDPOINT_VARIABLE];
+        const endpoint = environment.process.variables[ENDPOINT_VARIABLE];
         if (endpoint === undefined) {
             return undefined;
         }
@@ -230,7 +250,11 @@ export class OtlpExporter {
             }
 
             await OtlpExporter.post(
-                { endpoint, fetch },
+                {
+                    endpoint,
+                    fetch: (request) => environment.network.fetch(request),
+                    environment,
+                },
                 "traces",
                 body,
                 new AbortController().signal,
@@ -254,14 +278,36 @@ export class OtlpExporter {
 
         // post the request to the signal's path, outliving the page only within the browsers' keepalive quota
         const isKeepalive = target.isKeepalive === true && bytes.byteLength <= KEEPALIVE_BYTES;
-        const request = new Request(`${target.endpoint}/v1/${signal}`, {
-            method: "POST",
-            headers: { "content-type": "application/json", ...target.headers?.() },
-            body: bytes,
-            signal: abort,
-            ...(isKeepalive ? { keepalive: true } : {}),
-        });
-        const response = await target.fetch(request);
+        const send = () =>
+            target.fetch(
+                new Request(`${target.endpoint}/v1/${signal}`, {
+                    method: "POST",
+                    headers: { "content-type": "application/json", ...target.headers?.() },
+                    body: bytes,
+                    signal: abort,
+                    ...(isKeepalive ? { keepalive: true } : {}),
+                }),
+            );
+
+        // retry a refusal OTLP/HTTP retries, backing off until the attempts or the export's time run out
+        let response = await send();
+        let failures = 1;
+        while (
+            RETRYABLE_STATUSES.has(response.status) &&
+            RetryPolicy.isRetried(EXPORT_RETRY, failures)
+        ) {
+            const { clock, random } = target.environment;
+            if (
+                !(await RetryPolicy.pause(EXPORT_RETRY, failures, clock, abort, () =>
+                    Random.fraction(random),
+                ))
+            ) {
+                break;
+            }
+            await response.body?.cancel();
+            response = await send();
+            failures += 1;
+        }
 
         // refuse a delivery the endpoint refused
         const text = await response.text();
