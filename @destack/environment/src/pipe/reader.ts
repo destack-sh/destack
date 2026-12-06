@@ -34,6 +34,20 @@ export class ChunkReader implements AsyncDisposable {
         return bytes;
     }
 
+    /** Stream the bytes left until the stream ends. */
+    async *rest(): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+        // hand out what the current chunk has left, then each chunk after it
+        if (this.#current.byteLength > 0) {
+            yield this.#current;
+            this.#current = new Uint8Array(0);
+        }
+        let next = await this.#chunks.next();
+        while (next.done !== true) {
+            yield view(next.value);
+            next = await this.#chunks.next();
+        }
+    }
+
     /** Stop the stream, releasing what its source holds open. */
     async [Symbol.asyncDispose](): Promise<void> {
         await this.#chunks.return?.(undefined);

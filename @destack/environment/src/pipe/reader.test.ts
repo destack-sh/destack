@@ -66,3 +66,17 @@ test("stop the source on dispose", async () => {
     // take one chunk and stop the source
     expect(state).toEqual({ taken: 1, isStopped: true });
 });
+
+test("stream the rest to the end", async () => {
+    // read into the first chunk, then take the rest
+    const { chunks, state } = chunked([3, 2, 4]);
+    const reader = new ChunkReader(chunks, () => new Error(ENDED));
+    await reader.read(2);
+    const rest = (await Array.fromAsync(reader.rest())).flatMap((chunk) => [...chunk]);
+
+    // take every chunk, ending the source
+    expect({ rest, state }).toEqual({
+        rest: [2, 3, 4, 5, 6, 7, 8],
+        state: { taken: 3, isStopped: true },
+    });
+});
