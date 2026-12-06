@@ -42,3 +42,15 @@ test("take locks in batches", async () => {
         rows: [{ name: "c", instance: "one", holder: "first" }],
     });
 });
+
+test("release some locks by name", async () => {
+    // take three names, then release two of them
+    const database = await open();
+    const holder = new LockHolder(database, "one", "first", () => true);
+    await Promise.all(["a", "b", "c"].map((name) => holder.take(name)));
+    await holder.release(["a", "c"]);
+
+    // leave the third one taken
+    const rows = await database.select().from(lock);
+    expect(rows).toEqual([{ name: "b", instance: "one", holder: "first" }]);
+});

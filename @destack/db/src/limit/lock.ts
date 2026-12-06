@@ -1,5 +1,5 @@
 import type { DatabaseConnection } from "../database/index.ts";
-import { eq, inArray, sql } from "../sql/index.ts";
+import { and, eq, inArray, sql } from "../sql/index.ts";
 import { defineTable, text } from "../table/index.ts";
 
 /** The holders of named locks, after Chubby's locks. */
@@ -60,11 +60,12 @@ export class LockHolder {
         return taking.promise;
     }
 
-    /** Release every lock the holder has. */
-    async release(): Promise<void> {
+    /** Release the holder's locks, every one or those of some names. */
+    async release(names?: readonly string[]): Promise<void> {
+        const named = names === undefined ? undefined : inArray(lock.name, [...names]);
         await this.database.transaction(
             async (transaction) =>
-                await transaction.delete(lock).where(eq(lock.holder, this.holder)),
+                await transaction.delete(lock).where(and(eq(lock.holder, this.holder), named)),
         );
     }
 
