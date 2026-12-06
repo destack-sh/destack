@@ -5,10 +5,14 @@ import { BrowserEnvironment } from "@destack/environment/browser";
 import { testHost } from "@destack/test/host";
 import { modulePlugin } from "@destack/package/vite";
 import { ModuleTransformer } from "@destack/package/transform";
+import { present } from "@destack/schema";
 import { createServer, type ViteDevServer } from "vite";
 
 /** The module of the page's root, loaded alone to skip compiling the package's index. */
 const ROOT_MODULE = resolve(import.meta.dirname, "../page/root.ts");
+
+/** The worker's server, started by the first file that renders. */
+let workerServer: Promise<{ readonly server: ViteDevServer; readonly root: string }> | undefined;
 
 /** Render each component a module of the tested package exports on a server, at a page's URL. */
 export async function renderOnServer(
@@ -72,41 +76,44 @@ export async function serveOnServer(module: string): Promise<string> {
 async function onServer<Result>(
     use: (server: ViteDevServer, root: string) => Promise<Result>,
 ): Promise<Result> {
-    // compile the modules and Solid's server runtime for the server from the tested package
+    // share one server across the worker's files, which run unisolated, so each module compiles once
+    workerServer ??= startServer();
+    const { server, root } = await workerServer;
+
+    return await use(server, root);
+}
+
+/** Start a server compiling the tested package and Solid's server runtime, as builds do. */
+async function startServer(): Promise<{ readonly server: ViteDevServer; readonly root: string }> {
+    // keep the dependency cache per pool worker below the package's test outputs, reused across runs
     const host = testHost();
     const root = host.process.workingDirectory;
-    const cache = await host.files.makeTemporaryDirectory("destack-hydration-");
-    try {
-        const server = await createServer({
-            root,
-            // give this server its own dependency cache
-            cacheDir: cache,
-            configFile: false,
-            logLevel: "silent",
-            appType: "custom",
-            server: { middlewareMode: true, hmr: false, ws: false },
-            optimizeDeps: { noDiscovery: true },
-            plugins: [
-                modulePlugin(
-                    new ModuleTransformer(host, { source: import.meta.destack.package.version }),
-                ),
-                loadTransforms({
-                    directory: root,
-                    runtime: "bun",
-                    server: true,
-                    environment: host,
-                }),
-            ],
-        });
-        try {
-            return await use(server, root);
-        } finally {
-            await server.close();
-        }
-    } finally {
-        // remove the server's cache, also after a failed start
-        await host.files.remove(cache, { recursive: true });
-    }
+    const worker = present(host.process.variables["VITEST_POOL_ID"], "the test pool worker");
+    const cache = resolve(root, ".destack/test/vite", worker);
+
+    // serve without a watcher or sockets, so the worker exits without closing it
+    const server = await createServer({
+        root,
+        cacheDir: cache,
+        configFile: false,
+        logLevel: "silent",
+        appType: "custom",
+        server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+        optimizeDeps: { noDiscovery: true },
+        plugins: [
+            modulePlugin(
+                new ModuleTransformer(host, { source: import.meta.destack.package.version }),
+            ),
+            loadTransforms({
+                directory: root,
+                runtime: "bun",
+                server: true,
+                environment: host,
+            }),
+        ],
+    });
+
+    return { server, root };
 }
 
 /** Report whether a value is a function. */
