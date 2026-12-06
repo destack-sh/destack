@@ -9,6 +9,7 @@ import {
     type RevisionDescription,
     instance,
     Installation,
+    type InstallationInputs,
     type ResourceRequirement,
     InstallationPresentation,
 } from "@destack/installation/object";
@@ -18,6 +19,7 @@ import { planOf } from "../space/entitlement.ts";
 import {
     ObjectController,
     type Decision,
+    type FeatureReference,
     type ObjectReconciliation,
     ObjectType,
     Report,
@@ -34,8 +36,17 @@ import { ObjectTypeReference } from "@destack/sync";
 import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
 import { DeclarationReference } from "@destack/package/declare";
-import { DatabaseKind } from "@destack/db";
-import type { Snapshot } from "@destack/db/database";
+import { DatabaseKind, TABLE } from "@destack/db";
+import type { Controller, Reconciliation, Snapshot } from "@destack/db/database";
+import type { Select } from "@destack/db";
+import { type ObjectStore } from "@destack/object/server";
+import { changeRequest } from "@destack/object";
+import { setting } from "@destack/setting/object";
+import { Entitlement } from "@destack/finance/object";
+import { Scope } from "@destack/sync";
+import { database } from "@destack/installation/object";
+import type { Space } from "../space/space.ts";
+import type { Binder } from "../resource/binding.ts";
 import {
     HOST_SANDBOX,
     Sandbox,
@@ -43,7 +54,7 @@ import {
     DirectoryGrant,
     graph,
     PackageDefinition,
-    type PackageId,
+    PackageId,
     type DependencyRelease,
 } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -165,6 +176,200 @@ export class InstallationController {
 
         // deploy the revision it targets now
         await this.#span("deploy", () => this.deployTargeted(call));
+    }
+
+    /** Build the controller deploying each installation of a space as what it waits on changes. */
+    static controller(
+        served: Space,
+        store: ObjectStore,
+        binder: Binder,
+    ): Controller<typeof installation.table> {
+        // wake the installations of the space by what any of them waits on
+        const sameSpace = { on: { scope: "scope" } };
+
+        return {
+            name: "destack.space.deploy",
+            table: installation.table,
+            when: { scope: served.id },
+            reads: [
+                // the plan targeting it, its approval, and its removal
+                {
+                    table: installation.table,
+                    fields: ["plannedGeneration", "targetRevisionId", "approvedPlan", "deletedAt"],
+                },
+                // the other installations as they resolve, establish types and serve, bringing providers
+                {
+                    table: installation.table,
+                    fields: ["targetRevisionId", "appliedRevisionId", "servedRevisionId"],
+                    ...sameSpace,
+                },
+                // the decision on the change request for its plan
+                { table: changeRequest.table, fields: ["state"], on: { id: "parentId" } },
+                // its deployments
+                { table: deployment.table, fields: ["status"], on: { id: "installationId" } },
+                // the space's suspension, main database, settings and approval risk, and the account's plan
+                { table: Scope.table, fields: ["suspendedAt"], ...sameSpace },
+                { table: database.table, fields: ["appliedStates"], ...sameSpace },
+                { table: setting.table, fields: ["value"], ...sameSpace },
+                { table: space.table, fields: ["approval"], on: { scope: "id" } },
+                ...Entitlement.watches.map(({ table, fields }) => ({
+                    table,
+                    fields,
+                    isListing: true,
+                })),
+                // the bound target it waits for
+                ...binder.watches().map((watch) => ({
+                    ...watch,
+                    matches: {
+                        column: "waitCondition",
+                        where: { waitTable: watch.table[TABLE].sqlName },
+                    },
+                })),
+            ].map((watch) => ({ ...watch, isObserving: true })),
+            reconcile: async (rows, reconciliation) => {
+                // deploy a primary's planned installation not deployed yet, unless released
+                const [selected] = rows;
+                if (
+                    selected === undefined ||
+                    !served.isPrimary ||
+                    selected.plannedGeneration !== selected.generation ||
+                    selected.released.includes(DEPLOY_CONDITION) ||
+                    (await InstallationController.#isDeployed(served, store, selected))
+                ) {
+                    return;
+                }
+
+                // read it and its space, leaving it while the space is suspended
+                const snapshot = store.database.snapshot();
+                const row = present(
+                    await snapshot
+                        .read(installation.table)
+                        .findFirst({ where: { id: selected.id } }),
+                    `the installation ${selected.id}`,
+                );
+                const scoped = present(
+                    await snapshot.read(Scope.table).findFirst({ where: { scope: served.id } }),
+                    `the scope of ${served.id}`,
+                );
+                if (scoped.suspendedAt !== null) {
+                    return;
+                }
+
+                // deploy it, spanned as one of the space's deploys
+                await served.machine.scope.span("destack.space.apply.deploy", {}, () =>
+                    InstallationController.#deployOne(served, store, binder, row, reconciliation),
+                );
+            },
+        };
+    }
+
+    /** Deploy one planned installation, answering a transient failure and a wait for its build. */
+    static async #deployOne(
+        served: Space,
+        store: ObjectStore,
+        binder: Binder,
+        row: Installation,
+        reconciliation: Reconciliation,
+    ): Promise<void> {
+        // declare the tables main replicates once applied, then deploy it
+        await binder.declareReplicas(store, served.id);
+        const context = ObjectController.context(
+            store,
+            installation,
+            DEPLOY_CONDITION,
+            [row],
+            reconciliation,
+        );
+        try {
+            await context.mutate([installation.call("deploy", installation.target(row))]);
+        }
+        // record a lasting failure, and answer a transient one to retry
+        catch (error) {
+            const failure = await InstallationController.fail(
+                error,
+                row,
+                context,
+                served.machine.scope,
+            );
+            if (failure !== undefined) {
+                throw failure;
+            }
+
+            return;
+        }
+
+        // retry while it waits for a build this machine lacks
+        const deployed = await store.database
+            .snapshot()
+            .read(installation.table)
+            .findFirst({ where: { id: row.id } });
+        if (deployed?.conditions[DEPLOY_CONDITION]?.reason === "WaitingForBuild") {
+            throw InstallationError.of(
+                "BUILD_UNAVAILABLE",
+                `installation '${row.name}' is unavailable: waits for its build`,
+            );
+        }
+    }
+
+    /** Report whether a live installation runs its target, applied against what it would now. */
+    static async #isDeployed(
+        served: Space,
+        store: ObjectStore,
+        row: Select<typeof installation.table>,
+    ): Promise<boolean> {
+        // require it live and applied at its target
+        const applied = row.appliedInputs;
+        if (
+            row.deletedAt !== null ||
+            applied === null ||
+            row.appliedRevisionId !== row.targetRevisionId
+        ) {
+            return false;
+        }
+
+        // read the machine and the required packages' releases now
+        const snapshot = store.database.snapshot();
+        const packageIds = Object.keys(applied.requirements).map((id) => PackageId.parse(id));
+        const inputs = {
+            machine: await served.machine.describe(),
+            features: applied.features,
+            requirements: await served.releases(snapshot, packageIds),
+        };
+
+        // compare them, and check the features stay entitled on a machine enforcing them
+        const isEntitled =
+            !inputs.machine.isEnforcingEntitlements ||
+            (await InstallationController.#isEntitled(served, snapshot, inputs.features));
+
+        return Installation.isApplied(row, inputs) && isEntitled;
+    }
+
+    /** Report whether the space's account is entitled to every feature, as its plan decides now. */
+    static async #isEntitled(
+        served: Space,
+        snapshot: Pick<Snapshot, "read">,
+        features: readonly FeatureReference[],
+    ): Promise<boolean> {
+        // pass no features without reading the plan
+        if (features.length === 0) {
+            return true;
+        }
+
+        // decide each feature by the account's plan
+        const placed = present(
+            await snapshot.read(space.table).findFirst({ where: { id: served.id } }),
+            `the space ${served.id}`,
+        );
+        const plan = planOf(served.database, account.identifier(placed.scope));
+        const now = served.machine.clock.now();
+        for (const feature of features) {
+            const decision = await plan.decide({ kind: "feature", feature }, now);
+            if (decision.status !== "true") {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Observe an installation as a call left it. */
@@ -692,10 +897,9 @@ export class InstallationController {
             fresh.length === 0 &&
             replaced.length === 0
         ) {
-            // skip a revision applied at this generation
-            const deployed = target.conditions[DEPLOY_CONDITION];
-            const isApplied = deployed?.status === "true" || deployed?.reason === "WaitingForPlan";
-            if (deployed?.observedGeneration === target.generation && isApplied) {
+            // skip a revision applied at this generation against what it would apply against now
+            const inputs = await this.#inputs(call, revision, description);
+            if (Installation.isApplied(target, inputs)) {
                 return;
             }
 
@@ -705,7 +909,7 @@ export class InstallationController {
             }
             await InstallationAccess.upsert(call, target, description);
             await this.#redeclare(call, revision);
-            await this.#observeApplied(call);
+            await this.#observeApplied(call, inputs);
 
             return;
         }
@@ -763,11 +967,18 @@ export class InstallationController {
                 this.#options.binder.ready(call, target, revision, requirements),
             ));
         if (unready !== undefined) {
+            // record the row it waits for, to wake its deploy on a change
             const message = `waiting for a ${unready.object.name} to be ready`;
             await call.observe(
                 installation,
                 target,
-                Installation.waiting("WaitingForResources", message),
+                {
+                    ...Installation.waiting("WaitingForResources", message),
+                    fields: {
+                        waitTable: unready.object.table[TABLE].sqlName,
+                        waitCondition: unready.condition,
+                    },
+                },
                 DEPLOY_CONDITION,
             );
 
@@ -823,7 +1034,7 @@ export class InstallationController {
         await this.#span("declare", () => this.#redeclare(call, revision));
 
         // observe the revision applied, presenting the installation as its build's package does
-        await this.#observeApplied(call);
+        await this.#observeApplied(call, await this.#inputs(call, revision, description));
         const presentation = await InstallationPresentation.of(build);
         await call.mutate(call.self, [
             Report.call(
@@ -840,8 +1051,8 @@ export class InstallationController {
         ]);
     }
 
-    /** Observe the applied revision deployed at the installation's generation. */
-    async #observeApplied(call: InstallationCall): Promise<void> {
+    /** Observe the applied revision deployed at its generation, against the inputs it applied. */
+    async #observeApplied(call: InstallationCall, inputs: InstallationInputs): Promise<void> {
         // fail while its checkout fails, else decide it true once it runs its version, else wait for its plan
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const target = new InstallationTarget(this.#target, this.#options.space);
@@ -865,6 +1076,9 @@ export class InstallationController {
                     plan: null,
                     approvedPlan: null,
                     boundGeneration: this.#target.generation,
+                    appliedInputs: inputs,
+                    waitTable: null,
+                    waitCondition: null,
                 },
             },
             DEPLOY_CONDITION,
@@ -980,10 +1194,7 @@ export class InstallationController {
         }
 
         // list the features the enabled capabilities require
-        const enabled = Installation.enabled(this.#target, description);
-        const needed = enabled.flatMap((name) =>
-            (description?.capabilities[name]?.features ?? []).map((feature) => ({ name, feature })),
-        );
+        const needed = this.#features(description);
 
         // refuse the first feature the account's entitlements leave out
         const placed = present(
@@ -1009,6 +1220,36 @@ export class InstallationController {
         return undefined;
     }
 
+    /** List the features the enabled capabilities require, with the capability needing each. */
+    #features(
+        description: PackageDescription | undefined,
+    ): { readonly name: string; readonly feature: FeatureReference }[] {
+        const enabled = Installation.enabled(this.#target, description);
+
+        return enabled.flatMap((name) =>
+            (description?.capabilities[name]?.features ?? []).map((feature) => ({ name, feature })),
+        );
+    }
+
+    /** Read the inputs a deploy applies against now: machine, features and required releases. */
+    async #inputs(
+        call: InstallationCall,
+        revision: InstallationRevision,
+        description: PackageDescription | undefined,
+    ): Promise<InstallationInputs> {
+        // read the releases of the packages it requires, and the features it needs
+        const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
+        const served = this.#options.space;
+        const required = Installation.requires(this.#target, revision, description);
+        const releases = await served.releases(
+            reader,
+            required.map((entry) => entry.package.id),
+        );
+        const features = this.#features(description).map((each) => each.feature);
+
+        return { machine: await served.machine.describe(), features, requirements: releases };
+    }
+
     /** Refuse a package the application requires at a release outside the range it requires. */
     async #describeRange(
         call: InstallationCall,
@@ -1016,47 +1257,34 @@ export class InstallationController {
         description: PackageDescription | undefined,
         build: BuildReader,
     ): Promise<Refusal | undefined> {
-        // read the installations of the packages it requires, and the releases they run
+        // read the installations of the packages it requires, and the release each runs or would run
         const target = this.#target;
+        const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const required = Installation.requires(target, revision, description);
-        const { installed, missing } = await this.#options.space.meet(
-            { read: (table) => call.read(table) },
-            required,
+        const { installed, missing } = await this.#options.space.meet(reader, required);
+        const releases = await this.#options.space.releases(
+            reader,
+            required.map((entry) => entry.package.id),
         );
-        const applied = installed.flatMap((row) =>
-            row.appliedRevision === null ? [] : [row.appliedRevision.id],
-        );
-        const revisions = await call
-            .read(installationRevision)
-            .findMany({ where: { id: { in: applied } } });
 
-        // refuse a package the application requires at a release outside its range
+        // refuse an installed or missing package at a release outside the application's range
         for (const entry of required) {
-            const row = installed.find((each) => each.packageId === entry.package.id);
-            const release = revisions.find((each) => each.id === row?.appliedRevision?.id)?.release;
-            const range = build.manifest.requires[entry.package.name];
-            if (release !== undefined && range !== undefined && !Version.meets(release, range)) {
-                return InstallationError.of(
-                    "DEPENDENCY_BLOCKED",
-                    `cannot deploy installation '${target.name}': needs '${entry.package.name}' at '${range}', but the space runs '${release}'`,
-                );
-            }
-        }
-
-        // refuse a missing package of the machine's distribution at a release outside the application's range
-        const { distribution } = this.#options.space.machine;
-        for (const requirement of missing) {
-            const { name } = requirement.package;
-            const distributed = distribution.release(requirement.package.id);
+            const { id, name } = entry.package;
+            const release = releases[id] ?? null;
             const range = build.manifest.requires[name];
+            const isInstalled = installed.some((row) => row.packageId === id);
+            const isMissing = missing.includes(entry);
             if (
-                distributed !== undefined &&
+                (isInstalled || isMissing) &&
+                release !== null &&
                 range !== undefined &&
-                !Version.meets(distributed.package.version, range)
+                !Version.meets(release, range)
             ) {
+                const runs = isInstalled ? "the space runs" : "the machine provides";
+
                 return InstallationError.of(
                     "DEPENDENCY_BLOCKED",
-                    `cannot deploy installation '${target.name}': needs '${name}' at '${range}', but the machine provides '${distributed.package.version}'`,
+                    `cannot deploy installation '${target.name}': needs '${name}' at '${range}', but ${runs} '${release}'`,
                 );
             }
         }

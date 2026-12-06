@@ -38,6 +38,14 @@ async function installCaller(connect: readonly string[]) {
         ...testIdentity,
     };
     const build = await testBuild(handle, testHost().crypto);
+
+    // ship another package beside it, installed by nothing yet
+    const other = PackageVersion.parse({
+        id: "package-01996ab0-0000-7000-8000-0000000000e3",
+        name: "@example/other",
+        version: "2026.9.0",
+    });
+    const otherHandle = { ...Package.of(other, { objects: [] }), ...testIdentity };
     const contexts: ServerContext[] = [];
     const fixture = await TestSpace.open({
         servers: [
@@ -46,13 +54,18 @@ async function installCaller(connect: readonly string[]) {
 
                 return { objects: [] };
             }),
+            implementPackage(otherHandle, () => ({ objects: [] })),
         ],
-        builtins: [build],
+        builtins: [build, await testBuild(otherHandle, testHost().crypto)],
     });
     await fixture.install(build);
     await fixture.serve();
 
-    return { fixture, context: present(contexts.at(-1), "the installation's context") };
+    return {
+        fixture,
+        other: other.id,
+        context: present(contexts.at(-1), "the installation's context"),
+    };
 }
 
 /** Count a recording's space deploys, and list its failed spans. */
@@ -92,15 +105,31 @@ test("deny undeclared hosts in process", async () => {
 });
 
 test("skip deploys while suspended", async () => {
-    // suspend an installed space, then resume it, reading the telemetry after each
-    const { fixture } = await installCaller([DECLARED_HOST]);
+    // suspend an installed space, reading the telemetry after each step
+    const { fixture, other } = await installCaller([DECLARED_HOST]);
     const installed = await Recording.read(fixture.simulation.telemetry);
     await fixture.change("suspend");
+
+    // install the other package while suspended, then resume
+    await insertInstallation(
+        fixture.database,
+        {
+            id: Identifier.create("installation", fixture.environment),
+            scope: ids.space,
+            packageId: other,
+            name: "other",
+            source: { kind: "distribution" },
+            version: undefined,
+            installer: fixture.owner.subject,
+        },
+        fixture.machine.clock.now(),
+    );
+    await fixture.simulation.idle();
     const suspended = await Recording.read(fixture.simulation.telemetry);
     await fixture.change("resume");
     const resumed = await Recording.read(fixture.simulation.telemetry);
 
-    // deploy nothing while suspended, and once after the resume, failing nothing
+    // deploy nothing while suspended, and only the other installation after the resume
     expect({
         suspended: deploys(suspended.since(installed)),
         resumed: deploys(resumed.since(suspended)),

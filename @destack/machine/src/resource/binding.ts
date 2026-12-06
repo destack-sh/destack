@@ -25,7 +25,7 @@ import {
 } from "@destack/object";
 import { AccessContext, Caller, principal } from "@destack/access";
 import { and, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
-import type { Controller, Projection, Snapshot } from "@destack/db/database";
+import type { Controller, Projection, Snapshot, Watch } from "@destack/db/database";
 import { PackageId, Kind, type Provisioning } from "@destack/package";
 import { type ObjectReference, RequestId } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
@@ -154,6 +154,16 @@ export class Binder {
     /** List the object types bindings target. */
     targets(): readonly ObjectType[] {
         return this.#kinds.map((kind) => kind.object);
+    }
+
+    /** Watch every logged field of the types bindings target, apart from installations. */
+    watches(): Watch[] {
+        return this.targets()
+            .filter((object) => !object.same(installation))
+            .map((object) => ({
+                table: object.table,
+                fields: Object.keys(object.table[TABLE].logged),
+            }));
     }
 
     /** Report whether a target is an object of a kind the binder binds on this machine. */

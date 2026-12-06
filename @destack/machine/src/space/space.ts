@@ -7,7 +7,6 @@ import {
     database,
     Database,
     dependency,
-    DEPLOY_CONDITION,
     deployment,
     Deployment,
     instance,
@@ -69,8 +68,6 @@ import {
     type ProcedureRouter,
     Provisioned,
     SpaceMount,
-    changeRequest,
-    ObjectController,
 } from "@destack/object";
 import {
     AccessContext,
@@ -92,14 +89,13 @@ import {
     type Cursor,
     type DatabaseConnection,
     type Projection,
-    type Reconciliation,
     type Snapshot,
     type Transaction,
 } from "@destack/db/database";
 import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
 import { DeclarationReference } from "@destack/package/declare";
 import { Setting } from "@destack/setting";
-import { setting, SettingValue } from "@destack/setting/object";
+import { SettingValue } from "@destack/setting/object";
 import installationPackage from "@destack/installation/package";
 import {
     HostAddress,
@@ -541,6 +537,7 @@ export class Space {
                     external: volume.graphs(this.builds),
                     controllers: [
                         (store, binder) => this.controller(store, binder),
+                        (store, binder) => InstallationController.controller(this, store, binder),
                         () => this.builds.cache.controller(),
                         ...(isMetered
                             ? [
@@ -843,6 +840,45 @@ export class Space {
         );
 
         return { installed, missing };
+    }
+
+    /** Read the release each package runs in the space, else would run, null for none. */
+    async releases(
+        reader: Pick<Snapshot, "read">,
+        packageIds: readonly PackageId[],
+    ): Promise<Record<string, string | null>> {
+        // read nothing for no packages
+        if (packageIds.length === 0) {
+            return {};
+        }
+
+        // read the live installations of the packages, and the revisions they applied
+        const found = await reader.read(installation.table).findMany({
+            where: { scope: this.id, packageId: { in: [...packageIds] } },
+        });
+        const rows = found.filter((row) => row.deletedAt === null);
+        const applied = rows.flatMap((row) =>
+            row.appliedRevision === null ? [] : [row.appliedRevision.id],
+        );
+        const revisions = await reader
+            .read(installationRevision.table)
+            .findMany({ where: { scope: this.id, id: { in: applied } } });
+
+        // take an installation's applied release, else the release it pins, else the distribution's
+        return Object.fromEntries(
+            packageIds.map((packageId) => {
+                // find the package's installation and the release it runs or pins
+                const row = rows.find((each) => each.packageId === packageId);
+                const pinned = row?.source.kind === "release" ? row.source.version : undefined;
+                const release =
+                    row === undefined
+                        ? this.machine.distribution.release(packageId)?.package.version
+                        : (revisions.find((each) => each.id === row.appliedRevision?.id)?.release ??
+                          pinned);
+
+                return [packageId, release ?? null];
+            }),
+        );
     }
 
     /** Read the package description some declarations carry, parsing each digest once. */
@@ -1490,119 +1526,53 @@ export class Space {
         return { servers, isolates, serving };
     }
 
-    /** Build the controller applying the space's installations at each start and change of them. */
+    /** Build the controller serving the space's deployed installations at each start and change. */
     controller(store: ObjectStore, binder: Binder): Controller<typeof Scope.table> {
-        // watch every type a binding targets, whose readiness its kind reads alone
-        const resources = binder
-            .targets()
-            .filter((object) => !object.same(installation))
-            .map((object) => ({
-                table: object.table,
-                fields: Object.keys(object.table[TABLE].logged),
-            }));
-
         return {
             name: "destack.space.apply",
             table: Scope.table,
             when: { scope: this.id },
-            // apply again as the plan targets, the space serves, or what deploys wait for moves
+            // serve again as deploys apply revisions, the space serves, or what serving reads moves
             reads: [
                 {
                     table: installation.table,
                     fields: [
-                        "plannedGeneration",
                         "targetRevisionId",
+                        "appliedRevisionId",
                         "servedRevisionId",
+                        "boundGeneration",
                         "deletedAt",
                     ],
                 },
                 { table: database.table, fields: ["appliedStates"] },
-                { table: setting.table, fields: ["value"] },
-                { table: changeRequest.table, fields: ["state"] },
                 { table: deployment.table, fields: ["status"] },
-                // the approval risk, and the account's plan, whose rows lie in its home
-                { table: accountObject.space.table, fields: ["approval"], on: { scope: "id" } },
                 ...Entitlement.watches.map(({ table, fields }) => ({
                     table,
                     fields,
                     isListing: true,
                 })),
-                ...resources,
+                ...binder.watches(),
             ].map((watch) => ({ ...watch, isObserving: true })),
             // leave a suspended space alone
-            reconcile: async (rows, reconciliation) => {
+            reconcile: async (rows) => {
                 const isSuspended = rows.some((row) => row.suspendedAt !== null);
                 if (!isSuspended) {
-                    await this.apply(store, binder, reconciliation);
+                    await this.apply(store, binder);
                 }
             },
         };
     }
 
-    /** Deploy the revisions the plan targets on a primary, then serve them in this start. */
-    async apply(store: ObjectStore, binder: Binder, reconciliation: Reconciliation): Promise<void> {
-        // declare main's replicated tables, then deploy
-        await binder.declareReplicas(store, this.id);
-        const serving = present(this.#start, `the serving of ${this.id}`);
-        const failures =
-            serving.role === "primary"
-                ? await this.machine.scope.span("destack.space.apply.deploy", {}, () =>
-                      this.#deploy(store, reconciliation),
-                  )
-                : [];
-        await this.#reconcile();
-
-        // fail the pass by the first failure, its reason telling the loop whether to retry
-        const [failure] = failures;
-        if (failure !== undefined) {
-            throw failure;
-        }
+    /** Report whether this start serves the space as its primary, refusing before it serves. */
+    get isPrimary(): boolean {
+        return this.#current().role === "primary";
     }
 
-    /** Deploy each planned installation, the automatic ones first, answering transient failures. */
-    async #deploy(store: ObjectStore, reconciliation: Reconciliation): Promise<Error[]> {
-        // read the planned installations deploy has not released, the ones others require first
-        const rows = await store.database
-            .snapshot()
-            .read(installation.table)
-            .findMany({ where: { scope: this.id } });
-        const ordered = rows
-            .filter(
-                (row) => Installation.isPlanned(row) && !row.released.includes(DEPLOY_CONDITION),
-            )
-            .toSorted(
-                (left, right) => Number(left.kind === "manual") - Number(right.kind === "manual"),
-            );
-
-        // deploy each one
-        const context = ObjectController.context(
-            store,
-            installation,
-            DEPLOY_CONDITION,
-            ordered,
-            reconciliation,
-        );
-        const failures: Error[] = [];
-        for (const row of ordered) {
-            // deploy it, asking for the approval its plan waits on
-            try {
-                await context.mutate([installation.call("deploy", installation.target(row))]);
-            }
-            // record a lasting failure, and collect a transient one to retry
-            catch (error) {
-                const failure = await InstallationController.fail(
-                    error,
-                    row,
-                    context,
-                    this.machine.scope,
-                );
-                if (failure !== undefined) {
-                    failures.push(failure);
-                }
-            }
-        }
-
-        return failures;
+    /** Serve the space's deployed revisions in this start. */
+    async apply(store: ObjectStore, binder: Binder): Promise<void> {
+        // declare the tables main replicates once applied, then serve
+        await binder.declareReplicas(store, this.id);
+        await this.#reconcile();
     }
 
     /** Serve an installed set in this start, recording what it serves of each installation. */

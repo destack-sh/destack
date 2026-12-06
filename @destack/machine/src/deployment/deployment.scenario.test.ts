@@ -57,7 +57,7 @@ import {
     schema,
     type VersionRange,
 } from "@destack/schema";
-import { Entitlement } from "@destack/finance/object";
+import { Entitlement, subscription } from "@destack/finance/object";
 import { TestPlan } from "@destack/finance/test/plan";
 import {
     AccessContext,
@@ -1498,15 +1498,9 @@ test("bind once addressed", async () => {
                 ),
     );
 
-    // refuse again while the declared dependency is not selected, then select it
+    // deploy nothing again while the declared dependency is not selected, then select it
     await fixture.simulation.idle();
-    fixture.expectRefusals([
-        [
-            "PRECONDITION_FAILED",
-            "BINDING_BLOCKED",
-            `cannot apply installations '${ids.package} tasks': bind them to their addresses first`,
-        ],
-    ]);
+    fixture.expectRefusals([]);
     await selectBinding(fixture, notes.id, "tasks", {
         type: "dependency",
         id: declared.id,
@@ -2057,6 +2051,70 @@ test("deploy an entitled capability", async () => {
     });
 });
 
+test("refuse a deployed capability once its entitlement ends", async () => {
+    // install notes with a sync capability its account's plan grants
+    const fixture = await TestSpace.open();
+    const { database } = fixture;
+    await serveControllers(fixture, { isEnforcingEntitlements: true });
+    const feature = {
+        packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000f1"),
+        name: "sync",
+    };
+    const declared = requesting({});
+    const request: Declaration = {
+        ...declared,
+        description: {
+            ...declared.description,
+            capabilities: { sync: { reason: t`Sync across devices`, features: [feature] } },
+        },
+    };
+    await TestPlan.grant(
+        database,
+        ids.account,
+        {
+            packageId: feature.packageId,
+            feature: feature.name,
+            value: null,
+            kind: "boolean",
+            resource: null,
+        },
+        Entitlement.shape(ids.account, Scope.universe.id),
+        Identifier.create("space", fixture.machine.environment),
+        fixture.machine.environment,
+    );
+    const notes = await installNotes(
+        fixture,
+        ids.notes,
+        await notesBuild([main, request], fixture.environment.crypto),
+    );
+    await fixture.simulation.idle();
+    const entitled = await readiness(database, notes.id);
+
+    // end the subscription granting the feature, as its replica arrives
+    await database.transaction((transaction) =>
+        transaction.log.asReplica(async () => {
+            await transaction.update(subscription.table).set({ status: "canceled" });
+        }),
+    );
+    await fixture.simulation.idle();
+
+    // deploy it again on the same machine, refusing the capability
+    fixture.expectRefusals([
+        [
+            "PRECONDITION_FAILED",
+            "CAPABILITY_BLOCKED",
+            "cannot use capability 'sync': needs 'sync': no plan of the account grants feature sync",
+        ],
+    ]);
+    expect({ entitled, ended: await readiness(database, notes.id) }).toEqual({
+        entitled: ["current", ""],
+        ended: [
+            "failed",
+            "@destack/installation CAPABILITY_BLOCKED: cannot use capability 'sync': needs 'sync': no plan of the account grants feature sync",
+        ],
+    });
+});
+
 test("install required packages", async () => {
     // install notes requiring the setting package, one of the space's own packages
     const fixture = await TestSpace.open();
@@ -2132,6 +2190,50 @@ test("refuse an excluded range", async () => {
         installed: [
             ["notes", "manual"],
             ["vault", "automatic"],
+        ],
+    });
+});
+
+test("refuse a deployed installation once a package it requires leaves its range", async () => {
+    // install notes requiring a vault before 2026.10.0, which installs vault 2026.9.0
+    const fixture = await TestSpace.open();
+    const { database } = fixture;
+    await serveControllers(fixture, {});
+    await fixture.publish(await MemoryBuild.of(VAULT, [], testHost().crypto));
+    const { crypto } = fixture.environment;
+    const requiring = await notesBuild([main], crypto, {}, ["main"], {
+        [VAULT.name]: "<2026.10.0",
+    });
+    const notes = await installNotes(fixture, ids.notes, requiring, [
+        await dependencyBuild(VAULT, crypto),
+    ]);
+    await fixture.simulation.idle();
+    const deployed = await readiness(database, notes.id);
+
+    // move the vault to 2026.10.0
+    const next = PackageVersion.parse({ ...VAULT, version: "2026.10.0" });
+    await fixture.publish(await MemoryBuild.of(next, [], testHost().crypto));
+    const [, vault] = await applicationRows(database);
+    await installations(fixture).update({
+        scope: ids.space,
+        id: present(vault, "the vault").id,
+        source: { kind: "release", version: next.version },
+    });
+    await fixture.simulation.idle();
+
+    // deploy notes again, refusing the vault's new release
+    fixture.expectRefusals([
+        [
+            "PRECONDITION_FAILED",
+            "DEPENDENCY_BLOCKED",
+            "cannot deploy installation 'notes': needs '@example/vault' at '<2026.10.0', but the space runs '2026.10.0'",
+        ],
+    ]);
+    expect({ deployed, moved: await readiness(database, notes.id) }).toEqual({
+        deployed: ["current", ""],
+        moved: [
+            "failed",
+            "@destack/installation DEPENDENCY_BLOCKED: cannot deploy installation 'notes': needs '@example/vault' at '<2026.10.0', but the space runs '2026.10.0'",
         ],
     });
 });
