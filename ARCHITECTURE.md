@@ -98,7 +98,7 @@ What every package uses: schemas, errors, effects, messages, telemetry, mail and
 | [`@destack/schema`](@destack/schema) | Define Destack's portable values: validation schemas, identifiers, versions, time values, digests and canonical JSON. | Zod, JSON Schema |
 | [`@destack/error`](@destack/error) | Declare the errors a package's callers receive, each with a stable reason, an HTTP code and typed data. | gRPC status codes |
 | [`@destack/environment`](@destack/environment) | Take every effect through one environment: time, randomness and the network, real or simulated. | FoundationDB simulation, TigerBeetle VOPR |
-| [`@destack/icon`](@destack/icon) | Name Phosphor icons and store their SVG bodies, each one loaded only where it is used. | Phosphor, Lucide |
+| [`@destack/icon`](@destack/icon) | Name Phosphor icons and packages' own icons, and store their drawings, each loaded only where it is used. | Phosphor, Lucide |
 | [`@destack/style`](@destack/style) | Describe colors and styles as the web does, and style components with StyleX. | CSS values, CSS Color 4, StyleX, Tailwind, Radix Colors |
 | [`@destack/code`](@destack/code) | Parse, compare, patch and merge source code in the browser, in Bun and in workers. | Lezer, CodeMirror, git |
 | [`@destack/locale`](@destack/locale) | Localise messages and format numbers, money and dates for a person's language and region. | Lingui, MessageFormat 2 |
