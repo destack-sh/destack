@@ -490,6 +490,7 @@ export class InstallationOriginServer {
             signedIn.userId,
             issuer,
             { cache: new TokenCache(), issue: () => Promise.resolve(signedIn.tokens.accessToken) },
+            new Map(),
             environment,
         );
         const { machine } = this.#space;

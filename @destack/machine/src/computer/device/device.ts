@@ -880,27 +880,17 @@ export class Device<
         loginId: Identifier<"login">,
         send: Fetch = (request) => this.environment.network.fetch(request),
     ): Promise<Session<UserIdentity>> {
-        // reach this computer's machine with the client's proof, which it alone verifies without the universe
-        // NOTE #Robustness: the session adds the person's token before this swaps in the proof,
-        //  so an own-machine call still needs a cached token; the credential should pick the proof first
+        // call this computer's machine with the client's proof, which it alone verifies without the universe
         const login = await this.signedIn(loginId);
         const own = new URL(await this.origin()).origin;
-        const proven: Fetch = async (request) => {
-            if (new URL(request.url).origin !== own) {
-                return send(request);
-            }
-            const headers = new Headers(request.headers);
-            headers.set("authorization", `Bearer ${await login.prove()}`);
-
-            return send(new Request(request, { headers }));
-        };
+        const user = login.user.withProof(own, () => login.prove());
 
         // call as the login's principal through the device
         const { session } = login;
 
-        return new Session(session.credential, {
+        return new Session(user, {
             universe: session.universe,
-            send: proven,
+            send,
             bookmark: session.bookmark,
             environment: session.environment,
         });
