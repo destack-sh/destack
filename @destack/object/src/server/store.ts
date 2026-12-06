@@ -84,14 +84,14 @@ import {
     canonicalize,
     Digest,
     Duration,
+    Edition,
     Identifier,
     type JsonObject,
     JsonValue,
     nth,
+    Ordinal,
     present,
-    Edition,
     schema,
-    Text,
     Uuid,
     type UuidEnvironment,
     zip,
@@ -1461,7 +1461,7 @@ export class ObjectStore {
 
         // refuse a view name that several installations serve
         const installations = [...new Set(screens.map((each) => each.installation))].toSorted(
-            (left, right) => Text.compare(left, right),
+            (left, right) => Ordinal.compare(left, right),
         );
         if (asked !== null && installations.length > 1) {
             throw ObjectError.of(
@@ -1474,8 +1474,8 @@ export class ObjectStore {
         const [chosen] = screens.toSorted(
             (left, right) =>
                 ViewScreenPriority.compare(left.screen.priority, right.screen.priority) ||
-                Text.compare(left.installation, right.installation) ||
-                Text.compare(left.view, right.view),
+                Ordinal.compare(left.installation, right.installation) ||
+                Ordinal.compare(left.view, right.view),
         );
 
         // refuse an object no view shows

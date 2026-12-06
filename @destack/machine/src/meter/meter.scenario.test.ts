@@ -2,7 +2,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { EventTime } from "@destack/event";
 import { reading } from "@destack/installation/object";
 import { computeUsage, databaseUsage } from "@destack/telemetry/meter";
-import { Identifier, Text } from "@destack/schema";
+import { Identifier, Ordinal } from "@destack/schema";
 import { TestSpace } from "../test/space.ts";
 import { expect, test } from "@destack/test";
 import { Traffic } from "../gateway/traffic.ts";
@@ -12,7 +12,7 @@ import type { Reading } from "./reading.ts";
 /** Order readings by time, then by meter, as the log orders one time's readings by id. */
 function byTime(left: Logged, right: Logged): number {
     return (
-        left.time - right.time || Text.compare(String(left.keys.meter), String(right.keys.meter))
+        left.time - right.time || Ordinal.compare(String(left.keys.meter), String(right.keys.meter))
     );
 }
 

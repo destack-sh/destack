@@ -1,4 +1,4 @@
-import { Text } from "@destack/schema";
+import { Ordinal } from "@destack/schema";
 import { graph, type PackageVersion, type DeclarationDescription } from "@destack/package";
 
 /** A declaration or member a relationship may refer to, with its declaration. */
@@ -107,7 +107,7 @@ export class DeclarationGraph {
         return [...this.#edges.values()]
             .flat()
             .toSorted((left, right) =>
-                Text.compare(
+                Ordinal.compare(
                     `${left.from} ${left.kind} ${left.to}`,
                     `${right.from} ${right.kind} ${right.to}`,
                 ),
@@ -118,13 +118,13 @@ export class DeclarationGraph {
     list(): graph.Declaration[] {
         return [...this.#declarations.values()]
             .flat()
-            .toSorted((left, right) => Text.compare(left.moniker, right.moniker));
+            .toSorted((left, right) => Ordinal.compare(left.moniker, right.moniker));
     }
 
     /** List a module's declarations by moniker. */
     describe(path: string): graph.Declaration[] {
         return (this.#declarations.get(path) ?? []).toSorted((left, right) =>
-            Text.compare(left.moniker, right.moniker),
+            Ordinal.compare(left.moniker, right.moniker),
         );
     }
 

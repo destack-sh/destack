@@ -13,7 +13,7 @@ import {
     present,
     type JsonObject,
     type JsonValue,
-    Text,
+    Ordinal,
     Uuid,
 } from "@destack/schema";
 import { RequestId, Call } from "@destack/sync";
@@ -338,8 +338,8 @@ export class Finance {
 
         return resolutions.toSorted(
             (left, right) =>
-                Text.compare(left.packageId, right.packageId) ||
-                Text.compare(left.feature, right.feature),
+                Ordinal.compare(left.packageId, right.packageId) ||
+                Ordinal.compare(left.feature, right.feature),
         );
     }
 
@@ -351,8 +351,8 @@ export class Finance {
 
         return resolutions.toSorted(
             (left, right) =>
-                Text.compare(left.packageId, right.packageId) ||
-                Text.compare(left.feature, right.feature),
+                Ordinal.compare(left.packageId, right.packageId) ||
+                Ordinal.compare(left.feature, right.feature),
         );
     }
 

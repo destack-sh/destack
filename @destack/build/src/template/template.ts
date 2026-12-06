@@ -14,7 +14,7 @@ import { PackagePath } from "@destack/package/file";
 import { TemplateInput } from "@destack/package/template";
 import { PackageError } from "@destack/package/error";
 import { type ESTree, parseSync, Visitor } from "rolldown/utils";
-import { present, schema, Text } from "@destack/schema";
+import { Ordinal, present, schema } from "@destack/schema";
 
 /** The fields of a template's package.json that an instance reads and rewrites. */
 const TemplateManifest = schema.looseObject({
@@ -344,7 +344,7 @@ function copyFiles(
     const encoder = new TextEncoder();
     const files = new Map<string, Uint8Array>();
     for (const [path, bytes] of [...source].toSorted(([left], [right]) =>
-        Text.compare(left, right),
+        Ordinal.compare(left, right),
     )) {
         PackagePath.parse(path);
         if (!declared.some((entry) => isWithin(path, entry))) {

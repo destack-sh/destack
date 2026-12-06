@@ -1,4 +1,4 @@
-import { Text } from "@destack/schema";
+import { Ordinal } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
 
 /** Serialize a description without implicit conversions or discarded values. */
@@ -69,5 +69,5 @@ export function comparePath(
     left: { readonly path: string },
     right: { readonly path: string },
 ): number {
-    return Text.compare(left.path, right.path);
+    return Ordinal.compare(left.path, right.path);
 }

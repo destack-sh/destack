@@ -1,5 +1,5 @@
 import { type Allowance, USAGE_STATES, type UsageState } from "../feature/allowance.ts";
-import { Identifier, type JsonValue, nth, present, schema, Text } from "@destack/schema";
+import { Identifier, type JsonValue, nth, Ordinal, present, schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import type { Period } from "../rate/period.ts";
 
@@ -115,7 +115,7 @@ function resolveValue(allotments: readonly Allotment[]): JsonValue {
     const latest = allotments.toSorted(
         (left, right) =>
             right.grantedAt - left.grantedAt ||
-            Text.compare(grantOrder(right.grant.id), grantOrder(left.grant.id)),
+            Ordinal.compare(grantOrder(right.grant.id), grantOrder(left.grant.id)),
     );
 
     return present(nth(latest, 0).value, "a static value");

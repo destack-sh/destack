@@ -3,7 +3,7 @@ import type { Environment } from "@destack/environment";
 import { PackageJson, PackageModule } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
-import { type Digest, present, schema, Text } from "@destack/schema";
+import { type Digest, Ordinal, present, schema } from "@destack/schema";
 import { NpmRelease } from "./packument.ts";
 
 /** The directory npm clients expect every file of a tarball below. */
@@ -50,7 +50,7 @@ export const NpmTarball = {
         );
         const files = (await reader.files())
             .filter((file) => !compiled.some((directory) => file.path.startsWith(directory)))
-            .toSorted((left, right) => Text.compare(left.path, right.path));
+            .toSorted((left, right) => Ordinal.compare(left.path, right.path));
         const loaded = await Promise.all(
             files.map(async (file) => [file.path, await reader.load(file.path)] as const),
         );
@@ -73,7 +73,7 @@ export const NpmTarball = {
         contents.set(PACKAGE_FILE, released);
         contents.set(PackageModule.path, await reader.load(PackageModule.path));
         const entries = [...contents]
-            .toSorted(([left], [right]) => Text.compare(left, right))
+            .toSorted(([left], [right]) => Ordinal.compare(left, right))
             .map(([path, bytes]) => TarballEntry.of(`${ROOT}/${path}`, bytes));
 
         // compress the archive, and hash it as npm's subresource integrity

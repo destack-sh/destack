@@ -19,7 +19,7 @@ import { modulePackage, relativePath } from "../source/dependency.ts";
 import { isBuiltin } from "node:module";
 import { type ModuleInfo, type OutputBundle, type OutputChunk, RUNTIME_MODULE_ID } from "rolldown";
 import { type ESTree, Visitor } from "rolldown/utils";
-import { found, Text, type Version } from "@destack/schema";
+import { found, Ordinal, type Version } from "@destack/schema";
 import { Catalog } from "@destack/locale";
 import { compileCatalogs } from "../build/catalog.ts";
 
@@ -757,7 +757,7 @@ export function describeCompilation(
     // stabilize package order after parallel module parsing
     description.packages = Object.fromEntries(
         Object.entries(description.packages).toSorted(([left], [right]) =>
-            Text.compare(left, right),
+            Ordinal.compare(left, right),
         ),
     );
 
@@ -780,7 +780,7 @@ function describeInputs(
         names.set(id, JSON.stringify([location.kind, location.package ?? "", location.path]));
     }
     const modules = [...parsed.keys()].toSorted((left, right) =>
-        Text.compare(found(names, left), found(names, right)),
+        Ordinal.compare(found(names, left), found(names, right)),
     );
     const identifiers = new Map(modules.map((id, index) => [id, `module:${index}`]));
 
@@ -816,7 +816,7 @@ function chunkInputs(
 ): string[] {
     // materialize the native module map once per chunk
     const rendered = Object.entries(chunk.modules).toSorted(([left], [right]) =>
-        Text.compare(left, right),
+        Ordinal.compare(left, right),
     );
     const inputs: string[] = [];
     for (const [id, module] of rendered) {

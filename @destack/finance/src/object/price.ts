@@ -5,7 +5,7 @@ import { space } from "@destack/account/object";
 import { type Row, TABLE, Table, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { type MethodContext, defineObject, field, archivable, nested } from "@destack/object";
-import { present, schema, Text } from "@destack/schema";
+import { Ordinal, present, schema } from "@destack/schema";
 import type { ReleaseReader } from "../release/reader.ts";
 import { Amount, Currency, DecimalAmount } from "../rate/amount.ts";
 import { Rate } from "../rate/rate.ts";
@@ -214,8 +214,8 @@ export const Price = {
             }))
             .toSorted((left, right) =>
                 left.packageId === right.packageId
-                    ? Text.compare(left.feature, right.feature)
-                    : Text.compare(left.packageId, right.packageId),
+                    ? Ordinal.compare(left.feature, right.feature)
+                    : Ordinal.compare(left.packageId, right.packageId),
             );
 
         return { terms: Price.terms(row), grants };

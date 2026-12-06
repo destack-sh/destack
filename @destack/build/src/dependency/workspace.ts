@@ -17,7 +17,7 @@ import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/ma
 import { PackageLocator } from "@destack/package/locator";
 import { BuildMode } from "@destack/package/build";
 import { PRIMARY_RUNTIMES } from "@destack/package/runtime";
-import { Digest, found, nth, present, schema, Text, Version } from "@destack/schema";
+import { Digest, found, nth, Ordinal, present, schema, Version } from "@destack/schema";
 import { NpmInstallation, type NpmCopy } from "./npm.ts";
 import { outputsOf, type PackageBuildOptions } from "../build/build.ts";
 import type { Compiler } from "../build/compiler.ts";
@@ -588,7 +588,7 @@ export class Workspace {
         const names = new Set([member.name, ...closure]);
         const versions = Object.entries(shared.versions ?? {})
             .filter(([name]) => names.has(name))
-            .toSorted(([left], [right]) => Text.compare(left, right));
+            .toSorted(([left], [right]) => Ordinal.compare(left, right));
         const shaping = JSON.stringify({
             versions,
             isUnreleased: shared.isUnreleased ?? false,

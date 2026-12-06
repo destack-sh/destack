@@ -1,4 +1,4 @@
-import { Text } from "@destack/schema";
+import { Ordinal } from "@destack/schema";
 import { graph, type PackageVersion } from "@destack/package";
 import type { SourceRange } from "@destack/package/source";
 import type { Outline } from "../outline/outline.ts";
@@ -50,7 +50,7 @@ class Edges {
     /** List the edges by source, kind and target. */
     list(): graph.Edge[] {
         return [...this.#edges]
-            .toSorted(([left], [right]) => Text.compare(left, right))
+            .toSorted(([left], [right]) => Ordinal.compare(left, right))
             .map(([, edge]) => edge);
     }
 }
@@ -108,7 +108,7 @@ function describeModule(
     const described = [
         ...declared.describe(outline.path),
         ...[...tests, ...moduleScenarios].map((entry) => entry.declaration),
-    ].toSorted((left, right) => Text.compare(left.moniker, right.moniker));
+    ].toSorted((left, right) => Ordinal.compare(left.moniker, right.moniker));
     for (const edge of [
         ...declared.edges(outline.path),
         ...moduleScenarios.flatMap((entry) => entry.edges),
@@ -146,7 +146,9 @@ function describeModule(
             imports: outline.imports.map((imported) => imported.specifier),
             exports: outline.exports,
             declarations: described,
-            symbols: symbols.toSorted((left, right) => Text.compare(left.moniker, right.moniker)),
+            symbols: symbols.toSorted((left, right) =>
+                Ordinal.compare(left.moniker, right.moniker),
+            ),
             edges: edges.list(),
         }),
     );

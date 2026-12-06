@@ -3,7 +3,7 @@ import type { Environment, FileSystem } from "@destack/environment";
 import { MediaType, type PackageFile } from "@destack/package/file";
 import { type BuildContent, BuildWriter, type BuildManifest } from "@destack/package/manifest";
 import { BuildError } from "../error/index.ts";
-import { Digest, Text } from "@destack/schema";
+import { Digest, Ordinal } from "@destack/schema";
 
 /** The directory a build writes into: its sources retained until written, then its files. */
 export class BuildDirectory {
@@ -172,5 +172,5 @@ export async function readDirectory(
         }
     }
 
-    return new Map([...contents].toSorted(([left], [right]) => Text.compare(left, right)));
+    return new Map([...contents].toSorted(([left], [right]) => Ordinal.compare(left, right)));
 }

@@ -1,7 +1,7 @@
 import { principal } from "@destack/access";
 import type { MethodContext, MethodContextOf, ResultOf } from "@destack/object";
 import { PackageId } from "@destack/package";
-import { schema, Text } from "@destack/schema";
+import { Ordinal, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { announcement } from "../object/announcement.ts";
 import { type Reason, subscription } from "../object/subscription.ts";
@@ -44,7 +44,7 @@ export function implementAnnouncement(server: NotificationServer): typeof announ
                 reconcile: async (reconciliation) => {
                     const posted = reconciliation.rows.toSorted(
                         (left, right) =>
-                            left.postedAt - right.postedAt || Text.compare(left.id, right.id),
+                            left.postedAt - right.postedAt || Ordinal.compare(left.id, right.id),
                     );
                     await reconciliation.mutate(
                         posted.map((row) => announcement.call("expand", announcement.target(row))),

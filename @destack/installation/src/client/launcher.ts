@@ -13,7 +13,7 @@ import { type ObjectConnection, ObjectStoreDescription } from "@destack/object/c
 import objectPackage from "@destack/object/package";
 import { PackageId } from "@destack/package";
 import { type ViewCategory, ViewPath } from "@destack/package/manifest";
-import { type Identifier, present, Text } from "@destack/schema";
+import { type Identifier, Ordinal, present } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import {
     TOKEN_PARAMETER,
@@ -142,8 +142,8 @@ export class Launcher {
             .filter(({ description: declared }) => declared.categories.includes(category))
             .toSorted(
                 (left, right) =>
-                    Text.compare(left.installation, right.installation) ||
-                    Text.compare(left.name, right.name),
+                    Ordinal.compare(left.installation, right.installation) ||
+                    Ordinal.compare(left.name, right.name),
             );
         if (found === undefined) {
             throw InstallationError.of(

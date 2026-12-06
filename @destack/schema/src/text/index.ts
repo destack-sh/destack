@@ -1,2 +1,2 @@
-export * from "./text.ts";
+export * from "./ordinal.ts";
 export * from "./url.ts";

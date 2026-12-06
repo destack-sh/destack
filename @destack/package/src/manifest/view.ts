@@ -1,4 +1,4 @@
-import { present, schema, Text } from "@destack/schema";
+import { Ordinal, present, schema } from "@destack/schema";
 import { PackageId } from "../definition/package.ts";
 import { PackagePath } from "../file/file.ts";
 import { Sandbox } from "../definition/sandbox.ts";
@@ -325,7 +325,7 @@ export const ViewDescription = Object.assign(viewDescription, {
             .map(([name, view]) => ({ name, strength: strength(view) }))
             .toSorted(
                 (left, right) =>
-                    left.strength - right.strength || Text.compare(left.name, right.name),
+                    left.strength - right.strength || Ordinal.compare(left.name, right.name),
             )
             .map((entry) => entry.name);
     },
