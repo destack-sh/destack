@@ -346,6 +346,65 @@ test("write server assets", async () => {
     }
 });
 
+test("build codegen sources without source maps", async () => {
+    // compile the library with a codegen module
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("build-codegen-");
+    const source = join(directory, "source");
+    await files.copy(
+        fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
+        source,
+    );
+    const definition = await files.readTextFile(join(source, "destack.json"));
+    const codegen = definition.replace('"runtimes"', '"codegen": ["src/shape.ts"], "runtimes"');
+    await files.writeTextFile(join(source, "destack.json"), codegen);
+    await files.writeTextFile(join(source, "src/shape.ts"), "export default { sides: 4 };\n");
+    const index = await files.readTextFile(join(source, "src/index.ts"));
+    const loader = 'export const shape = () => import("./shape.ts");\n';
+    await files.writeTextFile(join(source, "src/index.ts"), `${index}${loader}`);
+    await using store = await LocalBuildStore.temporary(environment);
+    await using builder = await Compiler.start(source, {
+        store,
+        toolchain: async () => Toolchain.workspace(),
+    });
+
+    try {
+        // build, then read the output's files and the codegen chunk
+        const { build } = await builder.build({
+            directory: source,
+            dependencies: {},
+            links: {},
+            outputs: request.outputs,
+            versions: { "@example/build-library": import.meta.destack.package.version },
+        });
+        const paths = (await build.files())
+            .map((file) => unhashed(file.path))
+            .filter((path) => path.startsWith("output/library/"));
+        const shape = present(
+            (await build.files()).find((file) => file.path.includes("/shape-")),
+            "the codegen chunk",
+        );
+        const code = new TextDecoder().decode(await build.load(shape.path)).trim();
+
+        // expect maps for authored modules only
+        expect({ paths: paths.toSorted(), last: code.split("\n").at(-1) }).toEqual({
+            paths: [
+                "output/library/chunk/rolldown-runtime-*.js",
+                "output/library/chunk/shape-*.js",
+                "output/library/src/index.js",
+                "output/library/src/index.js.map",
+                "output/library/src/note.js",
+                "output/library/src/note.js.map",
+            ],
+            last: "export { shape_default as default };",
+        });
+    } finally {
+        await files.remove(directory, { recursive: true });
+    }
+});
+
 test("write warm assets", async () => {
     // compile the library for the browser in development
     await using simulation = testSimulation();
