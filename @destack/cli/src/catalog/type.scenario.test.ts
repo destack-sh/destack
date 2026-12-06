@@ -375,7 +375,7 @@ test("group a view", async () => {
         ),
         failure(
             "BAD_REQUEST",
-            "view 'table' is invalid: a board groups its objects, so give --group <field>",
+            "view 'table' is invalid: a board groups its objects, so give --group <fields>",
         ),
     ]);
 });

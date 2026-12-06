@@ -29,6 +29,7 @@ export const CalendarPage = {
                 key: day.date,
                 heading: CalendarPage.date(frame, day),
                 rows: day.rows,
+                groups: [],
             }));
         const header = [...CalendarPage.month(frame, rows, layout, type, window), ""];
 

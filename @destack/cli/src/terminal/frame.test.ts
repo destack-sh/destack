@@ -463,6 +463,63 @@ function viewOf(layout: ObjectLayout, groupBy?: string): ObjectView {
         name: layout.kind,
         title: t`View`,
         layout,
-        ...(groupBy === undefined ? {} : { groupBy, hasEmptyGroups: true }),
+        ...(groupBy === undefined ? {} : { groupBy: [groupBy], hasEmptyGroups: true }),
     };
 }
+
+test("draw groups inside groups", () => {
+    // group tickets by their state, then by their kind
+    const ticket = defineObject({
+        name: "ticket",
+        plural: "tickets",
+        title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            state: field.enum(["open", "closed"]),
+            kind: field.enum(["bug", "chore"]),
+        },
+        traits: [presentable({ title: "title" })],
+    });
+    const tickets = [
+        { id: "t1", title: "Fix the login", state: "open", kind: "bug" },
+        { id: "t2", title: "Bump the deps", state: "open", kind: "chore" },
+        { id: "t3", title: "Fix the logout", state: "closed", kind: "bug" },
+    ];
+    const draw = (kind: "list" | "board", size?: TerminalSize) =>
+        new Frame(TerminalFixture.terminal(size), CONTEXT, new Map())
+            .draw(tickets, { ...viewOf({ kind }), groupBy: ["state", "kind"] }, ticket)
+            .split("\n");
+
+    expect({
+        list: draw("list", TerminalSize.VT100),
+        board: draw("board", TerminalSize.VT100),
+        program: draw("board"),
+    }).toEqual({
+        // head each state's kinds under it, and write both keys for a program
+        list: [
+            "  open 2",
+            "    bug 1",
+            "      Fix the login   t1",
+            "    chore 1",
+            "      Bump the deps   t2",
+            "  closed 1",
+            "    bug 1",
+            "      Fix the logout  t3",
+            "",
+            "  3 tickets",
+        ],
+        board: [
+            "  open 2                                 closed 1",
+            "  bug 1                                  bug 1",
+            "  Fix the login                          Fix the logout",
+            "  chore 1",
+            "  Bump the deps",
+        ],
+        program: [
+            "open\tbug\tFix the login",
+            "open\tchore\tBump the deps",
+            "closed\tbug\tFix the logout",
+        ],
+    });
+});

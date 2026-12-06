@@ -47,7 +47,7 @@ const ticket = defineObject(
                         name: "by-state",
                         title: t`By state`,
                         layout: { kind: "board" },
-                        groupBy: "state",
+                        groupBy: ["state"],
                     },
                 ],
             }),
@@ -146,6 +146,6 @@ function viewOf(layout: ObjectLayout, groupBy?: string): ObjectView {
         name: layout.kind,
         title: t`View`,
         layout,
-        ...(groupBy === undefined ? {} : { groupBy, hasEmptyGroups: true }),
+        ...(groupBy === undefined ? {} : { groupBy: [groupBy], hasEmptyGroups: true }),
     };
 }

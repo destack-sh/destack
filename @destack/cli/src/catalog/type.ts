@@ -555,12 +555,12 @@ function arrangedView(
     const arranged = ObjectView.safeParse({
         ...view,
         ...(layout === undefined ? {} : { layout }),
-        ...(group === undefined ? {} : { groupBy: group }),
+        ...(group === undefined ? {} : { groupBy: group.split(",") }),
     });
     if (!arranged.success) {
         throw CliError.of(
             "USAGE_INVALID",
-            `view '${view.name}' is invalid: a board groups its objects, so give --group <field>`,
+            `view '${view.name}' is invalid: a board groups its objects, so give --group <fields>`,
         );
     }
 

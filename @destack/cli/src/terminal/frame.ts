@@ -4,6 +4,7 @@ import {
     Choice,
     Location,
     ObjectAppearance,
+    type ObjectGroup,
     type ObjectType,
     ObjectValue,
     ObjectView,
@@ -35,6 +36,20 @@ export interface HeadedGroup {
     readonly choice: Choice;
     /** The rows in the group. */
     readonly rows: readonly JsonObject[];
+    /** The groups inside it by the view's next field, none past the last. */
+    readonly groups: readonly HeadedGroup[];
+}
+
+/** A group drawn as a heading over its lines, and over the groups inside it. */
+export interface DrawnGroup {
+    /** The key, unique among all groups of the drawing. */
+    readonly key: string;
+    /** The heading. */
+    readonly heading: string;
+    /** The rows in the group. */
+    readonly rows: readonly JsonObject[];
+    /** The groups inside it, whose headings come in place of its rows' lines. */
+    readonly groups: readonly DrawnGroup[];
 }
 
 /** The margin a drawing starts at, beside the gutter's words. */
@@ -406,24 +421,41 @@ export class Frame {
         ].join("\n");
     }
 
-    /** Group rows by a view's field, each under its value's choice: listed, referenced or none. */
+    /** Group rows by each of a view's fields in turn, each group under its value's choice. */
     groups(rows: readonly JsonObject[], view: ObjectView, type: ObjectType): HeadedGroup[] {
-        // head each group by the field's choice of its value, else by the object it references
+        // list each field's choices, else the objects it references, in their own order
         const { localization } = this.terminal;
-        const { field, name } = type.grouping(view);
-        const choices =
-            field.choices === undefined
-                ? this.#referenced(type, name, rows)
-                : field.choices.map((each) => Choice.of(each, localization));
-        const values = choices.flatMap((each) =>
-            typeof each.value === "string" || typeof each.value === "number" ? [each.value] : [],
+        const levels = (view.groupBy ?? []).map((by) => {
+            const { field, name } = type.grouping(view, by);
+            const choices =
+                field.choices === undefined
+                    ? this.#referenced(type, name, rows)
+                    : field.choices.map((each) => Choice.of(each, localization));
+
+            return { field, choices };
+        });
+        const listings = levels.map(({ choices }) =>
+            choices.flatMap((each) =>
+                typeof each.value === "string" || typeof each.value === "number"
+                    ? [each.value]
+                    : [],
+            ),
         );
 
-        // group the rows in the choices' order, the ones of none first
-        return type.groups(view, rows, values).map((group) => ({
-            choice: choices.find((each) => each.value === group.value) ?? Choice.none(localization),
-            rows: group.rows,
-        }));
+        // head each group and those inside it by their values' choices, the ones of none first
+        const headed = (group: ObjectGroup<JsonObject>): HeadedGroup => {
+            const { field, choices } = present(levels[group.chain.length - 1], "a group's level");
+
+            return {
+                choice:
+                    choices.find((each) => each.value === group.value) ??
+                    Choice.none(localization, field),
+                rows: group.rows,
+                groups: group.groups.map(headed),
+            };
+        };
+
+        return type.groups(view, rows, listings).map(headed);
     }
 
     /** List the objects a column's references point to as choices, in their own order. */
@@ -470,7 +502,7 @@ export class Frame {
         const width =
             Math.floor((columns - MARGIN.length) / Math.max(1, groups.length)) - GAP.length;
         if (layout.kind === "board" && width >= BOARD_COLUMN) {
-            return BoardPage.draw(this, groups, type, width, type.grouping(view).name);
+            return BoardPage.draw(this, groups, type, width, view.groupBy ?? []);
         } else if (layout.kind === "calendar" && columns >= SIDE_BY_SIDE) {
             return CalendarPage.draw(this, this.page(rows, view, type, window));
         } else if (layout.kind === "gallery") {
@@ -539,34 +571,44 @@ export class Frame {
 
     /** Draw groups of rows as a page: each group's heading over its objects' lines. */
     grouped(
-        groups: readonly {
-            readonly key: string;
-            readonly heading: string;
-            readonly rows: readonly JsonObject[];
-        }[],
+        groups: readonly DrawnGroup[],
         type: ObjectType,
         exclude: readonly string[],
         header: readonly string[],
         rows: readonly JsonObject[],
     ): Page {
-        // draw each grouped row's line, then each group's heading over its lines
-        const placed = groups.flatMap((group) =>
-            group.rows.map((row) => ({ row, depth: 1, guide: GROUPED })),
-        );
+        // draw each innermost group's rows indented below its heading and those around it
+        const innermost = (group: DrawnGroup, depth: number): Placed[] =>
+            group.groups.length === 0
+                ? group.rows.map((row) => ({
+                      row,
+                      depth: depth + 1,
+                      guide: GROUPED.repeat(depth + 1),
+                  }))
+                : group.groups.flatMap((inner) => innermost(inner, depth + 1));
+        const placed = groups.flatMap((group) => innermost(group, 0));
         const byRow = new Map(
             this.lines(placed, type, exclude, "id").map((line) => [line.row, line]),
         );
-        const lines = groups.flatMap((group) => [
+
+        // draw each group's heading over its inner groups, else over its lines
+        const drawn = (group: DrawnGroup, depth: number): PageLine[] => [
             {
                 key: `group:${group.key}`,
-                depth: 0,
+                depth,
                 row: undefined,
-                text: `${MARGIN}${this.terminal.style("bold", group.heading)}`,
+                text: `${MARGIN}${GROUPED.repeat(depth)}${this.terminal.style("bold", group.heading)}`,
             },
-            ...group.rows.map((row) => present(byRow.get(row), "the line of a grouped row")),
-        ]);
+            ...(group.groups.length === 0
+                ? group.rows.map((row) => present(byRow.get(row), "the line of a grouped row"))
+                : group.groups.flatMap((inner) => drawn(inner, depth + 1))),
+        ];
 
-        return new Page(header, lines, this.counted(rows, type));
+        return new Page(
+            header,
+            groups.flatMap((group) => drawn(group, 0)),
+            this.counted(rows, type),
+        );
     }
 
     /** Count rows below a drawing, dim. */

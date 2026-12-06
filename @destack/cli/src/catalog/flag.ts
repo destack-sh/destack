@@ -67,8 +67,9 @@ export const LIST_OPTIONS = {
     },
     group: {
         type: "string",
-        description: "The field to group the view's objects by, such as status",
-        argument: "field",
+        description:
+            "The fields to group the view's objects by, outer first, such as status,assignee",
+        argument: "fields",
     },
 } as const;
 

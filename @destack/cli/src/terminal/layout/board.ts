@@ -17,9 +17,22 @@ export const BoardPage = {
         groups: readonly HeadedGroup[],
         type: ObjectType,
         width: number,
-        by: string,
+        by: readonly string[],
     ): string {
-        // write each column's heading, then each card's title over its key fields
+        // write each column's heading, then its inner groups' dim headings over their cards
+        const cards = (group: HeadedGroup): string[] =>
+            group.groups.length === 0
+                ? group.rows.flatMap((row) => frame.card(row, type, width, by))
+                : group.groups.flatMap((inner) => [
+                      Cell.fit(
+                          {
+                              ...Cell.plain(`${inner.choice.title} ${inner.rows.length}`),
+                              paint: (text) => frame.terminal.style("dim", text),
+                          },
+                          width,
+                      ),
+                      ...cards(inner),
+                  ]);
         const drawn = groups.map((group) => [
             Cell.fit(
                 {
@@ -28,7 +41,7 @@ export const BoardPage = {
                 },
                 width,
             ),
-            ...group.rows.flatMap((row) => frame.card(row, type, width, [by])),
+            ...cards(group),
         ]);
         const height = Math.max(...drawn.map((each) => each.length));
 
@@ -44,13 +57,15 @@ export const BoardPage = {
         view: ObjectView,
         type: ObjectType,
     ): string[][] {
-        return frame
-            .groups(rows, view, type)
-            .flatMap((group) =>
-                group.rows.map((row) => [
-                    Frame.key(group.choice.value ?? ""),
-                    frame.titleText(type, row),
-                ]),
-            );
+        // write each row under the keys of its groups, outermost first
+        const records = (group: HeadedGroup, outer: readonly string[]): string[][] => {
+            const keys = [...outer, Frame.key(group.choice.value ?? "")];
+
+            return group.groups.length === 0
+                ? group.rows.map((row) => [...keys, frame.titleText(type, row)])
+                : group.groups.flatMap((inner) => records(inner, keys));
+        };
+
+        return frame.groups(rows, view, type).flatMap((group) => records(group, []));
     },
 };
