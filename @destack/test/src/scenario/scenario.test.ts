@@ -10,10 +10,10 @@ import { expect, test } from "vitest";
 import { checkDeterminism, Driver, type DriverType, format, type Playthrough } from "./scenario.ts";
 import { Recording } from "./recording.ts";
 
-/** A tally's step: marking it once, or erasing a mark, which an empty tally refuses. */
+/** A tally's step: marking it once, or unmarking it once, which an empty tally refuses. */
 const MarkStep = schema.union([
     schema.object({ mark: schema.object({}) }),
-    schema.object({ erase: schema.object({}) }),
+    schema.object({ unmark: schema.object({}) }),
 ]);
 
 /** A tally's observation: its marks. */
@@ -134,8 +134,8 @@ const TallyDriver: DriverType<Marking, Marks, Tally> = {
                             .emit({ severityText: "ERROR", body: "negative marks" });
                     }
                 }
-                // erase a mark, refusing an empty tally
-                else if ("erase" in step) {
+                // remove a mark, refusing an empty tally
+                else if ("unmark" in step) {
                     if (tally.marks === 0) {
                         throw Object.assign(new Error("the tally is empty"), {
                             reason: "TALLY_EMPTY",
@@ -183,18 +183,18 @@ test("check observations", async () => {
 });
 
 test("require the refusals steps expect", async () => {
-    // erase from an empty tally expecting its refusal, and mark expecting one it never meets
+    // unmark an empty tally expecting its refusal, and mark expecting one it never meets
     const empty = { ...createTallyMarkTwice, from: undefined, then: [] };
-    const refused = { ...empty, when: [{ erase: {}, refuses: "TALLY_EMPTY" }] } as const;
+    const refused = { ...empty, when: [{ unmark: {}, refuses: "TALLY_EMPTY" }] } as const;
     const unrefused = {
         ...empty,
-        when: [{ mark: {} }, { erase: {}, refuses: "TALLY_EMPTY" }],
+        when: [{ mark: {} }, { unmark: {}, refuses: "TALLY_EMPTY" }],
     } as const;
 
     expect([
         (await playthrough(refused, "bench")).failures,
         (await playthrough(unrefused, "bench")).failures,
-    ]).toEqual([[], [`{"erase":{}}: succeeded, not refused with 'TALLY_EMPTY'`]]);
+    ]).toEqual([[], [`{"unmark":{}}: succeeded, not refused with 'TALLY_EMPTY'`]]);
 });
 
 test("measure in Go benchmark lines", async () => {

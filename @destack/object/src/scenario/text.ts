@@ -1,6 +1,22 @@
 import { defineInteraction } from "@destack/scenario";
 import { schema } from "@destack/schema";
 
+/** An insertion into a text world: characters at an end, or a paragraph. */
+export const TextInsert = schema.union([
+    schema.object({
+        /** How many characters. */
+        characters: schema.number().int().positive(),
+        /** The end of the text they go at. */
+        at: schema.enum(["start", "end"]),
+    }),
+    schema.object({
+        /** The node, a paragraph. */
+        node: schema.literal("paragraph"),
+    }),
+]);
+/** An insertion into a text world. */
+export type TextInsert = schema.Infer<typeof TextInsert>;
+
 /** A step of a text world: one editing operation, or a read. */
 export const TextStep = schema.union([
     schema.object({
@@ -8,12 +24,8 @@ export const TextStep = schema.union([
         type: schema.object({ words: schema.number().int().positive() }),
     }),
     schema.object({
-        /** Append characters at the end of the text, in one change. */
-        append: schema.object({ characters: schema.number().int().positive() }),
-    }),
-    schema.object({
-        /** Prepend characters at the start of the text, in one change. */
-        prepend: schema.object({ characters: schema.number().int().positive() }),
+        /** Insert characters at an end of the text, or a paragraph at a random place. */
+        insert: TextInsert,
     }),
     schema.object({
         /** Delete characters at a random place, in one change. */
@@ -28,10 +40,6 @@ export const TextStep = schema.union([
         unmark: schema.object({}),
     }),
     schema.object({
-        /** Insert a block node at a random place. */
-        insertBlock: schema.object({}),
-    }),
-    schema.object({
         /** Convert a random node into a heading. */
         convert: schema.object({}),
     }),
@@ -40,7 +48,7 @@ export const TextStep = schema.union([
         read: schema.object({ as: schema.enum(["spans", "blocks"]) }),
     }),
     schema.object({
-        /** Snapshot the text for later restores and suggestions. */
+        /** Snapshot the text for later restores and comparisons. */
         snapshot: schema.object({}),
     }),
     schema.object({
@@ -48,8 +56,8 @@ export const TextStep = schema.union([
         restore: schema.object({}),
     }),
     schema.object({
-        /** Read the snapshot's changes to the text as suggestions. */
-        suggest: schema.object({}),
+        /** Compare the text with the snapshot, as suggestions. */
+        compare: schema.object({}),
     }),
     schema.object({
         /** Merge concurrent edits: how many parties, each making how many changes. */

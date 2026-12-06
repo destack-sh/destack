@@ -16,7 +16,7 @@ export const showWhoami = defineScenario({
     parameters: PARAMETERS,
     when: [
         {
-            execute: ["whoami", "--json"],
+            run: ["whoami", "--json"],
             operation: "cli.whoami",
             times: "{runs}",
             warmup: "{warmup}",
@@ -35,7 +35,7 @@ export const listSpaces = defineScenario({
     parameters: PARAMETERS,
     when: [
         {
-            execute: ["spaces", "--json"],
+            run: ["spaces", "--json"],
             operation: "space.list",
             times: "{runs}",
             warmup: "{warmup}",
@@ -54,7 +54,7 @@ export const listInstallations = defineScenario({
     parameters: PARAMETERS,
     when: [
         {
-            execute: ["--space", "home", "installations", "--json"],
+            run: ["--space", "home", "installations", "--json"],
             operation: "installation.list",
             times: "{runs}",
             warmup: "{warmup}",
@@ -82,7 +82,7 @@ export const answerGitCredential = defineScenario({
     parameters: PARAMETERS,
     when: [
         {
-            execute: ["git", "credential", "get"],
+            run: ["git", "credential", "get"],
             input: CREDENTIAL_REQUEST,
             operation: "git.credential",
             times: "{runs}",

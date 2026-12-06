@@ -4,7 +4,12 @@ import type { SetStep } from "@destack/scenario";
 import { type JsonValue, nth } from "@destack/schema";
 import type { Driver } from "@destack/test/scenario";
 import type { Scenario } from "@destack/scenario";
-import { type TextObservation, type TextStep, textInteraction } from "../scenario/text.ts";
+import {
+    type TextInsert,
+    type TextObservation,
+    type TextStep,
+    textInteraction,
+} from "../scenario/text.ts";
 import {
     RICH_TEXT,
     TextRope,
@@ -106,10 +111,8 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
         if ("type" in step) {
             const words = Array.from({ length: step.type.words }, () => this.#word()).join(" ");
             this.#change(this.#below(length + 1), 0, `${words} `);
-        } else if ("append" in step) {
-            this.#change(length, 0, this.#characters(step.append.characters));
-        } else if ("prepend" in step) {
-            this.#change(0, 0, this.#characters(step.prepend.characters));
+        } else if ("insert" in step) {
+            this.#insert(step.insert, length);
         } else if ("delete" in step) {
             const { characters } = step.delete;
             const from = this.#below(Math.max(1, length - characters));
@@ -118,8 +121,6 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
             this.#mark(step.mark, length);
         } else if ("unmark" in step) {
             this.#unmark();
-        } else if ("insertBlock" in step) {
-            this.#node(length);
         } else if ("convert" in step) {
             this.#convert();
         } else if ("read" in step && step.read.as === "spans") {
@@ -130,7 +131,7 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
             this.#snapshot = this.#rope;
         } else if ("restore" in step) {
             this.#restore();
-        } else if ("suggest" in step) {
+        } else if ("compare" in step) {
             this.#rope.read().suggest(this.#snapshot.read());
         } else {
             this.#merge(step.merge.parties, step.merge.changes);
@@ -204,7 +205,20 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
         }
     }
 
-    /** Insert a paragraph marker at a random place. */
+    /** Insert characters at an end, or a paragraph at a random place. */
+    #insert(insert: TextInsert, length: number): void {
+        // insert a paragraph at a random place
+        if ("node" in insert) {
+            this.#node(length);
+        }
+        // insert characters at an end
+        else {
+            const at = insert.at === "start" ? 0 : length;
+            this.#change(at, 0, this.#characters(insert.characters));
+        }
+    }
+
+    /** Insert a paragraph after a random visible element, or at the start. */
     #node(length: number): void {
         // insert after a random visible element, or at the start
         const offset = this.#below(length + 1);

@@ -62,10 +62,10 @@ export class TerminalDriver implements Driver<TerminalStep, TerminalObservation>
 
         // run the command line, refusing a failure with what it printed
         const input = step.input === undefined ? {} : { stdin: step.input };
-        const printed = await this.#terminal.printed(step.execute, input);
+        const printed = await this.#terminal.printed(step.run, input);
         if (printed.code !== 0) {
             throw new TypeError(
-                `'${step.execute.join(" ")}' exited ${printed.code}: '${printed.error}'`,
+                `'${step.run.join(" ")}' exited ${printed.code}: '${printed.error}'`,
             );
         }
         this.#output = printed.output;

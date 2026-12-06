@@ -4,7 +4,7 @@ import { schema } from "@destack/schema";
 /** A step of a terminal world: a command line run on the owner's home computer. */
 export const TerminalStep = schema.object({
     /** Run a command line by its words, such as `["spaces", "--json"]`, refusing a failed one. */
-    execute: schema.array(schema.string()).min(1),
+    run: schema.array(schema.string()).min(1),
     /** The text the command line reads on its standard input, none by default. */
     input: schema.string().exactOptional(),
 });
