@@ -15,6 +15,8 @@ export interface ActionPlace<Inputs extends ActionInputs = ActionInputs> {
     readonly given?: Partial<ValuesOf<Inputs>> | undefined;
     /** Whether its choices and values are followed, as they are by default. */
     readonly isFollowed?: boolean;
+    /** The text a person searches its choices by, empty for all of them. */
+    readonly text?: string;
 }
 
 /** What an action does at its place now, which buttons and menus draw. */
@@ -27,7 +29,7 @@ export interface ActionState {
     readonly input: Accessor<ActionInput | undefined>;
     /** Report whether a person picks the input from a list. */
     readonly isListed: Accessor<boolean>;
-    /** List what a person picks the input from. */
+    /** List what a person picks the input from, those the place's text finds. */
     readonly choices: Accessor<readonly Choice[]>;
     /** List the values the input has: its handler's, else those its rows share. */
     readonly chosen: Accessor<readonly JsonValue[]>;
@@ -94,12 +96,22 @@ export function useAction<Inputs extends ActionInputs>(
     createEffect(
         () => (isListed() ? followed() : undefined),
         (own) => {
-            if (own !== undefined) {
-                const listed = untrack(() =>
-                    actions.choices(own.action, own.input, own.element, locale),
-                );
-                void listed.then(setChoices, reportError);
+            // leave none listed without a place
+            if (own === undefined) {
+                return undefined;
             }
+
+            // list those the text finds, dropping a search a later one replaced
+            let isCurrent = true;
+            const text = own.text ?? "";
+            const listed = untrack(() =>
+                actions.choices(own.action, own.input, own.element, text, locale),
+            );
+            void listed.then((found) => isCurrent && setChoices(found), reportError);
+
+            return () => {
+                isCurrent = false;
+            };
         },
     );
 

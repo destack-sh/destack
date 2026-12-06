@@ -232,7 +232,7 @@ function Rounds() {
         "the round input",
     );
     const [offered, setOffered] = createSignal<readonly string[]>([]);
-    const listed = untrack(() => actions.choices(setter, input, null, locale));
+    const listed = untrack(() => actions.choices(setter, input, null, "", locale));
     void listed.then((choices) => setOffered(choices.map((choice) => choice.title)));
 
     return (
@@ -293,7 +293,7 @@ function Assignee(properties: { readonly job: Job }) {
     );
     let element: HTMLElement | undefined;
     onSettled(() => {
-        const listed = actions.choices(setter, input, element ?? null, locale);
+        const listed = actions.choices(setter, input, element ?? null, "", locale);
         void listed.then((choices) => setOffered(choices.map((choice) => choice.title)));
     });
 

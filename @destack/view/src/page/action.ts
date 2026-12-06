@@ -45,7 +45,7 @@ import {
     present,
     schema,
 } from "@destack/schema";
-import { type JsonCondition, Moment } from "@destack/db";
+import { type JsonCondition, Moment, Search } from "@destack/db";
 import { ActionRegistryContext, HostWait } from "./context.ts";
 import { Keybinding } from "../palette/keybinding.ts";
 import { isModifier, type ShortcutBinding, ShortcutSequence } from "./sequence.ts";
@@ -583,20 +583,49 @@ export class ActionRegistry {
         );
     }
 
-    /** List the values a person picks an input from. */
+    /** List the values a person picks an input from, those a text finds where it has words. */
     async choices(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+        text: string,
+        localization: Localization,
+    ): Promise<readonly Choice[]> {
+        // take what the handler lists
+        const chosen = this.#chosen(DeclarationReference.key(action.reference), element);
+        const handled = chosen?.handler.choices?.(input.name, element) ?? [];
+        const { value } = input;
+
+        // search the objects in the scope of the one the action is on, such as a task's assignee
+        if (handled.length === 0 && value.kind === "object" && value.under === undefined) {
+            const where = await this.where(action, input, element, {});
+            const scope = this.#scopeAt(action, element);
+
+            return this.search({ ...value, where }, text, scope, localization);
+        }
+
+        // else find the text in the titles and descriptions of the listed ones
+        const search = Search.of(text);
+        const listed =
+            handled.length > 0
+                ? handled
+                : await this.#declared(action, input, element, localization);
+
+        return search.isEmpty
+            ? listed
+            : listed.filter((choice) => search.isIn([choice.title, choice.description ?? ""]));
+    }
+
+    /** List the values an input declares: its active choices, the people, or related objects. */
+    async #declared(
         action: Action,
         input: ActionInput,
         element: Element | null,
         localization: Localization,
     ): Promise<readonly Choice[]> {
-        // take what the handler lists, else the active choices the input declares
-        const chosen = this.#chosen(DeclarationReference.key(action.reference), element);
-        const listed = chosen?.handler.choices?.(input.name, element) ?? [];
+        // take the active choices the input declares
         const { value } = input;
-        if (listed.length > 0) {
-            return listed;
-        } else if (value.kind === "choice") {
+        if (value.kind === "choice") {
             const states = await this.#states(action, input, element);
 
             return value.choices
@@ -607,20 +636,17 @@ export class ActionRegistry {
                         this.accepts(action, element, { [input.name]: each.value }),
                 )
                 .map((each) => Choice.of(each, localization));
-        } else if (value.kind === "person") {
-            return this.#people(action, input, element, localization);
-        } else if (value.kind !== "object") {
-            return [];
         }
-        // list the objects under those the action is on, such as a task's tags
-        else if (value.under !== undefined) {
+        // else the people who may read the object
+        else if (value.kind === "person") {
+            return this.#people(action, input, element, localization);
+        }
+        // else the objects under those the action is on, such as a task's tags
+        else if (value.kind === "object" && value.under !== undefined) {
             return this.#under(action, input, element, localization);
         }
 
-        // list the objects in the scope of the one the action is on
-        const where = await this.where(action, input, element, {});
-
-        return this.search({ ...value, where }, "", this.#scopeAt(action, element), localization);
+        return [];
     }
 
     /** List the states all objects an action is on move to, undefined where nothing limits them. */

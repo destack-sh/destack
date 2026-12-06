@@ -281,7 +281,7 @@ test("override view keys", () => {
     expect([...viewed, keysOf(pick)]).toEqual([["v"], ["o"], ["w"]]);
 });
 
-test("offer the choices and keys a handler accepts", async () => {
+test("offer and find the choices and keys a handler accepts", async () => {
     // move a day up or down in the calendar, which takes no move to the left
     const step = defineAction({
         name: "step",
@@ -316,12 +316,15 @@ test("offer the choices and keys a handler accepts", async () => {
     // list the directions, then press both keys in the day
     const [input] = actions.asked(step, day);
     const localization = Localization.of("en", []);
-    const listed = await actions.choices(step, present(input, "the direction"), day, localization);
+    const direction = present(input, "the direction");
+    const listed = await actions.choices(step, direction, day, "", localization);
+    const found = await actions.choices(step, direction, day, "do", localization);
     const pressed = [pressOn(day, "u"), pressOn(day, "l")];
     await Promise.resolve();
 
-    expect({ listed: listed.map(({ value }) => value), pressed, ran }).toEqual({
-        listed: ["up", "down"],
+    // expect the accepted directions, down alone for a search, and the key of the accepted one
+    expect({ listed: [...listed, ...found].map(({ value }) => value), pressed, ran }).toEqual({
+        listed: ["up", "down", "down"],
         pressed: [true, false],
         ran: ["up"],
     });
@@ -945,7 +948,7 @@ test("offer the next states", async () => {
         setter.inputs.find(({ name }) => name === "state"),
         "the state input",
     );
-    const listed = await actions.choices(setter, input, part, Localization.of("en", []));
+    const listed = await actions.choices(setter, input, part, "", Localization.of("en", []));
 
     // expect its own state and the one start enters, but not done, which no transition enters from it
     expect(listed.map(({ value }) => value)).toEqual(["todo", "started"]);
@@ -1149,7 +1152,7 @@ test("pick from search results", async () => {
         follow.inputs.find(({ name }) => name === "after"),
         "the picked input",
     );
-    const listed = await actions.choices(follow, input, null, localization);
+    const listed = await actions.choices(follow, input, null, "", localization);
 
     // search as a person types, the choices found before staying until the next are read
     const [text, setText] = createSignal<string | undefined>("zeb");
