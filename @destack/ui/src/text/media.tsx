@@ -4,7 +4,7 @@ import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { type JSX, Show, useContext } from "@destack/view";
 import { type TextBlockProperties, TextContext } from "./context.ts";
 import { TextVoid } from "./flow.tsx";
-import { LinkView, MentionView } from "./span.tsx";
+import { TextLinkMark, TextMentionNode } from "./span.tsx";
 
 /** The styles of media blocks. */
 const styles = style.create({
@@ -24,7 +24,7 @@ const styles = style.create({
 });
 
 /** Render an image if it may load, else a link with its alt text. */
-export function ImageView(properties: TextBlockProperties): JSX.Element {
+export function TextImageBlock(properties: TextBlockProperties): JSX.Element {
     const { allowsImage } = useContext(TextContext);
     const image = () => TextValue.image.parse(properties.block.value);
 
@@ -34,9 +34,9 @@ export function ImageView(properties: TextBlockProperties): JSX.Element {
                 when={allowsImage(image().source)}
                 fallback={
                     <p>
-                        <LinkView href={image().source}>
+                        <TextLinkMark href={image().source}>
                             {image().alternative === "" ? image().source : image().alternative}
-                        </LinkView>
+                        </TextLinkMark>
                     </p>
                 }
             >
@@ -47,26 +47,26 @@ export function ImageView(properties: TextBlockProperties): JSX.Element {
 }
 
 /** Render an embedded object by its type. */
-export function EmbedView(properties: TextBlockProperties): JSX.Element {
+export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
     const embed = () => TextValue.embed.parse(properties.block.value);
 
     return (
         <TextVoid block={properties.block}>
             <div {...style.attrs(styles.card)}>
-                <MentionView subject={embed().object} />
+                <TextMentionNode subject={embed().object} />
             </div>
         </TextVoid>
     );
 }
 
 /** Render a bookmark card with its address. */
-export function BookmarkView(properties: TextBlockProperties): JSX.Element {
+export function TextBookmarkBlock(properties: TextBlockProperties): JSX.Element {
     const bookmark = () => TextValue.bookmark.parse(properties.block.value);
 
     return (
         <TextVoid block={properties.block}>
             <div {...style.attrs(styles.card)}>
-                <LinkView href={bookmark().href}>{new URL(bookmark().href).host}</LinkView>
+                <TextLinkMark href={bookmark().href}>{new URL(bookmark().href).host}</TextLinkMark>
             </div>
         </TextVoid>
     );

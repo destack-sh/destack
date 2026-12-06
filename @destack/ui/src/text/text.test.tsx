@@ -4,14 +4,14 @@ import { Subject } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { markup, render, testWorld } from "@destack/view/test";
-import { Text, type TextReveal, TextSpans } from "./index.ts";
+import { Text, type TextReveal, TextLine } from "./index.ts";
 
 /** Render Markdown and read its markup inside the prose and page elements. */
 function drawn(text: string): string {
     const { container } = render(() => <Text blocks={Markdown.parse(text)} />);
     flush();
 
-    return markup(container).replace(/^<div[^>]*><div data-page="">|<\/div><\/div>$/gu, "");
+    return markup(container).replace(/^<div[^>]*><div data-chunk="">|<\/div><\/div>$/gu, "");
 }
 
 /** Write a link as the page has it. */
@@ -173,7 +173,7 @@ test("draw types by component", () => {
                 blocks: {
                     callout: (properties) => (
                         <aside>
-                            <TextSpans block={properties.block} element="span" />
+                            <TextLine block={properties.block} element="span" />
                         </aside>
                     ),
                 },

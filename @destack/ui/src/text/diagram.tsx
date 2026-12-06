@@ -42,7 +42,7 @@ const styles = style.create({
 });
 
 /** Render a Mermaid diagram, loading each diagram kind on first use. */
-export function Diagram(properties: {
+export function TextDiagram(properties: {
     /** The diagram code. */
     readonly code: string;
 }): JSX.Element {

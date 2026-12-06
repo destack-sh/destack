@@ -8,7 +8,7 @@ import { type JSX, Show, useContext, useLocale } from "@destack/view";
 import { indicator } from "../disclosure/indicator.tsx";
 import { Icon } from "../icon/index.ts";
 import { type TextBlockProperties, TextContext } from "./context.ts";
-import { HEADINGS, TextBlocks, type TextElement, TextSpans, textStyles } from "./flow.tsx";
+import { HEADINGS, TextFlow, type TextElement, TextLine, textStyles } from "./flow.tsx";
 
 /** The styles of heading blocks. */
 const styles = style.create({
@@ -39,7 +39,7 @@ const styles = style.create({
 });
 
 /** Render a heading by level; a toggle heading folds its nested blocks. */
-export function HeadingView(properties: TextBlockProperties): JSX.Element {
+export function TextHeadingBlock(properties: TextBlockProperties): JSX.Element {
     const heading = () => TextValue.heading.parse(properties.block.value);
     const element = () => nth(HEADINGS, heading().level - 1);
 
@@ -48,10 +48,10 @@ export function HeadingView(properties: TextBlockProperties): JSX.Element {
             when={heading().isToggle}
             fallback={
                 <>
-                    <TextSpans block={properties.block} element={element()} />
+                    <TextLine block={properties.block} element={element()} />
                     <Show when={properties.block.blocks.length > 0}>
                         <div {...style.attrs(textStyles.nested)}>
-                            <TextBlocks blocks={properties.block.blocks} />
+                            <TextFlow blocks={properties.block.blocks} />
                         </div>
                     </Show>
                 </>
@@ -63,7 +63,7 @@ export function HeadingView(properties: TextBlockProperties): JSX.Element {
 }
 
 /** Render a toggle line. */
-export function ToggleView(properties: TextBlockProperties): JSX.Element {
+export function TextToggleBlock(properties: TextBlockProperties): JSX.Element {
     return <Toggle block={properties.block} element="p" />;
 }
 
@@ -98,7 +98,7 @@ function Toggle(properties: {
                         <Icon icon={caretRightIcon} />
                     </span>
                 </button>
-                <TextSpans
+                <TextLine
                     block={properties.block}
                     element={properties.element}
                     xstyle={styles.toggleText}
@@ -108,7 +108,7 @@ function Toggle(properties: {
             {/* Nested blocks, while open */}
             <Show when={isShown()}>
                 <div {...style.attrs(textStyles.nested)}>
-                    <TextBlocks blocks={properties.block.blocks} />
+                    <TextFlow blocks={properties.block.blocks} />
                 </div>
             </Show>
         </>

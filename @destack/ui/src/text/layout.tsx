@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type JSX, useContext } from "@destack/view";
 import { type TextBlockProperties, TextContext } from "./context.ts";
-import { TextBlocks, TextVoid, textStyles } from "./flow.tsx";
+import { TextFlow, TextVoid, textStyles } from "./flow.tsx";
 
 /** The styles of layout blocks. */
 const styles = style.create({
@@ -22,7 +22,7 @@ const styles = style.create({
 });
 
 /** Render columns side by side. */
-export function ColumnsView(properties: TextBlockProperties): JSX.Element {
+export function TextColumnsBlock(properties: TextBlockProperties): JSX.Element {
     const { editing } = useContext(TextContext);
 
     return (
@@ -30,24 +30,24 @@ export function ColumnsView(properties: TextBlockProperties): JSX.Element {
             {...editing.attributes(properties.block)}
             {...style.attrs(styles.columns(properties.block.blocks.length))}
         >
-            <TextBlocks blocks={properties.block.blocks} />
+            <TextFlow blocks={properties.block.blocks} />
         </div>
     );
 }
 
 /** Render a column's blocks. */
-export function ColumnView(properties: TextBlockProperties): JSX.Element {
+export function TextColumnBlock(properties: TextBlockProperties): JSX.Element {
     const { editing } = useContext(TextContext);
 
     return (
         <div {...editing.attributes(properties.block)} {...style.attrs(styles.column)}>
-            <TextBlocks blocks={properties.block.blocks} />
+            <TextFlow blocks={properties.block.blocks} />
         </div>
     );
 }
 
 /** Render a divider. */
-export function DividerView(properties: TextBlockProperties): JSX.Element {
+export function TextDividerBlock(properties: TextBlockProperties): JSX.Element {
     const { reveal } = useContext(TextContext);
     const isNew = reveal.isWaiting() || reveal.isFading();
 

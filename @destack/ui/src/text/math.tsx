@@ -4,7 +4,7 @@ import { color, font, radius, space, stroke, swatch } from "@destack/theme/token
 import { type JSX, Show, useContext } from "@destack/view";
 import temml from "temml";
 import { TextContext, type TextBlockProperties } from "./context.ts";
-import { TextSpans } from "./flow.tsx";
+import { TextLine } from "./flow.tsx";
 import { plainOf } from "./span.tsx";
 
 /** A math node's value: its TeX. */
@@ -48,7 +48,7 @@ const styles = style.create({
 });
 
 /** Render a block formula as MathML, with its TeX above while the caret is in it. */
-export function MathBlockView(properties: TextBlockProperties): JSX.Element {
+export function TextMathBlock(properties: TextBlockProperties): JSX.Element {
     // draw the formula, pressable while editing
     const { editing } = useContext(TextContext);
     const formula = (onMouseDown?: (event: MouseEvent) => void) => (
@@ -70,7 +70,7 @@ export function MathBlockView(properties: TextBlockProperties): JSX.Element {
     return (
         <Show when={editing.isEditing} fallback={formula()}>
             <div>
-                <TextSpans
+                <TextLine
                     block={properties.block}
                     element="pre"
                     xstyle={[styles.source, !editing.hasCaret(properties.block) && styles.folded]}
@@ -82,7 +82,7 @@ export function MathBlockView(properties: TextBlockProperties): JSX.Element {
 }
 
 /** Render an inline formula as MathML. */
-export function MathView(properties: {
+export function TextMathNode(properties: {
     /** The TeX. */
     readonly value: JsonValue;
 }): JSX.Element {

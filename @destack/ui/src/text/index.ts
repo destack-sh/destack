@@ -8,5 +8,5 @@ export {
     type TextMarkProperties,
     type TextNodeProperties,
 } from "./context.ts";
-export { TextBlocks, TextSpans, TextVoid } from "./flow.tsx";
+export { TextFlow, TextLine, TextVoid } from "./flow.tsx";
 export { type TextReveal } from "./reveal.ts";

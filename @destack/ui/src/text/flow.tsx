@@ -14,7 +14,7 @@ import {
     useContext,
 } from "@destack/view";
 import { type TextBlockProperties, TextContext, type TextEditing } from "./context.ts";
-import { SpanView, shapeOf } from "./span.tsx";
+import { shapeOf, TextInline } from "./span.tsx";
 
 /** The reveal animation of new text. */
 export const rise = style.keyframes({
@@ -24,8 +24,8 @@ export const rise = style.keyframes({
 /** The indent of nested blocks, as in a list. */
 export const NESTED_INDENT = "1.5em";
 
-/** The average groups per page: 10,000 blocks make ~160 pages of ~64 rows. */
-const PAGE_GROUPS = 64;
+/** The average groups per chunk: 10,000 blocks make ~160 chunks that an edit restyles alone. */
+const CHUNK_GROUPS = 64;
 
 /** The FNV-1a offset basis. */
 const HASH_BASIS = 0x81_1c_9d_c5;
@@ -99,7 +99,7 @@ export const textStyles = style.create({
 });
 
 /** A single block, or the items of one list. */
-interface Group {
+export interface Group {
     /** The key. */
     readonly key: string;
     /** The list element and style, null for a single block. */
@@ -108,76 +108,97 @@ interface Group {
     readonly blocks: readonly TextBlock[];
 }
 
-/** Groups rendered in one element; a hashed key starts each page so edits stay local. */
-interface Page {
+/** Groups the browser lays out apart, so an edit in a long text restyles only their own. */
+export interface Chunk {
     /** The key, from the first group. */
     readonly key: string;
     /** The groups. */
     readonly groups: readonly Group[];
 }
 
-/** Render a text's blocks in pages, so an edit renders one page again. */
-export function Pages(properties: {
-    /** The blocks. */
-    readonly blocks: readonly TextBlock[];
-}): JSX.Element {
-    // cut the groups into pages, reusing unchanged pages
-    const groups = useGroups(() => properties.blocks);
-    const pages = createMemo((previous: readonly Page[] = []) => {
-        const kept = new Map(previous.map((page) => [page.key, page]));
+/** Groups the browser lays out apart, so an edit in a long text restyles only their own. */
+export const Chunk = {
+    /** Cut groups into chunks where a key's hash says, reusing the unchanged chunks of before. */
+    cut(groups: readonly Group[], before: readonly Chunk[]): Chunk[] {
+        // cut where a key's hash says, never after a heading
+        const chunks: { readonly key: string; readonly groups: Group[] }[] = [];
+        for (const group of groups) {
+            const last = chunks.at(-1);
+            const previous = last?.groups.at(-1);
+            const isCut =
+                hashOf(group.key) % CHUNK_GROUPS === 0 && previous?.blocks[0]?.type !== "heading";
+            if (last === undefined || isCut) {
+                chunks.push({ key: group.key, groups: [group] });
+            } else {
+                last.groups.push(group);
+            }
+        }
 
-        return pagesOf(groups()).map((page) => {
-            const old = kept.get(page.key);
+        // keep the chunks of before whose groups are the same
+        const kept = new Map(before.map((chunk) => [chunk.key, chunk]));
+
+        return chunks.map((chunk) => {
+            const old = kept.get(chunk.key);
             const isSame =
                 old !== undefined &&
-                old.groups.length === page.groups.length &&
-                old.groups.every((group, index) => group === page.groups[index]);
+                old.groups.length === chunk.groups.length &&
+                old.groups.every((group, index) => group === chunk.groups[index]);
 
-            return isSame ? old : page;
+            return isSame ? old : chunk;
         });
-    });
+    },
+};
 
+/** Render a chunk of a text's blocks in its own element. */
+export function TextChunk(properties: {
+    /** The chunk. */
+    readonly chunk: Chunk;
+}): JSX.Element {
     return (
-        <For each={pages()} keyed={(page) => page.key}>
-            {(page) => (
-                <div data-page="">
-                    <Groups groups={page().groups} />
-                </div>
-            )}
-        </For>
+        <div data-chunk="">
+            <For each={properties.chunk.groups} keyed={(group) => group.key}>
+                {(group) => <TextGroup group={group()} />}
+            </For>
+        </div>
     );
 }
 
-/** Render nested blocks, with list items grouped. */
-export function TextBlocks(properties: {
+/** Render a sequence of blocks, with the items of each list in one list element. */
+export function TextFlow(properties: {
     /** The blocks. */
     readonly blocks: readonly TextBlock[];
 }): JSX.Element {
-    const groups = useGroups(() => properties.blocks);
+    // group the list items, reusing unchanged groups
+    const { editing } = useContext(TextContext);
+    const groups = createGroups(() => properties.blocks, editing);
 
-    return <Groups groups={groups()} />;
-}
-
-/** Render groups, with list items in one list. */
-function Groups(properties: {
-    /** The groups. */
-    readonly groups: readonly Group[];
-}): JSX.Element {
     return (
-        <For each={properties.groups} keyed={(group) => group.key}>
-            {(group) => (
-                <Show when={group().list} fallback={<BlockView block={nth(group().blocks, 0)} />}>
-                    {(list) => <List list={list()} blocks={group().blocks} />}
-                </Show>
-            )}
+        <For each={groups()} keyed={(group) => group.key}>
+            {(group) => <TextGroup group={group()} />}
         </For>
     );
 }
 
-/** Group blocks, reusing unchanged groups. */
-function useGroups(blocks: () => readonly TextBlock[]): Accessor<readonly Group[]> {
-    const { editing } = useContext(TextContext);
+/** Render a group: a single block, or the items of one list in its list element. */
+function TextGroup(properties: {
+    /** The group. */
+    readonly group: Group;
+}): JSX.Element {
+    return (
+        <Show
+            when={properties.group.list}
+            fallback={<Block block={nth(properties.group.blocks, 0)} />}
+        >
+            {(list) => <List list={list()} blocks={properties.group.blocks} />}
+        </Show>
+    );
+}
 
+/** Group blocks as a text edits them, reusing unchanged groups. */
+export function createGroups(
+    blocks: () => readonly TextBlock[],
+    editing: TextEditing,
+): Accessor<readonly Group[]> {
     return createMemo((previous: readonly Group[] = []) => {
         const kept = new Map(previous.map((group) => [group.key, group]));
 
@@ -192,25 +213,6 @@ function useGroups(blocks: () => readonly TextBlock[]): Accessor<readonly Group[
             return isSame ? old : group;
         });
     });
-}
-
-/** Cut groups into pages where a key's hash says, never after a heading. */
-function pagesOf(groups: readonly Group[]): Page[] {
-    const pages: { readonly key: string; readonly groups: Group[] }[] = [];
-    for (const group of groups) {
-        // start a page at a cut, else append to the last page
-        const last = pages.at(-1);
-        const before = last?.groups.at(-1);
-        const isCut =
-            hashOf(group.key) % PAGE_GROUPS === 0 && before?.blocks[0]?.type !== "heading";
-        if (last === undefined || isCut) {
-            pages.push({ key: group.key, groups: [group] });
-        } else {
-            last.groups.push(group);
-        }
-    }
-
-    return pages;
 }
 
 /** Hash a key with 32-bit FNV-1a. */
@@ -264,7 +266,7 @@ function List(properties: {
     const { editing } = useContext(TextContext);
     const items = () => (
         <For each={properties.blocks} keyed={(block) => keyOf(block, editing)}>
-            {(block) => <BlockView block={block()} />}
+            {(block) => <Block block={block()} />}
         </For>
     );
     const start = () => {
@@ -286,12 +288,12 @@ function List(properties: {
 }
 
 /** Render a block by its type's component, else as a paragraph. */
-function BlockView(properties: {
+function Block(properties: {
     /** The block. */
     readonly block: TextBlock;
 }): JSX.Element {
     const { components } = useContext(TextContext);
-    const view = untrack(() => components().blocks?.[properties.block.type]) ?? ParagraphView;
+    const view = untrack(() => components().blocks?.[properties.block.type]) ?? TextParagraphBlock;
 
     return createComponent(view, {
         get block() {
@@ -300,14 +302,14 @@ function BlockView(properties: {
     });
 }
 
-/** Render a block's text and its nested blocks. */
-export function ParagraphView(properties: TextBlockProperties): JSX.Element {
+/** Render a block's line and its nested blocks. */
+export function TextParagraphBlock(properties: TextBlockProperties): JSX.Element {
     return (
         <>
-            <TextSpans block={properties.block} />
+            <TextLine block={properties.block} />
             <Show when={properties.block.blocks.length > 0}>
                 <div {...style.attrs(textStyles.nested)}>
-                    <TextBlocks blocks={properties.block.blocks} />
+                    <TextFlow blocks={properties.block.blocks} />
                 </div>
             </Show>
         </>
@@ -315,15 +317,15 @@ export function ParagraphView(properties: TextBlockProperties): JSX.Element {
 }
 
 /**
- * Render the element of a block's text.
+ * Render a block's line: its spans in its element, or bare without one.
  *
- * A read-only text skips an empty element in a block with nested blocks, such as a quote.
+ * A read-only text skips an empty line in a block with nested blocks, such as a quote.
  */
-export function TextSpans(properties: {
+export function TextLine(properties: {
     /** The block. */
     readonly block: TextBlock;
-    /** The element, a paragraph by default. */
-    readonly element?: TextElement;
+    /** The element, a paragraph by default, null for the bare spans. */
+    readonly element?: TextElement | null;
     /** The element's styles. */
     readonly xstyle?: style.Styles;
 }): JSX.Element {
@@ -333,18 +335,19 @@ export function TextSpans(properties: {
         editing.isEditing ||
         properties.block.spans.length > 0 ||
         properties.block.blocks.length === 0;
-    const Element = dynamic(() => properties.element ?? "p");
+
+    // leave out the element where none is given, or a span while reading
+    const element = () => (properties.element === undefined ? "p" : properties.element);
+    const isBare = () => element() === null || (!editing.isEditing && element() === "span");
+    const Element = dynamic(() => element() ?? "span");
 
     return (
         <Show when={isShown()}>
-            <Show
-                when={editing.isEditing || properties.element !== "span"}
-                fallback={<Spans block={properties.block} />}
-            >
+            <Show when={!isBare()} fallback={<LineText block={properties.block} />}>
                 <Element
                     {...editing.attributes(properties.block)}
                     data-heading={
-                        HEADINGS.some((each) => each === properties.element)
+                        HEADINGS.some((each) => each === element())
                             ? properties.block.key
                             : undefined
                     }
@@ -356,15 +359,15 @@ export function TextSpans(properties: {
                             textStyles.selected,
                     )}
                 >
-                    <Spans block={properties.block} />
+                    <LineText block={properties.block} />
                 </Element>
             </Show>
         </Show>
     );
 }
 
-/** Render a block's spans, or a placeholder for an empty one while editing. */
-export function Spans(properties: {
+/** Render a line's text: its spans, after a placeholder for an empty one while editing. */
+function LineText(properties: {
     /** The block. */
     readonly block: TextBlock;
 }): JSX.Element {
@@ -387,7 +390,7 @@ export function Spans(properties: {
             <Show when={properties.block.spans.length > 0} fallback={editing.isEditing && <br />}>
                 <For each={properties.block.spans} keyed={false}>
                     {(span) => (
-                        <For each={[shapeOf(span())]}>{() => <SpanView span={span()} />}</For>
+                        <For each={[shapeOf(span())]}>{() => <TextInline span={span()} />}</For>
                     )}
                 </For>
             </Show>

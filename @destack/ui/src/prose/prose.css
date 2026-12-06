@@ -5,36 +5,36 @@
 /* style the prose in the base layer below every component style */
 @layer base {
     /* space blocks apart, with more space above headings than below */
-    :where([data-slot="prose"], [data-page]) > :where(* + *) {
+    :where([data-slot="prose"], [data-chunk]) > :where(* + *) {
         margin-block-start: var(--destack-space-2);
     }
 
-    :where([data-slot="prose"], [data-page]) > :where(* + h1, * + h2) {
+    :where([data-slot="prose"], [data-chunk]) > :where(* + h1, * + h2) {
         margin-block-start: var(--destack-space-6);
     }
 
-    :where([data-slot="prose"], [data-page]) > :where(* + h3, * + h4) {
+    :where([data-slot="prose"], [data-chunk]) > :where(* + h3, * + h4) {
         margin-block-start: var(--destack-space-5);
     }
 
-    :where([data-slot="prose"], [data-page]) > :where(h1, h2, h3, h4) + :where(*) {
+    :where([data-slot="prose"], [data-chunk]) > :where(h1, h2, h3, h4) + :where(*) {
         margin-block-start: var(--destack-space-2);
     }
 
-    /* space pages apart like blocks */
-    [data-slot="prose"] > :where([data-page]) {
+    /* space chunks apart like blocks */
+    [data-slot="prose"] > :where([data-chunk]) {
         margin-block-start: 0;
     }
 
-    :where([data-page] + [data-page]) > :where(:first-child) {
+    :where([data-chunk] + [data-chunk]) > :where(:first-child) {
         margin-block-start: var(--destack-space-2);
     }
 
-    :where([data-page] + [data-page]) > :where(h1, h2):first-child {
+    :where([data-chunk] + [data-chunk]) > :where(h1, h2):first-child {
         margin-block-start: var(--destack-space-6);
     }
 
-    :where([data-page] + [data-page]) > :where(h3, h4):first-child {
+    :where([data-chunk] + [data-chunk]) > :where(h3, h4):first-child {
         margin-block-start: var(--destack-space-5);
     }
 

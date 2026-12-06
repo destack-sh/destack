@@ -4,7 +4,7 @@ import { media } from "@destack/style/media.stylex";
 import { color } from "@destack/theme/tokens.stylex";
 import { createMemo, For, type JSX, useContext, useEnvironment } from "@destack/view";
 import { type TextBlockProperties, TextContext } from "./context.ts";
-import { NESTED_INDENT, Spans, TextVoid } from "./flow.tsx";
+import { NESTED_INDENT, TextLine, TextVoid } from "./flow.tsx";
 
 /** The styles of contents blocks. */
 const styles = style.create({
@@ -39,7 +39,7 @@ const styles = style.create({
 });
 
 /** Render the text's headings as links that scroll to them. */
-export function ContentsView(properties: TextBlockProperties): JSX.Element {
+export function TextContentsBlock(properties: TextBlockProperties): JSX.Element {
     // read the headings
     const { blocks, isOpen, open } = useContext(TextContext);
     const environment = useEnvironment();
@@ -68,7 +68,7 @@ export function ContentsView(properties: TextBlockProperties): JSX.Element {
                                 {...style.attrs(styles.contentsLink)}
                                 onClick={(event) => show(heading(), event.currentTarget)}
                             >
-                                <Spans block={heading().block} />
+                                <TextLine block={heading().block} element={null} />
                             </button>
                         </li>
                     )}

@@ -34,7 +34,7 @@ export const TextContext = createContext<TextControl>(PLAIN_TEXT);
 
 /** The properties of a block component. */
 export interface TextBlockProperties {
-    /** The block, whose spans and blocks render with TextSpans and TextBlocks. */
+    /** The block, whose line renders with TextLine and nested blocks with TextFlow. */
     readonly block: TextBlock;
 }
 

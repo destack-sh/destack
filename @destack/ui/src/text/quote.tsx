@@ -8,7 +8,7 @@ import { type JSX, Show, useContext, useLocale } from "@destack/view";
 import { EmojiPicker, EmojiPickerContent, EmojiPickerSearch } from "../emoji-picker/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { type TextBlockProperties, TextContext } from "./context.ts";
-import { TextBlocks, TextSpans, textStyles } from "./flow.tsx";
+import { TextFlow, TextLine, textStyles } from "./flow.tsx";
 
 /** The styles of quote blocks. */
 const styles = style.create({
@@ -43,19 +43,19 @@ const styles = style.create({
 });
 
 /** Render a quote: its text, then its nested blocks. */
-export function QuoteView(properties: TextBlockProperties): JSX.Element {
+export function TextQuoteBlock(properties: TextBlockProperties): JSX.Element {
     const { reveal } = useContext(TextContext);
 
     return (
         <blockquote {...style.attrs(reveal.isWaiting() && textStyles.marked)}>
-            <TextSpans block={properties.block} />
-            <TextBlocks blocks={properties.block.blocks} />
+            <TextLine block={properties.block} />
+            <TextFlow blocks={properties.block.blocks} />
         </blockquote>
     );
 }
 
 /** Render a callout: its icon, text and nested blocks on its color. */
-export function CalloutView(properties: TextBlockProperties): JSX.Element {
+export function TextCalloutBlock(properties: TextBlockProperties): JSX.Element {
     // read the icon and color
     const { onValueChange } = useContext(TextContext);
     const locale = useLocale();
@@ -105,8 +105,8 @@ export function CalloutView(properties: TextBlockProperties): JSX.Element {
                 )}
             </Show>
             <div {...style.attrs(styles.calloutText)}>
-                <TextSpans block={properties.block} />
-                <TextBlocks blocks={properties.block.blocks} />
+                <TextLine block={properties.block} />
+                <TextFlow blocks={properties.block.blocks} />
             </div>
         </div>
     );

@@ -1,6 +1,6 @@
 import { type Grammar } from "@destack/code";
 import { type TextBlock, type TextBlockNode } from "@destack/object";
-import { createSignal, type JSX, omit, untrack } from "@destack/view";
+import { createMemo, createSignal, For, type JSX, omit, untrack } from "@destack/view";
 import type { ElementProperties } from "../render/index.ts";
 import { Prose } from "../prose/index.ts";
 import "../prose/prose.css";
@@ -13,7 +13,7 @@ import {
     type TextControl,
     type TextEditing,
 } from "./context.ts";
-import { Pages } from "./flow.tsx";
+import { Chunk, createGroups, TextChunk } from "./flow.tsx";
 
 /** The properties of rich text, with the native element's attributes. */
 export type TextProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "children"> &
@@ -105,6 +105,10 @@ export function Text(properties: TextProperties): JSX.Element {
         open,
     };
 
+    // group the blocks, then cut the groups into chunks, reusing unchanged ones
+    const groups = createGroups(() => reveal.blocks(), control.editing);
+    const chunks = createMemo((before: readonly Chunk[] = []) => Chunk.cut(groups(), before));
+
     return (
         <TextContext value={control}>
             <Prose
@@ -112,7 +116,10 @@ export function Text(properties: TextProperties): JSX.Element {
                 aria-busy={properties.isStreaming === true ? "true" : undefined}
                 data-streaming={properties.isStreaming === true ? "" : undefined}
             >
-                <Pages blocks={reveal.blocks()} />
+                {/* Chunks of the blocks, each laid out apart */}
+                <For each={chunks()} keyed={(chunk) => chunk.key}>
+                    {(chunk) => <TextChunk chunk={chunk()} />}
+                </For>
             </Prose>
         </TextContext>
     );

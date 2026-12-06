@@ -26,7 +26,7 @@ import {
 import { Mention } from "../mention/index.ts";
 import { TextContext, type TextNodeProperties } from "./context.ts";
 import { textStyles } from "./flow.tsx";
-import { MathView } from "./math.tsx";
+import { TextMathNode } from "./math.tsx";
 
 /** The link addresses that render as links. */
 const ADDRESSES = /^(?:https?:|mailto:|tel:|#|\/(?!\/))/iu;
@@ -81,7 +81,7 @@ export function shapeOf(span: TextSpan): string {
 }
 
 /** Render a span: its text in its marks, or its node. */
-export function SpanView(properties: {
+export function TextInline(properties: {
     /** The span. */
     readonly span: TextSpan;
 }): JSX.Element {
@@ -91,7 +91,7 @@ export function SpanView(properties: {
     const span = untrack(() => properties.span);
     if (!("text" in span)) {
         const node = () => (
-            <NodeView
+            <InlineNode
                 node={span.node}
                 component={untrack(() => components().nodes?.[span.node.type])}
                 hasLookup={lookup !== null}
@@ -113,9 +113,9 @@ export function SpanView(properties: {
     const others = Object.keys(span.marks ?? {}).filter((type) => !MARKS.includes(type));
     const drawn = [...others, ...marks].reduceRight<() => JSX.Element>(
         (inner, type) => () => (
-            <MarkView type={type} value={span.marks?.[type] ?? null}>
+            <Mark type={type} value={span.marks?.[type] ?? null}>
                 {inner()}
-            </MarkView>
+            </Mark>
         ),
         () => <Stretches text={characters()} />,
     );
@@ -124,7 +124,7 @@ export function SpanView(properties: {
 }
 
 /** Render an inline node by the app's component, else by type. */
-export function NodeView(properties: {
+function InlineNode(properties: {
     /** The node. */
     readonly node: TextInlineNode;
     /** The app's component for the type, undefined for none. */
@@ -139,18 +139,18 @@ export function NodeView(properties: {
     if (component !== undefined) {
         return createComponent(component, { value });
     } else if (type === "mention" && hasLookup) {
-        return <MentionView subject={Subject.parse(value)} />;
+        return <TextMentionNode subject={Subject.parse(value)} />;
     } else if (type === "date") {
-        return <DateView value={DateValue.parse(value)} />;
+        return <TextDateNode value={DateValue.parse(value)} />;
     } else if (type === "math") {
-        return <MathView value={value} />;
+        return <TextMathNode value={value} />;
     } else {
         return `@${type}`;
     }
 }
 
 /** Render a date, or a moment in the reader's time zone. */
-function DateView(properties: {
+function TextDateNode(properties: {
     /** The day, or the moment with its offset. */
     readonly value: string;
 }): JSX.Element {
@@ -259,7 +259,7 @@ function Breaks(properties: {
 }
 
 /** Render a mark around text, by the app's component if any. */
-function MarkView(properties: {
+function Mark(properties: {
     /** The mark's type. */
     readonly type: string;
     /** The mark's value. */
@@ -324,9 +324,9 @@ function MarkView(properties: {
             );
         case "link":
             return (
-                <LinkView href={TextValue.link.parse(properties.value).href}>
+                <TextLinkMark href={TextValue.link.parse(properties.value).href}>
                     {properties.children}
-                </LinkView>
+                </TextLinkMark>
             );
         default:
             return properties.children;
@@ -334,7 +334,7 @@ function MarkView(properties: {
 }
 
 /** Render a link to a safe address, else plain text. */
-export function LinkView(properties: {
+export function TextLinkMark(properties: {
     /** The address. */
     readonly href: string;
     /** The text. */
@@ -382,7 +382,7 @@ export function plainOf(spans: readonly TextSpan[]): string {
 }
 
 /** Render a mention as its object, or as no access. */
-export function MentionView(properties: {
+export function TextMentionNode(properties: {
     /** The mentioned subject. */
     readonly subject: Subject | ObjectReference;
 }): JSX.Element {

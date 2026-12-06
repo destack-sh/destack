@@ -7,7 +7,7 @@ import { color, space, stroke, swatch, weight } from "@destack/theme/tokens.styl
 import { For, type JSX, Show, useContext } from "@destack/view";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "../table/index.ts";
 import { type TextBlockProperties, TextContext } from "./context.ts";
-import { TextBlocks, TextSpans, textStyles } from "./flow.tsx";
+import { TextFlow, TextLine, textStyles } from "./flow.tsx";
 
 /** The styles of table blocks. */
 const styles = style.create({
@@ -41,7 +41,7 @@ const styles = style.create({
 });
 
 /** Render a table: its rows, a cell per column, and its headers. */
-export function TableView(properties: TextBlockProperties): JSX.Element {
+export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
     // read the columns, the headers and the reveal
     const { reveal, editing } = useContext(TextContext);
     const table = () => TextValue.table.parse(properties.block.value);
@@ -109,8 +109,8 @@ export function TableView(properties: TextBlockProperties): JSX.Element {
                                             <Show when={cell()}>
                                                 {(shown) => (
                                                     <>
-                                                        <TextSpans block={shown()} element="div" />
-                                                        <TextBlocks blocks={shown().blocks} />
+                                                        <TextLine block={shown()} element="div" />
+                                                        <TextFlow blocks={shown().blocks} />
                                                     </>
                                                 )}
                                             </Show>

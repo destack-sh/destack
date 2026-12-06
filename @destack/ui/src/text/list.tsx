@@ -4,7 +4,7 @@ import { color, space } from "@destack/theme/tokens.stylex";
 import { createUniqueId, type JSX, useContext } from "@destack/view";
 import { Checkbox } from "../checkbox/index.ts";
 import { type TextBlockProperties, TextContext } from "./context.ts";
-import { TextBlocks, TextSpans, textStyles } from "./flow.tsx";
+import { TextFlow, TextLine, textStyles } from "./flow.tsx";
 
 /** The styles of list blocks. */
 const styles = style.create({
@@ -34,19 +34,19 @@ const styles = style.create({
 });
 
 /** Render a list item: its text, then its nested blocks. */
-export function ListView(properties: TextBlockProperties): JSX.Element {
+export function TextListBlock(properties: TextBlockProperties): JSX.Element {
     const { reveal } = useContext(TextContext);
 
     return (
         <li {...style.attrs(reveal.isWaiting() && textStyles.marked)}>
-            <TextSpans block={properties.block} element="span" xstyle={styles.line} />
-            <TextBlocks blocks={properties.block.blocks} />
+            <TextLine block={properties.block} element="span" xstyle={styles.line} />
+            <TextFlow blocks={properties.block.blocks} />
         </li>
     );
 }
 
 /** Render a todo: its checkbox and its text. */
-export function TodoView(properties: TextBlockProperties): JSX.Element {
+export function TextTodoBlock(properties: TextBlockProperties): JSX.Element {
     // label the box with the text, and disable it without a handler
     const { onValueChange, reveal } = useContext(TextContext);
     const id = createUniqueId();
@@ -67,9 +67,9 @@ export function TodoView(properties: TextBlockProperties): JSX.Element {
             </span>
             <div {...style.attrs(styles.todoText)}>
                 <span id={id} {...style.attrs(styles.line, isChecked() && styles.checked)}>
-                    <TextSpans block={properties.block} element="span" xstyle={styles.line} />
+                    <TextLine block={properties.block} element="span" xstyle={styles.line} />
                 </span>
-                <TextBlocks blocks={properties.block.blocks} />
+                <TextFlow blocks={properties.block.blocks} />
             </div>
         </li>
     );

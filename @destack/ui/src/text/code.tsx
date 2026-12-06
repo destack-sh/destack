@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { CopyButton } from "../copy-button/index.ts";
 import { type TextBlockProperties, TextContext } from "./context.ts";
 import { textStyles } from "./flow.tsx";
-import { DIAGRAM_LANGUAGE, Diagram } from "./diagram.tsx";
+import { DIAGRAM_LANGUAGE, TextDiagram } from "./diagram.tsx";
 import { plainOf } from "./span.tsx";
 
 /** The styles of code blocks. */
@@ -37,7 +37,7 @@ const styles = style.create({
 });
 
 /** Render a code block colored by its language, with a copy button. */
-export function CodeBlockView(properties: TextBlockProperties): JSX.Element {
+export function TextCodeBlock(properties: TextBlockProperties): JSX.Element {
     // find the language's grammar
     const { grammars, isStreaming, editing, onValueChange, reveal } = useContext(TextContext);
     const isNew = reveal.isWaiting() || reveal.isFading();
@@ -96,7 +96,7 @@ export function CodeBlockView(properties: TextBlockProperties): JSX.Element {
                 fallback={
                     <Show
                         when={language() !== DIAGRAM_LANGUAGE}
-                        fallback={<Diagram code={plainOf(properties.block.spans)} />}
+                        fallback={<TextDiagram code={plainOf(properties.block.spans)} />}
                     >
                         <CodeBlockContent
                             code={plainOf(properties.block.spans)}
@@ -108,7 +108,7 @@ export function CodeBlockView(properties: TextBlockProperties): JSX.Element {
             >
                 <TextCode block={properties.block} grammar={colored()} />
                 <Show when={language() === DIAGRAM_LANGUAGE}>
-                    <Diagram code={plainOf(properties.block.spans)} />
+                    <TextDiagram code={plainOf(properties.block.spans)} />
                 </Show>
             </Show>
         </CodeBlock>
