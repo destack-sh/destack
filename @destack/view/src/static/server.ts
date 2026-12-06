@@ -1,4 +1,4 @@
-import { abortable, type Environment, yieldToEventLoop } from "@destack/environment";
+import { abortable, type Environment } from "@destack/environment";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { DeviceRole } from "../browser/request.ts";
 import type { ObjectConnection } from "@destack/object/client";
@@ -171,40 +171,18 @@ export class ViewServer {
         let isEnded = false;
         const flushed = Promise.withResolvers<void>();
 
-        // end the page once: by the render, or by its deadline
-        const end = (outcome: "rendered" | "expired") => {
-            // close the response, then end the render's span
-            isEnded = true;
-            writable?.end();
-            flushed.resolve();
-            ended.resolve(outcome);
-        };
-
-        // fail a render that passes its deadline
+        // report a render that passes its deadline, whose pending reads the browser finishes
         const lifetime = deadline.signal;
+        let outcome: "rendered" | "expired" = "rendered";
         const expire = () => {
-            // report the render unavailable, the failure of a page without a shell
-            const error: unknown = lifetime.reason;
-            failure ??= { error };
-            globalThis.reportError(error);
-
-            // end the page on the next turn, after the refused waits report
-            void yieldToEventLoop().then(() => {
-                if (!isEnded) {
-                    end("expired");
-                }
-            });
+            outcome = "expired";
+            globalThis.reportError(lifetime.reason);
         };
         lifetime.addEventListener("abort", expire, { once: true });
 
         // stream the chunks into the response
         stream.pipe({
             write: (chunk: string) => {
-                // drop what a render writes after the page ended
-                if (isEnded) {
-                    return;
-                }
-
                 // link the head once, into the chunk closing it
                 const isClosing = !isLinked && chunk.includes("</head>");
                 isLinked ||= isClosing;
@@ -219,12 +197,13 @@ export class ViewServer {
                 flushed.resolve();
             },
             end: () => {
-                // stop the deadline, and end the page unless it ended
+                // stop the deadline, close the response, then end the render's span
                 lifetime.removeEventListener("abort", expire);
                 deadline.clear();
-                if (!isEnded) {
-                    end("rendered");
-                }
+                isEnded = true;
+                writable?.end();
+                flushed.resolve();
+                ended.resolve(outcome);
             },
         });
         await flushed.promise;

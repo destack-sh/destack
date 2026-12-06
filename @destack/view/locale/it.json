@@ -223,7 +223,7 @@
         "337z6rhyerth3": {
             "source": "Views",
             "context": "title",
-            "locations": ["src/setting/view.ts"],
+            "locations": ["src/setting/view.ts", "src/static/expired.fixture.tsx"],
             "translation": "Viste"
         },
         "3d0jkpz0pd18h": {

@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import type { JSX } from "@solidjs/web";
-import type { Environment } from "@destack/environment";
+import { abortable, type Environment } from "@destack/environment";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { testHost } from "@destack/test/host";
 import { t } from "@destack/locale";
@@ -191,18 +191,30 @@ test("fail on refused scopes", async () => {
 });
 
 test("fail at the render deadline", async () => {
-    // render cards of a scope that never opens, on a clock the test moves
+    // render cards of a scope that opens only once its open aborts, on a clock the test moves
     const reported = captureReports();
     const clock = new SimulatedClock(0);
-    const opening = Promise.withResolvers<never>();
-    const response = await renderTasks(Cards, { ...testHost(), clock }, () => opening.promise);
+    const response = await renderTasks(
+        Cards,
+        { ...testHost(), clock },
+        async (_scope, signal) =>
+            await abortable(Promise.withResolvers<never>().promise, signal, () => signal.reason),
+    );
 
-    // pass the deadline after the shell streamed: the page ends, and the render is reported
+    // pass the deadline after the shell streamed: the page ends with its boundaries' templates and
+    //  scripts, and the render and the refused open are reported
     clock.advance(5000);
     const html = await response.text();
-    expect([html.endsWith("</html>"), reported.map(String)]).toEqual([
-        true,
-        ["FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms"],
+    const tail = html.slice(html.indexOf("</html>") + "</html>".length);
+    expect([
+        tail.replaceAll(/<template[^>]*>.*?<\/template>|<script>.*?<\/script>/gsu, ""),
+        reported.map(String),
+    ]).toEqual([
+        "",
+        [
+            "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
+            "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
+        ],
     ]);
 });
 
@@ -321,7 +333,7 @@ function Waiting(): JSX.Element {
 async function renderTasks(
     component: () => JSX.Element,
     environment: Environment,
-    open: (scope: string) => Promise<ObjectReplica>,
+    open: (scope: string, signal: AbortSignal) => Promise<ObjectReplica>,
     clients: ReadonlyMap<string, ObjectReplica> = new Map(),
 ): Promise<Response> {
     // declare a view of the component

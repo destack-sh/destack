@@ -71,7 +71,7 @@ export function installHydration(root: HTMLElement): () => void {
     Reflect.set(globalThis, "_$HY", bootstrap);
 
     // run the root's inline scripts, as a parsing document does before the page's script
-    for (const script of root.querySelectorAll("script:not([src])")) {
+    for (const script of root.querySelectorAll("script:not([src]):not([type])")) {
         // oxlint-disable-next-line typescript/no-implied-eval, typescript/no-unsafe-call -- happy-dom runs no scripts
         new Function(script.textContent)();
     }
