@@ -3,7 +3,7 @@
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,
-    "description": "Keep the append-only events of scopes, hot in their database and sealed into their bucket, and query, fold and follow them.",
+    "description": "Keep the append-only events of scopes, hot in their database and sealed into their blobs, and query, fold and follow them.",
     "exports": {
         ".": "./src/index.ts",
         "./error": "./src/error/index.ts",
@@ -13,12 +13,12 @@
         "./test": "./src/test/index.ts"
     },
     "dependencies": {
-        "@destack/bucket": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/identity": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/resource": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/telemetry": "workspace:*",
         "hyparquet": "1.31.5",

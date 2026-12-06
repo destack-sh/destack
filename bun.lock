@@ -459,12 +459,12 @@
     "@destack/event": {
       "name": "@destack/event",
       "dependencies": {
-        "@destack/bucket": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/identity": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/resource": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/telemetry": "workspace:*",
         "hyparquet": "1.31.5",
@@ -972,16 +972,9 @@
         "fractional-indexing": "3.2.0",
       },
       "devDependencies": {
-        "@destack/bucket": "workspace:*",
         "@destack/test": "workspace:*",
         "@types/bun": "1.4.4",
       },
-      "peerDependencies": {
-        "@destack/bucket": "workspace:*",
-      },
-      "optionalPeers": [
-        "@destack/bucket",
-      ],
     },
     "@destack/observability": {
       "name": "@destack/observability",
@@ -1582,11 +1575,11 @@
         "solid-js": "2.0.3",
       },
       "devDependencies": {
-        "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/check": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/mail": "workspace:*",
+        "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",
         "dom-accessibility-api": "0.7.1",
@@ -1597,10 +1590,10 @@
         "vite": "8.4.1",
       },
       "peerDependencies": {
-        "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/mail": "workspace:*",
+        "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",
         "dom-accessibility-api": "0.7.1",
@@ -1611,10 +1604,10 @@
         "vite": "8.4.1",
       },
       "optionalPeers": [
-        "@destack/bucket",
         "@destack/build",
         "@destack/db",
         "@destack/mail",
+        "@destack/resource",
         "@destack/test",
         "@solidjs/vite-plugin",
         "dom-accessibility-api",

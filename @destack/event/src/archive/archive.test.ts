@@ -1,10 +1,21 @@
 import { TEST_START } from "@destack/test/world";
 import { TestDatabase } from "@destack/db/test";
-import { Composite, defineTable, Filter, sql, text, type JsonCondition } from "@destack/db";
+import {
+    blobPackTable,
+    blobTable,
+    eq,
+    Composite,
+    defineTable,
+    Filter,
+    sql,
+    text,
+    type JsonCondition,
+} from "@destack/db";
 import { PackageVersion } from "@destack/package";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { eventSegment, segmentDeletion } from "./catalog.ts";
+import { EventArchive } from "./archive.ts";
+import { eventSegment } from "./catalog.ts";
 import {
     EventKind,
     eventColumns,
@@ -402,80 +413,23 @@ test("search hot and flushed events", async () => {
     });
 });
 
-test("delete uncatalogued uploads", async () => {
+test("collect uncatalogued segment blobs", async () => {
     const fixture = await open();
-    const { store, bucket, database } = fixture;
-    const directory = `events/${meters.id}/reading/space-1`;
-    const upload = (file: string) =>
-        database.database.transaction((transaction) =>
-            transaction
-                .insert(segmentDeletion)
-                .values({
-                    file: `${directory}/${file}`,
-                    scope: "space-1",
-                    deleteAt: fixture.simulation.clock.now() + 60 * MINUTE,
-                })
-                .execute(),
-        );
+    const { store, blobs, database } = fixture;
 
-    // flush a segment, then leave an uncatalogued upload as a crashed write would
+    // flush a segment, then leave an uncatalogued blob as a crashed write would
     await store.append(
         reading,
         [1, 2, 3].map((minute) => measured(`r${String(minute)}`, minute, "db.bytes", minute)),
     );
     await fixture.simulation.run(TEST_START + 61 * MINUTE);
-    await upload("orphan.parquet");
-    await bucket.put(`${directory}/orphan.parquet`, "lost");
+    await blobs.writeJson("lost");
 
-    // an hour later, start another upload, still in flight
-    await fixture.simulation.run(TEST_START + 121 * MINUTE);
-    await upload("inflight.parquet");
-    await bucket.put(`${directory}/inflight.parquet`, "writing");
-    await fixture.simulation.idle();
-
-    // keep the catalogued segment and the upload in flight, deleting the crashed one's file
+    // past its write lease and the grace, keep only the catalogued segment's blob
+    await fixture.simulation.run(TEST_START + 181 * MINUTE);
     const catalogued = await database.database.select().from(eventSegment);
-    const listed = await bucket.list({ prefix: `${directory}/` });
-    const deletions = await database.database.select().from(segmentDeletion);
-    expect([
-        listed.files.map((file) => file.key).toSorted(),
-        deletions.map((deletion) => deletion.file),
-    ]).toEqual([
-        [...catalogued.map((segment) => segment.file), `${directory}/inflight.parquet`].toSorted(),
-        [`${directory}/inflight.parquet`],
-    ]);
-});
-
-test("clear a store", async () => {
-    const fixture = await open();
-    const { store, bucket, database } = fixture;
-    const directory = `events/${meters.id}/reading/space-1`;
-
-    // flush a segment, then start an upload still in flight
-    await store.append(
-        reading,
-        [1, 2, 3].map((minute) => measured(`r${String(minute)}`, minute, "db.bytes", minute)),
-    );
-    await fixture.simulation.run(TEST_START + 61 * MINUTE);
-    await database.database.transaction((transaction) =>
-        transaction
-            .insert(segmentDeletion)
-            .values({
-                file: `${directory}/inflight.parquet`,
-                scope: "space-1",
-                deleteAt: fixture.simulation.clock.now() + 60 * MINUTE,
-            })
-            .execute(),
-    );
-    await bucket.put(`${directory}/inflight.parquet`, "writing");
-
-    // clear the store, deleting both files and every catalog row
-    await store.clear();
-    expect({
-        files: (await bucket.list({ prefix: "events/" })).files.map((file) => file.key),
-        segments: await database.database.select().from(eventSegment),
-        deletions: await database.database.select().from(segmentDeletion),
-    }).toEqual({ files: [], segments: [], deletions: [] });
+    const stored = await database.database.select({ digest: blobTable.digest }).from(blobTable);
+    expect(stored.map((blob) => blob.digest)).toEqual(catalogued.map((segment) => segment.digest));
 });
 
 test("fold measures", async () => {
@@ -758,7 +712,7 @@ test("seal and forget personal values", async () => {
 
 test("lock and chain segments", async () => {
     const fixture = await open([call]);
-    const { store, database, bucket } = fixture;
+    const { store, database } = fixture;
 
     // flush two segments of two calls each as the first turns an hour old
     await store.append(
@@ -775,26 +729,25 @@ test("lock and chain segments", async () => {
     const segments = await database.database.select().from(eventSegment).orderBy(eventSegment.from);
     const [first, second] = segments;
 
-    // lock the first segment's file until it expires, a retention after its last event, refusing its deletion
-    const deleting = await bucket
-        .delete([first?.file ?? ""])
-        .then(() => "deleted")
-        .catch((error: unknown) => (error instanceof Error ? error.name : "thrown"));
+    // lease and lock the first segment's blob until it expires, a retention after its last event
+    const [leased] = await database.database
+        .select({ until: blobTable.leasedUntil, pack: blobTable.pack })
+        .from(blobTable)
+        .where(eq(blobTable.digest, present(first, "the first segment").digest));
+    const pack = present(leased, "the blob").pack;
+    const [locked] = await database.database
+        .select({ until: blobPackTable.until })
+        .from(blobPackTable)
+        .where(eq(blobPackTable.pack, pack));
+    const expiresAt = TEST_START + 2 * MINUTE + 365 * DAY;
     expect([
         segments.length,
         second?.previous === first?.digest,
         first?.previous,
-        deleting === "deleted",
-        (await bucket.head(first?.file ?? ""))?.retainUntil?.getTime(),
+        leased?.until,
+        locked?.until,
         first?.expiresAt,
-    ]).toEqual([
-        2,
-        true,
-        null,
-        false,
-        TEST_START + 2 * MINUTE + 365 * DAY,
-        TEST_START + 2 * MINUTE + 365 * DAY,
-    ]);
+    ]).toEqual([2, true, null, expiresAt, expiresAt, expiresAt]);
 });
 
 test("compact and expire segments", async () => {
@@ -824,20 +777,52 @@ test("compact and expire segments", async () => {
         .orderBy(eventSegment.from);
     const read = await store.query(scoped, { scopes: ["space-1"] });
 
-    // three days later every segment is past the scope's retention
+    // expire every segment three days later, collecting its blob a grace later
     await fixture.simulation.jump(TEST_START + 3 * DAY);
+    await fixture.simulation.run(TEST_START + 3 * DAY + 61 * MINUTE);
     expect([
         compacted.map((segment) => segment.rows),
         read.events.map((event) => event.id),
         (await database.database.select().from(eventSegment)).length,
+        (await database.database.select().from(blobTable)).length,
         (await store.query(scoped, { scopes: ["space-1"] })).events,
-    ]).toEqual([[2, 1], ["r1", "r2", "r3"], 0, []]);
+    ]).toEqual([[2, 1], ["r1", "r2", "r3"], 0, 0, []]);
+});
+
+test("read collected segments as deleted", async () => {
+    // flush three readings into one segment, and choose it before it expires
+    const fixture = await open();
+    const { store, blobs, simulation } = fixture;
+    await store.append(
+        reading,
+        [1, 2, 3].map((minute) => measured(`r${String(minute)}`, minute, "db.bytes", minute)),
+    );
+    await simulation.run(TEST_START + 61 * MINUTE);
+    const environment = simulation.environment("archive");
+    const archive = new EventArchive({ blobs, settings: undefined, environment });
+    const filter: EventFilter = { scopes: ["space-1"] };
+    const chosen = await archive.choose(reading, filter, undefined, "ascending");
+
+    // decode the chosen segment as its pack goes
+    const decoded: unknown[] = [];
+    const remove = blobs.storage.delete.bind(blobs.storage);
+    blobs.storage.delete = async (pack) => {
+        decoded.push(await archive.decode(reading, chosen, filter, undefined));
+        await remove(pack);
+    };
+
+    // expire it two days later, collecting its blob a grace later
+    await simulation.jump(TEST_START + 2 * DAY);
+    await simulation.run(TEST_START + 2 * DAY + 61 * MINUTE);
+
+    // find the segment deleted, since its blob row goes before its pack
+    expect({ chosen: chosen.length, decoded }).toEqual({ chosen: 1, decoded: [undefined] });
 });
 
 test("drop expired locked events", async () => {
     // settle a call only once it is past its retention of a year
     const fixture = await open([call]);
-    const { store, database, bucket } = fixture;
+    const { store, database } = fixture;
     await store.append(call, [
         {
             scope: "space-1",
@@ -849,13 +834,12 @@ test("drop expired locked events", async () => {
     ]);
     await fixture.simulation.jump(TEST_START + 366 * DAY);
 
-    // write no segment, no locked file and no deletion its lock would refuse, and read nothing
+    // write no segment and no blob its lease would keep, and read nothing
     expect([
         (await database.database.select().from(eventSegment)).length,
-        (await database.database.select().from(segmentDeletion)).length,
-        (await bucket.list({ prefix: "" })).files.length,
+        (await database.database.select().from(blobTable)).length,
         (await store.query(call, { scopes: ["space-1"] })).events,
-    ]).toEqual([0, 0, 0, []]);
+    ]).toEqual([0, 0, []]);
 });
 
 test("select by reference key", async () => {

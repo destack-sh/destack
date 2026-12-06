@@ -9,11 +9,11 @@ import {
     text,
 } from "@destack/db";
 import { TestTelemetry } from "@destack/telemetry/test";
-import { ControlLoop } from "@destack/db/database";
+import { BlobStore, ControlLoop } from "@destack/db/database";
 import { present, schema, toJsonSchema, type JsonValue } from "@destack/schema";
 import { TestDatabase } from "@destack/db/test";
 import { LocalKeyring } from "@destack/identity";
-import { MemoryBucket } from "@destack/bucket";
+import { MemoryBlobStorage } from "@destack/resource";
 import { DatabasePersonalKeyring } from "../store/personal-keyring.ts";
 import {
     EventKind,
@@ -92,16 +92,16 @@ function snake(key: string): string {
     return key.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`);
 }
 
-/** A host's events over a test database, memory bucket and keyring, on a clock the test sets. */
+/** A host's events over a test database, memory blobs and keyring, on a clock the test sets. */
 export class TestEventStore implements AsyncDisposable {
     /** The store. */
     readonly store: EventStore;
     /** The test database that stores the hot events, the catalog and people's keys. */
     readonly database: TestDatabase;
-    /** The world the database, the controllers and the bucket's locks run in, which tests jump. */
+    /** The world the database and the controllers run in, which tests jump. */
     readonly simulation: Simulation;
-    /** The memory bucket that stores the segments, its locks on the fixture's clock. */
-    readonly bucket: MemoryBucket;
+    /** The blobs of the segments, in memory over the test database, on the fixture's clock. */
+    readonly blobs: BlobStore<MemoryBlobStorage>;
     /** The telemetry that records the exceptions the store captures. */
     readonly telemetry: TestTelemetry;
     /** The stop of the store's control loop. */
@@ -116,23 +116,29 @@ export class TestEventStore implements AsyncDisposable {
         simulation: Simulation,
         telemetry: TestTelemetry,
     ) {
-        // store the database, world and telemetry, then open the store on the fixture's bucket
+        // store the database, world and telemetry, then open the store on the fixture's blobs
         this.database = database;
         this.simulation = simulation;
         this.telemetry = telemetry;
-        this.bucket = new MemoryBucket(simulation.environment("events"));
+        const environment = simulation.environment("events");
+        this.blobs = new BlobStore({
+            storage: new MemoryBlobStorage(environment.crypto),
+            database: database.database,
+            environment: { clock: simulation.clock },
+        });
         this.store = open(this);
 
-        // run the store's controller in the world, which refuses the failures no test took
+        // run the store's and the blobs' controllers, failing the world on a failure no test took
+        const controllers = [...this.store.controllers(), ...this.blobs.controllers()];
         const loop = new ControlLoop(this.store.database, [
-            { controllers: this.store.controllers(), projections: [], cursors: [] },
+            { controllers, projections: [], cursors: [] },
         ]);
         this.#running = loop.run(this.#stop.signal).catch((error: unknown) => {
             simulation.scheduler.fail(error);
         });
     }
 
-    /** Open events of some kinds over a fresh database, memory bucket and new keyring. */
+    /** Open events of some kinds over a fresh database, memory blobs and new keyring. */
     static async open(
         kinds: readonly EventKind[],
         settings?: SettingRetention,
@@ -145,13 +151,12 @@ export class TestEventStore implements AsyncDisposable {
         await database.database.migrate(tables);
         const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
 
-        // store every scope's segments in the one bucket, on the fixture's clock
+        // store every scope's segments in the fixture's blobs, on the fixture's clock
         return new TestEventStore(
             (fixture) =>
                 new EventStore({
-                    database: database.database,
+                    blobs: fixture.blobs,
                     kinds,
-                    files: () => fixture.bucket,
                     personal: new DatabasePersonalKeyring(database.database, keyring, environment),
                     ...(settings === undefined ? {} : { settings }),
                     environment: { clock: fixture.clock, telemetry: environment.telemetry },

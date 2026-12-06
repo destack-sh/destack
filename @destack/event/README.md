@@ -1,6 +1,6 @@
 # @destack/event
 
-Keep the append-only events of scopes, hot in their database and sealed into their bucket, and query, fold and follow them.
+Keep the append-only events of scopes, hot in their database and sealed into their blobs, and query, fold and follow them.
 
 ## Overview
 
@@ -13,9 +13,8 @@ Keep the append-only events of scopes, hot in their database and sealed into the
 For example, this is how you declare a kind of sensor readings, then append and read them through a store.
 
 ```ts
-import type { Bucket } from "@destack/bucket";
 import { defineTable, text } from "@destack/db";
-import { type DatabaseConnection } from "@destack/db/database";
+import type { BlobStore } from "@destack/db/database";
 import { BunEnvironment } from "@destack/environment/bun";
 import { EventKind, eventColumns } from "@destack/event";
 import { EventStore } from "@destack/event/store";
@@ -38,10 +37,10 @@ export const reading = new EventKind({
 });
 
 /** Append a reading of a scope, and read back the newest fifty. */
-export async function record(database: DatabaseConnection, bucket: Bucket, scope: string) {
-    // open the store
+export async function record(blobs: BlobStore, scope: string) {
+    // open the store over the blobs and their database
     const environment = BunEnvironment.system;
-    const store = new EventStore({ database, kinds: [reading], files: () => bucket, environment });
+    const store = new EventStore({ blobs, kinds: [reading], environment });
 
     // append the reading, then read the newest first
     const event = { scope, id: "reading-1", time: environment.clock.now() * 1000 };
@@ -98,7 +97,7 @@ Events may arrive up to five minutes late, and a changed one is refused.
 
 #### EventStore
 
-An `EventStore` keeps recent events in the database, and older ones in segments in each scope's bucket.
+An `EventStore` keeps recent events in the database, and older ones in segments stored as blobs.
 
 ```ts
 import type { EventStore } from "@destack/event/store";
@@ -109,7 +108,7 @@ export async function forgetPerson(store: EventStore, person: string) {
 }
 ```
 
-`EventStore.controllers` flush, compact and expire the segments.
+`EventStore.controllers` flush, compact and expire the segments; the blob store's collection deletes their blobs.
 
 | Verb                                                      | What it does                                                                       |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -225,5 +224,5 @@ Events follow OpenTelemetry's log records, and distributions its exponential his
 | `LogRecord`              | `Event`                            | Keyed by its declared query keys, in one scope.                         |
 | attributes               | a map key, read as `<key>.<entry>` | The same.                                                               |
 | `ExponentialHistogram`   | `Histogram`                        | The same, merged by the `p50`, `p90` and `p99` folds.                   |
-| an exporter to a backend | `EventStore`                       | Stored in the scope's database, then in Parquet segments in its bucket. |
+| an exporter to a backend | `EventStore`                       | Stored in the scope's database, then in Parquet segments in its blobs.  |
 | none                     | `delivery`, `forget`               | Exactly once in the caller's transaction, and erasable personal values. |

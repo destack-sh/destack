@@ -1,4 +1,4 @@
-import { binary, defineTable, index, integer, json, text, type Select } from "@destack/db";
+import { binary, blob, defineTable, index, integer, json, text, type Select } from "@destack/db";
 import { schema } from "@destack/schema";
 
 /** The most distinct values a segment lists per query key before the catalog drops the set. */
@@ -53,7 +53,7 @@ export type KeyIndex = schema.Infer<typeof KeyIndex>;
 export const eventSegment = defineTable(
     "segment",
     {
-        /** The segment's identity, the name of its file. */
+        /** The segment's identity: its time range and the start of its digest. */
         id: text("id").primaryKey(),
         /** The event kind, by its package and name. */
         kind: text("kind").notNull(),
@@ -65,7 +65,7 @@ export const eventSegment = defineTable(
         to: integer("to").notNull(),
         /** The event count. */
         rows: integer("rows").notNull(),
-        /** The file size, in bytes. */
+        /** The size of its blob, in bytes. */
         bytes: integer("bytes").notNull(),
         /** The distinct values of each query key. */
         keys: json("keys", KeyIndex).notNull(),
@@ -73,10 +73,8 @@ export const eventSegment = defineTable(
         ids: binary("ids").notNull(),
         /** The filter of the three-character runs of the searched words, read only by searches. */
         grams: binary("grams").notNull(),
-        /** The bucket key of the file. */
-        file: text("file").notNull(),
-        /** The SHA-256 digest of the file, in hexadecimal. */
-        digest: text("digest").notNull(),
+        /** The digest of its blob in the store's blobs, which the row keeps alive. */
+        digest: blob("digest").notNull(),
         /** The chaining digest of the scope's previous segment of the kind, absent at first. */
         previous: text("previous"),
         /** When the segment was flushed, in Unix milliseconds. */
@@ -91,20 +89,6 @@ export const eventSegment = defineTable(
             index("segment_expiry").on(segment.expiresAt),
         ],
     },
-);
-
-/** The segment files a bucket deletes at a time: stray uploads, replaced and expired files. */
-export const segmentDeletion = defineTable(
-    "segment_deletion",
-    {
-        /** The bucket key of the file. */
-        file: text("file").primaryKey(),
-        /** The scope whose bucket stores the file. */
-        scope: text("scope").notNull(),
-        /** When the bucket deletes the file, in Unix milliseconds. */
-        deleteAt: integer("delete_at").notNull(),
-    },
-    { constraints: (deletion) => [index("segment_deletion_time").on(deletion.deleteAt)] },
 );
 
 /** List the bit positions of a text, by double hashing two FNV-1a hashes. */
@@ -137,7 +121,6 @@ export const chosenSegment = {
     rows: eventSegment.rows,
     bytes: eventSegment.bytes,
     keys: eventSegment.keys,
-    file: eventSegment.file,
     digest: eventSegment.digest,
     previous: eventSegment.previous,
     flushedAt: eventSegment.flushedAt,

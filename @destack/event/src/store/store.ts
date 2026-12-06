@@ -22,12 +22,16 @@ import {
     Change,
     now,
 } from "@destack/db";
-import { ControlLoop, type DatabaseConnection, type Controller } from "@destack/db/database";
+import {
+    type BlobStore,
+    ControlLoop,
+    type DatabaseConnection,
+    type Controller,
+} from "@destack/db/database";
 import { canonicalize, type JsonValue, nth, schema } from "@destack/schema";
 import { EventError } from "../error/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type { Bucket } from "@destack/bucket";
-import { eventSegment, segmentDeletion } from "../archive/catalog.ts";
+import { eventSegment } from "../archive/catalog.ts";
 import { EventArchive } from "../archive/archive.ts";
 import {
     type Event,
@@ -48,9 +52,6 @@ import {
 } from "../query/series.ts";
 import type { Clock, Environment } from "@destack/environment";
 
-/** The bucket key prefix segments are written under unless a host sets another. */
-const SEGMENT_PREFIX = "events";
-
 /** The events one query page has unless it asks for another number. */
 const PAGE_EVENTS = 100;
 
@@ -67,14 +68,10 @@ export interface EventPage<Fields extends EventKeyFields, Data extends JsonValue
 
 /** What a host stores events of some kinds with. */
 export interface EventStoreOptions {
-    /** The database that stores the kinds' hot events and the segment catalog. */
-    readonly database: DatabaseConnection;
+    /** The blobs of the segments, over the database of the hot events and the segment catalog. */
+    readonly blobs: BlobStore;
     /** The stored kinds. */
     readonly kinds: readonly EventKind[];
-    /** The bucket that stores a scope's segments. */
-    readonly files: (scope: string) => Bucket;
-    /** The bucket key prefix of the segments. */
-    readonly prefix?: string;
     /** The keyring sealing personal values, needed by kinds with a subject. */
     readonly personal?: PersonalKeyring;
     /** Read the retention a scope's setting gives, for kinds that retain segments by a setting. */
@@ -85,8 +82,8 @@ export interface EventStoreOptions {
 
 /** The append-only events of a host's scopes. */
 export class EventStore {
-    /** The database of the hot events. */
-    readonly database: DatabaseConnection;
+    /** The blobs of the segments, over the database of the hot events and the catalog. */
+    readonly blobs: BlobStore;
     /** The kinds by their key, each start registering the kinds it stores. */
     readonly #kinds = new Map<string, EventKind>();
     /** The segments. */
@@ -102,10 +99,10 @@ export class EventStore {
     /** The at-most-once events whose write failed, lost. */
     readonly #dropped;
 
-    /** Store events of some kinds over a host's database and buckets. */
+    /** Store events of some kinds over a host's blobs and their database. */
     constructor(options: EventStoreOptions) {
         // store segments under each kind's policy, flushed and delivered by the controllers
-        this.database = options.database;
+        this.blobs = options.blobs;
         this.#telemetry = TelemetryScope.of(
             import.meta.destack.package,
             options.environment.telemetry,
@@ -115,9 +112,7 @@ export class EventStore {
             attributes: {},
         });
         this.#archive = new EventArchive({
-            database: options.database,
-            files: options.files,
-            prefix: options.prefix ?? SEGMENT_PREFIX,
+            blobs: options.blobs,
             settings: options.settings,
             environment: options.environment,
         });
@@ -125,6 +120,11 @@ export class EventStore {
         this.#settings = options.settings;
         this.#clock = options.environment.clock;
         this.register(options.kinds);
+    }
+
+    /** The database of the hot events, the segment catalog and the blobs. */
+    get database(): DatabaseConnection {
+        return this.blobs.database;
     }
 
     /** Store events of some more kinds, replacing an earlier kind of the same key. */
@@ -153,9 +153,9 @@ export class EventStore {
         this.database.state.declare(eventTables(kinds));
     }
 
-    /** Declare the controllers flushing aged events, expiring segments and deleting files. */
+    /** Declare the controllers flushing aged events and expiring segments. */
     controllers(): Controller[] {
-        // expire segments past their retention, and delete the files due
+        // expire segments past their retention, leaving their blobs to collection
         const archive = this.#archive;
         const clock = this.#clock;
         const expiry: Controller<typeof eventSegment> = {
@@ -163,18 +163,7 @@ export class EventStore {
             table: eventSegment,
             when: { expiresAt: { lte: now } },
             by: ["scope"],
-            reconcile: async (rows) => archive.expire(rows, clock.now()),
-        };
-        const deletion: Controller<typeof segmentDeletion> = {
-            name: ControlLoop.controllerName(segmentDeletion, "delete"),
-            table: segmentDeletion,
-            when: { deleteAt: { lte: now } },
-            by: ["scope"],
-            reconcile: async (rows) =>
-                archive.delete(
-                    nth(rows, 0).scope,
-                    rows.map((row) => row.file),
-                ),
+            reconcile: async (rows) => archive.expire(rows),
         };
 
         return [
@@ -206,7 +195,6 @@ export class EventStore {
                 },
             })),
             expiry,
-            deletion,
         ];
     }
 
@@ -478,11 +466,6 @@ export class EventStore {
         }
 
         return events;
-    }
-
-    /** Delete every segment file the store wrote. */
-    clear(): Promise<void> {
-        return this.#archive.clear();
     }
 
     /** Forget a person by their subject keys' values, erasing their sealed personal values. */

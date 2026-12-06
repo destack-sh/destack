@@ -1,4 +1,3 @@
-import type { Bucket } from "@destack/bucket";
 import type { Environment } from "@destack/environment";
 import {
     and,
@@ -14,16 +13,16 @@ import {
     TABLE,
     Tokenizer,
 } from "@destack/db";
-import type { DatabaseConnection } from "@destack/db/database";
-import { present, Digest } from "@destack/schema";
-import type { AsyncBuffer } from "hyparquet";
 import {
-    BloomFilter,
-    type ChosenSegment,
-    chosenSegment,
-    eventSegment,
-    segmentDeletion,
-} from "./catalog.ts";
+    type BlobStore,
+    BlobUpload,
+    type DatabaseConnection,
+    gathered,
+} from "@destack/db/database";
+import type { BlobPlacement } from "@destack/resource";
+import { present, type Digest } from "@destack/schema";
+import type { AsyncBuffer } from "hyparquet";
+import { BloomFilter, type ChosenSegment, chosenSegment, eventSegment } from "./catalog.ts";
 import { type Event, type EventKind, EventTime, type SettingRetention } from "../kind/kind.ts";
 import { EventCursor, EventFilter, type EventOrder } from "../query/filter.ts";
 import { SegmentFile } from "./segment.ts";
@@ -39,28 +38,21 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 /** The events one pruning statement deletes, far below every dialect's bound on parameters. */
 const PRUNE_BATCH = 500;
 
-/** How long a segment upload may take before its uncatalogued file is deleted: an hour. */
-const UPLOAD_GRACE_MILLISECONDS = 60 * 60 * 1000;
-
 /** The share of rows below which an unlocked segment is compacted with its neighbours. */
 const SMALL_SHARE = 0.5;
 
-/** The failure to read a segment file a compaction deleted after a read chose it. */
+/** The failure to read a segment's blob a collection deleted after a read chose it. */
 class DeletedSegment extends Error {
-    /** Create the failure for the deleted file. */
-    constructor(key: string) {
-        super(`segment file ${key} was deleted`);
+    /** Create the failure for the deleted blob. */
+    constructor(digest: string) {
+        super(`segment blob ${digest} was deleted`);
     }
 }
 
 /** Where a store writes segments. */
 export interface EventArchiveOptions {
-    /** The database of the hot events and the catalog. */
-    readonly database: DatabaseConnection;
-    /** The bucket that stores a scope's segments. */
-    readonly files: (scope: string) => Bucket;
-    /** The bucket key prefix of the segments. */
-    readonly prefix: string;
+    /** The blobs of the segments, over the database of the hot events and the catalog. */
+    readonly blobs: BlobStore;
     /** Read the retention a scope's setting gives a kind with segments by one. */
     readonly settings: SettingRetention | undefined;
     /** The telemetry the archive traces on. */
@@ -69,12 +61,8 @@ export interface EventArchiveOptions {
 
 /** The segments of a store's scopes, written, compacted, expired and read back. */
 export class EventArchive {
-    /** The database of the hot events and the catalog. */
-    readonly #database: DatabaseConnection;
-    /** The bucket of each scope's segments. */
-    readonly #files: (scope: string) => Bucket;
-    /** The bucket key prefix. */
-    readonly #prefix: string;
+    /** The blobs of the segments, which their catalog rows keep alive. */
+    readonly #blobs: BlobStore;
     /** The reader of scopes' retention settings. */
     readonly #settings: SettingRetention | undefined;
     /** The spans and durations of the archive's verbs. */
@@ -82,12 +70,15 @@ export class EventArchive {
 
     /** Store segments as the options say. */
     constructor(options: EventArchiveOptions) {
-        // store the database, buckets, prefix and settings
-        this.#database = options.database;
-        this.#files = options.files;
-        this.#prefix = options.prefix;
+        // store the blobs and the settings
+        this.#blobs = options.blobs;
         this.#settings = options.settings;
         this.#scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
+    }
+
+    /** The database of the hot events, the catalog and the blobs. */
+    get #database(): DatabaseConnection {
+        return this.#blobs.database;
     }
 
     /** Flush a scope's oldest settled hot events into a catalogued segment, returning how many. */
@@ -166,7 +157,7 @@ export class EventArchive {
         // write their events as one segment, replacing their catalog rows together
         const read = await Promise.all(
             group.map((segment) =>
-                SegmentFile.decode(kind, scope, this.#file(scope, segment.file, segment.bytes), {
+                SegmentFile.decode(kind, scope, this.#file(segment.digest, segment.bytes), {
                     scopes: [scope],
                 }),
             ),
@@ -175,69 +166,25 @@ export class EventArchive {
             .flat()
             .toSorted((left, right) => left.time - right.time || (left.id < right.id ? -1 : 1));
         await this.#write(kind, scope, events, now, null, async (transaction) => {
-            await EventArchive.#retire(transaction, scope, group, now);
+            await EventArchive.#retire(transaction, group);
         });
 
         return group.length;
     }
 
-    /** Remove expired segments from the catalog, deleting their files with the same commit. */
-    expire(
-        segments: readonly Pick<ChosenSegment, "id" | "scope" | "file">[],
-        now: number,
-    ): Promise<void> {
+    /** Remove expired segments from the catalog, which leaves their blobs to collection. */
+    expire(segments: readonly Pick<ChosenSegment, "id">[]): Promise<void> {
         return this.#scope.span("destack.event.expire", {}, () =>
             this.#database.transaction(async (transaction) => {
-                for (const [scope, expired] of Map.groupBy(segments, (segment) => segment.scope)) {
-                    await EventArchive.#retire(transaction, scope, expired, now);
-                }
+                await EventArchive.#retire(transaction, segments);
             }),
         );
     }
 
-    /** Delete the files whose deletion came due, then their deletion rows. */
-    delete(scope: string, files: readonly string[]): Promise<void> {
-        return this.#scope.span("destack.event.delete", {}, async () => {
-            // delete the files, then their deletion rows
-            await this.#files(scope).delete([...files]);
-            await this.#database.transaction(
-                async (transaction) =>
-                    await transaction
-                        .delete(segmentDeletion)
-                        .where(inArray(segmentDeletion.file, [...files])),
-            );
-        });
-    }
-
-    /** Delete every segment file and every file pending deletion, then their rows. */
-    clear(): Promise<void> {
-        return this.#scope.span("destack.event.clear", {}, async () => {
-            // read every segment's and pending deletion's file by scope
-            const segments = await this.#database
-                .select({ scope: eventSegment.scope, file: eventSegment.file })
-                .from(eventSegment);
-            const deletions = await this.#database
-                .select({ scope: segmentDeletion.scope, file: segmentDeletion.file })
-                .from(segmentDeletion);
-            const scoped = Map.groupBy([...segments, ...deletions], (entry) => entry.scope);
-
-            // delete each scope's files, then the rows
-            for (const [scope, entries] of scoped) {
-                await this.#files(scope).delete(entries.map((entry) => entry.file));
-            }
-            await this.#database.transaction(async (transaction) => {
-                await transaction.delete(eventSegment);
-                await transaction.delete(segmentDeletion);
-            });
-        });
-    }
-
-    /** Remove segments from the catalog and record their files' deletion in one transaction. */
+    /** Remove segments from the catalog, ending their rows' references to their blobs. */
     static async #retire(
         transaction: DatabaseConnection,
-        scope: string,
-        segments: readonly Pick<ChosenSegment, "id" | "file">[],
-        now: number,
+        segments: readonly Pick<ChosenSegment, "id">[],
     ): Promise<void> {
         await transaction.delete(eventSegment).where(
             inArray(
@@ -245,10 +192,6 @@ export class EventArchive {
                 segments.map((segment) => segment.id),
             ),
         );
-        await transaction
-            .insert(segmentDeletion)
-            .values(segments.map((segment) => ({ file: segment.file, scope, deleteAt: now })))
-            .onConflictDoUpdate({ target: segmentDeletion.file, set: { deleteAt: now } });
     }
 
     /** Choose the catalogued segments that may contain the events a read selects. */
@@ -348,13 +291,13 @@ export class EventArchive {
         after: EventCursor | undefined,
         order: EventOrder,
     ): Promise<Event[] | undefined> {
-        // decode each segment, noticing a file deleted since it was chosen
+        // decode each segment, noticing a blob collected since it was chosen
         const decoded = await Promise.all(
             segments.map((segment) =>
                 SegmentFile.decode(
                     kind,
                     segment.scope,
-                    this.#file(segment.scope, segment.file, segment.bytes),
+                    this.#file(segment.digest, segment.bytes),
                     filter,
                 ).catch((error: unknown) => {
                     if (error instanceof DeletedSegment) {
@@ -396,26 +339,13 @@ export class EventArchive {
             return;
         }
 
-        // delete the file unless catalogued, after the upload's grace and once its lock lifts
+        // store the blob, locked until expiry for a locked kind
         const data = await SegmentFile.encode(kind, events);
-        const digest = await Digest.of(data, this.#database.state.environment.crypto);
+        const upload = await BlobUpload.bytes(data, this.#database.state.environment.crypto);
+        const { digest } = upload;
         const id = `${String(first.time)}-${String(last.time)}-${digest.slice(0, 16)}`;
-        const file = `${this.#directory(kind, scope)}/${id}.parquet`;
-        const graced = now + UPLOAD_GRACE_MILLISECONDS;
-        const deleteAt = kind.isLocked ? Math.max(graced, expiresAt) : graced;
-        await this.#database.transaction(
-            async (transaction) =>
-                await transaction
-                    .insert(segmentDeletion)
-                    .values({ file, scope, deleteAt })
-                    .onConflictDoNothing(),
-        );
-
-        // write and verify the file, locked until its segment expires when the kind is locked
-        await this.#files(scope).put(file, data, {
-            sha256: digest,
-            ...(kind.isLocked ? { retainUntil: new Date(expiresAt) } : {}),
-        });
+        const lease = kind.isLocked ? { until: expiresAt, isLocked: true } : undefined;
+        await this.#blobs.put([upload], lease);
 
         // catalog it with the caller's change
         await this.#database.transaction(async (transaction) => {
@@ -432,14 +362,12 @@ export class EventArchive {
                     keys: SegmentFile.keyIndex(kind, events),
                     ids: BloomFilter.build(events.map((event) => event.id)),
                     grams: BloomFilter.build(searchedGrams(kind, events)),
-                    file,
                     digest,
                     previous,
                     flushedAt: now,
                     expiresAt,
                 })
                 .onConflictDoNothing();
-            await transaction.delete(segmentDeletion).where(eq(segmentDeletion.file, file));
             await change(transaction);
         });
     }
@@ -465,28 +393,39 @@ export class EventArchive {
             .orderBy(asc(eventSegment.from));
     }
 
-    /** Build the bucket directory of a scope's segments of a kind. */
-    #directory(kind: EventKind, scope: string): string {
-        return `${this.#prefix}/${kind.package.id}/${kind.name}/${scope}`;
-    }
-
-    /** Read a segment file through ranged reads of its scope's bucket. */
-    #file(scope: string, key: string, byteLength: number): AsyncBuffer {
-        const bucket = this.#files(scope);
+    /** Read a segment's blob through ranged reads, placing it on the first read. */
+    #file(digest: Digest, byteLength: number): AsyncBuffer {
+        let placed: Promise<BlobPlacement> | undefined;
 
         return {
             byteLength,
             slice: async (start, end = byteLength) => {
-                const data = await bucket.get(key, {
-                    range: { offset: start, length: end - start },
-                });
-                if (data === null) {
-                    throw new DeletedSegment(key);
-                }
+                // read the range from where the blob lies
+                placed ??= this.#place(digest);
+                const placement = await placed;
+                try {
+                    const data = await gathered(
+                        this.#blobs.slicePlaced(placement, start, end - start),
+                    );
 
-                return data.arrayBuffer();
+                    return data.buffer;
+                } catch (error) {
+                    // fail as a deleted segment if collected meanwhile
+                    await this.#place(digest);
+                    throw error;
+                }
             },
         };
+    }
+
+    /** Read where a segment's blob lies, failing once a collection deleted it. */
+    async #place(digest: Digest): Promise<BlobPlacement> {
+        const [placement] = await this.#blobs.placements([digest]);
+        if (placement === undefined) {
+            throw new DeletedSegment(digest);
+        }
+
+        return placement;
     }
 }
 
