@@ -1,4 +1,4 @@
-import { blobTable, inArray } from "@destack/db";
+import { blobTable, DATABASE_FORMAT, inArray } from "@destack/db";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { LocalBlobStorage } from "@destack/bucket/bun";
 import { BlobStore } from "@destack/db/database";
@@ -1095,8 +1095,9 @@ export class LocalBuildStore
         }
         const cache = named ?? join(await environment.files.cacheDirectory(), CACHE_DIRECTORY);
 
-        // keep each compiler version's stores apart, so code that writes another format never opens them
-        const directory = join(cache, `v${String(COMPILER_VERSION)}`, use);
+        // separate the stores by compiler version and database format
+        const version = `v${String(COMPILER_VERSION)}.${String(DATABASE_FORMAT)}`;
+        const directory = join(cache, version, use);
 
         return await LocalBuildStore.open(directory, environment);
     }
