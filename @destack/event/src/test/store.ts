@@ -36,7 +36,7 @@ const START = Date.UTC(2026, 9, 1);
 export function testKind<Fields extends EventKeyFields, Data extends JsonValue>(
     description: Omit<EventKindDescription<Fields, Data>, "table">,
     search: readonly string[] = [],
-    storage: TableStorage = "table",
+    buffer: TableStorage = "table",
 ): EventKind<Fields, Data> {
     // lay out a column per key beside the event columns
     const name = `event_${description.name.replaceAll("-", "_")}`;
@@ -68,7 +68,7 @@ export function testKind<Fields extends EventKeyFields, Data extends JsonValue>(
         name,
         builders,
         {
-            log: storage === "log" ? { retention: "checkpoint" } : { appendOnly: true },
+            log: buffer === "log" ? { retention: "checkpoint" } : { appendOnly: true },
             fullText: search,
             constraints: (built) => [
                 index(`${name}_time`).on(built.scope, built.time, built.id),

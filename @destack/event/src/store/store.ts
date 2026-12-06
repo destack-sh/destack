@@ -177,7 +177,7 @@ export class EventStore {
 
         return [
             ...[...this.#kinds.values()]
-                .filter((kind) => kind.storage === "table")
+                .filter((kind) => kind.buffer === "table")
                 .map((kind): Controller => ({
                     name: ControlLoop.controllerName(kind.table, "flush"),
                     table: kind.table,
@@ -212,7 +212,7 @@ export class EventStore {
     /** Declare the cursors flushing the hot events in the log. */
     cursors(): Cursor[] {
         return [...this.#kinds.values()]
-            .filter((kind) => kind.storage === "log")
+            .filter((kind) => kind.buffer === "log")
             .map((kind): Cursor => {
                 // read the kind's checkpoint and how long a page waits
                 const name = EventStore.#flushCheckpoint(kind);
@@ -349,7 +349,7 @@ export class EventStore {
                 before.id !== after.id ||
                 before.time !== after.time,
         );
-        if (kind.storage !== "log") {
+        if (kind.buffer !== "log") {
             throw new TypeError(
                 `event kind '${kind.key}' stores its hot events in a table, which only appends`,
             );
@@ -497,7 +497,7 @@ export class EventStore {
                 undefined,
                 "ascending",
                 async () =>
-                    kind.storage === "log"
+                    kind.buffer === "log"
                         ? { rows: [], events: await this.#logged(kind, filter) }
                         : { rows: await this.#hotSeries(kind, filter, series), events: [] },
             );
@@ -652,7 +652,7 @@ export class EventStore {
         transaction: DatabaseConnection,
     ): Promise<void> {
         // append the log's hot events as inserts of the kind's table
-        if (kind.storage === "log") {
+        if (kind.buffer === "log") {
             await transaction.log.append(
                 kind.table,
                 stored.map((event) => ({ operation: "insert", after: kind.row(event) })),
@@ -806,7 +806,7 @@ export class EventStore {
         order: EventOrder,
     ): Promise<{ readonly events: Event[]; readonly shadowed: ReadonlySet<string> }> {
         // take the selected hot events past the cursor in page order
-        if (kind.storage === "log") {
+        if (kind.buffer === "log") {
             const direction = order === "ascending" ? 1 : -1;
             const match = EventFilter.match(kind, filter);
             const latest = await this.#logged(kind, filter);

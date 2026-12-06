@@ -275,7 +275,7 @@ export class EventArchive {
             )
             .orderBy(asc(eventSegment.from), asc(eventSegment.id));
         // choose by key values unless a log kind updates them
-        const isUpdated = kind.storage === "log";
+        const isUpdated = kind.buffer === "log";
         const held = isUpdated
             ? segments
             : segments.filter((segment) => SegmentFile.mayHold(kind, segment.keys, filter));
@@ -349,7 +349,7 @@ export class EventArchive {
         order: EventOrder,
     ): Promise<Event[] | undefined> {
         // decode each segment
-        const decoding = kind.storage === "log" ? { scopes: filter.scopes } : filter;
+        const decoding = kind.buffer === "log" ? { scopes: filter.scopes } : filter;
         const decoded = await Promise.all(
             segments.map((segment) =>
                 SegmentFile.decode(

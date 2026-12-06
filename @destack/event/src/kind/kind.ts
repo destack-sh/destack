@@ -279,8 +279,8 @@ export class EventKind<
         return recorded === undefined ? undefined : Histogram.parse(recorded);
     }
 
-    /** Where the hot events live. */
-    get storage(): TableStorage {
+    /** Where the events wait before they flush: a table or the log. */
+    get buffer(): TableStorage {
         return this.table[TABLE].storage;
     }
 

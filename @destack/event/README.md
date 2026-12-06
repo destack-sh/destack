@@ -61,7 +61,7 @@ Packages declare kinds as object types with `storage: { kind: "events" }`, whose
 | ----------------------- | --------------------- | ------------------------------------------------------------------------------------------- |
 | `package`, `name`       | the object's          | the declaring package, and the kind's name, such as `call`                                  |
 | `table`, `keys`, `data` | the object's fields   | the table of hot events, the query keys' schemas, and the data's schema                     |
-| `table` storage         | `storage`             | where hot events live: `"table"` by default, or `"log"`, the table's change entries alone   |
+| `table` storage         | `buffer`              | where events wait before they flush: `"table"` by default, or `"log"`, its change entries   |
 | `policy.flush`          | `flush`               | when a scope's hot events flush into a segment: `maxAge` of the oldest, or `maxRows`        |
 | `policy.retention`      | `retention`           | how long segments stay: milliseconds, or `{ setting }`, a package setting of days per scope |
 | `delivery`              | `delivery`            | `"exactly-once"`, appended in the caller's transaction, or `"at-most-once"` outside it      |
