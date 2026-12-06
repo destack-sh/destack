@@ -246,6 +246,20 @@ A `*.scenario.ts` module plays its exported scenarios through the drivers that `
 | `src/note/note.scenario.ts` | the scenarios, each a `defineScenario` export         |
 | `src/test/index.ts`         | the drivers, such as `ObjectDriver`, and the test kit |
 
+### Profile a test
+
+Bun profiles processes but not worker threads, so profile a test in a forked process.
+The fork writes the largest profile; its stacks end at each await, so group samples by their nearest package frame.
+
+```sh
+# run from the package's directory, with the variables the test command sets
+BUN_OPTIONS="--cpu-prof --cpu-prof-dir=/tmp/profiles" \
+DESTACK_VERSION=<version> DESTACK_TEST_TIERS=unit,scenario DESTACK_TEST_RUNTIME=bun \
+bun --bun --conditions=development <vitest>/vitest.mjs run \
+    --config ../test/src/plan/vitest.ts --configLoader native \
+    --pool=forks --maxWorkers=1 --testNamePattern "role.create" src/scenario/role.scenario.ts
+```
+
 ## Conventions
 
 ### Titles
