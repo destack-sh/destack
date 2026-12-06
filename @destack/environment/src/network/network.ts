@@ -212,8 +212,21 @@ export const Network: {
     browser: {
         origin: undefined,
         fetch: async (request, options) => {
+            // read a network error, a TypeError from the browser's fetch, as its peer being unavailable
+            const response = await Network.system
+                .fetch(request, options)
+                .catch((error: unknown) => {
+                    if (error instanceof TypeError && !request.signal.aborted) {
+                        throw NetworkError.of(
+                            "FETCH_UNAVAILABLE",
+                            `address '${request.url}' is unavailable: ${error.message}`,
+                            { cause: error },
+                        );
+                    }
+                    throw error;
+                });
+
             // answer a response without a body as it is
-            const response = await Network.system.fetch(request, options);
             if (response.body === null) {
                 return response;
             }

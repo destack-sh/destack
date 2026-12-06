@@ -14,6 +14,7 @@ export const NetworkError = defineErrorFamily(
             OPERATION_UNSUPPORTED: {},
 
             // unavailable
+            FETCH_UNAVAILABLE: {},
             RESOLVE_UNAVAILABLE: {},
         },
         audience: "host",
