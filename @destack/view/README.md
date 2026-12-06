@@ -259,19 +259,19 @@ interface ActionHandler {
 }
 ```
 
-`provide(() => place)` gives a `Place` to the actions inside one element, and `provideOnPage` gives one to the whole page.
+`place(at)` gives a `Place` to the actions inside one element, and `placeOnPage` gives one to the whole page.
 An action reads its inputs from the nearest place.
 
 ```tsx
 import { type ObjectType, Place } from "@destack/object";
-import { provide } from "@destack/view";
+import { place } from "@destack/view";
 
 declare const task: ObjectType;
 declare const scope: string;
 declare const id: string;
 declare const title: string;
 
-<li ref={provide(() => Place.current(task.reference(scope, id)))}>{title}</li>;
+<li ref={place(() => Place.current(task.reference(scope, id)))}>{title}</li>;
 ```
 
 `useAction(() => ({ action, element }))` follows the state of an action at an element, such as whether it is enabled.
