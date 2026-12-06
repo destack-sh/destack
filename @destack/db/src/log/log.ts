@@ -1182,17 +1182,20 @@ export class Log {
     ): Promise<Record<string, unknown>[]> {
         // read through the statement of the selection's shape
         const isScoped = selection.scopes !== undefined;
-        const isMatched = isScoped && selection.contains !== undefined;
+        const key = this.#key(selection);
+        const isKeyed = key !== null;
         const statement =
             options.transaction === undefined
-                ? isMatched
-                    ? ENTRY_READS.matchedPage
+                ? isKeyed
+                    ? ENTRY_READS.keyedPage
                     : isScoped
                       ? ENTRY_READS.scopedPage
                       : ENTRY_READS.page
-                : isScoped
-                  ? ENTRY_READS.scopedRest
-                  : ENTRY_READS.rest;
+                : isKeyed
+                  ? ENTRY_READS.keyedRest
+                  : isScoped
+                    ? ENTRY_READS.scopedRest
+                    : ENTRY_READS.rest;
 
         return statement.all(this.database, {
             after,
@@ -1200,8 +1203,31 @@ export class Log {
             scopes: JSON.stringify(selection.scopes ?? []),
             limit: options.limit ?? null,
             transaction: options.transaction ?? null,
-            contains: selection.contains ?? null,
+            key,
         });
+    }
+
+    /** Encode a selection's row key as the log records it, null without one. */
+    #key(selection: ChangeSelection<Table>): string | null {
+        // read every row without a key
+        const { key, tables, scopes } = selection;
+        if (key === undefined) {
+            return null;
+        }
+
+        // require one table and listed scopes
+        const [table] = tables;
+        if (table === undefined || tables.length > 1 || scopes === undefined) {
+            throw new TypeError("cannot read a row's changes outside listed scopes of one table");
+        }
+
+        // encode the key columns in key order
+        const image = imageOf(table, key, this.database.dialect);
+        const description = present(describeLog(table), `the log of '${table[TABLE].sqlName}'`);
+
+        return JSON.stringify(
+            description.key.map((name) => present(image[name], `key column '${name}'`)),
+        );
     }
 }
 
@@ -1245,13 +1271,14 @@ const SERIALIZE = new Statement(
 
 /** The statements reading log entries after a sequence: a page or a transaction's rest. */
 const ENTRY_READS = {
-    page: entryRead({ tables: "listed", isScoped: false, isMatched: false, part: "page" }),
-    scopedPage: entryRead({ tables: "listed", isScoped: true, isMatched: false, part: "page" }),
-    matchedPage: entryRead({ tables: "listed", isScoped: true, isMatched: true, part: "page" }),
-    rest: entryRead({ tables: "listed", isScoped: false, isMatched: false, part: "rest" }),
-    scopedRest: entryRead({ tables: "listed", isScoped: true, isMatched: false, part: "rest" }),
-    every: entryRead({ tables: "every", isScoped: false, isMatched: false, part: "page" }),
-    everyRest: entryRead({ tables: "every", isScoped: false, isMatched: false, part: "rest" }),
+    page: entryRead({ tables: "listed", isScoped: false, isKeyed: false, part: "page" }),
+    scopedPage: entryRead({ tables: "listed", isScoped: true, isKeyed: false, part: "page" }),
+    keyedPage: entryRead({ tables: "listed", isScoped: true, isKeyed: true, part: "page" }),
+    rest: entryRead({ tables: "listed", isScoped: false, isKeyed: false, part: "rest" }),
+    scopedRest: entryRead({ tables: "listed", isScoped: true, isKeyed: false, part: "rest" }),
+    keyedRest: entryRead({ tables: "listed", isScoped: true, isKeyed: true, part: "rest" }),
+    every: entryRead({ tables: "every", isScoped: false, isKeyed: false, part: "page" }),
+    everyRest: entryRead({ tables: "every", isScoped: false, isKeyed: false, part: "rest" }),
 };
 
 /** Which entries a read takes: its tables, whether in listed scopes only, and which part. */
@@ -1260,8 +1287,8 @@ interface EntryShape {
     readonly tables: "listed" | "every";
     /** Whether the read keeps the listed scopes only. */
     readonly isScoped: boolean;
-    /** Whether the read keeps only rows whose image contains a text. */
-    readonly isMatched: boolean;
+    /** Whether the read keeps one row's changes. */
+    readonly isKeyed: boolean;
     /** A page up to a limit, or the rest of one transaction. */
     readonly part: "page" | "rest";
 }
@@ -1306,7 +1333,7 @@ function entryRead(shape: EntryShape): Statement {
                     ${shape.part === "rest" ? sql`AND "transaction" = ${value("transaction")}` : sql``}
                     ${shape.tables === "listed" ? sql`AND ${listed(sql`"table"`, value("tables"))}` : sql``}
                     ${shape.isScoped ? sql`AND ${listed(sql`scope`, value("scopes"))}` : sql``}
-                    ${shape.isMatched ? contains(value("contains")) : sql``}
+                    ${shape.isKeyed ? keyed(value("key")) : sql``}
                 ORDER BY sequence
                 ${shape.part === "rest" ? sql`` : sql`LIMIT ${value("limit")}`}
             )
@@ -1318,11 +1345,11 @@ function entryRead(shape: EntryShape): Statement {
     );
 }
 
-/** Keep the entries whose row image contains a text. */
-function contains(text: SQLWrapper): SQLWrapper {
+/** Keep the entries of one row key. */
+function keyed(key: SQLWrapper): SQLWrapper {
     return dialectSQL({
-        sqlite: sql`AND instr("row", ${text}) > 0`,
-        postgresql: sql`AND strpos("row"::TEXT, ${text}) > 0`,
+        sqlite: sql`AND key = json(${key})`,
+        postgresql: sql`AND key = ${key}::JSONB`,
     });
 }
 

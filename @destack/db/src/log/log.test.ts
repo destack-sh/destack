@@ -470,6 +470,36 @@ test("read scope changes with images", async () => {
     ]);
 });
 
+test("read one row's changes", async () => {
+    // write two notes, b titled like a's key
+    const { database } = await open();
+    await database.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values([first, { ...first, id: "b", title: "a" }])
+            .execute(),
+    );
+
+    // read a's change alone, and refuse a key outside listed scopes
+    const page = await database.log.read({
+        tables: [note],
+        after: 0,
+        scopes: ["inbox"],
+        key: { id: "a" },
+    });
+    const unscoped = database.log.read({ tables: [note], after: 0, key: { id: "a" } });
+    expect({
+        keys: page.changes.map((change) => change.key),
+        unscoped: await unscoped.then(
+            () => "read",
+            (error: unknown) => String(error),
+        ),
+    }).toEqual({
+        keys: [{ id: "a" }],
+        unscoped: "TypeError: cannot read a row's changes outside listed scopes of one table",
+    });
+});
+
 test("wait for positions", async () => {
     const { storage, database } = await open("file");
     const other = await storage.connect(changeTables);

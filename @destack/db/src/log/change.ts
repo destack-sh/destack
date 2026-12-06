@@ -144,6 +144,6 @@ export interface ChangeSelection<Definition extends Table> {
     readonly limit?: number;
     /** The scopes to read. */
     readonly scopes?: readonly string[];
-    /** A text the row images contain. */
-    readonly contains?: string;
+    /** The primary key of the one row to read, in the listed scopes of one table. */
+    readonly key?: Key<Definition>;
 }
