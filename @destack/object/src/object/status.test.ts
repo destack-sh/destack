@@ -22,7 +22,7 @@ const BLOCKED = { status: "false", reason: "RELEASE_BLOCKED", message: "blocked"
 function read(conditions: Status["conditions"]) {
     const status = { generation: 2, conditions };
 
-    return [Status.progress(status, CONDITIONS), Status.cause(status, CONDITIONS)?.name ?? null];
+    return [Status.progress(status, CONDITIONS), Status.cause(status, CONDITIONS)];
 }
 
 test("read a record's progress from its conditions", () => {
@@ -37,14 +37,14 @@ test("read a record's progress from its conditions", () => {
         current: read({ place: at(2, SYNCED), limit: at(2, SYNCED) }),
     }).toEqual({
         // wait on the first declared condition yet to observe
-        unobserved: ["waiting", "place"],
-        partial: ["waiting", "limit"],
-        // wait on a failure of the earlier change, as the condition has not decided the latest one
-        stale: ["waiting", "limit"],
-        waiting: ["waiting", "limit"],
+        unobserved: ["waiting", { name: "place", progress: "waiting", condition: null }],
+        partial: ["waiting", { name: "limit", progress: "waiting", condition: null }],
+        // wait without the earlier change's failure
+        stale: ["waiting", { name: "limit", progress: "waiting", condition: null }],
+        waiting: ["waiting", { name: "limit", progress: "waiting", condition: at(2, MOVING) }],
         // rank approval over a wait, and a failure over both
-        approval: ["approval", "limit"],
-        failed: ["failed", "limit"],
+        approval: ["approval", { name: "limit", progress: "approval", condition: at(2, APPROVAL) }],
+        failed: ["failed", { name: "limit", progress: "failed", condition: at(2, BLOCKED) }],
         current: ["current", null],
     });
 });
@@ -55,5 +55,15 @@ test("count other conditions at the latest generation only", () => {
     expect({
         taken: read({ ...synced, claim: at(2, { ...BLOCKED, reason: "NameTaken" }) }),
         earlier: read({ ...synced, claim: at(1, { ...BLOCKED, reason: "NameTaken" }) }),
-    }).toEqual({ taken: ["failed", "claim"], earlier: ["current", null] });
+    }).toEqual({
+        taken: [
+            "failed",
+            {
+                name: "claim",
+                progress: "failed",
+                condition: at(2, { ...BLOCKED, reason: "NameTaken" }),
+            },
+        ],
+        earlier: ["current", null],
+    });
 });
