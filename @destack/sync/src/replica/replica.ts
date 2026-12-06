@@ -90,8 +90,8 @@ const LAPSE_RETRY = RetryPolicy.of({ maximumAttempts: 5 });
 /** How a follow waits out its issuer refusing the follower: from 1 s, at most 100 s apart. */
 const REFUSAL_RETRY = RetryPolicy.of();
 
-/** How a follow waits out a source it lost before any page: from 1 s, at most 100 s apart. */
-const LOSS_RETRY = RetryPolicy.of();
+/** How a follow waits out a lost source: from 1 s, at most 5 s apart, jittered, as sockets do. */
+const LOSS_RETRY = RetryPolicy.of({ maximumInterval: 5000, jitter: "full" });
 
 /** A group's values as a retained group's canonical JSON text has them. */
 const GroupValues = schema.record(schema.string(), Scalar);
