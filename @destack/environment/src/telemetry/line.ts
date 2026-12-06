@@ -66,6 +66,8 @@ export class LineExporter {
     readonly #threshold: SeverityNumber;
     /** The format each record prints in. */
     readonly #format: LogFormat;
+    /** Whether a write failed, as the output's reader is gone. */
+    #isClosed = false;
 
     /** Export through a writer of the runtime's own log, printing as the options ask. */
     constructor(
@@ -142,7 +144,21 @@ export class LineExporter {
             ...(parent === undefined ? {} : { parent_span_id: parent }),
             ...(links.length === 0 ? {} : { links: links.join(",") }),
         });
-        this.#write(`${line}\n`, severity);
+        this.#print(`${line}\n`, severity);
+    }
+
+    /** Write a line until a write fails, raising that failure once, as a broken pipe does. */
+    #print(line: string, severity: SeverityNumber): void {
+        // drop lines once the output failed, so its failure never writes through it again
+        if (this.#isClosed) {
+            return;
+        }
+        try {
+            this.#write(line, severity);
+        } catch (error) {
+            this.#isClosed = true;
+            throw error;
+        }
     }
 
     /** The log record exporter, writing each record as one line, an exception with its stack. */
@@ -152,7 +168,7 @@ export class LineExporter {
                 // write each record from the threshold on
                 const severity = record.severityNumber ?? SeverityNumber.UNSPECIFIED;
                 if (severity >= this.#threshold) {
-                    this.#write(`${this.#record(record)}\n`, severity);
+                    this.#print(`${this.#record(record)}\n`, severity);
                 }
             }
             done({ code: ExportResultCode.SUCCESS });
