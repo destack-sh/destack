@@ -359,8 +359,15 @@ export class Compiler implements AsyncDisposable {
         // bound diagnostics retained from compiler tools
         void this.#diagnose(sandbox, fail).catch(fail);
 
+        // time the compiler's load
+        const started = Promise.withResolvers<void>();
+        void closed.then(() => started.reject(this.#failure));
+        void this.#scope
+            .span("destack.compiler.load", {}, () => started.promise)
+            .catch(() => undefined);
+
         // deliver each response to the pending build
-        void this.#deliver(sandbox, input).catch(fail);
+        void this.#deliver(sandbox, input, started).catch(fail);
 
         return closed;
     }
@@ -405,6 +412,7 @@ export class Compiler implements AsyncDisposable {
     async #deliver(
         sandbox: Sandbox,
         input: WritableStreamDefaultWriter<Uint8Array>,
+        started: PromiseWithResolvers<void>,
     ): Promise<void> {
         for await (const message of readMessages(sandbox.stdout, (value) =>
             CompilerMessage.parse(value),
@@ -414,8 +422,12 @@ export class Compiler implements AsyncDisposable {
                 return;
             }
 
+            // end the compiler's load
+            if (message.kind === "start") {
+                started.resolve();
+            }
             // deliver a result to its request
-            if (message.kind === "result") {
+            else if (message.kind === "result") {
                 const pending = this.#pending;
                 if (pending === undefined) {
                     throw BuildError.of(
