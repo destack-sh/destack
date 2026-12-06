@@ -6,6 +6,7 @@ import { Runtime } from "../runtime/index.ts";
 import { WorkloadDescription } from "./workload.ts";
 import { ViewDescription } from "./view.ts";
 import { DeclarationName } from "../definition/package.ts";
+import { PackageError } from "../error/index.ts";
 
 /** A compiled entry: its emitted file and the dependency specifiers its chunks import. */
 export const PackageChunk = schema.object({
@@ -155,6 +156,22 @@ export const ImportMap = Object.assign(importMap, {
         return { modules, statics, isOpen };
     },
 
+    /** Merge maps into one, refusing a specifier two of them map apart in one scope. */
+    merge(maps: readonly ImportMap[]): ImportMap {
+        const merged: ImportMap = { imports: {}, scopes: {} };
+        for (const map of maps) {
+            // merge the top-level imports
+            merged.imports = mergeScope("imports", merged.imports, map.imports);
+
+            // merge each scope
+            for (const [prefix, scope] of Object.entries(map.scopes)) {
+                merged.scopes[prefix] = mergeScope(prefix, merged.scopes[prefix] ?? {}, scope);
+            }
+        }
+
+        return merged;
+    },
+
     /** List the builds a map's URLs point into below a URL prefix, its root's own left out. */
     builds(map: ImportMap, base: string): Set<Digest> {
         // read the build digest leading each URL below the prefix
@@ -212,6 +229,25 @@ export const ImportMap = Object.assign(importMap, {
 });
 /** An import map, as browsers read it: module specifiers to URLs, with scopes by URL prefix. */
 export type ImportMap = schema.Infer<typeof importMap>;
+
+/** Merge one scope's imports into another's, refusing a specifier they map apart. */
+function mergeScope(
+    scope: string,
+    merged: Readonly<Record<string, string>>,
+    added: Readonly<Record<string, string>>,
+): Record<string, string> {
+    for (const [specifier, url] of Object.entries(added)) {
+        const known = merged[specifier];
+        if (known !== undefined && known !== url) {
+            throw PackageError.of(
+                "BUILD_INVALID",
+                `import map is invalid: '${specifier}' in '${scope}' maps to both '${known}' and '${url}'`,
+            );
+        }
+    }
+
+    return { ...merged, ...added };
+}
 
 /** List the maps a module resolves along: its scopes, most specific first, then the imports. */
 function chainOf(map: ImportMap, referrer: string): Readonly<Record<string, string>>[] {

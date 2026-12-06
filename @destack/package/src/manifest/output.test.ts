@@ -1,5 +1,5 @@
 import { testSimulation } from "@destack/test/world";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { type Digest, found } from "@destack/schema";
 import { MemoryBuild } from "../test/memory.ts";
 import { ImportMap } from "./output.ts";
@@ -177,4 +177,29 @@ test("reach modules across builds", async () => {
         `${openDigest}/output/workerd/a.js`,
         `${openDigest}/output/workerd/lazy.js`,
     ]);
+});
+
+test("merge import maps", async () => {
+    // merge two maps sharing a scope, then two mapping one specifier apart
+    const first = { imports: { app: "/app.js" }, scopes: { "/lib/": { util: "/util.js" } } };
+    const second = {
+        imports: { tool: "/tool.js" },
+        scopes: { "/lib/": { util: "/util.js", deep: "/deep.js" } },
+    };
+    const apart = { imports: {}, scopes: { "/lib/": { util: "/other.js" } } };
+
+    expect({
+        merged: ImportMap.merge([first, second]),
+        refused: await refusal(() => ImportMap.merge([first, apart])),
+    }).toEqual({
+        merged: {
+            imports: { app: "/app.js", tool: "/tool.js" },
+            scopes: { "/lib/": { util: "/util.js", deep: "/deep.js" } },
+        },
+        refused: [
+            "BAD_REQUEST",
+            "BUILD_INVALID",
+            "import map is invalid: 'util' in '/lib/' maps to both '/util.js' and '/other.js'",
+        ],
+    });
 });

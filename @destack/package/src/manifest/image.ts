@@ -454,6 +454,35 @@ export const BuildImage = Object.assign(image, {
 
         return map;
     },
+
+    /** Map an image's modules for a process it shares with other images. */
+    async scope(
+        value: BuildImage,
+        runtime: Runtime,
+        base: string,
+        linked: ReadonlyMap<string, BuildImage>,
+        read: (manifest: Digest) => Promise<BuildManifest>,
+    ): Promise<ImportMap> {
+        // map every export the image's builds import
+        const map = await BuildImage.imports(value, runtime, base, linked, read, "export");
+
+        // map the root's exports at the top, below its build's prefix
+        const prefix = `${base}${value.root}/`;
+        const root = await read(value.root);
+        const { name } = BuildManifest.package(root);
+        const exports = BuildManifest.outputs(root, runtime).flatMap((output) =>
+            Object.entries(output.exports).map(([subpath, exported]) => {
+                const specifier = subpath === "." ? name : `${name}${subpath.slice(1)}`;
+
+                return [specifier, `${prefix}${exported.path}`] as const;
+            }),
+        );
+
+        // scope the root's own imports to its prefix
+        const scope = { ...map.scopes[prefix], ...map.imports };
+
+        return { imports: Object.fromEntries(exports), scopes: { ...map.scopes, [prefix]: scope } };
+    },
 });
 
 /** A root build and every build it runs with, each with the build its requirements resolve to. */

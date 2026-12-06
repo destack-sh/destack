@@ -4,3 +4,10 @@ declare module "destack:distribution" {
     const manifest: unknown;
     export default manifest;
 }
+
+/** The exports of a Worker's releases its deploy compiled in, supplied to its bundle. */
+declare module "destack:imports" {
+    /** The loader of each export, by specifier. */
+    const imports: Readonly<Record<string, () => Promise<unknown>>>;
+    export default imports;
+}

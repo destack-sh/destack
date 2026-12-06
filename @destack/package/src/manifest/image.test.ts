@@ -247,6 +247,33 @@ test("map browser modules by scope", async () => {
     });
 });
 
+test("scope an image for a shared process", async () => {
+    // store a library and an application whose view imports it
+    const { crypto } = testSimulation().environment("test");
+    const { put, read } = stored();
+    const library = await put(
+        await written({ "src/library.ts": "export {};\n" }, crypto, browserOutputs({ ".": [] })),
+    );
+    const application = await put(
+        await written(
+            SOURCES,
+            crypto,
+            browserOutputs({ "./view": ["@example/library"] }, "./view"),
+        ),
+    );
+
+    // map the application's exports at the top and its imports in its own scope
+    const image = imageOf(application, { "@example/library": library });
+    const map = await BuildImage.scope(image, "browser", "/b/", new Map(), read);
+    expect(map).toEqual({
+        imports: { "@example/answer/view": `/b/${application}/browser/view.js` },
+        scopes: {
+            [`/b/${application}/`]: { "@example/library": `/b/${library}/browser/index.js` },
+            [`/b/${library}/`]: {},
+        },
+    });
+});
+
 test("remap libraries builtins import", async () => {
     // store a library whose stack export imports an extra library, and a builtin importing that export
     const { crypto } = testSimulation().environment("test");

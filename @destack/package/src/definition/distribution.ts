@@ -13,6 +13,9 @@ export const DISTRIBUTION_LAYER = "releases";
 /** The module a Worker's bundle reads its distribution's manifest from, supplied by its deploy. */
 export const DISTRIBUTION_MODULE = "destack:distribution";
 
+/** The module a Worker's bundle imports its releases' exports from, supplied by its deploy. */
+export const IMPORTS_MODULE = "destack:imports";
+
 /** The platforms an image runs on: a Bun host's `os-architecture`, or workerd. */
 const platformSchema = schema.enum([
     "darwin-arm64",
