@@ -29,10 +29,13 @@ import { planTables, upsertPredefined } from "../migration/plan.ts";
 import { type TestProject, testTarget } from "@destack/test";
 import { type DigestCrypto, present, Uuid } from "@destack/schema";
 import { DatabaseImage } from "./image.ts";
-import { testImages } from "@destack/test/scenario";
+import { testImageStore, testImages } from "@destack/test/scenario";
 
 /** The host the harness keeps files and schemas on, shared by the test processes of a run. */
 const HOST = testHost();
+
+/** The directory of migrated SQLite templates in a run's images, one per declared state. */
+const TEMPLATE_DIRECTORY = "template";
 
 // remove the databases of ended test processes, once per process before its first
 BunFileSystem.prune("destack-test-");
@@ -933,7 +936,7 @@ function replicatedOf(tables: declaration.Database | readonly Table[]): Readonly
     return "tables" in tables ? tables.replicated : new Set<string>();
 }
 
-/** Migrate a SQLite file once per declared state, stored on disk under its digest. */
+/** Migrate a SQLite file once per declared state, stored in the run's images under its digest. */
 async function sqliteTemplate(
     tables: readonly Table[],
     isReplica: boolean,
@@ -957,7 +960,7 @@ async function sqliteTemplate(
         createState(),
         createStamp(),
     ]);
-    const directory = join(await HOST.files.runtimeDirectory(), "destack-template");
+    const directory = join((await testImageStore()).directory, TEMPLATE_DIRECTORY);
     const file = join(directory, `${await digestOf(layout, environment.crypto)}.db`);
 
     // reuse the file another test migrated for the state and log
@@ -965,16 +968,20 @@ async function sqliteTemplate(
         return file;
     }
 
-    // migrate a file beside it and checkpoint its WAL, then move it in whole, recording to the host as shared setup
-    await HOST.files.mkdir(directory, { recursive: true });
-    const written = join(directory, `${Uuid.v7(HOST)}.db`);
+    // migrate a file in a directory of its own, folding its WAL in, recording to the host as shared setup
+    const building = join(directory, Uuid.v7(HOST));
+    await HOST.files.mkdir(building, { recursive: true });
+    const written = join(building, "template.db");
     const database = await sqlite.connectBunSqlite(written, tables, {
         environment: { ...environment, telemetry: HOST.telemetry },
     });
     await database.migrate(tables, { isReplica, replicated });
-    await database.executeScript("PRAGMA wal_checkpoint(TRUNCATE)");
+    await database.executeScript("PRAGMA journal_mode = DELETE");
     await database.close();
+
+    // move the file in whole, then remove its directory with the index file macOS's SQLite leaves
     await HOST.files.rename(written, file);
+    await HOST.files.remove(building, { recursive: true });
 
     return file;
 }
