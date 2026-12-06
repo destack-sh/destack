@@ -19,6 +19,7 @@ import type { SessionStore } from "./session.ts";
 import type { SignUp } from "../better-auth/sign-up.ts";
 import type { Environment, Listener, Server } from "@destack/environment";
 import type {} from "@destack/package/import-meta";
+import { TelemetryScope } from "@destack/telemetry";
 import { AccountError } from "../error/error.ts";
 import { OAuthError } from "../authentication/token.ts";
 
@@ -80,10 +81,13 @@ export interface EmailSignIn {
 export class NativeClient implements LoginCredential {
     /** What the client signs people in with. */
     readonly #options: NativeClientOptions;
+    /** The scope that times the client's refreshes. */
+    readonly #scope: TelemetryScope;
 
     /** Sign people in with an issuer, the keychain's refresh tokens and the client's logins. */
     constructor(options: NativeClientOptions) {
         this.#options = options;
+        this.#scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
     }
 
     /** Sign a person in through the browser with PKCE and a loopback redirect. */
@@ -242,7 +246,12 @@ export class NativeClient implements LoginCredential {
     }
 
     /** Refresh a login's account token, storing the refresh token the issuer rotates to. */
-    async issue(signedIn: Login): Promise<string> {
+    issue(signedIn: Login): Promise<string> {
+        return this.#scope.span("destack.login.refresh", {}, () => this.#refresh(signedIn));
+    }
+
+    /** Refresh a login's account token through the keychain's refresh token. */
+    async #refresh(signedIn: Login): Promise<string> {
         // read the refresh token the keychain stores, refusing a signed-out person
         const { sessions } = this.#options;
         const refreshToken = await sessions.load(signedIn.row);
@@ -278,7 +287,7 @@ export class NativeClient implements LoginCredential {
             }
             // refresh with the token another process rotated to meanwhile
             else {
-                return await this.issue(signedIn);
+                return await this.#refresh(signedIn);
             }
         }
         const tokens = refreshed;
