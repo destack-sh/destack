@@ -1330,7 +1330,7 @@ async function follow(
 
 /** Report whether a replica key follows a shape at the universe. */
 function isUniverseKey(key: string): boolean {
-    return key.endsWith(`:${Scope.universe.id} ${Scope.universe.id}`);
+    return key.endsWith(` ${Scope.universe.id}`);
 }
 
 /** Build the identifier of a numbered card. */
