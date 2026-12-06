@@ -215,7 +215,7 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly permission: OptionOf<Configuration, "permission", string>;
     /** Whether the method changes state. */
     readonly mutates: OptionOf<Configuration, "mutates", boolean>;
-    /** Whether each reading call is audited. */
+    /** Whether each call is audited: writes by default. */
     readonly isAudited?: boolean;
     /** The columns a creation, update or move writes, every written field when absent. */
     readonly fields?: readonly OptionOf<Configuration, "fields", string>[];

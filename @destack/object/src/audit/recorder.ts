@@ -60,8 +60,6 @@ export interface CallRequest {
     readonly input?: JsonObject;
     /** The release of the method's package the caller made the call against. */
     readonly release?: string;
-    /** The transaction identity of the call's logged changes. */
-    readonly transaction?: string;
 }
 
 /** The ended call values a recorder takes. */
@@ -238,22 +236,6 @@ export class AuditRecorder {
         return record.entry;
     }
 
-    /** Record an executed call that only retries read, such as an ephemeral write. */
-    async recordRead<
-        Target extends schema.Schema<AuditTarget>,
-        Details extends schema.Schema<JsonValue>,
-    >(
-        transaction: DatabaseConnection | undefined,
-        action: AuditAction<Target, Details>,
-        values: Ended<Target, Details>,
-        request: CallRequest,
-    ): Promise<CallEvent> {
-        const record = this.ended(action, values, "activity", false, request);
-        await this.#journal.write([record], transaction);
-
-        return record.entry;
-    }
-
     /** Prepare a running call, recorded before its external effect runs. */
     begin<Target extends schema.Schema<AuditTarget>, Details extends schema.Schema<JsonValue>>(
         action: AuditAction<Target, Details>,
@@ -319,14 +301,19 @@ export class AuditRecorder {
         try {
             value = await execute();
         } catch (error) {
-            await this.#persist(error, () =>
-                this.append(this.finish(running, AuditRecorder.outcome(error))),
-            );
+            await this.#persist(error, () => this.#end(running, AuditRecorder.outcome(error)));
             throw error;
         }
-        await this.append(this.finish(running, { kind: "success" }));
+        await this.#end(running, { kind: "success" });
 
         return value;
+    }
+
+    /** Record how a running call ended. */
+    async #end(running: JournalEntry, outcome: Outcome): Promise<void> {
+        await this.#journal.write([
+            { entry: this.finish(running, outcome), recording: { isAudited: true }, running },
+        ]);
     }
 
     /** Run a read and record it as one access call, with the details its result has. */
@@ -414,7 +401,6 @@ export class AuditRecorder {
             category,
             {
                 ...(request === undefined ? {} : { digest: request.digest }),
-                ...(request?.transaction === undefined ? {} : { transaction: request.transaction }),
                 startedAt: now,
             },
             request,

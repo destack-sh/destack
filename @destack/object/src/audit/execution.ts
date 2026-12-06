@@ -40,8 +40,6 @@ export const AuditExecution = schema.object({
     details: schema.json(),
     /** The digest of the input, sensitive values fingerprinted under the call key. */
     digest: schema.string().exactOptional(),
-    /** The transaction identity of the call's logged changes. */
-    transaction: schema.string().exactOptional(),
     /** How the call ended, absent while it runs. */
     outcome: Outcome.exactOptional(),
     /** The start time, in UTC epoch milliseconds. */

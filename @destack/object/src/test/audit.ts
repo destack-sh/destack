@@ -1,32 +1,27 @@
+import { Change, type RowImage } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { CallEvent, call } from "../index.ts";
 
-/** Read the audited calls a database records as call events, in the order the log appended them. */
+/** Read the ended calls a database records in append order. */
 export async function auditedCalls(database: DatabaseConnection): Promise<CallEvent[]> {
-    // read the call events
+    // read the latest image of each call event
     const table = call.eventKind().table;
-    const rows = await database.select({ id: table.id, data: table.data }).from(table);
-
-    // read the events' whole log, noting where each was appended
-    const positions = new Map<unknown, number>();
-    for (let after = 0, isDone = false; !isDone;) {
-        const page = await database.log.read({ tables: [table], after });
+    const latest = new Map<unknown, RowImage<typeof table>>();
+    let page = await database.log.read({ tables: [table], after: 0 });
+    for (;;) {
         for (const change of page.changes) {
-            if (!positions.has(change.key["id"])) {
-                positions.set(change.key["id"], positions.size);
-            }
+            latest.set(change.key["id"], Change.image(change));
         }
-        isDone = page.changes.length === 0 || page.sequence === after;
-        after = page.sequence;
+        if (page.isLast) {
+            break;
+        }
+        page = await database.log.read({ tables: [table], after: page.sequence });
     }
 
-    // order each call by its event's place in the log
-    const ordered = rows.toSorted(
-        (left, right) =>
-            (positions.get(left.id) ?? Infinity) - (positions.get(right.id) ?? Infinity),
-    );
-
-    return ordered.map((row) => CallEvent.parse(row.data));
+    // take the ended calls
+    return [...latest.values()]
+        .filter((row) => row["outcome"] !== null)
+        .map((row) => CallEvent.parse(row["data"]));
 }
 
 /** Read the methods a database's audited calls ran, a failed one with its error code. */

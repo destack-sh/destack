@@ -1,10 +1,8 @@
 import { Table } from "@destack/db";
-import { expect, refusal, test, onTestFinished, single } from "@destack/test";
+import { expect, test, onTestFinished, single } from "@destack/test";
 import {
     ObjectError,
-    CallEvent,
     defineAuditAction,
-    journal,
     type JournalEntry,
     defineObject,
     field,
@@ -109,32 +107,35 @@ test("commit and roll back with calls", async () => {
     }
 });
 
-test("record running then ended calls", async () => {
-    let storage = await AuditStorage.open();
+test("update a running call with its outcome", async () => {
+    const storage = await AuditStorage.open();
     try {
-        // persist a prepared call only on append, with its outcome in the same record
-        const running = storage.recorder.begin(documentRename, rename);
-        expect(await journaled(storage)).toEqual([]);
-        await storage.recorder.append(running);
-        const finished = storage.recorder.finish(running, { kind: "success" });
-        await storage.recorder.append(finished);
-        storage = await storage.reopen();
-        await storage.recorder.append(CallEvent.parse(JSON.parse(JSON.stringify(finished))));
-        expect(await journaled(storage)).toEqual([finished]);
+        // read the calls while an attempt runs and once it ended
+        let running: JournalEntry[] = [];
+        await storage.recorder.attempt(documentRename, rename, async () => {
+            running = await storage.calls("universe");
+        });
+        const ended = await storage.calls("universe");
 
-        // refuse a finished call with other contents
-        expect(
-            await refusal(
-                storage.recorder.append({
-                    ...finished,
-                    execution: { ...finished.execution, details: { name: "different" } },
-                }),
-            ),
-        ).toEqual([
-            "PRECONDITION_FAILED",
-            "CALL_BLOCKED",
-            `cannot record call '${finished.execution.id}': has conflicting contents`,
-        ]);
+        // show the running call before its ended image
+        const [started] = running;
+        expect({ running: running.length, outcome: started?.execution.outcome, ended }).toEqual({
+            running: 1,
+            outcome: undefined,
+            ended:
+                started === undefined
+                    ? []
+                    : [
+                          {
+                              ...started,
+                              execution: {
+                                  ...started.execution,
+                                  outcome: { kind: "success" },
+                                  finishedAt: storage.simulation.clock.now(),
+                              },
+                          },
+                      ],
+        });
     } finally {
         await storage.close();
     }
@@ -243,13 +244,6 @@ test("replay derived requests by key", async () => {
         await storage.close();
     }
 });
-
-/** Read the calls the journal stores for replay, running or ended. */
-async function journaled(storage: AuditStorage): Promise<JournalEntry[]> {
-    const rows = await storage.database.select({ call: journal.call }).from(journal);
-
-    return rows.map((row) => row.call);
-}
 
 /** The space with the lockers. */
 const SPACE_ID = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");

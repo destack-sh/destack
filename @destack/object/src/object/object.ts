@@ -52,6 +52,7 @@ import {
     type RecordImage,
     type SelectRecord,
     type TableCondition,
+    type TableStorage,
     JsonKey,
     now,
 } from "@destack/db";
@@ -723,6 +724,8 @@ export interface EventStorage {
     readonly retention: Duration | { readonly setting: RetentionSetting };
     /** Whether each event is recorded exactly once, or at most once outside the caller's work. */
     readonly delivery: Delivery;
+    /** Where events wait before they flush: a table by default, or the log. */
+    readonly buffer?: TableStorage;
     /** Whether segments are locked and chained for the retention, as audit trails are. */
     readonly isLocked?: boolean;
     /** The subject field of the person whose key encrypts personal values, such as an actor. */

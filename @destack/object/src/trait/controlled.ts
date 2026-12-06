@@ -131,6 +131,7 @@ export const Controlled = {
         .mutation({
             title: t.context("action")`Observe`,
             permission: "control",
+            isAudited: false,
             input: Report.extend({
                 /** The desired generation the decision is at. */
                 observedGeneration: schema.number().int().min(0),

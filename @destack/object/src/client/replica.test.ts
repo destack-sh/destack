@@ -27,15 +27,7 @@ import { Identifier, present, schema, nth } from "@destack/schema";
 import { definePackage } from "@destack/object";
 import { ObjectCollection, Subscription } from "@destack/object/client";
 import { Feed } from "@destack/sync/dataflow";
-import {
-    defineObject,
-    field,
-    propagated,
-    tablesOf,
-    shareable,
-    journal,
-    ViewSource,
-} from "../index.ts";
+import { defineObject, field, propagated, tablesOf, shareable, ViewSource } from "../index.ts";
 import { ObjectConnection, type ObjectRemote } from "./index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { ObjectStore } from "../server/index.ts";
@@ -1372,7 +1364,8 @@ test("queue and rebase offline writes", async () => {
         async (transaction) =>
             await transaction.delete(note.table).where(eq(note.table.id, lostId)),
     );
-    await database.transaction(async (transaction) => await transaction.delete(journal));
+    const { clock } = database.state.environment;
+    await database.log.compact(clock.now() + 1, clock.now());
     await database.log.renew();
     device.follow();
     await lost;

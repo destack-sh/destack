@@ -618,14 +618,10 @@ export class ObjectStore {
     #readiness: Promise<boolean> | undefined;
     /** The health of each server waiting on the replicas gating readiness. */
     readonly #waiting = new Set<Health>();
-    /** Write a transaction's recorded calls at its commit, stamped with its log identity once. */
-    readonly #calls: BatchWriter<(stamp: string | undefined) => JournalRecord> = async (
-        items,
-        committing,
-    ) => {
-        const stamp = await committing.log.transaction();
+    /** Write a transaction's recorded calls at its commit. */
+    readonly #calls: BatchWriter<() => JournalRecord> = async (items, committing) => {
         await this.journal.write(
-            items.map((item) => item(stamp)),
+            items.map((item) => item()),
             committing,
         );
     };
@@ -2842,10 +2838,9 @@ export class ObjectStore {
                 // attribute a run that wrote changes
                 if (transaction.changes.writes("every") > 0) {
                     const attribution = Attribution.of(planned.caller);
-                    transaction.record(
-                        (connection) => connection.log.attribute(attribution, planned.after),
-                        "attribution",
-                    );
+                    transaction.record(async (connection) => {
+                        connection.log.attribute(attribution, planned.after);
+                    }, "attribution");
                 }
 
                 return results;
@@ -3422,7 +3417,7 @@ export class ObjectStore {
                 ...expiring.map((table) => ControlLoop.expiry(table, this.database)),
             ],
             projections: [],
-            cursors: [],
+            cursors: this.#journal === undefined ? [] : this.#journal.events.cursors(),
             activation: synced,
         };
 
@@ -3942,7 +3937,7 @@ export class ObjectStore {
         const chain = await Scope.chain(this.database.snapshot(), scope);
         const scopes = chain.map((link) => link.object.id);
 
-        return { scope, ...(await this.database.log.changed(this.feed.tables, scopes)) };
+        return { scope, ...(await this.database.log.latest(this.feed.tables, scopes)) };
     }
 
     /** Decide where a watermark's history is here: local log, an older one, replicas, or none. */
@@ -5134,10 +5129,11 @@ export class ObjectStore {
             return;
         }
 
-        // audit durable changes, a component's only once they take effect, and journal client requests
+        // audit durable changes and record client requests
         const { method, scope, name } = context;
         const isAudited =
             method.mutates &&
+            method.isAudited !== false &&
             object.storage === "durable" &&
             (component === undefined || isEffective);
         const journaled = component === undefined ? request : undefined;
@@ -5165,14 +5161,9 @@ export class ObjectStore {
             package: this.#implementing(object),
             ...(component === undefined ? {} : { component }),
         });
-        transaction.batch(this.#calls, (stamp: string | undefined) => {
-            const stamped =
-                journaled === undefined || stamp === undefined
-                    ? journaled
-                    : { ...journaled, transaction: stamp };
-
-            return recorder.ended(object.audit(name), recorded, "activity", isAudited, stamped);
-        });
+        transaction.batch(this.#calls, () =>
+            recorder.ended(object.audit(name), recorded, "activity", isAudited, journaled),
+        );
     }
 
     /** Give a prepared creation without an identifier a fresh one, for its prepared work. */

@@ -397,8 +397,11 @@ export const ObjectTable = {
 
     /** Log a table's changes: tracked history, event appends, a controlled generation. */
     readLog(definition: ObjectDefinition, storage: ObjectStorage) {
-        // append only events
-        if (storage === "events") {
+        // store events in the log alone or append them to their table
+        const written = definition.storage;
+        if (storage === "events" && typeof written === "object" && written.buffer === "log") {
+            return { retention: "checkpoint" as const };
+        } else if (storage === "events") {
             return { appendOnly: true };
         }
 

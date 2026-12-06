@@ -1,7 +1,7 @@
 import { testSimulation, testEvents, serversOf, auditedCalls } from "../test/index.ts";
 import { ObjectStore } from "../server/store.ts";
 import { AccessContext, Caller, none, through } from "@destack/access";
-import { call, journal, defineObject, field, tablesOf } from "../index.ts";
+import { defineObject, field, tablesOf } from "../index.ts";
 import { defineDatabase, TABLE } from "@destack/db";
 import { ControlLoop } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
@@ -134,8 +134,7 @@ test("hide sensitive input everywhere", async () => {
     // read every place a call leaves a trace
     const audited = await auditedCalls(storage.database);
     const rows: Record<string, unknown> = {};
-    const calls = call.eventKind().table;
-    for (const table of [...holder.tables, journal, calls]) {
+    for (const table of holder.tables) {
         rows[table[TABLE].name] = await storage.database.select().from(table);
     }
     const traces = {

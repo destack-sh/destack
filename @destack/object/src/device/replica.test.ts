@@ -1299,9 +1299,9 @@ test("create and trash in bulk efficiently", async () => {
     //  PostgreSQL setting its transaction time and stamping its log entries before the commit
     const extra = TestDatabase.target() === "postgresql" ? 2 : 0;
     expect(statements).toEqual({
-        createOne: 7 + extra,
-        createThousand: 7 + extra,
-        trashThousand: 9 + extra,
+        createOne: 4 + extra,
+        createThousand: 4 + extra,
+        trashThousand: 6 + extra,
     });
 });
 

@@ -2,13 +2,13 @@ import type { Environment } from "@destack/environment";
 import { testSimulation } from "../../src/test/index.ts";
 import { TestTelemetry } from "@destack/telemetry/test";
 import { defineTable, text } from "@destack/db";
-import { type Duration, schema } from "@destack/schema";
+import { schema } from "@destack/schema";
 import type { JsonCondition } from "@destack/db";
 import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
 import { BlobStore, type DatabaseConnection } from "@destack/db/database";
 import { MemoryBlobStorage } from "@destack/resource";
-import { CallEvent, defineAuditAction } from "../../src/index.ts";
+import { defineAuditAction, JournalEntry } from "../../src/index.ts";
 import { AuditRecorder, Journal } from "../../src/server/index.ts";
 import { call, tablesOf } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";
@@ -90,14 +90,13 @@ export class AuditStorage {
         return this.simulation.environment("store");
     }
 
-    /** Bind the storage to a connection, journaling calls for a lifetime. */
+    /** Bind the storage to a connection. */
     constructor(
         test: TestDatabase,
         database: AuditStorage["database"],
         files: CallFiles,
         telemetry: TestTelemetry,
         simulation: Simulation,
-        lifetime?: Duration,
     ) {
         // open the connection's event log and its journal in the test's world
         this.test = test;
@@ -109,7 +108,6 @@ export class AuditStorage {
         this.journal = new Journal(database, testCallKey, {
             events: this.events,
             environment: simulation.environment("store"),
-            ...(lifetime === undefined ? {} : { lifetime }),
         });
 
         // record the fixture's calls into the journal
@@ -123,8 +121,8 @@ export class AuditStorage {
         );
     }
 
-    /** Create migrated storage, journaling calls for a lifetime. */
-    static async open(lifetime?: Duration): Promise<AuditStorage> {
+    /** Create migrated storage. */
+    static async open(): Promise<AuditStorage> {
         const simulation = testSimulation();
         const world = simulation.environment("store");
         const test = await TestDatabase.create(TABLES, { environment: world, isMigrated: true });
@@ -139,7 +137,6 @@ export class AuditStorage {
             files,
             TestTelemetry.of(simulation.telemetry),
             simulation,
-            lifetime,
         );
     }
 
@@ -179,15 +176,15 @@ export class AuditStorage {
         return this.test.connect(TABLES);
     }
 
-    /** Read a scope's calls in start order, narrowed by a condition over the call type's keys. */
-    async calls(scope: string, where?: JsonCondition): Promise<CallEvent[]> {
+    /** Read a scope's calls in start order. */
+    async calls(scope: string, where?: JsonCondition): Promise<JournalEntry[]> {
         const page = await this.events.query(
             call.eventKind(),
             { scopes: [scope], ...(where === undefined ? {} : { where }) },
             { limit: 100 },
         );
 
-        return page.events.map((event) => CallEvent.parse(event.data));
+        return page.events.map((event) => JournalEntry.parse(event.data));
     }
 
     /** Release the connection and remove the databases, refusing exceptions no test took. */

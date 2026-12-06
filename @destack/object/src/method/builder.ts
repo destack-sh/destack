@@ -277,7 +277,7 @@ export interface CustomDefinition<
     readonly output?: Output;
     /** The external work the method prepares before its transaction. */
     readonly prepared?: Prepared;
-    /** Whether each reading call is audited. */
+    /** Whether each call is audited: writes by default. */
     readonly isAudited?: boolean;
     /** The fields of the result an audited read's event records. */
     readonly audit?: { readonly details: schema.Object<Record<string, schema.Schema>> };

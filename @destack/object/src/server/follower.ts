@@ -20,7 +20,6 @@ import {
     accessRolePermission,
 } from "@destack/access";
 import { earliest } from "@destack/access/authorizer";
-import { journal } from "../stack/db.ts";
 import {
     DatabaseError,
     sql,
@@ -226,7 +225,7 @@ export class Follower implements Audience {
 
     /** Match the rows of a table the caller may list, which `visible` decides unless exact. */
     async candidates(table: Table, permission?: string): Promise<SQL> {
-        // leave the journal and the replicas' records to their queries, and match no rows of a table no type here lists
+        // leave replica records to their queries and unlisted tables empty
         const listed = this.#listed(table, permission);
         if (listed === "query") {
             return sql`true`;
@@ -266,7 +265,7 @@ export class Follower implements Audience {
         );
     }
 
-    /** Report whether the candidates match exactly, as for the journal and unlisted tables. */
+    /** Report whether the candidates match exactly. */
     isExact(table: Table, permission?: string): boolean {
         const listed = this.#listed(table, permission);
 
@@ -275,7 +274,7 @@ export class Follower implements Audience {
 
     /** Match exactly the rows of a table the caller may list, for reads of related rows. */
     async readable(table: Table): Promise<SQL> {
-        // leave the journal and the replicas' records to their queries, and match no rows of a table no type here lists
+        // leave replica records to their queries and unlisted tables empty
         const listed = this.#listed(table);
         if (listed === "query") {
             return sql`true`;
@@ -761,13 +760,8 @@ export class Follower implements Audience {
           }
         | "query"
         | "none" {
-        // leave the journal and replica records to their queries, and contained rows to their follower
-        if (
-            this.#isContained ||
-            table === journal ||
-            table === replica ||
-            table === replicaPosition
-        ) {
+        // leave replica records and contained rows to their owners
+        if (this.#isContained || table === replica || table === replicaPosition) {
             return "query";
         }
 

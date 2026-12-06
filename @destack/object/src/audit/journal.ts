@@ -1,39 +1,32 @@
 import { Failure } from "@destack/error";
-import { asc, eq, isNull, sql, lte } from "@destack/db";
+import type { LogReplay } from "@destack/db";
 import type { DatabaseConnection, TransactionOptions } from "@destack/db/database";
 import { type EventKind, EventTime } from "@destack/event";
 import type { EventStore } from "@destack/event/store";
-import { canonicalize, Digest, Duration } from "@destack/schema";
-import { CallError } from "../error/call.ts";
+import { canonicalize, Digest, schema } from "@destack/schema";
 import type { CallKey } from "./key.ts";
-import { REQUEST_LIFETIME_MILLISECONDS, RequestId, type Outcome, Subject } from "@destack/sync";
+import { RequestId, type Outcome, Subject } from "@destack/sync";
 
 import { ObjectError } from "../error/index.ts";
 import { call } from "./call.ts";
 import { AuditCaller } from "./actor.ts";
-import { CallEvent, type JournalEntry, MAX_EXECUTION_BYTES } from "./execution.ts";
+import { JournalEntry, MAX_EXECUTION_BYTES } from "./execution.ts";
 import { Replay } from "./replay.ts";
-import { journal } from "../stack/db.ts";
 import type { Clock, Environment } from "@destack/environment";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
-
-/** How long calls stay by default: as long as a request identifier stays retryable. */
-const LIFETIME: Duration = { milliseconds: REQUEST_LIFETIME_MILLISECONDS };
 
 /** The options of a journal. */
 export interface JournalOptions {
     /** The event log with the audited calls as call events, over the journal's database. */
     readonly events: EventStore;
-    /** How long calls stay for retries: a request identifier's retry lifetime. */
-    readonly lifetime?: Duration;
     /** The environment of the journal's server: its clock and randomness. */
     readonly environment: Environment;
 }
 
 /** How the journal records a call: audited or not, its caller and its place in its request. */
 export interface CallRecording {
-    /** Whether the call is audited, recorded as a call event once it ends. */
+    /** Whether the call is audited. */
     readonly isAudited: boolean;
     /** The caller of the request the call belongs to. */
     readonly caller?: string;
@@ -47,6 +40,8 @@ export interface JournalRecord<Entry extends JournalEntry = JournalEntry> {
     readonly entry: Entry;
     /** How the journal records it. */
     readonly recording: CallRecording;
+    /** The running call an ended one finishes. */
+    readonly running?: JournalEntry;
 }
 
 /** The caller and scope of a request. */
@@ -59,48 +54,31 @@ export interface RequestIdentity {
     readonly requestId: string;
 }
 
-/** The columns a call's finish writes over its started row. */
-const FINISHED = {
-    request: sql`excluded.${sql.identifier("request")}`,
-    call: sql`excluded.${sql.identifier("call")}`,
-    finishedAt: sql`excluded.${sql.identifier("finished_at")}`,
-};
-
-/** The journal rows of calls still running, which a finish may write over. */
-const UNFINISHED = isNull(journal.finishedAt);
-
 /** The most UTF-8 bytes one UTF-16 code unit encodes to, as surrogate pairs take four for two. */
 const UTF8_UNIT_BYTES = 3;
 
 /** The encoder measuring a recorded call's bytes. */
 const ENCODER = new TextEncoder();
 
-/** The recent calls of one database, replayed to retries, audited ones recorded as call events. */
+/** The recent requests and audited calls of one database. */
 export class Journal {
-    /** The journal table. */
-    readonly table = journal;
     /** The journal's database. */
     readonly database: DatabaseConnection;
     /** Read the key sensitive inputs are fingerprinted under, only when a request has them. */
     readonly #key: CallKey;
     /** The event log with the audited calls. */
     readonly events: EventStore;
-    /** How long calls stay, in milliseconds. */
-    readonly lifetime: number;
     /** The environment retry periods and lifetimes run on, and call identifiers draw from. */
     readonly environment: Environment;
-    /** When the journal last removed its expired calls, absent before its first write. */
-    #prunedAt: number | undefined;
     /** The journal's spans, in its environment. */
     readonly #instruments: TelemetryScope;
 
     /** Journal a database's calls, fingerprinting sensitive inputs under the deployment's key. */
     constructor(database: DatabaseConnection, key: CallKey, options: JournalOptions) {
-        // store the database, the key, the event log and the lifetime
+        // store the database, the key and the event log
         this.database = database;
         this.#key = key;
         this.events = options.events;
-        this.lifetime = Duration.milliseconds(options.lifetime ?? LIFETIME);
         this.environment = options.environment;
         this.#instruments = TelemetryScope.of(
             import.meta.destack.package,
@@ -133,7 +111,7 @@ export class Journal {
         );
     }
 
-    /** Write calls or their outcomes, the ended audited ones as call events, in one round trip. */
+    /** Write calls or their outcomes in one round trip. */
     write(records: readonly JournalRecord[], transaction?: DatabaseConnection): Promise<void> {
         return this.#write(records, transaction);
     }
@@ -168,80 +146,61 @@ export class Journal {
         }
     }
 
-    /** Insert calls or their outcomes, appending the ended audited ones to the call events. */
+    /** Record a request's results and audited calls. */
     async #insert(
         records: readonly JournalRecord[],
         transaction: DatabaseConnection,
     ): Promise<void> {
-        // key each call for replay when a retry should see its outcome again
-        const rows = records.map(({ entry, recording }) => {
-            const { execution } = entry;
-            const { startedAt } = execution;
-
-            return {
-                id: execution.id,
-                scope: execution.context.scope,
-                method: entry.method,
-                caller: recording.caller ?? null,
-                request: Journal.#replayKey(execution, recording.caller),
-                position: recording.position ?? 0,
-                call: entry,
-                startedAt,
-                finishedAt: execution.finishedAt ?? null,
-                expiresAt: startedAt + this.lifetime,
-            };
-        });
-        const ended = records.flatMap(({ entry, recording }) => {
-            const recorded = Journal.recorded(entry);
-
-            return recording.isAudited && Journal.#isEnded(recorded)
-                ? [Journal.event(recorded)]
-                : [];
-        });
-
-        // remove the expired calls once a lifetime, as a replay refuses an expired request anyway
-        const at = this.clock.now();
-        const isPruning = this.#prunedAt === undefined || at >= this.#prunedAt + this.lifetime;
-        if (isPruning) {
-            this.#prunedAt = at;
+        // record the results of the request a retry replays
+        const replay = Journal.#replayOf(records);
+        if (replay !== undefined) {
+            transaction.log.record(replay);
         }
 
-        // insert or finish the calls, and append the ended audited ones, in one round trip
-        const [, written, refusal] = await Promise.all([
-            isPruning ? transaction.delete(journal).where(lte(journal.expiresAt, at)) : undefined,
-            transaction
-                .insert(journal)
-                .values(rows)
-                .onConflictDoUpdate({
-                    target: journal.id,
-                    set: FINISHED,
-                    setWhere: UNFINISHED,
-                })
-                .returning({ id: journal.id }),
-            ended.length === 0
-                ? undefined
-                : this.events.append(Journal.kind, ended, transaction).then(
-                      () => undefined,
-                      (error: unknown) => {
-                          // raise the events' refusal of other contents for the journal to name first
-                          if (error instanceof Error && CallError.of(error) !== undefined) {
-                              return error;
-                          }
-                          throw error;
+        // append the audited calls and finish the running ones
+        const audited = records.filter(({ recording }) => recording.isAudited);
+        const appended = audited.flatMap(({ entry, running }) =>
+            running === undefined ? [Journal.event(Journal.recorded(entry))] : [],
+        );
+        const updated = audited.flatMap(({ entry, running }) =>
+            running === undefined
+                ? []
+                : [
+                      {
+                          before: Journal.event(Journal.recorded(running)),
+                          after: Journal.event(Journal.recorded(entry)),
                       },
-                  ),
-        ]);
+                  ],
+        );
+        if (appended.length > 0) {
+            await this.events.append(Journal.kind, appended, transaction);
+        }
+        if (updated.length > 0) {
+            await this.events.update(Journal.kind, updated, transaction);
+        }
+    }
 
-        // accept a repeat of a finished call, refusing other contents, then the events' refusal
-        const inserted = new Set(written.map((row) => row.id));
-        for (const { entry } of records) {
-            if (!inserted.has(entry.execution.id)) {
-                await Journal.#requireRepeat(transaction, entry);
-            }
+    /** Read the results a retry of the records' request replays. */
+    static #replayOf(records: readonly JournalRecord[]): LogReplay | undefined {
+        // key the calls a retry replays in request order
+        const keyed = records
+            .flatMap(({ entry, recording }) => {
+                const key = Journal.#replayKey(entry.execution, recording.caller);
+
+                return key === null ? [] : [{ key, entry, position: recording.position ?? 0 }];
+            })
+            .toSorted((left, right) => left.position - right.position);
+        const [first] = keyed;
+        if (first === undefined) {
+            return undefined;
         }
-        if (refusal !== undefined) {
-            throw refusal;
+
+        // require one request per transaction
+        if (keyed.some(({ key }) => key.request !== first.key.request)) {
+            throw new TypeError("cannot record calls of two requests in one transaction");
         }
+
+        return { ...first.key, results: keyed.map(({ entry }) => entry) };
     }
 
     /** The call events type's kind, which the journal appends to. */
@@ -263,11 +222,6 @@ export class Journal {
         };
     }
 
-    /** Report whether a call ended: it has its outcome and its end time. */
-    static #isEnded(entry: JournalEntry): entry is CallEvent {
-        return entry.execution.outcome !== undefined && entry.execution.finishedAt !== undefined;
-    }
-
     /** Write the actor of a call as the query keys its event stores. */
     static #actor(actor: Subject) {
         return {
@@ -278,9 +232,9 @@ export class Journal {
         };
     }
 
-    /** Write an ended call as an event of its scope. */
-    static event(ended: CallEvent) {
-        const { execution } = ended;
+    /** Write a call as an event of its scope. */
+    static event(entry: JournalEntry) {
+        const { execution } = entry;
         const { target } = execution;
 
         return {
@@ -289,14 +243,14 @@ export class Journal {
             time: EventTime.of(execution.startedAt),
             keys: {
                 ...Journal.#actor(AuditCaller.actor(execution.context.caller).subject),
-                method: ended.method,
+                method: entry.method,
                 packageId: execution.context.package.id,
                 category: execution.category,
-                outcome: execution.outcome.kind,
+                outcome: execution.outcome?.kind ?? null,
                 target: target.id,
                 targetType: target.type,
             },
-            data: ended,
+            data: entry,
         };
     }
 
@@ -304,7 +258,7 @@ export class Journal {
     static #replayKey(
         execution: JournalEntry["execution"],
         caller: string | undefined,
-    ): string | null {
+    ): Pick<LogReplay, "caller" | "request"> | null {
         const { requestId } = execution;
         if (
             requestId === undefined ||
@@ -315,21 +269,7 @@ export class Journal {
             return null;
         }
 
-        return Journal.#request({ caller, scope: execution.context.scope, requestId });
-    }
-
-    /** Require a call already recorded as finished to repeat it exactly. */
-    static async #requireRepeat(database: DatabaseConnection, entry: JournalEntry): Promise<void> {
-        const [existing] = await database
-            .select({ call: journal.call })
-            .from(journal)
-            .where(eq(journal.id, entry.execution.id));
-        if (existing === undefined || canonicalize(existing.call) !== canonicalize(entry)) {
-            throw ObjectError.of(
-                "CALL_BLOCKED",
-                `cannot record call '${entry.execution.id}': has conflicting contents`,
-            );
-        }
+        return { caller, request: Journal.#request({ scope: execution.context.scope, requestId }) };
     }
 
     /** Execute a request once in one transaction, replaying the calls a previous run recorded. */
@@ -398,18 +338,14 @@ export class Journal {
         database: DatabaseConnection,
         request: RequestIdentity,
     ): Promise<JournalEntry[]> {
-        const rows = await database
-            .select({ call: journal.call })
-            .from(journal)
-            .where(eq(journal.request, Journal.#request(request)))
-            .orderBy(asc(journal.position));
+        const results = await database.log.replay(request.caller, Journal.#request(request));
 
-        return rows.map((row) => row.call);
+        return schema.array(JournalEntry).parse(results ?? []);
     }
 
-    /** Key a request by its caller, scope and identifier's key. */
-    static #request(request: RequestIdentity): string {
-        return canonicalize([request.caller, request.scope, RequestId.key(request.requestId)]);
+    /** Key a request among its caller's by its scope and identifier's key. */
+    static #request(request: Pick<RequestIdentity, "scope" | "requestId">): string {
+        return canonicalize([request.scope, RequestId.key(request.requestId)]);
     }
 
     /** Replay a request's recorded calls: their results, or the failure that ended them. */
