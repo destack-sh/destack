@@ -5,6 +5,8 @@ import {
 } from "@destack/environment/simulation";
 import { type JsonValue, present, schema } from "@destack/schema";
 import { beforeAll } from "@destack/test";
+import { TelemetryScope } from "@destack/telemetry";
+import type {} from "@destack/package/import-meta";
 import { testImageStore } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { testSimulation, testSimulationOptions } from "@destack/test/world";
@@ -130,22 +132,33 @@ export const FixtureWorld = {
         world: FixtureWorld<Value, Databases>,
         options: { readonly isBridged?: boolean } = {},
     ): Promise<FixtureWorldCopy<Value, Databases>> {
-        // read the world's image, building it once in the run
-        const image = await FixtureWorld.image(world, {
-            store: await testImageStore(),
-            variables: {},
-        });
+        // measure the copy on the host, as the world it copies does not exist yet
+        const scope = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+        const attributes = { "destack.test.world": world.name };
 
-        // restore the world at the build's end, copying its databases and volumes
-        const simulation = testSimulation({ image, ...options });
-        const record = WorldRecord.parse(simulation.restored("world"));
-        const { databases, open } = await openAll(world, simulation, undefined);
-        const volumes = new Map<string, TestDatabase>();
-        for (const key of record.volumes) {
-            volumes.set(key, await open(key));
-        }
+        return await scope.span(
+            "destack.test.world.copy",
+            attributes,
+            async () => {
+                // read the world's image, building it once in the run
+                const image = await FixtureWorld.image(world, {
+                    store: await testImageStore(),
+                    variables: {},
+                });
 
-        return { simulation, databases, volumes, value: world.value.parse(record.value) };
+                // restore the world at the build's end, copying its databases and volumes
+                const simulation = testSimulation({ image, ...options });
+                const record = WorldRecord.parse(simulation.restored("world"));
+                const { databases, open } = await openAll(world, simulation, undefined);
+                const volumes = new Map<string, TestDatabase>();
+                for (const key of record.volumes) {
+                    volumes.set(key, await open(key));
+                }
+
+                return { simulation, databases, volumes, value: world.value.parse(record.value) };
+            },
+            { level: "info" },
+        );
     },
 };
 
