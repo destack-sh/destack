@@ -8,7 +8,8 @@ import { message, SEND_CONDITION } from "@destack/message/object";
 import { focus, preferences } from "../setting/index.ts";
 import { Subject, type Page, Scope } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import { journal, QUERIES_PUBLICATION, QueriesParameters, Shape } from "@destack/object";
+import { QUERIES_PUBLICATION, QueriesParameters, Shape } from "@destack/object";
+import { auditedCalls } from "@destack/object/test";
 import objectPackage from "@destack/object/package";
 import { Account, account, space } from "@destack/account/object";
 import { subjectContext } from "@destack/object/test";
@@ -842,10 +843,10 @@ test("encrypt emailed content", async () => {
     await fixture.simulation.idle();
     await fixture.wait(16);
 
-    // list where the text appears in alice's home beside the activity replica: the journal, the notifications' delivery state, and the messages' changes
+    // list where the text appears in alice's home
     const { space: home } = await fixture.home("alice");
     const traces = {
-        journal: await home.database.select().from(journal),
+        calls: await auditedCalls(home.database),
         notifications: await home.database.select().from(notification.table),
         log: (await home.database.log.read({ tables: [message.table], after: 0 })).changes,
     };
