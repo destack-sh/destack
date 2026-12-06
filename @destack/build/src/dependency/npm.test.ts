@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { Digest, present, schema } from "@destack/schema";
+import { BuildImage } from "@destack/package/manifest";
 import { expect, refusal, test } from "@destack/test";
 import { NpmInstallation } from "./npm.ts";
 import { testSimulation } from "../test/world.ts";
@@ -150,6 +151,42 @@ test("build npm packages per runtime", async () => {
             loaded: ["bun/index.js", "bun/package.json"],
         },
     });
+});
+
+test("lay out npm packages per runtime", async () => {
+    // build a CommonJS package
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const { root, locked } = await writeStore(
+        {
+            word: {
+                manifest: { main: "index.js" },
+                files: { "index.js": 'module.exports = "hello";\n' },
+            },
+        },
+        files,
+    );
+    await using store = await LocalBuildStore.temporary(environment);
+    const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
+    const word = await installation.store(
+        await installation.open(copy(root, "word")),
+        "production",
+    );
+
+    // import the package from each runtime's tree
+    const run = async (runtime: "bun" | "workerd") => {
+        const image = BuildImage.of(word.manifest, { [word.manifest]: {} });
+        const tree = await store.tree(image, runtime, new Map());
+        const directory = present(tree.directories["word"], "the word's directory");
+
+        return schema
+            .looseObject({ default: schema.string() })
+            .parse(await import(join(directory, "index.js"))).default;
+    };
+
+    // read the same value on both runtimes
+    expect([await run("bun"), await run("workerd")]).toEqual(["hello", "hello"]);
 });
 
 test("convert for workerd conditions", async () => {

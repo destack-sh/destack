@@ -629,8 +629,8 @@ test("link closures only", async () => {
     }).toEqual({
         linked: ["answer", "library"],
         roots: [
-            `${built.manifest}+${await Digest.json([`${built.manifest} @example/library ${library.manifest}`], crypto)}.bun`,
-            `${library.manifest}.bun`,
+            `${built.manifest}+${await Digest.json([`${built.manifest} @example/library ${library.manifest}`], crypto)}.v5.bun`,
+            `${library.manifest}.v5.bun`,
         ].toSorted(),
     });
 });
@@ -682,8 +682,8 @@ test("move trees after links", async () => {
 
     // move the library's tree in before the app's, which links it
     expect(moved.filter((name) => name.endsWith(".bun"))).toEqual([
-        `${required.manifest}.bun`,
-        `${built.manifest}+${await Digest.json([`${built.manifest} @example/library ${required.manifest}`], crypto)}.bun`,
+        `${required.manifest}.v5.bun`,
+        `${built.manifest}+${await Digest.json([`${built.manifest} @example/library ${required.manifest}`], crypto)}.v5.bun`,
     ]);
 });
 
@@ -945,6 +945,29 @@ test("remove temp dirs on close", async () => {
         isTemporary: await files.exists(temporary),
         isLock: await files.exists(`${temporary}.lock`),
     }).toEqual({ isTemporary: false, isLock: false });
+});
+
+test("finish placements before close", async () => {
+    // stage a root in the temporary directory, then close the store while it places
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    const store = await LocalBuildStore.open(directory, environment);
+    const staged = await store.makeTemporaryDirectory("tree-");
+    const root = join(store.trees, "root");
+    const placed = Promise.withResolvers<void>();
+    const placing = store.placeRoot(root, async () => {
+        await placed.promise;
+        await files.writeTextFile(join(staged, "file"), "placed");
+        await files.rename(staged, root);
+    });
+    const closing = store[Symbol.asyncDispose]();
+    placed.resolve();
+    await Promise.all([placing, closing]);
+
+    // find the root whole
+    expect(await files.readTextFile(join(root, "file"))).toBe("placed");
 });
 
 test("collect unrooted builds weekly", async () => {

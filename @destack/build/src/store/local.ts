@@ -25,7 +25,7 @@ import {
     BuildLayerIndex,
     type BuildLayerFile,
 } from "@destack/package/manifest";
-import { BuildTree, BuildTreePackage } from "../dependency/tree.ts";
+import { BuildTree, BuildTreePackage, TREE_FORMAT } from "../dependency/tree.ts";
 import { Digest, JsonValue, present, schema, Uuid } from "@destack/schema";
 import { HOST_RUNTIME, type Runtime } from "@destack/package/runtime";
 
@@ -67,9 +67,6 @@ const DIRECTORY_ROOT_PREFIX = "directory:";
 
 /** The files placed at once: well below the default limit of 256 open files on macOS. */
 const PLACE_BATCH = 64;
-
-/** The version of how realized trees resolve names and record packages, which keys them. */
-const REALIZED_FORMAT = 4;
 
 /** The file every process using a store locks shared. */
 const STORE_LOCK = "store.lock";
@@ -135,8 +132,8 @@ export class LocalBuildStore
     readonly #pruning: LocalBuildStoreOptions["trees"]["pruning"];
     /** The directory of the realized trees' records, by the digest of their inputs. */
     readonly realized: string;
-    /** The roots being placed now, by path, which the trees placing one at once share. */
-    readonly #placing = new Map<string, Promise<void>>();
+    /** The roots being placed now, by path, which a view shares. */
+    readonly #placing: Map<string, Promise<void>>;
     /** What disposal releases: the database the store opened, and a temporary store's directory. */
     readonly #disposables: AsyncDisposableStack;
     /** The store that renews the builds' retention, absent when this one does. */
@@ -162,6 +159,8 @@ export class LocalBuildStore
             maintainer === undefined
                 ? join(options.directory, TEMPORARY_DIRECTORY, Uuid.v4(options.environment.random))
                 : maintainer.#temporary;
+        this.#placing =
+            maintainer === undefined ? new Map<string, Promise<void>>() : maintainer.#placing;
         this.#disposables = disposables;
         this.#maintainer = maintainer;
     }
@@ -210,6 +209,10 @@ export class LocalBuildStore
         // create it once locked, removing both on disposal
         await files.mkdir(this.#temporary);
         disposables.defer(async () => {
+            // wait for the placements under way
+            await Promise.allSettled(this.#placing.values());
+
+            // remove the directory and the lock
             await files.remove(this.#temporary, { recursive: true, force: true });
             await files.remove(lock, { force: true });
             await held.close();
@@ -395,8 +398,8 @@ export class LocalBuildStore
         return digest;
     }
 
-    /** The store's layered builds of this layer format, by digest, which linked layers share. */
-    get #pool(): string {
+    /** The directory of the store's layered builds, by digest, which linked layers share. */
+    get pooled(): string {
         return join(this.directory, LAYERED_DIRECTORY, String(LAYER_FORMAT));
     }
 
@@ -454,7 +457,7 @@ export class LocalBuildStore
 
         // write each build whole once in the store's layered builds, and link it from the layer
         const { files } = this.environment;
-        const pool = this.#pool;
+        const pool = this.pooled;
         await files.mkdir(directory, { recursive: true });
         const readers = new Map<Digest, BuildReader>();
         await this.scope.span("destack.build.write_layer.builds", {}, async () => {
@@ -725,7 +728,7 @@ export class LocalBuildStore
         // open the tree the same image, runtime and builtins realized before
         const { files, crypto, random } = this.environment;
         const inputs = {
-            format: REALIZED_FORMAT,
+            format: TREE_FORMAT,
             image,
             runtime,
             builtins: [...builtins].toSorted(([left], [right]) => (left < right ? -1 : 1)),
@@ -863,7 +866,7 @@ export class LocalBuildStore
 
     /** Pool a whole build once among the store's layered builds, returning its directory. */
     async pool(reader: BuildReader): Promise<string> {
-        const pooled = join(this.#pool, await reader.digest());
+        const pooled = join(this.pooled, await reader.digest());
         await this.#writePooled(reader, pooled);
 
         return pooled;
@@ -918,7 +921,7 @@ export class LocalBuildStore
         const { files } = this.environment;
         const trees =
             this.#pruning === "owned" ? await LocalBuildStore.#entries(this.trees, files) : [];
-        const pooled = await LocalBuildStore.#entries(this.#pool, files);
+        const pooled = await LocalBuildStore.#entries(this.pooled, files);
         const laid = [
             ...trees.map((name) => BuildTree.manifestOf(name)),
             ...pooled.map((name) => Digest.safeParse(name).data),
@@ -985,14 +988,14 @@ export class LocalBuildStore
         }
 
         // delete the layered builds the store no longer has, and what interrupted writes left
-        const pooled = (await LocalBuildStore.#entries(this.#pool, files)).map((name) => ({
+        const pooled = (await LocalBuildStore.#entries(this.pooled, files)).map((name) => ({
             name,
             digest: Digest.safeParse(name).data,
         }));
         const kept = await this.#stored(pooled.map((entry) => entry.digest));
         for (const entry of pooled) {
             if (entry.digest === undefined || !kept.has(entry.digest)) {
-                await files.remove(join(this.#pool, entry.name), { recursive: true, force: true });
+                await files.remove(join(this.pooled, entry.name), { recursive: true, force: true });
             }
         }
     }

@@ -25,6 +25,9 @@ import { locateWorkspace } from "@destack/check/workspace";
 import { BuildError } from "../error/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 
+/** The tree layout version. */
+export const TREE_FORMAT = 5;
+
 /** How a workspace installed npm packages: for its members, and where it put each one. */
 interface WorkspaceInstall {
     /** The workspace's members, whose builds link the npm packages it installed. */
@@ -416,11 +419,12 @@ export class BuildTree {
             );
         }
 
-        // place an npm package's host output
+        // place an npm package's output for the runtime
         if (entry.kind === "npm") {
+            const runtime = scope.kind === "run" ? scope.runtime : HOST_RUNTIME;
             const output = present(
-                reader.manifest.outputs[HOST_RUNTIME],
-                `the ${HOST_RUNTIME} output of ${name}`,
+                reader.manifest.outputs[runtime],
+                `the ${runtime} output of ${name}`,
             );
             for (const [peer, declared] of Object.entries(output.peers)) {
                 if (!declared.isOptional && visit.links[peer] === undefined) {
@@ -704,9 +708,11 @@ export class BuildTree {
         return parsed.success ? parsed.data : undefined;
     }
 
-    /** Name a tree root: a build and its edges, then what the tree places. */
+    /** Name a tree root. */
     static #rootName(base: string, scope: TreeScope): string {
-        return scope.kind === "compile" ? base : `${base}.${scope.runtime}`;
+        const named = `${base}.v${String(TREE_FORMAT)}`;
+
+        return scope.kind === "compile" ? named : `${named}.${scope.runtime}`;
     }
 
     /** Stamp what a directory's workspace installs: its lockfile and its Bun store's packages. */
