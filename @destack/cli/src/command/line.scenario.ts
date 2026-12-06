@@ -44,7 +44,7 @@ export const listSpaces = defineScenario({
     ],
 });
 
-/** List the home's installations. */
+/** List the home's installations: Home and the services it requires. */
 export const listInstallations = defineScenario({
     of: CommandLine,
     interaction: terminalInteraction,
@@ -62,7 +62,7 @@ export const listInstallations = defineScenario({
                 {
                     read: "output",
                     field: "name",
-                    is: ["home"],
+                    is: ["home", "message", "notification", "observability", "social", "vault"],
                 },
             ],
         },

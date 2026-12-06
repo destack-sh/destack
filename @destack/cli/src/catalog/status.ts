@@ -335,10 +335,12 @@ export class InstallationWatch {
                 return;
             }
 
-            // show the wait it reports
+            // show the installation and the wait it reports, as render does
             const cause = installation.cause(installed)?.condition ?? null;
             if (!json && cause !== null) {
-                await live.show(context.terminal.event("Removing", "running", cause.message));
+                const named = `installation '${installed.name ?? installed.scope}'`;
+                const said = cause.message === "" ? named : `${named}: ${cause.message}`;
+                await live.show(context.terminal.event("Removing", "running", said, cause.reason));
             }
         }
 
