@@ -319,8 +319,6 @@ test("send desktop telemetry", async () => {
     const { device, machine } = computer;
     const session = await device.session(login);
     const home = accountObject.Account.home((await session.personal(session.credential.userId)).id);
-    const observability = await computer.release(observabilityPackage.id);
-    await computer.install(login, home, observability, "observability");
 
     // export a desktop's failure log to the home's observability as its person
     const now = computer.clock.now();
