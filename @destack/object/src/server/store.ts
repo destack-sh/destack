@@ -149,11 +149,7 @@ import {
     type CatalogExclusion,
     type ObjectTypeImplementation,
 } from "./catalog.ts";
-import {
-    type ResourceApply,
-    ResourceController,
-    type ResourceControllerOptions,
-} from "./provisioned.ts";
+import { ResourceController, type ResourceControllerOptions } from "./provisioned.ts";
 import type { Resource, ResourceType } from "../trait/provisioned.ts";
 import { type ObjectConnectionState, ObjectRemote, type Signer } from "../replica/remote.ts";
 import { Observable } from "../client/observable.ts";
@@ -1072,21 +1068,6 @@ export class ObjectStore {
         const provided = this.#catalog.providers.filter((each) => each.object.same(object));
 
         return ResourceController.select(provided, row)?.provision?.isPure === true;
-    }
-
-    /** Reconcile a provisioned resource inside a method call, as its kind's controller does. */
-    async reconcileResource(
-        call: MethodContext,
-        object: ResourceType<"space">,
-        row: Resource,
-        apply?: ResourceApply,
-    ): Promise<void> {
-        // require the machine provisioned resources are placed on
-        const { providers, machine } = this.#catalog;
-        if (machine === undefined) {
-            throw new TypeError("provisioned resources need a machine");
-        }
-        await new ResourceController(object, { providers, machine }).reconcileIn(call, row, apply);
     }
 
     /** The declarations installed object types resolve against: the types, policies and kinds. */

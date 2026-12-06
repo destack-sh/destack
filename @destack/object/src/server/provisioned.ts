@@ -25,7 +25,6 @@ import {
     type ResourceType,
     type Resource,
 } from "../trait/provisioned.ts";
-import type { MethodContext } from "../method/context.ts";
 import type { Kind, Provisioning } from "@destack/package";
 
 /** The plan step's target stopping a recreated resource's draining consumers. */
@@ -49,18 +48,9 @@ export interface ResourceControllerOptions {
 interface ReconcileOptions extends ResourceControllerOptions {
     /** Read the desired states of some digests a resource lists. */
     readonly states: (row: Resource, digests: readonly Digest[]) => Promise<unknown[]>;
-    /** Apply a reviewed plan in place of the provider, such as within the caller's commit. */
-    readonly apply?: ResourceApply;
 }
 
-/** Apply a resource's reviewed plan toward its desired states. */
-export type ResourceApply = (
-    record: ResourceRecord,
-    desired: readonly unknown[],
-    digest: Digest,
-) => Promise<void>;
-
-/** What one pass over a resource reads and writes through, a controller's or a method call's. */
+/** What one pass of the controller over a resource reads and writes through. */
 type ResourcePass = Pick<
     ObjectReconciliation<ResourceType<"space">>,
     "store" | "database" | "now" | "mutate"
@@ -138,42 +128,6 @@ export class ResourceController {
             isStop &&
             row.approvedPlan === (await Plan.digest(row.plan, crypto))
         );
-    }
-
-    /** Reconcile one resource inside a method call, as a pass of the controller does. */
-    async reconcileIn(
-        call: MethodContext,
-        row: Resource,
-        apply?: ResourceApply,
-    ): Promise<void | "waiting"> {
-        // read and write through the call, as the store's principal for the resource's type
-        const { store } = call.execution;
-        const object = this.#object;
-        const pass: ResourcePass = {
-            store,
-            database: store.database,
-            now: call.now,
-            mutate: (calls) => call.mutate(store.as(object), calls),
-        };
-
-        // reconcile the row as a pass does
-        const outcome = await ResourceController.#reconcileRow(object, this.#kind, row, pass, {
-            ...this.#options,
-            states: (_row, digests) => this.#read(store.blobs, digests),
-            ...(apply === undefined ? {} : { apply }),
-        });
-
-        // report the pass as its controller does
-        if (outcome !== "waiting") {
-            const left = present(
-                await call.read(object.table).findFirst({ where: { id: row.id } }),
-                "the reconciled resource",
-            );
-            const report = ObjectController.synced(row, left, PROVISION_CONDITION);
-            await call.observe(object, left, report, PROVISION_CONDITION);
-        }
-
-        return outcome;
     }
 
     /** Reconcile one resource. */
@@ -461,9 +415,7 @@ export class ResourceController {
         // apply the plan, a failure leaving the next pass to plan again
         const record = ResourceRecord.of(provider.kind, row);
         const desired = await options.states(row, [...row.states, ...row.drainingStates]);
-        if (options.apply !== undefined) {
-            await options.apply(record, desired, digests.plan);
-        } else if (provider.reconcile !== undefined) {
+        if (provider.reconcile !== undefined) {
             await provider.reconcile.apply(record, desired, digests.plan);
         }
 

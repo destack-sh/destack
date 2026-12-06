@@ -6,7 +6,6 @@ import { reconciliation, TestDatabase } from "@destack/db/test";
 import {
     AccessContext,
     Caller,
-    none,
     principal,
     accessRelationship,
     Relationship,
@@ -90,49 +89,6 @@ const wire = defineObject({
     traits: [provisioned({ kind: WireKind })],
 });
 
-/** What a packer's applied plans leave: each box applied, with the sizes it was applied at. */
-const packed: [string, readonly unknown[]][] = [];
-
-/** A space's packer, whose one method reconciles a box inside its own call. */
-const packer = defineObject(
-    {
-        name: "packer",
-        plural: "packers",
-        title: t`${plural(argument("count"), { one: "Packer", other: "Packers" })}`,
-        scope: space,
-        fields: {},
-        access: { permissions: { read: none(), pack: none() } },
-    },
-    (method) => ({
-        pack: method.mutation({
-            title: t`Pack`,
-            permission: "pack",
-            visibility: "package",
-            input: schema.object({ box: schema.identifier("box") }),
-        }),
-    }),
-).implement({
-    methods: {
-        pack: async (call) => {
-            // reconcile the box in this call, recording what the plan applies
-            const [row] = await call.execution.store.database
-                .select()
-                .from(box.table)
-                .where(eq(box.table.id, call.input.box));
-            await call.execution.store.reconcileResource(
-                call,
-                box,
-                Table.record(box.table, present(row, "the box")),
-                async (record, desired) => {
-                    packed.push([record.id, desired]);
-                },
-            );
-
-            return call.target;
-        },
-    },
-});
-
 /** The boxes and wires the scenarios use. */
 const ids = {
     first: box.identifier("box-01996ab0-0000-7000-8000-000000000053"),
@@ -146,10 +102,7 @@ const boxDatabase = defineDatabase({
     tables: [
         ...new Set(
             tablesOf({
-                packages: [
-                    objectPackage,
-                    { objects: { space, box, wire, socket, packer }, tables: [] },
-                ],
+                packages: [objectPackage, { objects: { space, box, wire, socket }, tables: [] }],
                 follows: [],
                 tables: [],
             }).tables,
@@ -783,65 +736,6 @@ test("refuse declared controlled traits", () => {
             traits: [provisioned({ kind: SocketKind }), controlled()],
         }),
     ).toThrow(new TypeError("resources 'socket' take their kind's controlled trait"));
-});
-
-test("reconcile inside a call", async () => {
-    // serve a box wanting a size, and a packer beside it
-    const world = testSimulation().environment("test");
-    const boxes = new Boxes();
-    const { store, database, read, want } = await serve(world, boxes, [box, wire, packer]);
-    const now = world.clock.now();
-    const packerId = packer.identifier("packer-01996ab0-0000-7000-8000-000000000057");
-    await database.transaction(async (transaction) => {
-        await transaction.insert(box.table).values(
-            Table.completeRow(
-                box.table,
-                Table.values(box.table, {
-                    ...declared,
-                    approval: null,
-                    id: ids.first,
-                    name: "first",
-                    createdAt: now,
-                    updatedAt: now,
-                }),
-            ),
-        );
-        await transaction.insert(packer.table).values({
-            id: packerId,
-            scope: spaceId,
-            createdAt: now,
-            updatedAt: now,
-        });
-    });
-    await want(ids.first, [{ size: 2 }]);
-
-    // pack the box, which reconciles it in the packer's call
-    packed.length = 0;
-    await database.commit(async (transaction) => {
-        await store.mutate(
-            AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()),
-            {
-                id: RequestId.create(world),
-                calls: [packer.call("pack", { id: packerId, spaceId, box: ids.first })],
-            },
-            { transaction },
-        );
-    });
-
-    // provision the box and hand its plan to the call's apply, recording it applied
-    const row = present(await read(ids.first), "the packed box");
-    expect({
-        packed,
-        provider: [...boxes.sizes],
-        reason: provision(row).reason,
-        applied: row.appliedStates.length,
-    }).toEqual({
-        packed: [[ids.first, [{ size: 2 }]]],
-        // provisioned at no size, as the call's apply ran in the provider's place
-        provider: [[ids.first, 0]],
-        reason: "Synced",
-        applied: 1,
-    });
 });
 
 /** Read a resource's provision condition as its reason and message, null before the first. */
