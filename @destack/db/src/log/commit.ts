@@ -306,23 +306,23 @@ export class ChangeSet {
         return rows;
     }
 
-    /** Apply the records and the changes in one transaction. */
+    /** Apply the changes, then the records once the reads still stand, in one transaction. */
     async commit(
         database: DatabaseConnection,
         base: LogPosition,
         reads: ReadSet,
         records: (transaction: DatabaseConnection) => Promise<void>,
     ): Promise<void> {
-        // validate reads under the lock and check references after the writes
+        // validate reads under the lock before the records, and check references after the writes
         let position: LogPosition | undefined;
         try {
             await database.transaction(
                 async (transaction) => {
-                    // take the commit lock, read the position and send the writes in one round trip
+                    // take the commit lock, read the position and send the changes in one round trip
                     const locked = transaction.log.serialize();
                     const reading =
                         reads.tables.length === 0 ? undefined : transaction.log.position();
-                    const writing = Promise.all([records(transaction), this.apply(transaction)]);
+                    const writing = this.apply(transaction);
                     const settled = await Promise.allSettled([locked, reading, writing]);
                     const [, read, written] = settled;
                     position = read.status === "fulfilled" ? read.value : undefined;
@@ -337,6 +337,9 @@ export class ChangeSet {
                     if (failed !== undefined) {
                         throw failed.reason;
                     }
+
+                    // write the records, such as migrations, only once the reads stand
+                    await records(transaction);
                 },
                 { constraints: "deferred", isolationLevel: "read committed" },
             );
