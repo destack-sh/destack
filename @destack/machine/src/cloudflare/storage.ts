@@ -10,6 +10,7 @@ import type { Connector } from "@destack/resource";
 import type * as Cloudflare from "@cloudflare/workers-types";
 import { capRetention } from "../space/entitlement.ts";
 import { SettingValue } from "@destack/setting/object";
+import { LOCKED_RETENTION_DAYS } from "@destack/event";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { bucketOperation, databaseOperation } from "@destack/telemetry/meter";
 import { DurableObjectCatalogueStore, R2Bucket, R2BucketHost } from "@destack/bucket/cloudflare";
@@ -159,7 +160,8 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
         const storage = new BucketBlobStorage(
             this.#bucket,
             `${DurableObjectSpaceStorage.prefix(space)}builds/`,
-            environment.random,
+            environment,
+            { kind: "file" },
         );
         const blobs = new BlobStore({ storage, database, environment });
 
@@ -184,7 +186,8 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
         await new BucketBlobStorage(
             this.#bucket,
             DurableObjectSpaceStorage.prefix(space),
-            this.#options.environment.random,
+            this.#options.environment,
+            { kind: "file" },
         ).clear();
         await this.#options.storage.deleteAll();
     }
@@ -295,7 +298,10 @@ export class DurableObjectVolume implements Volume {
         const { environment, space } = options;
         const prefix = DurableObjectSpaceStorage.prefix(space);
         this.blobs = new BlobStore({
-            storage: new BucketBlobStorage(fields.bucket, `${prefix}blobs/`, environment.random),
+            storage: new BucketBlobStorage(fields.bucket, `${prefix}blobs/`, environment, {
+                kind: "prefix",
+                days: LOCKED_RETENTION_DAYS,
+            }),
             database,
             environment,
         });

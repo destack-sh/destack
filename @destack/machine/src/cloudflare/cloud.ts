@@ -315,7 +315,8 @@ export class CloudMachine {
                 blobs: new BucketBlobStorage(
                     new R2Bucket(this.bindings.BUCKET),
                     DIRECTORY_PREFIX,
-                    this.environment.random,
+                    this.environment,
+                    { kind: "file" },
                 ),
                 machine: this.identity,
                 publisher,
