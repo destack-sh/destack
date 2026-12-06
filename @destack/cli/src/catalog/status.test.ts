@@ -101,12 +101,16 @@ test("render resource readiness", async () => {
         conditions: { [DEPLOY_CONDITION]: judged(1, "WaitingForResources") },
     };
     const resources: InstallationStatus["resources"] = [
-        { name: "main", cause: null },
+        { type: "database", id: "database-main", name: "main", cause: null },
         {
+            type: "vault",
+            id: "vault-credentials",
             name: "credentials",
             cause: { name: PROVISION_CONDITION, progress: "waiting", condition: null },
         },
         {
+            type: "database",
+            id: "database-notes",
             name: "notes",
             cause: {
                 name: PROVISION_CONDITION,
@@ -132,7 +136,7 @@ test("render resource readiness", async () => {
             installation: installed,
             version: "2026.10.0 · pinned",
             resources,
-            waiting: { plan: waiting, digest, approval: APPROVAL },
+            plan: { plan: waiting, digest, approval: APPROVAL },
         }).render(TerminalFixture.terminal(TerminalSize.VT100)),
     ).toBe(
         [
@@ -188,7 +192,7 @@ test("render a pending grant", async () => {
         },
         version: "latest · updates automatically",
         resources: [],
-        waiting: { plan: waiting, digest, approval: APPROVAL },
+        plan: { plan: waiting, digest, approval: APPROVAL },
     });
 
     // wait on the approval, and show the grant with the command approving it by the installation's name

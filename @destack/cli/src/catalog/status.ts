@@ -1,7 +1,6 @@
 import { Installation, installation, bucket, database } from "@destack/installation/object";
 import { Subscription } from "@destack/object/client";
-import { principal } from "@destack/access";
-import { approval, type Progress, type Standing } from "@destack/object";
+import { approval, type Progress } from "@destack/object";
 import { Plan, type Risk, type StepKind } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import objectPackage from "@destack/object/package";
@@ -9,11 +8,9 @@ import { vault } from "@destack/vault/object";
 import type { EventState, ListState, Terminal, Tone } from "../terminal/index.ts";
 import type { CommandContext } from "../command/context.ts";
 import installationPackage from "@destack/installation/package";
+import { InstallationFollow, type InstallationFollowState } from "@destack/installation/client";
 import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
-
-/** The most resources status follows, of which a stack declares a few. */
-const STATUS_RESOURCES = 100;
 
 /** The widest step risk, backward-incompatible, a plan line pads to. */
 const RISK_WIDTH = 21;
@@ -49,16 +46,6 @@ const ACTIONS = {
     { readonly sign: string; readonly tone: Tone; readonly phrase: string }
 >;
 
-/** A plan an installation waits on, with its digest and the approval its change request asks. */
-interface Waiting {
-    /** The plan. */
-    readonly plan: Plan;
-    /** The plan's digest, which approving it names. */
-    readonly digest: string;
-    /** The approval the plan's change request asks of the space's managers. */
-    readonly approval: Identifier<"approval">;
-}
-
 /** Where an installation stands: its progress, revisions, resources and the plan it waits on. */
 export class InstallationStatus {
     /** The installation. */
@@ -75,23 +62,27 @@ export class InstallationStatus {
     >;
     /** The version the installation runs, in words. */
     readonly version: string;
-    /** The resources the installation manages or owns, with what keeps each from current. */
-    readonly resources: readonly { readonly name: string; readonly cause: Standing | null }[];
-    /** The plan the installation waits on with its digest, absent unless it awaits approval. */
-    readonly waiting: Waiting | undefined;
+    /** The resources the installation manages, owns or binds, with what keeps each from current. */
+    readonly resources: InstallationFollowState["resources"];
+    /** The plan awaiting approval with its open approval, null unless one is open. */
+    readonly plan:
+        | (NonNullable<InstallationFollowState["plan"]> & {
+              readonly approval: Identifier<"approval">;
+          })
+        | null;
 
-    /** Take an installation, its resources and waiting plan. */
+    /** Take an installation, its resources and the plan awaiting approval. */
     constructor(fields: {
         readonly installation: InstallationStatus["installation"];
         readonly version: string;
         readonly resources: InstallationStatus["resources"];
-        readonly waiting?: Waiting;
+        readonly plan: InstallationStatus["plan"];
     }) {
-        // set the installation, its version, the resources and the waiting plan
+        // set the installation, its version, the resources and the plan
         this.installation = fields.installation;
         this.version = fields.version;
         this.resources = fields.resources;
-        this.waiting = fields.waiting;
+        this.plan = fields.plan;
     }
 
     /** Read how far the installation is with its latest change. */
@@ -102,7 +93,7 @@ export class InstallationStatus {
     /** Render the installation's progress, its resources' readiness and the plan it waits on. */
     render(terminal: Terminal): string {
         // say where the installation stands, its version, and its failure or wait
-        const { resources, waiting, installation: installed, progress } = this;
+        const { resources, plan, installation: installed, progress } = this;
         const cause = installation.cause(installed)?.condition ?? null;
         const [word, state] = PROGRESS_EVENTS[progress];
         const named = `installation '${installed.name ?? installed.scope}'`;
@@ -133,11 +124,11 @@ export class InstallationStatus {
         }
 
         // show the plan waiting for approval and how to approve it
-        if (waiting !== undefined && waiting.plan.steps.length > 0) {
+        if (plan !== null && plan.plan.steps.length > 0) {
             lines.push(
                 "",
-                ...InstallationStatus.renderPlan(waiting.plan, waiting.digest, terminal),
-                terminal.hint("next", InstallationStatus.approval(installed, waiting.digest)),
+                ...InstallationStatus.renderPlan(plan.plan, plan.digest, terminal),
+                terminal.hint("next", InstallationStatus.approval(installed, plan.digest)),
             );
         }
 
@@ -229,13 +220,13 @@ export class InstallationWatch {
 
     /** Follow the installation's status with its resources, and the plan it waits on. */
     async *statuses(signal?: AbortSignal): AsyncGenerator<InstallationStatus> {
-        // open the space's installations and resources as the person until the follow ends
+        // open the space's installations, approvals and resources as the person until the follow ends
         const { id, space, context } = this;
         const session = await context.session();
         const device = await context.device();
         const stack = await context.package(installationPackage, await device.locate(space));
         await using opened = new AsyncDisposableStack();
-        const objects = await device.open(
+        const replica = await device.open(
             session,
             { space },
             { installation, database, bucket, vault, approval },
@@ -244,70 +235,27 @@ export class InstallationWatch {
         const watching = new AbortController();
         opened.defer(() => watching.abort());
 
-        // follow the installation with the resources it manages or owns
-        const owned = {
-            where: {
-                OR: [
-                    { managerInstallationId: id },
-                    { owner: principal.installation.reference(space, id) },
-                ],
-            },
-            orderBy: { name: "asc" },
-            limit: STATUS_RESOURCES + 1,
-        } as const;
-        const status = Subscription.latest(
-            {
-                installed: objects.installation.findFirst({ where: { id } }),
-                // wake once a plan's change request asks its approval
-                asked: objects.approval.findMany({ where: { state: "requested" } }),
-                databases: objects.database.findMany(owned),
-                buckets: objects.bucket.findMany(owned),
-                vaults: objects.vault.findMany(owned),
-            },
-            signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]),
-        );
+        // follow it with the resources it manages, owns or binds
+        const follow = new InstallationFollow(id, space, replica, stack, [database, bucket, vault]);
+        const stop =
+            signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]);
         let described: { readonly id: string | null; readonly version: string } | undefined;
-        for await (const { installed, databases, buckets, vaults } of status) {
-            // refuse more resources than the status shows, and an installation gone
-            const resources = [
-                ...databases.map((row) => ({ name: row.name, cause: database.cause(row) })),
-                ...buckets.map((row) => ({ name: row.name, cause: bucket.cause(row) })),
-                ...vaults.map((row) => ({ name: row.name, cause: vault.cause(row) })),
-            ];
-            if (resources.length > STATUS_RESOURCES) {
-                throw CliError.of(
-                    "RESOURCE_LIMIT_INVALID",
-                    `installation '${id}' is invalid: has more than ${STATUS_RESOURCES} resources`,
-                );
-            } else if (installed === undefined) {
-                throw CliError.of(
-                    "INSTALLATION_NOT_FOUND",
-                    `installation '${id}' of '${space}' not found`,
-                );
+        for await (const state of follow.states(stop)) {
+            // describe its version once per version row
+            const versionId = state.installation.version?.id ?? null;
+            if (described?.id !== versionId) {
+                described = { id: versionId, version: describeVersion(state.installation) };
             }
 
-            // read the plan, its digest and the approval it asks while the installation awaits approval
-            const planned =
-                installation.progress(installed) === "approval"
-                    ? await stack.installation.plan({ scope: space, id })
-                    : undefined;
-            const waiting =
-                planned === undefined || planned.approval === null
-                    ? undefined
-                    : { ...planned, approval: planned.approval };
-            // describe its version once per version row
-            const versionId = installed.version?.id ?? null;
-            if (described?.id !== versionId) {
-                described = {
-                    id: versionId,
-                    version: describeVersion(installed),
-                };
-            }
+            // show a plan once its change request asks for approval
+            const { plan } = state;
             yield new InstallationStatus({
-                installation: installed,
+                ...state,
                 version: described.version,
-                resources,
-                ...(waiting === undefined ? {} : { waiting }),
+                plan:
+                    plan === null || plan.approval === null
+                        ? null
+                        : { ...plan, approval: plan.approval },
             });
         }
     }
@@ -335,10 +283,12 @@ export class InstallationWatch {
                 return;
             }
 
-            // show the wait it reports
+            // show the installation and the wait it reports
             const cause = installation.cause(installed)?.condition ?? null;
             if (!json && cause !== null) {
-                await live.show(context.terminal.event("Removing", "running", cause.message));
+                const named = `installation '${installed.name ?? installed.scope}'`;
+                const said = cause.message === "" ? named : `${named}: ${cause.message}`;
+                await live.show(context.terminal.event("Removing", "running", said, cause.reason));
             }
         }
 
@@ -357,7 +307,7 @@ export class InstallationWatch {
         let approved: string | undefined;
         for await (const status of this.statuses()) {
             await live.show(status.show(json, context));
-            const { progress, waiting } = status;
+            const { progress, plan } = status;
             const { name } = status.installation;
             // end once current and served
             if (progress === "current" && Installation.isServed(status.installation)) {
@@ -370,22 +320,22 @@ export class InstallationWatch {
                     `cannot follow '${name}': failed with ${installation.cause(status.installation)?.condition?.message ?? ""}`,
                 );
             }
-            // approve a waiting plan once, when approving or once the person types yes on a terminal
-            else if (waiting !== undefined && waiting.digest !== approved) {
+            // approve a plan once, when approving or once the person types yes on a terminal
+            else if (plan !== null && plan.digest !== approved) {
                 live.release();
                 if (!(await context.isConfirmed(isApproving, "Approve this plan?"))) {
                     throw CliError.of(
                         "APPROVAL_BLOCKED",
-                        `cannot install '${name}': waits on plan '${waiting.digest}', so approve it with --yes or run '${InstallationStatus.approval(status.installation, waiting.digest)}'`,
+                        `cannot install '${name}': waits on plan '${plan.digest}', so approve it with --yes or run '${InstallationStatus.approval(status.installation, plan.digest)}'`,
                     );
                 }
                 const device = await context.device();
                 const objects = await context.package(objectPackage, await device.locate(space));
                 await objects.approval.approve({
                     scope: space,
-                    id: waiting.approval,
+                    id: plan.approval,
                 });
-                approved = waiting.digest;
+                approved = plan.digest;
             }
         }
 

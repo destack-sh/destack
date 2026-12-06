@@ -36,8 +36,6 @@ export const CliError = defineErrorFamily({
 
         PACKAGE_INVALID: {},
 
-        RESOURCE_LIMIT_INVALID: {},
-
         SETTING_INVALID: {},
 
         TEST_INVALID: {},
