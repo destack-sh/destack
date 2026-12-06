@@ -586,35 +586,59 @@ export async function writeStamp(
 
 /** Read every managed table's applied state, with its manager. */
 export async function readState(database: DatabaseConnection): Promise<AppliedState[]> {
+    // decode each stored state in name order, refusing the first one in an unknown format
+    const states: AppliedState[] = [];
+    for (const stored of await readStored(database, await readTables(database))) {
+        states.push(await decodeState(database, stored));
+    }
+
+    return states;
+}
+
+/** A managed table's applied state as the state table stores it, still encoded. */
+export interface StoredState {
+    /** The table's name within the database's namespace. */
+    readonly table: string;
+    /** The manager that applied it. */
+    readonly manager: string;
+    /** The applied state as JSON. */
+    readonly state: string;
+}
+
+/** Read every managed table's stored state in name order, given the database's table names. */
+export async function readStored(
+    database: DatabaseConnection,
+    tables: readonly string[],
+): Promise<StoredState[]> {
     // find the state table
-    const tables = await readTables(database);
     if (!tables.includes(relation(STATE, database.state.namespace))) {
         return [];
     }
 
-    // read each table's state in name order
-    const rows = await database.execute(
+    return await database.execute(
         sql`SELECT "table", state, manager FROM ${sql.relation(STATE)} ORDER BY "table"`,
         schema.object({ table: schema.string(), state: schema.string(), manager: schema.string() }),
     );
+}
 
-    // decode each state, refusing one in a format this release no longer reads
-    const states: AppliedState[] = [];
-    for (const row of rows) {
-        const parsed = TableState.safeParse(JSON.parse(row.state));
-        if (!parsed.success) {
-            const name = await readName(database);
-            const detail = schema.prettifyError(parsed.error);
-            throw DatabaseError.of(
-                "MIGRATION_BROKEN",
-                `the applied state of table '${row.table}' in database '${name}' has an unknown format: ${detail}`,
-                { cause: parsed.error },
-            );
-        }
-        states.push({ manager: row.manager, state: parsed.data });
+/** Decode a stored state, refusing one in a format this release no longer reads. */
+export async function decodeState(
+    database: DatabaseConnection,
+    stored: StoredState,
+): Promise<AppliedState> {
+    // parse the state, reading the database's name only for a refusal
+    const parsed = TableState.safeParse(JSON.parse(stored.state));
+    if (!parsed.success) {
+        const name = await readName(database);
+        const detail = schema.prettifyError(parsed.error);
+        throw DatabaseError.of(
+            "MIGRATION_BROKEN",
+            `the applied state of table '${stored.table}' in database '${name}' has an unknown format: ${detail}`,
+            { cause: parsed.error },
+        );
     }
 
-    return states;
+    return { manager: stored.manager, state: parsed.data };
 }
 
 /** Read the manager of every managed table, by the table's name without its namespace. */
