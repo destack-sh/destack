@@ -4,7 +4,6 @@ import { ViewScreen } from "@destack/package/manifest";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
 import { account, claim, space, User, user } from "@destack/account/object";
 import { SOURCE_LOCALE } from "@destack/locale";
-import { MemoryBucket } from "@destack/bucket";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalKeyring } from "@destack/identity";
 import objectPackage from "@destack/object/package";
@@ -19,6 +18,8 @@ import {
 import { PackageVersion } from "@destack/package";
 import settingPackage from "@destack/setting/package";
 import { WasmClient } from "@destack/db/browser";
+import { BlobStore } from "@destack/db/database";
+import { MemoryBlobStorage } from "@destack/resource";
 import { SqliteDatabase } from "@destack/db/sqlite";
 import { call, CallKey, CallStep, ObjectType, Package, Published } from "@destack/object";
 import { ObjectConnection, ObjectRemote } from "@destack/object/client";
@@ -527,7 +528,6 @@ export class Preview {
         lifetime: AsyncDisposableStack,
     ): Promise<{
         readonly servers: readonly PackageServer[];
-        readonly database: SqliteDatabase;
         readonly events: EventStore;
         readonly callKey: CallKey;
         readonly ephemeral?: EphemeralStorage;
@@ -547,18 +547,18 @@ export class Preview {
         lifetime.defer(async () => stored.close());
 
         // log its calls and events in memory once per kind, sealing personal values under a new keyring
-        const bucket = new MemoryBucket(environment);
+        const storage = new MemoryBlobStorage(environment.crypto);
+        const blobs = new BlobStore({ storage, database, environment });
         const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
         const kinds = packages
             .flatMap((each) => Object.values(each.objects))
             .filter((type) => type.storage === "events")
             .map((type) => type.eventKind());
         const events = new EventStore({
-            database,
+            blobs,
             kinds: [
                 ...new Map([call.eventKind(), ...kinds].map((kind) => [kind.key, kind])).values(),
             ],
-            files: () => bucket,
             personal: new DatabasePersonalKeyring(database, keyring, environment),
             environment,
         });
@@ -579,7 +579,6 @@ export class Preview {
 
         return {
             servers,
-            database,
             events,
             callKey: (crypto) => CallKey.of(keyring, crypto),
             ...(ephemeral === undefined ? {} : { ephemeral }),
