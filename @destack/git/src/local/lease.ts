@@ -16,7 +16,23 @@ export const GitLease = {
         environment: LocalGitEnvironment,
         signal: AbortSignal,
     ): Promise<void> {
-        // start an empty repository in the directory
+        // fetch the commit, then check it out
+        await GitLease.fetch(lease, commit, directory, environment, signal);
+        await Git.run(directory, ["checkout", "--quiet", "FETCH_HEAD"], environment, {
+            configuration: [["advice.detachedHead", "false"]],
+            signal,
+        });
+    },
+
+    /** Fetch one commit or reference of a leased repository into a directory's repository. */
+    async fetch(
+        lease: Lease,
+        commit: string,
+        directory: string,
+        environment: LocalGitEnvironment,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // start a repository in the directory, or reuse the one there
         await environment.files.mkdir(directory, { recursive: true });
         await Git.run(directory, ["init", "--quiet"], environment, { signal });
 
@@ -27,12 +43,6 @@ export const GitLease = {
             environment,
             GitLease.options(lease, signal),
         );
-
-        // check the fetched commit out
-        await Git.run(directory, ["checkout", "--quiet", "FETCH_HEAD"], environment, {
-            configuration: [["advice.detachedHead", "false"]],
-            signal,
-        });
     },
 
     /** Fetch a branch's head into a new working tree, answering its commit. */
