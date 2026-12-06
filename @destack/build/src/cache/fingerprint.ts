@@ -142,7 +142,7 @@ export class CompilerFingerprint {
             );
         }
 
-        // identify the compiler's version, Bun and the npm releases the compiler runs
+        // identify the compiler's version, Bun, the npm releases it runs and the version it stamps source at
         const compiler = await this.#compilerReleases();
 
         return await Digest.json(
@@ -150,6 +150,7 @@ export class CompilerFingerprint {
                 version: COMPILER_VERSION,
                 bun: runtime.revision,
                 releases: await Digest.json(compiler, this.environment.crypto),
+                source: import.meta.destack.package.version,
             },
             this.environment.crypto,
         );
