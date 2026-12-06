@@ -332,20 +332,15 @@ export class Log {
     }
 
     /** Read the position of some scopes' latest change to some tables, or the log start. */
-    changed(tables: readonly Table[] | "every", scopes: readonly string[]): Promise<LogPosition> {
-        return this.#changed(tables, scopes);
-    }
-
-    /** Seek some scopes' latest change to some tables on the log's scope index. */
-    async #changed(
+    async latest(
         tables: readonly Table[] | "every",
         scopes: readonly string[],
     ): Promise<LogPosition> {
         // seek each scope's newest committed entry beside the head, in one statement
         const [row] =
             tables === "every"
-                ? await HEAD_READS.changed.all(this.database, { scopes: JSON.stringify(scopes) })
-                : await HEAD_READS.changedIn.all(this.database, {
+                ? await HEAD_READS.latest.all(this.database, { scopes: JSON.stringify(scopes) })
+                : await HEAD_READS.latestIn.all(this.database, {
                       scopes: JSON.stringify(scopes),
                       tables: JSON.stringify(tables.map((table) => table[TABLE].sqlName)),
                   });
@@ -1235,8 +1230,8 @@ const HEAD_READS = {
                     : sql`string_agg(DISTINCT "table", ',')`
             } FROM ${sql.relation(LOG)} WHERE sequence > ${value("after")}) AS written`,
     ),
-    changed: changedRead(false),
-    changedIn: changedRead(true),
+    latest: latestRead(false),
+    latestIn: latestRead(true),
 };
 
 /** The pragma reading a SQLite file's data version, which another connection's commit changes. */
@@ -1272,7 +1267,7 @@ interface EntryShape {
 }
 
 /** Build the statement reading the head and some scopes' latest committed change. */
-function changedRead(isListed: boolean): Statement {
+function latestRead(isListed: boolean): Statement {
     return new Statement((value, { dialect }) => {
         // seek each scope's newest committed change on the scope index
         const log = sql.relation(LOG);

@@ -977,22 +977,22 @@ test("read a scope's latest position", async () => {
     );
     const archived = await database.log.position();
     const changed = {
-        notes: await database.log.changed([note], ["inbox"]),
-        both: await database.log.changed([note, revision], ["inbox"]),
-        archive: await database.log.changed([note], ["archive"]),
-        none: await database.log.changed([], ["inbox"]),
+        notes: await database.log.latest([note], ["inbox"]),
+        both: await database.log.latest([note, revision], ["inbox"]),
+        archive: await database.log.latest([note], ["archive"]),
+        none: await database.log.latest([], ["inbox"]),
         mine: await database.transaction(async (transaction) => {
             // leave out the transaction's uncommitted write
             await transaction.insert(note).values({ ...first, id: "o" });
 
-            return await transaction.log.changed([note], ["inbox"]);
+            return await transaction.log.latest([note], ["inbox"]);
         }),
     };
 
     // place the inbox's notes at the log start once compaction removed the notes' changes
     const before = await database.log.position();
     await database.log.compact(clock.now() + 1000, clock.now());
-    expect({ ...changed, compacted: await database.log.changed([note], ["inbox"]) }).toEqual({
+    expect({ ...changed, compacted: await database.log.latest([note], ["inbox"]) }).toEqual({
         notes: noted,
         both: revised,
         archive: archived,
