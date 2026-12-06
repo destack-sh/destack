@@ -13,12 +13,14 @@ import {
 import { VIEW_EXPORT } from "@destack/view/declare";
 import {
     CompilerPool,
+    type LayerLayout,
     LocalBuildStore,
     Workspace,
     type WorkspacePackage,
     type WorkspaceMemberOptions,
 } from "@destack/build";
 import { CLOUD_RUNTIMES } from "@destack/machine/cloudflare";
+import { COMPUTER_RUNTIMES } from "@destack/machine/computer";
 import type { Clock, Environment, Network } from "@destack/environment";
 import {
     DISTRIBUTION_LAYER,
@@ -626,21 +628,29 @@ export class PlatformBuild implements AsyncDisposable {
     async writeDistribution(
         directory: string,
         platform: DistributionPlatform,
-        isLayered: boolean,
+        layout: LayerLayout,
     ): Promise<void> {
-        // link the layer with every runtime's files, written once per release set
+        // create the directory
         const { files, random } = this.store.environment;
         await files.mkdir(directory, { recursive: true });
-        if (isLayered) {
-            const layer = await this.store.writeLinkedLayer(
-                [...this.images.values()],
-                Runtime.options,
-            );
-            await this.store.link(layer, join(directory, DISTRIBUTION_LAYER));
+        const shipped = join(directory, DISTRIBUTION_LAYER);
+
+        // link the store's layer
+        if (layout === "linked") {
+            const images = [...this.images.values()];
+            const layer = await this.store.writeLinkedLayer(images, Runtime.options);
+            await this.store.link(layer, shipped);
+        }
+        // pack the layer of the builtins and the desktop a computer runs, leaving the rest to the forge
+        else {
+            const runnable = [...this.releases]
+                .filter(([name, reader]) => reader.manifest.role === "builtin" || name === DESKTOP)
+                .map(([name]) => found(this.images, name));
+            await this.store.writeLayer(runnable, COMPUTER_RUNTIMES, shipped, "packed");
         }
 
         // write the platform's manifest beside it, then rename it into place, so readers see it whole
-        const distribution = { ...this.distribution(platform), isLayered };
+        const distribution = { ...this.distribution(platform), isLayered: true };
         const text = JSON.stringify(DistributionManifest.parse(distribution));
         const manifest = join(directory, DISTRIBUTION_MANIFEST);
         const written = `${manifest}.${Uuid.v4(random)}`;
