@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { ANONYMOUS, principal } from "@destack/access";
 import { connectBunSqlite } from "@destack/db/bun";
 import { t } from "@destack/locale";
 import { ObjectRemote } from "@destack/object/client";
@@ -101,5 +101,39 @@ test("end a server render reading a setting", async () => {
     const html = await response.text();
 
     // end the render with the setting's default, before its deadline refuses it
+    expect([html.includes(">arranged 0<"), html.includes("unavailable")]).toEqual([true, false]);
+});
+
+test("end a visitor's server render with a user setting's default", async () => {
+    // render the view for an anonymous visitor, who opens no replica
+    const environment = testHost();
+    const visitor = { ...CONTEXT, user: ANONYMOUS };
+    const view = defineView(
+        {
+            name: "tasks",
+            title: t`Tasks`,
+            objects: [setting],
+            component: async () => ({ default: Arranged }),
+        },
+        { package: tasks },
+    );
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, environment);
+    const response = await server.respond(
+        new Request("https://tasks--home--ada.space.example/tasks"),
+        { script: "/view.js", stylesheets: [], preloads: [], context: visitor },
+        (lifetime) => ({
+            context: visitor,
+            signal: lifetime,
+            clients: () => new Map(),
+            open: unreachable,
+            packages: new Map(),
+            origin: unreachable,
+            connect: unreachable,
+            host: null,
+        }),
+    );
+    const html = await response.text();
+
+    // show the setting's default, with no refusal
     expect([html.includes(">arranged 0<"), html.includes("unavailable")]).toEqual([true, false]);
 });

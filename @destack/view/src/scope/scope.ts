@@ -1,8 +1,10 @@
+import { principal } from "@destack/access";
 import { schema } from "@destack/schema";
 import type { Setting, SettingPlacement, SettingResolution } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import type { ObjectQuery, ObjectReplica, Submission } from "@destack/object/client";
-import { type Accessor, createMemo, onCleanup } from "solid-js";
+import { type Accessor, createMemo, onCleanup, untrack } from "solid-js";
+import type { ViewContext } from "../declare/context.ts";
 import { useView } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
 import { firstOnServer, useClient } from "./query.ts";
@@ -30,8 +32,13 @@ export function useSetting<Value extends schema.Schema>(
         );
     }
 
-    // select the page's installation in the person's scope with their space, or in the space
+    // resolve a visitor's user setting from its default, as only a person keeps settings
     const view = useView();
+    if (kind === "user" && !principal.user.is(untrack(view).user)) {
+        return visiting(declared, view);
+    }
+
+    // select the page's installation in the person's scope with their space, or in the space
     const placement = createMemo(() => {
         // read the scope from the view's context, and the device where it has one
         const context = view();
@@ -73,6 +80,32 @@ export function useSetting<Value extends schema.Schema>(
         place === "device"
             ? client.deviceSetting.set(declared.deviceWrite(next))
             : client.setting.set(declared.write(next, place));
+
+    return [value, set];
+}
+
+/** Resolve a user setting for a visitor, who keeps no settings: its default, which none may set. */
+function visiting<Value extends schema.Schema>(
+    declared: Setting<Value>,
+    view: Accessor<ViewContext>,
+): SettingState<Value> {
+    // resolve the default for the page's installation in its space, without a scope
+    const value = createMemo(() => {
+        // read the page's space and installation
+        const context = view();
+        const space = schema.identifier("space").parse(context.space);
+        const installation = schema.identifier("installation").parse(context.installation);
+
+        return declared.resolve({ scope: null, space, installation }, [], []).value;
+    });
+
+    // refuse a visitor's change, as no scope keeps it
+    const set = () => {
+        throw ViewError.of(
+            "SETTING_SCOPE_INVALID",
+            `setting '${declared.definition.name}' is invalid: a visitor keeps no settings`,
+        );
+    };
 
     return [value, set];
 }
