@@ -12,7 +12,7 @@ import {
 } from "@destack/account/object";
 import type { Session, SessionHost, UserIdentity } from "@destack/account/client";
 import accountPackage from "@destack/account/package";
-import { Claim, type MethodInput } from "@destack/object";
+import { Claim, type InstallationBindings, type MethodInput } from "@destack/object";
 import { Subscription, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import type { Device, LoopbackCredential } from "@destack/machine/device";
 import type { DeviceReplica } from "@destack/object/device";
@@ -261,7 +261,7 @@ export class Deployment {
         const home = Account.home(owner.id);
         const host = PlacementEndpoint.host(await device.locate(home));
 
-        // follow the home's vaults, to wait for the one installing finance provisions
+        // follow the home's vaults, to wait for the connections' vault
         const followed = await device.open(session, { space: home }, { vault }, opened);
 
         // find Home, which the space installed at its creation
@@ -273,17 +273,16 @@ export class Deployment {
         });
         const installed = present(found, `the Home of ${home}`);
 
-        // install finance
-        const merchant = await Deployment.#install(stack, home, {
+        // install connections, then finance bound to the Stripe connection and webhook secret
+        await Deployment.#install(stack, home, {
+            packageId: connectionPackage.id,
+            name: "connection",
+            bindings: {},
+        });
+        const stripeKeys = await Deployment.#stripe(session, host, home, followed);
+        await Deployment.#install(stack, home, {
             packageId: financePackage.id,
             name: REGION_MERCHANT,
-        });
-
-        // bind finance to the Stripe connection and webhook secret, once its dependencies installed
-        const stripeKeys = await Deployment.#stripe(session, host, home, followed);
-        await stack.installation.update({
-            scope: home,
-            id: merchant.id,
             bindings: {
                 [financePackage.id]: {
                     [stripe.name]: { target: { type: "connection", id: stripeKeys.connection } },
@@ -296,6 +295,7 @@ export class Deployment {
         const site = await Deployment.#install(stack, home, {
             packageId: sitePackage.id,
             name: "site",
+            bindings: {},
         });
 
         // sell the plans through Stripe, at the platform's credit prices
@@ -338,10 +338,14 @@ export class Deployment {
     static async #install(
         stack: ObjectClient<ObjectsOf<typeof installationPackage>>,
         space: Identifier<"space">,
-        installing: { readonly packageId: PackageId; readonly name: string },
+        installing: {
+            readonly packageId: PackageId;
+            readonly name: string;
+            readonly bindings: InstallationBindings;
+        },
     ) {
         // keep the package's one installation, else install the machine's release under the name
-        const { packageId, name } = installing;
+        const { packageId, name, bindings } = installing;
         const [found] = await stack.installation.findMany({
             scope: space,
             where: { packageId },
@@ -355,6 +359,7 @@ export class Deployment {
                 packageId,
                 name,
                 source: { kind: "distribution" },
+                bindings,
             }))
         );
     }
@@ -410,7 +415,7 @@ export class Deployment {
         space: Identifier<"space">,
         followed: Followed,
     ) {
-        // wait for the vault the connections keep their keys in, which installing finance provisions
+        // wait for the connections' vault
         const vaults = session.client(vaultPackage, host);
         const parent = await Deployment.#connectionVault(followed);
 
@@ -447,7 +452,7 @@ export class Deployment {
         return { connection, webhook };
     }
 
-    /** Wait for the vault the connections keep their keys in, once its installation applies. */
+    /** Wait for the vault the connections keep their keys in, once their installation applies. */
     static async #connectionVault(followed: Followed): Promise<Identifier<"vault">> {
         // watch the space's vaults until the connections' one appears, or the wait runs out
         const where = {
@@ -463,9 +468,7 @@ export class Deployment {
                 return kept.id;
             }
         }
-        throw new Error(
-            "the connections' vault did not appear: finance's dependencies did not apply",
-        );
+        throw new Error("the connections' vault did not appear: its installation did not apply");
     }
 
     /** Open the account's seller through Stripe, or keep its credit prices current. */
