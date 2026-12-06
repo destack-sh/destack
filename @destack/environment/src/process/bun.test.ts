@@ -17,6 +17,13 @@ parent.on((message) => parent.send({ echo: message }));
 await parent.disconnected;
 `;
 
+/** The child that writes four mebibytes to standard output at once, then exits. */
+const FLOOD = `
+import { BunProcess } from ${JSON.stringify(join(import.meta.dirname, "bun.ts"))};
+
+new BunProcess().stdout.writeSync("x".repeat(4 * 1024 * 1024));
+`;
+
 test("echo through a connected child", async () => {
     // start the echoing child connected
     await using simulation = new Simulation({
@@ -43,6 +50,35 @@ test("echo through a connected child", async () => {
     const code = await child.exited;
 
     expect({ echo, code }).toEqual({ echo: { echo: { ping: 1 } }, code: 0 });
+});
+
+test("write past a full pipe while its reader waits", async () => {
+    // start a child flooding its piped output
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 1,
+        start: START,
+    });
+    const { files } = simulation.environment("host");
+    const directory = await files.makeTemporaryDirectory("flood-");
+    const script = join(directory, "flood.ts");
+    await files.writeTextFile(script, FLOOD);
+    const host = new BunProcess();
+    const child = host.spawn([host.executable, script], { stdout: "pipe", stderr: "pipe" });
+
+    // read only once the pipe has long filled, then every byte
+    await Bun.sleep(200);
+    const [output, errors, code] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+    ]);
+
+    expect({ length: output.length, errors, code }).toEqual({
+        length: 4 * 1024 * 1024,
+        errors: "",
+        code: 0,
+    });
 });
 
 test("count reclaimable memory as available", () => {

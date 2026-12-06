@@ -31,6 +31,9 @@ const STDOUT = 1;
 /** The file descriptor of standard error, as POSIX fixes it. */
 const STDERR = 2;
 
+/** The pause before writing again to a full pipe: a reader drains 64 KiB in well under it. */
+const FULL_PIPE_PAUSE_MILLISECONDS = 1;
+
 /** The mode of a file a child's stream creates: its owner reads and writes it. */
 const PRIVATE_FILE_MODE = 0o600;
 
@@ -505,7 +508,21 @@ export class BunProcess implements Process {
                     stream.write(chunk, (error) => (error ? reject(error) : resolve()));
                 }),
             writeSync: (chunk) => {
-                writeSync(descriptor, typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+                // write every byte, pausing while a non-blocking pipe is full, as sonic-boom does
+                let rest = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+                while (rest.byteLength > 0) {
+                    try {
+                        rest = rest.subarray(writeSync(descriptor, rest));
+                    } catch (error) {
+                        // rethrow anything but a full pipe
+                        if (
+                            !(error instanceof Error && "code" in error && error.code === "EAGAIN")
+                        ) {
+                            throw error;
+                        }
+                        Bun.sleepSync(FULL_PIPE_PAUSE_MILLISECONDS);
+                    }
+                }
             },
             // ask the descriptor, as Node's isTTY is absent off a terminal
             isTerminal: isatty(descriptor),
