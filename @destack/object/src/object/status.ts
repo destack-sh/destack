@@ -13,7 +13,9 @@ export const SYNCED = "Synced";
 export const CLAIM_CONDITION = "claim";
 
 /** How far a controlled record is with its latest change, as kstatus reads a resource. */
-export type Progress = "current" | "waiting" | "approval" | "failed";
+export const Progress = schema.enum(["current", "waiting", "approval", "failed"]);
+/** How far a controlled record is with its latest change. */
+export type Progress = schema.Infer<typeof Progress>;
 
 /** The progress values from worst to best, which rank the conditions of a record. */
 const PROGRESS_RANK: readonly Progress[] = ["failed", "approval", "waiting", "current"];
@@ -131,14 +133,16 @@ export type ControlledRecord = Status &
     Readonly<Record<string, unknown>>;
 
 /** How far one condition of a record is: its name, its progress, and the condition once decided. */
-export interface Standing {
+export const Standing = schema.object({
     /** The condition's name. */
-    readonly name: string;
+    name: schema.string().min(1),
     /** How far the condition is with the record's latest change. */
-    readonly progress: Progress;
+    progress: Progress,
     /** The condition decided at the latest generation, null before then. */
-    readonly condition: Condition | null;
-}
+    condition: Condition.nullable(),
+});
+/** How far one condition of a record is. */
+export type Standing = schema.Infer<typeof Standing>;
 
 /** How far controlled records are with their latest change. */
 export const Status = {

@@ -3,9 +3,9 @@ export {
     type ControlledRecord,
     Decision,
     Condition,
-    type Progress,
+    Progress,
     Report,
-    type Standing,
+    Standing,
     Status,
     SYNCED,
 } from "./status.ts";
