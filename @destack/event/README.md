@@ -61,6 +61,7 @@ Packages declare kinds as object types with `storage: { kind: "events" }`, whose
 | ----------------------- | --------------------- | ------------------------------------------------------------------------------------------- |
 | `package`, `name`       | the object's          | the declaring package, and the kind's name, such as `call`                                  |
 | `table`, `keys`, `data` | the object's fields   | the table of hot events, the query keys' schemas, and the data's schema                     |
+| `table` storage         | `storage`             | where hot events live: `"table"` by default, or `"log"`, the table's change entries alone   |
 | `policy.flush`          | `flush`               | when a scope's hot events flush into a segment: `maxAge` of the oldest, or `maxRows`        |
 | `policy.retention`      | `retention`           | how long segments stay: milliseconds, or `{ setting }`, a package setting of days per scope |
 | `delivery`              | `delivery`            | `"exactly-once"`, appended in the caller's transaction, or `"at-most-once"` outside it      |
@@ -109,17 +110,19 @@ export async function forgetPerson(store: EventStore, person: string) {
 ```
 
 `EventStore.controllers` flush, compact and expire the segments; the blob store's collection deletes their blobs.
+`EventStore.cursors` flush the latest images of `"log"` kinds' events once the oldest reaches `maxAge`, their checkpoint retaining the log's entries until then.
 
-| Verb                                                      | What it does                                                                       |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `EventStore.append(kind, events, transaction)`            | appends events, in a transaction for an exactly-once kind                          |
-| `EventStore.query(kind, filter, { after, limit, order })` | reads a page in time order, `"ascending"` or `"descending"`, hot and flushed alike |
-| `EventStore.get(kind, { scopes, id })`                    | reads one event by its identity                                                    |
-| `EventStore.export(kind, filter)`                         | yields every selected event in time order, page by page                            |
-| `EventStore.series(kind, filter, request)`                | folds the selected events into series                                              |
-| `EventStore.changes(kind, filter, after, limit)`          | reads a page of events in commit order after a log sequence                        |
-| `EventStore.range(kind, filter, after, through)`          | reads the events appended between two log sequences                                |
-| `EventStore.forget(subject)`                              | erases a person's key, so their personal values read no more                       |
+| Verb                                                      | What it does                                                                          |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `EventStore.append(kind, events, transaction)`            | appends events, in a transaction for an exactly-once kind                             |
+| `EventStore.update(kind, changes, transaction)`           | replaces events of a `"log"` kind by later images, which reads take over earlier ones |
+| `EventStore.query(kind, filter, { after, limit, order })` | reads a page in time order, `"ascending"` or `"descending"`, hot and flushed alike    |
+| `EventStore.get(kind, { scopes, id })`                    | reads one event by its identity                                                       |
+| `EventStore.export(kind, filter)`                         | yields every selected event in time order, page by page                               |
+| `EventStore.series(kind, filter, request)`                | folds the selected events into series                                                 |
+| `EventStore.changes(kind, filter, after, limit)`          | reads a page of events in commit order after a log sequence                           |
+| `EventStore.range(kind, filter, after, through)`          | reads the events appended between two log sequences                                   |
+| `EventStore.forget(subject)`                              | erases a person's key, so their personal values read no more                          |
 
 ### Reads
 

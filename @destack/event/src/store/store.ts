@@ -27,6 +27,7 @@ import {
     ControlLoop,
     type DatabaseConnection,
     type Controller,
+    type Cursor,
 } from "@destack/db/database";
 import { canonicalize, type JsonValue, nth, schema } from "@destack/schema";
 import { EventError } from "../error/index.ts";
@@ -98,6 +99,8 @@ export class EventStore {
     readonly #telemetry: TelemetryScope;
     /** The at-most-once events whose write failed, lost. */
     readonly #dropped;
+    /** The age of the oldest event each flush of the log takes. */
+    readonly #flushLag;
 
     /** Store events of some kinds over a host's blobs and their database. */
     constructor(options: EventStoreOptions) {
@@ -109,6 +112,12 @@ export class EventStore {
         );
         this.#dropped = this.#telemetry.metric.counter("destack.event.dropped", {
             unit: "{event}",
+            attributes: {},
+        });
+        this.#flushLag = this.#telemetry.metric.gauge("destack.event.flush.lag", {
+            unit: "ms",
+            description:
+                "The age of the oldest event a flush of the log takes, which a stalled flush raises.",
             attributes: {},
         });
         this.#archive = new EventArchive({
@@ -167,35 +176,104 @@ export class EventStore {
         };
 
         return [
-            ...[...this.#kinds.values()].map((kind): Controller => ({
-                name: ControlLoop.controllerName(kind.table, "flush"),
-                table: kind.table,
-                when: {
-                    time: {
-                        lte: now.microseconds().minus({
-                            milliseconds: Math.max(
-                                kind.policy.flush.maxAge,
-                                OUT_OF_ORDER_MILLISECONDS + 1,
-                            ),
-                        }),
+            ...[...this.#kinds.values()]
+                .filter((kind) => kind.storage === "table")
+                .map((kind): Controller => ({
+                    name: ControlLoop.controllerName(kind.table, "flush"),
+                    table: kind.table,
+                    when: {
+                        time: {
+                            lte: now.microseconds().minus({
+                                milliseconds: Math.max(
+                                    kind.policy.flush.maxAge,
+                                    OUT_OF_ORDER_MILLISECONDS + 1,
+                                ),
+                            }),
+                        },
                     },
-                },
-                by: ["scope"],
-                reconcile: async (rows) => {
-                    // read the scope and the time
-                    const scope = schema.string().parse(nth(rows, 0)["scope"]);
-                    const at = clock.now();
+                    by: ["scope"],
+                    reconcile: async (rows) => {
+                        // read the scope and the time
+                        const scope = schema.string().parse(nth(rows, 0)["scope"]);
+                        const at = clock.now();
 
-                    // flush full segments while they fill, then compact the scope's small ones
-                    let flushed: number;
-                    do {
-                        flushed = await archive.flush(kind, scope, at);
-                    } while (flushed === kind.policy.flush.maxRows);
-                    await archive.compact(kind, scope, at);
-                },
-            })),
+                        // flush full segments and compact small ones
+                        let flushed: number;
+                        do {
+                            flushed = await archive.flush(kind, scope, at);
+                        } while (flushed === kind.policy.flush.maxRows);
+                        await archive.compact(kind, scope, at);
+                    },
+                })),
             expiry,
         ];
+    }
+
+    /** Declare the cursors flushing the hot events in the log. */
+    cursors(): Cursor[] {
+        return [...this.#kinds.values()]
+            .filter((kind) => kind.storage === "log")
+            .map((kind): Cursor => {
+                // read the kind's checkpoint and how long a page waits
+                const name = EventStore.#flushCheckpoint(kind);
+                const batch = kind.policy.flush.maxAge;
+                const cursor = { name, tables: [kind.table], batch, isClaimed: true };
+
+                return {
+                    ...cursor,
+                    take: async () => {
+                        // place the checkpoint at the log's oldest retained change once
+                        const { log } = this.database;
+                        const at = this.#clock.now();
+                        const placed = await log.checkpoint(name);
+                        if (placed === undefined) {
+                            await log.place(cursor, at + batch);
+                        }
+
+                        // claim the page through the log's end
+                        const after = placed ?? 0;
+                        const { sequence } = await log.position();
+                        const claim =
+                            sequence > after
+                                ? await log.claim(cursor, after, sequence, at, at + batch)
+                                : undefined;
+                        if (claim === undefined) {
+                            return;
+                        }
+
+                        // record the age of the oldest change the page takes
+                        const changes = await log.range(
+                            { tables: cursor.tables, after },
+                            claim.through,
+                        );
+                        if (changes.length > 0) {
+                            this.#flushLag.record(
+                                at - Math.min(...changes.map((change) => change.changedAt)),
+                            );
+                        }
+
+                        // write the latest images as segments and move the checkpoint with the last
+                        await this.#archive.append(
+                            kind,
+                            kind.latest(changes),
+                            at,
+                            async (transaction) => {
+                                await transaction.log.move(
+                                    cursor,
+                                    after,
+                                    claim.through,
+                                    at + batch,
+                                );
+                            },
+                        );
+                    },
+                };
+            });
+    }
+
+    /** Read the name of a kind's flush checkpoint. */
+    static #flushCheckpoint(kind: EventKind): string {
+        return `${kind.table[TABLE].sqlName}/flush`;
     }
 
     /** Append events of a kind once each, sealing personal values. */
@@ -252,6 +330,54 @@ export class EventStore {
         } else {
             await this.database.transaction(write);
         }
+    }
+
+    /** Replace the latest image of hot events in the log. */
+    async update<Fields extends EventKeyFields, Data extends JsonValue>(
+        kind: EventKind<Fields, Data>,
+        changes: readonly {
+            readonly before: Event<Fields, Data>;
+            readonly after: Event<Fields, Data>;
+        }[],
+        transaction: DatabaseConnection,
+    ): Promise<void> {
+        // refuse table kinds and moved events
+        this.kind(kind.key);
+        const moved = changes.find(
+            ({ before, after }) =>
+                before.scope !== after.scope ||
+                before.id !== after.id ||
+                before.time !== after.time,
+        );
+        if (kind.storage !== "log") {
+            throw new TypeError(
+                `event kind '${kind.key}' stores its hot events in a table, which only appends`,
+            );
+        } else if (moved !== undefined) {
+            throw new TypeError(
+                `cannot update event '${moved.before.id}' of '${kind.key}': its scope, identity and time stay`,
+            );
+        }
+
+        // seal both images and append the updates to the log
+        const before = await this.#prepare(
+            kind,
+            changes.map((change) => change.before),
+            transaction,
+        );
+        const after = await this.#prepare(
+            kind,
+            changes.map((change) => change.after),
+            transaction,
+        );
+        await transaction.log.append(
+            kind.table,
+            after.map((event, index) => ({
+                operation: "update",
+                before: kind.row(nth(before, index)),
+                after: kind.row(event),
+            })),
+        );
     }
 
     /** Read a page of some scopes' events in time order, hot and flushed alike. */
@@ -370,12 +496,21 @@ export class EventStore {
                 filter,
                 undefined,
                 "ascending",
-                () => this.#hotSeries(kind, filter, series),
+                async () =>
+                    kind.storage === "log"
+                        ? { rows: [], events: await this.#logged(kind, filter) }
+                        : { rows: await this.#hotSeries(kind, filter, series), events: [] },
             );
-            for (const row of hot) {
+            for (const row of hot.rows) {
                 series.add(row.keys, row.start ?? series.stepStart(0), row.fold);
             }
-            flushed.forEach((event) => {
+
+            // fold the hot events over the flushed ones
+            const match = EventFilter.match(kind, filter);
+            const shadowed = new Set(hot.events.map((event) => event.id));
+            const selected = hot.events.filter((event) => match(event));
+            const unshadowed = flushed.filter((event) => !shadowed.has(event.id));
+            [...selected, ...unshadowed].forEach((event) => {
                 series.addEvent({
                     time: event.time,
                     keys: EventFilter.flatten(kind, event),
@@ -454,10 +589,10 @@ export class EventStore {
         filter: EventFilter,
         changes: readonly Change[],
     ): Promise<Event<Fields, Data>[]> {
-        // take the kind's inserts the filter selects, then open each
+        // open the appends and updates the filter selects
         const match = EventFilter.match(kind, filter);
         const appended = changes
-            .filter((change) => change.operation === "insert" && Change.of(change, kind.table))
+            .filter((change) => change.operation !== "delete" && Change.of(change, kind.table))
             .map((change) => kind.event(Change.image(change)))
             .filter((stored) => match(stored));
         const events: Event<Fields, Data>[] = [];
@@ -516,6 +651,16 @@ export class EventStore {
         stored: readonly Event[],
         transaction: DatabaseConnection,
     ): Promise<void> {
+        // append the log's hot events as inserts of the kind's table
+        if (kind.storage === "log") {
+            await transaction.log.append(
+                kind.table,
+                stored.map((event) => ({ operation: "insert", after: kind.row(event) })),
+            );
+
+            return;
+        }
+
         // write the events, requiring each one stored before to repeat its contents
         const table = kind.table[TABLE];
         const written = await transaction
@@ -608,11 +753,12 @@ export class EventStore {
             this.#hot(kind, filter, after, limit, order),
         );
 
-        // merge them in the page's order, once each
+        // merge the hot images over the flushed ones in page order
         const seen = new Set<string>();
         const direction = order === "ascending" ? 1 : -1;
+        const unshadowed = flushed.filter((event) => !hot.shadowed.has(event.id));
 
-        return [...hot, ...flushed]
+        return [...hot.events, ...unshadowed]
             .toSorted((left, right) => direction * EventCursor.compare(left, right))
             .filter((event) => {
                 // take the first of each identity
@@ -658,8 +804,21 @@ export class EventStore {
         after: EventCursor | undefined,
         limit: number,
         order: EventOrder,
-    ): Promise<Event[]> {
-        // select the events past the cursor in the page's order
+    ): Promise<{ readonly events: Event[]; readonly shadowed: ReadonlySet<string> }> {
+        // take the selected hot events past the cursor in page order
+        if (kind.storage === "log") {
+            const direction = order === "ascending" ? 1 : -1;
+            const match = EventFilter.match(kind, filter);
+            const latest = await this.#logged(kind, filter);
+            const events = latest
+                .filter((event) => match(event) && EventCursor.isPast(event, after, order))
+                .toSorted((left, right) => direction * EventCursor.compare(left, right))
+                .slice(0, limit);
+
+            return { events, shadowed: new Set(latest.map((event) => event.id)) };
+        }
+
+        // select the table's events past the cursor in the page's order
         const table = kind.table;
         const past = order === "ascending" ? gt : lt;
         const direction = order === "ascending" ? asc : desc;
@@ -680,7 +839,25 @@ export class EventStore {
             .orderBy(direction(table.time), direction(table.id))
             .limit(limit);
 
-        return rows.map((row) => kind.event(row));
+        return { events: rows.map((row) => kind.event(row)), shadowed: new Set() };
+    }
+
+    /** Read the latest image of each hot event in the log in a filter's scopes. */
+    async #logged(kind: EventKind, filter: EventFilter): Promise<Event[]> {
+        // read past the flush checkpoint
+        const log = this.database.log;
+        const id = EventFilter.identity(filter);
+        const selection = {
+            tables: [kind.table],
+            scopes: filter.scopes,
+            after: (await log.checkpoint(EventStore.#flushCheckpoint(kind))) ?? 0,
+            ...(id === undefined ? {} : { contains: JSON.stringify(id) }),
+        };
+
+        // read through the log's end
+        const { sequence } = await log.position();
+
+        return kind.latest(await log.range(selection, sequence));
     }
 
     /** Fold the hot events in SQL per step and group. */

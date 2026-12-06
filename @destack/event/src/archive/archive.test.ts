@@ -77,6 +77,25 @@ const call = testKind({
     subject: ["actor"],
 });
 
+/** Locked calls with their hot events in the log. */
+const loggedCall = testKind(
+    {
+        package: meters,
+        name: "logged-call",
+        keys: schema.object({ actor: schema.string(), method: schema.string() }),
+        data: schema.object({
+            address: schema.sensitive(schema.string(), "personal").exactOptional(),
+            token: schema.sensitive(schema.string()).exactOptional(),
+        }),
+        delivery: "exactly-once",
+        policy: { flush: { maxAge: 15 * MINUTE, maxRows: 2 }, retention: 400 * DAY },
+        isLocked: true,
+        subject: ["actor"],
+    },
+    [],
+    "log",
+);
+
 /** Log lines of a space: stored at most once, their severity unknown for some. */
 const line = testKind({
     package: meters,
@@ -761,6 +780,126 @@ test("lock and chain segments", async () => {
         locked?.until,
         first?.expiresAt,
     ]).toEqual([2, true, null, expiresAt, expiresAt, expiresAt]);
+});
+
+test("flush the latest images of hot events", async () => {
+    const fixture = await open([loggedCall]);
+    const { store, database } = fixture;
+    const scopes = ["space-1"] as const;
+
+    // append three calls and update the first
+    const [first, second, third] = [
+        personalCall("c1", 1, "ada"),
+        personalCall("c2", 2, "bob"),
+        personalCall("c3", 3, "ada"),
+    ];
+    await database.database.transaction(async (transaction) => {
+        await store.append(loggedCall, [first, second, third], transaction);
+    });
+    const updated = { ...first, keys: { actor: "ada", method: "delete" } };
+    await database.database.transaction(async (transaction) => {
+        await store.update(loggedCall, [{ before: first, after: updated }], transaction);
+    });
+
+    // read the latest hot images
+    const read = async () => ({
+        all: (await store.query(loggedCall, { scopes })).events.map((event) => [
+            event.id,
+            event.keys.method,
+            event.data.address,
+        ]),
+        gotten: (await store.get(loggedCall, { scopes, id: "c1" }))?.keys.method,
+        ada: (
+            await store.query(
+                loggedCall,
+                { scopes, where: { actor: "ada" } },
+                { order: "descending" },
+            )
+        ).events.map((event) => event.id),
+        counted: await store.series(loggedCall, { scopes }, { fold: "count", group: ["method"] }),
+    });
+    const hot = await read();
+
+    // read them again after a flush
+    await fixture.simulation.run(TEST_START + 17 * MINUTE);
+    const segments = await database.database.select().from(eventSegment);
+    const flushed = await read();
+    const expected = {
+        all: [
+            ["c1", "delete", "ada@example.com"],
+            ["c2", "update", "bob@example.com"],
+            ["c3", "update", "ada@example.com"],
+        ],
+        gotten: "delete",
+        ada: ["c3", "c1"],
+        counted: [
+            { group: { method: "delete" }, steps: [{ start: 0, value: 1, events: 1 }] },
+            { group: { method: "update" }, steps: [{ start: 0, value: 2, events: 2 }] },
+        ],
+    };
+    expect({
+        hot,
+        flushed,
+        segments: segments.map((segment) => [segment.rows, segment.previous === null]),
+    }).toEqual({
+        hot: expected,
+        flushed: expected,
+        segments: [
+            [2, true],
+            [1, false],
+        ],
+    });
+});
+
+test("read an event's latest flush", async () => {
+    const fixture = await open([loggedCall]);
+    const { store, database } = fixture;
+    const scopes = ["space-1"] as const;
+
+    // flush a call before and after an update
+    const first = personalCall("c1", 1, "ada");
+    const updated = { ...first, keys: { actor: "ada", method: "delete" } };
+    await database.database.transaction(async (transaction) => {
+        await store.append(loggedCall, [first], transaction);
+    });
+    await fixture.simulation.run(TEST_START + 17 * MINUTE);
+    await database.database.transaction(async (transaction) => {
+        await store.update(loggedCall, [{ before: first, after: updated }], transaction);
+    });
+    const hot = (await store.query(loggedCall, { scopes })).events.map((event) => event.keys);
+    await fixture.simulation.run(TEST_START + 33 * MINUTE);
+
+    // read only the update
+    const flushed = (await store.query(loggedCall, { scopes })).events.map((event) => event.keys);
+    const stale = await store.query(loggedCall, { scopes, where: { method: "update" } });
+    const counted = await store.series(loggedCall, { scopes }, { fold: "count" });
+    expect({
+        segments: (await database.database.select().from(eventSegment)).length,
+        hot,
+        flushed,
+        stale: stale.events,
+        counted: counted.map((series) => series.steps.map((step) => step.value)),
+    }).toEqual({
+        segments: 2,
+        hot: [updated.keys],
+        flushed: [updated.keys],
+        stale: [],
+        counted: [[1]],
+    });
+});
+
+test("refuse updates of a table kind", async () => {
+    const fixture = await open([loggedCall, call]);
+
+    // refuse an update of events in a table
+    const { database } = fixture.database;
+    await expect(
+        database.transaction((transaction) => fixture.store.update(call, [], transaction)),
+    ).rejects.toThrow(
+        new TypeError(
+            `event kind '${call.key}' stores its hot events in a table, which only appends`,
+        ),
+    );
 });
 
 test("compact and expire segments", async () => {

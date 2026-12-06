@@ -1,4 +1,14 @@
-import { integer, json, TABLE, text, type Row, type Table, type TableColumnMap } from "@destack/db";
+import {
+    Change,
+    integer,
+    json,
+    TABLE,
+    text,
+    type Row,
+    type Table,
+    type TableColumnMap,
+    type TableStorage,
+} from "@destack/db";
 import type { PackageVersion } from "@destack/package";
 import { JsonValue, schema, toJsonSchema } from "@destack/schema";
 import { Histogram } from "./histogram.ts";
@@ -269,6 +279,11 @@ export class EventKind<
         return recorded === undefined ? undefined : Histogram.parse(recorded);
     }
 
+    /** Where the hot events live. */
+    get storage(): TableStorage {
+        return this.table[TABLE].storage;
+    }
+
     /** Whether every event is stored exactly once or at most once. */
     get delivery(): Delivery {
         return this.#definition.delivery;
@@ -342,6 +357,18 @@ export class EventKind<
         };
     }
 
+    /** Read the latest image of each event some changes write. */
+    latest(changes: readonly Change[]): Event<Fields>[] {
+        // replace each event's image by its later ones
+        const latest = new Map<string, Event<Fields>>();
+        for (const change of changes) {
+            const event = this.event(Change.image(change));
+            latest.set(event.id, event);
+        }
+
+        return [...latest.values()];
+    }
+
     /** Read the query keys' values from a record, null where absent, with map entries parsed. */
     keyValues(values: Readonly<Record<string, unknown>>): Readonly<Record<string, EventKeyValue>> {
         return Object.fromEntries(
@@ -385,6 +412,13 @@ export class EventKind<
         // check each key's column type
         for (const name of Object.keys(definition.keys.shape)) {
             EventKind.#keyType(definition, name);
+        }
+
+        // require the log's hot events to join the writing transaction
+        if (definition.table[TABLE].storage === "log" && definition.delivery !== "exactly-once") {
+            throw new TypeError(
+                `event kind '${definition.name}' stores its hot events in the log and must be stored exactly once`,
+            );
         }
 
         // require the subject to be text keys

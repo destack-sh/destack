@@ -110,10 +110,8 @@ export class EventArchive {
             return 0;
         }
 
-        // write the segment, chained to the scope's previous one when the kind is locked
-        const previous = kind.isLocked ? await this.#latestDigest(kind, scope) : null;
-        await this.#write(kind, scope, events, now, previous, async (transaction) => {
-            // prune exactly the flushed events
+        // write the segment and prune its events
+        await this.#segment(kind, scope, events, now, async (transaction) => {
             for (let start = 0; start < events.length; start += PRUNE_BATCH) {
                 const batch = events.slice(start, start + PRUNE_BATCH).map((event) => event.id);
                 await transaction.delete(kind.table).where(inArray(kind.table.id, batch));
@@ -121,6 +119,57 @@ export class EventArchive {
         });
 
         return events.length;
+    }
+
+    /** Write events as segments per scope, with the caller's change. */
+    async append(
+        kind: EventKind,
+        events: readonly Event[],
+        now: number,
+        change: (transaction: DatabaseConnection) => Promise<void>,
+    ): Promise<void> {
+        // split each scope's events in time order into segments of at most the kind's rows
+        const { maxRows } = kind.policy.flush;
+        const ordered = events.toSorted(
+            (left, right) => left.time - right.time || (left.id < right.id ? -1 : 1),
+        );
+        const segments = [...Map.groupBy(ordered, (event) => event.scope)].flatMap(
+            ([scope, scoped]) =>
+                Array.from({ length: Math.ceil(scoped.length / maxRows) }, (_, index) => ({
+                    scope,
+                    events: scoped.slice(index * maxRows, (index + 1) * maxRows),
+                })),
+        );
+
+        // write each segment, the change with the last
+        const last = segments.at(-1);
+        for (const segment of segments) {
+            const isLast = segment === last;
+            await this.#segment(
+                kind,
+                segment.scope,
+                segment.events,
+                now,
+                isLast ? change : async () => {},
+            );
+        }
+
+        // run the change alone without segments
+        if (last === undefined) {
+            await this.#database.transaction(change);
+        }
+    }
+
+    /** Write a scope's events as a segment with the caller's change. */
+    async #segment(
+        kind: EventKind,
+        scope: string,
+        events: readonly Event[],
+        now: number,
+        change: (transaction: DatabaseConnection) => Promise<void>,
+    ): Promise<void> {
+        const previous = kind.isLocked ? await this.#latestDigest(kind, scope) : null;
+        await this.#write(kind, scope, events, { now, flushedAt: now }, previous, change);
     }
 
     /** Compact a scope's small segments of an unlocked kind into fuller ones. */
@@ -162,10 +211,13 @@ export class EventArchive {
                 }),
             ),
         );
-        const events = read
-            .flat()
-            .toSorted((left, right) => left.time - right.time || (left.id < right.id ? -1 : 1));
-        await this.#write(kind, scope, events, now, null, async (transaction) => {
+        const events = EventArchive.#latest(
+            group.map((segment, index) => ({ segment, events: read[index] ?? [] })),
+        ).toSorted((left, right) => left.time - right.time || (left.id < right.id ? -1 : 1));
+
+        // take the group's latest flush time
+        const flushedAt = Math.max(...group.map((segment) => segment.flushedAt));
+        await this.#write(kind, scope, events, { now, flushedAt }, null, async (transaction) => {
             await EventArchive.#retire(transaction, group);
         });
 
@@ -222,11 +274,16 @@ export class EventArchive {
                 ),
             )
             .orderBy(asc(eventSegment.from), asc(eventSegment.id));
-        const held = segments.filter((segment) => SegmentFile.mayHold(kind, segment.keys, filter));
+        // choose by key values unless a log kind updates them
+        const isUpdated = kind.storage === "log";
+        const held = isUpdated
+            ? segments
+            : segments.filter((segment) => SegmentFile.mayHold(kind, segment.keys, filter));
 
-        // choose by identifier and gram filters when the read selects one event or searches words
+        // choose by identifier and the gram filters of a kind never updated
         const id = EventFilter.identity(filter);
-        const grams = [...new Set(EventFilter.search(filter).flatMap((word) => gramsOf(word)))];
+        const words = isUpdated ? [] : EventFilter.search(filter);
+        const grams = [...new Set(words.flatMap((word) => gramsOf(word)))];
         if ((id === undefined && grams.length === 0) || held.length === 0) {
             return held;
         }
@@ -291,14 +348,15 @@ export class EventArchive {
         after: EventCursor | undefined,
         order: EventOrder,
     ): Promise<Event[] | undefined> {
-        // decode each segment, noticing a blob collected since it was chosen
+        // decode each segment
+        const decoding = kind.storage === "log" ? { scopes: filter.scopes } : filter;
         const decoded = await Promise.all(
             segments.map((segment) =>
                 SegmentFile.decode(
                     kind,
                     segment.scope,
                     this.#file(segment.digest, segment.bytes),
-                    filter,
+                    decoding,
                 ).catch((error: unknown) => {
                     if (error instanceof DeletedSegment) {
                         return undefined;
@@ -311,12 +369,33 @@ export class EventArchive {
             return undefined;
         }
 
-        // take the events past the cursor the filter selects
+        // take the latest flushed image of each selected event
         const match = EventFilter.match(kind, filter);
+        const latest = EventArchive.#latest(
+            segments.map((segment, index) => ({ segment, events: decoded[index] ?? [] })),
+        );
 
-        return decoded
-            .flatMap((events) => events ?? [])
-            .filter((event) => EventCursor.isPast(event, after, order) && match(event));
+        return latest.filter((event) => EventCursor.isPast(event, after, order) && match(event));
+    }
+
+    /** Take each event's image from the segment flushed last. */
+    static #latest(
+        decoded: readonly {
+            readonly segment: Pick<ChosenSegment, "flushedAt">;
+            readonly events: readonly Event[];
+        }[],
+    ): Event[] {
+        // replace each event's image by the ones of later flushes
+        const latest = new Map<string, Event>();
+        for (const { events } of decoded.toSorted(
+            (left, right) => left.segment.flushedAt - right.segment.flushedAt,
+        )) {
+            for (const event of events) {
+                latest.set(event.id, event);
+            }
+        }
+
+        return [...latest.values()];
     }
 
     /** Write events as a content-named segment and catalog it with the caller's change. */
@@ -324,7 +403,7 @@ export class EventArchive {
         kind: EventKind,
         scope: string,
         events: readonly Event[],
-        now: number,
+        times: { readonly now: number; readonly flushedAt: number },
         previous: string | null,
         change: (transaction: DatabaseConnection) => Promise<void>,
     ): Promise<void> {
@@ -333,6 +412,7 @@ export class EventArchive {
         const last = present(events.at(-1), "a segment's last event");
         const retention = await kind.retention(scope, this.#settings);
         const expiresAt = EventTime.milliseconds(last.time) + retention;
+        const { now, flushedAt } = times;
         if (expiresAt <= now) {
             await this.#database.transaction(change);
 
@@ -364,7 +444,7 @@ export class EventArchive {
                     grams: BloomFilter.build(searchedGrams(kind, events)),
                     digest,
                     previous,
-                    flushedAt: now,
+                    flushedAt,
                     expiresAt,
                 })
                 .onConflictDoNothing();

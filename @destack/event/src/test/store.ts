@@ -6,6 +6,7 @@ import {
     integer,
     json,
     real,
+    type TableStorage,
     text,
 } from "@destack/db";
 import { TestTelemetry } from "@destack/telemetry/test";
@@ -35,6 +36,7 @@ const START = Date.UTC(2026, 9, 1);
 export function testKind<Fields extends EventKeyFields, Data extends JsonValue>(
     description: Omit<EventKindDescription<Fields, Data>, "table">,
     search: readonly string[] = [],
+    storage: TableStorage = "table",
 ): EventKind<Fields, Data> {
     // lay out a column per key beside the event columns
     const name = `event_${description.name.replaceAll("-", "_")}`;
@@ -66,7 +68,7 @@ export function testKind<Fields extends EventKeyFields, Data extends JsonValue>(
         name,
         builders,
         {
-            log: { appendOnly: true },
+            log: storage === "log" ? { retention: "checkpoint" } : { appendOnly: true },
             fullText: search,
             constraints: (built) => [
                 index(`${name}_time`).on(built.scope, built.time, built.id),
@@ -131,7 +133,7 @@ export class TestEventStore implements AsyncDisposable {
         // run the store's and the blobs' controllers, failing the world on a failure no test took
         const controllers = [...this.store.controllers(), ...this.blobs.controllers()];
         const loop = new ControlLoop(this.store.database, [
-            { controllers, projections: [], cursors: [] },
+            { controllers, projections: [], cursors: this.store.cursors() },
         ]);
         this.#running = loop.run(this.#stop.signal).catch((error: unknown) => {
             simulation.scheduler.fail(error);
