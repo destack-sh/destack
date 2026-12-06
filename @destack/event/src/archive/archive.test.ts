@@ -72,7 +72,7 @@ const call = testKind({
         token: schema.sensitive(schema.string()).exactOptional(),
     }),
     delivery: "exactly-once",
-    policy: { flush: { maxAge: 60 * MINUTE, maxRows: 2 }, retention: 365 * DAY },
+    policy: { flush: { maxAge: 60 * MINUTE, maxRows: 2 }, retention: 400 * DAY },
     isLocked: true,
     subject: ["actor"],
 });
@@ -146,6 +146,19 @@ function personalCall(id: string, minute: number, actor: string) {
         data: { address: `${actor}@example.com`, token: "secret" },
     };
 }
+
+test("refuse locked kinds outside the lock classes", () => {
+    // declare a locked kind retained a year, which no bucket lock class covers
+    expect(() =>
+        testKind({
+            ...READING,
+            policy: { flush: { maxAge: MINUTE, maxRows: 1 }, retention: 365 * DAY },
+            isLocked: true,
+        }),
+    ).toThrow(
+        new TypeError("event kind 'reading' is locked, so it must retain for '400 or 3650' days"),
+    );
+});
 
 test("page events by condition", async () => {
     const { store } = await open();
@@ -739,7 +752,7 @@ test("lock and chain segments", async () => {
         .select({ until: blobPackTable.until })
         .from(blobPackTable)
         .where(eq(blobPackTable.pack, pack));
-    const expiresAt = TEST_START + 2 * MINUTE + 365 * DAY;
+    const expiresAt = TEST_START + 2 * MINUTE + 400 * DAY;
     expect([
         segments.length,
         second?.previous === first?.digest,
@@ -820,7 +833,7 @@ test("read collected segments as deleted", async () => {
 });
 
 test("drop expired locked events", async () => {
-    // settle a call only once it is past its retention of a year
+    // settle a call only once it is past its retention of 400 days
     const fixture = await open([call]);
     const { store, database } = fixture;
     await store.append(call, [
@@ -832,7 +845,7 @@ test("drop expired locked events", async () => {
             data: {},
         },
     ]);
-    await fixture.simulation.jump(TEST_START + 366 * DAY);
+    await fixture.simulation.jump(TEST_START + 401 * DAY);
 
     // write no segment and no blob its lease would keep, and read nothing
     expect([

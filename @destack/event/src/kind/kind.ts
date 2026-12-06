@@ -9,6 +9,12 @@ const MICROSECONDS_PER_MILLISECOND = 1000;
 /** How far behind newer events an event may arrive: writers' races and client retries. */
 export const OUT_OF_ORDER_MILLISECONDS = 5 * 60_000;
 
+/** The milliseconds in a day. */
+const DAY_MILLISECONDS = 86_400_000;
+
+/** The retentions a locked kind may take, in days, each a lock class of the cloud's buckets. */
+export const LOCKED_RETENTION_DAYS = [400, 3650] as const;
+
 /** The query keys of an event kind: a schema per key. */
 export type EventKeyFields = Readonly<Record<string, schema.Schema>>;
 
@@ -366,6 +372,17 @@ export class EventKind<
         if (typeof retention === "number") {
             schema.number().int().positive().parse(retention);
         }
+
+        // require a locked kind to retain for one of the lock classes
+        const days = typeof retention === "number" ? retention / DAY_MILLISECONDS : undefined;
+        const isClass = LOCKED_RETENTION_DAYS.some((each) => each === days);
+        if (definition.isLocked === true && !isClass) {
+            throw new TypeError(
+                `event kind '${definition.name}' is locked, so it must retain for '${LOCKED_RETENTION_DAYS.join(" or ")}' days`,
+            );
+        }
+
+        // check each key's column type
         for (const name of Object.keys(definition.keys.shape)) {
             EventKind.#keyType(definition, name);
         }
