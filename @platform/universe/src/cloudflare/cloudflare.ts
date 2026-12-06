@@ -61,7 +61,7 @@ export class Cloudflare {
 
         // deploy every script in order, the universe first and each machine before its tail
         const scripts = WorkerScript.all(deployment, outputs, outputsOf, releases);
-        const modules = WorkerScript.modules(build, definition);
+        const supply = await WorkerScript.supply(build, definition);
         const providers = deployment.providers((id) =>
             Root.required(Deployment.providerSecret(id), environment),
         );
@@ -70,7 +70,7 @@ export class Cloudflare {
             const access =
                 target.kind === "universe" ? outputs.access : outputsOf(target.region).access;
             const secrets = script.secrets(custody, access, providers);
-            await script.deploy(configuration, secrets, modules);
+            await script.deploy(configuration, secrets, supply);
         }
 
         // check every deployed origin answers once it started, a tail answering none

@@ -5,8 +5,6 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Plugin, rolldown } from "rolldown";
 import { LOOPBACK_DOMAIN, UniverseOrigin } from "@destack/account/address";
-import { ModuleTransformer } from "@destack/package/transform";
-import { modulePlugin } from "@destack/package/vite";
 import type { Custody } from "../deployment/custody.ts";
 import {
     Root,
@@ -19,8 +17,9 @@ import {
 import type { Deployment } from "../deployment/deployment.ts";
 import type { PlatformBuild } from "@platform/distribution";
 import type { UniverseDefinition } from "@destack/universe";
-import { DISTRIBUTION_MODULE } from "@destack/package";
-import { SERVER_BUNDLE_MODULE, VIEWS_BUNDLE_MODULE } from "@destack/machine/cloudflare";
+import { DISTRIBUTION_MODULE, IMPORTS_MODULE } from "@destack/package";
+import { MACHINE_IMPORTS } from "@destack/machine";
+import { ImportMap, RELATIVE_SPECIFIER } from "@destack/package/manifest";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import { CloudflareCredentials } from "./credential.ts";
 import { present, schema } from "@destack/schema";
@@ -55,8 +54,8 @@ const Starting = schema.looseObject({
     data: schema.looseObject({ retryAfter: schema.number().int().positive() }),
 });
 
-/** The package conditions selecting each dependency's workerd build. */
-const CONDITIONS = ["workerd", "worker", "browser"];
+/** The runtime's own modules, which a bundle leaves as imports. */
+const EXTERNAL = [/^cloudflare:/u, /^node:/u, /^bun(?::|$)/u, ...builtinModules];
 
 /** The universe's object, near its database in eu-central. */
 const UNIVERSE_LOCATION = "weur";
@@ -70,13 +69,6 @@ const UNIVERSE_MIGRATIONS = [{ tag: "v1", new_sqlite_classes: [UNIVERSE_CLASS] }
 /** The binding of the releases a Worker ships as its static assets. */
 const RELEASES_BINDING = "RELEASES";
 
-/** The module each kind of script runs, as its engine package ships it. */
-const SCRIPT_ENTRIES = {
-    universe: "@destack/universe/cloudflare/worker",
-    machine: "@destack/machine/cloudflare/worker",
-    tail: "@destack/machine/cloudflare/tail",
-} as const;
-
 /** The classes of a managed machine's objects. */
 const MACHINE_CLASSES = {
     partition: "PartitionObject",
@@ -87,26 +79,54 @@ const MACHINE_CLASSES = {
 /** The machine Workers' Durable Object migrations, which each deploy applies up to the last. */
 const MACHINE_MIGRATIONS = [{ tag: "v1", new_sqlite_classes: Object.values(MACHINE_CLASSES) }];
 
+/** The release, export and Durable Object classes each kind of script runs. */
+const SCRIPT_ENTRIES = {
+    universe: {
+        name: "@destack/universe",
+        subpath: "./cloudflare/worker",
+        classes: [UNIVERSE_CLASS],
+    },
+    machine: {
+        name: "@destack/machine",
+        subpath: "./cloudflare/worker",
+        classes: Object.values(MACHINE_CLASSES),
+    },
+    tail: { name: "@destack/machine", subpath: "./cloudflare/tail", classes: [] },
+} as const;
+
 /** A Worker's wrangler configuration, as `wrangler.json` takes it. */
 export type WranglerConfiguration = Readonly<Record<string, unknown>>;
 
-/** A module a deploy supplies to a bundle: a JSON value, or a table of imported defaults. */
+/** A module a deploy supplies to a bundle. */
 export type SuppliedModule =
     | {
-          /** A module exporting a JSON value. */
-          readonly kind: "data";
-          /** The value. */
-          readonly value: unknown;
+          /** A script's entry, exporting its handler and its Durable Object classes. */
+          readonly kind: "entry";
+          /** The specifier of the built module. */
+          readonly specifier: string;
+          /** The Durable Object classes. */
+          readonly classes: readonly string[];
       }
     | {
-          /** A module exporting the defaults of other modules, by key. */
+          /** A module of generated code. */
+          readonly kind: "source";
+          /** The module's code. */
+          readonly code: string;
+      }
+    | {
+          /** A table of lazy imports. */
           readonly kind: "imports";
-          /** The specifier of each imported module, by key. */
-          readonly specifiers: Readonly<Record<string, string>>;
+          /** The specifiers of the imported modules. */
+          readonly specifiers: readonly string[];
       };
 
-/** The modules a deploy supplies to a script's bundle, by specifier. */
-export type SuppliedModules = Readonly<Record<string, SuppliedModule>>;
+/** What a deploy supplies to its scripts' bundles. */
+export interface Supply {
+    /** The supplied modules, by specifier. */
+    readonly modules: Readonly<Record<string, SuppliedModule>>;
+    /** The import map of the releases' modules. */
+    readonly map: ImportMap;
+}
 
 /** The module the universe's bundle reads its declaration from, supplied by its deploy. */
 export const UNIVERSE_MODULE = "destack:universe";
@@ -161,14 +181,45 @@ export class WorkerScript {
         return scripts;
     }
 
-    /** Supply the bundles with the distribution, the universe and the in-process servers. */
-    static modules(build: PlatformBuild, definition: UniverseDefinition): SuppliedModules {
-        return {
-            [DISTRIBUTION_MODULE]: { kind: "data", value: build.distribution("workerd") },
-            [UNIVERSE_MODULE]: { kind: "data", value: definition },
-            [SERVER_BUNDLE_MODULE]: { kind: "imports", specifiers: build.serverBundle() },
-            [VIEWS_BUNDLE_MODULE]: { kind: "imports", specifiers: build.viewsBundle() },
-        };
+    /** Supply the bundles' modules. */
+    static async supply(build: PlatformBuild, definition: UniverseDefinition): Promise<Supply> {
+        // map the releases' workerd modules
+        const map = await build.imports("workerd");
+
+        // supply each script's entry from its release
+        const entries = Object.entries(SCRIPT_ENTRIES).map(([kind, { name, subpath, classes }]) => {
+            const specifier = WorkerScript.#specifier(name, subpath);
+            present(map.imports[specifier], `${name} at ${subpath}`);
+
+            return [`destack:entry/${kind}`, { kind: "entry", specifier, classes }] as const;
+        });
+
+        // import each release's machine exports on demand
+        const imported = [...build.releases.keys()].flatMap((name) =>
+            MACHINE_IMPORTS.map((subpath) => WorkerScript.#specifier(name, subpath)).filter(
+                (specifier) => map.imports[specifier] !== undefined,
+            ),
+        );
+
+        // supply the generated modules
+        const packages = Object.entries(await build.packages()).map(
+            ([specifier, code]) => [specifier, { kind: "source", code }] as const,
+        );
+        const modules = {
+            ...Object.fromEntries(entries),
+            ...Object.fromEntries(packages),
+            [DISTRIBUTION_MODULE]: {
+                kind: "source",
+                code: `export default ${JSON.stringify(build.distribution("workerd"))};`,
+            },
+            [UNIVERSE_MODULE]: {
+                kind: "source",
+                code: `export default ${JSON.stringify(definition)};`,
+            },
+            [IMPORTS_MODULE]: { kind: "imports", specifiers: imported },
+        } as const;
+
+        return { modules, map };
     }
 
     /** The service a universe prints the script's lines under: universe, or a machine's name. */
@@ -193,14 +244,14 @@ export class WorkerScript {
             : `destack-${this.deployment.name}-${target.kind}-${target.region.code}`;
     }
 
-    /** The module the script runs, as its engine package ships it. */
+    /** The specifier of the script's entry module. */
     get entry(): string {
-        return WorkerScript.entry(this.target.kind);
+        return `destack:entry/${this.target.kind}`;
     }
 
-    /** Resolve the module a kind of script runs. */
-    static entry(kind: ScriptTarget["kind"]): string {
-        return fileURLToPath(import.meta.resolve(SCRIPT_ENTRIES[kind]));
+    /** Join a package's name and an export's subpath into a specifier. */
+    static #specifier(name: string, subpath: string): string {
+        return `${name}${subpath.slice(1)}`;
     }
 
     /** Write the script's secrets by binding: its sealed keys, its AWS access key and providers. */
@@ -394,26 +445,25 @@ export class WorkerScript {
     }
 
     /** Bundle the script for workerd into one module, answering the files it read. */
-    async build(directory: string, modules: SuppliedModules): Promise<readonly string[]> {
+    async build(directory: string, supply: Supply): Promise<readonly string[]> {
         // bundle with module metadata, leaving workerd's own modules to the runtime
         const { environment } = this.deployment;
         const { files } = environment;
         await using bundle = await rolldown({
             input: this.entry,
             platform: "browser",
-            resolve: { conditionNames: CONDITIONS },
             // define the production mode as wrangler's bundler does
             transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
-            // leave the runtime's modules as imports, Node's with and without their prefix
-            external: [/^cloudflare:/u, /^node:/u, /^bun(?::|$)/u, ...builtinModules],
-            plugins: [
-                modulePlugin(
-                    new ModuleTransformer(environment, {
-                        source: import.meta.destack.package.version,
-                    }),
-                ),
-                supplyPlugin(modules),
-            ],
+            // leave the runtime's modules as imports
+            external: EXTERNAL,
+            // refuse an unresolved import
+            onLog: (level, log, handle) => {
+                if (log.code === "UNRESOLVED_IMPORT") {
+                    throw new Error(`'${this.name}' cannot bundle: ${log.message}`);
+                }
+                handle(level, log);
+            },
+            plugins: [supplyPlugin(supply)],
         });
         const { output } = await bundle.generate({
             format: "esm",
@@ -444,20 +494,20 @@ export class WorkerScript {
     }
 
     /** Bundle the script when an input changed, write its configuration, and answer its path. */
-    async write(configuration: WranglerConfiguration, modules: SuppliedModules): Promise<string> {
+    async write(configuration: WranglerConfiguration, supply: Supply): Promise<string> {
         // bundle the script into a fresh directory unless its last bundle read the same inputs
         const { files } = this.deployment.environment;
         const directory = resolve(ROOT, ".wrangler", this.deployment.name, this.name);
         const inputs = resolve(directory, INPUTS_FILE);
-        if (!(await this.#isBundled(directory, modules))) {
+        if (!(await this.#isBundled(directory, supply))) {
             await this.deployment.scope.span(
                 "platform.worker.bundle",
                 { "platform.worker.name": this.service },
                 async () => {
                     // bundle into a fresh directory, recording the inputs it read
                     await files.remove(directory, { recursive: true, force: true });
-                    const read = await this.build(directory, modules);
-                    const digests = await this.#inputs(read, modules);
+                    const read = await this.build(directory, supply);
+                    const digests = await this.#inputs(read, supply);
                     await files.writeTextFile(inputs, JSON.stringify(digests));
                 },
                 { level: "info" },
@@ -472,7 +522,7 @@ export class WorkerScript {
     }
 
     /** Decide whether the script's last bundle read the same inputs as now. */
-    async #isBundled(directory: string, modules: SuppliedModules): Promise<boolean> {
+    async #isBundled(directory: string, supply: Supply): Promise<boolean> {
         // read the last bundle's inputs, none before a first bundle
         const { files } = this.deployment.environment;
         const text = await files
@@ -489,7 +539,7 @@ export class WorkerScript {
 
         // compare them with the same files' digests now
         const recorded = BundleInputs.parse(JSON.parse(text));
-        const current = await this.#inputs(Object.keys(recorded.files), modules);
+        const current = await this.#inputs(Object.keys(recorded.files), supply);
 
         return (
             current.supplied === recorded.supplied &&
@@ -498,7 +548,7 @@ export class WorkerScript {
     }
 
     /** Digest a bundle's files, their manifests, the bundler and the supplied modules. */
-    async #inputs(read: readonly string[], modules: SuppliedModules): Promise<BundleInputs> {
+    async #inputs(read: readonly string[], supply: Supply): Promise<BundleInputs> {
         // add the manifests of each read file's package and the bundler's own code
         const { files, crypto } = this.deployment.environment;
         const roots = new Map<string, string | undefined>();
@@ -531,7 +581,7 @@ export class WorkerScript {
                 return [path, bytes === undefined ? "" : await digest(bytes)] as const;
             }),
         );
-        const supplied = await digest(new TextEncoder().encode(JSON.stringify(modules)));
+        const supplied = await digest(new TextEncoder().encode(JSON.stringify(supply)));
 
         return { supplied, files: Object.fromEntries(entries) };
     }
@@ -624,10 +674,10 @@ export class WorkerScript {
     async deploy(
         configuration: WranglerConfiguration,
         secrets: Readonly<Record<string, string>>,
-        modules: SuppliedModules,
+        supply: Supply,
     ): Promise<void> {
         // write the configuration beside the bundle
-        const path = await this.write(configuration, modules);
+        const path = await this.write(configuration, supply);
 
         // upload the secrets with the version from a private file, removed after the upload
         const { environment } = this.deployment;
@@ -674,28 +724,66 @@ export class WorkerScript {
     }
 }
 
-/** Resolve the specifiers a deploy supplies to their data, as modules exporting it. */
-function supplyPlugin(modules: SuppliedModules): Plugin {
+/** Resolve the modules a deploy supplies. */
+function supplyPlugin(supply: Supply): Plugin {
+    const { modules, map } = supply;
+
     return {
         name: "destack:supply",
-        // mark a supplied specifier as a virtual module
-        resolveId: (specifier) => (Object.hasOwn(modules, specifier) ? `\0${specifier}` : null),
-        // export the supplied value of a virtual module, or its imported defaults by key
+        // resolve a supplied module, else a bare import through the releases' map
+        resolveId: (specifier, importer) => {
+            // take a supplied module
+            if (Object.hasOwn(modules, specifier)) {
+                return `\0${specifier}`;
+            }
+            // leave an entry, a relative import and a runtime module to the bundler
+            else if (
+                importer === undefined ||
+                RELATIVE_SPECIFIER.test(specifier) ||
+                EXTERNAL.some((external) =>
+                    typeof external === "string"
+                        ? external === specifier
+                        : external.test(specifier),
+                )
+            ) {
+                return null;
+            }
+
+            // refuse a bare import the map leaves out
+            const resolved = ImportMap.resolve(map, specifier, importer);
+            if (resolved === undefined) {
+                throw new Error(
+                    `cannot resolve '${specifier}' from '${importer}': the map leaves it out`,
+                );
+            }
+
+            return resolved;
+        },
+        // export a supplied module
         load: (id) => {
-            // take a supplied virtual module, leaving every other one to the bundler
+            // take a supplied module
             const supplied = id.startsWith("\0") ? modules[id.slice(1)] : undefined;
             if (supplied === undefined) {
                 return null;
-            } else if (supplied.kind === "data") {
-                return `export default ${JSON.stringify(supplied.value)};`;
             }
-            const entries = Object.entries(supplied.specifiers);
-            const imports = entries.map(
-                ([, specifier], index) => `import m${index} from ${JSON.stringify(specifier)};`,
-            );
-            const table = entries.map(([key], index) => `${JSON.stringify(key)}: m${index}`);
+            // export only the handler and classes workerd runs
+            else if (supplied.kind === "entry") {
+                const exported = ["default", ...supplied.classes].join(", ");
 
-            return `${imports.join("\n")}\nexport default { ${table.join(", ")} };`;
+                return `export { ${exported} } from ${JSON.stringify(supplied.specifier)};`;
+            }
+            // answer generated code
+            else if (supplied.kind === "source") {
+                return supplied.code;
+            }
+
+            // export a lazy import per module
+            const table = supplied.specifiers.map(
+                (specifier) =>
+                    `${JSON.stringify(specifier)}: () => import(${JSON.stringify(specifier)})`,
+            );
+
+            return `export default { ${table.join(", ")} };`;
         },
     };
 }

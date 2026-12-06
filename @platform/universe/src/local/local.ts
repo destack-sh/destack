@@ -44,11 +44,7 @@ import {
     releaseVersion,
 } from "@platform/distribution";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
-import {
-    type SuppliedModules,
-    WorkerScript,
-    type WranglerConfiguration,
-} from "../cloudflare/script.ts";
+import { type Supply, WorkerScript, type WranglerConfiguration } from "../cloudflare/script.ts";
 import { Custody } from "../deployment/custody.ts";
 import { Deployment, LOOPBACK } from "../deployment/deployment.ts";
 import {
@@ -768,12 +764,12 @@ export class LocalUniverse {
         const scripts = WorkerScript.all(deployment, universe, region, releases).filter(
             ([script]) => script.target.kind !== "tail",
         );
-        const modules = WorkerScript.modules(build, definition);
+        const supply = await WorkerScript.supply(build, definition);
 
         // start every script at once, the universe reached through the platform region's machine
         await Promise.all(
             scripts.map(([script, configuration]) =>
-                this.#startWorker(script, configuration, modules, custody, mail, stack),
+                this.#startWorker(script, configuration, supply, custody, mail, stack),
             ),
         );
 
@@ -784,7 +780,7 @@ export class LocalUniverse {
     async #startWorker(
         script: WorkerScript,
         configuration: WranglerConfiguration,
-        modules: SuppliedModules,
+        supply: Supply,
         custody: Custody,
         mail: LocalTransport,
         stack: AsyncDisposableStack,
@@ -808,7 +804,7 @@ export class LocalUniverse {
                     level === undefined
                         ? local
                         : { ...local, vars: { ...vars, [LOG_LEVEL_VARIABLE]: level } };
-                const path = await script.write(leveled, modules);
+                const path = await script.write(leveled, supply);
                 const placeholders = deployment.providers(() => PLACEHOLDER_KEY.secretAccessKey);
                 const secrets = script.secrets(custody, PLACEHOLDER_KEY, placeholders);
                 const variables = Object.entries(secrets).map(
