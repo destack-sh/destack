@@ -247,7 +247,7 @@ export class WorkloadRunner implements AsyncDisposable {
         const headers = () => ({ authorization: `Bearer ${start.secret}` });
         const fetch = (request: Request) => runner.environment.network.fetch(request);
         const exporter = OtlpExporter.http(
-            { endpoint, headers, fetch },
+            { endpoint, headers, fetch, clock: runner.environment.clock },
             report,
             new Symbolicator(build),
         );
