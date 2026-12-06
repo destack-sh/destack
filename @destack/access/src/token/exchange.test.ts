@@ -56,6 +56,23 @@ test("ask the egress to act", () => {
     );
 });
 
+test("ask the egress to open a socket as a subject", () => {
+    // offer the exchange beside a bearer token, as a socket's opening sends no other header
+    const delegated = { subject: person, grants: [grant] };
+    const headers = new Headers({
+        "sec-websocket-protocol": `destack.bearer.dG9rZW4, ${Exchange.protocol(delegated)}`,
+    });
+    const read = Exchange.asking(new Request("wss://egress.test", { headers }));
+
+    // take the exchange off, keeping the bearer token for the egress to verify
+    Exchange.remove(headers);
+
+    expect({ read, offered: headers.get("sec-websocket-protocol") }).toEqual({
+        read: delegated,
+        offered: "destack.bearer.dG9rZW4",
+    });
+});
+
 /** Build a served caller without groups or contacts. */
 function called(
     caller: Pick<Caller, "subject"> & Partial<Pick<Caller, "actors" | "grants">>,
