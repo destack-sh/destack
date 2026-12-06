@@ -206,24 +206,19 @@ export const installation = defineObject(
             submittedBy: field.subject().optional(),
             /** The image of the host's release it targets. */
             hostImage: field.string(Digest).optional(),
-            /** The revision it targets, absent before the first. */
-            targetRevision: field
+            /** The revision the plan chose for it to run, absent before the first plan. */
+            desired: field
                 .reference(() => installationRevision)
                 .local()
                 .optional(),
-            /** The revision fully applied, absent before the first application. */
-            appliedRevision: field
-                .reference(() => installationRevision)
-                .local()
-                .optional(),
-            /** The inputs the applied revision deployed against, absent before the first. */
-            appliedInputs: field.json(InstallationInputs).optional(),
+            /** The machine, features and releases its last deploy ran against, absent before it. */
+            inputs: field.json(InstallationInputs).optional(),
             /** The table of the row its deploy waits for, absent while it waits for none. */
             waitTable: field.string().optional(),
             /** The condition that row meets once ready, absent while it waits for none. */
             waitCondition: field.json(Condition.schema).optional(),
-            /** The revision the space serves, absent before it serves one. */
-            servedRevision: field
+            /** The revision that takes traffic now, absent before the space serves one. */
+            current: field
                 .reference(() => installationRevision)
                 .local()
                 .optional(),
@@ -231,12 +226,6 @@ export const installation = defineObject(
             title: field.message().optional(),
             /** The installed package's main view, absent for a service without one. */
             view: field.string(DeclarationName).optional(),
-            /** The digest of the objects the installation last bound as their consumer. */
-            bound: field.string(Digest).optional(),
-            /** The generation the plan targeted a revision for, zero before the first plan. */
-            plannedGeneration: field.integer().default(0),
-            /** The generation whose bound resources and settings are ready, zero before. */
-            boundGeneration: field.integer().default(0),
         },
         attachments: [changeRequest.attach({ by: "apply" })],
         constraints: {
@@ -256,21 +245,15 @@ export const installation = defineObject(
             scopeId: { kind: "unique", on: ["scope", "id"] },
             scopeIdPackage: { kind: "unique", on: ["scope", "id", "packageId"] },
             package: { kind: "index", on: ["packageId"] },
-            targetRevisionInstallation: {
+            desiredInstallation: {
                 kind: "foreignKey",
-                on: ["id", "targetRevision"],
+                on: ["id", "desired"],
                 references: { object: () => installationRevision, on: ["installation", "id"] },
                 onDelete: "no action",
             },
-            appliedRevisionInstallation: {
+            currentInstallation: {
                 kind: "foreignKey",
-                on: ["id", "appliedRevision"],
-                references: { object: () => installationRevision, on: ["installation", "id"] },
-                onDelete: "no action",
-            },
-            servedRevisionInstallation: {
-                kind: "foreignKey",
-                on: ["id", "servedRevision"],
+                on: ["id", "current"],
                 references: { object: () => installationRevision, on: ["installation", "id"] },
                 onDelete: "no action",
             },
@@ -791,7 +774,7 @@ export const Installation = {
             const refusal = outcome === undefined ? undefined : Installation.refusal(row, outcome);
             const report = Installation.served(outcome);
             const isRecorded =
-                (row.servedRevision?.id ?? null) === served &&
+                (row.current?.id ?? null) === served &&
                 Report.isRecorded(row, report, SERVE_CONDITION);
 
             // answer a refusal once it changes
@@ -808,7 +791,7 @@ export const Installation = {
                           {
                               ...report,
                               fields: {
-                                  servedRevision:
+                                  current:
                                       served === null
                                           ? null
                                           : installationRevision.reference(row.scope, served),
@@ -842,7 +825,7 @@ export const Installation = {
         const calls = rows.flatMap((row) => {
             const image = hosted(row.packageId);
 
-            return image === undefined || row.targetRevision === null || image === row.hostImage
+            return image === undefined || row.desired === null || image === row.hostImage
                 ? []
                 : [
                       installation.call("follow", {
@@ -860,15 +843,15 @@ export const Installation = {
     },
 
     /** Describe a space refusing to serve an installation's targeted revision. */
-    blocked(installed: Pick<Installation, "targetRevision">, message: string): Error {
+    blocked(installed: Pick<Installation, "desired">, message: string): Error {
         return InstallationError.of(
             "SERVING_BLOCKED",
-            `cannot serve revision '${present(installed.targetRevision, "the targeted revision").id}': ${message}`,
+            `cannot serve revision '${present(installed.desired, "the desired revision").id}': ${message}`,
         );
     },
 
     /** Describe a serving outcome as the refusal it is, absent for a served or waiting one. */
-    refusal(installed: Pick<Installation, "targetRevision">, outcome: Serving): Error | undefined {
+    refusal(installed: Pick<Installation, "desired">, outcome: Serving): Error | undefined {
         return "revisionId" in outcome || outcome.reason === "WaitingForTypes"
             ? undefined
             : Installation.blocked(installed, outcome.message);
@@ -876,12 +859,12 @@ export const Installation = {
 
     /** Report whether a space applied and serves the revision an installation targets. */
     isServed(
-        row: Pick<Installation, "targetRevision" | "appliedRevision" | "servedRevision">,
+        row: Pick<Installation, "desired" | "current" | "conditions" | "generation">,
     ): boolean {
         return (
-            row.targetRevision !== null &&
-            row.appliedRevision?.id === row.targetRevision.id &&
-            row.servedRevision?.id === row.targetRevision.id
+            row.desired !== null &&
+            row.current?.id === row.desired.id &&
+            Installation.isApplied(row)
         );
     },
 
@@ -894,15 +877,15 @@ export const Installation = {
     async resources(
         view: Pick<Snapshot, "read">,
         types: readonly ResourceType<typeof space>[],
-        target: Pick<Installation, "id" | "scope" | "targetRevision">,
+        target: Pick<Installation, "id" | "scope" | "desired">,
     ): Promise<{ readonly object: ResourceType<typeof space>; readonly row: Resource }[]> {
         // read the targeted revision, its bound targets and the main database
         const revision =
-            target.targetRevision === null
+            target.desired === null
                 ? undefined
                 : await view
                       .read(installationRevision.table)
-                      .findFirst({ where: { id: target.targetRevision.id } });
+                      .findFirst({ where: { id: target.desired.id } });
         const bound = revision === undefined ? [] : revision.bindings;
         const main =
             revision?.states[MAIN_DATABASE] === undefined
@@ -944,31 +927,55 @@ export const Installation = {
         return found.toSorted((left, right) => left.row.name.localeCompare(right.row.name, "en"));
     },
 
-    /** Report whether its bound resources and settings are ready at the generation it targets. */
-    isBound(installed: Pick<Installation, "generation" | "boundGeneration">): boolean {
-        return installed.boundGeneration === installed.generation;
+    /** Report whether its bound resources and settings are ready at its latest change. */
+    isBound(installed: Pick<Installation, "generation" | "conditions">): boolean {
+        // count a deploy that only waits for the space to serve this revision, or for a newer plan
+        const deployed = installed.conditions[DEPLOY_CONDITION];
+        const isReached =
+            deployed?.status === "true" ||
+            deployed?.reason === "WaitingForSpace" ||
+            deployed?.reason === "WaitingForPlan";
+
+        return deployed?.observedGeneration === installed.generation && isReached;
+    },
+
+    /** Read the revision it runs: the desired one once deployed, else the current one. */
+    revision(
+        installed: Pick<Installation, "generation" | "conditions" | "desired" | "current">,
+    ): Installation["desired"] {
+        return Installation.isApplied(installed) ? installed.desired : installed.current;
+    },
+
+    /** Report whether deploy applied the latest change. */
+    isApplied(installed: Pick<Installation, "conditions" | "generation">): boolean {
+        // read the deploy's decision at the latest change, counting a wait for a plan as applied
+        const deployed = installed.conditions[DEPLOY_CONDITION];
+
+        return (
+            deployed?.observedGeneration === installed.generation &&
+            (deployed.status === "true" || deployed.reason === "WaitingForPlan")
+        );
     },
 
     /** Report whether deploy applied the latest change against the inputs it would apply now. */
-    isApplied(
-        installed: Pick<Installation, "conditions" | "generation" | "appliedInputs">,
+    isCurrent(
+        installed: Pick<Installation, "conditions" | "generation" | "inputs">,
         inputs: InstallationInputs,
     ): boolean {
-        // read the deploy's decision at the latest change, counting a wait for a plan as applied
-        const deployed = installed.conditions[DEPLOY_CONDITION];
-        const isDecided =
-            deployed?.observedGeneration === installed.generation &&
-            (deployed.status === "true" || deployed.reason === "WaitingForPlan");
+        const applied = installed.inputs;
 
-        // compare the inputs it applied against
-        const applied = installed.appliedInputs;
-
-        return isDecided && applied !== null && canonicalize(applied) === canonicalize(inputs);
+        return (
+            Installation.isApplied(installed) &&
+            applied !== null &&
+            canonicalize(applied) === canonicalize(inputs)
+        );
     },
 
     /** Report whether the plan targeted a revision for the installation's latest change. */
-    isPlanned(installed: Pick<Installation, "generation" | "plannedGeneration">): boolean {
-        return installed.plannedGeneration === installed.generation;
+    isPlanned(installed: Pick<Installation, "generation" | "conditions">): boolean {
+        const planned = installed.conditions[PLAN_CONDITION];
+
+        return planned?.observedGeneration === installed.generation && planned.status === "true";
     },
 
     /** Report whether its space refuses to serve the generation it targets. */
@@ -1180,7 +1187,7 @@ async function select(
 ): Promise<Installation[]> {
     // take the enabled ones not being deleted, and of those the ones a machine serves now when asked
     const served =
-        state === "served" ? [isNotNull(installation.table.servedRevisionId), Space.served()] : [];
+        state === "served" ? [isNotNull(installation.table.currentId), Space.served()] : [];
     const rows = await database
         .select({ installation: installation.table })
         .from(installation.table)

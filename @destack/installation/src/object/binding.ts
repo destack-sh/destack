@@ -32,11 +32,11 @@ export const Binding = Object.assign(
                 .read(installation.table)
                 .findFirst({ where: { scope, id: installationId } });
             const revision =
-                row?.targetRevision === null || row === undefined
+                row?.desired === null || row === undefined
                     ? undefined
                     : await reader
                           .read(installationRevision.table)
-                          .findFirst({ where: { id: row.targetRevision.id } });
+                          .findFirst({ where: { id: row.desired.id } });
 
             return revision === undefined ? [] : revision.bindings;
         },
@@ -170,5 +170,5 @@ async function targetedRevisions(
         .read(installation.table)
         .findMany({ where: { scope, deletedAt: { isNull: true } } });
 
-    return installed.flatMap((row) => (row.targetRevision === null ? [] : [row.targetRevision.id]));
+    return installed.flatMap((row) => (row.desired === null ? [] : [row.desired.id]));
 }

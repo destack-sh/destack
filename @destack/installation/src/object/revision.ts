@@ -140,9 +140,9 @@ export const InstallationRevision = {
     /** Read the revision an installation follows, absent before its first. */
     async followed(
         database: DatabaseConnection,
-        target: Pick<Installation, "targetRevision">,
+        target: Pick<Installation, "desired">,
     ): Promise<InstallationRevision | undefined> {
-        const followed = target.targetRevision;
+        const followed = target.desired;
         if (followed === null) {
             return undefined;
         }
