@@ -670,6 +670,24 @@ export class Access {
         );
     }
 
+    /** Report whether the grant may give a permission anywhere, directly or by a source. */
+    isGrantable(permission: PermissionReference): boolean {
+        // allow an unlimited caller, or a matching grant entry
+        const key = PermissionReference.key(permission);
+        if (this.permissions?.some((entry) => PermissionReference.key(entry) === key) !== false) {
+            return true;
+        }
+
+        // allow by a granted source, or by any relation source
+        return this.#authorizer.schema
+            .sources(permission)
+            .some(
+                (source) =>
+                    source.relation !== undefined ||
+                    this.isGrantable({ ...permission, name: source.permission }),
+            );
+    }
+
     /** Report whether the grant gives a permission on an object once approved, along its scopes. */
     isGrantedOnApproval(
         permission: PermissionReference,

@@ -388,7 +388,7 @@ function chainOf(
     replicating: readonly string[] = [scope],
 ): Followed {
     const request = {
-        name: `${CHAIN_PUBLICATION}:${target}${outside.via.length === 0 ? "" : ":via"}`,
+        name: `${CHAIN_PUBLICATION}/${target}${outside.via.length === 0 ? "" : "/via"}`,
         scope,
         target,
     };

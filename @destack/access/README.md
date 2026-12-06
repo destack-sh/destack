@@ -326,6 +326,34 @@ export async function delegateReading(
 | `Grant.act(snapshot, { delegator, delegate }, now)` | gives the caller acting for a delegator within its grant |
 | `Grant.revoke(delegator, grant, authorization)`     | revokes a grant                                          |
 
+## Conventions
+
+### Permission names
+
+Permissions use five standard verbs, and a type adds its own verb only where its policy differs.
+`list` follows `read` unless the policy declares it.
+
+```ts
+const policy = {
+    permissions: {
+        read: resource({ visibility: { in: ["public", "unlisted"] } }),
+        list: resource({ visibility: "public" }),
+        publish: through("account", "publish"),
+    },
+};
+```
+
+| Permission | Allows                          | Such as                         |
+| ---------- | ------------------------------- | ------------------------------- |
+| `read`     | reading one object              | `method.get("read")`            |
+| `list`     | listing and following objects   | `method.list()`, a shape        |
+| `write`    | creating and changing objects   | `method.create("write")`        |
+| `delete`   | deleting objects                | `method.delete("delete")`       |
+| `manage`   | changing who has access         | sharing, roles                  |
+| own verb   | a call with a policy of its own | `publish`, `approve`, `consume` |
+
+A caller whose grants do not give `list` on a type gets `PERMISSION_DENIED`.
+
 ## Comparison
 
 ### SpiceDB
