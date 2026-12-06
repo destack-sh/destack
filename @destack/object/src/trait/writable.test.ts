@@ -114,6 +114,30 @@ function declare(methods: "update" | "delete"): () => unknown {
         );
 }
 
+test("derive edit from the derived update", () => {
+    // declare a note with a body and no update
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            scope: space,
+            fields: { owner: field.reference(principal.user).caller(), body: field.text() },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        },
+        () => ({}),
+    );
+
+    // edit and contains take the update's permission
+    const { edit, contains, update } = note.methods;
+    expect([update?.permission, edit?.kind, edit?.permission, contains?.kind]).toEqual([
+        "write",
+        "edit",
+        "write",
+        "contains",
+    ]);
+});
+
 test("refuse immutable updates", () => {
     // both declarations throw
     expect(declare("update")).toThrow(

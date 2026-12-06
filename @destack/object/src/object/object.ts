@@ -4771,17 +4771,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 methods: () => {
                     // add trait methods, but those the definition declares or removes
                     const declared: Readonly<Record<string, Method>> = definition.methods ?? {};
-                    const derived = traits.map(({ trait, options }) =>
-                        trait.methods(options, { ...defined, ...declared }),
-                    );
-                    const traitMethods = Object.fromEntries(
-                        derived
-                            .flatMap((each) => Object.entries(each))
-                            .map(([name, traitMethod]): [string, Method] => [
-                                name,
-                                Method.declared(traitMethod),
-                            ]),
-                    );
+
+                    // derive trait methods in order, so text derives edit from writable's update
+                    const traitMethods: Record<string, Method> = {};
+                    for (const { trait } of traits) {
+                        const before = { ...declared, ...traitMethods };
+                        const options = trait.options({ ...definition, methods: before });
+                        const derived =
+                            options === undefined
+                                ? {}
+                                : trait.methods(options, { ...defined, ...before });
+                        for (const [name, traitMethod] of Object.entries(derived)) {
+                            traitMethods[name] = Method.declared(traitMethod);
+                        }
+                    }
 
                     // let a declarable type's managers detach its records from their declarations and attach them again
                     const isDeclarable = ObjectType.declares({
