@@ -68,7 +68,6 @@ export const UNIVERSE_PAGES = {
     signUp: "/sign-up",
     consent: "/consent",
     verification: "/verification",
-    apps: "/apps",
 } as const;
 
 /** A link at the universe's origin: an account's app or repository. */
