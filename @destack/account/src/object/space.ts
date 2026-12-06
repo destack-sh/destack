@@ -33,6 +33,7 @@ import { SPACE_NAME_LENGTH, SpaceName } from "../address/address.ts";
 import { Label } from "../address/label.ts";
 import { AccountError } from "../error/error.ts";
 import { machine } from "./machine.ts";
+import { PlacementEndpoint } from "./placement.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The tenancies: another account's machines, or the account's managed or self-hosted ones. */
@@ -197,6 +198,13 @@ export const space = defineObject(
                 /** The address. */
                 address: schema.string().min(1),
             }),
+        }),
+
+        /** Locate the space's placement and the URL its machine answers at now. */
+        locate: method.query({
+            title: t.context("action")`Locate`,
+            permission: "read",
+            output: schema.lazy(() => PlacementEndpoint),
         }),
     }),
 ).implement({ methods: { rename: (call) => call.update({ name: call.input.name }) } });

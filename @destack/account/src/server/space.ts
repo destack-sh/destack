@@ -5,6 +5,7 @@ import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { type DigestCrypto, type Identifier, present, schema } from "@destack/schema";
 import { SpaceAddress } from "../address/address.ts";
+import { Directory } from "../client/directory.ts";
 import { account } from "../object/account.ts";
 import { machine } from "../object/machine.ts";
 import { Placement, placement } from "../object/placement.ts";
@@ -33,6 +34,7 @@ export function implementSpace(
             },
             update: { handle: update },
             address,
+            locate,
         },
         controllers: [
             {
@@ -93,6 +95,15 @@ async function address(
     );
 
     return { address: SpaceAddress.of({ space: target.name, handle: owner.handle }) };
+}
+
+/** Locate the space's placement and the URL its machine answers at now. */
+async function locate(
+    context: MethodContextOf<typeof space, "locate">,
+): Promise<ResultOf<typeof space, "locate">> {
+    const spaceId = space.identifier(context.target.id);
+
+    return await new Directory(context).locate(spaceId, context.environment.clock.now());
 }
 
 /** Create a space with its Home, placed at the first epoch once a machine takes it. */
