@@ -143,6 +143,39 @@ test("follow and promote a scope", async () => {
     ]).toEqual([false, ["a"]]);
 });
 
+test("record the watermarks of replicated writes", async () => {
+    // follow a note written after a watermark
+    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    const source = await open({ simulation });
+    const local = await openReplica({ simulation });
+    const feed = new Feed(source, [note, replicaPosition]);
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const watermark = { scope: "universe", log: LOG, epoch: "epoch", sequence: 4 };
+    const controller = new AbortController();
+    const { following, confirmed } = followConfirmed(notes, local, source, feed, controller.signal);
+    expect(await confirmed()).toBe(true);
+    await source.transaction(async (transaction) => {
+        await transaction.insert(note).values(first);
+        await transaction.log.attribute({ subject: "ada" }, [watermark]);
+    });
+    expect(await confirmed()).toBe(true);
+    controller.abort();
+    await simulation.wait(following);
+
+    // record the watermark on the replica's write
+    const reading = new AbortController();
+    const [page] = await Array.fromAsync(
+        local.log.follow({ tables: [note], after: 0 }, reading.signal),
+        (read) => {
+            reading.abort();
+
+            return read;
+        },
+    );
+    const transactions = (page?.changes ?? []).flatMap((change) => change.transaction ?? []);
+    expect(await local.log.after(transactions)).toEqual([watermark]);
+});
+
 test("delete unreplicated rows", async () => {
     await using simulation = new Simulation({
         ...testSimulationOptions(),

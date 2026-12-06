@@ -389,21 +389,29 @@ export class Evaluation {
             const position = { ...after, sequence: nth(changes, -1).sequence };
             await this.#feed.scheduler.yield();
 
+            // read the watermarks the run follows
+            const transactions = changes.flatMap((change) => change.transaction ?? []);
+            const written = await this.#feed.database.log.after(transactions);
+            const dependent = (page: Page): Page =>
+                written.length === 0 ? page : { ...page, after: written };
+
             // decide every row again on a changed decision, or on reached rows unless rowwise
             const previous = { ...after, sequence: from };
             const isRedecided = await this.#redecides(changes);
             const reads = isRedecided ? [] : await this.#rows(changes);
             if (isRedecided || (reads.length > 0 && !this.isRowwise)) {
-                yield await this.redecide(previous, position, isComplete, changes);
+                yield dependent(await this.redecide(previous, position, isComplete, changes));
             }
             // decide the changed rows and the rows their changes reach by their images
             else if (this.isRowwise) {
                 const patch = await this.#decideImages(previous, position, changes, reads);
                 if (patch.size > 0) {
-                    yield await patch.page(position, this.#audience, this.#feed, this.#record, {
-                        reset: false,
-                        complete: isComplete,
-                    });
+                    yield dependent(
+                        await patch.page(position, this.#audience, this.#feed, this.#record, {
+                            reset: false,
+                            complete: isComplete,
+                        }),
+                    );
                 }
             }
             // step each query's changed rows, sending what entered, changed and left the union
@@ -417,10 +425,12 @@ export class Evaluation {
                 }
                 const patch = this.#union(patches, undefined);
                 if (patch.size > 0) {
-                    yield await patch.page(position, this.#audience, this.#feed, this.#record, {
-                        reset: false,
-                        complete: isComplete,
-                    });
+                    yield dependent(
+                        await patch.page(position, this.#audience, this.#feed, this.#record, {
+                            reset: false,
+                            complete: isComplete,
+                        }),
+                    );
                 }
             }
             from = position.sequence;

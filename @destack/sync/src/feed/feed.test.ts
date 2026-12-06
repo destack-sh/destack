@@ -864,8 +864,8 @@ test("serve many streams from one read", async () => {
     const single = await cost(1, "single");
     const many = await cost(STRESS_STREAMS, "many");
 
-    // spend one transaction, its insert and one read of the log per commit
-    expect([single, many]).toEqual([STRESS_COMMITS * 3, STRESS_COMMITS * 3]);
+    // spend a transaction, an insert and a log read per commit, and one watermark read
+    expect([single, many]).toEqual([STRESS_COMMITS * 3 + 1, STRESS_COMMITS * 3 + 1]);
 });
 
 /** Boards with JSON columns of an object and a list of objects. */

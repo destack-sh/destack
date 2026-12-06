@@ -1328,6 +1328,11 @@ export class Replica {
                           })
                         : undefined;
 
+                    // record the watermarks the page follows
+                    if (page.after !== undefined) {
+                        await transaction.log.attribute(null, page.after);
+                    }
+
                     // record the position of a run without rows, unless the record has it
                     const origin = page.origin ?? relayed;
                     const position = Replica.#position(page, run, record, origin);

@@ -19,6 +19,7 @@ import {
     Table,
     Change,
     LogPosition,
+    type Watermark,
 } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { SyncError } from "../error/error.ts";
@@ -36,6 +37,9 @@ import {
     replicaKey,
     type ReplicaDirection,
 } from "./table.ts";
+
+/** The longest wait for watermarks: 5 s, above sub-second replica lag. */
+const AFTER_TIMEOUT_MILLISECONDS = 5000;
 
 /** The scopes each of a replica's tables' rows live in, by the table's SQL name. */
 type ReplicaLiving = Record<string, string[]>;
@@ -418,6 +422,25 @@ export class ReplicaSet {
 
             return this.isAt(replicas, position);
         }, signal);
+    }
+
+    /** Wait until the replicas reach each watermark of their scopes. */
+    async waitAfter(watermarks: readonly Watermark[], signal: AbortSignal): Promise<void> {
+        const { clock } = this.database.state.environment;
+        for (const watermark of watermarks) {
+            // wait for the scope's replicas, refusing one still behind
+            const replicas = await this.including(watermark.scope);
+            const bounded = AbortSignal.any([signal, clock.timeout(AFTER_TIMEOUT_MILLISECONDS)]);
+            const isBehind =
+                replicas.length > 0 && !(await this.waitAt(replicas, watermark, bounded));
+            signal.throwIfAborted();
+            if (isBehind) {
+                throw SyncError.of(
+                    "REPLICA_UNAVAILABLE",
+                    `replica of '${watermark.scope}' is unavailable: behind sequence ${watermark.sequence}`,
+                );
+            }
+        }
     }
 
     /** Wait until some replicas arrived at a position, as their marks show. */

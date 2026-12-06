@@ -620,11 +620,15 @@ export class Stream {
             results.set(`${result.query}\n${canonicalize(result.group)}`, result);
         }
 
+        // keep both pages' watermarks
+        const after = [...(earlier.after ?? []), ...(later.after ?? [])];
+
         return {
             reset: earlier.reset,
             complete: later.complete,
             changes: [...changes.values()],
             ...(results.size === 0 ? {} : { results: [...results.values()] }),
+            ...(after.length === 0 ? {} : { after }),
             position: later.position,
         };
     }

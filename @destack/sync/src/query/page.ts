@@ -1,5 +1,5 @@
 import { MutationOutcome } from "../call/call.ts";
-import { Scalar, LogPosition } from "@destack/db";
+import { Scalar, LogPosition, Watermark } from "@destack/db";
 import { schema } from "@destack/schema";
 import { Subject } from "../call/subject.ts";
 
@@ -67,6 +67,8 @@ export const Page = schema.object({
     access: schema.string().min(1).exactOptional(),
     /** The parameters the stream reflects from this page on, sent once they change. */
     parameters: schema.jsonObject().exactOptional(),
+    /** The watermarks the page's changes follow. */
+    after: schema.array(Watermark).exactOptional(),
     /** The home position a relaying source's rows reflect at its head. */
     origin: LogPosition.exactOptional(),
     /** How the homes ended the mutations the subscriber queued at its source. */
