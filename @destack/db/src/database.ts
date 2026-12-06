@@ -8,3 +8,4 @@ export * from "./control/index.ts";
 export * from "./tracker/index.ts";
 export * from "./provider/index.ts";
 export * from "./blob/index.ts";
+export type { DatabasePlan } from "./migration/plan.ts";

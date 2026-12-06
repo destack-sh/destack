@@ -483,11 +483,14 @@ export class NoteStore {
         );
         const plan = Plan.parse(await answered.json());
 
-        // apply the plan and write through the workload's connector
-        await this.databases.apply(
-            record,
-            desired,
-            await Plan.digest(plan, this.environment.crypto),
+        // apply the reviewed plan as another object asks, then write through the workload's connector
+        const digest = await Plan.digest(plan, this.environment.crypto);
+        await this.databases.answer(
+            new Request("https://instance.test/.destack/database", {
+                method: "POST",
+                body: JSON.stringify({ operation: "apply", record, desired, digest }),
+            }),
+            UNKEPT,
         );
         const binding = {
             resource: RECORD.id,

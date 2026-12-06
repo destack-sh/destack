@@ -154,11 +154,11 @@ export interface Reconciler<
         record: ResourceRecord<Provisioned>,
         desired: readonly schema.Output<Provisioned["provisioned"]["state"]>[],
     ): Promise<Plan>;
-    /** Apply the plan with the reviewed digest. */
+    /** Apply a plan this reconciler made, refusing one whose resource changed since. */
     apply(
         record: ResourceRecord<Provisioned>,
         desired: readonly schema.Output<Provisioned["provisioned"]["state"]>[],
-        digest: Digest,
+        plan: Plan,
     ): Promise<void>;
 }
 

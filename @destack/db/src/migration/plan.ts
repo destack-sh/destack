@@ -66,6 +66,12 @@ export interface TablePlan extends Plan<TableStep> {
     readonly dropped: readonly string[];
 }
 
+/** A table plan against a database, with when each applied table it read applied, by name. */
+export interface DatabasePlan extends TablePlan {
+    /** When each table whose state the plan read applied, which its apply requires unchanged. */
+    readonly appliedAt: Readonly<Record<string, number>>;
+}
+
 /** A problem the declarations must fix. */
 type Problem = PlanProblem;
 

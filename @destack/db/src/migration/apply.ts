@@ -4,19 +4,21 @@ import { sql } from "../sql/index.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { DatabaseError } from "../error/error.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
-import { STATE, type TableState, writeState } from "./state.ts";
+import { readTables, readTimes, STATE, type TableState, writeState } from "./state.ts";
 import { literal, quote } from "../dialect/quote.ts";
+import { relation } from "../table/namespace.ts";
 import type { Dialect } from "../dialect/dialect.ts";
-import type { TablePlan, TableStep } from "./plan.ts";
+import type { DatabasePlan, TableStep } from "./plan.ts";
 
-/** Apply a plan in one transaction and record the declared state. */
+/** Apply a plan in one transaction and record the declared state, refusing a stale plan. */
 export async function applyPlan(
     database: DatabaseConnection,
-    plan: TablePlan,
+    plan: DatabasePlan,
     manager: string,
 ): Promise<void> {
-    // skip plans that change no table and no trigger
+    // apply nothing for a plan that changes no table and no trigger, refusing a moved one
     if (plan.steps.length === 0 && plan.before.length === 0 && plan.after.length === 0) {
+        await requireCurrent(database, plan, manager);
         return;
     }
 
@@ -27,7 +29,6 @@ export async function applyPlan(
             : "PRAGMA defer_foreign_keys = ON";
     const { environment, namespace } = database.state;
     const changes = [
-        lock,
         ...plan.before,
         ...plan.steps.filter((step) => step.phase === "tables").flatMap((step) => step.statements),
         ...plan.after,
@@ -38,21 +39,59 @@ export async function applyPlan(
     const isRebuilt =
         plan.dialect === "sqlite" && plan.steps.some((step) => step.action === "replace");
     const appliedAt = database.state.clock.now();
-    await applySteps(database, plan, manager, changes, appliedAt, isRebuilt);
+    await applySteps(database, plan, manager, { lock, changes }, appliedAt, isRebuilt);
+}
+
+/** Refuse a plan once a table it planned against applied again, or one it declares applied. */
+async function requireCurrent(
+    database: DatabaseConnection,
+    plan: DatabasePlan,
+    manager: string,
+): Promise<void> {
+    // read when the tables applied, finding the state table first when the plan read none
+    const read = Object.entries(plan.appliedAt);
+    const isStated =
+        read.length > 0 ||
+        (await readTables(database)).includes(relation(STATE, database.state.namespace));
+    const times = isStated ? await readTimes(database) : [];
+
+    // compare the manager's tables, the declared ones and the ones it read with what it read
+    const names = new Set([
+        ...read.map(([table]) => table),
+        ...plan.state.flatMap((state) =>
+            state.moved?.table === undefined
+                ? [state.table.name]
+                : [state.table.name, state.moved.table],
+        ),
+    ]);
+    const current = times.filter((time) => time.manager === manager || names.has(time.table));
+    const isMoved =
+        current.length !== read.length ||
+        current.some((time) => plan.appliedAt[time.table] !== time.appliedAt);
+    if (isMoved) {
+        throw DatabaseError.of(
+            "PLAN_CONFLICT",
+            `cannot apply the plan of '${manager}': its tables were applied again since it was planned`,
+        );
+    }
 }
 
 /** Apply a plan's phases and record its state. */
 async function applySteps(
     database: DatabaseConnection,
-    plan: TablePlan,
+    plan: DatabasePlan,
     manager: string,
-    changes: readonly string[],
+    script: { readonly lock: string; readonly changes: readonly string[] },
     appliedAt: number,
     isRebuilt: boolean,
 ): Promise<void> {
     await database.transaction(async (transaction) => {
+        // serialise the appliers, and refuse a moved plan
+        await runStatements(transaction, [script.lock], manager);
+        await requireCurrent(transaction, plan, manager);
+
         // change the tables, then look for the log again, which the changes may create
-        await runStatements(transaction, changes, manager);
+        await runStatements(transaction, script.changes, manager);
         transaction.state.logging = "unknown";
 
         // convert rows after the triggers, then contract the tables, installing a rebuilt table's triggers again

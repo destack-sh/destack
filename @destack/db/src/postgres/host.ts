@@ -1,8 +1,9 @@
 import type { DatabaseConnection, DatabaseEnvironment } from "../database/connection.ts";
 import type { Digest } from "@destack/schema";
 import { schema } from "@destack/schema";
-import { Plan, ResourceRecord, type Snapshotter } from "@destack/resource";
+import { ResourceRecord, type Snapshotter } from "@destack/resource";
 import { DatabaseHandle } from "../database/handle.ts";
+import type { DatabasePlan } from "../migration/plan.ts";
 import type { DatabaseKind, DatabaseSchema } from "../declare/database.ts";
 import { quote } from "../dialect/quote.ts";
 import type { DatabaseCluster } from "../provider/provider.ts";
@@ -123,7 +124,7 @@ export class PostgresDatabaseHost implements DatabaseCluster {
     async plan(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
-    ): Promise<Plan> {
+    ): Promise<DatabasePlan> {
         const database = await this.#connection(ResourceRecord.reference(record));
 
         return await DatabaseHandle.plan(
@@ -133,15 +134,14 @@ export class PostgresDatabaseHost implements DatabaseCluster {
         );
     }
 
-    /** Apply the reviewed plan, refusing one that changed since review. */
+    /** Apply a plan, refusing one whose tables moved since it was planned. */
     async apply(
         record: ResourceRecord<typeof DatabaseKind>,
-        desired: readonly DatabaseState[],
-        digest: Digest,
+        _desired: readonly DatabaseState[],
+        plan: DatabasePlan,
     ): Promise<void> {
         const database = await this.#connection(ResourceRecord.reference(record));
-        const states = PostgresDatabaseHost.#states(desired);
-        await DatabaseHandle.apply(database, states, digest, record.id);
+        await database.apply(plan, record.id);
     }
 
     /** Open the tables of the desired states on the database's connection. */

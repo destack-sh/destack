@@ -20,6 +20,7 @@ import { describeLog, loggedKey, REPLICA_COLUMN } from "../log/schema.ts";
 import { integer } from "../table/column.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { DatabaseError } from "../error/error.ts";
+import { LogColumn } from "../log/position.ts";
 import { FULL_TEXT_VERSION } from "../search/fulltext.ts";
 import { logVersion } from "../log/trigger.ts";
 
@@ -37,6 +38,9 @@ export const DATABASE_MANAGER = "database";
 
 /** The column of the state and stamp tables with the manager that applied a row. */
 const MANAGER_COLUMN = "manager";
+
+/** The applied time column, a big integer PostgreSQL reads as text. */
+const appliedTime = schema.unknown().transform((value) => LogColumn.integer(value));
 
 /** A foreign key as the database stores it. */
 type ForeignKeyDescription = Extract<ConstraintDescription, { readonly kind: "foreignKey" }>;
@@ -595,12 +599,18 @@ export async function readState(database: DatabaseConnection): Promise<AppliedSt
     return states;
 }
 
-/** A managed table's applied state as the state table stores it, still encoded. */
-export interface StoredState {
+/** When a managed table's state applied last, which every apply recording the table moves later. */
+export interface AppliedTime {
     /** The table's name within the database's namespace. */
     readonly table: string;
     /** The manager that applied it. */
     readonly manager: string;
+    /** When its state applied last. */
+    readonly appliedAt: number;
+}
+
+/** A managed table's applied state as the state table stores it, still encoded. */
+export interface StoredState extends AppliedTime {
     /** The applied state as JSON. */
     readonly state: string;
 }
@@ -615,10 +625,32 @@ export async function readStored(
         return [];
     }
 
-    return await database.execute(
-        sql`SELECT "table", state, manager FROM ${sql.relation(STATE)} ORDER BY "table"`,
-        schema.object({ table: schema.string(), state: schema.string(), manager: schema.string() }),
+    // read each table's state and applied time
+    const rows = await database.execute(
+        sql`SELECT "table", state, manager, applied_at FROM ${sql.relation(STATE)} ORDER BY "table"`,
+        schema.object({
+            table: schema.string(),
+            state: schema.string(),
+            manager: schema.string(),
+            applied_at: appliedTime,
+        }),
     );
+
+    return rows.map(({ applied_at: time, ...row }) => ({ ...row, appliedAt: time }));
+}
+
+/** Read when every managed table applied last, in a database with a state table. */
+export async function readTimes(database: DatabaseConnection): Promise<AppliedTime[]> {
+    const rows = await database.execute(
+        sql`SELECT "table", manager, applied_at FROM ${sql.relation(STATE)}`,
+        schema.object({
+            table: schema.string(),
+            manager: schema.string(),
+            applied_at: appliedTime,
+        }),
+    );
+
+    return rows.map(({ applied_at: time, ...row }) => ({ ...row, appliedAt: time }));
 }
 
 /** Decode a stored state, refusing one in a format this release no longer reads. */

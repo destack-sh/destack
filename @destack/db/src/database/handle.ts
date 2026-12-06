@@ -1,9 +1,9 @@
 import { canonicalize, Digest, type JsonObject, schema } from "@destack/schema";
-import { type Opener, type Snapshotter, type ContentStore, Plan } from "@destack/resource";
+import type { Opener, Snapshotter, ContentStore } from "@destack/resource";
 import type { DatabaseConnection } from "./connection.ts";
-import { DatabaseError } from "../error/error.ts";
 import { mergeStates } from "../migration/merge.ts";
 import type { TableState } from "../migration/state.ts";
+import type { DatabasePlan } from "../migration/plan.ts";
 import { Order } from "../query/order.ts";
 import type { Row } from "../table/row.ts";
 import { TABLE, Table } from "../table/table.ts";
@@ -54,26 +54,8 @@ export const DatabaseHandle = {
         database: DatabaseConnection,
         desired: readonly (readonly TableState[])[],
         id: string,
-    ): Promise<Plan> {
+    ): Promise<DatabasePlan> {
         return database.plan(mergeStates(desired), id);
-    },
-
-    /** Apply the reviewed plan on a connection, refusing one that changed since review. */
-    async apply(
-        database: DatabaseConnection,
-        desired: readonly (readonly TableState[])[],
-        digest: Digest,
-        id: string,
-    ): Promise<void> {
-        // plan again and apply the plan only while it matches the reviewed digest
-        const plan = await database.plan(mergeStates(desired), id);
-        if ((await Plan.digest(plan, database.state.environment.crypto)) !== digest) {
-            throw DatabaseError.of(
-                "PLAN_CONFLICT",
-                `cannot apply the plan of '${id}': changed since review`,
-            );
-        }
-        await database.apply(plan, id);
     },
 
     /** Describe the tables some desired states declare together. */

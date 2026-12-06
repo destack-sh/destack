@@ -11,7 +11,7 @@ import {
 } from "@destack/db/cloudflare";
 import { DurableObjectDatabase } from "@destack/db/cloudflare/durable";
 import { ModuleMetadata, PackageId } from "@destack/package";
-import { Plan, ResourceId } from "@destack/resource";
+import { ResourceId } from "@destack/resource";
 import { MemoryContentStore } from "@destack/resource";
 import { schema } from "@destack/schema";
 import { refusal } from "@destack/object";
@@ -312,11 +312,7 @@ class Space {
         const provisioned = { ...record, ...(await this.databases.provision(record)) };
         const desired = [entries.state()];
         const plan = await this.databases.plan(provisioned, desired);
-        await this.databases.apply(
-            provisioned,
-            desired,
-            await Plan.digest(plan, WorkerdEnvironment.system.crypto),
-        );
+        await this.databases.apply(provisioned, desired, plan);
 
         return provisioned;
     }

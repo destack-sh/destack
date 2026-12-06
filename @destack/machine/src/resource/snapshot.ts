@@ -5,7 +5,7 @@ import { AccessContext, Caller, principal } from "@destack/access";
 import type { ObjectReconciliation, Resource, ResourceType } from "@destack/object";
 import type { space } from "@destack/account/object";
 import type { ObjectStore } from "@destack/object/server";
-import { Plan, type ContentStore, ResourceRecord } from "@destack/resource";
+import { type ContentStore, ResourceRecord } from "@destack/resource";
 import { Recipient } from "@destack/identity";
 import { Digest, type Identifier, nth, present } from "@destack/schema";
 import { Scope, RequestId } from "@destack/sync";
@@ -236,11 +236,7 @@ async function restoreFirst(
     try {
         if (reconcile !== undefined) {
             const plan = await reconcile.plan(record, states);
-            await reconcile.apply(
-                record,
-                states,
-                await Plan.digest(plan, reconciliation.store.environment.crypto),
-            );
+            await reconcile.apply(record, states, plan);
         }
         await snapshotter.restore(record, states, copy.digest, copy.store, copy.recipient);
         const { now: time } = reconciliation;

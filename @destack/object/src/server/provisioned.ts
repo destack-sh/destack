@@ -319,13 +319,12 @@ export class ResourceController {
         }
         // apply the plan and record the desired states it applied
         else {
-            const digests = { plan: planDigest, states: desired };
             await ResourceController.#applyPlan(
                 object,
                 row,
                 provider,
                 plan,
-                digests,
+                desired,
                 reconciliation,
                 options,
             );
@@ -408,15 +407,14 @@ export class ResourceController {
         row: Resource,
         provider: ResourceControllerOptions["providers"][number],
         plan: Plan,
-        digests: { readonly plan: Digest; readonly states: readonly Digest[] },
+        states: readonly Digest[],
         reconciliation: ResourcePass,
         options: ReconcileOptions,
     ): Promise<void> {
         // apply the plan, a failure leaving the next pass to plan again
         const record = ResourceRecord.of(provider.kind, row);
-        const desired = await options.states(row, [...row.states, ...row.drainingStates]);
         if (provider.reconcile !== undefined) {
-            await provider.reconcile.apply(record, desired, digests.plan);
+            await provider.reconcile.apply(record, await options.states(row, states), plan);
         }
 
         // record the desired states it applied and the end of a drain
@@ -425,7 +423,7 @@ export class ResourceController {
             object,
             row,
             reconciliation,
-            { appliedStates: [...digests.states], plan: null, approvedPlan: null },
+            { appliedStates: [...states], plan: null, approvedPlan: null },
             { status: "true", reason: SYNCED, message },
         );
     }

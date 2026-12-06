@@ -15,7 +15,13 @@ import {
     DurableObjectMeasurement,
 } from "@destack/db/cloudflare";
 import { PartitionName } from "./runtime/index.ts";
-import { type ContentStore, Plan, type ResourceRecord, type Snapshotter } from "@destack/resource";
+import {
+    type ContentStore,
+    Plan,
+    type Reconciler,
+    type ResourceRecord,
+    type Snapshotter,
+} from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { Bearer } from "@destack/access/token";
 import { InstallationError } from "@destack/installation/error";
@@ -105,21 +111,28 @@ export class DurableObjectSpaceDatabaseHost
               );
     }
 
-    /** Apply the reviewed plan in the database's object. */
+    /** Apply a plan in the database's object, which plans again and checks the plan's digest. */
     async apply(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
-        digest: Digest,
+        plan: Plan,
     ): Promise<void> {
+        // apply the space's own plan here, which its own host made
         const object = await this.#object(record);
-        await (object === undefined
-            ? this.#space.apply(record, desired, digest)
-            : DurableObjectSpaceDatabaseHost.#send(object, {
-                  operation: "apply",
-                  record,
-                  desired,
-                  digest,
-              }));
+        if (object === undefined) {
+            const space: Reconciler<typeof DatabaseKind> = this.#space;
+            await space.apply(record, desired, plan);
+        }
+        // send another object the desired states with the plan's digest, never the plan's SQL
+        else {
+            const digest = await Plan.digest(plan, this.#records.state.environment.crypto);
+            await DurableObjectSpaceDatabaseHost.#send(object, {
+                operation: "apply",
+                record,
+                desired,
+                digest,
+            });
+        }
     }
 
     /** Open a space's own database. */
