@@ -86,13 +86,13 @@ export class PaletteOverlay {
             const isField = PaletteOverlay.#isField(event.target);
             const bindings = this.keybindings(focus, isCommand)
                 .filter(({ focus: allowed }) => allowed === "any" || !isField)
-                .map(({ key, action }) => ({ key, target: action }));
-            this.#actions.type(event, bindings, { isCommand }, (reference) => {
-                const bound = this.#actions.find(reference);
+                .map((each) => ({ key: each.key, target: each }));
+            this.#actions.type(event, bindings, { isCommand }, (binding) => {
+                const bound = this.#actions.find(binding.action);
                 if (bound !== undefined && this.#actions.has(bound, focus)) {
-                    this.#actions.start(bound, focus);
+                    this.#actions.start(bound, focus, binding.input);
                 } else {
-                    this.open(focus, reference);
+                    this.open(focus, binding.action);
                 }
             });
         };
@@ -131,9 +131,14 @@ export class PaletteOverlay {
             .flatMap((action) => Keybinding.of(action.reference, action, overrides, isCommand));
         const declared = isOffered
             ? this.#declared.flatMap((action) => {
-                  const { keybinding } = action.description;
+                  const { keybindings = [] } = action.description;
 
-                  return Keybinding.of(action, { keybinding, focus: "page" }, overrides, isCommand);
+                  return Keybinding.of(
+                      action,
+                      { keybindings, focus: "page" },
+                      overrides,
+                      isCommand,
+                  );
               })
             : [];
 
@@ -249,9 +254,12 @@ export class PaletteOverlay {
         const isCommand = Shortcut.isCommand(navigator.userAgent);
         const bindings = this.keybindings(focus, isCommand);
 
-        // offer each by the first of its keys
+        // offer each by the first of its keys without input values
         const bound = new Map(
-            bindings.toReversed().map(({ action, key }) => [DeclarationReference.key(action), key]),
+            bindings
+                .filter((each) => Keybinding.isFor(each, {}))
+                .toReversed()
+                .map(({ action, key }) => [DeclarationReference.key(action), key]),
         );
 
         return this.#actions.actions(focus).map((action) => ({

@@ -40,11 +40,6 @@
             "locations": ["src/form/form.ts"],
             "translation": "Voer een geheel getal in"
         },
-        "1efpc5j99w05i": {
-            "source": "The key combinations running actions, by action; null unbinds an action.",
-            "locations": ["src/palette/setting.ts"],
-            "translation": "De toetscombinaties van acties, per actie; null haalt die van een actie weg."
-        },
         "1hcl0upbwea6d": {
             "source": "Enter less than {$p0}",
             "locations": ["src/form/form.ts"],
@@ -152,6 +147,11 @@
             "source": "Pack controls and content compactly or spaciously, or use the theme's density.",
             "locations": ["src/setting/display.ts"],
             "translation": "Bediening en inhoud compact of ruim zetten, of de dichtheid van het thema gebruiken."
+        },
+        "2ljaxg94v0r14": {
+            "source": "The key combinations running actions, by action and input values; null unbinds one.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "De toetscombinaties die acties uitvoeren, per actie en invoerwaarden; null ontkoppelt er een."
         },
         "2m0hz2q20s96w": {
             "source": "Your session ended, so sign in again.",

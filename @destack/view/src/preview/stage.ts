@@ -448,7 +448,7 @@ export class Stage {
     /** List the key presses of an action's first keybinding, one per stroke. */
     #presses(action: Action, isCommand: boolean): Extract<Step, { readonly press: string }>[] {
         // take the first keybinding the page binds the action to
-        const [shortcut] = this.#frame.actions.keybindings(action, isCommand);
+        const shortcut = this.#frame.actions.shortcut(action, isCommand);
         if (shortcut === undefined) {
             throw new TypeError(`the page binds no key to action '${action.name}'`);
         }

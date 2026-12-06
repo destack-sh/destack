@@ -25,7 +25,7 @@ import { ViewState } from "./state.ts";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
 import { Message, Shortcut } from "@destack/locale";
-import { present, schema } from "@destack/schema";
+import { canonicalize, type JsonObject, present, schema } from "@destack/schema";
 
 /** The name of the workload a build derives to render its package's views as their visitors. */
 export const VIEW_WORKLOAD = "view";
@@ -101,12 +101,14 @@ export interface EndpointContext {
     readonly environment: Environment;
 }
 
-/** A key that runs an action, where the action is available. */
+/** A key that runs an action with some input values, where the action is available. */
 export interface ViewKeybinding {
     /** The key combination, such as `c` or `mod+k`. */
     readonly key: Shortcut;
     /** The action it runs. */
     readonly action: Action;
+    /** The input values it runs the action with, none by default. */
+    readonly input?: JsonObject;
 }
 
 /** A view as its package defines it, with the schema of its own state. */
@@ -442,7 +444,7 @@ export class View<State extends schema.Object = schema.Object> {
     /** The actions the view binds keys to. */
     readonly #keyed: readonly Action[];
     /** The keys the view binds to actions, by the action's declaration key. */
-    readonly keys: Readonly<Record<DeclarationKey, ActionKeybinding>>;
+    readonly keys: Readonly<Record<DeclarationKey, readonly ActionKeybinding[]>>;
     /** Who the view serves. */
     readonly audience: ViewAudience;
     /** The packages the view calls as its user. */
@@ -682,17 +684,25 @@ function fail(error: unknown): Failure {
     return failure;
 }
 
-/** Read a view's keys by action: each action's keys, in the order the view lists them. */
-function keysOf(keybindings: readonly ViewKeybinding[]): Record<DeclarationKey, ActionKeybinding> {
-    // list each key an action takes, refusing one the syntax lacks
+/** Read a view's keys by action: each action's bindings, in the order the view lists them. */
+function keysOf(
+    keybindings: readonly ViewKeybinding[],
+): Record<DeclarationKey, readonly ActionKeybinding[]> {
+    // bind each key an action takes, refusing one the syntax lacks
     const bound = Map.groupBy(keybindings, ({ action }) =>
         DeclarationReference.key(action.reference),
     );
 
     return Object.fromEntries(
-        [...bound].map(([reference, each]) => [
-            reference,
-            ActionKeybinding.of(each.map(({ key }) => Shortcut.parse(key))),
-        ]),
+        [...bound].map(([reference, each]) => {
+            // join the keys of the same input values into one binding
+            const byInput = Map.groupBy(each, ({ input = {} }) => canonicalize(input));
+            const bindings = [...byInput.values()].map((keys) => ({
+                keys: keys.map(({ key }) => Shortcut.parse(key)),
+                input: keys[0]?.input ?? {},
+            }));
+
+            return [reference, ActionKeybinding.of(bindings)];
+        }),
     );
 }

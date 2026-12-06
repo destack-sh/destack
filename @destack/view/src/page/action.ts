@@ -19,7 +19,8 @@ import {
     type ActionCall,
     type ActionContext,
     ActionInput,
-    ActionKeybinding,
+    type ActionKeybinding,
+    type KeybindingKey,
     type ActionInputs,
     type ActionResolution,
     type ActionValue,
@@ -36,9 +37,17 @@ import {
 } from "@destack/object";
 import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError } from "@destack/error";
-import { type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    type JsonObject,
+    JsonValue,
+    mapValues,
+    present,
+    schema,
+} from "@destack/schema";
 import { type JsonCondition, Moment } from "@destack/db";
 import { ActionRegistryContext, HostWait } from "./context.ts";
+import { Keybinding } from "../palette/keybinding.ts";
 import { isModifier, type ShortcutBinding, ShortcutSequence } from "./sequence.ts";
 
 /** The roles of widgets whose keys type text, after ARIA. */
@@ -97,6 +106,8 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     readonly target?: (element: Element | null) => string | undefined;
     /** Report whether the handler runs where the person is, read reactively, as menus validate. */
     readonly isEnabled?: (element: Element | null) => boolean;
+    /** Report whether it runs with some input values there, such as a direction a list moves in. */
+    readonly accepts?: (values: Partial<ValuesOf<Inputs>>, element: Element | null) => boolean;
     /** Report whether what it turns on is on, absent for what turns nothing on. */
     readonly isOn?: (element: Element | null) => boolean;
 }
@@ -215,10 +226,10 @@ export type ActionReport = (failure: ActionFailure) => void;
 
 /** The keys a page's registry binds, beside the actions' own. */
 export interface ActionRegistryOptions {
-    /** The person's key combinations by setting key, null for an unbound one. */
-    readonly keybindings?: Accessor<Readonly<Record<string, Shortcut | null>>>;
+    /** The person's key combinations by binding, null for an unbound one. */
+    readonly keybindings?: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
     /** The keys the view binds to actions, by declaration key. */
-    readonly keys?: Readonly<Record<DeclarationKey, ActionKeybinding>>;
+    readonly keys?: Readonly<Record<DeclarationKey, readonly ActionKeybinding[]>>;
     /** The page's environment, whose display paints each run's result, absent off a page. */
     readonly environment?: BrowserEnvironment;
     /** The render's wait for a host. */
@@ -255,16 +266,16 @@ export class ActionRegistry {
     #prompts: readonly ActionPrompt[] = [];
     /** The parts of the page reporting failures to the person, the latest last. */
     #reports: readonly ActionReport[] = [];
-    /** Read the person's key combinations by setting key, null for an unbound one. */
-    readonly #keybindings: Accessor<Readonly<Record<string, Shortcut | null>>>;
+    /** Read the person's key combinations by binding, null for an unbound one. */
+    readonly #keybindings: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
     /** The keys the view binds to actions, by action name, over the actions' own. */
-    readonly #keys: Readonly<Record<DeclarationKey, ActionKeybinding>>;
+    readonly #keys: Readonly<Record<DeclarationKey, readonly ActionKeybinding[]>>;
     /** The page's environment, which spans each run, absent off a page. */
     readonly #environment: BrowserEnvironment | undefined;
     /** The wait for a host before one attaches, ending with the render's lifetime. */
     readonly #hostless: HostWait;
     /** The strokes a person types of shortcuts pressed after one another. */
-    readonly sequence = new ShortcutSequence<DeclarationReference>();
+    readonly sequence = new ShortcutSequence<Keybinding>();
     /** Count the changes to the handlers, which readers of the actions follow. */
     readonly #revision: Accessor<number>;
     /** Replace the count of changes. */
@@ -309,6 +320,11 @@ export class ActionRegistry {
                         element: origin,
                         values: mapValues<JsonObject, ValuesOf<Inputs>>(values, (value) => value),
                     }),
+                accepts: (values, origin) =>
+                    handler.accepts?.(
+                        mapValues<JsonObject, ValuesOf<Inputs>>(values, (value) => value),
+                        origin,
+                    ) ?? true,
             },
         };
         const given = this.#upsert(element);
@@ -510,10 +526,20 @@ export class ActionRegistry {
             return localization.render(action.title);
         }
 
-        // count objects, title a choice, and write any other value as it is
+        // count objects, title a choice the input or the handler lists, and write any other value
+        const handler = this.#chosen(DeclarationReference.key(action.reference), element)?.handler;
         const written = action.inputs.map((input): [string, string | number] => {
+            // title a value the handler lists, else a declared choice, and count objects
             const value = values[input.name];
-            if (input.value.kind === "object") {
+            const listed = handler
+                ?.choices?.(input.name, element)
+                .find(
+                    (each) =>
+                        value !== undefined && canonicalize(each.value) === canonicalize(value),
+                );
+            if (listed !== undefined) {
+                return [input.name, listed.title];
+            } else if (input.value.kind === "object") {
                 return [input.name, Array.isArray(value) ? value.length : 1];
             } else if (input.value.kind === "choice") {
                 const choice = input.value.choices.find((each) => each.value === value);
@@ -531,6 +557,17 @@ export class ActionRegistry {
         });
 
         return localization.render(action.summary, Object.fromEntries(written));
+    }
+
+    /** Report whether the handler at an element runs an action with some input values. */
+    accepts<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        element: Element | null,
+        given: Partial<ValuesOf<Inputs>>,
+    ): boolean {
+        const handler = this.#chosen(DeclarationReference.key(action.reference), element)?.handler;
+
+        return handler?.accepts?.(given, element) ?? true;
     }
 
     /** Report whether a person picks an input from a list at an element. */
@@ -566,7 +603,8 @@ export class ActionRegistry {
                 .filter(
                     (each) =>
                         Choice.isOffered(each) &&
-                        (states === undefined || states.has(String(each.value))),
+                        (states === undefined || states.has(String(each.value))) &&
+                        this.accepts(action, element, { [input.name]: each.value }),
                 )
                 .map((each) => Choice.of(each, localization));
         } else if (value.kind === "person") {
@@ -1197,13 +1235,24 @@ export class ActionRegistry {
         }
     }
 
-    /** List the key combinations that run an action: the person's, else the platform's declared. */
-    keybindings(action: Action, isCommand: boolean): readonly Shortcut[] {
-        const chosen = this.#keybindings()[DeclarationReference.key(action.reference)];
-
+    /** List the key combinations that run an action: the person's, else the view's or its own. */
+    keybindings(action: Action, isCommand: boolean): Keybinding[] {
         const viewed = this.#keys[DeclarationReference.key(action.reference)];
+        const declared = { keybindings: viewed ?? action.keybindings, focus: action.focus };
 
-        return ActionKeybinding.on(viewed ?? action.keybinding, isCommand, chosen);
+        return Keybinding.of(action.reference, declared, this.#keybindings(), isCommand);
+    }
+
+    /** Read the key combination menus show for an action with some input values. */
+    shortcut<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        isCommand: boolean,
+        given: Partial<ValuesOf<Inputs>> = {},
+    ): Shortcut | undefined {
+        const input = JsonValue.object(given);
+
+        return this.keybindings(action, isCommand).find((each) => Keybinding.isFor(each, input))
+            ?.key;
     }
 
     /** Run the innermost action a key press binds, of a part where one asks. */
@@ -1228,16 +1277,15 @@ export class ActionRegistry {
 
             return !isBound
                 ? []
-                : this.keybindings(action, isCommand).map((each) => ({
-                      key: each,
-                      target: action.reference,
-                  }));
+                : this.keybindings(action, isCommand)
+                      .filter((each) => this.accepts(action, focus, each.input))
+                      .map((each) => ({ key: each.key, target: each }));
         });
 
-        return this.type(event, bindings, { isCommand, part }, (reference) => {
-            const action = this.find(reference);
+        return this.type(event, bindings, { isCommand, part }, (binding) => {
+            const action = this.find(binding.action);
             if (action !== undefined) {
-                this.start(action, focus);
+                this.start(action, focus, binding.input);
             }
         });
     }
@@ -1245,9 +1293,9 @@ export class ActionRegistry {
     /** Take a press for the shortcuts of some bindings, running what it completes. */
     type(
         event: KeyboardEvent,
-        bindings: readonly ShortcutBinding<DeclarationReference>[],
+        bindings: readonly ShortcutBinding<Keybinding>[],
         { isCommand, part }: { readonly isCommand: boolean; readonly part?: Element | undefined },
-        run: (reference: DeclarationReference) => void,
+        run: (binding: Keybinding) => void,
     ): boolean {
         // leave what something took, and a button's own
         if (event.defaultPrevented || isPressing(event)) {

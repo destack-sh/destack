@@ -254,7 +254,9 @@ test("run by the person's keys", async () => {
     expect({
         pressed,
         ran,
-        keys: [actions.keybindings(plan, false), actions.keybindings(pick, true)],
+        keys: [actions.keybindings(plan, false), actions.keybindings(pick, true)].map((bindings) =>
+            bindings.map(({ key }) => key),
+        ),
     }).toEqual({
         pressed: [true, true, false, true, true, true, false],
         ran: ["calendar", "page", "page", "calendar"],
@@ -271,11 +273,58 @@ test("override view keys", () => {
         keybindings: keys,
         keys: { [DeclarationReference.key(pick.reference)]: ActionKeybinding.of("v") },
     });
-    const viewed = [actions.keybindings(pick, false), actions.keybindings(other, false)];
+    const keysOf = (action: Action) => actions.keybindings(action, false).map(({ key }) => key);
+    const viewed = [keysOf(pick), keysOf(other)];
     setKeys({ [DeclarationReference.key(pick.reference)]: "w" });
     flush();
 
-    expect([...viewed, actions.keybindings(pick, false)]).toEqual([["v"], ["o"], ["w"]]);
+    expect([...viewed, keysOf(pick)]).toEqual([["v"], ["o"], ["w"]]);
+});
+
+test("offer the choices and keys a handler accepts", async () => {
+    // move a day up or down in the calendar, which takes no move to the left
+    const step = defineAction({
+        name: "step",
+        title: t`Move`,
+        input: {
+            direction: field.enum({
+                up: { title: t`Up` },
+                down: { title: t`Down` },
+                left: { title: t`Left` },
+            }),
+        },
+        keybinding: [
+            { keys: "u", input: { direction: "up" } },
+            { keys: "l", input: { direction: "left" } },
+        ],
+    });
+    const { calendar, day } = layOut();
+    const actions = new ActionRegistry();
+    const ran: unknown[] = [];
+    actions.handle(
+        step,
+        {
+            accepts: ({ direction }) => direction !== "left",
+            run: ({ values }) => void ran.push(values.direction),
+        },
+        calendar,
+    );
+    const closing = new AbortController();
+    actions.listen(closing.signal);
+    onTestFinished(() => closing.abort());
+
+    // list the directions, then press both keys in the day
+    const [input] = actions.asked(step, day);
+    const localization = Localization.of("en", []);
+    const listed = await actions.choices(step, present(input, "the direction"), day, localization);
+    const pressed = [pressOn(day, "u"), pressOn(day, "l")];
+    await Promise.resolve();
+
+    expect({ listed: listed.map(({ value }) => value), pressed, ran }).toEqual({
+        listed: ["up", "down"],
+        pressed: [true, false],
+        ran: ["up"],
+    });
 });
 
 test("run keys on the hovered item", async () => {

@@ -40,11 +40,6 @@
             "locations": ["src/form/form.ts"],
             "translation": "Introduza um número inteiro"
         },
-        "1efpc5j99w05i": {
-            "source": "The key combinations running actions, by action; null unbinds an action.",
-            "locations": ["src/palette/setting.ts"],
-            "translation": "As combinações de teclas das ações, por ação; null retira a de uma ação."
-        },
         "1hcl0upbwea6d": {
             "source": "Enter less than {$p0}",
             "locations": ["src/form/form.ts"],
@@ -152,6 +147,11 @@
             "source": "Pack controls and content compactly or spaciously, or use the theme's density.",
             "locations": ["src/setting/display.ts"],
             "translation": "Juntar ou espaçar os controlos e o conteúdo, ou usar a densidade do tema."
+        },
+        "2ljaxg94v0r14": {
+            "source": "The key combinations running actions, by action and input values; null unbinds one.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "As combinações de teclas que executam ações, por ação e valores de entrada; null remove uma."
         },
         "2m0hz2q20s96w": {
             "source": "Your session ended, so sign in again.",

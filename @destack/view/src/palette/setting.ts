@@ -1,4 +1,4 @@
-import { DeclarationKey } from "@destack/package/declare";
+import { KeybindingKey } from "@destack/object";
 import { schema } from "@destack/schema";
 import { defineSetting } from "@destack/setting/declare";
 import { PaletteSource } from "./entry.ts";
@@ -20,8 +20,8 @@ export const shortcut = defineSetting({
 export const keybindings = defineSetting({
     name: "keybindings",
     title: t.context("title")`Keybindings`,
-    description: t`The key combinations running actions, by action; null unbinds an action.`,
-    schema: schema.record(DeclarationKey, Shortcut.nullable()),
+    description: t`The key combinations running actions, by action and input values; null unbinds one.`,
+    schema: schema.record(KeybindingKey, Shortcut.nullable()),
     default: {},
     scope: "user",
     overrides: ["device"],
