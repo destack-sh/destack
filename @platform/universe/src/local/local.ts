@@ -19,6 +19,7 @@ import {
     ROOT_KEYS,
 } from "@destack/machine/computer";
 import { Device, type MachineEnrollment } from "@destack/machine/device";
+import { UniverseHome } from "@destack/machine/home";
 import { PrintTransport } from "@destack/mail/print";
 import { RetryAfter } from "@destack/object";
 import { Bookmark } from "@destack/object/client";
@@ -34,7 +35,7 @@ import { BuildLayer } from "@destack/package/manifest";
 import { type Identifier, present, schema } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { BunUniverse } from "@destack/universe/bun";
-import { Release } from "@destack/update/release";
+import { Profile, Release } from "@destack/update/release";
 import {
     CHECKOUT,
     PlatformBuild,
@@ -84,6 +85,24 @@ const MACHINE_ROOT_KEYS: ReadonlyMap<string, string> = new Map([
     ["us", '{"active":1,"keys":{"1":"w20+AFE9NraWIlc9hkKZfGfhO062wFMYkoG5HJo8K2o="}}'],
 ]);
 
+/** The apps a fresh stage publishes from their checkouts in the main universe's directory. */
+const APPS = ["@destack/home", "@destack/tasks"] as const;
+
+/** The invitations the cli's `invited --json` lists, as the operator's login reads them. */
+const Invited = schema.array(
+    schema.looseObject({
+        /** The invitation's identifier. */
+        id: schema.string(),
+        /** The relationship it offers: the relation or role on an object. */
+        relationship: schema.looseObject({
+            /** The relation it grants, absent for a role. */
+            relation: schema.string().exactOptional(),
+            /** The object it shares. */
+            object: schema.looseObject({ type: schema.string() }),
+        }),
+    }),
+);
+
 /** The directories of a local universe's state, which a reset removes. */
 const STATE_DIRECTORIES = ["universe", "machines", "workers", "distribution"] as const;
 
@@ -92,6 +111,12 @@ const MACHINE_START_MILLISECONDS = 30_000;
 
 /** How long to wait between asks whether the local universe's machine answers, in milliseconds. */
 const MACHINE_POLL_MILLISECONDS = 100;
+
+/** The machine's liveness probe, which answers once it runs. */
+const LIVENESS = "/livez";
+
+/** The machine's readiness probe, which answers once it serves every space. */
+const READINESS = "/readyz";
 
 /** How long the stage's machines may take to serve every space. */
 const READY_MILLISECONDS = 60_000;
@@ -247,10 +272,13 @@ export class LocalUniverse {
         const changes = watched[Symbol.asyncIterator]();
         let shipped = await this.#manifest();
 
-        // serve the stage, and roll it onto each new distribution a publish writes, until a signal
+        // serve the stage until a signal, rolling it onto each distribution a publish writes
         while (!signal.aborted) {
             await using stage = await this.#stage(build, definition, custody, mail);
-            await this.#waitReady(signal);
+
+            // set a fresh stage up, then wait until every machine serves
+            await this.#setUp(signal);
+            await this.#wait(READINESS, [...this.#regions(), this.#computer()], signal);
             if (signal.aborted) {
                 break;
             }
@@ -291,22 +319,123 @@ export class LocalUniverse {
         return stack.move();
     }
 
-    /** Wait until each machine of the stage is ready, printing why one is not by the deadline. */
-    async #waitReady(signal: AbortSignal): Promise<void> {
-        // probe the regions' machines and this computer's, each until ready or the deadline
+    /** Set up a fresh stage, one without a signed-in device: sign in, seed and publish the apps. */
+    async #setUp(signal: AbortSignal): Promise<void> {
+        // keep a stage someone signed in on, else wait until the regions' machines answer
+        if (await this.#isSignedIn()) {
+            return;
+        }
+        await this.#wait(LIVENESS, this.#regions(), signal);
+
+        // sign the operator in, seed the platform's home, then publish each app from its checkout
+        await this.#login();
+        await this.#seed();
+        const release = new Profile("release");
+        const main = new UniverseHome(release, release.universe, this.environment.host.home);
+        for (const app of APPS) {
+            await this.cli(["publish", main.checkout(`/${app}.git`), "--yes"]);
+            this.print("setup", `published ${app}`);
+        }
+    }
+
+    /** Report whether someone is signed in on the stage's device. */
+    async #isSignedIn(): Promise<boolean> {
+        const { home } = this.stage;
+        await using device = await Device.open({
+            home: home.directory,
+            environment: this.environment,
+            universe: home.universe,
+        });
+
+        return (await device.login()) !== undefined;
+    }
+
+    /** Sign the operator in on the stage's device, signing them up the first time. */
+    async #login(): Promise<void> {
+        // run the cli's login as the operator
+        const { process, clock, files } = this.environment;
+        const { email, handle, name, region } = OPERATOR;
+        const mail = LocalTransport.file(this.stage.mail, files);
+        const before = (await mail.codes()).filter((code) => code.email === email).length;
+        const login = [
+            "login",
+            "--email",
+            email,
+            "--handle",
+            handle,
+            "--name",
+            name,
+            "--region",
+            region,
+        ];
+        const child = process.spawn([process.executable, "run", "src/main.ts", ...login], {
+            workingDirectory: join(CHECKOUT, "@destack/cli"),
+            variables: { ...process.variables, ...this.stage.variables },
+            stdin: "pipe",
+            stdout: "inherit",
+            stderr: "inherit",
+        });
+
+        // answer the code the universe mails, refusing a failed login
+        const code = await mail.code(email, before, clock);
+        const writer = child.stdin.getWriter();
+        await writer.write(new TextEncoder().encode(`${code}\n`));
+        await writer.close();
+        const exited = await child.exited;
+        if (exited !== 0) {
+            throw new Error(`login of '${email}' failed with code '${exited}'`);
+        }
+
+        // accept the universe's invitation to own the platform's organization, as the operator's email offers it
+        const invited = Invited.parse(JSON.parse(await this.cli(["invited", "--json"])));
+        const owning = invited.filter(
+            (each) =>
+                each.relationship.object.type === "organization" &&
+                each.relationship.relation === "owner",
+        );
+        for (const invitation of owning) {
+            await this.cli(["accept", invitation.id]);
+        }
+    }
+
+    /** Install the forges, publish to them, then seed what the releases grant, as the operator. */
+    async #seed(): Promise<void> {
+        // open the stage's device, signed in as the operator
+        const { home } = this.stage;
+        await using device = await Device.open({
+            home: home.directory,
+            environment: this.environment,
+            universe: home.universe,
+        });
+
+        // install the forges, publish to them, then seed
+        await this.deployment.forge(device);
+        await this.publish("forge");
+        await this.deployment.seed(device);
+    }
+
+    /** List the origins of the regions' managed machines. */
+    #regions(): string[] {
+        return REGIONS.map((region) => this.deployment.machineOrigin(region));
+    }
+
+    /** Read the origin of this computer's machine. */
+    #computer(): string {
+        return `http://${LOOPBACK}:${this.stage.ports.machine}`;
+    }
+
+    /** Wait until each machine answers a probe, printing why one does not by the deadline. */
+    async #wait(probe: string, origins: readonly string[], signal: AbortSignal): Promise<void> {
+        // probe each machine until it answers or the deadline passes
         const { clock, network } = this.environment;
         const deadline = clock.now() + READY_MILLISECONDS;
-        const origins = [
-            ...REGIONS.map((region) => this.deployment.machineOrigin(region)),
-            `http://${LOOPBACK}:${this.stage.ports.machine}`,
-        ];
         for (const origin of origins) {
-            // print why a machine is not ready, and serve anyway
-            const send = () => network.fetch(new Request(`${origin}/readyz`, { signal }));
+            // print why a machine does not answer, and serve anyway
+            const send = () => network.fetch(new Request(`${origin}${probe}`, { signal }));
             const answered = await RetryAfter.wait(send, clock, deadline, signal);
             const reason = (await answered.text()).trim();
             if (!answered.ok) {
-                this.print("waiting", `${origin} is not ready: ${reason}`);
+                this.print("waiting", `${origin} does not answer ${probe}: ${reason}`);
             }
         }
     }

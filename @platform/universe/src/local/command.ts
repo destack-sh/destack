@@ -1,25 +1,6 @@
-import { join } from "node:path";
 import type { Environment, HostCapability } from "@destack/environment";
-import { schema } from "@destack/schema";
-import { CHECKOUT, developDistribution } from "@platform/distribution";
-import { LocalUniverse, OPERATOR } from "./local.ts";
-import { LocalTransport } from "@destack/mail/local";
-import { Device } from "@destack/machine/device";
-
-/** The invitations the cli's `invited --json` lists, as the operator's login reads them. */
-const Invited = schema.array(
-    schema.looseObject({
-        /** The invitation's identifier. */
-        id: schema.string(),
-        /** The relationship it offers: the relation or role on an object. */
-        relationship: schema.looseObject({
-            /** The relation it grants, absent for a role. */
-            relation: schema.string().exactOptional(),
-            /** The object it shares. */
-            object: schema.looseObject({ type: schema.string() }),
-        }),
-    }),
-);
+import { developDistribution } from "@platform/distribution";
+import { LocalUniverse } from "./local.ts";
 
 /** Serve a local universe until an interrupt: `local serve [<flags of LocalUniverse>]`. */
 export async function serveLocal(
@@ -58,58 +39,6 @@ export async function desktopLocal(
     await developDistribution(environment, local.stage.variables);
 }
 
-/** Sign the operator in on a local universe's device: `local login [<flags of LocalUniverse>]`. */
-export async function loginLocal(
-    environment: Environment<HostCapability>,
-    arguments_: readonly string[],
-): Promise<void> {
-    // run the cli's login as the operator, signing them up the first time
-    const local = await LocalUniverse.of(arguments_, environment);
-    const { process, clock } = environment;
-    const { email, handle, name, region } = OPERATOR;
-    const mail = LocalTransport.file(local.stage.mail, environment.files);
-    const before = (await mail.codes()).filter((code) => code.email === email).length;
-    const login = [
-        "login",
-        "--email",
-        email,
-        "--handle",
-        handle,
-        "--name",
-        name,
-        "--region",
-        region,
-    ];
-    const child = process.spawn([process.executable, "run", "src/main.ts", ...login], {
-        workingDirectory: join(CHECKOUT, "@destack/cli"),
-        variables: { ...process.variables, ...local.stage.variables },
-        stdin: "pipe",
-        stdout: "inherit",
-        stderr: "inherit",
-    });
-
-    // answer the code the universe mails, then wait for the login to end
-    const code = await mail.code(email, before, clock);
-    const writer = child.stdin.getWriter();
-    await writer.write(new TextEncoder().encode(`${code}\n`));
-    await writer.close();
-    process.exitCode = await child.exited;
-    if (process.exitCode !== 0) {
-        return;
-    }
-
-    // accept the universe's invitation to own the platform's organization, as the operator's email offers it
-    const invited = await local.cli(["invited", "--json"]);
-    const owning = Invited.parse(JSON.parse(invited)).filter(
-        (each) =>
-            each.relationship.object.type === "organization" &&
-            each.relationship.relation === "owner",
-    );
-    for (const invitation of owning) {
-        await local.cli(["accept", invitation.id]);
-    }
-}
-
 /** Publish the checkout's releases locally: `local publish [<flags of LocalUniverse>]`. */
 export async function publishLocal(
     environment: Environment<HostCapability>,
@@ -122,35 +51,19 @@ export async function publishLocal(
     });
 }
 
-/** Install the forges, publish and seed: `local seed [<flags of LocalUniverse>]`. */
-export async function seedLocal(
-    environment: Environment<HostCapability>,
-    arguments_: readonly string[],
-): Promise<void> {
-    // seed as the operator the universe's device signed in
-    const local = await LocalUniverse.of(arguments_, environment);
-    const { home } = local.stage;
-    await using device = await Device.open({
-        home: home.directory,
-        environment,
-        universe: home.universe,
-    });
-
-    // install the forges, publish to them, then seed what the releases grant
-    await local.deployment.forge(device);
-    await local.publish("forge");
-    await local.deployment.seed(device);
-}
-
-/** Drop a local universe's state: `local reset [<flags of LocalUniverse>]`. */
+/** Drop a local universe's state, then serve it fresh: `local reset [<flags of LocalUniverse>]`. */
 export async function resetLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
+    // drop the universe's state
     const local = await LocalUniverse.of(arguments_, environment);
     await local.reset();
     local.scope.log.info("platform.universe.reset", {
         "db.namespace": local.stage.database,
         "file.path": local.stage.directory,
     });
+
+    // serve it, which sets the fresh stage up
+    await serveLocal(environment, arguments_);
 }

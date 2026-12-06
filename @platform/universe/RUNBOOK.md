@@ -45,26 +45,24 @@ Each run creates what is missing and updates what changed, and it refuses a chan
 
 ## Local universe
 
-`just local` creates `destack_local` on the PostgreSQL of `just postgres up`, starts the universe, a managed machine per region and the local universe's machine, and stops them on Ctrl-C.
-Each local universe keeps its database, its directory under `target/` and its own block of ports, so several run side by side.
+`just local` runs a universe on loopback, with its database on `just postgres up`.
+A fresh stage signs the operator in, seeds the platform's home and publishes Home and Tasks from `~/Destack/destack.app/`.
 
-```sh
-# universe destack.localhost:4100 and the names below space.localhost and computer.localhost served by
-#  eu-central's machine, this computer's machine :4101, us-east :4102; mail printed
-just local serve
-# the same universe on workerd, as production runs it
-just local serve --runtime workerd
-# drop the universe's database, its directory and its machine with its keychain entries
-just local reset
-# serve or drop another local universe: destack_slice, target/slice, the next free ports (4110, 4120, ...)
-just local serve --universe slice
-just local reset --universe slice
-# run the cli or the desktop app on a local universe
-just local cli --universe slice login --email ada@destack.test --handle ada --region eu
-# sign the operator in, then set up the platform's home as them
-just local login
-just local seed
-```
+| Command                              | What it does                                                   |
+| ------------------------------------ | -------------------------------------------------------------- |
+| `just local serve`                   | Serve the stage until Ctrl-C.                                  |
+| `just local serve --runtime workerd` | Serve it on workerd, as production runs.                       |
+| `just local reset`                   | Drop its database, directory and machine, then serve it fresh. |
+| `just local publish`                 | Publish the checkout's platform releases to the serving stage. |
+| `just local desktop`                 | Run the desktop app on its device.                             |
+| `just local cli <command>`           | Run the cli on its device.                                     |
+
+Each stage keeps its own database, directory and block of ports, so several run side by side.
+
+| Stage               | Database         | Directory       | Ports                                                          |
+| ------------------- | ---------------- | --------------- | -------------------------------------------------------------- |
+| default             | `destack_local`  | `target/local`  | 4100 universe and eu-central, 4101 this computer, 4102 us-east |
+| `--universe <name>` | `destack_<name>` | `target/<name>` | the next free block: 4110, 4120, …                             |
 
 ## Workers
 

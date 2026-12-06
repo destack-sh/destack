@@ -30,9 +30,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     "local serve": Command.load(local, "serveLocal"),
     "local reset": Command.load(local, "resetLocal"),
     "local publish": Command.load(local, "publishLocal"),
-    "local seed": Command.load(local, "seedLocal"),
     "local desktop": Command.load(local, "desktopLocal"),
-    "local login": Command.load(local, "loginLocal"),
 };
 
 // run the command the noun and verb select

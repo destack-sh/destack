@@ -14,7 +14,7 @@ It runs production on Cloudflare, or a local universe on loopback.
 5. **Custody**: keep each Worker's root keys encrypted under an AWS KMS key.
 6. **Local universes**: serve a local universe at `destack.localhost`.
 
-For example, this is how you review, deploy, publish and seed production, or serve and seed a local universe.
+For example, this is how you review, deploy, publish and seed production, or serve a local universe.
 
 ```sh
 bun run diff production universe
@@ -23,7 +23,6 @@ bun run src/main.ts platform forge production
 bun run src/main.ts platform publish production
 bun run src/main.ts platform seed production
 just local serve
-just local seed
 ```
 
 ## Reference
@@ -63,10 +62,10 @@ Each step changes nothing when it runs again.
 2. **Publish**: `publish` releases the platform; on Cloudflare the release workflow publishes.
 3. **Seed**: `seed` installs finance and the site, routes the universe's domains, and sells `PLANS`, whose features need the published releases.
 
-`just local seed` runs all three against the local universe.
+A fresh local universe runs all three as its operator.
 
 ```sh
-just local seed
+just local reset
 ```
 
 ### Deployments
