@@ -15,7 +15,13 @@ import {
     DurableObjectMeasurement,
 } from "@destack/db/cloudflare";
 import { PartitionName } from "./runtime/index.ts";
-import { type ContentStore, Plan, type ResourceRecord, type Snapshotter } from "@destack/resource";
+import {
+    type ContentStore,
+    Plan,
+    type Reconciler,
+    type ResourceRecord,
+    type Snapshotter,
+} from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { Bearer } from "@destack/access/token";
 import { InstallationError } from "@destack/installation/error";
@@ -36,8 +42,6 @@ export class DurableObjectSpaceDatabaseHost
 {
     /** The provider code of databases in Durable Objects. */
     readonly provider = DURABLE_OBJECT_PROVIDER;
-    /** Whether provisioning creates nothing outside the store, false as it creates the database. */
-    readonly isPure = false;
     /** The space's database, recording each database's owning installation. */
     readonly #records: DatabaseConnection;
     /** The facet of an installation in the space's object, which stores its databases. */
@@ -107,21 +111,28 @@ export class DurableObjectSpaceDatabaseHost
               );
     }
 
-    /** Apply the reviewed plan in the database's object. */
+    /** Apply a plan in the database's object. */
     async apply(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
-        digest: Digest,
+        plan: Plan,
     ): Promise<void> {
+        // apply the space's own plan here
         const object = await this.#object(record);
-        await (object === undefined
-            ? this.#space.apply(record, desired, digest)
-            : DurableObjectSpaceDatabaseHost.#send(object, {
-                  operation: "apply",
-                  record,
-                  desired,
-                  digest,
-              }));
+        if (object === undefined) {
+            const space: Reconciler<typeof DatabaseKind> = this.#space;
+            await space.apply(record, desired, plan);
+        }
+        // send another object the desired states and the plan's digest
+        else {
+            const digest = await Plan.digest(plan, this.#records.state.environment.crypto);
+            await DurableObjectSpaceDatabaseHost.#send(object, {
+                operation: "apply",
+                record,
+                desired,
+                digest,
+            });
+        }
     }
 
     /** Open a space's own database. */

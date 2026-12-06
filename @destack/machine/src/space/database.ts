@@ -1,15 +1,17 @@
 import type { DatabaseKind, DatabaseState, TableState } from "@destack/db";
-import { type DatabaseConnection, DatabaseHandle, type DatabaseHost } from "@destack/db/database";
-import type { Plan, ResourceRecord } from "@destack/resource";
-import type { Digest } from "@destack/schema";
+import {
+    type DatabaseConnection,
+    DatabaseHandle,
+    type DatabaseHost,
+    type DatabasePlan,
+} from "@destack/db/database";
+import type { ResourceRecord } from "@destack/resource";
 import { SPACE_PROVIDER } from "@destack/installation/object";
 
 /** Store a space's main database in the space's own storage, on its volume's one connection. */
 export class SpaceDatabaseHost implements DatabaseHost {
     /** The provider code of the spaces' own databases. */
     readonly provider = SPACE_PROVIDER;
-    /** Whether provisioning creates nothing outside the store: it answers the space's storage. */
-    readonly isPure = true;
     /** The space's one connection, its volume's. */
     readonly #database: DatabaseConnection;
     /** The reference of the space's own storage. */
@@ -48,17 +50,17 @@ export class SpaceDatabaseHost implements DatabaseHost {
     plan(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
-    ): Promise<Plan> {
+    ): Promise<DatabasePlan> {
         return DatabaseHandle.plan(this.#database, this.#states(desired), record.id);
     }
 
-    /** Apply the reviewed plan to the storage, on the volume's connection. */
+    /** Apply a plan to the storage, refusing a stale plan. */
     apply(
         record: ResourceRecord<typeof DatabaseKind>,
-        desired: readonly DatabaseState[],
-        digest: Digest,
+        _desired: readonly DatabaseState[],
+        plan: DatabasePlan,
     ): Promise<void> {
-        return DatabaseHandle.apply(this.#database, this.#states(desired), digest, record.id);
+        return this.#database.apply(plan, record.id);
     }
 
     /** Open the storage's desired tables on the volume's connection, which stays open. */
