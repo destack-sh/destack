@@ -12,6 +12,7 @@ import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 import { afterAll, afterEach, inject, onTestFinished, TestRunner } from "vitest";
 import { type JsonValue, present } from "@destack/schema";
 import { TEST_TIERS } from "../config/tier.ts";
+import { TRACE_VARIABLE } from "../config/variable.ts";
 import { testHost } from "../host/index.ts";
 
 /** The seed of a test's own simulated world. */
@@ -45,6 +46,12 @@ export interface WorldSummary {
     readonly busy: number;
     /** The statements the world's databases ran. */
     readonly statements: number;
+    /** The world's description and trace, for a failed test or a traced run, else null. */
+    readonly detail: WorldDetail | null;
+}
+
+/** Where a failed or traced test's world spent its time, span by span. */
+export interface WorldDetail {
     /** The world's spans as a tree, then its failures and histograms. */
     readonly description: string;
     /** The file with the world's spans and logs as OTLP/JSON lines. */
@@ -173,15 +180,23 @@ async function summarize(
         return;
     }
 
-    // read the world's busy time and statements, and describe where a failed or slow test spent them
+    // describe and trace the world of a failed test, or of a slow one in a traced run
     const { meta } = current;
+    const isTraced = isFailed || testHost().process.variables[TRACE_VARIABLE] === "1";
+    const detail = isTraced
+        ? {
+              description: await telemetry.describe(),
+              trace: await writeTrace(telemetry, current.name, meta.worlds?.length ?? 0),
+          }
+        : null;
+
+    // read the world's busy time and statements
     const counts = await telemetry.counts();
     const summary: WorldSummary = {
         duration: elapsed,
         busy: telemetry.busy,
         statements: counts["db.client.operation.duration.count"] ?? 0,
-        description: await telemetry.describe(),
-        trace: await writeTrace(telemetry, current.name, meta.worlds?.length ?? 0),
+        detail,
     };
     meta.worlds = [...(meta.worlds ?? []), summary];
 }

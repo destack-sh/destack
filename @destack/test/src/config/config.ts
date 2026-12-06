@@ -228,15 +228,16 @@ function worldReporter(environment: Environment<"process">): Reporter {
             // read the worlds the test summarised, none when it passed in time
             const worlds: readonly WorldSummary[] = test.meta().worlds ?? [];
 
-            // print each world's busy time and statements, then its description
+            // print each world's busy time and statements, then the description and trace it details
             const lines: string[] = [];
             for (const world of worlds) {
                 const duration = world.duration.toFixed(0);
                 const busy = world.busy.toFixed(0);
                 lines.push(
                     `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration} ms: its world was busy ${busy} ms and ran ${world.statements} statements`,
-                    world.description,
-                    ...(world.trace === undefined ? [] : [`trace: ${world.trace}`]),
+                    ...(world.detail === null
+                        ? []
+                        : [world.detail.description, `trace: ${world.detail.trace}`]),
                 );
             }
 

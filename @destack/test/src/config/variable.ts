@@ -13,5 +13,8 @@ export const OBSERVE_VARIABLE = "DESTACK_TEST_OBSERVE";
 /** The variable listing the axes a run plays each scenario across, as `path=value,value;...`. */
 export const MATRIX_VARIABLE = "DESTACK_TEST_MATRIX";
 
+/** The variable asking a run to describe and trace slow tests' worlds too, when set to 1. */
+export const TRACE_VARIABLE = "DESTACK_TEST_TRACE";
+
 /** The variable naming the space a run plays view scenarios in, as JSON, a preview when absent. */
 export const SPACE_VARIABLE = "DESTACK_TEST_SPACE";
