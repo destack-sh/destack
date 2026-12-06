@@ -239,8 +239,8 @@ export class CarouselControl {
         }
     }
 
-    /** Scroll the viewport to the shown slide's start. */
-    scroll(index: number): void {
+    /** Scroll the viewport along an orientation to the shown slide's start. */
+    scroll(index: number, orientation: Axis): void {
         // skip the slide a person scrolled to
         const slide = this.#viewport?.children[index];
         if (this.#isFollowing || this.#viewport === undefined || !(slide instanceof HTMLElement)) {
@@ -249,7 +249,7 @@ export class CarouselControl {
         }
 
         // scroll along the carousel's axis
-        const isHorizontal = this.orientation() === "horizontal";
+        const isHorizontal = orientation === "horizontal";
         this.#viewport.scrollTo({
             [isHorizontal ? "left" : "top"]: isHorizontal ? slide.offsetLeft : slide.offsetTop,
             behavior: "smooth",
@@ -342,8 +342,8 @@ export const Carousel = defineComponent({
             onCleanup(() => clock.clearInterval(timer));
         }
         createEffect(
-            () => control.index(),
-            (index) => control.scroll(index),
+            () => [control.index(), control.orientation()] as const,
+            ([index, orientation]) => control.scroll(index, orientation),
         );
         properties.setApi?.(control.api());
         const hover = new Hover({
