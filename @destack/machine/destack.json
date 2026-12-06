@@ -22,6 +22,10 @@
             "runtimes": ["bun"],
             "internal": true
         },
+        "./home": {
+            "runtimes": ["bun"],
+            "internal": true
+        },
         "./checkout": {
             "runtimes": ["bun"],
             "internal": true
