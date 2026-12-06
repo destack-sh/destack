@@ -1385,6 +1385,7 @@ export class Computer implements AsyncDisposable {
             endpoint: `${OWN_TELEMETRY_ORIGIN}${OriginPath.telemetry}`,
             fetch: (request: Request) =>
                 Computer.#observe(present(machine(), "the enrolled machine"), request),
+            environment,
         };
         // write every record to the machine's own log too, beside its owner's home, and the export's own failures there alone
         const write = (line: string) => environment.process.stderr.writeSync(line);

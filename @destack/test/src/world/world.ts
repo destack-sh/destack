@@ -78,9 +78,7 @@ export function testSimulationOptions(): ReturnType<typeof SimulationOptions.of>
     // read the process's options and its span exporter, if any
     const host = testHost();
     const options = SimulationOptions.of(host.process, RUNTIME);
-    const exported = OtlpExporter.spans(host.process.variables, (request) =>
-        host.network.fetch(request),
-    );
+    const exported = OtlpExporter.spans(host);
 
     return {
         ...options,

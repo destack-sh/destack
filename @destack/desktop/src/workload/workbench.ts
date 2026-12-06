@@ -213,6 +213,7 @@ export class Workbench {
                         OBSERVABILITY_PACKAGE.id,
                         await desktop.device.host({ space: home.space }),
                     ),
+                environment: desktop.environment,
             },
             (error) => desktop.local.captureException(error, { isEscaped: true }),
         );

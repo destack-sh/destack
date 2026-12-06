@@ -173,6 +173,7 @@ function startPageTelemetry(
                       endpoint,
                       isKeepalive: true,
                       fetch: (request) => environment.network.fetch(request),
+                      environment,
                   },
                   reportToDevtools,
               ).options(view.package, { meters: () => TelemetryMeterProvider.none() });
