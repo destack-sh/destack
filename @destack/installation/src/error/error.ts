@@ -41,6 +41,7 @@ export const InstallationError = defineErrorFamily({
         MANIFEST_INVALID: {},
         METADATA_INVALID: {},
         PACKAGE_INVALID: {},
+        RESOURCES_INVALID: {},
         ROUTE_INVALID: {},
         SUBMISSION_KIND_INVALID: {},
         VERSION_INVALID: {},
@@ -101,6 +102,7 @@ export const InstallationError = defineErrorFamily({
         // unavailable
         BUILD_UNAVAILABLE: {},
         CAPTURE_UNAVAILABLE: {},
+        FOLLOW_UNAVAILABLE: {},
         INSTALLATION_UNAVAILABLE: { data: RetryAfter },
         INSTANCE_UNAVAILABLE: {},
         RELEASE_UNAVAILABLE: {},

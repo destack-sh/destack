@@ -26,6 +26,7 @@ import {
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import {
     changeRequest,
+    Condition,
     controlled,
     defineObject,
     field,
@@ -305,6 +306,26 @@ export const installation = defineObject(
             title: t.context("action")`Disallow`,
             permission: "allow",
             input: schema.object({ capability: DeclarationName }),
+        }),
+
+        /** Read the resources it manages, owns or binds, with their status, in name order. */
+        resources: method.query({
+            title: t.context("action")`Resources`,
+            permission: "read",
+            output: schema.array(
+                schema.object({
+                    /** The resource's object type, by name. */
+                    type: schema.string().min(1),
+                    /** The resource's identifier. */
+                    id: schema.string().min(1),
+                    /** The resource's name. */
+                    name: schema.string().min(1),
+                    /** The resource's desired generation. */
+                    generation: schema.number().int().min(0),
+                    /** The resource's conditions, by name. */
+                    conditions: schema.record(schema.string(), Condition),
+                }),
+            ),
         }),
 
         /** Read the plan waiting for approval with the digest that approves it. */
