@@ -154,15 +154,27 @@ export async function runWorkload(
         host.stderr.writeSync(`workload failed: ${String(error)}\n`),
     );
 
+    // shut down once the host closes the input
+    const shutdown = () => workload.shutdown();
+    void skipToEnd(lines).then(shutdown, shutdown);
+
     // serve the workload on the socket only its host can open
     await serveProcess({
         endpoints: [{ unix: socket, fetch: (request) => workload.fetch(request) }],
         environment,
         signal: workload.signal,
-        shutdown: () => workload.shutdown(),
+        shutdown,
         close: () => workload.close(),
         ready: () => ready({}),
     });
+}
+
+/** Read lines until their stream ends. */
+async function skipToEnd(lines: AsyncIterator<string>): Promise<void> {
+    let line = await lines.next();
+    while (line.done !== true) {
+        line = await lines.next();
+    }
 }
 
 /** Start a build's workload from its host's start, exporting its telemetry to the host. */
