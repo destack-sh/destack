@@ -175,6 +175,33 @@ test("notify commit waiters", async () => {
     });
 });
 
+test("split a transaction's time into its statements' and the time between them", async () => {
+    // open a database on a clock that moves only when the test moves it
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    let now = 0;
+    const monotonic = { now: () => now };
+    const environment = { ...world, telemetry: { ...world.telemetry, monotonic } };
+    const storage = await TestDatabase.create([note], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+
+    // write two notes, 5 ms passing between them
+    await storage.database.transaction(async (transaction) => {
+        await transaction.insert(note).values({ id: "a", body: "first" }).execute();
+        now += 5;
+        await transaction.insert(note).values({ id: "b", body: "second" }).execute();
+    });
+
+    // expect the 5 ms between the statements as idle time, none in the statements, on the last transaction
+    const span = simulation.telemetry.spans.findLast(
+        (each) => each.name === "destack.transaction.run",
+    );
+    expect({
+        statements: span?.attributes["db.client.operation.duration"],
+        idle: span?.attributes["destack.transaction.idle_time"],
+    }).toEqual({ statements: 0, idle: 0.005 });
+});
+
 testOn("sqlite")(
     "measure a transaction's statements in its span after an await loses the context",
     async () => {
