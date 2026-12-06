@@ -503,6 +503,69 @@ test("open and close a space", async () => {
     expect({ asked, isClosed: closing?.aborted }).toEqual({ asked: [BOARD_ID], isClosed: true });
 });
 
+test("keep an opened space as the page's tabs arrive", async () => {
+    // open a space before the page's tabs arrive, as a page hydrates before its device answers
+    const { simulation, tab } = testWorld();
+    const client = await openClient(simulation.environment("view"));
+    await client.$mutation(async (mutation) => {
+        await mutation.collection(card).create({ title: "Apples" });
+    }).predicted;
+    const [clients, setClients] = createSignal<ReadonlyMap<string, typeof client>>(new Map());
+    const closings: AbortSignal[] = [];
+    const open = async (_scope: string, signal: AbortSignal) => {
+        closings.push(signal);
+
+        return client;
+    };
+
+    // list the space's cards
+    const Opened = () => {
+        const objects = useClient({ card }, { scope: () => BOARD_ID });
+        const cards = useQuery(() => objects.card.findMany({ orderBy: { title: "asc" } }));
+
+        return <For each={cards()}>{(entry) => <li>{entry.title}</li>}</For>;
+    };
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(
+            () => (
+                <Loading fallback={<p>Loading</p>}>
+                    <Opened />
+                </Loading>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                components: () => [],
+                icons: new IconLibrary([]),
+                mount: {
+                    context: CONTEXT,
+                    signal: new AbortController().signal,
+                    clients,
+                    open,
+                    packages: new Map(),
+                    origin: noOrigin,
+                    connect: noConnect,
+                    host: null,
+                },
+                localization: Localization.of(SOURCE_LOCALE, []),
+                environment: tab,
+            },
+        ),
+    );
+    await changed(element, () => element.textContent === "Apples", RENDER_MILLISECONDS);
+
+    // keep the opened space and its rows once the tabs arrive with the same scope
+    setClients(new Map([[BOARD_ID, client]]));
+    await frame();
+    expect({
+        text: element.textContent,
+        opens: closings.length,
+        isClosed: closings.some((signal) => signal.aborted),
+    }).toEqual({ text: "Apples", opens: 1, isClosed: false });
+});
+
 test("fail unheld types", async () => {
     // render a query of boards, which live outside every scope of the view, reading it
     const { simulation, tab } = testWorld();
