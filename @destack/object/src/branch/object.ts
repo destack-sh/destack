@@ -71,6 +71,24 @@ export const branch = defineObject(
         /** Merge an open branch: run its calls in one mutation as their authors and close it. */
         merge: method.mutation({ title: t.context("action")`Merge`, permission: "merge" }),
 
+        /** Run some of an open branch's calls on the main line, keeping the rest. */
+        pick: method.mutation({
+            title: t.context("action")`Pick`,
+            permission: "merge",
+            input: schema.object({
+                /** The positions of the calls to run. */
+                positions: schema.array(schema.number().int().positive()).min(1),
+            }),
+        }),
+        /** Drop some of an open branch's calls without running them, keeping the rest. */
+        drop: method.mutation({
+            title: t.context("action")`Drop`,
+            permission: "push",
+            input: schema.object({
+                /** The positions of the calls to drop. */
+                positions: schema.array(schema.number().int().positive()).min(1),
+            }),
+        }),
         /** Close an open branch without replaying its calls. */
         discard: method.mutation({ title: t.context("action")`Discard`, permission: "discard" }),
 
@@ -103,7 +121,9 @@ export const branch = defineObject(
             return call.update(await opened.build(call, target, appended, await opened.rows()));
         },
         merge: {
-            expand: (context) => new Branch(branchType, context, context.target.id).entries(),
+            expand: async (context) => [
+                ...(await new Branch(branchType, context, context.target.id).entries()).values(),
+            ],
             handle: async (context) => {
                 // refuse calls pushed after the server's expansion read them
                 const target = branchType.requireOpen(context.target);
@@ -122,6 +142,36 @@ export const branch = defineObject(
                 return context.update({ state: "merged" });
             },
         },
+        pick: {
+            expand: async (context) => [
+                ...(
+                    await new Branch(branchType, context, context.target.id).entries(
+                        context.input.positions,
+                    )
+                ).values(),
+            ],
+            handle: async (context) => {
+                // remove the calls the expansion ran, refusing those it did not read
+                const target = branchType.requireOpen(context.target);
+                const opened = new Branch(branchType, context, target.id);
+                await opened.remove(context, context.input.positions);
+
+                // replay the rest over the main line, which now holds the picked calls' changes
+                return context.update(
+                    await opened.build(context, target, [...(await opened.entries()).values()], []),
+                );
+            },
+        },
+        drop: async (call) => {
+            // remove the calls, then replay the rest over the main line
+            const target = branchType.requireOpen(call.target);
+            const opened = new Branch(branchType, call, target.id);
+            await opened.remove(call, call.input.positions);
+
+            return call.update(
+                await opened.build(call, target, [...(await opened.entries()).values()], []),
+            );
+        },
         discard: async (call) => {
             // drop the branch's rows and close it
             const target = branchType.requireOpen(call.target);
@@ -139,7 +189,9 @@ export const branch = defineObject(
             // replay every call over the main line
             const opened = new Branch(branchType, call, target.id);
 
-            return call.update(await opened.build(call, target, await opened.entries(), []));
+            return call.update(
+                await opened.build(call, target, [...(await opened.entries()).values()], []),
+            );
         },
     },
 });
@@ -191,6 +243,7 @@ export const branchEntry = defineObject(
                 "actors",
             ],
         }),
+        delete: method.delete("record", { visibility: "package" }),
     }),
 );
 

@@ -54,7 +54,7 @@ import { RetryPolicy, type Clock, type Environment } from "@destack/environment"
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Failure } from "@destack/error";
-import { Branch, type BranchChange, BranchType } from "../branch/index.ts";
+import { Branch, type BranchChange, type BranchEntry, BranchType } from "../branch/index.ts";
 import { type StoredStep, UndoStack, undoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
@@ -862,14 +862,39 @@ class Replica<
 
     /** Follow the changes a branch makes over the main line, one per object. */
     $diff(branch: string): Subscription<BranchChange[]> {
-        // follow the branch's rows into the replica
+        const types = this.#requireBranch();
+
+        return this.#followBranch(types.change, branch, () =>
+            new Branch(types, this.$database.snapshot(), branch).changes(this.$objects),
+        );
+    }
+
+    /** Follow a branch's calls by their positions, in the order they replay. */
+    $entries(branch: string): Subscription<ReadonlyMap<number, BranchEntry>> {
+        const types = this.#requireBranch();
+
+        return this.#followBranch(types.entry, branch, () =>
+            new Branch(types, this.$database.snapshot(), branch).entries(),
+        );
+    }
+
+    /** Read the scope's branch types, refusing a client without them. */
+    #requireBranch(): BranchType {
         const types = this.$branch;
         if (types === undefined) {
             throw new TypeError("a client without branch types cannot follow a branch");
         }
-        const rows = this.#live(types.change, { where: { parentId: branch } });
-        const read = () =>
-            new Branch(types, this.$database.snapshot(), branch).changes(this.$objects);
+
+        return types;
+    }
+
+    /** Follow a branch's rows of a type into the replica, reading again after each change. */
+    #followBranch<Value>(
+        object: ObjectType,
+        branch: string,
+        read: () => Promise<Value>,
+    ): Subscription<Value> {
+        const rows = this.#live(object, { where: { parentId: branch } });
 
         return {
             ready: rows.ready,

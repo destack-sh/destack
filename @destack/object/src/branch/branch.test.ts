@@ -13,7 +13,15 @@ import {
     definePackage,
     field,
     numbered,
+    type ObjectType,
+    RICH_TEXT,
+    TextEdit,
+    TextSequence,
 } from "../index.ts";
+import { TextDocument } from "../client/index.ts";
+import type { JsonObject } from "@destack/schema";
+import { Branch } from "./branch.ts";
+import { branchType } from "./object.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -31,6 +39,21 @@ const note = defineObject(
         },
     },
     (method) => ({ create: method.create("manage") }),
+);
+
+/** A page of a space, its body written on branches as suggestions. */
+const page = defineObject(
+    {
+        name: "page",
+        plural: "pages",
+        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        scope: [principal.space],
+        fields: { body: field.text(RICH_TEXT) },
+        access: {
+            permissions: ["manage"],
+        },
+    },
+    (method) => ({ create: method.create("manage"), update: method.update("manage") }),
 );
 
 /** A ticket of a space, numbered by its store on the main line and when a branch merges. */
@@ -52,7 +75,7 @@ const ticket = defineObject(
 /** Object's package with the space's notes and tickets, as this test module belongs to it. */
 const notesPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), note, ticket],
+    objects: [...Object.values(objectPackage.objects), note, page, ticket],
 });
 
 /** Serve alice's space with notes and branches, and read a branch with its changes. */
@@ -115,6 +138,92 @@ test("draft and merge a branch", async () => {
             changes: [],
             notes: [replayed(present(after, "the drafted note"))],
         },
+    });
+});
+
+test("pick one call of a branch, then drop the other", async () => {
+    // push two notes' creations onto a branch
+    const { objects, client, request, read } = await serveBranches();
+    await using _objects = objects;
+    const { id } = await client.branch.create({ ...request(), title: "drafts" });
+    const first = note.call("create", { ...note.in(objects.scope), title: "first" });
+    const second = note.call("create", { ...note.in(objects.scope), title: "second" });
+    await client.branch.push({ ...request(), id, calls: [first, second] });
+
+    // pick the first onto the main line, keeping the second on the branch
+    await client.branch.pick({ ...request(), id, positions: [1] });
+    const picked = await read(id);
+
+    // drop the second, leaving the branch open and empty
+    await client.branch.drop({ ...request(), id, positions: [2] });
+    const dropped = await read(id);
+    const titles = (state: typeof picked) => ({
+        state: state.branch?.state,
+        changes: state.changes.map((change) => change.after),
+        notes: state.notes.map((row) => row["title"]),
+    });
+    expect({ picked: titles(picked), dropped: titles(dropped) }).toEqual({
+        picked: {
+            state: "open",
+            changes: [expect.objectContaining({ title: "second" })],
+            notes: ["first"],
+        },
+        dropped: { state: "open", changes: [], notes: ["first"] },
+    });
+});
+
+test("suggest a branch's text, then pick and drop its calls", async () => {
+    // write a page's body on the main line
+    const { objects, client, request } = await serveBranches();
+    await using _objects = objects;
+    const alice = objects.as(users.alice);
+    const created = await client.page.create({ ...request() });
+    const edit = (edits: TextEdit[]) =>
+        page.call("edit", { ...page.in(objects.scope), id: created.id, field: "body", edits });
+    await alice.call(edit([{ insert: "Ship the beta", run: "main", start: 0 }]));
+
+    // suggest replacing a word in one call and adding words in another
+    const { id } = await client.branch.create({ ...request(), title: "suggestions" });
+    const calls = [
+        edit([
+            { delete: [{ run: "main", start: 5, text: 3 }] },
+            { insert: "our", run: "ada", start: 0, after: { run: "main", offset: 4 } },
+        ]),
+        edit([{ insert: " now", run: "ada", start: 3, after: { run: "main", offset: 12 } }]),
+    ];
+    await client.branch.push({ ...request(), id, calls });
+
+    // read both versions, and find the calls behind each suggestion
+    const asker = {
+        $ask: (object: ObjectType, name: string, input: JsonObject) =>
+            alice.call(object.record(name, input, objects.scope)),
+    };
+    const read = async (view: { readonly branch?: string }) =>
+        (await TextDocument.read(asker, page, created.id, "body", view)).read();
+    const suggested = (await read({})).suggest(await read({ branch: id }));
+    const entries = await new Branch(branchType, objects.database.snapshot(), id).entries();
+    const positions = suggested.marks
+        .filter((mark) => mark.type === "suggestion")
+        .map((mark) =>
+            [...entries]
+                .filter(([, entry]) =>
+                    TextEdit.array()
+                        .parse(entry.input["edits"])
+                        .some((each) => TextSequence.touches(each, suggested.under(mark))),
+                )
+                .map(([position]) => position),
+        );
+
+    // pick the replacement onto the main line, then drop the added words
+    await client.branch.pick({ ...request(), id, positions: positions[0] ?? [] });
+    const picked = (await read({})).text();
+    await client.branch.drop({ ...request(), id, positions: positions[2] ?? [] });
+    const dropped = (await read({ branch: id })).text();
+    expect({ text: suggested.text(), positions, picked, dropped }).toEqual({
+        text: "Ship ourthe beta now",
+        positions: [[1], [1], [2]],
+        picked: "Ship our beta",
+        dropped: "Ship our beta",
     });
 });
 

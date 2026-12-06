@@ -3,6 +3,7 @@ import type { DatabaseConnection, Overlay, Snapshot } from "@destack/db/database
 import { ObjectReference, Subject } from "@destack/sync";
 import { schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
+import { ObjectError } from "../error/error.ts";
 import { MethodContext } from "../method/index.ts";
 
 import type { ObjectType } from "../object/index.ts";
@@ -49,24 +50,26 @@ export class Branch {
         ).length;
     }
 
-    /** Read the branch's entries in order, each call with its author. */
-    async entries(): Promise<BranchEntry[]> {
-        const stored = await this.reader
-            .read(this.types.entry.table)
-            .findMany({ where: { parent: { id: this.id } } });
+    /** Read the branch's entries in order by their positions, or those at some positions. */
+    async entries(positions?: readonly number[]): Promise<ReadonlyMap<number, BranchEntry>> {
+        const stored = (await this.#stored()).filter(
+            (entry) => positions === undefined || positions.includes(entry.position),
+        );
 
-        return stored
-            .map((entry) => STORED_ENTRY.parse(entry))
-            .toSorted((left, right) => Number(left["position"]) - Number(right["position"]))
-            .map((entry) => ({
-                type: entry.type,
-                method: entry.method,
-                input: entry.input,
-                release: entry.release,
-                edition: entry.edition,
-                author: entry.author,
-                actors: entry.actors,
-            }));
+        return new Map(
+            stored.map((entry) => [
+                entry.position,
+                {
+                    type: entry.type,
+                    method: entry.method,
+                    input: entry.input,
+                    release: entry.release,
+                    edition: entry.edition,
+                    author: entry.author,
+                    actors: entry.actors,
+                },
+            ]),
+        );
     }
 
     /** Read the rows the branch changes. */
@@ -94,10 +97,28 @@ export class Branch {
         });
     }
 
+    /** Remove the entries at some positions, refusing a position the branch does not have. */
+    async remove(context: MethodContext, positions: readonly number[]): Promise<void> {
+        // find each entry, refusing a missing one
+        const stored = await this.#stored();
+        const removed = stored.filter((entry) => positions.includes(entry.position));
+        if (removed.length !== new Set(positions).size) {
+            throw ObjectError.of(
+                "ENTRY_INVALID",
+                `branch positions are invalid: the branch has '${String(removed.length)}' of '${String(positions.length)}'`,
+            );
+        }
+
+        // delete them, leaving the others at their positions
+        for (const entry of removed) {
+            await context.mutate(context.self, [this.types.entry.call("delete", { id: entry.id })]);
+        }
+    }
+
     /** Append calls after the branch's last one as the invoking caller's, returning them. */
     async append(context: MethodContext, calls: readonly sync.Call[]): Promise<BranchEntry[]> {
-        // number the calls after the last one
-        const last = (await this.entries()).length;
+        // number the calls after the last one, past any removed between
+        const last = Math.max(0, ...(await this.#stored()).map(({ position }) => position));
         const { subject: author, actors } = context.caller;
         for (const [index, entry] of calls.entries()) {
             // record the call as the branch's code, the caller and its actors recorded as its author
@@ -263,6 +284,22 @@ export class Branch {
             rows,
             tables: [...new Set([...touched, ...rows.map((row) => row.table)])].toSorted(),
         };
+    }
+
+    /** Read the stored entries in position order, with their identifiers and positions. */
+    async #stored() {
+        const stored = await this.reader
+            .read(this.types.entry.table)
+            .findMany({ where: { parent: { id: this.id } } });
+
+        return stored
+            .map((entry) => STORED_ENTRY.parse(entry))
+            .map((entry) => ({
+                ...entry,
+                id: String(entry["id"]),
+                position: Number(entry["position"]),
+            }))
+            .toSorted((left, right) => left.position - right.position);
     }
 
     /** Build the key of a branch row from its table and key. */

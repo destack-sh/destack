@@ -64,6 +64,7 @@ export const ObjectError = defineErrorFamily({
         CURSOR_INVALID: {},
         DECLARATION_INVALID: {},
         ELEMENT_INVALID: {},
+        ENTRY_INVALID: {},
         EVENTS_INVALID: {},
         EVENT_INVALID: {},
         EXTERNAL_STORES_SPLIT_INVALID: {},
