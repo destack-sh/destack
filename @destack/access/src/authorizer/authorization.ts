@@ -253,7 +253,7 @@ export class Authorization {
         return enclosing;
     }
 
-    /** Record a new object's access beside its row, which has no relationships yet. */
+    /** Record a new object's access beside its row, before it has relationships. */
     async create(object: ObjectReference, creation: Creation): Promise<void> {
         // build a new scope's row below the scopes containing it, none below the universe
         const isScope = this.authorizer.schema.policy(object).definition.scope === true;
