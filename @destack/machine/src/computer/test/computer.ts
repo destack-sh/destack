@@ -1,7 +1,11 @@
 import { testHost } from "@destack/test/host";
 import { NpmMirror } from "./npm.ts";
-import { bucket, installation, Installation, Instance } from "@destack/installation/object";
+import { bucket, installation, Instance } from "@destack/installation/object";
+import * as stackObject from "@destack/installation/object";
+import { InstallationFollow } from "@destack/installation/client";
+import { vault } from "@destack/vault/object";
 import {
+    approval,
     type InstanceOf,
     type ObjectType,
     type Package,
@@ -1144,7 +1148,7 @@ export class TestComputer implements AsyncDisposable {
             source,
             name,
         });
-        await this.#waitInstalled(spaceId, created.id, name);
+        await this.#waitInstalled(login, spaceId, created.id, name);
 
         return await service.installation.get({ scope: spaceId, id: created.id });
     }
@@ -1169,7 +1173,7 @@ export class TestComputer implements AsyncDisposable {
             id: installed.id,
             source: { kind: "release", version },
         });
-        await this.#waitInstalled(spaceId, installed.id, name);
+        await this.#waitInstalled(login, spaceId, installed.id, name);
 
         return await service.installation.get({ scope: spaceId, id: installed.id });
     }
@@ -1192,50 +1196,42 @@ export class TestComputer implements AsyncDisposable {
 
     /** Wait until a space applies and serves an installation's targeted revision, or it fails. */
     async #waitInstalled(
+        login: Identifier<"login">,
         spaceId: Identifier<"space">,
         installationId: Identifier<"installation">,
         name: string,
     ): Promise<void> {
-        // read the installation as the space has it now
-        await this.machine.health.waitUp();
-        const { database } = await this.machine.space(spaceId);
-        const read = () =>
-            database
-                .snapshot()
-                .read(installation.table)
-                .findFirst({ where: { id: installationId } });
-
-        // wait until the space applied and serves the targeted revision, or the installation failed
-        const isDone = async () => {
-            const row = await read();
-
-            return (
-                row !== undefined &&
-                (Installation.isServed(row) || installation.progress(row) === "failed")
-            );
-        };
-        await this.waitUntil(database, isDone, INSTALL_MILLISECONDS).catch(
-            async (error: unknown) => {
-                // refuse with the condition that keeps it from current
-                const row = await read();
-                const cause = row === undefined ? undefined : installation.cause(row);
-                const status = cause === undefined ? "gone" : JSON.stringify(cause);
-                throw this.#failure(`${name} did not apply: ${status}`, error);
-            },
+        // open the space's installations, approvals and resources as the person
+        const { device } = this;
+        const session = await device.session(login);
+        await using opened = new AsyncDisposableStack();
+        const resources = { database: stackObject.database, bucket, vault };
+        const replica = await device.open(
+            session,
+            { space: spaceId },
+            { installation, approval, ...resources },
+            opened,
+        );
+        const stack = await this.#objects(login, spaceId);
+        const follow = new InstallationFollow(
+            installationId,
+            spaceId,
+            replica,
+            stack,
+            Object.values(resources),
         );
 
-        // refuse an installation whose rollout failed for good, with its reason
-        const row = await read();
-        if (row !== undefined && installation.progress(row) === "failed") {
-            const cause = present(installation.cause(row), "a failed installation's cause");
-            const condition = present(cause.condition, "a failed installation's condition");
-            throw new TypeError(`'${name}' did not apply: ${condition.message}`);
-        }
+        // follow it until the space serves it, describing the world once the limit passes
+        const deadline = this.clock.timeout(INSTALL_MILLISECONDS);
+        await this.world.simulation.wait(follow.served(deadline)).catch((error: unknown) => {
+            throw deadline.aborted ? this.#failure(`${name} did not apply`, error) : error;
+        });
 
         // wait until no instance of it still starts, as a rollout's status waits for its pods
+        const served = await this.machine.space(spaceId);
         const isStarted = async () =>
-            (await Instance.pending(database, installationId)).length === 0;
-        await this.waitUntil(database, isStarted, INSTALL_MILLISECONDS);
+            (await Instance.pending(served.database, installationId)).length === 0;
+        await this.waitUntil(served.database, isStarted, INSTALL_MILLISECONDS);
     }
 
     /** Wait until the machine serves a space with its stack and every installation applied. */

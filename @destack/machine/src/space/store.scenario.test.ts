@@ -142,9 +142,7 @@ test("refuse untracked reads", async () => {
     // install the binders, whose sheets read through binders keeping no history
     const build = await TestDistribution.fixture("binder");
     await home.publish(TestDistribution.imageOf("binder"));
-    const installing: unknown = await home
-        .install(login.id, space, build, "binder")
-        .catch((error: unknown) => error);
+    const installing = await refusal(home.install(login.id, space, build, "binder"));
 
     // read the installation's reason
     const served = await home.machine.space(space);
@@ -165,7 +163,11 @@ test("refuse untracked reads", async () => {
         health: served.health.status,
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
-        installing: new TypeError(`'binder' did not apply: ${message}`),
+        installing: [
+            "PRECONDITION_FAILED",
+            "INSTALLATION_BLOCKED",
+            `cannot follow 'binder': failed with ${message}`,
+        ],
         serving: ["Refused", message],
         health: "up",
         captured: [
