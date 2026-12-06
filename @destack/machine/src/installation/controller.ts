@@ -284,15 +284,12 @@ export class InstallationController {
     ): Promise<boolean> {
         // choose the build a live installation runs: the requested one, else its version's
         const target = this.#target;
+        const selected = new InstallationTarget(target, this.#options.space);
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const chosen =
             target.deletedAt === null
                 ? await this.#span("choose", () =>
-                      new InstallationTarget(target, this.#options.space).choose(
-                          reader,
-                          requested,
-                          this.#options,
-                      ),
+                      selected.choose(reader, requested, this.#options),
                   )
                 : undefined;
 
@@ -321,7 +318,7 @@ export class InstallationController {
                 ),
             ));
 
-        // record a chosen release as the space's build, revise the installation at it and target the revision
+        // record a chosen release as the space's build and revise the installation at it
         let isRetargeted = target.deletedAt !== null;
         if (chosen !== undefined && !isCurrent) {
             const built = chosen.build ?? (await this.record(call, chosen.image)).id;
@@ -334,8 +331,11 @@ export class InstallationController {
                     declarations: chosen.declarations,
                 }),
             );
+
+            // target the revision, at the host's image for one following the host, which its follow compares
             if (revision.id !== target.targetRevision?.id) {
                 isRetargeted = true;
+                const hosted = selected.isDistribution ? { hostImage: chosen.image } : {};
                 await call.mutate(call.self, [
                     Report.call(
                         installation,
@@ -346,6 +346,7 @@ export class InstallationController {
                                     target.scope,
                                     revision.id,
                                 ),
+                                ...hosted,
                             },
                         },
                         DEPLOY_CONDITION,

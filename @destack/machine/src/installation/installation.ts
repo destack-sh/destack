@@ -526,10 +526,10 @@ function planWatches(targets: readonly ObjectType[]): ObjectWatch[] {
             fields: ["state"],
             path: [FOLLOWERS],
         },
-        // a space's installations once a build of its checkouts, or any build they may target, ends
+        // a space's installations once a build of a checkout ends
         {
             table: build.table,
-            where: { state: { in: ["succeeded", "failed"] } },
+            where: { state: { in: ["succeeded", "failed"] }, checkout: { isNotNull: true } },
             fields: ["state"],
             on: { scope: "scope" },
         },
