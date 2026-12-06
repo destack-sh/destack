@@ -44,3 +44,24 @@ test("end streams their reader aborts or closes as closed by the reader", async 
         },
     ]);
 });
+
+test("record work timed apart with its host time under a simulated clock", async () => {
+    // record work that took 12 host milliseconds while the world's clock stood still
+    await using simulation = testSimulation();
+    const { telemetry } = simulation.environment("node");
+    const run = SpanRunner.of(
+        telemetry.tracers.getTracer("test"),
+        telemetry.meters.getMeter("test"),
+        telemetry,
+    );
+    run.record("compiled", { "test.size": 3 }, { start: 1000, end: 1000, elapsed: 12 });
+
+    // keep the attributes and note the host's seconds
+    const spans = simulation.telemetry.spans.map((span) => ({
+        name: span.name,
+        attributes: span.attributes,
+    }));
+    expect(spans).toEqual([
+        { name: "compiled", attributes: { "test.size": 3, "destack.span.elapsed": 0.012 } },
+    ]);
+});

@@ -714,7 +714,7 @@ export class ObjectStore {
             principal: this.principal,
             ...(partition === undefined ? {} : { partition }),
         };
-        const start = this.environment.clock.now();
+        const start = this.#startCompile();
         this.#catalog = Catalog.compile({
             ...this.#compiling,
             servers: given.servers,
@@ -767,7 +767,7 @@ export class ObjectStore {
         }
 
         // authorize them in the catalog, which compiles again only where they may change its types
-        const start = this.environment.clock.now();
+        const start = this.#startCompile();
         const catalog = this.#catalog.establish(added, {
             ...this.#compiling,
             servers: this.servers,
@@ -786,7 +786,7 @@ export class ObjectStore {
         established: readonly Policy[],
     ): { readonly catalog: Catalog; readonly established: readonly Policy[] } {
         // compile what the servers serve, then keep the established policies none of them decides
-        const start = this.environment.clock.now();
+        const start = this.#startCompile();
         const options = { ...this.#compiling, servers, isolates };
         const served = Catalog.compile(options, this.#catalog);
         const left = established.filter(
@@ -800,12 +800,19 @@ export class ObjectStore {
         return { catalog, established: left };
     }
 
+    /** Start timing a catalog's compile, on the world's clock and on the host's. */
+    #startCompile(): CompileStart {
+        const { clock, telemetry } = this.environment;
+
+        return { start: clock.now(), started: telemetry.monotonic.now() };
+    }
+
     /** Record a catalog's compile: its cause, its size, and whether its declared types changed. */
     #recordCompile(
         cause: CatalogCause,
         catalog: Catalog,
         previous: Catalog | undefined,
-        start: number,
+        start: CompileStart,
     ): void {
         // compare the declared types by reference with the previous catalog's
         const isChanged =
@@ -822,7 +829,11 @@ export class ObjectStore {
                 "destack.object.catalog.types": catalog.declared.length,
                 "destack.object.catalog.is_changed": isChanged,
             },
-            { start, end: this.environment.clock.now() },
+            {
+                start: start.start,
+                end: this.environment.clock.now(),
+                elapsed: this.environment.telemetry.monotonic.now() - start.started,
+            },
         );
     }
 
@@ -5474,6 +5485,14 @@ export class ObjectStore {
 
         return { shape, reads };
     }
+}
+
+/** The start of a catalog's compile: on the world's clock, and on the host's monotonic clock. */
+interface CompileStart {
+    /** The world's time it started at, in milliseconds. */
+    readonly start: number;
+    /** The host's monotonic time it started at, in milliseconds. */
+    readonly started: number;
 }
 
 /** A view a served installation's build compiles. */
