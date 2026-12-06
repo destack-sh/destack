@@ -31,5 +31,17 @@ export const blobTable = defineTable(
     },
 );
 
+/** A partition's packs kept until a moment, then deleted unless a blob row points into them. */
+export const blobPackTable = defineTable(
+    "pack",
+    {
+        /** The pack's key. */
+        pack: text("pack").primaryKey(),
+        /** When the pack stops being kept, in UTC epoch milliseconds: a lock's end, or now. */
+        until: integer("until").notNull(),
+    },
+    { constraints: (table) => [index("pack_until").on(table.until)] },
+);
+
 /** The tables of a partition's blob store, which its database declares beside its own. */
-export const BLOB_TABLES = [blobTable];
+export const BLOB_TABLES = [blobTable, blobPackTable];

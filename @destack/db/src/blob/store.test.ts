@@ -4,12 +4,14 @@ import { defineTable } from "../table/table.ts";
 import { eq } from "../sql/operator.ts";
 import { TestDatabase } from "../test/index.ts";
 import { MemoryBlobStorage } from "@destack/resource";
-import { Digest, schema } from "@destack/schema";
+import { Digest, present, schema } from "@destack/schema";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
-import { BlobStore, gathered } from "./store.ts";
-import { BLOB_TABLES, blobTable } from "./table.ts";
+import { BlobStore, BlobUpload, gathered } from "./store.ts";
+import { BLOB_TABLES, blobPackTable, blobTable } from "./table.ts";
 import { testSimulationOptions, testSimulation } from "@destack/test/world";
 import { asc } from "../sql/index.ts";
+import { ControlLoop } from "../control/control.ts";
+import { lock } from "../index.ts";
 
 /** When every blob store test starts: 1 October 2026, UTC. */
 const START = Date.UTC(2026, 9, 1);
@@ -88,10 +90,13 @@ const note = defineTable(
 async function openBlobs() {
     const simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
     const environment = simulation.environment("bucket");
-    const opened = await TestDatabase.create([attachment, note, bundle, member, ...BLOB_TABLES], {
-        environment,
-        isMigrated: true,
-    });
+    const opened = await TestDatabase.create(
+        [attachment, note, bundle, member, lock, ...BLOB_TABLES],
+        {
+            environment,
+            isMigrated: true,
+        },
+    );
     onTestFinished(() => opened.close());
     const storage = new MemoryBlobStorage(environment.crypto);
     const store = new BlobStore({ storage, database: opened.database, environment });
@@ -119,6 +124,22 @@ async function settle(simulation: Simulation, store: BlobStore): Promise<void> {
         await simulation.jump(simulation.clock.now() + GRACE_MILLISECONDS);
     }
     await store.collect();
+}
+
+/** Run a store's controller deleting ended locks until the test ends. */
+function collectingPacks(store: BlobStore): void {
+    // run the pack controller alone, leaving leases to the test's collections
+    const controllers = store
+        .controllers()
+        .filter((controller) => controller.name === "destack.blob.pack");
+    const stopping = new AbortController();
+    const run = new ControlLoop(store.database, [
+        { controllers, projections: [], cursors: [] },
+    ]).run(stopping.signal);
+    onTestFinished(async () => {
+        stopping.abort();
+        await run;
+    });
 }
 
 /** Put some text as a blob of a store, answering its digest. */
@@ -239,6 +260,148 @@ test("retain packs while referenced", async () => {
         packs: 0,
     });
 });
+
+test("delete packs after their rows", async () => {
+    // put an unreferenced blob, and read what the store finds as each pack goes
+    const { simulation, environment, store, storage } = await openBlobs();
+    const digest = await put(store, "gone", environment.crypto);
+    const found: Digest[][] = [];
+    const remove = storage.delete.bind(storage);
+    storage.delete = async (pack) => {
+        found.push(await store.missing([digest]));
+        await remove(pack);
+    };
+
+    // collect past the lease and the grace
+    await simulation.jump(simulation.clock.now() + LEASE_MILLISECONDS);
+    await settle(simulation, store);
+
+    // find the row gone before its pack
+    expect({ found, packs: storage.size }).toEqual({ found: [[digest]], packs: 0 });
+});
+
+test("lock blobs under a locked lease", async () => {
+    // put a blob unlocked, then it and another under a lease locked for two hours
+    const { simulation, environment, store, storage, database } = await openBlobs();
+    collectingPacks(store);
+    const upload = (content: string) =>
+        BlobUpload.bytes(new TextEncoder().encode(content), environment.crypto);
+    const [shared, audit] = await Promise.all([upload("shared"), upload("audit")]);
+    await store.put([shared]);
+    const until = simulation.clock.now() + 2 * GRACE_MILLISECONDS;
+    await store.put([shared, audit], { until, isLocked: true });
+    const placed = await store.placements([shared.digest, audit.digest]);
+    const locked = await Array.fromAsync(storage.packs());
+
+    // lease again under a shorter lock, then move it into a fresh pack under a longer one
+    await store.put([shared], { until: until - GRACE_MILLISECONDS, isLocked: true });
+    const shorter = await Array.fromAsync(storage.packs());
+    const longer = until + GRACE_MILLISECONDS;
+    await store.put([shared], { until: longer, isLocked: true });
+
+    // collect just before the first lock ends, then past both once the controller deletes the ended locks
+    await simulation.jump(until - 1);
+    await store.collect();
+    const kept = await stateOf(database, storage);
+    await simulation.jump(longer);
+    await settle(simulation, store);
+    await simulation.waitUntil(async () => (await stateOf(database, storage)).stored.length === 0);
+    expect({
+        packs: placed.map(({ pack }) => pack),
+        locked,
+        shorter,
+        kept,
+        left: await stateOf(database, storage),
+    }).toEqual({
+        packs: ["pack-1", "pack-1"],
+        locked: ["pack-1"],
+        shorter: ["pack-1"],
+        kept: {
+            stored: ["pack-1", "pack-2"],
+            blobs: [
+                { digest: audit.digest, pack: "pack-1" },
+                { digest: shared.digest, pack: "pack-2" },
+            ].toSorted((first, second) => first.digest.localeCompare(second.digest)),
+            locks: [
+                { pack: "pack-1", until },
+                { pack: "pack-2", until: longer },
+            ],
+        },
+        left: { stored: [], blobs: [], locks: [] },
+    });
+});
+
+test("keep a locked pack a move emptied until its lock ends", async () => {
+    // lock a blob for an hour, then move it into a pack locked for two
+    const { simulation, environment, store, storage, database } = await openBlobs();
+    collectingPacks(store);
+    const audit = await BlobUpload.bytes(new TextEncoder().encode("audit"), environment.crypto);
+    const until = simulation.clock.now() + GRACE_MILLISECONDS;
+    const longer = until + GRACE_MILLISECONDS;
+    await store.put([audit], { until, isLocked: true });
+    await store.put([audit], { until: longer, isLocked: true });
+
+    // collect just before the emptied pack's lock ends, then wait for the controller to delete it as it ends
+    await simulation.jump(until - 1);
+    await store.collect();
+    const kept = await stateOf(database, storage);
+    await simulation.jump(until);
+    await simulation.waitUntil(async () => (await stateOf(database, storage)).locks.length === 1);
+    expect({ kept, unlocked: await stateOf(database, storage) }).toEqual({
+        kept: {
+            stored: ["pack-1", "pack-2"],
+            blobs: [{ digest: audit.digest, pack: "pack-2" }],
+            locks: [
+                { pack: "pack-1", until },
+                { pack: "pack-2", until: longer },
+            ],
+        },
+        unlocked: {
+            stored: ["pack-2"],
+            blobs: [{ digest: audit.digest, pack: "pack-2" }],
+            locks: [{ pack: "pack-2", until: longer }],
+        },
+    });
+});
+
+test("clear blobs and leave locked packs", async () => {
+    // put a blob unlocked and another under a lease locked for an hour
+    const { simulation, environment, store, storage, database } = await openBlobs();
+    const upload = (content: string) =>
+        BlobUpload.bytes(new TextEncoder().encode(content), environment.crypto);
+    const [open, audit] = await Promise.all([upload("open"), upload("audit")]);
+    await store.put([open]);
+    const until = simulation.clock.now() + GRACE_MILLISECONDS;
+    await store.put([audit], { until, isLocked: true });
+    const [locked] = await store.placements([audit.digest]);
+
+    // clear the store, leaving only the locked pack with its row
+    await store.clear();
+    const pack = present(locked, "the locked placement").pack;
+    expect(await stateOf(database, storage)).toEqual({
+        stored: [pack],
+        blobs: [],
+        locks: [{ pack, until }],
+    });
+});
+
+/** Read the stored packs, the blob rows by digest, and the pack locks. */
+async function stateOf(
+    database: Awaited<ReturnType<typeof openBlobs>>["database"],
+    storage: MemoryBlobStorage,
+) {
+    return {
+        stored: (await Array.fromAsync(storage.packs())).toSorted(),
+        blobs: await database
+            .select({ digest: blobTable.digest, pack: blobTable.pack })
+            .from(blobTable)
+            .orderBy(asc(blobTable.digest)),
+        locks: await database
+            .select({ pack: blobPackTable.pack, until: blobPackTable.until })
+            .from(blobPackTable)
+            .orderBy(asc(blobPackTable.pack)),
+    };
+}
 
 test("rescue releasing blobs by lease", async () => {
     // let a blob go with its row, then lease it again for a new row before collecting

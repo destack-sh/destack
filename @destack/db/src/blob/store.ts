@@ -1,5 +1,5 @@
 import { ChunkReader, type Environment } from "@destack/environment";
-import { and, asc, count, gt, inArray, lte } from "../sql/operator.ts";
+import { and, asc, count, eq, gt, inArray, lte } from "../sql/operator.ts";
 import { sql, type SQL } from "../sql/sql.ts";
 import { Column } from "../table/column.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -18,7 +18,7 @@ import {
     schema,
 } from "@destack/schema";
 import type { Controller } from "../control/control.ts";
-import { blobTable } from "./table.ts";
+import { blobPackTable, blobTable } from "./table.ts";
 import { Now } from "../query/now.ts";
 
 /** How long a store leases what it writes for a row to reference, by default: half an hour. */
@@ -48,6 +48,14 @@ export interface BlobStoreOptions<Storage extends BlobStorage = BlobStorage> {
     readonly leaseMilliseconds?: number;
 }
 
+/** How long a put leases its blobs, and whether their packs lock as long. */
+export interface BlobLease {
+    /** When the lease ends, in UTC epoch milliseconds. */
+    readonly until: number;
+    /** Whether the blobs' packs lock until then, refusing any deletion before. */
+    readonly isLocked: boolean;
+}
+
 /** A blob to store: its digest, its size, and how to read its bytes once the store lacks it. */
 export interface BlobUpload {
     /** The blob's digest. */
@@ -60,12 +68,16 @@ export interface BlobUpload {
 
 /** How blobs to store are made. */
 export const BlobUpload = {
-    /** Take a JSON value's canonical form as an upload, as `BlobStore.writeJson` stores it. */
-    async json(value: JsonValue, crypto: DigestCrypto): Promise<BlobUpload> {
-        const bytes = new TextEncoder().encode(canonicalize(value));
+    /** Take some bytes as an upload. */
+    async bytes(bytes: Uint8Array<ArrayBuffer>, crypto: DigestCrypto): Promise<BlobUpload> {
         const digest = await Digest.of(bytes, crypto);
 
         return { digest, size: bytes.byteLength, open: async () => chunks(bytes) };
+    },
+
+    /** Take a JSON value's canonical form as an upload, as `BlobStore.writeJson` stores it. */
+    json(value: JsonValue, crypto: DigestCrypto): Promise<BlobUpload> {
+        return BlobUpload.bytes(new TextEncoder().encode(canonicalize(value)), crypto);
     },
 };
 
@@ -123,19 +135,19 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     /** Lease the stored blobs for a row to reference, and store the missing ones in one pack. */
     put(
         uploads: readonly BlobUpload[],
-        until: number = this.environment.clock.now() + this.leaseMilliseconds,
+        lease: BlobLease = { until: this.#leaseEnd(), isLocked: false },
     ): Promise<void> {
-        return this.#traced("put", () => this.#put(uploads, until));
+        return this.#traced("put", () => this.#put(uploads, lease));
     }
 
-    /** Lease the stored blobs until a moment, storing the missing ones in one pack. */
-    async #put(uploads: readonly BlobUpload[], until: number): Promise<void> {
-        // lease the stored blobs, learning the missing ones
+    /** Lease the stored blobs and store the missing ones in one pack. */
+    async #put(uploads: readonly BlobUpload[], lease: BlobLease): Promise<void> {
+        // lease the stored blobs, under a locked lease only those in packs kept as long
         const unique = [...new Map(uploads.map((upload) => [upload.digest, upload])).values()];
-        const leased = await this.lease(
-            unique.map((upload) => upload.digest),
-            until,
-        );
+        const digests = unique.map((upload) => upload.digest);
+        const leased = lease.isLocked
+            ? await this.#leaseLocked(digests, lease.until)
+            : await this.lease(digests, lease.until);
 
         // store the missing ones in one pack, each body opened as the pack reaches it
         const entries: BlobEntry[] = unique
@@ -148,8 +160,43 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
                 })(),
             }));
         if (entries.length > 0) {
-            await this.record(await this.storage.write(entries), until);
+            const lockedUntil = lease.isLocked ? lease.until : null;
+            await this.record(await this.storage.write(entries, lockedUntil), lease);
         }
+    }
+
+    /** Lease the blobs in packs kept at least until a moment. */
+    async #leaseLocked(digests: readonly Digest[], until: number): Promise<Set<Digest>> {
+        // lease each batch in one transaction, leaving a later lease
+        const leased = new Set<Digest>();
+        await this.database.transaction(async (transaction) => {
+            for (let start = 0; start < digests.length; start += BATCH_DIGESTS) {
+                const batch = [...new Set(digests.slice(start, start + BATCH_DIGESTS))];
+                const rows = await transaction
+                    .update(blobTable)
+                    .set({
+                        leasedUntil: BlobStore.#later(blobTable.leasedUntil, until),
+                        isRetired: false,
+                        freedAt: null,
+                    })
+                    .where(
+                        sql`${inArray(blobTable.digest, batch)} AND ${blobTable.pack} IN (
+                            SELECT ${blobPackTable.pack} FROM ${blobPackTable}
+                            WHERE ${blobPackTable.until} >= ${until})`,
+                    )
+                    .returning({ digest: blobTable.digest });
+                for (const { digest } of rows) {
+                    leased.add(digest);
+                }
+            }
+        });
+
+        return leased;
+    }
+
+    /** Read when a lease taken now ends. */
+    #leaseEnd(): number {
+        return this.environment.clock.now() + this.leaseMilliseconds;
     }
 
     /** Stream bytes into a blob before a row refers to it, refusing an unexpected digest. */
@@ -160,11 +207,12 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     /** Store streamed bytes and lease their blob, refusing an unexpected digest. */
     async #write(body: AsyncIterable<Uint8Array>, expected?: Digest): Promise<Digest> {
         // store them, then record where they lie under a lease
-        const until = this.environment.clock.now() + this.leaseMilliseconds;
-        const placements = await this.storage.write([
-            expected === undefined ? { body } : { body, digest: expected },
-        ]);
-        await this.record(placements, until);
+        const lease = { until: this.#leaseEnd(), isLocked: false };
+        const placements = await this.storage.write(
+            [expected === undefined ? { body } : { body, digest: expected }],
+            null,
+        );
+        await this.record(placements, lease);
 
         return present(placements[0], "the written blob's placement").digest;
     }
@@ -292,8 +340,8 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
 
     /** Write blobs as one pack, recorded under a write's lease. */
     async #writePack(entries: readonly BlobEntry[]): Promise<void> {
-        const until = this.environment.clock.now() + this.leaseMilliseconds;
-        await this.record(await this.storage.write(entries), until);
+        const lease = { until: this.#leaseEnd(), isLocked: false };
+        await this.record(await this.storage.write(entries, null), lease);
     }
 
     /** Count the bytes the store's blobs take, or some of them. */
@@ -339,7 +387,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     /** Lease stored blobs until a moment, rescuing retired ones, and answer which are stored. */
     async lease(
         digests: readonly Digest[],
-        until: number = this.environment.clock.now() + this.leaseMilliseconds,
+        until: number = this.#leaseEnd(),
     ): Promise<Set<Digest>> {
         // lease nothing for no blobs, without a transaction
         const leased = new Set<Digest>();
@@ -355,7 +403,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
                 const rows = await transaction
                     .update(blobTable)
                     .set({
-                        leasedUntil: BlobStore.#later(until),
+                        leasedUntil: BlobStore.#later(blobTable.leasedUntil, until),
                         isRetired: false,
                         freedAt: null,
                     })
@@ -370,10 +418,9 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         return leased;
     }
 
-    /** Keep a row's lease or a later moment, whichever ends last. */
-    static #later(until: number): SQL {
-        return sql`CASE WHEN ${blobTable.leasedUntil} > ${until}
-            THEN ${blobTable.leasedUntil} ELSE ${until} END`;
+    /** Keep a column's stored moment or a given one, whichever is later. */
+    static #later(column: Column, until: number): SQL {
+        return sql`CASE WHEN ${column} > ${until} THEN ${column} ELSE ${until} END`;
     }
 
     /** Retire blobs whose rows went without a mutation retiring them, for a collection to check. */
@@ -387,13 +434,20 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         }
     }
 
-    /** End the leases of some blobs, for a collection to delete those no row references. */
+    /** End the leases of some blobs, at their packs' locks at the latest. */
     async release(digests: readonly Digest[]): Promise<void> {
+        const now = this.environment.clock.now();
         for (let start = 0; start < digests.length; start += BATCH_DIGESTS) {
+            // end each lease now, or when its pack's lock ends
             const batch = [...new Set(digests.slice(start, start + BATCH_DIGESTS))];
             await this.database
                 .update(blobTable)
-                .set({ leasedUntil: 0, isRetired: true })
+                .set({
+                    leasedUntil: sql`COALESCE((SELECT ${blobPackTable.until}
+                        FROM ${blobPackTable} WHERE ${blobPackTable.pack} = ${blobTable.pack}
+                        AND ${blobPackTable.until} > ${now}), 0)`,
+                    isRetired: true,
+                })
                 .where(inArray(blobTable.digest, batch));
         }
     }
@@ -425,8 +479,9 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         return rows.map(({ digest }) => digest);
     }
 
-    /** Declare the controllers collecting blobs: ended leases, then retired and freed ones. */
-    controllers(): readonly Controller<typeof blobTable>[] {
+    /** Declare the controllers collecting blobs and packs. */
+    controllers(): readonly (Controller<typeof blobTable> | Controller<typeof blobPackTable>)[] {
+        // free or delete retired blobs
         const table = blobTable;
         const collect = async (rows: readonly { readonly digest: Digest }[]) => {
             // free or delete each retired blob, a batch at a time
@@ -439,7 +494,17 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             }
         };
 
-        return [
+        // delete the packs past their moment
+        const unlock: Controller<typeof blobPackTable> = {
+            name: "destack.blob.pack",
+            table: blobPackTable,
+            when: { until: { lte: new Now() } },
+            by: [],
+            reconcile: async (rows) => this.#deletePacks(rows.map((row) => row.pack)),
+        };
+
+        // retire blobs as their leases end, then free and delete them
+        const blobs: Controller<typeof blobTable>[] = [
             {
                 name: "destack.blob.release",
                 table,
@@ -476,6 +541,49 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
                 reconcile: collect,
             },
         ];
+
+        return [...blobs, unlock];
+    }
+
+    /** Delete the packs past their moment that no blob row points into. */
+    async #deletePacks(packs: readonly string[]): Promise<void> {
+        // read the packs past their moment
+        const now = this.environment.clock.now();
+        const ended = sql`${blobPackTable.until} <= ${now}`;
+        const due = await this.database
+            .select({ pack: blobPackTable.pack })
+            .from(blobPackTable)
+            .where(sql`${inArray(blobPackTable.pack, [...packs])} AND ${ended}`);
+
+        // delete each unused one, then its row, kept for the next pass if the deletion fails
+        for (const { pack } of due) {
+            const [used] = await this.database
+                .select({ digest: blobTable.digest })
+                .from(blobTable)
+                .where(eq(blobTable.pack, pack))
+                .limit(1);
+            if (used === undefined) {
+                await this.storage.delete(pack);
+            }
+            await this.database
+                .delete(blobPackTable)
+                .where(sql`${blobPackTable.pack} = ${pack} AND ${ended}`);
+        }
+    }
+
+    /** Keep some packs until now, or until a later moment already stored. */
+    static async #end(database: DatabaseConnection, packs: readonly string[], now: number) {
+        // keep each until now, or until its later moment
+        if (packs.length === 0) {
+            return;
+        }
+        await database
+            .insert(blobPackTable)
+            .values([...new Set(packs)].map((pack) => ({ pack, until: now })))
+            .onConflictDoUpdate({
+                target: [blobPackTable.pack],
+                set: { until: BlobStore.#later(blobPackTable.until, now) },
+            });
     }
 
     /** Delete retired blobs a grace after no row or lease referenced them. */
@@ -512,13 +620,20 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             }
         }
 
+        // delete the packs past their moment
+        const due = await this.database
+            .select({ pack: blobPackTable.pack })
+            .from(blobPackTable)
+            .where(lte(blobPackTable.until, now));
+        await this.#deletePacks(due.map((row) => row.pack));
+
         // look again once the next lease or grace ends
         return this.#nextCollection(now, grace);
     }
 
     /** Read when a collection next has work: the next lease or grace to end. */
     async #nextCollection(after: number, grace: number): Promise<number | undefined> {
-        // read the first lease to end, and the first unreferenced blob's grace
+        // read the first lease to end and the first unreferenced blob's grace
         const [lease] = await this.database
             .select({ until: blobTable.leasedUntil })
             .from(blobTable)
@@ -532,7 +647,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             .orderBy(asc(blobTable.freedAt))
             .limit(1);
 
-        // wake at the earlier of the two
+        // wake at the earliest of them
         const ends = [
             ...(lease === undefined ? [] : [lease.until]),
             ...(freed?.at === undefined || freed.at === null ? [] : [freed.at + grace]),
@@ -545,41 +660,62 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     async prune(): Promise<void> {
         await this.storage.clean();
         for await (const pack of this.storage.packs()) {
-            await this.#deletePackUnlessUsed(this.database, pack);
+            await this.#deletePackUnlessKept(this.database, pack);
         }
     }
 
-    /** Delete every blob and pack, as a partition leaving its host does. */
+    /** Delete every blob and every unlocked pack, as a partition leaving its host does. */
     async clear(): Promise<void> {
-        for await (const pack of this.storage.packs()) {
-            await this.storage.delete(pack);
-        }
+        // delete every blob row, then every unlocked pack
         await this.database.delete(blobTable);
+        for await (const pack of this.storage.packs()) {
+            await this.#deletePackUnlessKept(this.database, pack);
+        }
     }
 
-    /** Record where blobs a storage stored lie, leased, deleting a pack no row points into. */
-    async record(placements: readonly BlobPlacement[], until: number): Promise<void> {
-        // record each blob, or extend the lease of one already recorded
+    /** Record where stored blobs lie under a lease. */
+    async record(placements: readonly BlobPlacement[], lease: BlobLease): Promise<void> {
+        // record each blob, or extend the lease of a recorded one
         const inserted = new Set<Digest>();
+        const left: string[] = [];
         await this.database.transaction(async (transaction) => {
             for (let start = 0; start < placements.length; start += BATCH_DIGESTS) {
+                // keep a locked pack until its lease ends, and read the packs it replaces
                 const batch = placements.slice(start, start + BATCH_DIGESTS);
                 const ours = new Map(batch.map((placement) => [placement.digest, placement.pack]));
+                if (lease.isLocked) {
+                    const before = await transaction
+                        .select({ pack: blobTable.pack })
+                        .from(blobTable)
+                        .where(inArray(blobTable.digest, [...ours.keys()]));
+                    left.push(...before.map((row) => row.pack));
+                    const { until } = lease;
+                    await transaction
+                        .insert(blobPackTable)
+                        .values([...new Set(ours.values())].map((pack) => ({ pack, until })))
+                        .onConflictDoUpdate({
+                            target: [blobPackTable.pack],
+                            set: { until: BlobStore.#later(blobPackTable.until, until) },
+                        });
+                }
+
+                // insert or lease each blob, moved into a locked pack
                 const rows = await transaction
                     .insert(blobTable)
                     .values(
                         batch.map((placement) => ({
                             ...placement,
-                            leasedUntil: until,
+                            leasedUntil: lease.until,
                             isRetired: false,
                         })),
                     )
                     .onConflictDoUpdate({
                         target: [blobTable.digest],
                         set: {
-                            leasedUntil: BlobStore.#later(until),
+                            leasedUntil: BlobStore.#later(blobTable.leasedUntil, lease.until),
                             isRetired: false,
                             freedAt: null,
+                            ...(lease.isLocked ? BlobStore.#moved() : {}),
                         },
                     })
                     .returning({ digest: blobTable.digest, pack: blobTable.pack });
@@ -598,14 +734,21 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         const bytes = written.reduce((sum, { size }) => sum + size, 0);
         this.#count("write", bytes);
 
-        // delete each pack of a blob another writer recorded first, unless a row points into it
-        const used = new Set(
-            placements.filter(({ digest }) => inserted.has(digest)).map(({ pack }) => pack),
-        );
+        // delete the packs left unused
+        const used = new Set(written.map(({ pack }) => pack));
         const unused = placements.filter(({ pack }) => !used.has(pack)).map(({ pack }) => pack);
-        for (const pack of new Set(unused)) {
-            await this.#deletePackUnlessUsed(this.database, pack);
-        }
+        const ended = [...new Set([...unused, ...left])];
+        await BlobStore.#end(this.database, ended, this.environment.clock.now());
+        await this.#deletePacks(ended);
+    }
+
+    /** Point a recorded blob at the locked pack an insert placed it in. */
+    static #moved(): Record<"pack" | "offset" | "size", SQL> {
+        return {
+            pack: sql`excluded.${sql.identifier("pack")}`,
+            offset: sql`excluded.${sql.identifier("offset")}`,
+            size: sql`excluded.${sql.identifier("size")}`,
+        };
     }
 
     /** Read where the stored blobs among some digests lie, leaving out the ones the store lacks. */
@@ -691,27 +834,39 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             for (const { table, column } of cascading) {
                 await transaction.delete(table).where(inArray(column, due));
             }
+
+            // keep their packs until now, deleted once this commits
             const deleted = await transaction
                 .delete(blobTable)
                 .where(inArray(blobTable.digest, due))
                 .returning({ pack: blobTable.pack });
-
-            // delete each pack no row points into any more
-            for (const pack of new Set(deleted.map((row) => row.pack))) {
-                await this.#deletePackUnlessUsed(transaction, pack);
-            }
+            await BlobStore.#end(
+                transaction,
+                deleted.map((row) => row.pack),
+                now,
+            );
         });
     }
 
-    /** Delete a pack unless a row points into it. */
-    async #deletePackUnlessUsed(database: DatabaseConnection, pack: string): Promise<void> {
+    /** Delete a pack unless a blob row points into it or its lock lasts. */
+    async #deletePackUnlessKept(database: DatabaseConnection, pack: string): Promise<void> {
+        // read whether a row points into it or its lock lasts
+        const now = this.environment.clock.now();
         const [used] = await database
             .select({ digest: blobTable.digest })
             .from(blobTable)
             .where(sql`${blobTable.pack} = ${pack}`)
             .limit(1);
-        if (used === undefined) {
+        const [locked] = await database
+            .select({ pack: blobPackTable.pack })
+            .from(blobPackTable)
+            .where(sql`${blobPackTable.pack} = ${pack} AND ${blobPackTable.until} > ${now}`)
+            .limit(1);
+
+        // delete it and its row
+        if (used === undefined && locked === undefined) {
             await this.storage.delete(pack);
+            await database.delete(blobPackTable).where(eq(blobPackTable.pack, pack));
         }
     }
 
