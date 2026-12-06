@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { expect, test } from "@destack/test";
 import { BunEnvironment } from "../bun.ts";
 import { Network } from "./network.ts";
@@ -51,4 +52,26 @@ test("stream bodies until abort", async () => {
     } finally {
         await listener.stop(true);
     }
+});
+
+test("read a closed peer as unavailable in the browser's fetch", async () => {
+    // serve on a free port, then close it
+    const { server } = BunEnvironment.system;
+    const listener = server.http({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+    const { url } = listener;
+    await listener.stop();
+
+    // fetch it, reading the refusal as its caller does
+    const refusal = await Network.browser.fetch(new Request(url)).then(
+        () => {
+            throw new TypeError("the closed peer answered");
+        },
+        (error: unknown) => Failure.of(error),
+    );
+
+    expect([refusal.reason, refusal.code, Failure.isTransient(refusal)]).toEqual([
+        "FETCH_UNAVAILABLE",
+        "SERVICE_UNAVAILABLE",
+        true,
+    ]);
 });
