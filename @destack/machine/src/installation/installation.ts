@@ -152,6 +152,17 @@ export function implementInstallations(options: InstallationOptions) {
                 }),
             open: async (call) => open(call, call.target, options),
             request: async (call) => request(call, call.target, options),
+            resources: async (call) => {
+                // read the resources it manages, owns or binds
+                const found = await Installation.resources(call, options.resources, call.target);
+
+                return found.map(({ object, row }) => ({
+                    type: object.name,
+                    id: row.id,
+                    name: row.name,
+                    cause: object.cause(row),
+                }));
+            },
             plan: async (call) => {
                 // join the plans the installation and its managed, owned or bound resources wait on
                 const target = call.target;
@@ -237,12 +248,18 @@ export function implementInstallations(options: InstallationOptions) {
             declare: async (call) => {
                 // record what the checkout's server declares
                 const { input } = call;
-
-                return call.update(
-                    input.outcome === "served"
-                        ? { declarations: input.declarations, failure: null }
-                        : { declarations: null, failure: input.failure },
-                );
+                switch (input.outcome) {
+                    case "served":
+                        return call.update({
+                            declarations: input.declarations,
+                            failure: null,
+                            savedAt: call.now,
+                        });
+                    case "saved":
+                        return call.update({ savedAt: call.now });
+                    case "failed":
+                        return call.update({ declarations: null, failure: input.failure });
+                }
             },
             follow: (call) => call.update({ hostImage: call.input.hostImage }),
             approve: async (call) => {
@@ -509,10 +526,10 @@ function planWatches(targets: readonly ObjectType[]): ObjectWatch[] {
             fields: ["state"],
             path: [FOLLOWERS],
         },
-        // a space's installations once a build of its checkouts, or any build they may target, ends
+        // a space's installations once a build of a checkout ends
         {
             table: build.table,
-            where: { state: { in: ["succeeded", "failed"] } },
+            where: { state: { in: ["succeeded", "failed"] }, checkout: { isNotNull: true } },
             fields: ["state"],
             on: { scope: "scope" },
         },

@@ -41,6 +41,8 @@ import {
     insertInstallation,
     readInstalled,
     TestSpace,
+    TestPackage,
+    VAULT,
     causeOf,
 } from "../test/index.ts";
 import installationPackage from "@destack/installation/package";
@@ -140,6 +142,9 @@ async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
         presented: [rolled.title, rolled.icon, rolled.color, rolled.view],
     };
 }
+
+// build the home world the tests copy before they run
+TestComputer.prepare();
 
 test("install as the owner", async () => {
     const fixture = await TestSpace.open();
@@ -455,46 +460,12 @@ test("identify declared installations", async () => {
 
 test("relate an installation to its bucket", async () => {
     // ship a server binding a bucket, and install it in the space
-    const released = PackageVersion.parse({
-        id: "package-01996ab0-0000-7000-8000-0000000000e1",
-        name: "@example/boxes",
-        version: "2026.9.0",
-    });
-    const box = defineBucket({ name: "box", spec: {} }, { package: released });
-    const boxes = Package.of(released, { objects: [], resources: [box] });
-    const reader = await MemoryBuild.of(
-        PackageVersion.of(boxes),
-        [
-            {
-                ...PACKAGE_KIND.identity,
-                name: PACKAGE_EXPORT,
-                description: describePackage({ ...boxes, ...testIdentity }),
-            },
-            {
-                ...box.kind.identity,
-                provisioned: true,
-                name: box.name,
-                description: describeBucket(box),
-            },
-        ],
-        testHost().crypto,
-    );
-    const fixture = await TestSpace.open({
-        servers: [implementPackage(boxes, { objects: [] })],
-        builtins: [reader],
-    });
+    const { fixture, reader } = await openBoxes([]);
     await fixture.serve();
     const installed = await fixture.install(reader);
 
     // read the installation's consumer relationships, by the bucket its binding targets
-    const consumed = async () => {
-        const rows = await fixture.database
-            .select({ object: accessRelationship.objectId, subject: accessRelationship.subjectId })
-            .from(accessRelationship)
-            .where(eq(accessRelationship.relation, "consumer"));
-
-        return rows.filter((row) => row.subject === installed);
-    };
+    const consumed = async () => await consumedBy(fixture, installed);
     const [applied] = await fixture.database
         .select()
         .from(object.installation.table)
@@ -522,6 +493,41 @@ test("relate an installation to its bucket", async () => {
         serving: [{ object: present(bound, "the box binding").target, subject: installed }],
         uninstalled: [],
     });
+});
+
+test("relate an installation again only once the objects it uses change", async () => {
+    // relate the boxes to their bucket on a machine shipping the vault
+    const { fixture, reader } = await openBoxes([VAULT]);
+    await fixture.serve();
+    const installed = await fixture.install(reader);
+    await fixture.simulation.idle();
+    const related = await boundOf(fixture, installed);
+    const relating = await consumedBy(fixture, installed);
+
+    // install the vault and bind its secrets, unused by the boxes
+    await fixture.install(VAULT.build);
+    await fixture.simulation.idle();
+    const served = await boundOf(fixture, installed);
+    const serving = await consumedBy(fixture, installed);
+
+    // uninstall the boxes
+    await fixture
+        .person(fixture.owner)
+        .client(installationPackage)
+        .installation.delete({ scope: fixture.id, id: installed });
+    await fixture.simulation.idle();
+
+    // keep what the boxes related while the vault arrives, and clear it once they use nothing
+    expect({
+        bound: served,
+        consumed: serving,
+        uninstalled: await consumedBy(fixture, installed),
+    }).toEqual({
+        bound: related,
+        consumed: relating,
+        uninstalled: [],
+    });
+    expect(relating).toHaveLength(1);
 });
 
 test("deploy across linked packages", async () => {
@@ -761,3 +767,62 @@ test("restart with a channel's release installed", async () => {
         refusals: restarted.takeRefusals(),
     }).toEqual({ progress: "current", refusals: [] });
 });
+
+/** Open a space shipping the boxes, a server binding a bucket, beside some test packages. */
+async function openBoxes(packages: readonly TestPackage[]) {
+    // describe the boxes package and its bucket
+    const released = PackageVersion.parse({
+        id: "package-01996ab0-0000-7000-8000-0000000000e1",
+        name: "@example/boxes",
+        version: "2026.9.0",
+    });
+    const box = defineBucket({ name: "box", spec: {} }, { package: released });
+    const boxes = Package.of(released, { objects: [], resources: [box] });
+    const reader = await MemoryBuild.of(
+        PackageVersion.of(boxes),
+        [
+            {
+                ...PACKAGE_KIND.identity,
+                name: PACKAGE_EXPORT,
+                description: describePackage({ ...boxes, ...testIdentity }),
+            },
+            {
+                ...box.kind.identity,
+                provisioned: true,
+                name: box.name,
+                description: describeBucket(box),
+            },
+        ],
+        testHost().crypto,
+    );
+
+    // ship it beside the packages
+    const shipped = TestPackage.options(packages);
+    const fixture = await TestSpace.open({
+        ...shipped,
+        servers: [implementPackage(boxes, { objects: [] }), ...shipped.servers],
+        builtins: [reader, ...shipped.builtins],
+    });
+
+    return { fixture, reader };
+}
+
+/** Read the objects an installation consumes, by its consumer relationships. */
+async function consumedBy(fixture: TestSpace, installed: Identifier<"installation">) {
+    const rows = await fixture.database
+        .select({ object: accessRelationship.objectId, subject: accessRelationship.subjectId })
+        .from(accessRelationship)
+        .where(eq(accessRelationship.relation, "consumer"));
+
+    return rows.filter((row) => row.subject === installed);
+}
+
+/** Read the digest of what an installation last related as consumer. */
+async function boundOf(fixture: TestSpace, installed: Identifier<"installation">) {
+    const [row] = await fixture.database
+        .select()
+        .from(object.installation.table)
+        .where(eq(object.installation.table.id, installed));
+
+    return present(row, "the installation").bound;
+}

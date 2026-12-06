@@ -1,10 +1,4 @@
-import {
-    DEPLOY_CONDITION,
-    installation,
-    Database,
-    installationRevision,
-    Installation,
-} from "@destack/installation/object";
+import { DEPLOY_CONDITION, installation, Installation } from "@destack/installation/object";
 import { space } from "@destack/account/object";
 import type { Snapshot } from "@destack/db/database";
 import {
@@ -16,14 +10,12 @@ import {
     type Report,
     Provisioned,
     type ResourceType,
-    type Resource,
 } from "@destack/object";
 import { Address, Plan } from "@destack/resource";
 import { principal } from "@destack/access";
 import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import type { Crypto } from "@destack/environment";
 import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
-import { MAIN_DATABASE } from "@destack/installation/declare";
 import type {} from "@destack/package/import-meta";
 import { InstallationError } from "@destack/installation/error";
 
@@ -97,7 +89,7 @@ export class Approval {
             }
 
             // take the waiting plans of its managed, owned or bound resources
-            for (const { object, row } of await readResources(view, resources, entry)) {
+            for (const { object, row } of await Installation.resources(view, resources, entry)) {
                 const plan = row.plan;
                 const isWaiting = Provisioned.condition(row)?.reason === AWAITING_APPROVAL;
                 if (isWaiting && plan !== null && !seen.has(row.id)) {
@@ -337,50 +329,4 @@ export class Approval {
 
         return plan.steps.every((step) => approved.has(canonicalize(step)));
     }
-}
-
-/** Read the resources an installation manages, owns or binds, main when it keeps tables there. */
-async function readResources(
-    view: Pick<Snapshot, "read">,
-    resources: readonly ResourceType<typeof space>[],
-    target: Installation,
-): Promise<{ readonly object: ResourceType<typeof space>; readonly row: Resource }[]> {
-    // read the targeted revision and the targets here it binds
-    const revision =
-        target.targetRevision === null
-            ? undefined
-            : await view
-                  .read(installationRevision.table)
-                  .findFirst({ where: { id: target.targetRevision.id } });
-    const bound = revision === undefined ? [] : revision.bindings;
-    const main =
-        revision?.states[MAIN_DATABASE] === undefined
-            ? undefined
-            : await Database.mainMaybe(view, schema.identifier("space").parse(target.scope));
-    const targets = [
-        ...bound.map((entry) => entry.target),
-        ...(main === undefined ? [] : [main.id]),
-    ];
-
-    // read each kind's managed, owned or bound resources in name order
-    const found: { readonly object: ResourceType<typeof space>; readonly row: Resource }[] = [];
-    const owner = { owner: principal.installation.reference(target.scope, target.id) };
-    for (const object of resources) {
-        const targeted = targets.filter((id) => object.identifies(id));
-        const rows = await view.read(object.table).findMany({
-            where: {
-                scope: Installation.space(target),
-                OR: [
-                    { managerInstallationId: target.id },
-                    owner,
-                    ...(targeted.length === 0
-                        ? []
-                        : [{ id: { in: targeted.map((id) => schema.anyIdentifier().parse(id)) } }]),
-                ],
-            },
-        });
-        found.push(...rows.map((row) => ({ object, row })));
-    }
-
-    return found.toSorted((left, right) => left.row.name.localeCompare(right.row.name, "en"));
 }
