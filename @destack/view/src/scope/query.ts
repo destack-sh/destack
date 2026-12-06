@@ -290,9 +290,13 @@ async function* follow<Value>(
                         yield latest.value;
                     }
                 }
-                // stop with the subscription
+                // fail a view still following once its subscription ends, as its replica closed
                 else if (step.done === true) {
-                    break;
+                    signal.throwIfAborted();
+                    throw ViewError.of(
+                        "QUERY_UNAVAILABLE",
+                        `query of '${query.object.name}' is unavailable: its replica closed`,
+                    );
                 }
                 // show rows as they arrive, and nothing only once it is known
                 else {
