@@ -1,3 +1,4 @@
+import "./position.css";
 import { isMotionReduced, readMotionTiming } from "@destack/view/motion";
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
@@ -118,7 +119,7 @@ const areas = style.create({
         marginInlineEnd: space[1],
         positionArea: "self-block-start span-self-inline-end",
         positionTryFallbacks:
-            "flip-block, flip-inline, flip-block flip-inline, self-block-start, self-block-end",
+            "flip-block, flip-inline, flip-block flip-inline, --destack-position-fit, self-block-start, self-block-end",
         transformOrigin: { default: "bottom left", ":dir(rtl)": "bottom right" },
     },
     "top-center": {
@@ -126,7 +127,7 @@ const areas = style.create({
         marginInlineStart: space[1],
         marginInlineEnd: space[1],
         positionArea: "self-block-start",
-        positionTryFallbacks: "flip-block",
+        positionTryFallbacks: "flip-block, --destack-position-fit",
         transformOrigin: "bottom center",
     },
     "top-end": {
@@ -135,7 +136,7 @@ const areas = style.create({
         marginInlineEnd: 0,
         positionArea: "self-block-start span-self-inline-start",
         positionTryFallbacks:
-            "flip-block, flip-inline, flip-block flip-inline, self-block-start, self-block-end",
+            "flip-block, flip-inline, flip-block flip-inline, --destack-position-fit, self-block-start, self-block-end",
         transformOrigin: { default: "bottom right", ":dir(rtl)": "bottom left" },
     },
     "right-start": {
@@ -168,7 +169,7 @@ const areas = style.create({
         marginInlineEnd: space[1],
         positionArea: "self-block-end span-self-inline-end",
         positionTryFallbacks:
-            "flip-block, flip-inline, flip-block flip-inline, self-block-end, self-block-start",
+            "flip-block, flip-inline, flip-block flip-inline, --destack-position-fit, self-block-end, self-block-start",
         transformOrigin: { default: "top left", ":dir(rtl)": "top right" },
     },
     "bottom-center": {
@@ -176,7 +177,7 @@ const areas = style.create({
         marginInlineStart: space[1],
         marginInlineEnd: space[1],
         positionArea: "self-block-end",
-        positionTryFallbacks: "flip-block",
+        positionTryFallbacks: "flip-block, --destack-position-fit",
         transformOrigin: "top center",
     },
     "bottom-end": {
@@ -185,7 +186,7 @@ const areas = style.create({
         marginInlineEnd: 0,
         positionArea: "self-block-end span-self-inline-start",
         positionTryFallbacks:
-            "flip-block, flip-inline, flip-block flip-inline, self-block-end, self-block-start",
+            "flip-block, flip-inline, flip-block flip-inline, --destack-position-fit, self-block-end, self-block-start",
         transformOrigin: { default: "top right", ":dir(rtl)": "top left" },
     },
     "left-start": {

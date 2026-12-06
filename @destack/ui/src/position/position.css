@@ -1,0 +1,4 @@
+/* place an overlay too tall for either side on its own side, scrolled within the room there */
+@position-try --destack-position-fit {
+    max-block-size: stretch;
+}
