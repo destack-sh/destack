@@ -1,7 +1,8 @@
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
-import { SeverityNumber } from "@opentelemetry/api";
-import { expect, test } from "@destack/test";
+import { diag, DiagLogLevel, SeverityNumber } from "@opentelemetry/api";
+import { expect, onTestFinished, test } from "@destack/test";
 import { Clock } from "../clock/clock.ts";
+import { yieldToEventLoop } from "../clock/wait.ts";
 import { LineExporter } from "./line.ts";
 import { SpanRunner } from "./runner.ts";
 import { SpanPath } from "./span.ts";
@@ -45,6 +46,33 @@ test("write records as lines", async () => {
             SeverityNumber.ERROR,
         ],
     ]);
+});
+
+test("stop writing once the output fails", async () => {
+    // fail every write as a pipe without a reader does
+    let attempts = 0;
+    const telemetry = new LineExporter(() => {
+        attempts += 1;
+        throw Object.assign(new Error("broken pipe"), { code: "EPIPE" });
+    }).telemetry(Clock.system, new AsyncLocalStorageContextManager().enable());
+    const logger = telemetry.loggers.getLogger("@example/notes");
+
+    // report the SDK's failures into the same log, as a machine's own log does
+    let reported = 0;
+    const report = () => {
+        reported += 1;
+        logger.emit({ eventName: "exception", severityNumber: SeverityNumber.ERROR });
+    };
+    diag.setLogger(
+        { error: report, warn: report, info: () => {}, debug: () => {}, verbose: () => {} },
+        DiagLogLevel.WARN,
+    );
+    onTestFinished(() => diag.disable());
+
+    // write once, report that failure once, and yield to the event loop again
+    logger.emit({ eventName: "note.saved", severityNumber: SeverityNumber.INFO });
+    await yieldToEventLoop();
+    expect({ attempts, reported }).toEqual({ attempts: 1, reported: 1 });
 });
 
 test("join records to the span they are written in", async () => {
