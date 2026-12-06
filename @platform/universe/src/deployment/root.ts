@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { LOCKED_RETENTION_DAYS } from "@destack/event";
 import type { Environment, HostCapability } from "@destack/environment";
 import { CloudflareCredentials } from "../cloudflare/credential.ts";
 import type { EnvelopeConfiguration } from "@destack/identity/aws";
@@ -140,8 +141,11 @@ export class Root {
             );
         }
 
-        // derive paths after validating the deployment selection
-        this.variables = [`-var-file=${resolve(ROOT, "deployment", `${this.name}.tfvars`)}`];
+        // derive paths after validating the deployment selection, giving a region its lock classes
+        const file = `-var-file=${resolve(ROOT, "deployment", `${this.name}.tfvars`)}`;
+        const isRegion = !Root.isShared(universe) && scope !== "universe";
+        const locks = `-var=lock_days=${JSON.stringify(LOCKED_RETENTION_DAYS)}`;
+        this.variables = isRegion ? [file, locks] : [file];
         this.cache = resolve(ROOT, ".terraform", this.name);
         this.environment = environment;
     }

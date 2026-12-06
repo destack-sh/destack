@@ -43,3 +43,8 @@ variable "mail_region" {
   description = "The region the global root's SES identity sends from."
   type        = string
 }
+
+variable "lock_days" {
+  description = "The lock classes of locked event kinds, in days after upload, each below locked/<days>d/."
+  type        = list(number)
+}

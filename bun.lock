@@ -1804,6 +1804,7 @@
         "@destack/db": "workspace:*",
         "@destack/desktop": "workspace:*",
         "@destack/environment": "workspace:*",
+        "@destack/event": "workspace:*",
         "@destack/finance": "workspace:*",
         "@destack/forge": "workspace:*",
         "@destack/identity": "workspace:*",
