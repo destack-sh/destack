@@ -4,7 +4,7 @@ import { type Installation, installation } from "@destack/installation/object";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TerminalFixture, type TerminalInput } from "../test/terminal.ts";
-import { PUBLISHER } from "@destack/machine/computer/test";
+import { PUBLISHER, TestComputer } from "@destack/machine/computer/test";
 
 /** The world of every scenario: the example organization publishing the starter template. */
 const PUBLISHED = { organizations: [PUBLISHER], published: ["starter"] };
@@ -110,6 +110,9 @@ function readiness(target: Installation) {
 function isReady(target: Installation): boolean {
     return installation.progress(target) === "current";
 }
+
+// build the home world the tests copy before they run
+TestComputer.prepare(PUBLISHED);
 
 test("follow latest then pin", async () => {
     // open the owner's terminal in the world publishing the starter template

@@ -3,7 +3,7 @@ import { checkout } from "@destack/machine/checkout";
 import * as accountObject from "@destack/account/object";
 import { SpaceAddress } from "@destack/account/address";
 import { Location } from "@destack/object";
-import { PUBLISHER } from "@destack/machine/computer/test";
+import { PUBLISHER, TestComputer } from "@destack/machine/computer/test";
 import { join } from "node:path";
 import { WebSocketUpgrade } from "@destack/environment";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -83,6 +83,9 @@ async function notes(terminal: TerminalFixture) {
 
     return { directory, name, versions };
 }
+
+// build the home world the tests copy before they run
+TestComputer.prepare(FIXTURES);
 
 test("build a checkout", async () => {
     // build the new package's checkout in the owner's home

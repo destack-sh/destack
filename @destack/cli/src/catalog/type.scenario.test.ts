@@ -12,6 +12,7 @@ import {
     TestDistribution,
     type TestInstall,
     WORK_BOARD,
+    TestComputer,
 } from "@destack/machine/computer/test";
 import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 
@@ -48,6 +49,10 @@ async function create(terminal: TerminalFixture, title: string): Promise<string>
 function failure(code: string, message: string): string {
     return `${JSON.stringify({ error: { code, message, causes: [] } })}\n`;
 }
+
+// build the home world the tests copy before they run
+TestComputer.prepare({ installs: WORK_BOARD });
+TestComputer.prepare({ installs: WORK_BOARD, organizations: [PUBLISHER], published: ["mention"] });
 
 test("call cards from the command line", async () => {
     // open the owner's home with the work board installed
