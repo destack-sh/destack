@@ -1,7 +1,6 @@
 import { TestEntitlement } from "./entitlement.ts";
 import { accessRelationship, Caller, principal, Relationship, universe } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { MemoryBlobStorage } from "@destack/resource";
 import { IdentityRegistry } from "../identity/registry.ts";
 import { identity } from "../object/identity.ts";
 import { implementIdentity } from "../server/identity.ts";
@@ -11,7 +10,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { relationship } from "@destack/object";
 import { type UniverseDirectory, ObjectStore, RemoteStore } from "@destack/object/server";
 import { Identifier } from "@destack/schema";
-import { serversOf, testCallKey, testEvents, TestObjectStore } from "@destack/object/test";
+import { serversOf, testCallKey, testEvents } from "@destack/object/test";
 import { Scope } from "@destack/sync";
 import type { ObjectRemote } from "@destack/object/client";
 import { account } from "../object/account.ts";
@@ -43,13 +42,12 @@ export const TestDirectory = {
         await access.bindOwner(Scope.universe, owner, clock.now());
 
         // serve the claims over their table, acting as the store's principal
-        const store = TestObjectStore.of({
+        const store = new ObjectStore({
             chain: async () => undefined,
             environment,
             principal: owner,
             servers: serversOf([claim]),
             policies: [placement, account, region],
-            database,
             directory: { claim },
             callKey: testCallKey,
             events: await testEvents(database, environment),
@@ -68,7 +66,7 @@ export const TestDirectory = {
         // serve placements, assignments and spaces under plans allowing nothing, acting as the store's principal
         const { clock } = environment;
         const entitlement = new TestEntitlement();
-        const store = TestObjectStore.of({
+        const store = new ObjectStore({
             chain: async () => undefined,
             environment,
             principal: universe.reference(Scope.universe.id, Scope.universe.id),
@@ -80,7 +78,6 @@ export const TestDirectory = {
             ]),
             policies: [account, organization],
             directory: { claim },
-            database,
             callKey: testCallKey,
             events: await testEvents(database, environment),
             origin: { package: PackageVersion.of(accountPackage) },
@@ -323,13 +320,11 @@ export const TestDirectory = {
 
         // serve the identities as the machine, the account package as the universe's own
         const store = new ObjectStore({
-            blobs: new MemoryBlobStorage(environment.crypto),
             chain: async () => undefined,
             environment,
             principal: serving,
             servers: serversOf([implementIdentity(), implementOperation()]),
             policies: [placement, machine],
-            database,
             callKey: testCallKey,
             events: await testEvents(database, environment),
             origin: { package: PackageVersion.of(accountPackage) },

@@ -3,7 +3,6 @@ import { Bookmark } from "@destack/object/client";
 import type { Environment, HostCapability } from "@destack/environment";
 import { eq, defineDatabase } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { MemoryBlobStorage } from "@destack/resource";
 import { TestDatabase, FixtureWorld } from "@destack/db/test";
 import { Scope, Subject, RequestId } from "@destack/sync";
 import { InstallationId, type Policy, principal, type Relationship } from "@destack/access";
@@ -1084,7 +1083,6 @@ export class TestAccount implements AsyncDisposable {
         const events = await testEvents(database, environment);
         const opening = options.openRelease ?? TestAccount.#opening(releases);
         const store = new ObjectStore({
-            blobs: new MemoryBlobStorage(environment.crypto),
             servers: [
                 objectServer,
                 accountServer({
@@ -1104,7 +1102,6 @@ export class TestAccount implements AsyncDisposable {
             principal: Scope.universe,
             partitions: [Scope.universe.id],
             policies: options.policies ?? [],
-            database,
             directory: { claim },
             environment,
             callKey: testCallKey,
