@@ -249,10 +249,11 @@ export class RelationGraph {
         for (const scope of scopes) {
             scope.scopes.forEach((enclosing) => scopes.add(enclosing));
         }
+        const tables = new Set(served.map((type) => type.sqlName));
 
         return [
             ...served,
-            ...[...scopes].filter((scope) => !served.some((type) => type.same(scope))),
+            ...[...scopes].filter((scope) => !tables.has(scope.sqlName)),
             ...policies.filter(
                 (policy) => policy instanceof Policy || policy instanceof ObjectType,
             ),

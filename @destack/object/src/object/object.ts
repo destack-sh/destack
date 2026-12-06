@@ -1982,11 +1982,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return schema.identifier(this.identity).parse(id);
     }
 
+    /** The SQL name of the type's table, which types sharing the table have alike. */
+    get sqlName(): string {
+        return this.table[TABLE].sqlName;
+    }
+
     /** Decide whether another type shares this one's table, such as another build's copy. */
     same(other: ObjectType | "any" | undefined): boolean {
-        return (
-            other instanceof ObjectType && other.table[TABLE].sqlName === this.table[TABLE].sqlName
-        );
+        return other instanceof ObjectType && other.sqlName === this.sqlName;
     }
 
     /** Decide whether the type copies a declared one, sharing its table, methods and policy. */
@@ -3858,11 +3861,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     static referenced(objects: readonly ObjectType[]): ObjectType[] {
         // walk the references and enclosing scope types of each type found
         const found: ObjectType[] = [];
-        const isKnown = (type: ObjectType) =>
-            objects.some((each) => each.same(type)) || found.some((each) => each.same(type));
+        const known = new Set(objects.map((type) => type.sqlName));
         const pending = objects.flatMap((type) => [...type.referenced, ...type.ancestors]);
         for (let type = pending.shift(); type !== undefined; type = pending.shift()) {
-            if (!isKnown(type)) {
+            if (!known.has(type.sqlName)) {
+                known.add(type.sqlName);
                 found.push(type);
                 pending.push(...type.referenced, ...type.ancestors);
             }
