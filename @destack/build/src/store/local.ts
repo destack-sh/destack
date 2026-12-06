@@ -381,7 +381,10 @@ export class LocalBuildStore
                         await this.blobs.storage.move(join(directory, file.path), file.digest),
                     );
                 }
-                await this.blobs.record(placements, clock.now() + this.leaseMilliseconds);
+                await this.blobs.record(placements, {
+                    until: clock.now() + this.leaseMilliseconds,
+                    isLocked: false,
+                });
             },
             signal,
         );

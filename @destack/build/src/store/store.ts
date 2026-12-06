@@ -12,7 +12,7 @@ import {
     BLOB_TABLES,
     Cache,
 } from "@destack/db";
-import type { BlobStore, DatabaseConnection } from "@destack/db/database";
+import type { BlobLease, BlobStore, DatabaseConnection } from "@destack/db/database";
 import { type DependencyRelease, graph, type PackageId } from "@destack/package";
 import { PackageFile } from "@destack/package/file";
 import {
@@ -358,6 +358,11 @@ export class BuildStore<
         return this.environment.clock.now() + this.leaseMilliseconds;
     }
 
+    /** Read the unlocked lease a put takes now. */
+    get #lease(): BlobLease {
+        return { until: this.#leasedUntil, isLocked: false };
+    }
+
     /** The partition's database with the store's index. */
     get database(): DatabaseConnection {
         return this.blobs.database;
@@ -387,7 +392,7 @@ export class BuildStore<
                             size: file.size,
                             open: () => source.stream(file.path),
                         })),
-                        this.#leasedUntil,
+                        this.#lease,
                     );
                 },
                 signal,
@@ -790,7 +795,7 @@ export class BuildStore<
                     yield* blobs.read(part);
                 }
             })();
-        await this.blobs.put([{ digest: object.digest, size, open }], this.#leasedUntil);
+        await this.blobs.put([{ digest: object.digest, size, open }], this.#lease);
     }
 
     /** Read uploaded objects, streaming each file past a pack into its own blob. */
@@ -804,7 +809,7 @@ export class BuildStore<
                     size: entry.size,
                     open: async () => entry.body,
                 };
-                await this.blobs.put([upload], this.#leasedUntil);
+                await this.blobs.put([upload], this.#lease);
             }
             // refuse another object past the upload limit
             else if (entry.size > MAX_WRITE_BYTES) {
@@ -1215,7 +1220,7 @@ export class BuildStore<
                 size: bytes.byteLength,
                 open: async () => BuildStore.#chunks(bytes),
             })),
-            this.#leasedUntil,
+            this.#lease,
         );
 
         // attach them at once
@@ -1238,7 +1243,7 @@ export class BuildStore<
                 size: file.size,
                 open: async () => BuildStore.#chunks(await this.file(file)),
             })),
-            this.#leasedUntil,
+            this.#lease,
         );
 
         // attach them at once
@@ -1605,7 +1610,7 @@ export class BuildStore<
                         return BuildStore.#chunks(bytes);
                     },
                 })),
-            this.#leasedUntil,
+            this.#lease,
         );
 
         // record the manifests and images from the layer, trusted as the host's own
@@ -1899,7 +1904,7 @@ export class BuildStore<
                 size: bytes.byteLength,
                 open: async () => BuildStore.#chunks(bytes),
             })),
-            this.#leasedUntil,
+            this.#lease,
         );
     }
 
@@ -2145,7 +2150,7 @@ export class BuildStore<
     async #write(digest: Digest, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
         await this.blobs.put(
             [{ digest, size: bytes.byteLength, open: async () => BuildStore.#chunks(bytes) }],
-            this.#leasedUntil,
+            this.#lease,
         );
     }
 
