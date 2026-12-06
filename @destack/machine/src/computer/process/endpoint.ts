@@ -127,13 +127,17 @@ export class Loopback {
 
     /** Read the computer the running machine records, failing once it does not answer in time. */
     async computer(): Promise<SelectRecord<typeof computer.table>> {
-        const { machine, device } = await this.read();
+        const { machine, device, port } = await this.read();
         const signal = this.environment.clock.timeout(STATUS_TIMEOUT_MILLISECONDS);
 
         return abortable(
             this.connect(machinePackage).computer.get({ scope: device, id: machine }),
             signal,
-            () => signal.reason,
+            () =>
+                MachineError.of(
+                    "MACHINE_UNREACHABLE",
+                    `could not reach port ${port} of the local machine within ${STATUS_TIMEOUT_MILLISECONDS} ms`,
+                ),
         );
     }
 
