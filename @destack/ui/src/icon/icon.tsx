@@ -2,7 +2,7 @@ import { field } from "@destack/object";
 import { type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { createMemo, type JSX, Loading, useContext } from "@destack/view";
-import { IconDrawing, type IconName, type IconWeight } from "@destack/icon";
+import { IconDrawing, type IconName, type IconWeight, type PhosphorIconName } from "@destack/icon";
 import { IconLibraryContext } from "@destack/view/declare";
 import {
     type ComponentProperties,
@@ -88,7 +88,7 @@ export function LazyIcon(properties: LazyIconProperties): JSX.Element {
     const drawing = createMemo(() => {
         const { name } = properties;
 
-        return typeof name === "string" ? IconDrawing.load(name) : library.get(name);
+        return typeof name === "string" ? load(name) : library.get(name);
     });
 
     return (
@@ -96,4 +96,16 @@ export function LazyIcon(properties: LazyIconProperties): JSX.Element {
             <Icon {...properties} icon={drawing()} />
         </Loading>
     );
+}
+
+/** Load a Phosphor icon, reporting a module the page cannot load now and drawing it empty. */
+async function load(name: PhosphorIconName): Promise<IconDrawing> {
+    try {
+        return await IconDrawing.load(name);
+    } catch (error) {
+        // keep the page as a broken image does, as an offline page cannot load the module
+        globalThis.reportError(error);
+
+        return EMPTY;
+    }
 }
