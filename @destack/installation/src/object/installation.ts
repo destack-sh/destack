@@ -39,8 +39,11 @@ import {
     presentable,
     Report,
     shareable,
+    Standing,
     SYNCED,
     type ObjectOf,
+    type Resource,
+    type ResourceType,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import {
@@ -59,6 +62,8 @@ import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sy
 import { space, Space } from "@destack/account/object";
 import { InstallationError } from "../error/index.ts";
 import { InstallationRevision, installationRevision, Resolution } from "./revision.ts";
+import { Database } from "./database.ts";
+import { MAIN_DATABASE } from "../declare/definition.ts";
 import { argument, type Message, plural, t } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
@@ -137,6 +142,8 @@ export const installation = defineObject(
             declarations: field.string(Digest).optional(),
             /** The failure its checkout's server met instead of serving. */
             failure: field.json(Failure).optional(),
+            /** When its checkout last saved a change. */
+            savedAt: field.time().optional(),
             /** The targets it selects for its package's declarations. */
             bindings: field.json(InstallationBindings).default({}).guard({ read: "update" }),
             /** The space-local address. */
@@ -162,7 +169,7 @@ export const installation = defineObject(
 
             /** The principal submitting the targeted revision, absent before the first one. */
             submittedBy: field.subject().optional(),
-            /** The image of the host's release it last ran, when it runs the host's. */
+            /** The image of the host's release it targets. */
             hostImage: field.string(Digest).optional(),
             /** The revision it targets, absent before the first. */
             targetRevision: field
@@ -303,6 +310,24 @@ export const installation = defineObject(
             input: schema.object({ capability: DeclarationName }),
         }),
 
+        /** Read the resources it manages, owns or binds. */
+        resources: method.query({
+            title: t.context("action")`Resources`,
+            permission: "read",
+            output: schema.array(
+                schema.object({
+                    /** The resource's object type, by name. */
+                    type: schema.string().min(1),
+                    /** The resource's identifier. */
+                    id: schema.string().min(1),
+                    /** The resource's name. */
+                    name: schema.string().min(1),
+                    /** The condition keeping it from current, null once current. */
+                    cause: Standing.nullable(),
+                }),
+            ),
+        }),
+
         /** Read the plan waiting for approval with the digest that approves it. */
         plan: method.query({
             title: t.context("action")`Plan`,
@@ -338,7 +363,7 @@ export const installation = defineObject(
             output: schema.object({}),
         }),
 
-        /** Record what its checkout's server serves, or the failure it met instead. */
+        /** Record what its checkout's server serves or saves, or its failure. */
         declare: method.mutation({
             title: t.context("action")`Declare`,
             permission: "control",
@@ -354,6 +379,10 @@ export const installation = defineObject(
                     outcome: schema.literal("failed"),
                     /** The failure. */
                     failure: Failure,
+                }),
+                schema.object({
+                    /** The checkout saved a change. */
+                    outcome: schema.literal("saved"),
                 }),
             ]),
         }),
@@ -779,11 +808,11 @@ export const Installation = {
             .read(installation.table)
             .findMany({ where: { scope: spaceId, version: { isNull: true } } });
 
-        // record the host's image of each whose image changed
+        // record the host's image of each planned one with a changed image
         const calls = rows.flatMap((row) => {
             const image = hosted(row.packageId);
 
-            return image === undefined || image === row.hostImage
+            return image === undefined || row.targetRevision === null || image === row.hostImage
                 ? []
                 : [
                       installation.call("follow", {
@@ -829,6 +858,60 @@ export const Installation = {
     /** Read the space an installation is installed in. */
     space(installed: Pick<Installation, "scope">): Identifier<"space"> {
         return schema.identifier("space").parse(installed.scope);
+    },
+
+    /** Read an installation's managed, owned or bound resources, in name order. */
+    async resources(
+        view: Pick<Snapshot, "read">,
+        types: readonly ResourceType<typeof space>[],
+        target: Pick<Installation, "id" | "scope" | "targetRevision">,
+    ): Promise<{ readonly object: ResourceType<typeof space>; readonly row: Resource }[]> {
+        // read the targeted revision, its bound targets and the main database
+        const revision =
+            target.targetRevision === null
+                ? undefined
+                : await view
+                      .read(installationRevision.table)
+                      .findFirst({ where: { id: target.targetRevision.id } });
+        const bound = revision === undefined ? [] : revision.bindings;
+        const main =
+            revision?.states[MAIN_DATABASE] === undefined
+                ? undefined
+                : await Database.mainMaybe(view, Installation.space(target));
+        const targets = [
+            ...bound.map((entry) => entry.target),
+            ...(main === undefined ? [] : [main.id]),
+        ];
+
+        // read each kind's managed, owned or bound resources
+        const found: { readonly object: ResourceType<typeof space>; readonly row: Resource }[] = [];
+        const owner = { owner: principal.installation.reference(target.scope, target.id) };
+        for (const object of types) {
+            const targeted = targets.filter((id) => object.identifies(id));
+            const rows = await view.read(object.table).findMany({
+                where: {
+                    scope: Installation.space(target),
+                    OR: [
+                        { managerInstallationId: target.id },
+                        owner,
+                        ...(targeted.length === 0
+                            ? []
+                            : [
+                                  {
+                                      id: {
+                                          in: targeted.map((id) =>
+                                              schema.anyIdentifier().parse(id),
+                                          ),
+                                      },
+                                  },
+                              ]),
+                    ],
+                },
+            });
+            found.push(...rows.map((row) => ({ object, row })));
+        }
+
+        return found.toSorted((left, right) => left.row.name.localeCompare(right.row.name, "en"));
     },
 
     /** Report whether its bound resources and settings are ready at the generation it targets. */
