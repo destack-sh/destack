@@ -1011,7 +1011,7 @@ export function EventCalendarColumn(properties: EventCalendarPartProperties): JS
 
     // read the instant under the pointer, and sweep out a new event over empty time, snapped
     const pointerAt = (y: number, box: DOMRect | undefined): number => {
-        // refuse a pointer over a column that has no layout yet
+        // refuse a pointer over a column before its layout exists
         if (box === undefined) {
             throw new TypeError(`calendar column '${column.id}' read before it laid out`);
         }
