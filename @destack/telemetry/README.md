@@ -154,13 +154,15 @@ import { startTelemetry } from "@destack/telemetry/bun";
 
 /** Start the program's telemetry, exporting to an OTLP endpoint until shut down. */
 export async function startExporting(endpoint: string) {
-    const exporter = OtlpExporter.http({ endpoint, fetch }, (error) => console.error(error));
+    const environment = BunEnvironment.system;
+    const target = { endpoint, fetch, clock: environment.clock };
+    const exporter = OtlpExporter.http(target, (error) => console.error(error));
 
     return await startTelemetry(
         exporter.options(import.meta.destack.package, {
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
-        BunEnvironment.system,
+        environment,
     );
 }
 ```
