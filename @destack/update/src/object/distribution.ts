@@ -22,7 +22,6 @@ export const distribution = defineObject(
         title: t`${plural(argument("count"), { one: "Distribution", other: "Distributions" })}`,
         scope: device,
         fields: {
-            // observed
             /** The installed release's version. */
             installed: field.string(Version),
             /** The version of the release staged for activation, absent while none newer is. */
@@ -33,7 +32,6 @@ export const distribution = defineObject(
             checkedAt: field.time().optional(),
         },
         access: {
-            // let the device its owner acts as read, stage and record it
             permissions: {
                 read: contained(principal.device),
                 update: contained(principal.device),
