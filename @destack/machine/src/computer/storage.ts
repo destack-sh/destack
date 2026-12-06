@@ -231,6 +231,11 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
         });
     }
 
+    /** Locate a space's own folder. */
+    directory(space: Identifier<"space">): string {
+        return join(this.#options.directory, space);
+    }
+
     /** Close the spaces' sockets and their databases' host. */
     async [Symbol.asyncDispose](): Promise<void> {
         await this.#sockets[Symbol.asyncDispose]();

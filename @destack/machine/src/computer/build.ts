@@ -23,11 +23,12 @@ import { WorkingTree } from "./checkout/index.ts";
 import type { Machine } from "../machine/index.ts";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../error/index.ts";
+import type { LocalSpaceStorage } from "./storage.ts";
 
 /** A build's row as the run's actor reads it. */
 type BuildRow = SelectRecord<typeof build.table>;
 
-/** A build's package directory on this machine, removed on disposal. */
+/** A build's package directory on this machine, released on disposal. */
 type SourceDirectory = { readonly directory: string } & AsyncDisposable;
 
 /** The machine's builder, which compiles builds and pushes them to their spaces. */
@@ -38,23 +39,31 @@ export class Builder {
     readonly #compilers: CompilerPool;
     /** The host builtins' images, pulled once with all their files. */
     #images: Promise<readonly BuildImage[]> | undefined;
+    /** The spaces' storage with the repository trees. */
+    readonly #spaces: LocalSpaceStorage;
     /** The host the working trees are checked out on. */
     readonly #environment: LocalGitEnvironment;
-    /** The end of the last build in each checkout's mirror. */
-    readonly #mirrors = new Map<string, Promise<void>>();
+    /** The end of the last build in each working tree. */
+    readonly #trees = new Map<string, Promise<void>>();
 
-    /** Build on a machine with warm compilers on a host. */
-    constructor(machine: Machine, compilers: CompilerPool, environment: LocalGitEnvironment) {
-        // set the machine, its compilers and the host
+    /** Build on a machine with warm compilers and its spaces' repository trees. */
+    constructor(
+        machine: Machine,
+        compilers: CompilerPool,
+        spaces: LocalSpaceStorage,
+        environment: LocalGitEnvironment,
+    ) {
+        // set the machine, its compilers, the spaces' storage and the host
         this.#machine = machine;
         this.#compilers = compilers;
+        this.#spaces = spaces;
         this.#environment = environment;
     }
 
     /** Compile a build and push it to its space, answering its image. */
     async build(
         id: Identifier<"build">,
-        context: Pick<RunnerContext, "scope" | "call" | "signal" | "directory">,
+        context: Pick<RunnerContext, "scope" | "call" | "signal">,
     ): Promise<CompileOutput> {
         // read the build as the run's actor
         const { scope, signal } = context;
@@ -62,7 +71,7 @@ export class Builder {
         const [input] = MethodContext.results([build], [read], [await context.call(read)]);
 
         // open the source and its workspace
-        await using opened = await this.#open(input, context.directory, signal);
+        await using opened = await this.#open(input, signal);
         const workspacePackage = await this.#package(opened.directory);
         const implied = outputsOf(workspacePackage.root.packageJson);
         const outputs = input.outputs ?? Object.keys(implied);
@@ -152,7 +161,7 @@ export class Builder {
     }
 
     /** Open a build's source in a checkout's mirror, else fetch the commit. */
-    async #open(input: BuildRow, directory: string, signal: AbortSignal): Promise<SourceDirectory> {
+    async #open(input: BuildRow, signal: AbortSignal): Promise<SourceDirectory> {
         const { source } = input;
 
         // use a local checkout's mirror, else fetch the commit
@@ -166,7 +175,7 @@ export class Builder {
                 );
             }
 
-            return local ?? (await this.#fetch(source, input.scope, directory, isFrozen, signal));
+            return local ?? (await this.#fetch(source, input.scope, isFrozen, signal));
         }
         // compile a checkout of this machine from its working tree as it is
         else if (source.kind === "checkout") {
@@ -195,7 +204,7 @@ export class Builder {
         }
     }
 
-    /** Move a local checkout's mirror to a commit, absent without one. */
+    /** Switch a local checkout's mirror to a commit, absent without one. */
     async #local(
         source: CommitSource,
         isFrozen: boolean,
@@ -217,59 +226,75 @@ export class Builder {
             return undefined;
         }
 
-        // wait for the mirror's current build
-        const previous = this.#mirrors.get(found) ?? Promise.resolve();
-        const ended = Promise.withResolvers<void>();
-        this.#mirrors.set(
-            found,
-            previous.then(() => ended.promise),
-        );
-        await previous;
-
-        // move the mirror to the commit, reinstalling when unlocked or its lockfiles changed
-        try {
+        // switch the checkout's mirror to the commit
+        return await this.#switch(found, source, isFrozen, signal, async () => {
             const { path, isLockfileChanged } = await git.mirror(found, source.commit);
-            if (isLockfileChanged || !isFrozen) {
+
+            return { tree: path, isInstalling: isLockfileChanged || !isFrozen };
+        });
+    }
+
+    /** Switch a space's repository tree to a fetched commit. */
+    async #fetch(
+        source: CommitSource,
+        spaceId: Identifier<"space">,
+        isFrozen: boolean,
+        signal: AbortSignal,
+    ): Promise<SourceDirectory> {
+        // keep the tree in the space's folder
+        const environment = this.#environment;
+        const tree = join(this.#spaces.directory(spaceId), "repositories", source.repository);
+
+        return await this.#switch(tree, source, isFrozen, signal, async () => {
+            // fetch the commit, switch the tree to it and install
+            const lease = await (await this.#machine.space(spaceId)).lease(source.repository);
+            await GitLease.fetch(lease, source.commit, tree, environment, signal);
+            await new Git(environment).switch(tree, source.commit);
+
+            return { tree, isInstalling: true };
+        });
+    }
+
+    /** Switch a working tree to a commit after its last build. */
+    async #switch(
+        key: string,
+        source: CommitSource,
+        isFrozen: boolean,
+        signal: AbortSignal,
+        switchTree: () => Promise<{ readonly tree: string; readonly isInstalling: boolean }>,
+    ): Promise<SourceDirectory> {
+        // wait for the tree's current build
+        const end = await this.#enter(key);
+
+        // switch it, installing when asked
+        try {
+            const { tree, isInstalling } = await switchTree();
+            if (isInstalling) {
                 const registry = await this.#machine.registry();
-                await Workspace.install(path, this.#environment, { isFrozen, signal, registry });
+                await Workspace.install(tree, this.#environment, { isFrozen, signal, registry });
             }
 
             return {
-                directory: WorkingTree.package(path, source.directory).path,
-                [Symbol.asyncDispose]: async () => ended.resolve(),
+                directory: WorkingTree.package(tree, source.directory).path,
+                [Symbol.asyncDispose]: async () => end.resolve(),
             };
         } catch (error) {
-            ended.resolve();
+            end.resolve();
             throw error;
         }
     }
 
-    /** Fetch a commit into a step's directory and install its dependencies. */
-    async #fetch(
-        source: CommitSource,
-        spaceId: Identifier<"space">,
-        directory: string,
-        isFrozen: boolean,
-        signal: AbortSignal,
-    ): Promise<SourceDirectory> {
-        // lease the repository and check out the commit
-        const lease = await (await this.#machine.space(spaceId)).lease(source.repository);
-        const environment = this.#environment;
-        const root = join(directory, source.commit);
-        await environment.files.mkdir(root, { recursive: true });
-        const release = async () => this.#compilers.release(root);
-        try {
-            await GitLease.checkout(lease, source.commit, root, environment, signal);
-            const registry = await this.#machine.registry();
-            await Workspace.install(root, environment, { isFrozen, signal, registry });
-        } catch (error) {
-            await release();
-            throw error;
-        }
+    /** Wait for the last build in a working tree, and return this build's end. */
+    async #enter(tree: string): Promise<PromiseWithResolvers<void>> {
+        // queue this build's end after the last one
+        const previous = this.#trees.get(tree) ?? Promise.resolve();
+        const end = Promise.withResolvers<void>();
+        this.#trees.set(
+            tree,
+            previous.then(() => end.promise),
+        );
+        await previous;
 
-        return {
-            directory: WorkingTree.package(root, source.directory).path,
-            [Symbol.asyncDispose]: release,
-        };
+        return end;
     }
 }

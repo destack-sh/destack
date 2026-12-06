@@ -330,39 +330,50 @@ export class Git {
         root: string,
         commit: string,
     ): Promise<{ readonly path: string; readonly isLockfileChanged: boolean }> {
-        // place the mirror in the repository's Git directory, never running the repository's hooks
+        // place the mirror in the repository's Git directory
         const path = await this.#mirrorPath(root);
-        const hooks = ["-c", `core.hooksPath=${NULL_DEVICE[this.host.host.os]}`];
-        const writing = { timeout: MIRROR_MILLISECONDS };
 
-        // create it once, as a detached worktree sharing the repository's objects
+        // create it once as a detached worktree without hooks
         if (!(await this.host.files.exists(path))) {
             await this.#run(
                 root,
-                [...hooks, "worktree", "add", "--detach", "--force", path, commit],
-                writing,
+                [...this.#hooks, "worktree", "add", "--detach", "--force", path, commit],
+                { timeout: MIRROR_MILLISECONDS },
             );
 
             return { path, isLockfileChanged: true };
         }
 
+        return { path, isLockfileChanged: await this.switch(path, commit) };
+    }
+
+    /** Check a working tree out at a commit, and report whether its lockfiles changed. */
+    async switch(path: string, commit: string): Promise<boolean> {
+        // read the tree's commit
+        const head = ["rev-parse", "--verify", "--quiet", "HEAD"];
+        const read = await this.#run(path, head, {
+            timeout: GIT_TIMEOUT_MILLISECONDS,
+            accepted: [1],
+        });
+        const previous = read.code === 0 ? read.output.trim() : undefined;
+
         // move it to the commit, removing the files the commit lacks except installed dependencies
-        const previous = await this.#git(path, "rev-parse", "HEAD");
-        await this.#run(
-            path,
-            [...hooks, "checkout", "--quiet", "--force", "--detach", commit],
-            writing,
-        );
+        const writing = { timeout: MIRROR_MILLISECONDS };
+        const checkout = [...this.#hooks, "checkout", "--quiet", "--force", "--detach", commit];
+        await this.#run(path, checkout, writing);
         await this.#run(path, ["clean", "-ffdxq", "--exclude=node_modules"], writing);
 
         // compare the lockfiles of the previous commit and this one
+        if (previous === undefined) {
+            return true;
+        }
         const compared = ["diff", "--quiet", previous, commit, "--", LOCKFILES];
         const { code } = await this.#run(path, compared, {
             timeout: GIT_TIMEOUT_MILLISECONDS,
             accepted: [1],
         });
 
-        return { path, isLockfileChanged: code === 1 };
+        return code === 1;
     }
 
     /** Remove a working tree's build mirror, answering its path, absent without one. */
@@ -431,6 +442,11 @@ export class Git {
             variables: { ...this.host.process.variables, GIT_TERMINAL_PROMPT: "0" },
             timeout: REMOTE_GIT_MILLISECONDS,
         });
+    }
+
+    /** The options that keep Git from running a repository's hooks. */
+    get #hooks(): readonly string[] {
+        return ["-c", `core.hooksPath=${NULL_DEVICE[this.host.host.os]}`];
     }
 
     /** Run a Git command in a directory without user or system configuration. */
