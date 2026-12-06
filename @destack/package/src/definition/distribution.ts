@@ -1,5 +1,5 @@
 import type { Host } from "@destack/environment";
-import { Digest, found, present, schema } from "@destack/schema";
+import { Digest, type DigestCrypto, found, present, schema } from "@destack/schema";
 import { PackageError } from "../error/index.ts";
 import { PackageRole } from "./definition.ts";
 import { type PackageId, type PackageRelease, PackageVersion } from "./package.ts";
@@ -163,5 +163,16 @@ export class Distribution {
     /** Read the release the host ships of a package, undefined for none. */
     release(packageId: PackageId): PackageRelease | undefined {
         return this.releases.get(packageId);
+    }
+
+    /** Digest the release images it ships and the builtins among them, in sorted order. */
+    digest(crypto: DigestCrypto): Promise<Digest> {
+        return Digest.json(
+            {
+                images: [...this.images].toSorted(),
+                builtins: [...this.builtins.keys()].toSorted(),
+            },
+            crypto,
+        );
     }
 }
