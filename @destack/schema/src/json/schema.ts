@@ -82,7 +82,7 @@ const FORMAT_BUILDERS: Readonly<Record<string, readonly (() => z.ZodStringFormat
     cidrv6: [() => z.cidrv6()],
     e164: [() => z.e164()],
     jwt: [() => z.jwt()],
-    "date-time": [() => z.iso.datetime()],
+    "date-time": [() => z.iso.datetime(), () => z.iso.datetime({ offset: true })],
     date: [() => z.iso.date()],
     duration: [() => z.iso.duration()],
     credit_card: [() => z.creditCard()],

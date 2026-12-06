@@ -47,6 +47,7 @@ function declared() {
         payload: schema.base64(),
         day: schema.iso.date(),
         at: schema.iso.datetime(),
+        moment: schema.iso.datetime({ offset: true }),
         digest: schema.hash("sha256"),
         mark: schema.emoji(),
 
