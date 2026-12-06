@@ -154,20 +154,13 @@ export class InstallationController {
         await this.#span("target", () => this.target(call, requested));
     }
 
-    /** Establish its revision's types, write the states it requires and deploy it. */
+    /** Establish its revision's types and deploy it. */
     async deploy(call: InstallationCall): Promise<void> {
         // establish the types its revision declares, before a server of the space serves them
         const target = this.#target;
         await this.#span("establish", () =>
             InstallationController.establish(call, [target.id], this.#options),
         );
-
-        // write the states the space's revisions require while it moves, and reconcile its own storage
-        const scope = space.identifier(target.scope);
-        if (target.targetRevision?.id !== target.appliedRevision?.id) {
-            await this.#span("specify", () => this.#options.binder.specify(call, scope));
-        }
-        await this.#span("storage", () => this.#options.binder.reconcilePure(call, scope));
 
         // deploy the revision it targets now
         await this.#span("deploy", () => this.deployTargeted(call));

@@ -1505,15 +1505,16 @@ export class Space {
             reconcile: async (rows, reconciliation) => {
                 const isSuspended = rows.some((row) => row.suspendedAt !== null);
                 if (!isSuspended) {
-                    await this.apply(store, reconciliation);
+                    await this.apply(store, binder, reconciliation);
                 }
             },
         };
     }
 
     /** Deploy the revisions the plan targets on a primary, then serve them in this start. */
-    async apply(store: ObjectStore, reconciliation: Reconciliation): Promise<void> {
-        // deploy, serving what deployed even when one failed
+    async apply(store: ObjectStore, binder: Binder, reconciliation: Reconciliation): Promise<void> {
+        // declare the tables main replicates once applied, then deploy, serving what deployed even when one failed
+        await binder.declareReplicas(store, this.id);
         const serving = present(this.#start, `the serving of ${this.id}`);
         const failures =
             serving.role === "primary"

@@ -8,6 +8,7 @@ import { Plan } from "@destack/resource";
 import { Scope, Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { eq } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { Identifier, present, Digest, nth, schema } from "@destack/schema";
@@ -540,6 +541,38 @@ test("deploy across linked packages", async () => {
         // present it as its package declares itself, a service without a main view
         presented: [testIdentity.title, { icon: "cube" }, "blue", null],
     });
+});
+
+test("observe databases from their provisioner alone", async () => {
+    // install the pins, which add their tables to main, recording the telemetry
+    const { fixture, builds } = await openLinked(pinsPackage);
+    await fixture.install(builds.pins);
+    const recording = await Recording.read(fixture.simulation.telemetry);
+    const spans = new Map(recording.spans.map((span) => [span.spanContext().spanId, span]));
+
+    // walk from each observation of a database to the span starting its work
+    const observers = recording.logs
+        .filter(
+            (log) =>
+                log.eventName === "destack.status.observed" &&
+                String(log.attributes["destack.state"]).startsWith("database "),
+        )
+        .map((log) => {
+            let span = spans.get(present(log.spanContext, "the observation's span").spanId);
+            while (
+                span?.parentSpanContext !== undefined &&
+                spans.has(span.parentSpanContext.spanId)
+            ) {
+                span = spans.get(span.parentSpanContext.spanId);
+            }
+
+            return present(span, "the observation's outermost span").attributes[
+                "destack.controller.name"
+            ];
+        });
+
+    // observe the databases from the provision controller alone, main's applied tables among them
+    expect([...new Set(observers)]).toEqual(["destack.database.provision"]);
 });
 
 test("wait for a granted type", async () => {

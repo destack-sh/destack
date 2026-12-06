@@ -1463,6 +1463,16 @@ test("bind once addressed", async () => {
                     ),
                 ),
     );
+
+    // refuse again while the declared dependency is not selected, then select it
+    await fixture.simulation.idle();
+    fixture.expectRefusals([
+        [
+            "PRECONDITION_FAILED",
+            "BINDING_BLOCKED",
+            `cannot apply installations '${ids.package} tasks': bind them to their addresses first`,
+        ],
+    ]);
     await selectBinding(fixture, notes.id, "tasks", {
         type: "dependency",
         id: declared.id,

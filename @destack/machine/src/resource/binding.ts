@@ -1,7 +1,6 @@
 import {
     installation,
     ObjectBindingKind,
-    SPACE_PROVIDER,
     Binding,
     Database,
     database,
@@ -914,11 +913,12 @@ export class Binder {
             reads: [
                 // take a resource once its spec changes
                 { table: object.table, fields: ObjectController.fields(object.table) },
-                // take the space's resources once an installation targets another revision
+                // take the space's resources once an installation targets another revision, which its plan observes
                 {
                     table: installation.table,
                     fields: ["targetRevisionId", "deletedAt"],
                     on: { scope: "scope" },
+                    isObserving: true,
                 },
                 // take them once a deployment runs or stops running a revision
                 {
@@ -1005,66 +1005,18 @@ export class Binder {
         }));
     }
 
-    /** Write the states a space's revisions require of its resources, in the call's transaction. */
-    async specify(call: MethodContext, scope: Identifier<"space">): Promise<void> {
-        // read the space's approval threshold
-        const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
-        const served = await reader.read(space.table).findFirst({ where: { id: scope } });
-        if (served === undefined) {
+    /** Declare the tables main replicates once it applied them, which replicas write and retire. */
+    async declareReplicas(store: ObjectStore, scope: Identifier<"space">): Promise<void> {
+        // read the space's main database, absent before its row arrives
+        const main = await Database.mainMaybe(store.database.snapshot(), scope);
+        if (main === undefined) {
             return;
         }
 
-        // specify each resource whose states or threshold moved
-        const { store } = call.execution;
-        for (const object of this.#resourceObjects()) {
-            const rows = await reader.read(object.table).findMany({ where: { scope } });
-            for (const row of rows) {
-                const input = await this.#specification(
-                    reader,
-                    store,
-                    object,
-                    row,
-                    served.approval,
-                );
-                if (input !== undefined) {
-                    await call.mutate(store.as(object), [object.call("specify", input)]);
-                }
-            }
-        }
-    }
-
-    /** Reconcile in the call the resources whose provider creates nothing outside the store. */
-    async reconcilePure(call: MethodContext, scope: Identifier<"space">): Promise<void> {
-        // read the space's resources of every kind
-        const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
-        const { store } = call.execution;
-        for (const object of this.#resourceObjects()) {
-            const rows = await reader.read(object.table).findMany({ where: { scope } });
-            for (const row of rows) {
-                // reconcile one whose desired states are not applied, the space's own database at the commit
-                const desired = [...row.states, ...row.drainingStates];
-                const isApplied =
-                    row.reference !== null &&
-                    desired.join() === row.appliedStates.join() &&
-                    Provisioned.isSynced(row);
-                const isOwn = (row.provider ?? row.placement?.provider) === SPACE_PROVIDER;
-                if (!isApplied && isOwn) {
-                    await store.reconcileResource(call, object, row, async (record, states) => {
-                        Binder.#migrateAtCommit(call, record.id, states, []);
-                    });
-                } else if (!isApplied && row.deletedAt === null && store.isPure(object, row)) {
-                    await store.reconcileResource(call, object, row);
-                }
-
-                // declare the tables main replicates once it applied them, which replicas write and retire
-                const isMain = object === database && row.name === MAIN_DATABASE;
-                const reconciled = isApplied
-                    ? row
-                    : await reader.read(object.table).findFirst({ where: { id: row.id } });
-                if (isMain && desired.join() === reconciled?.appliedStates.join()) {
-                    store.database.state.declare(this.#replicatedTables);
-                }
-            }
+        // declare them once its provisioner applied every state it desires
+        const desired = [...main.states, ...main.drainingStates];
+        if (desired.join() === main.appliedStates.join()) {
+            store.database.state.declare(this.#replicatedTables);
         }
     }
 
