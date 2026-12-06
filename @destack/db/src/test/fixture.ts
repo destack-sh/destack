@@ -4,6 +4,7 @@ import {
     type SimulationImageStore,
 } from "@destack/environment/simulation";
 import { type JsonValue, present, schema } from "@destack/schema";
+import { beforeAll } from "@destack/test";
 import { testImageStore } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { testSimulation, testSimulationOptions } from "@destack/test/world";
@@ -16,6 +17,9 @@ import { TestDatabase } from "./database.ts";
 
 /** The node a fixture world's databases run as. */
 const WORLD_NODE = "world";
+
+/** The longest a world's image build takes: 100 s, twice 3x the 15.9 s measured locally. */
+const BUILD_MILLISECONDS = 100_000;
 
 /** What a fixture world keeps of itself in its image: its value and the databases it opened. */
 const WorldRecord = schema.object({
@@ -110,6 +114,15 @@ export const FixtureWorld = {
         return await run.store.image(`world/${world.name}`, (directory: string) =>
             build(world, directory, run),
         );
+    },
+
+    /** Build a fixture world's image before a file's tests, outside any test's timeout. */
+    prepare<Value extends JsonValue, Databases extends FixtureWorldDatabases>(
+        world: FixtureWorld<Value, Databases>,
+    ): void {
+        beforeAll(async () => {
+            await FixtureWorld.image(world, { store: await testImageStore(), variables: {} });
+        }, BUILD_MILLISECONDS);
     },
 
     /** Copy a fixture world from the run's images, bridged when asked. */
