@@ -20,6 +20,7 @@ import { testHost } from "@destack/test/host";
 import { canonicalize, nth, found, PlainDate, TimeZone } from "@destack/schema";
 import { ControlLoop, type Controller, type Cursor, type Watch } from "./control.ts";
 import { now } from "../query/now.ts";
+import type { Watermark } from "../log/index.ts";
 import { waitAborted, yieldToEventLoop } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
 import { Failure } from "@destack/error";
@@ -281,6 +282,37 @@ test("reconcile pending rows", async () => {
         ['{"id":"refused"}'],
         [{ scope: "@destack/db", name: "Failure", message: "refused" }],
     ]);
+});
+
+test("pass a change's watermarks", async () => {
+    // note each pass's watermarks
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    await write([{ id: "listed", status: "open", dueAt: 0 }]);
+    const passes: (readonly Watermark[])[] = [];
+    const controller: Controller<typeof job> = {
+        name: "job",
+        table: job,
+        when: { status: "open" },
+        reconcile: async (_rows, reconciliation) => {
+            passes.push(reconciliation.after);
+        },
+    };
+    running(
+        new ControlLoop(database, [{ projections: [], controllers: [controller], cursors: [] }]),
+    );
+
+    // open a job after a watermark
+    await waitEqual(simulation, () => passes, [[]]);
+    const watermark = { scope: "universe", log: "log", epoch: "epoch", sequence: 4 };
+    await database.transaction(async (transaction) => {
+        await transaction
+            .insert(job)
+            .values({ id: "open", scope: "space", status: "open", dueAt: 0 })
+            .execute();
+        await transaction.log.attribute(null, [watermark]);
+    });
+    await waitEqual(simulation, () => passes, [[], [watermark]]);
 });
 
 test("report why keys are due", async () => {

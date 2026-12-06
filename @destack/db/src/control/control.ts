@@ -2,7 +2,7 @@ import type { DatabaseConnection } from "../database/index.ts";
 import { DatabaseError } from "../error/index.ts";
 import { LockHolder } from "../limit/index.ts";
 import type { Tracker } from "../tracker/index.ts";
-import { Change, LogColumn } from "../log/index.ts";
+import { Change, LogColumn, type Watermark } from "../log/index.ts";
 import type { LogCursor } from "../log/log.ts";
 import { LOG, LOG_CHECKPOINT } from "../log/schema.ts";
 import { and, eq, gt, gte, lte, min, or, type SQL, sql } from "../sql/index.ts";
@@ -81,6 +81,8 @@ interface DueKey {
     wake: Wake;
     /** The spans of the transactions whose changes made it due. */
     readonly links: Link[];
+    /** The transactions that made it due. */
+    readonly transactions: Set<string>;
 }
 
 /** The most matching rows one reconciliation takes: 1,000 rows of about 0.5 KB, half a megabyte. */
@@ -226,6 +228,8 @@ export interface Reconciliation {
     readonly signal: AbortSignal;
     /** Wait for the key's rows to change again while it reconciles. */
     readonly changed: () => Promise<void>;
+    /** The watermarks the key's writes follow. */
+    readonly after: readonly Watermark[];
 }
 
 /** One running follow of a key, which reports once it caught up with its source. */
@@ -1885,7 +1889,12 @@ export class ControlLoop {
 
         // find the due key, new without a time yet
         const known = due.get(key);
-        const entry: DueKey = known ?? { at: Infinity, wake: "change", links: [] };
+        const entry: DueKey = known ?? {
+            at: Infinity,
+            wake: "change",
+            links: [],
+            transactions: new Set(),
+        };
         due.set(key, entry);
 
         // take the earliest time and what set it, counting a key a change made due or due sooner
@@ -1899,6 +1908,11 @@ export class ControlLoop {
                     "db.collection.name": by.table[TABLE].sqlName,
                 });
             }
+        }
+
+        // note the transaction
+        if (typeof by !== "string" && by.transaction !== null) {
+            entry.transactions.add(by.transaction);
         }
 
         // link the key's pass to the span of a change's transaction, once
@@ -2158,9 +2172,9 @@ export class ControlLoop {
             } else {
                 this.#queue.pop();
                 const { due } = next.controller;
-                const { wake, links } = found(due, next.key);
+                const { wake, links, transactions } = found(due, next.key);
                 due.delete(next.key);
-                taken = { runnable: { ...next, wake, links } };
+                taken = { runnable: { ...next, wake, links, transactions: [...transactions] } };
                 break;
             }
         }
@@ -2547,10 +2561,14 @@ export class ControlLoop {
 
     /** Reconcile a key while the loop leads its controller. */
     async #locked(
-        work: Due,
+        work: Pass,
         stopped: AbortSignal,
         reconcile: (reconciliation: Reconciliation) => Promise<void>,
     ): Promise<void> {
+        // read the watermarks the writes follow
+        // NOTE #Incomplete: a key its listing made due follows none, such as after a restart
+        const after = await this.database.log.after(work.transactions);
+
         // wait for the key's changes while it reconciles
         const changed = () => {
             // add a waiter the key's next change resolves
@@ -2564,7 +2582,7 @@ export class ControlLoop {
         // reconcile without a lock
         const holder = this.#holder;
         if (holder === undefined) {
-            return reconcile({ key: work.key, signal: stopped, changed });
+            return reconcile({ key: work.key, signal: stopped, changed, after });
         }
 
         // lead the controller, its keys sharing one take of its lock, counting the releases since
@@ -2599,7 +2617,7 @@ export class ControlLoop {
             return undefined;
         }
 
-        return reconcile({ key: work.key, signal: stopped, changed });
+        return reconcile({ key: work.key, signal: stopped, changed, after });
     }
 
     /** Schedule the host's wake-up at the earliest due time, once per change. */
@@ -2734,6 +2752,8 @@ interface Pass extends Due {
     readonly wake: Wake;
     /** The spans of the transactions whose changes made the key due. */
     readonly links: readonly Link[];
+    /** The transactions that made the key due. */
+    readonly transactions: readonly string[];
 }
 
 /** Due keys in a binary min-heap by due time. */

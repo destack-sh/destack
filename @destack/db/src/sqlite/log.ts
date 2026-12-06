@@ -62,7 +62,8 @@ function createSQLiteLog(namespace?: string): readonly string[] {
         )`,
         `CREATE TABLE IF NOT EXISTS ${name(LOG_ACTOR)} (
             "transaction" TEXT PRIMARY KEY,
-            actor TEXT NOT NULL
+            actor TEXT,
+            after TEXT NOT NULL
         )`,
         ...createEpoch(namespace),
     ];

@@ -1,4 +1,4 @@
-import { nth, present, schema } from "@destack/schema";
+import { type JsonValue, nth, present, schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { asc, eq, sql } from "../sql/index.ts";
@@ -9,6 +9,7 @@ import { unique, uniqueIndex } from "../table/constraint.ts";
 import { ChangeSet, Transaction, ReadSet } from "./commit.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { LOG } from "./schema.ts";
+import type { Watermark } from "./position.ts";
 import { STATE } from "../migration/state.ts";
 import { testSimulation } from "@destack/test/world";
 
@@ -1690,7 +1691,7 @@ test("attribute to the actor", async () => {
     const actor = { subject: "ada", actors: ["agent"] };
     const written = await database.transaction(async (transaction) => {
         await transaction.insert(member).values({ id: "ada", scope: "s", role: "owner" }).execute();
-        await transaction.log.attribute(actor);
+        await transaction.log.attribute(actor, []);
 
         return present(await transaction.log.transaction(), "the logged transaction");
     });
@@ -1700,4 +1701,31 @@ test("attribute to the actor", async () => {
     await database.log.compact(world.clock.now() + 1000, world.clock.now());
     const after = await database.log.actors([written]);
     expect([before.get(written), after.size]).toEqual([actor, 0]);
+});
+
+test("record each transaction's watermarks", async () => {
+    // write two members, one by a replica
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const shared = { scope: "u", log: "l", epoch: "e", sequence: 3 };
+    const other = { scope: "v", log: "m", epoch: "e", sequence: 7 };
+    const write = (id: string, actor: JsonValue | null, after: readonly Watermark[]) =>
+        database.transaction(async (transaction) => {
+            await transaction.insert(member).values({ id, scope: "s", role: "owner" }).execute();
+            await transaction.log.attribute(actor, after);
+
+            return present(await transaction.log.transaction(), "the logged transaction");
+        });
+    const first = await write("ada", { subject: "ada" }, [shared]);
+    const second = await write("bob", null, [shared, other]);
+
+    // read each watermark once, and one actor
+    const after = await database.log.after([first, second]);
+    const actors = await database.log.actors([first, second]);
+    expect({ after, actors: [...actors.keys()] }).toEqual({
+        after: [shared, other],
+        actors: [first],
+    });
 });

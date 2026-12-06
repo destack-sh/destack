@@ -5,5 +5,11 @@ export function reconciliation(
     signal: AbortSignal = new AbortController().signal,
     key = "key",
 ): Following {
-    return { key, signal, changed: () => new Promise<void>(() => {}), synced: () => {} };
+    return {
+        key,
+        signal,
+        changed: () => new Promise<void>(() => {}),
+        synced: () => {},
+        after: [],
+    };
 }

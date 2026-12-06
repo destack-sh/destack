@@ -21,7 +21,14 @@ import {
 import { createLog } from "./trigger.ts";
 import { LogEntry, type SequencedEntry } from "./entry.ts";
 import type { TailRead } from "./tail.ts";
-import { committedEntry, latestOf, LogColumn, selectHead, type LogPosition } from "./position.ts";
+import {
+    committedEntry,
+    latestOf,
+    LogColumn,
+    selectHead,
+    type LogPosition,
+    Watermark,
+} from "./position.ts";
 import { Snapshot, type Rewind } from "./snapshot.ts";
 import type { Row } from "../table/row.ts";
 import { Key } from "../query/key.ts";
@@ -491,20 +498,46 @@ export class Log {
         return await this.database.driver.transaction?.identity.id();
     }
 
-    /** Record who wrote the open transaction, and for whom, refusing one without an identity. */
-    async attribute(actor: JsonValue): Promise<void> {
+    /** Record the open transaction's actor and the watermarks it follows. */
+    async attribute(actor: JsonValue | null, after: readonly Watermark[]): Promise<void> {
         // require the open transaction's identity
         const id = await this.transaction();
         if (id === undefined) {
             throw new Error("cannot attribute the transaction: the log gives it no identity");
         }
 
-        // record the actor once per transaction
+        // record them once per transaction
         await this.database.run(sql`
-            INSERT INTO ${sql.relation(LOG_ACTOR)} ("transaction", actor)
-            VALUES (${id}, ${JSON.stringify(actor)})
+            INSERT INTO ${sql.relation(LOG_ACTOR)} ("transaction", actor, after)
+            VALUES (${id}, ${actor === null ? null : JSON.stringify(actor)}, ${JSON.stringify(after)})
             ON CONFLICT ("transaction") DO NOTHING
         `);
+    }
+
+    /** Read the watermarks some transactions follow. */
+    async after(transactions: readonly string[]): Promise<Watermark[]> {
+        // read each transaction once
+        const unique = [...new Set(transactions)];
+        const rows =
+            unique.length === 0
+                ? []
+                : await this.database.all(sql`
+                      SELECT after FROM ${sql.relation(LOG_ACTOR)}
+                      WHERE "transaction" IN (${sql.join(
+                          unique.map((id) => sql`${id}`),
+                          sql.raw(", "),
+                      )})
+                  `);
+
+        // parse SQLite's text and PostgreSQL's JSON, each watermark once
+        const watermarks = rows.flatMap((row) => {
+            const after = row["after"];
+            const value: unknown = typeof after === "string" ? JSON.parse(after) : after;
+
+            return schema.array(Watermark).parse(value);
+        });
+
+        return [...new Map(watermarks.map((each) => [JSON.stringify(each), each])).values()];
     }
 
     /** Read the actors of some logged transactions, by transaction, absent for one without. */
@@ -516,7 +549,7 @@ export class Log {
                 ? []
                 : await this.database.all(sql`
                       SELECT "transaction", actor FROM ${sql.relation(LOG_ACTOR)}
-                      WHERE "transaction" IN (${sql.join(
+                      WHERE actor IS NOT NULL AND "transaction" IN (${sql.join(
                           unique.map((id) => sql`${id}`),
                           sql.raw(", "),
                       )})

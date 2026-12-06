@@ -66,7 +66,8 @@ function createLogTables(): string[] {
         )`,
         `CREATE TABLE IF NOT EXISTS ${quote(LOG_ACTOR)} (
             "transaction" TEXT PRIMARY KEY,
-            actor JSONB NOT NULL
+            actor JSONB,
+            after JSONB NOT NULL
         )`,
     ];
 }
