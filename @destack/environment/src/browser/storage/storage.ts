@@ -4,6 +4,8 @@ export interface Storage {
     readonly getItem: (key: string) => string | null;
     /** Write a key's value. */
     readonly setItem: (key: string, value: string) => void;
+    /** Remove a key and its value. */
+    readonly removeItem: (key: string) => void;
     /** Ask the browser to keep the origin's storage under pressure, answering whether it will. */
     readonly persist: () => Promise<boolean>;
 }
@@ -14,6 +16,7 @@ export const Storage: { readonly system: Storage } = {
     system: {
         getItem: (key) => localStorage.getItem(key),
         setItem: (key, value) => localStorage.setItem(key, value),
+        removeItem: (key) => localStorage.removeItem(key),
         persist: () => navigator.storage.persist(),
     },
 };
