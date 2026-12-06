@@ -64,7 +64,7 @@ const card = defineObject(
         },
     },
     (method) => ({
-        list: method.list("read"),
+        list: method.list(),
         create: method.create("edit"),
         update: method.update("edit"),
     }),

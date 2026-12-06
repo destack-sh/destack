@@ -48,7 +48,7 @@ const card = defineObject(
         },
     },
     (method) => ({
-        list: method.list("read"),
+        list: method.list(),
         create: method.create("edit"),
     }),
 );
@@ -378,7 +378,7 @@ const visit = defineObject(
         },
         fields: { activity: field.string() },
     },
-    (method) => ({ list: method.list("read") }),
+    (method) => ({ list: method.list() }),
 );
 
 /** List the rounds and visits a search for nothing finds. */

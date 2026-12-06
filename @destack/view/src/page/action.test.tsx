@@ -527,7 +527,7 @@ const card = defineObject(
         traits: [searchable({ text: ["title"] })],
     },
     (method) => ({
-        list: method.list("read"),
+        list: method.list(),
         create: method.create("edit"),
         update: method.update("edit"),
         delete: method.delete("edit"),
@@ -704,7 +704,7 @@ test("offer the actions the caller may run", async () => {
             access: { permissions: { read: relation("owner"), edit: none() } },
         },
         (method) => ({
-            list: method.list("read"),
+            list: method.list(),
             create: method.create("read"),
             update: method.update("edit"),
             delete: method.delete("read"),
@@ -773,7 +773,7 @@ test("ask for the fields the caller may write", async () => {
             },
         },
         (method) => ({
-            list: method.list("read"),
+            list: method.list(),
             create: method.create("read"),
             update: method.update("edit", { fields: ["stage", "level", "body"] }),
         }),
@@ -855,7 +855,7 @@ test("offer the next states", async () => {
             access: { permissions: { read: relation("owner"), edit: relation("owner") } },
         },
         (method) => ({
-            list: method.list("read"),
+            list: method.list(),
             create: method.create("read"),
             update: method.update("edit", { fields: ["state"] }),
         }),
@@ -1013,7 +1013,7 @@ test("take stored types people search at a replica's level for any object", () =
             fields: {},
             access: { permissions: { read: none() } },
         },
-        (method) => ({ list: method.list("read") }),
+        (method) => ({ list: method.list() }),
     );
     const cursor = defineObject(
         {
@@ -1025,7 +1025,7 @@ test("take stored types people search at a replica's level for any object", () =
             fields: {},
             access: { permissions: { read: none() } },
         },
-        (method) => ({ list: method.list("read") }),
+        (method) => ({ list: method.list() }),
     );
     const deck = defineObject(
         {
@@ -1036,7 +1036,7 @@ test("take stored types people search at a replica's level for any object", () =
             fields: {},
             access: { permissions: { read: none() } },
         },
-        (method) => ({ list: method.list("read") }),
+        (method) => ({ list: method.list() }),
     );
     const replica = { $scope: "board-1", $objects: [card, entry, cursor, deck, board] };
     const actions = new ActionRegistry();
