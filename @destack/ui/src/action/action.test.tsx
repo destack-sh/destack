@@ -554,7 +554,7 @@ function drawTask() {
 }
 
 test("show and change the set value", async () => {
-    // read the value, open the choices and pick the second
+    // read the value and open its menu
     const { container, status } = drawTask();
     await wait(0);
     flush();
@@ -563,23 +563,34 @@ test("show and change the set value", async () => {
     button?.click();
     await wait(0);
     flush();
-    const items = [...document.querySelectorAll<HTMLElement>("[data-slot=command-item]")];
-    const listed = items.map((item) => [
-        item.textContent,
-        item.querySelector("[role=img]")?.getAttribute("aria-label"),
-    ]);
-    const isBeside = document.querySelector("[data-slot=popover-content]") !== null;
-    items[1]?.click();
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+    const listed = items.map((item) => [item.textContent, item.getAttribute("aria-checked")]);
+    const searching = document.querySelector<HTMLInputElement>("[data-slot=menu-search]");
+    const search = searching?.getAttribute("placeholder");
+
+    // search for the second, then pick it
+    if (searching !== null) {
+        searching.value = "don";
+        searching.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+    await wait(0);
+    flush();
+    const found = [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+    const titles = found.map((item) => item.textContent);
+    found[0]?.click();
     await wait(0);
     flush();
 
-    expect({ before, listed, isBeside, status: status(), after: button?.textContent }).toEqual({
+    // expect the set value marked, a search titled by the input that finds one, and the new value
+    const shown = { before, listed, search, titles, after: button?.textContent };
+    expect({ ...shown, status: status() }).toEqual({
         before: "To do",
         listed: [
-            ["To do1", "Chosen"],
-            ["Done2", undefined],
+            ["To do", "true"],
+            ["Done", "false"],
         ],
-        isBeside: true,
+        search: "status",
+        titles: ["Done"],
         status: "done",
         after: "Done",
     });

@@ -52,6 +52,7 @@ import {
     type ValuesOf,
 } from "@destack/object";
 import {
+    Autocomplete,
     AutocompleteContext,
     type AutocompleteControl,
     AutocompleteInput,
@@ -388,6 +389,8 @@ export class MenuControl<Payload = unknown> {
     #focus: MenuFocus;
     /** Whether the trigger takes the focus back once the menu hides. */
     #isReturningFocus: boolean;
+    /** How the menu opens and closes. */
+    readonly #options: MenuOptions;
     /** Stop placing the shown menu beside its trigger. */
     #unplace: () => void;
     /** The way of a pointer from a submenu's trigger to its submenu. */
@@ -404,7 +407,7 @@ export class MenuControl<Payload = unknown> {
     /** Create a closed menu, a submenu under a parent, filtered by a given search. */
     constructor(
         parent: MenuControl | null,
-        options: OpenProperties = {},
+        options: MenuOptions = {},
         search?: AutocompleteControl,
     ) {
         // follow the controlled state, else the menu's own, without elements yet
@@ -428,6 +431,7 @@ export class MenuControl<Payload = unknown> {
         this.#content = undefined;
         this.#focus = "first";
         this.#isReturningFocus = false;
+        this.#options = options;
         this.#unplace = () => undefined;
         this.#children = new Set();
         this.polygon = new SafePolygon();
@@ -485,7 +489,14 @@ export class MenuControl<Payload = unknown> {
             this.#dismissal.stop();
             this.#unplace();
             content.hidePopover();
-            if (this.#isReturningFocus) {
+
+            // move the focus where the owner asks
+            const finalFocus = untrack(() => this.#options.finalFocus);
+            if (this.#isReturningFocus && finalFocus !== undefined) {
+                finalFocus();
+            }
+            // else back to the trigger
+            else if (this.#isReturningFocus) {
                 focusIn(untrack(this.state.trigger)?.element);
             }
         }
@@ -716,11 +727,17 @@ export interface MenuItemJoin extends Record<"ref", (element: HTMLElement) => vo
 }
 
 /** The properties of a top menu's root. */
-export interface MenuRootProperties<Payload = unknown> extends OpenProperties {
+export interface MenuRootProperties<Payload = unknown> extends MenuOptions {
     /** The menu that triggers elsewhere open, which holds the open state in the root's place. */
     readonly control?: MenuControl<Payload>;
     /** The trigger and content, or what it shows for the trigger it opened from. */
     readonly children?: OpenChildren<Payload>;
+}
+
+/** How a menu opens and closes. */
+export interface MenuOptions extends OpenProperties {
+    /** Move the focus once the menu closes, to its trigger without one, as Base UI's finalFocus. */
+    readonly finalFocus?: (() => void) | undefined;
 }
 
 /** The selected value of a radio group in a menu. */
@@ -1401,7 +1418,7 @@ export interface MenuActionProperties<Inputs extends ActionInputs = ActionInputs
     /** Where it runs, where the menu opened by default. */
     readonly element?: Element | null;
     /** The values the item gives, the rest from where it runs. */
-    readonly given?: Partial<ValuesOf<Inputs>>;
+    readonly given?: Partial<ValuesOf<Inputs>> | undefined;
     /** The icon before the title. */
     readonly icon?: IconDrawing;
     /** The title, the action's by default. */
@@ -1424,7 +1441,7 @@ export function MenuAction<Inputs extends ActionInputs>(
         action: properties.action,
         element: element(),
         given: properties.given,
-        isFollowed: control.root().isOpen(),
+        isFollowed: false,
     }));
     const title = () => (
         <>
@@ -1467,51 +1484,87 @@ export function MenuAction<Inputs extends ActionInputs>(
                     </Show>
                 }
             >
-                {(input) => (
+                {/* Submenu that picks the input, searched by its own field */}
+                <Autocomplete filter={null}>
                     <Menu>
                         <MenuSubTrigger>
                             {title()}
                             {shortcut()}
                         </MenuSubTrigger>
                         <MenuContent side="right" align="start">
-                            <Show
-                                when={own.isListed()}
-                                fallback={<MenuValue state={own} input={input()} />}
-                            >
-                                <MenuChoices
-                                    action={properties.action}
-                                    state={own}
-                                    isRepeated={properties.action.isRepeated}
-                                />
-                            </Show>
+                            <MenuActionInput
+                                action={properties.action}
+                                element={element()}
+                                given={properties.given}
+                            />
                         </MenuContent>
                     </Menu>
-                )}
+                </Autocomplete>
             </Show>
         </Show>
     );
 }
 
-/** Render the choices of an action's one input as the menu's items, marking those it has. */
-export function MenuActionChoices<Inputs extends ActionInputs>(
+/** Render the one input of an action as the menu's content: its choices, else its value. */
+export function MenuActionInput<Inputs extends ActionInputs>(
     properties: Omit<MenuActionProperties<Inputs>, "icon" | "children">,
 ): JSX.Element {
-    // follow the action where the menu opened, while it is open
+    // follow the action where the menu opened while it is open, its choices by the menu's search
+    const actions = useActions();
     const control = useMenu();
+    const locale = useLocale();
+    const search = useContext(AutocompleteContext);
+    const element = () =>
+        properties.element === undefined ? control.origin() : properties.element;
     const own = useAction(() => ({
         action: properties.action,
-        element: properties.element === undefined ? control.origin() : properties.element,
+        element: element(),
         given: properties.given,
         isFollowed: control.root().isOpen(),
+        text: search?.value() ?? "",
     }));
+    const input = () => (own.isEnabled() ? own.input() : undefined);
 
     return (
-        <Show when={own.isEnabled() && own.isListed()}>
-            <MenuChoices
-                action={properties.action}
-                state={own}
-                isRepeated={properties.action.isRepeated}
-            />
+        <Show when={input()}>
+            {(asked) => (
+                <Show
+                    when={own.isListed()}
+                    fallback={
+                        <Show
+                            when={MenuValue.isTaken(asked())}
+                            fallback={
+                                // leave an input the menu cannot take to the action's own asking
+                                <MenuItem onSelect={() => own.start()}>
+                                    {actions.sentence(
+                                        properties.action,
+                                        element(),
+                                        locale,
+                                        properties.given,
+                                    )}
+                                </MenuItem>
+                            }
+                        >
+                            <MenuValue state={own} input={asked()} />
+                        </Show>
+                    }
+                >
+                    {/* Search where the menu has one, then the choices it finds */}
+                    <Show when={search}>
+                        <MenuSearch
+                            aria-label={asked().title(locale)}
+                            placeholder={asked().title(locale)}
+                        />
+                        <MenuSeparator />
+                    </Show>
+                    <MenuChoices
+                        action={properties.action}
+                        state={own}
+                        isRepeated={properties.action.isRepeated}
+                    />
+                    <MenuEmpty />
+                </Show>
+            )}
         </Show>
     );
 }

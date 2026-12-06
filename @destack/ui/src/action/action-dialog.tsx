@@ -240,7 +240,7 @@ export function ActionDialog(): JSX.Element {
                         async (input) =>
                             [
                                 input.name,
-                                await actions.choices(action, input, element, locale),
+                                await actions.choices(action, input, element, "", locale),
                             ] as const,
                     ),
             ),

@@ -138,6 +138,37 @@ export const textEditorFormatFromBubble = defineScenario({
     ],
 });
 
+/** Turn a line into a quote from the bubble's block select, then open its colors. */
+export const textEditorTurnFromBubble = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "turnFromBubble",
+    description: t`Turn a line into a quote from the bubble's block select, then open its colors.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."Ship it".split("").map((key) => ({ press: key })),
+        ..."Ship it".split("").map(() => ({ press: "Shift+ArrowLeft" })),
+        {
+            click: { role: "button", name: "Turn into: Text" },
+            then: [{ visible: { role: "menuitemradio", name: "Quote" }, is: true }],
+        },
+        ..."quo".split("").map((key) => ({ press: key })),
+        {
+            click: { role: "menuitemradio", name: "Quote" },
+            then: [
+                { count: { css: "blockquote" }, is: 1 },
+                { focused: {}, is: "Notes" },
+            ],
+        },
+        {
+            click: { role: "button", name: "Color" },
+            then: [{ count: { role: "menuitemradio", name: "Red" }, is: 2 }],
+        },
+    ],
+});
+
 /** Duplicate a todo and turn another into a heading from the handle beside them. */
 export const textEditorActFromHandle = defineScenario({
     of: TextEditor,

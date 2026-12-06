@@ -10,11 +10,13 @@ import {
     omit,
     Show,
     useAction,
-    useActions,
     useLocale,
     onSettled,
 } from "@destack/view";
+import { Autocomplete } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
+import { MenuActionInput } from "../menu/index.ts";
 import { LazyIcon } from "../icon/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -50,16 +52,17 @@ export interface ActionSelectProperties<Inputs extends ActionInputs = ActionInpu
     readonly icon?: IconName | undefined;
     /** Render the values it has, each with its icon and title by default. */
     readonly children?: (chosen: readonly Choice[]) => JSX.Element;
+    /** Move the focus once its menu closes, to the button without one. */
+    readonly finalFocus?: (() => void) | undefined;
 }
 
-/** Render a button that shows the value an action sets, and picks another beside it. */
+/** Render a button that shows the value an action sets, and picks another in its menu. */
 export function ActionSelect<Inputs extends ActionInputs>(
     properties: ActionSelectProperties<Inputs>,
 ): JSX.Element {
     // read the input it asks for, and the choices where the button stands
-    const actions = useActions();
     const locale = useLocale();
-    const rest = omit(properties, "action", "placeholder", "icon", "children");
+    const rest = omit(properties, "action", "placeholder", "icon", "children", "finalFocus");
     const [button, setButton] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
@@ -118,35 +121,50 @@ export function ActionSelect<Inputs extends ActionInputs>(
     );
 
     return (
-        <Button
-            variant="ghost"
-            size="sm"
-            data-slot="action-select"
-            data-action={properties.action.name}
-            aria-haspopup="dialog"
-            aria-label={label()}
-            {...mergeProperties(
-                {
-                    ref: (element: HTMLElement) => {
-                        created = element;
-                    },
-                    onClick: (event: MouseEvent & { readonly currentTarget: HTMLElement }) =>
-                        actions.start(properties.action, event.currentTarget),
-                },
-                rest,
-            )}
-        >
-            <Show
-                when={isSet() || (chosen().length > 0 && properties.children !== undefined)}
-                fallback={
-                    <>
-                        {mark()}
-                        <span {...style.attrs(styles.text, styles.empty)}>{nothing()}</span>
-                    </>
-                }
-            >
-                {properties.children === undefined ? standard() : properties.children(chosen())}
-            </Show>
-        </Button>
+        <Autocomplete filter={null}>
+            <DropdownMenu finalFocus={properties.finalFocus}>
+                {/* Button that shows the values */}
+                <DropdownMenuTrigger
+                    render={(attributes) => (
+                        <Button
+                            {...mergeProperties(
+                                mergeProperties(attributes, {
+                                    variant: "ghost" as const,
+                                    size: "sm" as const,
+                                    "data-slot": "action-select",
+                                    "data-action": properties.action.name,
+                                    get "aria-label"() {
+                                        return label();
+                                    },
+                                    ref: (element: HTMLElement) => {
+                                        created = element;
+                                    },
+                                }),
+                                rest,
+                            )}
+                        />
+                    )}
+                >
+                    <Show
+                        when={isSet() || (chosen().length > 0 && properties.children !== undefined)}
+                        fallback={
+                            <>
+                                {mark()}
+                                <span {...style.attrs(styles.text, styles.empty)}>{nothing()}</span>
+                            </>
+                        }
+                    >
+                        {properties.children === undefined
+                            ? standard()
+                            : properties.children(chosen())}
+                    </Show>
+                </DropdownMenuTrigger>
+
+                {/* Menu that picks another */}
+                <DropdownMenuContent align="start">
+                    <MenuActionInput action={properties.action} />
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </Autocomplete>
     );
 }

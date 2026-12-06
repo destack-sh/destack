@@ -1730,6 +1730,11 @@
             "locations": ["src/badge/badge.scenario.tsx"],
             "translation": "O estado de uma nota e o número de comentários."
         },
+        "1m0f6ytjceqk5": {
+            "source": "Turn a line into a quote from the bubble's block select, then open its colors.",
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "translation": "Transformar uma linha numa citação pelo seletor de bloco da bolha e abrir as suas cores."
+        },
         "1m1lwogmpqiyq": {
             "source": "A modal popover that renames a note, the page behind it inert while it is open.",
             "locations": ["src/popover/popover.scenario.tsx"],

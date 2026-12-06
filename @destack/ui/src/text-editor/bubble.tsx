@@ -25,7 +25,7 @@ import { Popover, PopoverContent } from "../popover/index.ts";
 import type { AnchorBox } from "../position/index.ts";
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "../toolbar/index.ts";
 import { ActionButton, ActionSelect } from "../action/index.ts";
-import { MenuActionChoices, MenuLabel, MenuSeparator } from "../menu/index.ts";
+import { MenuActionInput, MenuLabel, MenuSeparator } from "../menu/index.ts";
 import { colorBackground, colorText, linkText, turnBlock } from "./actions.ts";
 import { TextEditorSwatch } from "./color.tsx";
 import { type TextEditorControl, useTextEditor } from "./control.ts";
@@ -54,6 +54,8 @@ export class TextEditorBubbleControl {
     readonly #setLinking: (isLinking: boolean) => void;
     /** Whether the pointer is down in the text. */
     #isPressing: boolean;
+    /** The bubble's element, which holds the menus opened from it, undefined before it renders. */
+    #content: HTMLElement | undefined;
 
     /** Place a bubble over an editor's selection. */
     constructor(editor: TextEditorControl) {
@@ -66,6 +68,12 @@ export class TextEditorBubbleControl {
         this.#setBox = (next) => void setBox(() => next);
         this.#setLinking = (next) => void setLinking(next);
         this.#isPressing = false;
+        this.#content = undefined;
+    }
+
+    /** Take the bubble's element, inside which the focus keeps it shown. */
+    attach(content: HTMLElement): void {
+        this.#content = content;
     }
 
     /** Hide the bubble while the pointer is down in the text. */
@@ -76,12 +84,13 @@ export class TextEditorBubbleControl {
 
     /** Update the box from the selection, hiding it without text or focus. */
     update(): void {
-        // show while the text is focused or asks for a link
+        // show while the text or the bubble and its menus are focused, or it asks for a link
         const editor = this.editor;
         const element = untrack(editor.content);
         const { anchor, head, kind } = editor.state.selected();
         const isLinking = untrack(this.isLinking);
-        const isFocused = element?.contains(element.ownerDocument.activeElement) === true;
+        const active = element?.ownerDocument.activeElement ?? null;
+        const isFocused = [element, this.#content].some((each) => each?.contains(active) === true);
         if (
             element === undefined ||
             anchor === head ||
@@ -188,6 +197,8 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
                     width="fit"
                     data-slot="text-editor-bubble"
                     aria-label={locale.render(t.context("label")`Format`)}
+                    ref={(element: HTMLElement) => control.attach(element)}
+                    onFocusOut={() => queueMicrotask(() => control.update())}
                     onPointerDown={(event) => {
                         // keep the selection, except to type an address
                         if (!(event.target instanceof HTMLInputElement)) {
@@ -276,7 +287,7 @@ export function TextEditorBubbleColor(properties: TextEditorBubbleColorPropertie
     };
 
     return (
-        <DropdownMenu>
+        <DropdownMenu finalFocus={() => editor.focus()}>
             <DropdownMenuTrigger
                 render={(attributes) => (
                     <ToolbarButton {...attributes} aria-label={properties["aria-label"]} />
@@ -287,10 +298,10 @@ export function TextEditorBubbleColor(properties: TextEditorBubbleColorPropertie
             <DropdownMenuContent>
                 {/* Text colors, then backgrounds; the first of each clears it */}
                 <MenuLabel>{locale.render(colorText.title)}</MenuLabel>
-                <MenuActionChoices action={colorText} />
+                <MenuActionInput action={colorText} />
                 <MenuSeparator />
                 <MenuLabel>{locale.render(colorBackground.title)}</MenuLabel>
-                <MenuActionChoices action={colorBackground} />
+                <MenuActionInput action={colorBackground} />
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -306,7 +317,7 @@ export function TextEditorBubbleActions(): JSX.Element {
     return (
         <>
             {/* Turn into */}
-            <ActionSelect action={turnBlock} />
+            <ActionSelect action={turnBlock} finalFocus={() => editor.focus()} />
             <ToolbarSeparator />
 
             {/* Marks */}
