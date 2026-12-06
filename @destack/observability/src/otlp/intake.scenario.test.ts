@@ -1,6 +1,7 @@
 import { BATCH_LIMIT } from "@destack/object";
 import { Digest, present, schema } from "@destack/schema";
 import type { EventFilter } from "@destack/event";
+import { Installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { ids } from "@destack/machine/test";
 import {
@@ -331,7 +332,7 @@ test("group failures into issues", async () => {
             level: "error",
             count: 4,
             people: 2,
-            firstRevision: notes.appliedRevision?.id,
+            firstRevision: Installation.revision(notes)?.id,
         },
         people: ["dana", "erin"],
         before: { logs: [opened.id, opened.id, opened.id, null], spans: [opened.id] },
