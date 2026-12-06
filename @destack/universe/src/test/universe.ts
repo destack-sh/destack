@@ -22,7 +22,6 @@ import {
     TestPerson,
     PLATFORM_HANDLE,
 } from "@destack/account/test";
-import { MemoryBucket } from "@destack/bucket";
 import { TestDatabase } from "@destack/db/test";
 import type { Clock, Environment } from "@destack/environment";
 import { testBuild, testSimulation } from "@destack/object/test";
@@ -293,7 +292,6 @@ export class TestUniverse implements AsyncDisposable {
         await using opening = new AsyncDisposableStack();
         const simulation = options.simulation ?? TestUniverse.#simulate(opening);
         const environment = simulation.environment(UNIVERSE_NODE);
-        const { clock } = environment;
         const storage =
             options.storage ??
             (await TestDatabase.create(Universe.database, { environment, isMigrated: true }));
@@ -366,7 +364,6 @@ export class TestUniverse implements AsyncDisposable {
                 callKey: () => key,
                 mail,
                 providers: {},
-                events: new MemoryBucket({ clock, crypto: environment.crypto }),
                 blobs: new MemoryBlobStorage(environment.crypto),
                 ipAddress: { disableIpTracking: true },
                 environment,

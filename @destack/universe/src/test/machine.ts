@@ -1,4 +1,4 @@
-import type { DatabaseConnection } from "@destack/db/database";
+import { BlobStore, type DatabaseConnection } from "@destack/db/database";
 import type { Simulation } from "@destack/environment/simulation";
 import { principal } from "@destack/access";
 import { defineDatabase, type LogPosition } from "@destack/db";
@@ -163,7 +163,11 @@ export class TestMachine implements AsyncDisposable {
                 isMigrated: true,
             }));
         const replica = new ObjectStore({
-            blobs: new MemoryBlobStorage(environment.crypto),
+            blobs: new BlobStore({
+                storage: new MemoryBlobStorage(environment.crypto),
+                database: storage.database,
+                environment,
+            }),
             servers: [
                 {
                     kind: "local",
@@ -180,7 +184,6 @@ export class TestMachine implements AsyncDisposable {
                     await store.request(subscription);
                 },
             }),
-            database: storage.database,
             environment,
             origin: { package: PackageVersion.of(universePackage), machineId: id },
             machine: id,

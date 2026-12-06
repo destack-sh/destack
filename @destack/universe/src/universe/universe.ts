@@ -1,7 +1,12 @@
 import { InstallationOrigin, type UniverseLink, UniverseOrigin } from "@destack/account/address";
 import { Directory, Issuer, Session } from "@destack/account/client";
 import { defineDatabase, defineTable, eq, text } from "@destack/db";
-import type { Alarm, DatabaseConnection, Snapshot } from "@destack/db/database";
+import {
+    type Alarm,
+    BlobStore,
+    type DatabaseConnection,
+    type Snapshot,
+} from "@destack/db/database";
 import type { BlobStorage } from "@destack/resource";
 import {
     AccountAuthentication,
@@ -25,7 +30,6 @@ import type { BuildLayer, BuildReader } from "@destack/package/manifest";
 import accountPackage from "@destack/account/package";
 import { ACCESS_TOKEN_TYPE } from "@destack/account/oauth";
 import { accountServer, DnsOverHttps, Platform } from "@destack/account/server";
-import type { Bucket } from "@destack/bucket";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import type { Keyring } from "@destack/identity";
 import {
@@ -94,9 +98,7 @@ export interface UniverseOptions {
     readonly mail: MailTransport;
     /** The applications at the providers people sign in through, none where the host has none. */
     readonly providers: BetterAuthAuthenticatorOptions["providers"];
-    /** The bucket with the segments of the universe's call events. */
-    readonly events: Bucket;
-    /** The storage of the universe's blobs, which its rows' blob columns reference. */
+    /** The storage of the universe's blobs, which its rows and call events reference. */
     readonly blobs: BlobStorage;
     /** The proxy and address headers the host's ingress sets. */
     readonly ipAddress: BetterAuthAuthenticatorOptions["ipAddress"];
@@ -209,11 +211,12 @@ export class Universe implements AsyncDisposable {
         await database.migrate(Universe.database.tables);
         const id = await Universe.#id(database, options.environment);
 
-        // record the universe's calls as call events, their segments in the bucket
+        // record the universe's calls as call events, their segments in its blobs
+        const { environment } = options;
+        const blobs = new BlobStore({ storage: options.blobs, database, environment });
         const events = new EventStore({
-            database,
+            blobs,
             kinds: [call.eventKind()],
-            files: () => options.events,
             personal: new DatabasePersonalKeyring(database, keyring, options.environment),
             environment: options.environment,
         });
@@ -369,8 +372,6 @@ export class Universe implements AsyncDisposable {
             chain: async () => undefined,
             principal: Scope.universe,
             partitions: [Scope.universe.id],
-            database,
-            blobs: options.blobs,
             directory: { claim },
             environment: options.environment,
             callKey,

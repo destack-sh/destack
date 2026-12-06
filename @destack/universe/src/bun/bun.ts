@@ -1,6 +1,6 @@
 import type { Environment } from "@destack/environment";
 import { join } from "node:path";
-import { LocalBlobStorage, LocalBucket } from "@destack/bucket/bun";
+import { LocalBlobStorage } from "@destack/bucket/bun";
 import type { DatabaseConnection } from "@destack/db/database";
 import { connectPostgres } from "@destack/db/postgres";
 import { LocalKeyring } from "@destack/identity";
@@ -29,7 +29,7 @@ export interface BunUniverseOptions {
     readonly mail: MailTransport;
     /** The applications at the sign-in providers whose secrets the operator's environment holds. */
     readonly providers: ProviderClients;
-    /** The directory of the bucket of the universe's call events. */
+    /** The directory of the universe's blobs. */
     readonly directory: string;
     /** Report a failure the universe answers to no one. */
     readonly report: (error: unknown) => void;
@@ -61,16 +61,13 @@ export class BunUniverse implements AsyncDisposable {
 
     /** Start the universe over its database and call events, its controllers looping in process. */
     static async start(options: BunUniverseOptions): Promise<BunUniverse> {
-        // open the database, the call events' bucket, the blobs and the root keys
+        // open the database, the blobs and the root keys
         await using stack = new AsyncDisposableStack();
         const database = stack.use(
             await connectPostgres(options.database, Universe.database, {
                 environment: options.environment,
                 schema: UNIVERSE_SCHEMA,
             }),
-        );
-        const events = stack.use(
-            await LocalBucket.open(options.directory, "universe", options.environment),
         );
         const blobs = await LocalBlobStorage.open(
             join(options.directory, "universe-blobs"),
@@ -91,7 +88,6 @@ export class BunUniverse implements AsyncDisposable {
             callKey: () => key,
             mail: options.mail,
             providers: options.providers,
-            events,
             blobs,
             ipAddress: { disableIpTracking: true },
             environment: options.environment,
@@ -106,7 +102,7 @@ export class BunUniverse implements AsyncDisposable {
         return new BunUniverse(listening, database, stack.move());
     }
 
-    /** Drain the packages and close the database and the call events. */
+    /** Drain the packages and close the database. */
     async [Symbol.asyncDispose](): Promise<void> {
         await this.#stack.disposeAsync();
     }

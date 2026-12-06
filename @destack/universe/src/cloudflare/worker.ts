@@ -22,7 +22,7 @@ import { WorkerdEnvironment } from "@destack/environment/workerd";
 /** The name of the one object running the universe. */
 const OBJECT_NAME = "universe";
 
-/** The prefix of the universe's blobs in its files bucket, beside its call events' segments. */
+/** The prefix of the universe's blobs, with its call events' segments, in its files bucket. */
 const BLOBS_PREFIX = "blobs/";
 
 /** The bindings of the universe's Worker. */
@@ -135,7 +135,6 @@ export class DurableObjectUniverse extends DurableObjectWorkload {
             callKey: () => key,
             mail,
             providers: ProviderClients.parse(JSON.parse(bindings.DESTACK_PROVIDERS)),
-            events: files,
             blobs: new BucketBlobStorage(files, BLOBS_PREFIX, environment.random),
             ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
             environment,
