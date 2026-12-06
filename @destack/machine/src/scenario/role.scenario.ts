@@ -30,7 +30,7 @@ export const create = defineScenario({
             times: "{roles}",
         },
     ],
-    // expect the owner role and the universe's operator, machine, space and signed-in roles,
-    //  plus the created ones, as Home's grant asks no permissions and so declares no role
-    then: [{ count: "role", is: "{5 + roles}" }],
+    // expect the owner role, the universe's operator, machine, space and signed-in roles,
+    //  the role of what Notifications requests in the space, and the created ones
+    then: [{ count: "role", is: "{6 + roles}" }],
 });
