@@ -10,6 +10,7 @@ import {
     DEPLOY_CONDITION,
     deployment,
     Deployment,
+    instance,
     installationRevision,
     InstallationRevision,
     Installation,
@@ -43,6 +44,7 @@ import {
     type ExternalStorage,
     type Voucher,
     Health,
+    type HealthState,
     type ImplementationInput,
     implementPackage,
     ObjectSink,
@@ -3005,6 +3007,33 @@ export class Space {
             epoch: placement.epoch,
             status: "serving",
         });
+    }
+
+    /** Read whether the space and its instances serve, with the first reason one does not. */
+    async readiness(): Promise<HealthState> {
+        // read the space's own state first
+        const own = this.health.check();
+        if (own.status !== "up") {
+            return own;
+        }
+
+        // read the first instance starting, else failed, else answer up
+        const unready = await this.database
+            .snapshot()
+            .read(instance.table)
+            .findMany({ where: { status: { in: ["starting", "failed"] } } });
+        const starting = unready.find((row) => row.status === "starting");
+        const failed = unready.find((row) => row.status === "failed");
+        if (starting !== undefined) {
+            return {
+                status: "starting",
+                reason: `instance ${starting.id} starts: ${starting.message}`,
+            };
+        } else if (failed !== undefined) {
+            return { status: "down", reason: `instance ${failed.id} failed: ${failed.message}` };
+        }
+
+        return own;
     }
 
     /** Read whether the space serves each installation at its revision, else the lagging one. */

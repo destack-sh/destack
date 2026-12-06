@@ -304,6 +304,19 @@ test("serve a home's probes, schema and registries", async () => {
     };
     const probes = [await probe("/livez"), await probe("/readyz")];
 
+    // probe the machine until every space it started serves, a second at a time for a minute
+    const machineProbe = async (path: string) => {
+        const answered = await home.machine.serve(new Request(`http://127.0.0.1${path}`));
+
+        return [answered.status, await answered.text()];
+    };
+    let ready = await machineProbe("/readyz");
+    for (let second = 0; second < 60 && ready[0] !== 200; second++) {
+        await home.world.simulation.sleep(1000);
+        ready = await machineProbe("/readyz");
+    }
+    const machineProbes = [await machineProbe("/livez"), ready];
+
     // ask for the destack.json schema at the universe's origin
     const schemaFile = await home.browse(new Request(`${universe.origin}/schemas/destack.json`));
     const declared = await home.environment.files.readTextFile(
@@ -333,6 +346,7 @@ test("serve a home's probes, schema and registries", async () => {
 
     expect({
         probes,
+        machineProbes,
         schema: [
             schemaFile.status,
             schemaFile.headers.get("content-type"),
@@ -354,6 +368,10 @@ test("serve a home's probes, schema and registries", async () => {
         restarted,
     }).toEqual({
         probes: [
+            [200, "ok\n"],
+            [200, "ok\n"],
+        ],
+        machineProbes: [
             [200, "ok\n"],
             [200, "ok\n"],
         ],
