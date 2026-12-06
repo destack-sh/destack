@@ -202,7 +202,7 @@ async function summarize(
 }
 
 /** Write a world's spans and logs as OTLP/JSON lines, answering the file. */
-async function writeTrace(
+export async function writeTrace(
     telemetry: SimulatedTelemetry,
     test: string,
     index: number,

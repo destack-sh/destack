@@ -29,7 +29,7 @@ import {
     type TestContext,
 } from "vitest";
 import { testHost } from "../host/index.ts";
-import { SEED, TEST_START, testSimulationOptions } from "../world/world.ts";
+import { SEED, TEST_START, testSimulationOptions, writeTrace } from "../world/world.ts";
 import { OBSERVE_VARIABLE } from "../config/variable.ts";
 import { testImageStore } from "./image.ts";
 import type { TestTier } from "../config/tier.ts";
@@ -492,15 +492,37 @@ async function imageOf(
     });
 }
 
-/** Play a scenario in a world at its start, and image the world once its work settled. */
+/** Play a scenario in a world at its start. */
 async function build(
     scenario: Scenario,
     type: DriverType,
     start: number,
     directory: string,
 ): Promise<SimulationImage> {
-    // play it in a world at its start, refusing a failed play
-    await using simulation = await worldOf(scenario, type, start);
+    // play it in a world at its start
+    const simulation = await worldOf(scenario, type, start);
+    try {
+        return await play(scenario, type, simulation, directory);
+    }
+    // write the failed world's trace
+    catch (error) {
+        const trace = await writeTrace(simulation.telemetry, `image ${scenario.name}`, 0);
+        throw new Error(`building the image of '${scenario.name}' failed, trace: '${trace}'`, {
+            cause: error,
+        });
+    } finally {
+        await simulation[Symbol.asyncDispose]();
+    }
+}
+
+/** Play a scenario and image its settled world. */
+async function play(
+    scenario: Scenario,
+    type: DriverType,
+    simulation: Simulation,
+    directory: string,
+): Promise<SimulationImage> {
+    // play it and refuse a failed play
     await using driver = await type.start(scenario, simulation, undefined);
     const played = await Driver.play(driver, scenario, {
         tier: "scenario",
