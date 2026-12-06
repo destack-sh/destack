@@ -1,5 +1,7 @@
 import { join } from "node:path";
+import type {} from "@destack/package/import-meta";
 import { OtlpExport, OtlpExporter } from "@destack/telemetry/otlp";
+import { TelemetryScope } from "@destack/telemetry";
 import {
     type SimulatedTelemetry,
     Simulation,
@@ -103,7 +105,11 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
 
     // stop the world once its test finishes, or once its file's tests did for a world they share,
     //  summarising a shared world for each of its tests
-    const dispose = () => simulation[Symbol.asyncDispose]();
+    const scope = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+    const dispose = () =>
+        scope.span("destack.test.world.dispose", {}, () => simulation[Symbol.asyncDispose](), {
+            level: "info",
+        });
     const current = TestRunner.getCurrentTest();
     if (current === undefined) {
         afterEach(({ task }) => summarize(simulation.telemetry, task));
