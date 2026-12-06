@@ -1367,13 +1367,7 @@ test("pull one output", async () => {
         hasOutput: true,
         isPulled: [true, false],
         uploaded: [[true], [false]],
-        arrived: [
-            "bun/addon.node",
-            "bun/serve.js",
-            "bun/serve.js.map",
-            "locale/de.json",
-            "package.json",
-        ],
+        arrived: ["bun/addon.node", "bun/serve.js", "locale/de.json", "package.json"],
     });
 });
 

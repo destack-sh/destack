@@ -815,11 +815,12 @@ test("clone layered outputs whole into run trees", async () => {
     };
     const runFiles = (await build.runFiles(["bun"])).map((file) => file.path);
 
-    // place exactly the files a run loads, cloning the output once from the layer
+    // place the files a run loads, cloning the output once from the layer with its map
     const expected = [...new Set([...runFiles, "manifest.json", "destack.package.js"])].toSorted();
+    const cloned = [...expected, "src/answer.ts.map"].toSorted();
     expect([await realize(layered), await realize(store)]).toEqual([
-        { files: expected, clones: 1, copies: 6 },
-        { files: expected, clones: 0, copies: 8 },
+        { files: cloned, clones: 1, copies: 6 },
+        { files: expected, clones: 0, copies: 7 },
     ]);
 });
 
