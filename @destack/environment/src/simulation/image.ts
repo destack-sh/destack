@@ -37,6 +37,7 @@ export const SimulationImage = Object.assign(image, {
         const built = new Map<string, Promise<SimulationImage>>();
 
         return {
+            directory: disk.directory,
             image: async (key, build) => {
                 // read it once per process, forgetting a failed read
                 const known = built.get(key) ?? readOrBuild(key, build, disk);
@@ -53,6 +54,8 @@ export type SimulationImage = schema.Infer<typeof image>;
 
 /** A store of simulation images by key. */
 export interface SimulationImageStore {
+    /** The directory the images live below. */
+    readonly directory: string;
     /** Read the image of a key, building it below a directory of its own the first time. */
     readonly image: (
         key: string,
