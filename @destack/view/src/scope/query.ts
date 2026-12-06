@@ -208,10 +208,21 @@ function deferred<Value>(opening: Promise<Subscription<Value>>): Subscription<Va
         ready,
         read: async () => await (await opening).read(),
         watch: async function* (signal) {
-            yield* (await opening).watch(signal);
+            // watch once open, ending as a watch does once aborted before the open settled
+            const opened = await opening.catch((error: unknown) => {
+                if (signal.aborted) {
+                    return undefined;
+                }
+                throw error;
+            });
+            if (opened !== undefined) {
+                yield* opened.watch(signal);
+            }
         },
         close: async () => {
-            await (await opening).close();
+            // close what opened, as a refused open has nothing to close
+            const opened = await opening.catch(() => undefined);
+            await opened?.close();
         },
     };
 }

@@ -17,7 +17,7 @@ import { useClient, useObject, useQuery, useSetting, useSync } from "./index.ts"
 import { defineSetting } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { changed, frame } from "../test/dom.ts";
-import { type Environment, waitAborted } from "@destack/environment";
+import { type Environment, waitAborted, yieldToEventLoop } from "@destack/environment";
 import { ActionRegistry } from "../page/action.ts";
 
 /** A page origin that calls nothing, as a test page has none. */
@@ -381,6 +381,58 @@ test("follow a changing filter", async () => {
     setTitle("Bread");
     await settle("Bread");
     expect([...new Set(shown)]).toEqual(["Apples", "Bread"]);
+});
+
+test("end a query quietly once its scope stops opening", async () => {
+    // follow cards of a scope whose open ends only once aborted
+    const { tab } = testWorld();
+    const reported: unknown[] = [];
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
+        reported.push(error);
+    });
+    onTestFinished(() => report.mockRestore());
+    const element = document.createElement("main");
+    const unmount = renderView(
+        () => {
+            const objects = useClient({ card });
+            const cards = useQuery(() => objects.card.findMany({}));
+
+            return (
+                <Loading fallback={<p>Loading</p>}>
+                    <p>{cards().length}</p>
+                </Loading>
+            );
+        },
+        element,
+        {
+            package: import.meta.destack.package,
+            actions: new ActionRegistry(),
+            components: () => [],
+            icons: new IconLibrary([]),
+            mount: {
+                context: CONTEXT,
+                signal: new AbortController().signal,
+                clients: () => new Map(),
+                packages: new Map(),
+                open: async (_scope, signal) => {
+                    await waitAborted(signal);
+                    throw new DOMException("signal is aborted without reason", "AbortError");
+                },
+                origin: noOrigin,
+                connect: noConnect,
+                host: null,
+            },
+            localization: Localization.of(SOURCE_LOCALE, []),
+            environment: tab,
+        },
+    );
+    await changed(element, () => element.textContent === "Loading", RENDER_MILLISECONDS);
+
+    // unmount while the scope opens: the open aborts, and the query ends without a failure
+    const shown = element.textContent;
+    unmount();
+    await yieldToEventLoop();
+    expect([shown, reported]).toEqual(["Loading", []]);
 });
 
 test("follow objects by reference", async () => {
