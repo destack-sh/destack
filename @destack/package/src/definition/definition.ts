@@ -110,7 +110,7 @@ const definition = schema.object({
     /** The functions, tags and constructors receiving the calling module, by export path. */
     stamps: StampMap.exactOptional(),
     /** The sources a code generator writes, as `sideEffects` globs, built without source maps. */
-    codegen: schema.array(schema.string().min(1)).min(1).exactOptional(),
+    generated: schema.array(schema.string().min(1)).min(1).exactOptional(),
     /** The extension building dependent packages, such as `./build#viewExtension`. */
     build: FunctionReference.exactOptional(),
     /** The packages whose build extensions compile this package beyond its runtime dependencies. */

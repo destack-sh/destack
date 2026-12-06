@@ -429,7 +429,7 @@
                         "additionalProperties": false
                     }
                 },
-                "codegen": {
+                "generated": {
                     "minItems": 1,
                     "type": "array",
                     "items": {
