@@ -20,6 +20,7 @@ import {
     type SubprocessOutput,
     type StandardStream,
     Subprocess,
+    type FailureListener,
 } from "./process.ts";
 
 /** The file descriptor of standard input, as POSIX fixes it. */
@@ -242,12 +243,12 @@ export class BunProcess implements Process {
         }
     }
 
-    /** Call a listener on each failure nothing caught, ending the process once it settles. */
-    onFailure(listener: (error: unknown) => Promise<void> | void): Disposable {
+    /** Tell a listener of each uncaught or reported failure; uncaught ones end the process. */
+    onFailure(listener: FailureListener): Disposable {
         // run the listener, then raise the failure again when no other listener handles it
         const fail = (event: FailureEvent, error: unknown, raise: () => void) => {
             const isFatal = process.listenerCount(event) === 1;
-            void Promise.resolve(listener(error)).finally(() => {
+            void Promise.resolve(listener(error, "uncaught")).finally(() => {
                 if (isFatal) {
                     remove();
                     raise();
@@ -264,12 +265,18 @@ export class BunProcess implements Process {
             );
         const onRejection = (reason: unknown) =>
             fail("unhandledRejection", reason, () => void Promise.reject(reason));
+
+        // take reportError over, as Bun raises a reported error as uncaught: report it and live on
+        const reported = globalThis.reportError;
+        const onReport = (error: unknown) => void listener(error, "reported");
         const remove = () => {
             process.off("uncaughtException", onException);
             process.off("unhandledRejection", onRejection);
+            globalThis.reportError = reported;
         };
         process.on("uncaughtException", onException);
         process.on("unhandledRejection", onRejection);
+        globalThis.reportError = onReport;
 
         return { [Symbol.dispose]: remove };
     }

@@ -8,6 +8,18 @@ import { testSimulationOptions } from "@destack/test/world";
 /** The start of the simulated clock. */
 const START = Date.UTC(2026, 9, 24);
 
+/** The child that reports an error while it listens for failures, then exits on its own. */
+const REPORTER = `
+import { BunProcess } from ${JSON.stringify(join(import.meta.dirname, "bun.ts"))};
+
+const process = new BunProcess();
+process.onFailure((error, kind) => {
+    process.stdout.writeSync(\`\${kind}: \${error instanceof Error ? error.message : error}\\n\`);
+});
+globalThis.reportError(new Error("a handled render error"));
+process.stdout.writeSync("lived on\\n");
+`;
+
 /** The child that echoes each message from its parent until the parent disconnects. */
 const ECHO = `
 import { BunProcess } from ${JSON.stringify(join(import.meta.dirname, "bun.ts"))};
@@ -23,6 +35,28 @@ import { BunProcess } from ${JSON.stringify(join(import.meta.dirname, "bun.ts"))
 
 new BunProcess().stdout.writeSync("x".repeat(4 * 1024 * 1024));
 `;
+
+test("report an error without ending the process", async () => {
+    // run a child that reports an error while it listens for failures
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 1,
+        start: START,
+    });
+    const { files } = simulation.environment("host");
+    const directory = await files.makeTemporaryDirectory("report-");
+    const script = join(directory, "report.ts");
+    await files.writeTextFile(script, REPORTER);
+    const host = new BunProcess();
+    const child = host.spawn([host.executable, script], { stdout: "pipe", stderr: "pipe" });
+
+    // tell the listener of the reported error, and live on to exit cleanly
+    const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+    expect({ output, code }).toEqual({
+        output: "reported: a handled render error\nlived on\n",
+        code: 0,
+    });
+});
 
 test("echo through a connected child", async () => {
     // start the echoing child connected
