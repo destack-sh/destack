@@ -32,7 +32,7 @@ import { users, userContext } from "../../tests/fixture/user.ts";
 import { MemoryBlobStorage } from "@destack/resource";
 import { defineDatabase, TABLE } from "@destack/db";
 import { Failure } from "@destack/error";
-import { principal, relation, permission } from "@destack/access";
+import { principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { type Identifier, nth, schema, present, type JsonValue } from "@destack/schema";
 import { graph, PackageVersion, Distribution } from "@destack/package";

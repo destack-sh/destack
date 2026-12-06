@@ -6,7 +6,6 @@ import type { ObjectType } from "../object/object.ts";
 import {
     EPHEMERAL_PUBLICATION,
     EphemeralParameters,
-    QUERIES_PUBLICATION,
     QueriesParameters,
     type ObjectQueryInput,
 } from "./replica.ts";
@@ -70,7 +69,7 @@ export const Shape = {
         return found;
     },
 
-    /** Build the replica name of a publication's queries for a principal, the store's own when absent. */
+    /** Build the replica name of a publication's queries for a principal, else the store's own. */
     replicaName(publication: string, subject?: Subject): string {
         return Subscription.replicaName(
             publication,

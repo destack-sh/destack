@@ -603,13 +603,13 @@
         "3txpb5ok4j4l8": {
             "source": "Purge",
             "context": "action",
-            "locations": ["src/trait/recoverable.ts"],
+            "locations": ["src/trait/trashable.ts"],
             "translation": "Definitief wissen"
         },
         "3tzlzacou4b1l": {
             "source": "Restoration",
             "context": "title",
-            "locations": ["src/trait/recoverable.ts"],
+            "locations": ["src/trait/trashable.ts"],
             "translation": "Herstel"
         },
         "3vvs7aqax6q": {
@@ -630,7 +630,7 @@
         "4q4hmvwrjsyx": {
             "source": "Discard",
             "context": "action",
-            "locations": ["src/branch/object.ts", "src/trait/recoverable.ts"],
+            "locations": ["src/branch/object.ts", "src/trait/trashable.ts"],
             "translation": "Verwerpen"
         },
         "58wrf1enb7z3": {
@@ -655,7 +655,7 @@
             "locations": [
                 "src/object/object.ts",
                 "src/trait/provisioned.ts",
-                "src/trait/recoverable.ts"
+                "src/trait/trashable.ts"
             ],
             "translation": "Herstellen"
         },
