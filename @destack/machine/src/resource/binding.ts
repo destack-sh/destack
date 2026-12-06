@@ -27,7 +27,8 @@ import { AccessContext, Caller, principal } from "@destack/access";
 import { and, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
 import type { Controller, Projection, Snapshot } from "@destack/db/database";
 import { PackageId, Kind, type Provisioning } from "@destack/package";
-import { RequestId } from "@destack/sync";
+import { type ObjectReference, RequestId } from "@destack/sync";
+import { TelemetryScope } from "@destack/telemetry";
 import {
     type ObjectStore,
     type PlanWait,
@@ -799,6 +800,36 @@ export class Binder {
         target: Installation,
         related: Digest | null,
     ): Promise<Digest> {
+        // read the bindings of the revisions it runs, the objects they let it use, and their digest
+        const scope = TelemetryScope.of(import.meta.destack.package, context.environment.telemetry);
+        const bound = await scope.span("destack.binder.relate.read", {}, async () =>
+            this.#bound(context, target),
+        );
+        const wanted = await scope.span("destack.binder.relate.uses", {}, async () =>
+            this.#uses(context, target, bound),
+        );
+        const { consumed, digest } = await scope.span(
+            "destack.binder.relate.digest",
+            {},
+            async () => await this.#consumed(context, wanted),
+        );
+
+        // relate it to each used type's objects as their declarer once that changed, as its rows may live elsewhere
+        if (digest !== related) {
+            // skip the types it never related
+            const consumer = principal.installation.reference(target.scope, target.id);
+            const relating = consumed.filter(({ ids }) => related !== null || ids.length > 0);
+            for (const { object, ids } of relating) {
+                const declarer = Binder.#declarer(context, target, object);
+                await context.mutate(declarer, [object.call("bind", { consumer, ids })]);
+            }
+        }
+
+        return digest;
+    }
+
+    /** Read the bindings to its own space's targets of the revisions an installation runs. */
+    async #bound(context: MethodContext, target: Installation): Promise<Binding[]> {
         // read the revisions it runs: its live deployments', and the applied one of a live installation
         const live = await context.read(deployment.table).findMany({
             where: {
@@ -820,22 +851,32 @@ export class Binder {
         const revisions = await context.read(installationRevision.table).findMany({
             where: { id: { in: [...new Set(running)] } },
         });
-        const bound = revisions
+
+        return revisions
             .flatMap((revision) => revision.bindings)
             .filter((entry) => entry.targetSpaceId === null && this.isBindable(entry.target));
+    }
 
-        // read the objects each binding of a kind served here lets the installation use
-        const wanted = (
-            await Promise.all(
-                bound.map((entry) =>
-                    Binder.#kind(entry.target, this.#kinds).uses(
-                        { ...entry, scope: target.scope },
-                        context,
-                    ),
+    /** Read the objects each binding of a kind served here lets an installation use. */
+    async #uses(
+        context: MethodContext,
+        target: Installation,
+        bound: readonly Binding[],
+    ): Promise<ObjectReference[]> {
+        const wanted = await Promise.all(
+            bound.map((entry) =>
+                Binder.#kind(entry.target, this.#kinds).uses(
+                    { ...entry, scope: target.scope },
+                    context,
                 ),
-            )
-        ).flat();
+            ),
+        );
 
+        return wanted.flat();
+    }
+
+    /** Group the objects an installation uses by each served type it may use, and digest them. */
+    async #consumed(context: MethodContext, wanted: readonly ObjectReference[]) {
         // list the objects of each used type the space serves, since only its installed packages store objects
         const used = [...new Set(this.#kinds.flatMap((kind) => kind.used))].filter((object) =>
             context.objects.some((served) => served.same(object)),
@@ -858,18 +899,7 @@ export class Binder {
             context.environment.crypto,
         );
 
-        // relate it to each used type's objects as their declarer once that changed, as its rows may live elsewhere
-        if (digest !== related) {
-            // skip the types it never related
-            const consumer = principal.installation.reference(target.scope, target.id);
-            const relating = consumed.filter(({ ids }) => related !== null || ids.length > 0);
-            for (const { object, ids } of relating) {
-                const declarer = Binder.#declarer(context, target, object);
-                await context.mutate(declarer, [object.call("bind", { consumer, ids })]);
-            }
-        }
-
-        return digest;
+        return { consumed, digest };
     }
 
     /** Find the kind whose objects have a target's identifier, refusing a target of no kind. */
