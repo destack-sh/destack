@@ -6,7 +6,7 @@ import { defineObject, field, Claim, type ClaimLookup, controlled } from "@desta
 import { DeclarationName } from "@destack/package";
 import { type Identifier, schema } from "@destack/schema";
 import { HostnamePattern, space } from "@destack/account/object";
-import { ObjectReference } from "@destack/sync";
+import type { ObjectReference } from "@destack/sync";
 import { argument, plural, t } from "@destack/locale";
 
 /** The HTTP statuses a route redirects with. */
@@ -109,8 +109,6 @@ const RouteEntry = schema.discriminatedUnion("kind", [
         kind: schema.literal("view"),
         /** The view. */
         view: DeclarationName,
-        /** The object the view opens for, as its target. */
-        object: ObjectReference.exactOptional(),
     }),
     schema.object({
         /** A mount the installed package declares. */

@@ -1,7 +1,6 @@
 import { asc } from "@destack/db";
 import { Claim } from "@destack/object";
 import { found, present } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { Route, route } from "@destack/installation/object";
 import { causeOf, type RouteInput, TestRoute } from "../test/index.ts";
@@ -205,13 +204,7 @@ test("locate the most specific route", async () => {
     const wildcard = await fixture.serve(fixture.accountId, "*.example.com");
     const installation = { id: found(fixture.installations, first) };
 
-    // route a view, a view of an object, a whole origin, a redirect and a mount on the hostname, and one on its wildcard
-    const roadmap = ObjectReference.parse({
-        packageId: "package-01996ab0-0000-7000-8000-0000000000c1",
-        type: "note",
-        scope: first,
-        id: "note-01996ab0-0000-7000-8000-0000000000aa",
-    });
+    // route two views, a whole origin, a redirect and a mount on the hostname, and one on its wildcard
     await fixture.create(first, [
         {
             hostname: notes,
@@ -225,7 +218,7 @@ test("locate the most specific route", async () => {
             path: "/roadmap",
             match: "prefix",
             installation,
-            rules: [{ entry: { kind: "view", view: "notes", object: roadmap } }],
+            rules: [{ entry: { kind: "view", view: "notes" } }],
         },
         {
             hostname: notes,
