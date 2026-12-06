@@ -1,6 +1,6 @@
 import { space } from "@destack/account/object";
 import { relation } from "@destack/access";
-import { defineObject, field, orderable, published } from "@destack/object";
+import { defineObject, field, orderable, presentable, published } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** A principal's star on any object, in their own order, published while its object is. */
@@ -22,7 +22,11 @@ export const favourite = defineObject(
         access: {
             permissions: { own: relation("owner") },
         },
-        traits: [orderable({ within: "owner", move: "own" }), published({ to: "universe" })],
+        traits: [
+            orderable({ within: "owner", move: "own" }),
+            presentable({ title: "object" }),
+            published({ to: "universe" }),
+        ],
     },
     (method) => ({
         /** Star an object, once per principal. */
