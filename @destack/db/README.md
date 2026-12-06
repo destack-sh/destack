@@ -756,6 +756,27 @@ await storage.database.insert(note).values({ id: "note-1" });
 await storage.close();
 ```
 
+## Conventions
+
+### Controller names
+
+A controller's name joins the package's account, the table and the verb, as a signal's name does.
+`ControlLoop.controllerName` builds it, and locks and reports use it.
+
+```ts
+const expiry: Controller<typeof segment> = {
+    name: ControlLoop.controllerName(segment, "expire"), // "destack.segment.expire"
+    table: segment,
+    when: { expiresAt: { lte: now } },
+    reconcile: async (rows) => archive.expire(rows, clock.now()),
+};
+```
+
+| Controller          | Name                       |
+| ------------------- | -------------------------- |
+| a table's rows      | `<account>.<table>.<verb>` |
+| a process or a role | `<scope>.<noun>.<verb>`    |
+
 ## Comparison
 
 ### Drizzle

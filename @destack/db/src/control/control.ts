@@ -820,7 +820,7 @@ export class ControlLoop {
             "abort",
             () => {
                 this.#isStopping = true;
-                this.#instruments.log.info("destack.controller.loop.stopping", {
+                this.#instruments.log.info("destack.controller.loop.aborted", {
                     ...store,
                     "destack.controller.keys": this.#runningKeys(),
                 });
@@ -993,6 +993,13 @@ export class ControlLoop {
         );
     }
 
+    /** Build the name of a controller of a table's rows: the package's account, the table and the verb. */
+    static controllerName(table: Table, verb: string): string {
+        const { handle } = PackageName.split(table[TABLE].package.name);
+
+        return `${handle}.${table[TABLE].name.replaceAll("-", "_")}.${verb}`;
+    }
+
     /** Declare the controller deleting a table's expired rows, a page at a time. */
     static expiry(table: Table, database: DatabaseConnection): Controller {
         // delete the rows whose expiry passed, refusing a table without one
@@ -1001,11 +1008,8 @@ export class ControlLoop {
             throw new TypeError(`table '${table[TABLE].name}' has no expiry column`);
         }
 
-        // take the job's name as signals have theirs: the package's account, the table and the verb
-        const { handle } = PackageName.split(table[TABLE].package.name);
-
         return {
-            name: `${handle}.${table[TABLE].name.replaceAll("-", "_")}.expire`,
+            name: ControlLoop.controllerName(table, "expire"),
             table,
             when: { [expiry]: { lte: now } },
             by: [],
@@ -2413,7 +2417,7 @@ export class ControlLoop {
 
                     // reconcile the rows, logging a slow pass
                     const slow = this.#clock.setTimeout(() => {
-                        this.#instruments.log.warn("destack.controller.pass.slow", {
+                        this.#instruments.log.warn("destack.controller.pass.delayed", {
                             "db.namespace": this.database.state.name,
                             "destack.controller.name": controller.name,
                             "destack.key": key,
