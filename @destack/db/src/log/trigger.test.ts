@@ -32,8 +32,8 @@ onSqlite("raise the log version with every change of the log SQL", async () => {
     expect(pinned).toEqual([
         {
             dialect: "sqlite",
-            version: 2,
-            digest: "fb982c3fb9f04f349239123eda7f6fde533a0f75b696a0173a5243b4ecedfe48",
+            version: 3,
+            digest: "ee254fb2475b4500f4e945136988ec7bd2059bcd29a3b1d3e739937c1531137e",
         },
         {
             dialect: "postgresql",

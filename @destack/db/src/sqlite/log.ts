@@ -19,7 +19,7 @@ const JSON_PAIR_LIMIT = Math.floor((FUNCTION_ARGUMENT_LIMIT - 1) / 2);
 
 /** The SQLite log: its tables and a table's change triggers. */
 export const sqliteLog: LogDialect = {
-    version: 2,
+    version: 3,
     create: (namespace) => createSQLiteLog(namespace),
     install: (table, description, namespace) =>
         sqliteLogTriggers(table, description, (name) => quote(relation(name, namespace))),
@@ -129,8 +129,8 @@ function logUpdate(
     const transaction = `(SELECT id FROM ${name(LOG_TRANSACTION)} WHERE slot = 1)`;
     const now = `(SELECT changed_at FROM ${name(LOG_TRANSACTION)} WHERE slot = 1)`;
 
-    // diff the images for an update's changed columns, by JSON value and type
-    const previous = `(SELECT json_group_object(old.key, old.value) FROM json_each(image.old) AS old JOIN json_each(image.new) AS new ON new.key = old.key WHERE old.value IS NOT new.value OR old.type IS NOT new.type)`;
+    // take the old values of an update's changed columns, testing each column once
+    const previous = changedValues(description);
 
     return `INSERT INTO ${name(LOG)} ("transaction", "table", key, operation, "row", previous, scope, retention, changed_at)
             SELECT
@@ -204,6 +204,23 @@ function recordedKey(description: ChangeDescription, source: "NEW" | "OLD"): str
     const values = description.key.map((name) => recordedValue(description, source, name));
 
     return `json_array(${values.join(", ")})`;
+}
+
+/** Encode the old values of a row's changed recorded columns as a JSON object. */
+function changedValues(description: ChangeDescription): string {
+    // list each recorded column's name, its old value and whether it changed
+    const rows = description.columns.map((name) => {
+        const isChanged = `NEW.${quote(name)} IS NOT OLD.${quote(name)}`;
+
+        return `(${literal(name)}, ${recordedValue(description, "OLD", name)}, ${isChanged})`;
+    });
+
+    // answer an empty object for a table recording no columns, as VALUES takes one row at least
+    if (rows.length === 0) {
+        return "json_object()";
+    }
+
+    return `(WITH recorded(name, value, is_changed) AS (VALUES ${rows.join(", ")}) SELECT json_group_object(name, value) FROM recorded WHERE is_changed)`;
 }
 
 /** Encode a row image's recorded columns as a JSON object. */
