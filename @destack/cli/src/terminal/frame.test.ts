@@ -321,7 +321,7 @@ const records = [
         id: "r2",
         time: (NOW + 40) * 1000 + 7,
         severity: 9,
-        name: "destack.checkout.serve",
+        name: "destack.checkout.served",
         attributes: {},
     },
     {
@@ -355,14 +355,14 @@ test("draw a feed", () => {
         // write oldest first, the severities padded, attributes as key=value, never cut
         person: [
             '12:00:00.000 INFO  destack.checkout.sync destack.checkout.changed=["src/view/page/missing.tsx"] isInstalling=false',
-            "12:00:00.040 INFO  destack.checkout.serve",
+            "12:00:00.040 INFO  destack.checkout.served",
             '12:00:01.250 ERROR destack.bundle.link destack.id=site message="missing export"',
             "",
             "  3 records",
         ],
         program: [
             '2026-11-19T12:00:00.000Z\t9\tdestack.checkout.sync\t{"destack.checkout.changed":["src/view/page/missing.tsx"],"isInstalling":false}',
-            "2026-11-19T12:00:00.040Z\t9\tdestack.checkout.serve\t{}",
+            "2026-11-19T12:00:00.040Z\t9\tdestack.checkout.served\t{}",
             '2026-11-19T12:00:01.250Z\t17\tdestack.bundle.link\t{"destack.id":"site","message":"missing export"}',
         ],
     });

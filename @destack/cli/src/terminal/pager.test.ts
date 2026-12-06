@@ -38,7 +38,6 @@ const ticket = defineObject(
             permissions: { read: through("scope", "read"), write: through("scope", "read") },
         },
         traits: [
-            // offer every ticket as a table, and as a board by state to switch to
             presentable({
                 title: "title",
                 views: [
