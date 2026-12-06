@@ -19,7 +19,7 @@ import type { Server } from "../server/http.ts";
 import type { TestSigner } from "./store.ts";
 import {
     CONNECTION_PATH,
-    type ConnectionOptions,
+    type ObjectConnectionOptions,
     ObjectConnection,
 } from "../replica/connection.ts";
 
@@ -161,7 +161,10 @@ export class TestCaller {
     /** Connect to the store through a package's server, for it or a protocol it implements. */
     connect(
         handle: Package,
-        options: Omit<ConnectionOptions, "url" | "authorize" | "websocket" | "environment"> = {
+        options: Omit<
+            ObjectConnectionOptions,
+            "url" | "authorize" | "websocket" | "environment"
+        > = {
             scope: this.#scope.scope,
         },
         audience: Package = handle,
