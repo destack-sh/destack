@@ -567,19 +567,19 @@ export class BuildLayer {
 
     /** Open a layered build where it lies, streaming the files it leaves out from elsewhere. */
     async #open(digest: Digest, missing: BuildReader["stream"] | undefined): Promise<BuildReader> {
-        // open a build on disk from its directory
+        // open a whole build on disk from its directory
         const source = present(this.#source, "the files of an empty layer");
-        if (source.kind === "directory") {
+        if (source.kind === "directory" && this.#index.addressing === "path") {
             const { files, crypto } = source.environment;
             const directory = files.join(source.directory, digest);
 
             return await BuildReader.openDirectory(directory, files, crypto, this.#lists, missing);
         }
 
-        // open one in assets by its manifest
-        const manifest = BuildManifest.parse(
-            await BuildLayer.#fetchJson(source.assets, this.#manifestPath(digest)),
-        );
+        // open a packed one by its manifest
+        const crypto = source.kind === "directory" ? source.environment.crypto : source.crypto;
+        const text = new TextDecoder().decode(await this.#read(this.#manifestPath(digest)));
+        const manifest = BuildManifest.parse(JSON.parse(text));
         const reader: BuildReader = new BuildReader(
             manifest,
             async (path, signal) => {
@@ -593,7 +593,7 @@ export class BuildLayer {
 
                 return new Blob([bytes]).stream();
             },
-            source.crypto,
+            crypto,
             this.#lists,
         );
 
@@ -683,9 +683,9 @@ export class BuildLayer {
         return packs;
     }
 
-    /** Find a layered build's manifest below the layer: a blob in assets, else in its build. */
+    /** Find a layered build's manifest: a blob in a packed layer, else in its build. */
     #manifestPath(digest: Digest): string {
-        return this.#source?.kind === "assets"
+        return this.#index.addressing === "pack"
             ? `${LAYER_BLOBS}/${digest}`
             : `${digest}/${MANIFEST_PATH}`;
     }
@@ -712,10 +712,5 @@ export class BuildLayer {
         }
 
         return response;
-    }
-
-    /** Fetch and parse a JSON file of a layer in assets. */
-    static async #fetchJson(assets: AssetBinding, path: string): Promise<unknown> {
-        return JSON.parse(await (await BuildLayer.#fetch(assets, path)).text());
     }
 }
