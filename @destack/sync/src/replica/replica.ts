@@ -1152,7 +1152,7 @@ export class Replica {
                 // resume a stream ended for its silence like one that delivered pages, warning of it
                 const isSilenced = silent.signal.aborted && !signal.aborted;
                 if (isSilenced) {
-                    this.#scope(database).log.warn("destack.replica.silent", {
+                    this.#scope(database).log.warn("destack.replica.silenced", {
                         "destack.replica.name": this.name,
                         "destack.replica.scope": this.scope,
                         "destack.replica.received": isReceived,

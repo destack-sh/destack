@@ -99,6 +99,11 @@ export type SubscriptionRequest = Select<typeof subscriptionTable>;
 
 /** A follower's subscription and the requests it records at its source. */
 export const Subscription = Object.assign(subscriptionSchema, {
+    /** Build a replica's name: its publication, then the follower it is for, if it has one. */
+    replicaName(publication: string, follower?: string): string {
+        return follower === undefined ? publication : `${publication}/${follower}`;
+    },
+
     /** Record a caller's request unless its source has it or a later one, reporting a write. */
     async request(
         database: DatabaseConnection,

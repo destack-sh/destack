@@ -2283,7 +2283,7 @@ test("end silent streams", async () => {
         kept: 1,
         streams: 2,
         stopped: false,
-        warned: [["destack.replica.silent", "notes", true]],
+        warned: [["destack.replica.silenced", "notes", true]],
         reasons: ["the stream sent no page for two lags", "The operation was aborted."],
     });
 });

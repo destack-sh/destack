@@ -308,6 +308,26 @@ export const tasksByState: Query = {
 };
 ```
 
+## Conventions
+
+### Replica names
+
+A replica's name is its publication, then the follower it is for, if it has one.
+The scope stays out of the name, as a replica is keyed by its name and scope.
+
+```ts
+Subscription.replicaName("queries"); // "queries"
+Subscription.replicaName("chain", "space-01…"); // "chain/space-01…"
+```
+
+| Replica               | Name                 |
+| --------------------- | -------------------- |
+| a store's own queries | `queries`            |
+| queries for a subject | `queries/<subject>`  |
+| a target's chain      | `chain/<target>`     |
+| its outside chains    | `chain/<target>/via` |
+| access rows           | `access`             |
+
 ## Comparison
 
 ### ElectricSQL

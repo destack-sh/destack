@@ -164,12 +164,25 @@ export class Stream {
 
                         // send the opening pages, noting whether any went out
                         let opened = await opening.next();
+                        const tables = new Set<string>();
+                        let changes = 0;
                         while (opened.done !== true) {
                             isSent = true;
+                            changes += opened.value.changes.length;
+                            for (const change of opened.value.changes) {
+                                tables.add(change.table);
+                            }
                             yield opened.value;
                             opened = await opening.next();
                         }
                         sequence = opened.value;
+
+                        // log the opening's changes and tables
+                        scope.log.info("destack.stream.opened", {
+                            ...streamed,
+                            "destack.stream.changes": changes,
+                            "destack.stream.tables": [...tables].toSorted(),
+                        });
                     }
 
                     // publish the opened position at once when the opening sent nothing, then what follows
@@ -197,13 +210,10 @@ export class Stream {
                     return;
                 } catch (error) {
                     // start over after a lost position or epoch
-                    if (
-                        !(
-                            DatabaseError.is(error) &&
-                            (error.reason === "CHANGES_NOT_FOUND" ||
-                                error.reason === "EPOCH_CONFLICT")
-                        )
-                    ) {
+                    if (!(
+                        DatabaseError.is(error) &&
+                        (error.reason === "CHANGES_NOT_FOUND" || error.reason === "EPOCH_CONFLICT")
+                    )) {
                         throw error;
                     }
                     this.#alone();
