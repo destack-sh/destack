@@ -76,6 +76,6 @@ test("prerender loading fallbacks", () => {
 
     // expect both fallbacks rendered busy and marked as fallbacks for the browser's hydration, as a host mounts the view only there
     expect(html.replace(/<!--[^>]*-->/gu, "")).toEqual(
-        '<span _hk=00b10 data-slot="loading" aria-busy="true" style="display:contents">loading notes</span><span _hk=00c10 data-slot="loading" aria-busy="true" style="display:contents">loading space</span><script>(self.$R=self.$R||{})[""]=[];_$HY.r["00b"]="$$f";_$HY.r["00c"]="$$f";</script>',
+        '<span _hk=00e10 data-slot="loading" aria-busy="true" style="display:contents">loading notes</span><span _hk=00f10 data-slot="loading" aria-busy="true" style="display:contents">loading space</span><script>(self.$R=self.$R||{})[""]=[];_$HY.r["00e"]="$$f";_$HY.r["00f"]="$$f";</script>',
     );
 });

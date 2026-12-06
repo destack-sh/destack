@@ -4,7 +4,7 @@ import type { Setting, SettingPlacement, SettingResolution } from "@destack/sett
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import type { ObjectQuery, ObjectReplica, Submission } from "@destack/object/client";
 import { type Accessor, createMemo, onCleanup } from "solid-js";
-import type { ViewContext } from "../declare/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { useView } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
 import { firstOnServer, useClient } from "./query.ts";
@@ -32,23 +32,8 @@ export function useSetting<Value extends schema.Schema>(
         );
     }
 
-    // resolve a visitor's user setting from its default, as only a person keeps settings, else follow it
-    const view = useView();
-    const isVisiting = createMemo(() => kind === "user" && !principal.user.is(view().user));
-    const state = createMemo(() =>
-        isVisiting() ? visiting(declared, view) : following(declared, kind, view),
-    );
-
-    return [() => state()[0](), (value, place) => state()[1](value, place)];
-}
-
-/** Follow a person's or a space's setting on its scope's replica, the device's value first. */
-function following<Value extends schema.Schema>(
-    declared: Setting<Value>,
-    kind: "user" | "space",
-    view: Accessor<ViewContext>,
-): SettingState<Value> {
     // select the page's installation in the person's scope with their space, or in the space
+    const view = useView();
     const placement = createMemo(() => {
         // read the scope from the view's context, and the device where it has one
         const context = view();
@@ -56,7 +41,7 @@ function following<Value extends schema.Schema>(
         const installation = schema.identifier("installation").parse(context.installation);
         const selection =
             kind === "user"
-                ? { scope: context.user.id, space, installation }
+                ? { scope: ViewContext.person(context), space, installation }
                 : { scope: space, installation };
         const device =
             context.device === undefined
@@ -70,6 +55,15 @@ function following<Value extends schema.Schema>(
     // resolve the setting once its replica opens, then after each change in its chain or on the device
     const replica = useReplica(setting, { scope });
     const value = createMemo(() => {
+        // resolve a visitor's user setting from its default, as only a person keeps settings
+        const context = view();
+        if (kind === "user" && !principal.user.is(context.user)) {
+            const space = schema.identifier("space").parse(context.space);
+            const installation = schema.identifier("installation").parse(context.installation);
+
+            return declared.resolve({ scope: null, space, installation }, [], []).value;
+        }
+
         // stop following once the placement changes or the component goes, the first value alone on the server
         const { selection, at } = placement();
         const stopping = new AbortController();
@@ -90,32 +84,6 @@ function following<Value extends schema.Schema>(
         place === "device"
             ? client.deviceSetting.set(declared.deviceWrite(next))
             : client.setting.set(declared.write(next, place));
-
-    return [value, set];
-}
-
-/** Resolve a user setting for a visitor, who keeps no settings: its default, which none may set. */
-function visiting<Value extends schema.Schema>(
-    declared: Setting<Value>,
-    view: Accessor<ViewContext>,
-): SettingState<Value> {
-    // resolve the default for the page's installation in its space, without a scope
-    const value = createMemo(() => {
-        // read the page's space and installation
-        const context = view();
-        const space = schema.identifier("space").parse(context.space);
-        const installation = schema.identifier("installation").parse(context.installation);
-
-        return declared.resolve({ scope: null, space, installation }, [], []).value;
-    });
-
-    // refuse a visitor's change, as no scope keeps it
-    const set = () => {
-        throw ViewError.of(
-            "SETTING_SCOPE_INVALID",
-            `setting '${declared.definition.name}' is invalid: a visitor keeps no settings`,
-        );
-    };
 
     return [value, set];
 }
