@@ -444,12 +444,11 @@ export class BunFileSystem implements FileSystem {
 
     /** Watch a path until the signal aborts, as the host's watcher reports its changes. */
     watch(path: string, options: WatchOptions = {}): Promise<AsyncIterable<FileEvent>> {
-        // start the host's watcher, taking the wall time it started at
+        // start the host's watcher
         const recursive = options.recursive ?? false;
-        const started = Date.now();
         const watcher = BunFileSystem.#listen(path, recursive, options.signal);
 
-        return Promise.resolve(this.#watched(path, started, watcher.names, watcher.close));
+        return Promise.resolve(this.#watched(path, watcher.changes, watcher.close));
     }
 
     /** Start the host's watcher of a path at once, buffering its changes until read. */
@@ -457,14 +456,14 @@ export class BunFileSystem implements FileSystem {
         path: string,
         recursive: boolean,
         signal: AbortSignal | undefined,
-    ): { readonly names: AsyncIterable<string | null>; readonly close: () => void } {
-        // buffer each changed name, failure and close the watcher reports
-        const changes: { readonly name: string | null }[] = [];
+    ): { readonly changes: AsyncIterable<HostChange>; readonly close: () => void } {
+        // buffer each change, failure and close the watcher reports
+        const changes: HostChange[] = [];
         let failure: Error | undefined;
         let isClosed = signal?.aborted === true;
         let wake: (() => void) | undefined;
-        const watcher = watch(path, { recursive, encoding: "utf8" }, (_, filename) => {
-            changes.push({ name: filename });
+        const watcher = watch(path, { recursive, encoding: "utf8" }, (type, filename) => {
+            changes.push({ type, name: filename });
             wake?.();
         });
         watcher.on("error", (error: Error) => {
@@ -493,13 +492,13 @@ export class BunFileSystem implements FileSystem {
                 wake = resolve;
             });
 
-        // read the buffered names as they come
-        const names = (async function* () {
+        // read the buffered changes as they come
+        const read = (async function* () {
             // yield each buffered change, then fail, end or wait for the next
             for (;;) {
                 const change = changes.shift();
                 if (change !== undefined) {
-                    yield change.name;
+                    yield change;
                 } else if (failure !== undefined) {
                     throw failure;
                 } else if (isClosed) {
@@ -511,41 +510,39 @@ export class BunFileSystem implements FileSystem {
             }
         })();
 
-        return { names, close };
+        return { changes: read, close };
     }
 
     /** Classify a watch's changes until it ends, closing the host's watcher after. */
     async *#watched(
         path: string,
-        started: number,
-        names: AsyncIterable<string | null>,
+        changes: AsyncIterable<HostChange>,
         close: () => void,
     ): AsyncIterable<FileEvent> {
         try {
-            yield* BunFileSystem.#classified(path, started, names);
+            yield* BunFileSystem.#classified(path, changes);
         } finally {
             close();
         }
     }
 
-    /** Classify a watch's changes by each path's birth, since the watch started or before. */
+    /** Classify a watch's changes by the host's kind and whether each path still exists. */
     static async *#classified(
         path: string,
-        started: number,
-        names: AsyncIterable<string | null>,
+        changes: AsyncIterable<HostChange>,
     ): AsyncIterable<FileEvent> {
         // remember the paths created and removed while watching, as a host may report each twice
         const created = new Set<string>();
         const removed = new Set<string>();
 
         // read each change until the watcher closes
-        for await (const name of names) {
+        for await (const { type, name } of changes) {
             // refuse a host that reports a change without its path
             if (name === null) {
                 throw new TypeError(`the host reported a change under '${path}' without its path`);
             }
 
-            // read the path's birth, absent once removed
+            // read whether the path exists, absent once removed
             const status = await stat(join(path, name)).catch((error: unknown) => {
                 const refusal = BunFileSystem.refusal(error, `read ${join(path, name)}`);
                 if (FileSystemError.is(refusal, "FILE_NOT_FOUND")) {
@@ -562,8 +559,8 @@ export class BunFileSystem implements FileSystem {
                     yield { kind: "remove", path: name };
                 }
             }
-            // create a path born since the start or removed before, once
-            else if ((status.birthtimeMs >= started || removed.has(name)) && !created.has(name)) {
+            // create a path the host reports as renamed into place, once
+            else if (type === "rename" && !created.has(name)) {
                 removed.delete(name);
                 created.add(name);
                 yield { kind: "create", path: name };
@@ -719,4 +716,12 @@ export class BunFileSystem implements FileSystem {
         // refuse by the error code, keeping the host's failure as the cause
         return FileSystemError.posix(error.code, action, error);
     }
+}
+
+/** A change a host's watcher reports: its kind and the path below the watched one. */
+interface HostChange {
+    /** The kind: a path renamed into or out of place, or its contents changed. */
+    readonly type: "rename" | "change";
+    /** The changed path, below the watched one, null where the host omits it. */
+    readonly name: string | null;
 }
