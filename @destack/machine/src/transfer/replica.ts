@@ -2,7 +2,7 @@ import { placement } from "@destack/account/object";
 import { identityKey } from "@destack/account/identity";
 import { canonicalize, Digest, type Identifier } from "@destack/schema";
 import { decisionTables, accessInvitation } from "@destack/access";
-import { call, journal, SYSTEM_TABLES } from "@destack/object";
+import { call, SYSTEM_TABLES } from "@destack/object";
 import { and, inArray, Order, type RecordImage, type Row, TABLE, type Table } from "@destack/db";
 import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import { Recipient } from "@destack/identity";
@@ -20,7 +20,6 @@ const DIGEST_PAGE_ROWS = 5000;
 const UNDIGESTED_TABLES: ReadonlySet<Table> = new Set([
     transfer.table,
     identityKey,
-    journal,
     ...call.tables,
 ]);
 
@@ -57,11 +56,12 @@ export class SpaceReplica {
         beside: readonly Table[],
         replicated: readonly string[] = [],
     ): Promise<SpaceReplica> {
-        // take the tables of the database and the given ones that have the space's rows
+        // take the tables of the database and the given ones that store the space's rows
         const tables = [...database.tables, ...beside].filter((table) => {
             const scope = table[TABLE].columns["scope"];
 
             return (
+                table[TABLE].storage === "table" &&
                 scope !== undefined &&
                 scope.definition.schema.safeParse(spaceId).success &&
                 !database.replicates(table) &&

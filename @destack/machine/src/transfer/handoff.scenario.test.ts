@@ -2,6 +2,7 @@ import { Recipient } from "@destack/identity";
 import { ResourceId } from "@destack/resource";
 import { type Digest, present, schema } from "@destack/schema";
 import { eq } from "@destack/db";
+import { eventSegment } from "@destack/event";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import { Scope } from "@destack/sync";
 import { principal } from "@destack/access";
@@ -77,9 +78,13 @@ test("serve referenced blobs only", async () => {
     const revisions = await fixture.database
         .select({ declarations: object.installationRevision.table.declarations })
         .from(object.installationRevision.table);
+    const segments = await fixture.database
+        .select({ digest: eventSegment.digest })
+        .from(eventSegment);
     const referenced = [
         ...present(main, "the main database").states,
         ...revisions.map((revision) => revision.declarations),
+        ...segments.map((segment) => segment.digest),
     ];
     expect([
         listed.toSorted(),
@@ -150,9 +155,13 @@ test("list stored blobs", async () => {
     const revisions = await fixture.database
         .select({ declarations: object.installationRevision.table.declarations })
         .from(object.installationRevision.table);
+    const segments = await fixture.database
+        .select({ digest: eventSegment.digest })
+        .from(eventSegment);
     const referenced = [
         ...present(main, "the main database").states,
         ...revisions.map((revision) => revision.declarations),
+        ...segments.map((segment) => segment.digest),
     ];
 
     expect(listed.toSorted()).toEqual(referenced.toSorted());

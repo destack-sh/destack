@@ -16,7 +16,7 @@ import {
     Relationship,
 } from "@destack/access";
 import { HOME, TestAccount, TestDirectory } from "@destack/account/test";
-import { approval, CallEvent, call, changeRequest, journal, CallError } from "@destack/object";
+import { approval, CallEvent, call, changeRequest, CallError } from "@destack/object";
 import {
     Health,
     Journal,
@@ -41,12 +41,11 @@ import { type ObjectClient, type ObjectsOf, ObjectCollection } from "@destack/ob
 import { implementBucket } from "../resource/bucket.ts";
 import type { Clock, Environment } from "@destack/environment";
 
-/** A database with buckets, installations, a journal and calls, replicating their spaces. */
+/** A database with buckets, installations and calls. */
 export const bucketDatabase = defineDatabase({
     name: "bucket",
     tables: [
         ...bucket.tables,
-        journal,
         ...call.tables,
         ...installation.tables,
         ...changeRequest.tables,

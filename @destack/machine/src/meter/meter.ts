@@ -3,7 +3,6 @@ import { EventTime } from "@destack/event";
 import { AccessContext, Caller } from "@destack/access";
 import { reading } from "@destack/installation/object";
 import type { ObjectStore } from "@destack/object/server";
-import { journal } from "@destack/object";
 import { TABLE } from "@destack/db";
 import type { Controller, Following } from "@destack/db/database";
 import { type ObjectReference, Scope, RequestId } from "@destack/sync";
@@ -14,11 +13,8 @@ import type { Reading } from "./reading.ts";
 /** How long an active space's use gathers before a reading: a minute, the most a restart loses. */
 const READING_MILLISECONDS = 60_000;
 
-/** The tables a reading's append writes: its log and the call journal, which wake no meter. */
-const OWN_TABLES: ReadonlySet<string> = new Set([
-    reading.table[TABLE].sqlName,
-    journal[TABLE].sqlName,
-]);
+/** The tables a reading's append writes. */
+const OWN_TABLES: ReadonlySet<string> = new Set([reading.table[TABLE].sqlName]);
 
 /** What a space's meter needs: the space, what it used, the SKUs rating it and who pays for it. */
 export interface MeterOptions {

@@ -846,8 +846,7 @@ test("move a space's tables", async () => {
     const moving = { space: ids.space, scope: ids.account, machine: fixture.machine.id, epoch: 1 };
     const steps = await SpaceTransfer.of(await fixture.store(), moving, UNKNOWN_MACHINE);
 
-    // move the transfer table first and each table with a scope column once,
-    //  leaving out the tables the universe replicates here and the machine's own
+    // move the transfer table first and each other scoped table once
     const first = steps.space.tables.map((table) => table[TABLE].sqlName);
     const scoped = database.tables
         .filter((table) => table[TABLE].columns["scope"] !== undefined)
@@ -884,8 +883,8 @@ test("move a space's tables", async () => {
             "destack__installation__restore",
             "destack__installation__snapshot",
             "destack__installation__usage",
+            "destack__object__call",
             "destack__object__claim",
-            "destack__object__journal",
             "destack__object__replica_request",
             "destack__object__settlement",
             "destack__object__shape_follower",
@@ -974,7 +973,11 @@ test("stop instances at the fence", async () => {
     const moving = { space: ids.space, scope: ids.account, machine: space.machine.id, epoch: 1 };
     const transfer = await SpaceTransfer.of((await space.space).volume, moving, UNKNOWN_MACHINE);
     await transfer.fence(
-        { providers: new ProviderIndex(space.machine.id, []), runtimes: [runtime] },
+        {
+            providers: new ProviderIndex(space.machine.id, []),
+            runtimes: [runtime],
+            flush: async () => (await (await space.space).store()).events.flush(),
+        },
         space.machine.clock.now(),
     );
     expect(runtime.stopped).toEqual([running]);

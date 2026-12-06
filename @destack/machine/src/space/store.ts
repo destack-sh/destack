@@ -402,6 +402,10 @@ function configureTransfers(
         builds: space.builds,
         keystore: space.keystore,
         runtimes: space.machine.runtimes,
+        flush: async () => {
+            const store = await space.store();
+            await store.events.flush();
+        },
     };
 }
 

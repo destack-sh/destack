@@ -1,4 +1,4 @@
-import { type Row, Table } from "@destack/db";
+import { type Row, TABLE, Table } from "@destack/db";
 import { Condition, type ObjectType, type Status } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { type JsonObject, type JsonValue, schema } from "@destack/schema";
@@ -28,9 +28,11 @@ export class ObjectListing {
         this.rows = rows;
     }
 
-    /** List the objects of each type a store holds as rows, leaving out types with files. */
+    /** List the rows of each type a store keeps in tables. */
     static async list(store: ObjectStore): Promise<ObjectListing[]> {
-        const listed = store.objects.filter((type) => type.storage !== "external");
+        const listed = store.objects.filter(
+            (type) => type.storage !== "external" && type.table[TABLE].storage === "table",
+        );
 
         return await Promise.all(
             listed.map(async (type) => new ObjectListing(type, await store.rows(type))),

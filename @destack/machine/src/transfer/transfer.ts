@@ -89,6 +89,8 @@ export interface TransferOptions {
     readonly keystore: IdentityKeystore;
     /** The runtimes running the spaces' instances. */
     readonly runtimes: readonly Runtime[];
+    /** Flush the space's events still in its log into segments, which a move takes alone. */
+    readonly flush: () => Promise<void>;
 }
 
 /** The space's object store a move runs its calls through as its principal. */
@@ -510,7 +512,10 @@ export class SpaceTransfer {
     }
 
     /** Fence the space against writes unless fenced already, then its resources. */
-    fence(options: Pick<HandoffOptions, "providers" | "runtimes">, now: number): Promise<Fence> {
+    fence(
+        options: Pick<TransferOptions, "providers" | "runtimes" | "flush">,
+        now: number,
+    ): Promise<Fence> {
         // fence the space in its span
         return this.#scope.span(
             "destack.transfer.fence",
@@ -524,12 +529,15 @@ export class SpaceTransfer {
                     }
                 });
 
+                // flush the events still in the log, as the move takes segments alone
+                await options.flush();
+
                 // read the space's latest change, its rows' digest and its subtree
                 const fenced = await this.space.database.transaction(async (database) => {
                     const scopes = await Scope.subtree(database.snapshot(), this.placement.space);
 
                     return {
-                        position: await database.log.changed(this.space.tables, scopes),
+                        position: await database.log.latest(this.space.tables, scopes),
                         digest: await SpaceReplica.digest(
                             database,
                             this.space.digestTables(),

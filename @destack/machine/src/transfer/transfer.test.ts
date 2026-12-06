@@ -27,7 +27,7 @@ import { account, Placement } from "@destack/account/object";
 import { TestAccount, TestDirectory } from "@destack/account/test";
 import { spaceDatabase } from "../test/index.ts";
 import type { EventStore } from "@destack/event/store";
-import { journal, defineObject, field, shareable } from "@destack/object";
+import { defineObject, field, shareable } from "@destack/object";
 import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { ObjectStore } from "@destack/object/server";
@@ -96,9 +96,7 @@ test("hand a database over", async () => {
     const world = simulation.environment("test");
 
     // open the source and target databases of the space and the universe placing it
-    const tables = [
-        ...new Set([...spaceDatabase.tables, ...key.tables, journal, ...replicaTables]),
-    ];
+    const tables = [...new Set([...spaceDatabase.tables, ...key.tables, ...replicaTables])];
     const [source, target, universe] = await Promise.all([
         TestDatabase.create(tables, { environment: world, isMigrated: true }),
         TestDatabase.create(tables, { environment: world, isMigrated: true }),
@@ -216,6 +214,7 @@ test("hand a database over", async () => {
                 [],
             ),
             runtimes: [],
+            flush: async () => {},
         },
         clock.now(),
     );
