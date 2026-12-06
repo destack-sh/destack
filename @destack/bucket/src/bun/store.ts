@@ -122,11 +122,14 @@ export class LocalBlobStorage implements BlobStorage {
     }
 
     /** Store the bodies in order, a pack per group, syncing the directory once. */
-    async write(bodies: readonly BlobBody[]): Promise<readonly BlobPlacement[]> {
+    async write(
+        bodies: readonly BlobBody[],
+        lockedUntil: number | null,
+    ): Promise<readonly BlobPlacement[]> {
         // write a pack per group, in order
         const placements: BlobPlacement[] = [];
         for (const pack of BlobPack.groups(bodies)) {
-            placements.push(...(await this.#writePack(pack)));
+            placements.push(...(await this.#writePack(pack, lockedUntil)));
         }
 
         // sync the directory once for the files renamed into it
@@ -138,14 +141,24 @@ export class LocalBlobStorage implements BlobStorage {
     }
 
     /** Write bodies to a fresh temporary file, then rename it to its key unless stored. */
-    async #writePack(bodies: readonly BlobBody[]): Promise<BlobPlacement[]> {
+    async #writePack(
+        bodies: readonly BlobBody[],
+        lockedUntil: number | null,
+    ): Promise<BlobPlacement[]> {
         const { path: temporary, file } = await this.#temporary();
         try {
             // write, hash and count the bodies into a temporary file this write created
             const blobs = await this.#written(file, bodies);
 
-            // key a lone blob by its digest
-            const pack = BlobPack.key(blobs, () => LocalBlobStorage.#contentKey(blobs));
+            // key an unlocked pack by its content, a locked one by a fresh name
+            const pack = BlobPack.key(
+                blobs,
+                () =>
+                    lockedUntil === null
+                        ? LocalBlobStorage.#contentKey(blobs)
+                        : Uuid.v4(this.#random),
+                lockedUntil,
+            );
 
             // store the file under its key once
             if (await this.#files.exists(this.path(pack))) {

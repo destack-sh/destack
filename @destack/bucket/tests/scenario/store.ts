@@ -43,18 +43,19 @@ export async function exerciseBlobStorage(bucket: Bucket, random: Random): Promi
     const store = new BucketBlobStorage(bucket, "bucket-source/", random);
     const short = new TextEncoder().encode("short body");
     const long = new Uint8Array(PART_BYTES + 1024).map((_, index) => index % 251);
-    const [alone] = await store.write([
-        { body: chunked(short), digest: SHORT_DIGEST, size: short.byteLength },
-    ]);
-    const [longAlone] = await store.write([{ body: chunked(long) }]);
+    const [alone] = await store.write(
+        [{ body: chunked(short), digest: SHORT_DIGEST, size: short.byteLength }],
+        null,
+    );
+    const [longAlone] = await store.write([{ body: chunked(long) }], null);
 
     // store both in one pack of fresh name, the short body first
-    const packed = await store.write([{ body: chunked(short) }, { body: chunked(long) }]);
+    const packed = await store.write([{ body: chunked(short) }, { body: chunked(long) }], null);
     const pack = packed[0]?.pack ?? "";
 
     // refuse a body read under another digest, leaving the packs as they were
     const before = (await Array.fromAsync(store.packs())).toSorted();
-    await assert.rejects(store.write([{ body: chunked(long), digest: SHORT_DIGEST }]), {
+    await assert.rejects(store.write([{ body: chunked(long), digest: SHORT_DIGEST }], null), {
         message: `blob '${LONG_DIGEST}' is invalid: its digest must be '${SHORT_DIGEST}'`,
     });
     assert.deepStrictEqual((await Array.fromAsync(store.packs())).toSorted(), before);
@@ -83,7 +84,10 @@ export async function exerciseBlobStorage(bucket: Bucket, random: Random): Promi
     );
 
     // write a stored lone blob again, storing it once, then delete a pack and clear the prefix
-    await store.write([{ body: chunked(short), digest: SHORT_DIGEST, size: short.byteLength }]);
+    await store.write(
+        [{ body: chunked(short), digest: SHORT_DIGEST, size: short.byteLength }],
+        null,
+    );
     const listed = (await Array.fromAsync(store.packs())).toSorted();
     await store.delete(pack);
     const left = (await Array.fromAsync(store.packs())).toSorted();

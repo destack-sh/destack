@@ -6,6 +6,10 @@ import { LocalBlobStorage } from "./store.ts";
 import { exerciseBlobStorage } from "../../tests/scenario/store.ts";
 import { runR2 } from "../../tests/cloudflare/local.ts";
 import { LocalBucket } from "./index.ts";
+import { BucketBlobStorage } from "../blob/index.ts";
+
+/** How long a test locks a pack: an hour. */
+const LOCK_MILLISECONDS = 60 * 60_000;
 
 /** The sync of a bucket's blobs: fully. */
 const SYNCED = { synchronous: "full" } as const;
@@ -17,7 +21,7 @@ async function* bytesOf(content: string): AsyncIterable<Uint8Array> {
 
 /** Store some bytes as one blob, answering its digest. */
 async function written(store: LocalBlobStorage, body: AsyncIterable<Uint8Array>): Promise<Digest> {
-    const [placement] = await store.write([{ body }]);
+    const [placement] = await store.write([{ body }], null);
 
     return present(placement, "the written blob's placement").digest;
 }
@@ -120,10 +124,16 @@ test("pack a write's bodies", async () => {
     const store = await LocalBlobStorage.open(join(directory, "blobs"), world, {
         synchronous: "full",
     });
-    const packed = await store.write([{ body: bytesOf("first") }, { body: bytesOf("second") }]);
+    const packed = await store.write(
+        [{ body: bytesOf("first") }, { body: bytesOf("second") }],
+        null,
+    );
     const first = present(packed[0], "the first packed blob");
     const second = present(packed[1], "the second packed blob");
-    const alone = present((await store.write([{ body: bytesOf("alone") }]))[0], "the lone blob");
+    const alone = present(
+        (await store.write([{ body: bytesOf("alone") }], null))[0],
+        "the lone blob",
+    );
     const placements = [first, second, alone];
 
     // read each blob's range
@@ -169,17 +179,23 @@ test("store large bodies alone", async () => {
     const directory = await world.files.makeTemporaryDirectory("sized-");
     const store = await LocalBlobStorage.open(directory, world, SYNCED);
     const large = new Uint8Array(1024 * 1024).map((_, index) => index % 251);
-    const around = await store.write([
-        { body: bytesOf("small") },
-        {
-            body: (async function* () {
-                yield large;
-            })(),
-            size: large.byteLength,
-        },
-        { body: bytesOf("other") },
-    ]);
-    const together = await store.write([{ body: bytesOf("first") }, { body: bytesOf("second") }]);
+    const around = await store.write(
+        [
+            { body: bytesOf("small") },
+            {
+                body: (async function* () {
+                    yield large;
+                })(),
+                size: large.byteLength,
+            },
+            { body: bytesOf("other") },
+        ],
+        null,
+    );
+    const together = await store.write(
+        [{ body: bytesOf("first") }, { body: bytesOf("second") }],
+        null,
+    );
 
     // place the large body under its digest, and each run of small bodies back to back in a pack
     const [small, big, other] = around.map((placement) => present(placement, "a placement"));
@@ -206,4 +222,29 @@ test("store under prefixes", async () => {
     await using local = await LocalBucket.open(join(directory, "local"), "space-test", world);
     await exerciseBlobStorage(local, world.random);
     await runR2("exerciseBlobStorage");
+});
+
+test("lock bucket packs until a moment", async () => {
+    // write a blob locked for an hour into a bucket
+    await using simulation = testSimulation();
+    const world = simulation.environment("host");
+    const directory = await world.files.makeTemporaryDirectory("bucket-locks-");
+    await using bucket = await LocalBucket.open(join(directory, "local"), "space-test", world);
+    const store = new BucketBlobStorage(bucket, "bucket-source/", world.random);
+    const until = simulation.clock.now() + LOCK_MILLISECONDS;
+    const [locked] = await store.write([{ body: bytesOf("audit") }], until);
+    const pack = present(locked, "the locked placement").pack;
+
+    // refuse deleting the locked pack before its lock ends, then delete it after
+    const refused = await refusal(store.delete(pack));
+    await simulation.jump(until);
+    await store.delete(pack);
+    expect({ refused, packs: await Array.fromAsync(store.packs()) }).toEqual({
+        refused: [
+            "FORBIDDEN",
+            "DELETION_DENIED",
+            `pack '${pack}' is forbidden: locked until '${new Date(until).toISOString()}'`,
+        ],
+        packs: [],
+    });
 });

@@ -1,8 +1,14 @@
 import { createHash } from "node:crypto";
 import type { Random } from "@destack/environment";
 import { BlobPack, type BlobBody, type BlobPlacement, type BlobStorage } from "@destack/resource";
+import { ResourceError } from "@destack/resource/error";
 import { Digest, present, Uuid } from "@destack/schema";
-import { type Bucket, type UploadedPart, MAX_BATCH_FILES } from "../bucket/index.ts";
+import {
+    type Bucket,
+    type MultipartOptions,
+    type UploadedPart,
+    MAX_BATCH_FILES,
+} from "../bucket/index.ts";
 import { BucketError } from "../error/index.ts";
 
 /** The bytes of each part of a blob written in parts: 8 MiB. */
@@ -24,20 +30,27 @@ export class BucketBlobStorage implements BlobStorage {
         this.#random = random;
     }
 
-    /** Store the bodies in order, a pack per group. */
-    async write(bodies: readonly BlobBody[]): Promise<readonly BlobPlacement[]> {
+    /** Store the bodies in order, a pack per group, each locked until a moment if given. */
+    async write(
+        bodies: readonly BlobBody[],
+        lockedUntil: number | null,
+    ): Promise<readonly BlobPlacement[]> {
         const placements: BlobPlacement[] = [];
         for (const group of BlobPack.groups(bodies)) {
-            placements.push(...(await this.#writePack(group)));
+            placements.push(...(await this.#writePack(group, lockedUntil)));
         }
 
         return placements;
     }
 
     /** Store the bodies in one pack, uploaded in parts straight to its key, each body verified. */
-    async #writePack(bodies: readonly BlobBody[]): Promise<readonly BlobPlacement[]> {
+    async #writePack(
+        bodies: readonly BlobBody[],
+        lockedUntil: number | null,
+    ): Promise<readonly BlobPlacement[]> {
         // leave a lone blob of known digest stored before
-        const pack = BlobPack.key(bodies, () => Uuid.v4(this.#random));
+        const pack = BlobPack.key(bodies, () => Uuid.v4(this.#random), lockedUntil);
+        const locked = lockedUntil === null ? {} : { retainUntil: new Date(lockedUntil) };
         const key = this.#key(pack);
         const [only] = bodies;
         const known =
@@ -59,11 +72,14 @@ export class BucketBlobStorage implements BlobStorage {
         // store a pack of one part at once, a lone blob of known digest under its checksum
         if (first.done === true || second.done === true) {
             const bytes = first.done === true ? new Uint8Array() : first.value;
-            await this.#files.put(key, bytes, known === undefined ? {} : { sha256: known.digest });
+            await this.#files.put(key, bytes, {
+                ...locked,
+                ...(known === undefined ? {} : { sha256: known.digest }),
+            });
         }
         // upload a longer pack in parts
         else {
-            await this.#upload(key, resumed([first.value, second.value], parts));
+            await this.#upload(key, resumed([first.value, second.value], parts), locked);
         }
 
         return BlobPack.place(pack, blobs);
@@ -75,9 +91,25 @@ export class BucketBlobStorage implements BlobStorage {
         yield* present(file, pack).body;
     }
 
-    /** Delete a pack. */
+    /** Delete a pack, refusing it while the bucket's lock on it lasts. */
     async delete(pack: string): Promise<void> {
-        await this.#files.delete(this.#key(pack));
+        const key = this.#key(pack);
+        try {
+            await this.#files.delete(key);
+        } catch (error) {
+            // refuse a pack the bucket keeps locked, reading its lock from the file
+            const file = BucketError.is(error, "ACCESS_DENIED")
+                ? await this.#files.head(key)
+                : null;
+            if (file?.retainUntil !== undefined) {
+                throw ResourceError.of(
+                    "DELETION_DENIED",
+                    `pack '${pack}' is forbidden: locked until '${file.retainUntil.toISOString()}'`,
+                    { cause: error },
+                );
+            }
+            throw error;
+        }
     }
 
     /** List the packs directly below the prefix. */
@@ -103,8 +135,12 @@ export class BucketBlobStorage implements BlobStorage {
     }
 
     /** Upload a body in parts of one size under a key, skipping an empty last part. */
-    async #upload(key: string, parts: AsyncIterable<Uint8Array<ArrayBuffer>>): Promise<void> {
-        const upload = await this.#files.createMultipartUpload(key);
+    async #upload(
+        key: string,
+        parts: AsyncIterable<Uint8Array<ArrayBuffer>>,
+        options: MultipartOptions,
+    ): Promise<void> {
+        const upload = await this.#files.createMultipartUpload(key, options);
         try {
             const uploaded: UploadedPart[] = [];
             for await (const part of parts) {
