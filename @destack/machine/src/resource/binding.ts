@@ -850,17 +850,17 @@ export class Binder {
             return { object, ids };
         });
 
-        // relate the installation to them unless it last related the same, as its rows may live elsewhere
+        // digest what it uses, leaving out the types it uses none of, which a newly served type adds
         const digest = await Digest.json(
-            consumed.map(({ object, ids }) => [
-                object.policy.definition.packageId,
-                object.name,
-                ids,
-            ]),
+            consumed
+                .filter(({ ids }) => ids.length > 0)
+                .map(({ object, ids }) => [object.policy.definition.packageId, object.name, ids]),
             context.environment.crypto,
         );
+
+        // relate it to each used type's objects as their declarer once that changed, as its rows may live elsewhere
         if (digest !== related) {
-            // relate it to each used type's objects as their declarer, skipping types it never related
+            // skip the types it never related
             const consumer = principal.installation.reference(target.scope, target.id);
             const relating = consumed.filter(({ ids }) => related !== null || ids.length > 0);
             for (const { object, ids } of relating) {
