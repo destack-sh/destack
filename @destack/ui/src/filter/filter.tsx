@@ -224,8 +224,8 @@ export function Filter(properties: FilterProperties): JSX.Element {
         "onValueChange",
         "children",
     );
-    // lay the usual parts out in a row, and leave the layout of composed ones to the caller
-    const isComposed = () => properties.children !== undefined;
+    // lay the usual parts out in a row, and leave the layout of composed ones to the caller, seen without building them
+    const isComposed = "children" in properties;
     handleOnPage(clearFilter, {
         isEnabled: () => control.root().items.length > 0,
         run: () => control.clear(),
@@ -233,26 +233,20 @@ export function Filter(properties: FilterProperties): JSX.Element {
 
     return (
         <FilterContext value={control}>
-            {renderElement(
-                "div",
-                "filter",
-                rest,
-                () => (isComposed() ? styles.root : styles.filter),
-                {
-                    role: "group" as const,
-                    "aria-label": locale.render(t.context("title")`Filter`),
-                    get children() {
-                        return contentOr(properties, () => (
-                            <>
-                                <FilterList />
-                                <FilterAdd />
-                                <FilterMatch />
-                                <FilterClear />
-                            </>
-                        ));
-                    },
+            {renderElement("div", "filter", rest, isComposed ? styles.root : styles.filter, {
+                role: "group" as const,
+                "aria-label": locale.render(t.context("title")`Filter`),
+                get children() {
+                    return contentOr(properties, () => (
+                        <>
+                            <FilterList />
+                            <FilterAdd />
+                            <FilterMatch />
+                            <FilterClear />
+                        </>
+                    ));
                 },
-            )}
+            })}
         </FilterContext>
     );
 }

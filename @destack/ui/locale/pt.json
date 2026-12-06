@@ -1575,6 +1575,7 @@
             "context": "label",
             "locations": [
                 "src/action/action.scenario.tsx",
+                "src/filter/filter.fixture.tsx",
                 "src/filter/filter.scenario.tsx",
                 "src/object-display/object-display.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",

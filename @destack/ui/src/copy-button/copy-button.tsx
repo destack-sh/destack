@@ -51,7 +51,9 @@ export function CopyButton(properties: CopyButtonProperties): JSX.Element {
             () => tell("refused"),
         );
     };
-    const isAlone = (): boolean => properties.children === undefined;
+
+    // label a lone icon without building the children
+    const isAlone = !("children" in properties);
     const label = (): string => properties.label ?? locale.render(t.context("action")`Copy`);
     const told = (): string =>
         outcome() === "none"
@@ -66,11 +68,11 @@ export function CopyButton(properties: CopyButtonProperties): JSX.Element {
             {...attributes}
             data-slot="copy-button"
             data-outcome={outcome()}
-            aria-label={isAlone() ? label() : undefined}
+            aria-label={isAlone ? label() : undefined}
             {...rest}
             variant={properties.variant ?? "ghost"}
             size={properties.size ?? "default"}
-            isIconOnly={isAlone()}
+            isIconOnly={isAlone}
             onClick={copy}
         >
             <Show when={outcome() !== "none"} fallback={<Icon icon={copyIcon} />}>
@@ -85,7 +87,7 @@ export function CopyButton(properties: CopyButtonProperties): JSX.Element {
 
     return (
         <>
-            <Show when={isAlone()} fallback={button({})}>
+            <Show when={isAlone} fallback={button({})}>
                 <Tooltip open={isOpen() || outcome() !== "none"} onOpenChange={setOpen}>
                     <TooltipTrigger render={(attributes) => button(attributes)} />
                     <TooltipContent>{told() === "" ? label() : told()}</TooltipContent>
