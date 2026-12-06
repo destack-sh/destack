@@ -52,7 +52,14 @@ export function serveDevice(
             const instruments = TelemetryScope.of(import.meta.destack.package, telemetry);
 
             // record the worker loading its modules, timed before its telemetry started
-            instruments.span.record("destack.device.load", {}, loading);
+            instruments.span.record(
+                "destack.device.load",
+                {},
+                {
+                    ...loading,
+                    elapsed: loading.end - loading.start,
+                },
+            );
 
             // open the device in a span, each of its steps in its own
             return await instruments.span("destack.device.open", {}, async () => {
