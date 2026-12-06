@@ -91,6 +91,11 @@ export const SpanPath = {
         return Object.fromEntries(innermost(context)?.totals ?? []);
     },
 
+    /** Read one total of the innermost span running in a context, zero before any adds. */
+    total(context: Context, name: string): number {
+        return innermost(context)?.totals.get(name) ?? 0;
+    },
+
     /** End the span a context entered, so work outliving it counts to the spans still running. */
     end(context: Context): void {
         const entry = context.getValue(PATH_KEY);
