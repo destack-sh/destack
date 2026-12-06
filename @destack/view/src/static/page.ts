@@ -17,9 +17,6 @@ import { IslandContext, IslandPage } from "./island.tsx";
 /** The meta tag naming where a page's serving origin takes telemetry, absent where none does. */
 export const TELEMETRY_META = "destack-telemetry";
 
-/** The User Timing mark a page sets once hydrated, which scenario drivers wait for. */
-export const HYDRATED_MARK = "destack.page.hydrated";
-
 /** A view's page: its component inside its page shell, rendered on the server and then hydrated. */
 export class ViewPage {
     /** The view the page shows. */

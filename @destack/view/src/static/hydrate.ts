@@ -18,7 +18,8 @@ import { ViewError } from "../error/error.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { type IslandProperties, IslandSlot } from "./island.tsx";
-import { HYDRATED_MARK, ViewPage, TELEMETRY_META } from "./page.ts";
+import { HYDRATED_MARK } from "./mark.ts";
+import { ViewPage, TELEMETRY_META } from "./page.ts";
 
 /** The telemetry a page starts, exporting to the origin serving it. */
 type PageTelemetry = Awaited<ReturnType<typeof startTelemetry>>;

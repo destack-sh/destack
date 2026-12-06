@@ -1,6 +1,6 @@
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { SCREEN, Screen } from "../preview/screen.ts";
-import { HYDRATED_MARK } from "../static/page.ts";
+import { HYDRATED_MARK } from "../static/mark.ts";
 
 /** The page's own effects: its frames and its clock. */
 const { display, clock } = BrowserEnvironment.system;
