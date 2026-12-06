@@ -316,9 +316,13 @@ A replica's name is its publication, then the follower it is for, if it has one.
 The scope stays out of the name, as a replica is keyed by its name and scope.
 
 ```ts
+import { Subscription } from "@destack/sync";
+
 Subscription.replicaName("queries"); // "queries"
 Subscription.replicaName("chain", "space-01…"); // "chain/space-01…"
 ```
+
+Each replica of a store takes one of these names.
 
 | Replica               | Name                 |
 | --------------------- | -------------------- |

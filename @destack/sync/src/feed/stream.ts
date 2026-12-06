@@ -210,10 +210,13 @@ export class Stream {
                     return;
                 } catch (error) {
                     // start over after a lost position or epoch
-                    if (!(
-                        DatabaseError.is(error) &&
-                        (error.reason === "CHANGES_NOT_FOUND" || error.reason === "EPOCH_CONFLICT")
-                    )) {
+                    if (
+                        !(
+                            DatabaseError.is(error) &&
+                            (error.reason === "CHANGES_NOT_FOUND" ||
+                                error.reason === "EPOCH_CONFLICT")
+                        )
+                    ) {
                         throw error;
                     }
                     this.#alone();
