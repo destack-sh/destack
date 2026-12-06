@@ -1,11 +1,39 @@
 import { expect, test } from "@destack/test";
+import { nth, present } from "@destack/schema";
 import { RICH_TEXT, TextType } from "./rich.ts";
 import { Markdown } from "../markdown/markdown.ts";
 import type { TextBlock } from "./block.ts";
+import type { TextSpan } from "./mark.ts";
 import { CHUNK_CHARACTERS } from "./rope.ts";
 import { PLAIN_TEXT, type TextContent, TextSchema } from "./schema.ts";
 import { LocalTextBuffer } from "./buffer.ts";
 import { TextState } from "./state.ts";
+
+/** A new table of three columns and three rows, as the slash menu inserts it. */
+const TABLE: readonly TextSpan[] = [
+    {
+        node: {
+            type: "table",
+            value: {
+                columns: ["a", "b", "c"].map((id) => ({
+                    id,
+                    width: null,
+                    align: "start",
+                    background: null,
+                })),
+                hasHeaderRow: true,
+                hasHeaderColumn: false,
+            },
+            depth: 0,
+        },
+    },
+    ...[0, 1, 2].flatMap((): TextSpan[] => [
+        { node: { type: "tableRow", value: { background: null }, depth: 1 } },
+        ...["a", "b", "c"].map((column): TextSpan => ({
+            node: { type: "tableCell", value: { column, background: null }, depth: 2 },
+        })),
+    ]),
+];
 
 /** Edit an empty text of a schema, rich text by default. */
 function edit(
@@ -32,6 +60,13 @@ function read(state: TextState) {
     return { lines, selection: state.selected() };
 }
 
+/** Read a state's lines as types, depths and text. */
+function outline(state: TextState): string[] {
+    return read(state).lines.map(
+        ({ type, depth, text }) => `${"  ".repeat(depth)}${type}${text === "" ? "" : ` ${text}`}`,
+    );
+}
+
 test("write and split lines", () => {
     // write a line, split it in the middle, then push the second line down from its start
     const { state } = edit();
@@ -49,6 +84,19 @@ test("write and split lines", () => {
         ],
         selection: { anchor: 9, head: 9, kind: "text" },
     });
+});
+
+test("place the start of the text at its first line's start", () => {
+    // write a heading, whose marker starts the text, then select the text's start
+    const { state } = edit();
+    for (const character of "# Plan") {
+        state.write(character);
+    }
+    state.select(0);
+    const first = state.start(state.lineAt(0));
+
+    // expect the caret after the first line's marker, inside its text
+    expect([state.selected(), first]).toEqual([{ anchor: first, head: first, kind: "text" }, 1]);
 });
 
 test("turn lines by shortcuts and continue lists", () => {
@@ -487,3 +535,117 @@ function unkeyed(blocks: readonly TextBlock[]): unknown[] {
         unkeyed(inner),
     ]);
 }
+
+test("insert a table and step through its cells", () => {
+    // insert a table, write the header, then step past the last cell
+    const { state } = edit();
+    state.insert(TABLE);
+    state.write("Name");
+    state.indent(1);
+    state.write("Role");
+    state.indent(1);
+    state.write("Team");
+    const last = present(state.table(), "a table").cell(2, 2);
+    state.select(state.start(nth(state.current(), present(last, "the last cell"))));
+    state.indent(1);
+
+    expect([outline(state), state.table()?.rows.length]).toEqual([
+        [
+            "table",
+            "  tableRow",
+            "    tableCell Name",
+            "    tableCell Role",
+            "    tableCell Team",
+            "  tableRow",
+            "    tableCell",
+            "    tableCell",
+            "    tableCell",
+            "  tableRow",
+            "    tableCell",
+            "    tableCell",
+            "    tableCell",
+            "  tableRow",
+            "    tableCell",
+            "    tableCell",
+            "    tableCell",
+        ],
+        4,
+    ]);
+});
+
+test("add and remove table columns", () => {
+    // add a column after the first, then remove the first
+    const { state } = edit();
+    state.insert(TABLE);
+    state.write("x");
+    state.table()?.addColumn("after", "d", state);
+    const added = present(state.table(), "a table");
+    state.table()?.removeColumns(state);
+    const removed = present(state.table(), "a table");
+
+    expect([
+        added.value.columns.map(({ id }) => id),
+        added.rows.map((row) => row.cells.size),
+        removed.value.columns.length,
+        removed.rows.map((row) => row.cells.size),
+        outline(state).filter((line) => line.includes("x")),
+    ]).toEqual([["a", "d", "b", "c"], [4, 4, 4], 3, [3, 3, 3], []]);
+});
+
+test("paint whole selected rows and columns", () => {
+    // select the first row's cells, then the second column's cells
+    const { state } = edit();
+    state.insert(TABLE);
+    const table = present(state.table(), "a table");
+    const select = (from: readonly [number, number], to: readonly [number, number]) => {
+        const first = present(table.cell(...from), "the first cell");
+        const last = present(table.cell(...to), "the last cell");
+        state.select(
+            state.start(nth(state.current(), first)),
+            state.start(nth(state.current(), last)),
+        );
+    };
+    select([0, 0], [0, 2]);
+    state.table()?.paint("red", state);
+    select([0, 1], [2, 1]);
+    state.table()?.paint("blue", state);
+    const painted = present(state.table(), "a table");
+
+    // expect the row and the column painted, and their cells left as they were
+    expect([
+        painted.rows.map((row) => nth(state.current(), row.index).value),
+        painted.value.columns.map(({ background }) => background),
+        state
+            .current()
+            .filter((line) => line.type === "tableCell")
+            .map((line) => line.value),
+    ]).toEqual([
+        [{ background: "red" }, { background: null }, { background: null }],
+        [null, "blue", null],
+        Array.from({ length: 3 }, () =>
+            ["a", "b", "c"].map((column) => ({ column, background: null })),
+        ).flat(),
+    ]);
+});
+
+test("indent lines with their nested blocks", () => {
+    // write a toggle with a line in it, split the toggle's end, then indent the lines under a paragraph
+    const { state } = edit();
+    state.write("Intro");
+    state.split();
+    state.turn({ type: "toggle", value: null });
+    state.write("More");
+    state.split();
+    state.indent(1);
+    state.write("Inside");
+    state.select(state.start(state.lineAt(8)) + 4);
+    state.split();
+    const split = outline(state);
+    state.selectBlocks(1, 1);
+    state.indent(1);
+
+    expect([split, outline(state)]).toEqual([
+        ["paragraph Intro", "toggle More", "  paragraph", "  paragraph Inside"],
+        ["paragraph Intro", "  toggle More", "    paragraph", "    paragraph Inside"],
+    ]);
+});

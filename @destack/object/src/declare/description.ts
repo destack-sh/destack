@@ -243,8 +243,8 @@ export const ActionDescription = schema.object({
     category: Message.exactOptional(),
     /** The further words a search finds the action by. */
     keywords: Message.exactOptional(),
-    /** The key combinations running it until a person chooses others. */
-    keybinding: ActionKeybinding.exactOptional(),
+    /** The key combinations running it until a person chooses others, each with input values. */
+    keybindings: schema.array(ActionKeybinding).exactOptional(),
     /** Where focus may be for the keys to run it. */
     focus: ActionFocus,
     /** Whether it removes something, a method's own when absent. */

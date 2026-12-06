@@ -23,6 +23,7 @@ import {
     ContextVariable,
     ObjectInput,
     Variable,
+    type ValuesOf,
     type VariablesOf,
 } from "./variable.ts";
 
@@ -54,8 +55,8 @@ export interface ActionDefinition<
     readonly category?: Message;
     /** The further words a search finds the action by. */
     readonly keywords?: Message;
-    /** The key combinations that run it until a person chooses others. */
-    readonly keybinding?: ActionKeybindingDefinition<Keys, Mac>;
+    /** The key combinations that run it until a person chooses others, with any input values. */
+    readonly keybinding?: ActionKeybindingDefinition<Keys, Mac, Partial<ValuesOf<Inputs>>>;
     /** Where focus may be for the keys to run it, outside form fields by default. */
     readonly focus?: ActionFocus;
     /** Whether it removes something, which menus mark, a method's own by default. */
@@ -88,8 +89,8 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     readonly category: Message | undefined;
     /** The further words a search finds the action by, absent for none. */
     readonly keywords: Message | undefined;
-    /** The key combinations running it until a person chooses others, absent for none. */
-    readonly keybinding: ActionKeybinding | undefined;
+    /** The key combinations running it until a person chooses others, each with input values. */
+    readonly keybindings: readonly ActionKeybinding[];
     /** Where focus may be for the keys to run it. */
     readonly focus: ActionFocus;
     /** Whether it removes something, which menus mark. */
@@ -117,10 +118,8 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         this.summary = definition.summary;
         this.category = definition.category;
         this.keywords = definition.keywords;
-        this.keybinding =
-            definition.keybinding === undefined
-                ? undefined
-                : ActionKeybinding.of(definition.keybinding);
+        this.keybindings =
+            definition.keybinding === undefined ? [] : ActionKeybinding.of(definition.keybinding);
         this.focus = definition.focus ?? "page";
         this.isDestructive = definition.isDestructive ?? call?.isDestructive ?? false;
         this.isRepeated = definition.isRepeated ?? false;
@@ -128,12 +127,31 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         this.call = call;
 
         // refuse key combinations editors do not write
-        if (this.keybinding !== undefined && !ActionKeybinding.safeParse(this.keybinding).success) {
-            const { key, mac } = this.keybinding;
-            const keys = [...new Set([...key, ...mac])].join("', '");
+        for (const keybinding of this.keybindings) {
+            this.#check(keybinding);
+        }
+    }
+
+    /** Refuse a binding whose keys editors reserve or whose input values name no input. */
+    #check(keybinding: ActionKeybinding): void {
+        // refuse keys editors reserve
+        const { key, mac, input } = keybinding;
+        const keys = [...new Set([...key, ...mac])].join("', '");
+        if (!ActionKeybinding.safeParse(keybinding).success) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
                 `key combinations '${keys}' of action '${this.name}' are invalid: reserved by editors`,
+            );
+        }
+
+        // refuse values for inputs the action lacks
+        const unknown = Object.keys(input).filter(
+            (name) => !this.inputs.some((each) => each.name === name),
+        );
+        if (unknown.length > 0) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `key combinations '${keys}' of action '${this.name}' are invalid: no input '${unknown.join("', '")}'`,
             );
         }
     }
@@ -186,7 +204,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
             ...(this.summary === undefined ? {} : { summary: this.summary }),
             ...(this.category === undefined ? {} : { category: this.category }),
             ...(this.keywords === undefined ? {} : { keywords: this.keywords }),
-            ...(this.keybinding === undefined ? {} : { keybinding: this.keybinding }),
+            ...(this.keybindings.length === 0 ? {} : { keybindings: [...this.keybindings] }),
             focus: this.focus,
             ...(isOwn ? { isDestructive } : {}),
             ...(this.isRepeated ? { isRepeated: true } : {}),
@@ -202,14 +220,21 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         typeOf: (reference: ObjectTypeReference) => ObjectType,
     ): Action {
         // find the type it calls, and the types its inputs take
-        const { package: owner, call, inputs = [], ...definition } = description;
+        const { package: owner, call, inputs = [], keybindings = [], ...definition } = description;
         const type =
             call === undefined ? undefined : typeOf({ packageId: call.packageId, type: call.type });
         const described = call === undefined ? undefined : type?.describedCall(name, call, typeOf);
 
         return new Action(
             owner,
-            { ...definition, name },
+            {
+                ...definition,
+                name,
+                keybinding: keybindings.map(({ key, mac, input }) => ({
+                    keys: { key, mac },
+                    input,
+                })),
+            },
             described,
             described?.inputs ?? inputs.map((each) => ActionInput.from(each, typeOf)),
         );

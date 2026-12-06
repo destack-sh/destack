@@ -22,7 +22,7 @@ import { defineObject, device } from "../object/index.ts";
 import type { ShortcutText } from "@destack/locale";
 import { Action, defineAction } from "./action.ts";
 import { ActionCall } from "./call.ts";
-import type { ActionKeybindingDefinition } from "./keybinding.ts";
+import { ActionKeybinding, type ActionKeybindingDefinition } from "./keybinding.ts";
 import { Place } from "./place.ts";
 import { ActionDescription } from "./description.ts";
 import { ActionContext, Template } from "./template.ts";
@@ -232,7 +232,7 @@ test("roundtrip action descriptions", () => {
                 package: notes,
                 name: "note.newNote",
                 title: t`New Note`,
-                keybinding: { key: ["mod+n"], mac: ["mod+n"] },
+                keybindings: [{ key: ["mod+n"], mac: ["mod+n"], input: {} }],
                 focus: "page",
                 call: {
                     ...called,
@@ -254,11 +254,43 @@ test("roundtrip action descriptions", () => {
                 package: notes,
                 name: "pin",
                 title: t`Pin`,
-                keybinding: { key: ["mod+p", "plus"], mac: ["mod+backspace"] },
+                keybindings: [{ key: ["mod+p", "plus"], mac: ["mod+backspace"], input: {} }],
                 focus: "any",
             },
         ],
         read: described,
+    });
+});
+
+test("bind keys to input values", () => {
+    // declare an action whose keys pick a level each
+    const turn = defineAction(
+        {
+            name: "turn",
+            title: t`Turn into`,
+            input: { level: schema.enum(["text", "heading"]) },
+            keybinding: [
+                { keys: "mod+alt+0", input: { level: "text" } },
+                { keys: { key: "ctrl+alt+1", mac: "mod+alt+1" }, input: { level: "heading" } },
+            ],
+            focus: "any",
+        },
+        { package: notes },
+    );
+
+    // describe it, read it back, and write the names a person's keys are stored under
+    const described = turn.describe();
+    const reread = Action.of(described.name, described, () => note).describe();
+    const reference = `${notes.id}/turn` as const;
+    const keys = turn.keybindings.map(({ input }) => ActionKeybinding.key(reference, input));
+
+    expect({ keybindings: described.keybindings, isSame: reread, keys }).toEqual({
+        keybindings: [
+            { key: ["mod+alt+0"], mac: ["mod+alt+0"], input: { level: "text" } },
+            { key: ["ctrl+alt+1"], mac: ["mod+alt+1"], input: { level: "heading" } },
+        ],
+        isSame: described,
+        keys: [`${notes.id}/turn {"level":"text"}`, `${notes.id}/turn {"level":"heading"}`],
     });
 });
 
@@ -404,13 +436,26 @@ test("refuse invalid calls and keys", async () => {
         await refusal(() =>
             Action.of(
                 "open-note",
-                { ...open.describe(), keybinding: { key: ["o"], mac: ["hyper+o"] } },
+                {
+                    ...open.describe(),
+                    keybindings: [{ key: ["o"], mac: ["hyper+o"], input: {} }],
+                },
                 () => note,
+            ),
+        ),
+        await refusal(() =>
+            defineAction(
+                {
+                    name: "pin",
+                    title: t`Pin`,
+                    keybinding: [{ keys: "mod+p", input: { place: "top" } }],
+                },
+                owner,
             ),
         ),
     ];
 
-    // expect both refused, the call by its variable and the keys by their syntax
+    // expect each refused: the call by its variable, the keys by their syntax and their input
     expect(refused).toEqual([
         [
             "BAD_REQUEST",
@@ -421,6 +466,11 @@ test("refuse invalid calls and keys", async () => {
             "BAD_REQUEST",
             "DEFINITION_INVALID",
             "key combinations 'o', 'hyper+o' of action 'open-note' are invalid: reserved by editors",
+        ],
+        [
+            "BAD_REQUEST",
+            "DEFINITION_INVALID",
+            "key combinations 'mod+p' of action 'pin' are invalid: no input 'place'",
         ],
     ]);
 });

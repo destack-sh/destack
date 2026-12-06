@@ -46,6 +46,8 @@ const CHOICES = [
 export const ChosenIcon = schema
     .union([...CHOICES])
     .meta({ id: "object.chosen-icon", title: "Icon" });
+/** An object's icon chosen from an emoji or an icon set, without images. */
+export type ChosenIcon = schema.Infer<typeof ChosenIcon>;
 
 /** An object's icon: an emoji, an icon set's icon, or an image. */
 export const Icon = schema

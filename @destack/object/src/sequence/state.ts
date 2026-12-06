@@ -9,7 +9,7 @@ import type { TextMark, TextSpan } from "./mark.ts";
 import { TextType } from "./rich.ts";
 import type { TextRope } from "./rope.ts";
 import type { TextContent, TextMarkType, TextSchema } from "./schema.ts";
-import { TextRange, type TextSelectionKind } from "./anchor.ts";
+import { type TextAnchor, TextRange, type TextSelectionKind } from "./anchor.ts";
 import { TextSequence } from "./sequence.ts";
 import { TextTable } from "./table.ts";
 import type { TextTransaction } from "./transaction.ts";
@@ -288,10 +288,17 @@ export class TextState {
 
     /** Read the selection. */
     selected(): TextRange<number> {
-        const rope = this.#rope();
         const { anchor, head, kind } = this.#edges;
 
-        return { anchor: rope.offset(anchor), head: rope.offset(head), kind };
+        return { anchor: this.#offset(anchor), head: this.#offset(head), kind };
+    }
+
+    /** Find an edge's offset; the text's start is its first line's start, after its marker. */
+    #offset(anchor: TextAnchor): number {
+        const first = this.current()[0];
+        const isStart = "edge" in anchor && anchor.edge === "start";
+
+        return isStart && first !== undefined ? this.start(first) : this.#rope().offset(anchor);
     }
 
     /** Read the selection's start. */
@@ -891,35 +898,25 @@ export class TextState {
         return true;
     }
 
-    /** Move a line and its nested blocks before another line. */
-    moveTo(index: number, before: number): void {
+    /** Move the selected lines and their nested blocks before another line, or to the end. */
+    moveTo(before: number): void {
         this.edit(() => {
-            // skip a move onto itself
+            // skip a move into themselves
             this.#materialize();
             const lines = this.current();
-            const last = this.last(index);
-            if (before >= index && before <= last + 1) {
+            const first = this.lineIndex(this.from());
+            const last = this.last(this.lineIndex(this.to()));
+            if (before >= first && before <= last + 1) {
                 return;
             }
 
-            // move it before the other line, or to the end
+            // move them before the other line, or to the end
             const target = lines[before];
             this.#move(
-                this.start(nth(lines, index)) - 1,
+                this.start(nth(lines, first)) - 1,
                 this.end(last),
                 target === undefined ? this.length() : this.start(target) - 1,
             );
-        });
-    }
-
-    /** Open an empty paragraph after a line and its nested blocks. */
-    add(index: number): void {
-        this.edit(() => {
-            // add the paragraph and put the caret in it
-            const end = this.end(this.last(index));
-            const depth = nth(this.current(), index).depth;
-            this.#change({ from: end, to: end, insert: { ...PARAGRAPH, depth } });
-            this.select(end + 1);
         });
     }
 

@@ -22,6 +22,7 @@ export {
     presentable,
     Presentable,
     type PresentableDefinition,
+    ChosenIcon,
     Cover,
     Icon,
     PresentableField,

@@ -221,26 +221,26 @@ export class TextTable {
         });
     }
 
-    /** Paint the selected cells, rows or columns, or null to clear. */
-    paint(target: "cell" | "row" | "column", background: Hue | null, state: TextState): void {
+    /** Paint the background of whole selected rows, else whole selected columns, else each cell. */
+    paint(background: Hue | null, state: TextState): void {
+        // read whether the selected cells span whole rows or whole columns
+        const rows = this.rowsSelected(state);
+        const columns = this.columnsSelected(state);
+        const isSelected = state.selectedCells().size > 0;
+        const isRows =
+            isSelected && columns.first === 0 && columns.last === this.value.columns.length - 1;
+        const isColumns = isSelected && rows.first === 0 && rows.last === this.rows.length - 1;
+
+        // paint the rows, else the columns, else the cells
         state.edit(() => {
-            // paint each selected cell
-            if (target === "cell") {
-                for (const index of this.cells(state)) {
-                    const cell = TextValue.tableCell.parse(nth(state.current(), index).value);
-                    state.change(index, { ...cell, background });
-                }
-            }
             // paint each selected row
-            else if (target === "row") {
-                const rows = this.rowsSelected(state);
+            if (isRows) {
                 for (const row of this.rows.slice(rows.first, rows.last + 1)) {
                     state.change(row.index, { background });
                 }
             }
             // paint each selected column
-            else {
-                const columns = this.columnsSelected(state);
+            else if (isColumns) {
                 state.change(this.index, {
                     ...this.value,
                     columns: this.value.columns.map((column, place) =>
@@ -249,6 +249,13 @@ export class TextTable {
                             : column,
                     ),
                 });
+            }
+            // paint each selected cell
+            else {
+                for (const index of this.cells(state)) {
+                    const cell = TextValue.tableCell.parse(nth(state.current(), index).value);
+                    state.change(index, { ...cell, background });
+                }
             }
         });
     }
