@@ -45,6 +45,9 @@ async function openFollow(
     return { session, stacks, follow };
 }
 
+// build the home world the tests copy before they run
+TestComputer.prepare();
+
 test("follow an installation until served, refusing a waiting plan", async () => {
     // let every plan of the owner's space wait for approval
     const { home } = await TestComputer.home();
