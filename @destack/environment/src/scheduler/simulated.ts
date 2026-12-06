@@ -180,7 +180,7 @@ export class SimulatedScheduler implements Scheduler {
         );
     }
 
-    /** Run the world's own work, counted until it settles, refused inside an operation. */
+    /** Run the world's own work, counted until it settles, rejected once the world fails. */
     task<Value>(start: () => Promise<Value>): Promise<Value> {
         // refuse world work an operation begins, as the operation keeps the world's time until it settles
         const flight = this.#flight("task", false);
@@ -200,7 +200,12 @@ export class SimulatedScheduler implements Scheduler {
             return Promise.reject(error);
         }
 
-        return this.#count(Promise.try(start), flight);
+        // count it until it settles, rejecting its waiter with the world's failure, as it may never settle then
+        const work = this.#count(Promise.try(start), flight);
+        const waited = Promise.race([work, this.#failed.promise]);
+        waited.catch(() => undefined);
+
+        return waited;
     }
 
     /** Complete the settled short operations in the order they began. */
