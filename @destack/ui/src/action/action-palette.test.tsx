@@ -47,7 +47,7 @@ const card = defineObject(
         access: { permissions: { read: relation("owner"), edit: relation("owner") } },
         traits: [searchable({ text: ["title"] })],
     },
-    (method) => ({ list: method.list("read"), create: method.create("edit") }),
+    (method) => ({ list: method.list(), create: method.create("edit") }),
 );
 
 /** The person at the page. */
