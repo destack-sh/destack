@@ -13,17 +13,9 @@ import {
     MetricReader,
     type ResourceMetrics,
 } from "@opentelemetry/sdk-metrics";
-import {
-    InMemorySpanExporter,
-    type ReadableSpan,
-    SimpleSpanProcessor,
-    type Span,
-    type SpanProcessor,
-    TracerProvider,
-} from "@opentelemetry/sdk-trace";
+import { type ReadableSpan, TracerProvider } from "@opentelemetry/sdk-trace";
 import type { ContextManager, TextMapPropagator } from "@opentelemetry/api";
 import { SpanStatusCode } from "@opentelemetry/api";
-import { millisToHrTime } from "@opentelemetry/core";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { type Resource, resourceFromAttributes } from "@opentelemetry/resources";
 import { Clock } from "../clock/clock.ts";
@@ -34,6 +26,7 @@ import { SpanPath } from "./span.ts";
 import { EXCEPTION_EVENT, exceptionCauses } from "./exception.ts";
 import { STATE_ATTRIBUTE } from "./state.ts";
 import { recordSpanDuration } from "./runner.ts";
+import { type HostTime, SpanTable } from "./table.ts";
 
 /** The span attribute counting the statements run inside a span, as the database totals them. */
 const STATEMENTS = "db.client.operation.count";
@@ -58,65 +51,6 @@ interface SpanTotals {
     statements: number;
     /** The paths below, by span name. */
     readonly children: Map<string, SpanTotals>;
-}
-
-/** A span's start and end on the host's clock, in fractional UTC epoch milliseconds. */
-interface HostTime {
-    /** When the span started. */
-    readonly start: number;
-    /** When the span ended. */
-    readonly end: number;
-}
-
-/** A span processor recording each span's host start and end beside its simulated times. */
-class HostTimes implements SpanProcessor {
-    /** Each running span with the host time it started at, by span. */
-    readonly #running = new Map<string, { readonly span: Span; readonly start: number }>();
-    /** The host start and end of each ended span, by span. */
-    readonly times = new Map<string, HostTime>();
-
-    /** Note a span's host start. */
-    onStart(span: Span): void {
-        this.#running.set(span.spanContext().spanId, { span, start: HostTimes.#now() });
-    }
-
-    /** Record an ended span's host start and end. */
-    onEnd(span: ReadableSpan): void {
-        const { spanId } = span.spanContext();
-        const running = this.#running.get(spanId);
-        if (running !== undefined) {
-            this.times.set(spanId, { start: running.start, end: HostTimes.#now() });
-            this.#running.delete(spanId);
-        }
-    }
-
-    /** List the running spans, oldest first, with their attributes and host time so far. */
-    running(): string[] {
-        // label each span by its name and attributes, with the host time since its start
-        const now = HostTimes.#now();
-
-        return [...this.#running.values()].map(({ span, start }) => {
-            const { name, attributes } = span;
-            const elapsed = Math.round(now - start);
-
-            return `${name} ${JSON.stringify(attributes)} running ${elapsed} ms`;
-        });
-    }
-
-    /** Read the host's time in fractional epoch milliseconds on its monotonic clock. */
-    static #now(): number {
-        return performance.timeOrigin + Clock.monotonic.now();
-    }
-
-    /** Flush nothing, as durations stay in memory. */
-    forceFlush(): Promise<void> {
-        return Promise.resolve();
-    }
-
-    /** Stop nothing, as durations stay in memory. */
-    shutdown(): Promise<void> {
-        return Promise.resolve();
-    }
 }
 
 /** A metric reader the world collects from on demand, beside no timer. */
@@ -183,16 +117,14 @@ export class SimulatedTelemetry implements Telemetry {
     readonly clock: Clock;
     /** The host's clock, which durations read as the world's clock stands still for real work. */
     readonly monotonic: Pick<Clock, "now"> = Clock.monotonic;
-    /** The ended spans. */
-    readonly #spans = new InMemorySpanExporter();
+    /** The ended spans, column by column, each with its host time when it ran here. */
+    readonly #spans = new SpanTable();
     /** The emitted log records. */
     readonly #logs = new InMemoryLogRecordExporter();
     /** The further processors each log record passes through, such as a readback's. */
     readonly #processors: readonly LogRecordProcessor[];
     /** The readers collecting the world's metrics and each host's. */
     readonly #readers: CollectedMetrics[] = [];
-    /** The host duration of every ended span. */
-    readonly #hostTimes = new HostTimes();
     /** The watch rejecting on the first captured exception. */
     readonly #exceptions = new ExceptionWatch();
     /** The identifiers of every span, drawn from the world's randomness. */
@@ -264,10 +196,7 @@ export class SimulatedTelemetry implements Telemetry {
             tracers: new TracerProvider({
                 idGenerator: this.#identifiers,
                 resource,
-                spanProcessors: [
-                    this.#hostTimes,
-                    new SimpleSpanProcessor({ exporter: this.#spans }),
-                ],
+                spanProcessors: [this.#spans],
             }),
             meters: new MeterProvider({ resource, readers: [reader] }),
             loggers: new LoggerProvider({
@@ -284,62 +213,31 @@ export class SimulatedTelemetry implements Telemetry {
     /** Take another process's ended spans, recording their durations on some meters. */
     #ingest(spans: readonly ReadableSpan[], meters: MeterProvider): void {
         for (const span of spans) {
-            this.#spans.export([span], () => {});
+            this.#spans.add(span, undefined);
             recordSpanDuration(meters, span);
         }
     }
 
     /** The spans ended so far, oldest first. */
     get spans(): readonly ReadableSpan[] {
-        return this.#spans.getFinishedSpans();
+        return Array.from({ length: this.#spans.length }, (_, index) => this.#spans.span(index));
     }
 
     /** The spans ended so far on the host's clock, as a trace viewer lays them out. */
     get hostSpans(): readonly ReadableSpan[] {
-        return this.spans.map((span) => {
-            // return a span another process recorded on its own clock as it is
-            const time = this.#hostTimes.times.get(span.spanContext().spanId);
-            if (time === undefined) {
-                return span;
-            }
-
-            // stamp it with the host's start, end and duration
-            const startTime = millisToHrTime(time.start);
-            const endTime = millisToHrTime(time.end);
-            const duration = millisToHrTime(time.end - time.start);
-
-            return {
-                name: span.name,
-                kind: span.kind,
-                spanContext: () => span.spanContext(),
-                ...(span.parentSpanContext === undefined
-                    ? {}
-                    : { parentSpanContext: span.parentSpanContext }),
-                startTime,
-                endTime,
-                duration,
-                status: span.status,
-                attributes: span.attributes,
-                links: span.links,
-                events: span.events,
-                ended: span.ended,
-                resource: span.resource,
-                instrumentationScope: span.instrumentationScope,
-                droppedAttributesCount: span.droppedAttributesCount,
-                droppedEventsCount: span.droppedEventsCount,
-                droppedLinksCount: span.droppedLinksCount,
-            };
-        });
+        return Array.from({ length: this.#spans.length }, (_, index) =>
+            this.#spans.hostSpan(index),
+        );
     }
 
     /** The host milliseconds in which some span ran, counting overlaps once. */
     get busy(): number {
-        return SimulatedTelemetry.#busy([...this.#hostTimes.times.values()]);
+        return SimulatedTelemetry.#busy(this.#hostTimes());
     }
 
     /** List the running spans, oldest first, with their attributes and host time so far. */
     running(): string[] {
-        return this.#hostTimes.running();
+        return this.#spans.running();
     }
 
     /** The log records emitted so far, oldest first. */
@@ -357,7 +255,7 @@ export class SimulatedTelemetry implements Telemetry {
     /** Describe the spans as a tree of name paths with world and host time, then histograms. */
     async describe(): Promise<string> {
         // sum the spans along their name paths from their roots, a linked span below its first recorded cause
-        const byId = new Map(this.spans.map((span) => [span.spanContext().spanId, span]));
+        const { spans } = this;
         const root: SpanTotals = {
             count: 0,
             world: 0,
@@ -366,16 +264,18 @@ export class SimulatedTelemetry implements Telemetry {
             statements: 0,
             children: new Map(),
         };
-        for (const span of this.spans) {
+        for (const [index, span] of spans.entries()) {
             const names: string[] = [];
             for (let current: ReadableSpan | undefined = span; current !== undefined;) {
                 names.unshift(SpanPath.label(current.name, current.attributes));
                 const cause: string | undefined = current.links[0]?.context.spanId;
                 const parent: string | undefined =
-                    cause !== undefined && byId.has(cause)
+                    cause !== undefined && this.#spans.indexOf(cause) !== undefined
                         ? cause
                         : current.parentSpanContext?.spanId;
-                current = parent === undefined ? undefined : byId.get(parent);
+                const at: number | undefined =
+                    parent === undefined ? undefined : this.#spans.indexOf(parent);
+                current = at === undefined ? undefined : spans[at];
             }
             let path = root;
             for (const name of names) {
@@ -397,7 +297,7 @@ export class SimulatedTelemetry implements Telemetry {
             path.count += 1;
             path.world +=
                 seconds * MILLISECONDS_PER_SECOND + nanoseconds / NANOSECONDS_PER_MILLISECOND;
-            const time = this.#hostTimes.times.get(span.spanContext().spanId);
+            const time = this.#spans.hostTime(index);
             path.host += time === undefined ? 0 : time.end - time.start;
             if (time !== undefined) {
                 path.times.push(time);
@@ -446,7 +346,7 @@ export class SimulatedTelemetry implements Telemetry {
         }
         // write each failed span's name and status once with how often it failed
         const failed = new Map<string, number>();
-        for (const span of this.spans.filter((each) => each.status.code === SpanStatusCode.ERROR)) {
+        for (const span of spans.filter((each) => each.status.code === SpanStatusCode.ERROR)) {
             const label = SpanPath.label(span.name, span.attributes);
             const raised = span.events.find((event) => event.name === EXCEPTION_EVENT);
             const raisedMessage = raised?.attributes?.["exception.message"];
@@ -535,6 +435,13 @@ export class SimulatedTelemetry implements Telemetry {
             );
             SimulatedTelemetry.#write(child, depth + 1, lines);
         }
+    }
+
+    /** List the host times of the spans that ran here. */
+    #hostTimes(): HostTime[] {
+        return Array.from({ length: this.#spans.length }, (_, index) =>
+            this.#spans.hostTime(index),
+        ).filter((time) => time !== undefined);
     }
 
     /** Measure the time some host times were busy, counting overlaps once. */
