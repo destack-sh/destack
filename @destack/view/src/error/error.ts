@@ -38,6 +38,9 @@ export const ViewError = defineErrorFamily({
         // denied
         NOTIFICATION_DENIED: {},
 
+        // unauthenticated
+        SCOPE_UNAUTHENTICATED: {},
+
         // blocked
         PACKAGE_BLOCKED: {},
         SCOPE_BLOCKED: {},
