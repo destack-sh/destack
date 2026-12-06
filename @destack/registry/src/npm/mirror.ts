@@ -10,6 +10,9 @@ export const NPM_UPSTREAM = "https://registry.npmjs.org";
 /** The upstream fetches a mirror runs at once on HTTP/2: Home's 470 took 1.6 s at 64. */
 const UPSTREAM_FETCHES = 64;
 
+/** The milliseconds an upstream fetch may take: 8x the slowest of 1410 on HTTP/2, 1.2 s. */
+const UPSTREAM_TIMEOUT = 10_000;
+
 /** The packages whose tarballs a mirror notes: 256, as TypeScript's 3k versions take ~300 KB. */
 const LISTED_PACKAGES = 256;
 
@@ -262,8 +265,16 @@ export class NpmMirror {
         const waited = { ...counted, "destack.npm.fetch.wait_ms": started - asked };
         try {
             return await this.#scope.span("destack.npm.fetch", waited, async (span) => {
-                // send it over HTTP/2, all fetches sharing one connection, then time its headers
-                const response = await this.#fetch(request, { protocol: "http2" });
+                // send it over HTTP/2, all fetches sharing one connection, failing past the timeout
+                const signal = clock.timeout(UPSTREAM_TIMEOUT);
+                const timed = new Request(request, { signal });
+                const response = await this.#fetch(timed, { protocol: "http2" }).catch(
+                    (error: unknown) => {
+                        throw NpmMirror.#unreachable(request, signal, error);
+                    },
+                );
+
+                // time its headers
                 span.setAttributes({
                     "http.response.status_code": response.status,
                     "destack.npm.fetch.headers_ms": clock.now() - started,
@@ -278,12 +289,26 @@ export class NpmMirror {
                     );
                 }
 
-                return await read(response);
+                // read the answer within the same timeout
+                return await read(response).catch((error: unknown) => {
+                    throw NpmMirror.#unreachable(request, signal, error);
+                });
             });
         } finally {
             this.#running -= 1;
             this.#waiting.shift()?.();
         }
+    }
+
+    /** Report a fetch that timed out as npm unreachable, and any other failure as it is. */
+    static #unreachable(request: Request, signal: AbortSignal, error: unknown): unknown {
+        return signal.aborted
+            ? RegistryError.of(
+                  "REMOTE_UNREACHABLE",
+                  `could not read '${request.url}' from npm: no answer within ${UPSTREAM_TIMEOUT} ms`,
+                  { cause: error },
+              )
+            : error;
     }
 
     /** Read how long a response stays fresh in milliseconds: its `max-age` less its `age`. */

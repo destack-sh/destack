@@ -57,6 +57,13 @@ async function upstream(tarball: Uint8Array<ArrayBuffer>, integrity: string, gat
     return { fetch, requests, most: () => most };
 }
 
+/** Answer no request, failing as fetch does once the request's signal aborts. */
+function silent(request: Request): Promise<Response> {
+    return new Promise<Response>((_, reject) => {
+        request.signal.addEventListener("abort", () => reject(request.signal.reason));
+    });
+}
+
 test("mirror listings and tarballs", async () => {
     // mirror a package whose tarball npm lists with its integrity
     await using simulation = testSimulation();
@@ -157,4 +164,21 @@ test("limit npm concurrency", async () => {
 
     // never run more than 64 upstream fetches together
     expect([npm.requests.length, npm.most()]).toEqual([100, 64]);
+});
+
+test("time out a silent upstream", async () => {
+    // ask npm for a listing it never answers, failing as fetch does once the signal aborts
+    await using simulation = testSimulation();
+    const environment = simulation.environment("mirror");
+    await using store = await TestBuildStore.create(environment);
+    const mirror = new NpmMirror(store.cache, silent, environment);
+    const listed = refusal(mirror.listing("@example/silent", ADDRESS));
+
+    // give up after ten seconds, freeing the fetch for the next
+    await simulation.jump(environment.clock.now() + 10_000);
+    expect(await listed).toEqual([
+        "BAD_GATEWAY",
+        "REMOTE_UNREACHABLE",
+        `could not read '${NPM_UPSTREAM}/@example%2fsilent' from npm: no answer within 10000 ms`,
+    ]);
 });
