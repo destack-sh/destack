@@ -1068,7 +1068,7 @@ export class Gateway {
         // take off the exchange the call asks for
         const asked = Exchange.asking(sent);
         const unasked = new Headers(sent.headers);
-        unasked.delete(Exchange.header);
+        Exchange.remove(unasked);
         const call = copyRequest(sent, { headers: unasked });
 
         // resolve the address for the path called below it
