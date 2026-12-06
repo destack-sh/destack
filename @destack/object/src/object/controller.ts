@@ -434,7 +434,7 @@ export const ObjectController = {
             store.mutate(
                 caller,
                 { id: RequestId.create(store.environment), calls: [...calls] },
-                { ...options, component: object.name, site },
+                { ...options, component: object.name, site, after: reconciliation.after },
             );
         const observe: ObjectReconciliation["observe"] = async (observed, row, report) => {
             // skip a report the row has
@@ -457,6 +457,7 @@ export const ObjectController = {
             caller,
             signal: reconciliation.signal,
             changed: () => reconciliation.changed(),
+            after: reconciliation.after,
             mutate,
             observe,
         };

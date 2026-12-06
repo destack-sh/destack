@@ -5,6 +5,7 @@ import type { Controller, Participant, Transaction } from "@destack/db/database"
 import { type UuidEnvironment, present, schema, Uuid } from "@destack/schema";
 
 import { RequestId } from "@destack/sync";
+import type { Bookmark } from "../procedure/bookmark.ts";
 import type * as sync from "@destack/sync";
 import type { ObjectStore } from "../server/store.ts";
 import { ObjectKey, type ObjectType } from "../object/object.ts";
@@ -27,8 +28,11 @@ type ReservingStore = Pick<
 
 /** A store serving object types elsewhere, called as the claiming store. */
 export interface RemoteStore {
-    /** Run a mutation's calls there in one transaction, answering their results in order. */
-    readonly mutate: (mutation: sync.Mutation) => Promise<readonly unknown[]>;
+    /** Run a mutation's calls there, answering their results and its watermark. */
+    readonly mutate: (mutation: sync.Mutation) => Promise<{
+        readonly results: readonly unknown[];
+        readonly watermark: sync.Watermark;
+    }>;
     /** Run a reading call there as the calling store. */
     readonly query: (call: sync.Call) => Promise<unknown>;
 }
@@ -38,22 +42,26 @@ export const RemoteStore = {
     /** Call a store elsewhere in one scope through a remote, as a signer if given. */
     of(remote: ObjectRemote, scope: string, signer?: Signer): RemoteStore {
         return {
-            mutate: async (mutation) =>
-                (await ObjectRemote.mutate(remote, scope, mutation, signer)).results,
+            mutate: (mutation) => ObjectRemote.mutate(remote, scope, mutation, signer),
             query: (call) => remote.call(scope, call, signer),
         };
     },
 
-    /** Call a store served in this process as a principal. */
+    /** Call a store served in this process as a principal, in one scope. */
     served(
-        store: Pick<ObjectStore, "mutate" | "query" | "clock">,
+        store: Pick<ObjectStore, "mutate" | "query" | "clock" | "watermark">,
         principal: sync.Subject,
+        scope: string,
     ): RemoteStore {
         // run calls as the principal
         const caller = () => AccessContext.of(Caller.of(principal), store.clock.now());
 
         return {
-            mutate: (mutation) => store.mutate(caller(), mutation),
+            mutate: async (mutation) => {
+                const results = await store.mutate(caller(), mutation);
+
+                return { results, watermark: await store.watermark(scope) };
+            },
             query: (call) => store.query(caller(), call),
         };
     },
@@ -85,21 +93,25 @@ export class Reservation implements Participant {
     readonly #store: ReservingStore;
     /** The request the names are reserved under at the claims' home. */
     readonly #id: string;
+    /** The watermarks the write's request observes. */
+    readonly #observed: Bookmark;
     /** The objects whose names the reservation holds at the claims' home. */
     #reserved: readonly Claimant[] = [];
 
     /** Hold the names of a store's rows a transaction writes. */
-    constructor(transaction: Transaction, store: ReservingStore) {
+    constructor(transaction: Transaction, store: ReservingStore, observed: Bookmark) {
+        // set the transaction, the store and the request's watermarks
         this.#transaction = transaction;
         this.#store = store;
+        this.#observed = observed;
         this.#id = Uuid.v4(store.environment.random);
     }
 
     /** Enlist a store's reservation in a transaction's commit, once for each store. */
-    static enlist(transaction: Transaction, store: ReservingStore): void {
+    static enlist(transaction: Transaction, store: ReservingStore, observed: Bookmark): void {
         transaction.enlist(
             `destack.object.reservation:${store.principal.id}`,
-            new Reservation(transaction, store),
+            new Reservation(transaction, store, observed),
         );
     }
 
@@ -155,13 +167,14 @@ export class Reservation implements Participant {
             return;
         }
 
-        // confirm every reserved object's names in one request, then forget the rows here
-        await directory.home.mutate({
+        // confirm the names, then observe the home's watermark
+        const { watermark } = await directory.home.mutate({
             id: RequestId.create(environment),
             calls: this.#reserved.map((claimant) =>
                 directory.claim.call("confirm", { ...claimant, request: this.#id }),
             ),
         });
+        this.#observed.observe(watermark);
         await this.#forget();
     }
 
@@ -209,12 +222,14 @@ export class Reservation implements Participant {
         const results =
             claiming.length === 0
                 ? []
-                : await home.mutate({
-                      id: RequestId.create(environment),
-                      calls: claiming.map((claimant) =>
-                          claim.call("reserve", { ...claimant, request: this.#id }),
-                      ),
-                  });
+                : (
+                      await home.mutate({
+                          id: RequestId.create(environment),
+                          calls: claiming.map((claimant) =>
+                              claim.call("reserve", { ...claimant, request: this.#id }),
+                          ),
+                      })
+                  ).results;
 
         // release the reserved names and refuse the write once other objects claim some
         const refused = results.flatMap((result) => ClaimRefusal.parse(result).refused);
@@ -276,7 +291,7 @@ export class Reservation implements Participant {
             return [];
         }
         const calls = claimants.map((claimant) => claim.call("replace", claimant));
-        const results = await home.mutate({ id: RequestId.create(environment), calls });
+        const { results } = await home.mutate({ id: RequestId.create(environment), calls });
 
         return results.flatMap((result) => ClaimRefusal.parse(result).refused);
     }

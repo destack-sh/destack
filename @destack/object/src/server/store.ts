@@ -106,6 +106,7 @@ import { Egress } from "../declare/egress.ts";
 import { type MountDeclaration, Package } from "../declare/package.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
+import { Bookmark } from "../procedure/bookmark.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Shape, type RowShape } from "../replica/shape.ts";
@@ -286,6 +287,10 @@ type MutationRun = {
     readonly component?: string;
     /** The declaration the calls write for, if any. */
     readonly manager?: Manager;
+    /** The watermarks the calls' request observes. */
+    readonly observed?: Bookmark;
+    /** The watermarks the calls follow. */
+    readonly after: readonly Watermark[];
     /** The expanded calls, in order. */
     readonly calls: readonly Expansion[];
     /** The prepared external work, by call. */
@@ -336,6 +341,10 @@ export interface MutateOptions {
     readonly site?: CallSite;
     /** The declaration the calls write for, which manages the records they create, if any. */
     readonly manager?: Manager;
+    /** The watermarks the calls' request observes. */
+    readonly observed?: Bookmark;
+    /** The watermarks the calls follow. */
+    readonly after?: readonly Watermark[];
 }
 
 /** The journal's progress through a mutation: the running call. */
@@ -2345,14 +2354,20 @@ export class ObjectStore {
         }
 
         // write through a single-call mutation and report its watermark in the written scope
+        const { observed } = context;
+        const after = context.bookmark.watermarks;
         const [written] = isEphemeral
             ? await this.mutate(
                   caller,
                   { id: RequestId.create(this.environment), calls: [call] },
-                  { writerId: WriterId.parse(named) },
+                  { writerId: WriterId.parse(named), observed, after },
               )
-            : await this.mutate(caller, { id: schema.string().parse(named), calls: [call] });
-        context.observed.observe(await this.watermark(scope));
+            : await this.mutate(
+                  caller,
+                  { id: schema.string().parse(named), calls: [call] },
+                  { observed, after },
+              );
+        observed.observe(await this.watermark(scope));
 
         return written;
     }
@@ -2537,7 +2552,15 @@ export class ObjectStore {
             const sent = sync.Mutation.parse(mutation);
 
             if (this.outbox === undefined) {
-                return (await ObjectRemote.mutate(home.remote, home.home, sent, caller)).results;
+                const { results, watermark } = await ObjectRemote.mutate(
+                    home.remote,
+                    home.home,
+                    sent,
+                    caller,
+                );
+                options.observed?.observe(watermark);
+
+                return results;
             }
             const origin = Outbox.origin(caller.subject);
             await this.outbox.queue(sent, origin);
@@ -2660,7 +2683,7 @@ export class ObjectStore {
         options: MutateOptions,
     ): Promise<unknown[]> {
         // keep former keys and claim the written names before the transaction's commit, whoever opened it
-        this.#enlist(transaction);
+        this.#enlist(transaction, options.observed);
 
         // run each call in order as the caller under the mutation's request, recorded under the component making it
         const recorded: CallOptions = {
@@ -2784,6 +2807,8 @@ export class ObjectStore {
             caller,
             ...(options.component === undefined ? {} : { component: options.component }),
             ...(options.manager === undefined ? {} : { manager: options.manager }),
+            ...(options.observed === undefined ? {} : { observed: options.observed }),
+            after: options.after ?? [],
             calls,
             prepared: [],
             request: { caller: Caller.key(caller), scope, requestId: mutation.id },
@@ -2815,7 +2840,7 @@ export class ObjectStore {
                 if (transaction.changes.writes("every") > 0) {
                     const attribution = Attribution.of(planned.caller);
                     transaction.record(
-                        (connection) => connection.log.attribute(attribution),
+                        (connection) => connection.log.attribute(attribution, planned.after),
                         "attribution",
                     );
                 }
@@ -2921,7 +2946,7 @@ export class ObjectStore {
 
         // keep former keys and claim the written names before the commit, and commit the prepared work with it
         progress.running = undefined;
-        this.#enlist(transaction);
+        this.#enlist(transaction, run.observed);
         transaction.record((committing) => this.#commit(committing, run.prepared));
 
         return executed;
@@ -2940,9 +2965,9 @@ export class ObjectStore {
     }
 
     /** Enlist the written objects' former keys, names and files in a transaction's commit. */
-    #enlist(transaction: Transaction): void {
+    #enlist(transaction: Transaction, observed: Bookmark | undefined): void {
         FormerKey.enlist(transaction, this);
-        Reservation.enlist(transaction, this);
+        Reservation.enlist(transaction, this, observed ?? new Bookmark());
 
         // leave the files of a replica's predictions to their home
         if (this.outbox === undefined) {

@@ -7,7 +7,7 @@ import {
     TestObjectStore,
 } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
-import { Scope, RequestId } from "@destack/sync";
+import { Scope, RequestId, type Watermark } from "@destack/sync";
 import {
     type Row,
     defineDatabase,
@@ -45,6 +45,7 @@ import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
 import { testLocal } from "../test/server.ts";
+import { Bookmark } from "../procedure/bookmark.ts";
 
 /** Profiles as first released, before their type declared the handle index. */
 const unindexed = defineObject(
@@ -234,6 +235,45 @@ test("reserve names in a caller's transaction", async () => {
     });
 });
 
+test("observe the confirmed names' watermark", async () => {
+    // note the universe's watermarks
+    const world = testSimulation().environment("test");
+    const storage = await universeStorage(world);
+    const served = await serveClaims(storage.database, world);
+    const home = present(served.home, "the universe's claims");
+    const answered: Watermark[] = [];
+    const claims: UniverseDirectory = {
+        claim: served.claim,
+        home: {
+            mutate: async (mutation) => {
+                const outcome = await home.mutate(mutation);
+                answered.push(outcome.watermark);
+
+                return outcome;
+            },
+            query: (call) => home.query(call),
+        },
+    };
+    const east = await serveProfiles(world, claims);
+
+    // claim a handle
+    const observed = new Bookmark();
+    await east.store.mutate(
+        AccessContext.of(
+            Caller.of(principal.user.reference(Scope.universe.id, users.alice)),
+            world.clock.now(),
+        ),
+        {
+            id: RequestId.create(world),
+            calls: [profile.call("create", { ...profile.in(east.spaceId), handle: "ada" })],
+        },
+        { observed },
+    );
+
+    // observe the confirmation's watermark
+    expect(observed.watermarks).toEqual([nth(answered, 1)]);
+});
+
 test("claim external writes", async () => {
     const now = 1_800_000_000_000;
     const simulation = testSimulation({ start: now - RESERVATION_MILLISECONDS });
@@ -283,10 +323,11 @@ test("claim external writes", async () => {
         const image = Change.image(change);
         const object = { objectId: schema.string().parse(change.key.id), owner: east.spaceId };
         const claimant = await Claimant.of(profile, object, image, east.database.snapshot());
-        const [replaced] = await present(claims.home, "the universe's claims").mutate({
+        const { results } = await present(claims.home, "the universe's claims").mutate({
             id: RequestId.create(world),
             calls: [claim.call("replace", claimant)],
         });
+        const [replaced] = results;
 
         return ClaimRefusal.parse(replaced).refused;
     };

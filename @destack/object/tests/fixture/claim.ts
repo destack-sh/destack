@@ -53,5 +53,5 @@ export async function serveClaims(
         origin: { package: claim.package },
     });
 
-    return { claim, home: RemoteStore.served(store, owner) };
+    return { claim, home: RemoteStore.served(store, owner, Scope.universe.id) };
 }
