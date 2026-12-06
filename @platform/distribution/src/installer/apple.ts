@@ -1,4 +1,4 @@
-import { CHECKOUT } from "../distribution/distribution.ts";
+import { CHECKOUT } from "../distribution/checkout.ts";
 import { dirname, join } from "node:path";
 import { type Installer, releaseVersion } from "../distribution/index.ts";
 import { MacSigning } from "../signing/apple.ts";

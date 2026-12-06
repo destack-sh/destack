@@ -1,4 +1,4 @@
-import { CHECKOUT } from "../distribution/distribution.ts";
+import { CHECKOUT } from "../distribution/checkout.ts";
 import { Updater } from "tuf-js";
 import { Metadata, MetadataKind, type TargetFile } from "@tufjs/models";
 import { isDeepStrictEqual } from "node:util";

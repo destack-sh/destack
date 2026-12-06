@@ -1,4 +1,4 @@
-import { CHECKOUT } from "../distribution/distribution.ts";
+import { CHECKOUT } from "../distribution/checkout.ts";
 import { join } from "node:path";
 import { Release } from "@destack/update/release";
 import { Installer, PLATFORMS, releaseVersion } from "../distribution/index.ts";

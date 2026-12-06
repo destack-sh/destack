@@ -1,4 +1,4 @@
-import { CHECKOUT } from "../distribution/distribution.ts";
+import { CHECKOUT } from "../distribution/checkout.ts";
 import type { Environment, HostCapability } from "@destack/environment";
 import { Metadata, MetadataKind } from "@tufjs/models";
 import { join } from "node:path";

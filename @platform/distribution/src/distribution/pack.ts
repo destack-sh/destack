@@ -1,4 +1,4 @@
-import { CHECKOUT } from "./distribution.ts";
+import { CHECKOUT } from "./checkout.ts";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { Environment, HostCapability } from "@destack/environment";

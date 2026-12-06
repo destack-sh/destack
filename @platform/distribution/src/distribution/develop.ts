@@ -2,7 +2,8 @@ import { Profile } from "@destack/update/release";
 import { join } from "node:path";
 import type { Environment, HostCapability } from "@destack/environment";
 import { configureApplication } from "./application.ts";
-import { CHECKOUT, releaseVersion } from "./distribution.ts";
+import { CHECKOUT } from "./checkout.ts";
+import { releaseVersion } from "./distribution.ts";
 
 /** Run the native shell with the local profile and its icons, on a device's variables. */
 export async function developDistribution(
