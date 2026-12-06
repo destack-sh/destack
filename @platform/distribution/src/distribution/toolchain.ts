@@ -259,7 +259,7 @@ function toolchainPackages(target: Target): readonly ToolchainPackage[] {
         { chain: [build, "@destack/package"], contents: "metadata", place: "toolchain" },
         { chain: [build, "@destack/resource"], contents: "metadata", place: "toolchain" },
 
-        // the linter, the formatter and the type-aware linter
+        // the linter and the formatter
         { chain: [check, "oxlint"], contents: "dependencies", place: "toolchain" },
         {
             chain: [check, "oxlint", `@oxlint/binding-${native}`],
@@ -269,11 +269,6 @@ function toolchainPackages(target: Target): readonly ToolchainPackage[] {
         { chain: [check, "oxfmt"], contents: "dependencies", place: "toolchain" },
         {
             chain: [check, "oxfmt", `@oxfmt/binding-${native}`],
-            contents: "dependencies",
-            place: "toolchain",
-        },
-        {
-            chain: [check, "oxlint-tsgolint", `@oxlint-tsgolint/${os}-${cpu}`],
             contents: "dependencies",
             place: "toolchain",
         },

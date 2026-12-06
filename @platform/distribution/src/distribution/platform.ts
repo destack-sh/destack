@@ -43,7 +43,7 @@ export const PLATFORMS: readonly Platform[] = [
     },
     {
         target: "x86_64-apple-darwin",
-        runner: "macos-15",
+        runner: "macos-15-intel",
         verifier: "macos-15-intel",
         runtime: "bun-darwin-x64",
         system: "darwin",
