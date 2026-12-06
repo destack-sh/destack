@@ -10,6 +10,7 @@ import {
     color,
     motion,
     radius,
+    shadow,
     size,
     space,
     stroke,
@@ -34,6 +35,7 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    untrack,
 } from "@destack/view";
 import { Hover, Move } from "../interaction/index.ts";
 import {
@@ -90,10 +92,12 @@ const INSET_SIDEBAR = ':is([data-slot="sidebar"][data-variant="inset"])';
 
 /** The styles of a sidebar and its elements. */
 const styles = style.create({
+    // take the sidebar's color around an inset card, so the card stands on it
     wrapper: {
         display: "flex",
         minHeight: VIEWPORT_HEIGHT,
         width: "100%",
+        backgroundColor: { default: null, [style.when.descendant(INSET_SIDEBAR)]: color.sidebar },
     },
     // leave the scrolling to what is inside, as tall as the app
     contained: {
@@ -146,6 +150,10 @@ const styles = style.create({
         flexDirection: "column",
         height: "100%",
     },
+    // start level with the card beside an inset sidebar
+    insetInner: {
+        paddingBlockStart: space[2],
+    },
     sized: (pixels: number) => ({ width: `${String(pixels)}px` }),
     resizing: { transitionDuration: "0s" },
     offcanvas: { width: 0, borderWidth: 0 },
@@ -194,7 +202,8 @@ const styles = style.create({
         borderStyle: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: "solid" },
         borderWidth: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: stroke.border },
         borderColor: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: color.border },
-        borderRadius: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: radius[3] },
+        borderRadius: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: radius[5] },
+        boxShadow: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: shadow.raised },
     },
     header: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
     footer: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
@@ -377,7 +386,7 @@ export class SidebarControl {
         const [isOpen, setOpen] = createControllableSignal({
             isControlled: () => properties.open !== undefined,
             value: () => properties.open === true,
-            defaultValue: properties.defaultOpen !== false,
+            defaultValue: untrack(() => properties.defaultOpen) !== false,
         });
         const [isMobileOpen, setMobileOpen] = createSignal(false);
         const [isMobile, setMobile] = createSignal(false);
@@ -742,7 +751,13 @@ export const Sidebar = defineComponent({
                         },
                         get children() {
                             return (
-                                <div {...style.attrs(styles.inner, dragged())}>
+                                <div
+                                    {...style.attrs(
+                                        styles.inner,
+                                        properties.variant === "inset" && styles.insetInner,
+                                        dragged(),
+                                    )}
+                                >
                                     {properties.children}
                                 </div>
                             );

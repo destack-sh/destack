@@ -1,14 +1,19 @@
+import smileyIcon from "@destack/icon/phosphor/smiley";
 import { t } from "@destack/locale";
 import { Cover, type ObjectRow, type ObjectType, Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { type JsonValue, present, schema } from "@destack/schema";
+import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { Hue } from "@destack/style";
+import { media } from "@destack/style/media.stylex";
+import { color, space } from "@destack/theme/tokens.stylex";
 import {
     createSignal,
     type JSX,
     ObjectLookupContext,
     omit,
-    provide,
+    place,
     Show,
     untrack,
     useActions,
@@ -16,10 +21,10 @@ import {
     useClient,
     useContext,
     useLocale,
-    useText,
 } from "@destack/view";
 import { Editable } from "../editable/index.ts";
 import { Glyph } from "../glyph/index.ts";
+import { ObjectText } from "./text.tsx";
 import {
     PageCover,
     PageDescription,
@@ -28,7 +33,32 @@ import {
     PageTitle,
     type PageElementProperties,
 } from "../page/index.ts";
-import { FilesContext, GlyphInput } from "../value-field/index.ts";
+import { Button } from "../button/index.ts";
+import {
+    GlyphPicker,
+    GlyphPickerContent,
+    GlyphPickerTabs,
+    GlyphPickerTrigger,
+} from "../glyph-picker/index.ts";
+import { Icon } from "../icon/index.ts";
+import { Popover, PopoverTrigger } from "../popover/index.ts";
+import { FilesContext, type GlyphInputProperties, useGlyphInput } from "../value-field/index.ts";
+import { headerMarker } from "./marker.stylex.ts";
+
+/** The styles of an object's page header: the button adding an icon, shown on hover. */
+const styles = style.create({
+    add: {
+        justifySelf: "start",
+        marginInlineStart: `calc(-1 * ${space[2]})`,
+        color: color.mutedForeground,
+        opacity: {
+            default: 0,
+            ":focus-visible": 1,
+            ":is([aria-expanded=true])": 1,
+            [style.when.ancestor(":hover", headerMarker)]: { default: 0, [media.hover]: 1 },
+        },
+    },
+});
 
 /** The properties of an object's page header. */
 export type ObjectHeaderProperties = PageElementProperties & {
@@ -54,13 +84,14 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     });
     const set = (field: string, value: JsonValue | undefined) =>
         actions.start(object.setter(field), header() ?? null, { [field]: value });
-    const place = provide(() => Place.current(reference()));
+    const current = place(() => Place.current(reference()));
 
     return (
         <PageHeader
-            {...omit(properties, "object", "row")}
+            {...omit(properties, "object", "row", "xstyle")}
+            xstyle={[headerMarker, properties.xstyle]}
             ref={(element: HTMLElement) => {
-                place(element);
+                current(element);
                 setHeader(element);
             }}
         >
@@ -98,7 +129,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 )}
             </PageTitle>
 
-            {/* Description: rich text as it reads, which its own editor changes, else a string */}
+            {/* Description: a text field's characters, else a string */}
             {subtitle !== undefined && (
                 <PageDescription>
                     {object.fields[subtitle]?.type === "text" ? (
@@ -109,6 +140,9 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                                     scope={properties.row.scope}
                                     id={id}
                                     field={subtitle}
+                                    placeholder={locale.render(
+                                        t.context("label")`Add a description…`,
+                                    )}
                                 />
                             )}
                         </Show>
@@ -171,7 +205,7 @@ function ObjectIcon(properties: {
         object: properties.object,
         field: properties.field,
     }));
-    const { icon, color } = object.presentation;
+    const { icon, color: tint } = object.presentation;
     const locale = useLocale();
     const objects = useClient({ type: object });
 
@@ -191,7 +225,7 @@ function ObjectIcon(properties: {
         setter.inputs.find(({ name }) => name === field),
         `the input of '${setter.name}'`,
     );
-    const colorField = color !== undefined && "field" in color ? color.field : undefined;
+    const colorField = tint !== undefined && "field" in tint ? tint.field : undefined;
     const hue = () => {
         const stored = colorField === undefined ? undefined : properties.row[colorField];
 
@@ -200,7 +234,7 @@ function ObjectIcon(properties: {
 
     return (
         <FilesContext value={files()}>
-            <GlyphInput
+            <ObjectIconPicker
                 type={input.value}
                 aria-label={locale.render(setter.title)}
                 required={false}
@@ -219,24 +253,44 @@ function ObjectIcon(properties: {
     );
 }
 
-/** Render an object's rich text as it reads, following it live. */
-function ObjectText(properties: {
-    /** The object's type. */
-    readonly object: ObjectType;
-    /** The object's scope. */
-    readonly scope: string;
-    /** The object's identifier. */
-    readonly id: string;
-    /** The field storing the text. */
-    readonly field: string;
-}): JSX.Element {
-    // follow the one object's text, which a new object renders anew
-    const { object, id, field } = untrack(() => ({
-        object: properties.object,
-        id: properties.id,
-        field: properties.field,
-    }));
-    const text = useText(object, id, field, { scope: () => properties.scope });
+/** Render the picker of an object's icon: its tile, or a button adding one while it has none. */
+function ObjectIconPicker(properties: GlyphInputProperties): JSX.Element {
+    const locale = useLocale();
+    const input = useGlyphInput(properties);
 
-    return <>{text.text()}</>;
+    return (
+        <GlyphPicker
+            glyph={input.glyph()}
+            color={properties.color}
+            onGlyphChange={input.pick}
+            onColorChange={properties.onColorChange}
+            onImage={input.image}
+        >
+            <Popover>
+                <Show
+                    when={input.glyph() !== undefined}
+                    fallback={
+                        <PopoverTrigger
+                            render={(attributes) => (
+                                <Button
+                                    {...attributes}
+                                    variant="ghost"
+                                    size="sm"
+                                    xstyle={[styles.add, transition.reveal]}
+                                />
+                            )}
+                        >
+                            <Icon icon={smileyIcon} />
+                            {locale.render(t.context("action")`Add icon`)}
+                        </PopoverTrigger>
+                    }
+                >
+                    <GlyphPickerTrigger size={properties.size} />
+                </Show>
+                <GlyphPickerContent>
+                    <GlyphPickerTabs />
+                </GlyphPickerContent>
+            </Popover>
+        </GlyphPicker>
+    );
 }

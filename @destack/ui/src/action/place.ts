@@ -1,6 +1,6 @@
 import { Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import { provide } from "@destack/view";
+import { place } from "@destack/view";
 import { items } from "./action.ts";
 
 /** The items a list gives to the actions in it, by their keys, and the objects they stand for. */
@@ -12,8 +12,8 @@ export interface ItemPlace {
 }
 
 /** Give the items a person is on to the actions in the element this is the `ref` of. */
-export function provideItems(place: ItemPlace): (element: Element) => void {
-    return provide((element) => placeOf(place.targets(element), place.reference));
+export function placeItems(given: ItemPlace): (element: Element) => void {
+    return place((element) => placeOf(given.targets(element), given.reference));
 }
 
 /** Build the place of some items, with the objects they stand for selected. */

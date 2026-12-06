@@ -6,6 +6,8 @@ import {
     Choice,
     creating,
     ObjectGroup,
+    type ObjectTotals,
+    type ObjectValue,
     type ObjectRow,
     ObjectTreeLayout,
     type ObjectType,
@@ -14,6 +16,7 @@ import {
 } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import type { ObjectReference } from "@destack/sync";
 import { text } from "@destack/theme/text";
 import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
@@ -26,8 +29,9 @@ import {
     merge,
     type JSX,
     omit,
-    provide,
-    provideOnPage,
+    place,
+    placeOnPage,
+    Show,
     useActionContext,
     useAppearance,
     useContext,
@@ -35,6 +39,7 @@ import {
 } from "@destack/view";
 import { ActionBar, ActionButton, nextItem, previousItem } from "../action/index.ts";
 import { Button } from "../button/index.ts";
+import { Checkbox } from "../checkbox/index.ts";
 import {
     GridList,
     GridListControl,
@@ -43,11 +48,15 @@ import {
     GridListProvider,
     GridListGroupHeader,
     type GridListGroupHeaderProperties,
+    type GridListScroll,
     GridListViewport,
 } from "../grid-list/index.ts";
 import { Icon } from "../icon/index.ts";
+import { Value } from "../value-field/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { objectList } from "./object-list.stylex.ts";
+import { bandMarker } from "./marker.stylex.ts";
+import { cellMarker } from "../grid-list/marker.stylex.ts";
 
 /** The styles of a list of objects and its group headings. */
 const styles = style.create({
@@ -65,12 +74,19 @@ const styles = style.create({
         paddingInline: space[2],
         paddingBlockEnd: space[8],
     },
-    // keep a row's height, the band inside it a little lower
+    // sit in the page's flow, its rows at the page's inset
+    flow: {
+        flexGrow: 0,
+        paddingInline: 0,
+        paddingBlockEnd: 0,
+    },
+    // stand as high as a row, so bands and rows share one rhythm
     heading: {
         display: "flex",
+        alignItems: "stretch",
         boxSizing: "border-box",
         height: objectList.rowHeight,
-        paddingBlock: space[1],
+        paddingInline: 0,
     },
     // cover the rows that scroll under it, a shade off the page
     band: {
@@ -78,11 +94,38 @@ const styles = style.create({
         alignItems: "center",
         flexGrow: 1,
         gap: space[2],
-        paddingInline: space[3],
+        paddingInline: space[2],
         borderRadius: radius[4],
         backgroundColor: `color-mix(in oklab, ${color.muted}, ${color.background} 40%)`,
         color: color.foreground,
         fontWeight: weight.medium,
+    },
+    // show a row's checkbox while its row is pointed at or focused, and once selected
+    check: {
+        display: "inline-flex",
+        flexShrink: 0,
+        opacity: {
+            default: 0,
+            [style.when.ancestor(":hover", cellMarker)]: 1,
+            [style.when.ancestor(":focus", cellMarker)]: 1,
+        },
+    },
+    // show a group's checkbox while its band is pointed at, and once some of its objects are selected
+    groupCheck: {
+        display: "inline-flex",
+        flexShrink: 0,
+        opacity: {
+            default: 0,
+            [style.when.ancestor(":hover", bandMarker)]: 1,
+        },
+    },
+    shown: {
+        opacity: 1,
+    },
+    // set a group inside another in from its outer group's band, on the page
+    inner: {
+        marginInlineStart: space[6],
+        backgroundColor: "transparent",
     },
     count: {
         color: color.mutedForeground,
@@ -130,6 +173,8 @@ export class ObjectListControl<Row extends ObjectRow> {
     readonly #depths: Accessor<ReadonlyMap<string, number>>;
     /** The objects by identifier. */
     readonly #rows: Accessor<ReadonlyMap<string, Row>>;
+    /** Every group, each before the groups inside it. */
+    readonly #groups: Accessor<readonly ObjectGroup<Row>[]>;
 
     /** Create a list of objects. */
     constructor(options: ObjectListOptions<Row>) {
@@ -140,19 +185,26 @@ export class ObjectListControl<Row extends ObjectRow> {
         this.object = options.object;
         this.#options = options;
 
-        // nest each group's objects under those they are under, where the type is a tree
+        // list every group, each before the groups inside it
+        const groups = createMemo(() => options.groups().flatMap((each) => each.walk()));
+        this.#groups = groups;
+
+        // nest each innermost group's objects under those they are under, where the type is a tree
         const tree = () => options.object.layouts.find((layout) => layout.kind === "tree");
         const nested = createMemo(
             () =>
                 new Map(
-                    options.groups().map((group) => {
+                    groups().flatMap((group) => {
+                        if (group.groups.length > 0) {
+                            return [];
+                        }
                         const layout = tree();
                         const rows =
                             layout === undefined
                                 ? group.rows.map((row) => ({ row, isLast: [] }))
                                 : ObjectTreeLayout.nest(layout, group.rows);
 
-                        return [ObjectGroup.key(group), rows];
+                        return [[group.key, rows] as const];
                     }),
                 ),
         );
@@ -171,19 +223,29 @@ export class ObjectListControl<Row extends ObjectRow> {
                 ),
         );
 
-        // list each group's nested objects, none for a folded group
+        // list each shown group's objects, none for a folded group or one with groups inside
         const groupOf = (key: string) => this.group(key);
         const rowOf = (id: string) => this.row(id);
+        const isHidden = (group: ObjectGroup<Row>): boolean =>
+            group.outer !== undefined &&
+            (this.isCollapsed(group.outer.key) || isHidden(group.outer));
         this.grid = new GridListControl<Row>({
             sections: () =>
-                options.groups().map((group) => ({
-                    key: ObjectGroup.key(group),
-                    label: Choice.group(options.object, options.view(), group, context(), locale)
-                        .title,
-                    items: this.isCollapsed(ObjectGroup.key(group))
-                        ? []
-                        : (nested().get(ObjectGroup.key(group)) ?? []).map((each) => each.row),
-                })),
+                groups()
+                    .filter((group) => !isHidden(group))
+                    .map((group) => ({
+                        key: group.key,
+                        label: Choice.group(
+                            options.object,
+                            options.view(),
+                            group,
+                            context(),
+                            locale,
+                        ).title,
+                        items: this.isCollapsed(group.key)
+                            ? []
+                            : (nested().get(group.key) ?? []).map((each) => each.row),
+                    })),
             key: (row) => row.id,
             text: (row) => appearance(row).title,
             selection: { multiple: true, behavior: "replace" },
@@ -203,7 +265,7 @@ export class ObjectListControl<Row extends ObjectRow> {
                     ? undefined
                     : ({ id, section, next }: GridListMove) => {
                           const group = groupOf(section);
-                          move(rowOf(id), group, ObjectGroup.after(group, id, next));
+                          move(rowOf(id), group, group.after(id, next));
                       };
             },
         });
@@ -225,7 +287,7 @@ export class ObjectListControl<Row extends ObjectRow> {
     /** Find a group by its key. */
     group(key: string): ObjectGroup<Row> {
         return present(
-            this.#options.groups().find((group) => ObjectGroup.key(group) === key),
+            this.#groups().find((group) => group.key === key),
             `the group '${key}'`,
         );
     }
@@ -263,6 +325,25 @@ export class ObjectListControl<Row extends ObjectRow> {
         });
     }
 
+    /** Read how many of a group's objects are selected: none, some or all. */
+    picked(key: string): "none" | "some" | "all" {
+        // count the group's selected objects
+        const selection = present(this.grid.selection, "the list's selection");
+        const rows = this.group(key).rows;
+        const count = rows.filter((row) => selection.isSelected(row.id)).length;
+
+        return count === 0 ? "none" : count === rows.length ? "all" : "some";
+    }
+
+    /** Select every object of a group, or none of them where all are selected. */
+    pickGroup(key: string): void {
+        // drop the group's objects where all are selected, else add them to the selection
+        const selection = present(this.grid.selection, "the list's selection");
+        const ids = new Set(this.group(key).rows.map((row) => row.id));
+        const others = selection.values().filter((id) => !ids.has(id));
+        selection.replace(this.picked(key) === "all" ? others : [...others, ...ids]);
+    }
+
     /** Select an object, or the range up to it. */
     pick(id: string, isRange: boolean): void {
         this.grid.selection?.select(
@@ -297,22 +378,35 @@ export function ObjectList<Row extends ObjectRow>(
 
     // create the list's objects from it, and from the page where no part nearer starts any
     const starting = () => new Place().with(creating(properties.control.object), {});
-    provideOnPage(starting);
+    placeOnPage(starting);
 
     return (
         <GridListProvider control={properties.control.grid}>
             {renderElement("div", "object-list", omit(properties, "control"), styles.list, {
-                ref: provide(starting),
+                ref: place(starting),
             })}
         </GridListProvider>
     );
 }
 
-/** Render the area of a list that scrolls its rows. */
-export function ObjectListViewport(
-    properties: ObjectListElementProperties<HTMLDivElement>,
-): JSX.Element {
-    return <GridListViewport {...properties} xstyle={[styles.viewport, properties.xstyle]} />;
+/** The properties of a list's viewport. */
+export type ObjectListViewportProperties = ObjectListElementProperties<HTMLDivElement> & {
+    /** What scrolls the rows: the viewport itself, by default, or the page around it. */
+    readonly scroll?: GridListScroll;
+};
+
+/** Render the area of a list that scrolls its rows, or that a page around it scrolls. */
+export function ObjectListViewport(properties: ObjectListViewportProperties): JSX.Element {
+    return (
+        <GridListViewport
+            {...properties}
+            xstyle={[
+                styles.viewport,
+                properties.scroll === "page" && styles.flow,
+                properties.xstyle,
+            ]}
+        />
+    );
 }
 
 /** One object a list draws, with how deep it nests under others of its group. */
@@ -321,6 +415,8 @@ export interface ObjectListItemProperties<
 > extends GridListCellProperties<Row> {
     /** How deep it nests under other objects of its group, zero at the top. */
     readonly depth: number;
+    /** The object's title, as people read it. */
+    readonly label: string;
     /** Select the object, or the range up to it. */
     readonly onPick: (isRange: boolean) => void;
 }
@@ -365,16 +461,19 @@ export function ObjectListRows<Row extends ObjectRow>(
                 )
             }
         >
-            {(cell) =>
-                properties.children(
-                    merge(cell, {
-                        get depth() {
-                            return control().depth(cell.item.id);
-                        },
-                        onPick: (isRange: boolean) => control().pick(cell.item.id, isRange),
-                    }),
-                )
-            }
+            {(cell) => {
+                const item = merge(cell, {
+                    get depth() {
+                        return control().depth(cell.item.id);
+                    },
+                    get label() {
+                        return appearance(cell.item).title;
+                    },
+                    onPick: (isRange: boolean) => control().pick(cell.item.id, isRange),
+                });
+
+                return <ItemContext value={item}>{properties.children(item)}</ItemContext>;
+            }}
         </GridList>
     );
 }
@@ -404,12 +503,37 @@ export function ObjectListActionBar<Row extends ObjectRow>(
     );
 }
 
+/** The object around a part of its row, null outside one. */
+const ItemContext = createContext<ObjectListItemProperties<ObjectRow> | null>(null);
+
+/** Render the checkbox that selects the object of the row around it. */
+export function ObjectListItemCheck(): JSX.Element {
+    const item = useContext(ItemContext);
+    if (item === null) {
+        throw new TypeError("an item check needs a list's row around it");
+    }
+
+    return (
+        <span
+            data-slot="object-list-item-check"
+            {...style.attrs(styles.check, transition.reveal, item.isSelected && styles.shown)}
+        >
+            <Checkbox
+                tabindex={-1}
+                aria-label={item.label}
+                checked={item.isSelected}
+                onCheckedChange={() => item.onPick(false)}
+            />
+        </span>
+    );
+}
+
 /** A group's heading the parts inside it read: its list and its group. */
 interface ObjectListGroupHeaderValue {
     /** The list, as its heading reads it. */
     readonly control: Pick<
         ObjectListControl<ObjectRow>,
-        "object" | "view" | "isCollapsed" | "toggle"
+        "object" | "view" | "isCollapsed" | "toggle" | "picked" | "pickGroup"
     >;
     /** The group. */
     readonly group: ObjectGroup;
@@ -438,7 +562,14 @@ export function ObjectListGroupHeader<Row extends ObjectRow>(
     return (
         <HeadingContext value={properties}>
             <GridListGroupHeader {...rest} xstyle={[text.sm, styles.heading, properties.xstyle]}>
-                <div data-slot="object-list-group-band" {...style.attrs(styles.band)}>
+                <div
+                    data-slot="object-list-group-band"
+                    {...style.attrs(
+                        bandMarker,
+                        styles.band,
+                        properties.group.outer !== undefined && styles.inner,
+                    )}
+                >
                     {properties.children}
                 </div>
             </GridListGroupHeader>
@@ -449,7 +580,7 @@ export function ObjectListGroupHeader<Row extends ObjectRow>(
 /** Render the button that hides a group's objects or shows them. */
 export function ObjectListGroupFold(): JSX.Element {
     const heading = useHeading();
-    const isCollapsed = () => heading.control.isCollapsed(ObjectGroup.key(heading.group));
+    const isCollapsed = () => heading.control.isCollapsed(heading.group.key);
 
     return (
         <Button
@@ -458,10 +589,39 @@ export function ObjectListGroupFold(): JSX.Element {
             variant="ghost"
             aria-label={heading.label}
             aria-expanded={isCollapsed() ? "false" : "true"}
-            onClick={() => heading.control.toggle(ObjectGroup.key(heading.group))}
+            onClick={() => heading.control.toggle(heading.group.key)}
         >
             <Icon icon={caretDown} xstyle={[styles.caret, isCollapsed() && styles.folded]} />
         </Button>
+    );
+}
+
+/** Render the checkbox that selects every object of a group, or none of them. */
+export function ObjectListGroupCheck(): JSX.Element {
+    // check it where all are selected, and mark it where some are
+    const locale = useLocale();
+    const heading = useHeading();
+    const picked = () => heading.control.picked(heading.group.key);
+
+    return (
+        <span
+            data-slot="object-list-group-check"
+            {...style.attrs(
+                styles.groupCheck,
+                transition.reveal,
+                picked() !== "none" && styles.shown,
+            )}
+        >
+            <Checkbox
+                tabindex={-1}
+                aria-label={locale.render(t.context("action")`Select ${argument("group")}`, {
+                    group: heading.label,
+                })}
+                checked={picked() === "all"}
+                indeterminate={picked() === "some"}
+                onCheckedChange={() => heading.control.pickGroup(heading.group.key)}
+            />
+        </span>
     );
 }
 
@@ -479,6 +639,29 @@ export function ObjectListGroupCount(): JSX.Element {
     return <span {...style.attrs(styles.count)}>{heading.group.rows.length}</span>;
 }
 
+/** Render a total of a group's objects by its name in the view's totals, none without a value. */
+export function ObjectListGroupTotal(properties: {
+    /** The view's totals. */
+    readonly totals: ObjectTotals;
+    /** The total's name. */
+    readonly name: string;
+}): JSX.Element {
+    // read the total of the heading's group as its field's value
+    const locale = useLocale();
+    const heading = useHeading();
+    const value = (): ObjectValue =>
+        properties.totals.value(properties.name, locale, heading.group);
+
+    // leave out a total the group has no value for
+    return (
+        <Show when={value().kind !== "absent"}>
+            <span data-slot="object-list-group-total" {...style.attrs(styles.count)}>
+                <Value value={value()} />
+            </span>
+        </Show>
+    );
+}
+
 /** Render the button creating an object in a group, with the group's values. */
 export function ObjectListGroupCreate(properties: {
     /** The action creating an object. */
@@ -494,7 +677,7 @@ export function ObjectListGroupCreate(properties: {
     return (
         <span
             {...style.attrs(styles.create)}
-            ref={provide(() => new Place().with(creating(heading.control.object), defaults()))}
+            ref={place(() => new Place().with(creating(heading.control.object), defaults()))}
         >
             <ActionButton
                 action={properties.action}

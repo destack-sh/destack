@@ -40,7 +40,7 @@ import {
     createItem,
     duplicateItems,
     openItem,
-    provideItems,
+    placeItems,
     removeItems,
     selectAll,
 } from "../action/index.ts";
@@ -1193,7 +1193,7 @@ export class EventCalendarControl {
             (element) => {
                 this.#root = element;
             },
-            provideItems({
+            placeItems({
                 targets: (element) => this.targetsAt(element),
                 reference: (key) => this.options.reference?.(key),
             }),

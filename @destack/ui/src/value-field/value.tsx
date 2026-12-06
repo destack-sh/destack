@@ -8,7 +8,7 @@ import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 
 /** The text an absent value shows, a dash muted beside present ones. */
-const ABSENT = "–";
+export const ABSENT = "–";
 
 /** The styles of a value: a choice's icon beside its title, and absence muted. */
 const styles = style.create({

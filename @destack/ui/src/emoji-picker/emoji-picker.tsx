@@ -302,7 +302,7 @@ export const EmojiPicker = defineComponent({
         const [skinTone, setSkinTone] = createControllableSignal<SkinTone>({
             isControlled: () => properties.skinTone !== undefined,
             value: () => properties.skinTone ?? "none",
-            defaultValue: properties.defaultSkinTone ?? "none",
+            defaultValue: untrack(() => properties.defaultSkinTone) ?? "none",
             onChange: (next) => properties.onSkinToneChange?.(next),
         });
 

@@ -5,7 +5,7 @@ import { text } from "@destack/theme/text";
 import { color, motion, radius, shadow, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { createContext, type JSX, omit, Show, useContext, useLocale } from "@destack/view";
 import { clearSelection } from "./action.ts";
-import { type ItemPlace, provideItems } from "./place.ts";
+import { type ItemPlace, placeItems } from "./place.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -109,7 +109,7 @@ export function ActionBar(properties: ActionBarProperties): JSX.Element {
                     () => [text.sm, styles.bar, styles[placement()]],
                     {
                         role: "group" as const,
-                        ref: provideItems({
+                        ref: placeItems({
                             targets: () => properties.items,
                             reference: (key) => properties.reference?.(key),
                         }),

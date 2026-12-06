@@ -19,7 +19,7 @@ import {
     moveItemsDown,
     moveItemsUp,
     openItem,
-    provideItems,
+    placeItems,
     selectAll,
     toggleSelection,
     zoomIn,
@@ -160,7 +160,7 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
     const isMovable = (): boolean => control.options.onRowMove !== undefined;
     const handlers = [
         // give the rows to the actions on them
-        provideItems({
+        placeItems({
             targets: (element) => {
                 const key = rowAt(element);
 

@@ -4,6 +4,7 @@ import type { Action, ActionInputs } from "@destack/object";
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { color, radius, shadow, size, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
@@ -29,9 +30,11 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
+import { ScrollerContext } from "../scroll-area/scroller.ts";
+import { cellMarker } from "./marker.stylex.ts";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { Hover, type InteractionEvent, Press } from "../interaction/index.ts";
-import { provideItems } from "../action/place.ts";
+import { placeItems } from "../action/place.ts";
 import {
     clearSelection,
     moveItemsDown,
@@ -92,6 +95,10 @@ const styles = style.create({
         maxHeight: `calc(8 * ${size[2]})`,
         overflowY: "auto",
         overscrollBehavior: "contain",
+    },
+    // grow with the rows, which the page around them scrolls
+    flow: {
+        position: "relative",
     },
     list: {
         outlineStyle: "none",
@@ -211,6 +218,10 @@ export class GridListControl<Item> {
     readonly #viewport: Accessor<HTMLElement | undefined>;
     /** Replace the element that scrolls the rows. */
     readonly #setViewport: (viewport: HTMLElement | undefined) => void;
+    /** Replace the rows' element in a page that scrolls them, none with a viewport of their own. */
+    readonly #setFlow: (flow: HTMLElement | undefined) => void;
+    /** Replace the distance from the page's start to the rows, for rows a page scrolls. */
+    readonly #setMargin: (margin: number) => void;
     /** Whether a viewport will scroll the rows, so the first render shows a few rows alone. */
     #isObserved = false;
     /** Replace the grid element, which a grid list without a viewport measures. */
@@ -233,15 +244,21 @@ export class GridListControl<Item> {
         const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
             ownedWrite: true,
         });
+        const [flow, setFlow] = createSignal<HTMLElement | undefined>(undefined, {
+            ownedWrite: true,
+        });
+        const [margin, setMargin] = createSignal(0, { ownedWrite: true });
         this.id = createUniqueId();
         this.collection = new Collection(options);
         this.#options = options;
         this.#viewport = viewport;
         this.#setViewport = setViewport;
+        this.#setFlow = setFlow;
+        this.#setMargin = setMargin;
         this.#setElement = setElement;
 
         // take the given columns, else fit as many cells of the least width as fit the width
-        const measured = createElementSize(() => viewport() ?? element());
+        const measured = createElementSize(() => flow() ?? viewport() ?? element());
         const gap = options.layout?.gap ?? options.gap ?? 0;
         const least = options.minItemWidth;
         this.gap = gap;
@@ -339,6 +356,7 @@ export class GridListControl<Item> {
             rangeExtractor: (range) => this.#extract(range),
             scrollPaddingStart: options.hasStickyHeadings === true ? rowHeight : 0,
             scrollElement: viewport,
+            scrollMargin: margin,
             initialRect: { width: 0, height: UNMEASURED_ROWS * rowHeight },
         });
     }
@@ -451,7 +469,7 @@ export class GridListControl<Item> {
 
         return [
             // give the items to the actions on them
-            provideItems({
+            placeItems({
                 targets: (element) => this.targets(element),
                 reference: (key) => this.#options.reference?.(key),
             }),
@@ -731,8 +749,11 @@ export class GridListControl<Item> {
         this.#virtualizer.measure(element);
     }
 
-    /** Follow the element that scrolls the rows once it mounts, until it unmounts. */
-    observe(element: () => HTMLElement | undefined): void {
+    /** Follow the rows' element once it mounts, scrolled by itself or by the page's scroller. */
+    observe(
+        element: () => HTMLElement | undefined,
+        scroller: Accessor<HTMLElement | undefined> | null,
+    ): void {
         this.#isObserved = true;
         onSettled(() => {
             // take the mounted viewport, letting it go as it unmounts
@@ -740,9 +761,37 @@ export class GridListControl<Item> {
             if (viewport === undefined) {
                 return undefined;
             }
-            this.#setViewport(viewport);
 
-            return () => this.#setViewport(undefined);
+            // scroll the rows in the viewport
+            const page = scroller?.();
+            if (page === undefined) {
+                this.#setViewport(viewport);
+
+                return () => this.#setViewport(undefined);
+            }
+
+            // scroll the rows with the page around them, from where they start in it
+            const follow = () => {
+                const top = viewport.getBoundingClientRect().top;
+                const start = page.getBoundingClientRect().top;
+                this.#setMargin(top - start + page.scrollTop);
+            };
+            follow();
+            this.#setViewport(page);
+            this.#setFlow(viewport);
+
+            // follow where the rows start as the page scrolls or resizes
+            page.addEventListener("scroll", follow, { passive: true });
+            const resizes = new ResizeObserver(follow);
+            resizes.observe(page);
+
+            return () => {
+                // let the page go as the rows unmount
+                page.removeEventListener("scroll", follow);
+                resizes.disconnect();
+                this.#setFlow(undefined);
+                this.#setViewport(undefined);
+            };
         });
     }
 
@@ -1077,18 +1126,36 @@ export function GridList<Item>(properties: GridListProperties<Item>): JSX.Elemen
     return renderElement("div", "grid-list", rest, styles.list, merge(attributes, rows));
 }
 
-/** Render the element that scrolls the nearest grid list. */
-export function GridListViewport(
-    properties: GridListElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
-): JSX.Element {
+/** What scrolls a grid list's rows: its viewport, or the page around it. */
+export type GridListScroll = "self" | "page";
+
+/** The properties of a grid list's viewport. */
+export type GridListViewportProperties = GridListElementProperties<
+    JSX.HTMLAttributes<HTMLDivElement>
+> & {
+    /** What scrolls the rows: the viewport itself, by default, or the page around it. */
+    readonly scroll?: GridListScroll;
+};
+
+/** Render the element that scrolls the nearest grid list, or that a page around it scrolls. */
+export function GridListViewport(properties: GridListViewportProperties): JSX.Element {
     // measure the viewport once it mounts so the list renders the rows in view
     const control = useGridList();
+    const scroll = properties.scroll ?? "self";
+    const scroller = useContext(ScrollerContext);
+    if (scroll === "page" && scroller === null) {
+        throw new TypeError("a grid list a page scrolls needs a scroller around it");
+    }
     let element: HTMLDivElement | undefined;
-    control.observe(() => element);
+    control.observe(() => element, scroll === "page" ? scroller : null);
 
-    return renderElement("div", "grid-list-viewport", properties, styles.viewport, {
-        ref: (viewport) => (element = viewport),
-    });
+    return renderElement(
+        "div",
+        "grid-list-viewport",
+        omit(properties, "scroll"),
+        scroll === "self" ? styles.viewport : styles.flow,
+        { ref: (viewport) => (element = viewport) },
+    );
 }
 
 /** Render a section's heading in a grid list. */
@@ -1109,7 +1176,7 @@ export function GridListGroupHeader(properties: GridListGroupHeaderProperties): 
 
 /** Render a row of a grid list. */
 export function GridListRow(properties: GridListRowProperties): JSX.Element {
-    return renderElement("div", "grid-list-row", properties, styles.row);
+    return renderElement("div", "grid-list-row", properties, [styles.row, transition.hover]);
 }
 
 /** Render a cell's element of a grid list, marked while focused. */
@@ -1125,6 +1192,7 @@ export function GridListCell(properties: GridListCellFrameProperties): JSX.Eleme
         "grid-list-cell",
         rest,
         () => [
+            cellMarker,
             styles.cell,
             isFitted ? [state.focusInset, styles.fitted] : styles.square,
             control.isFocusedOnHover() &&

@@ -7,7 +7,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, size, space } from "@destack/theme/tokens.stylex";
-import { createControllableSignal, For, type JSX, omit, useLocale } from "@destack/view";
+import { createControllableSignal, For, type JSX, omit, useLocale, untrack } from "@destack/view";
 import { type ElementProperties, type Render, renderElement } from "../render/index.ts";
 import { Button } from "../button/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
@@ -274,7 +274,7 @@ export function PaginationRange(properties: PaginationRangeProperties): JSX.Elem
     const [page, setPage] = createControllableSignal({
         isControlled: () => properties.page !== undefined,
         value: () => properties.page ?? 1,
-        defaultValue: properties.defaultPage ?? 1,
+        defaultValue: untrack(() => properties.defaultPage) ?? 1,
         onChange: (next) => properties.onPageChange?.(next),
     });
     const go = (target: number) => (event: MouseEvent) => {

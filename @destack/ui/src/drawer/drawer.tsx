@@ -14,6 +14,7 @@ import {
     Show,
     useContext,
     useEnvironment,
+    untrack,
 } from "@destack/view";
 import {
     useDialog,
@@ -161,7 +162,7 @@ export class DrawerControl {
         const [active, setActive] = createControllableSignal<DrawerSnapPoint | undefined>({
             isControlled: () => properties.activeSnapPoint !== undefined,
             value: () => properties.activeSnapPoint,
-            defaultValue: properties.defaultActiveSnapPoint,
+            defaultValue: untrack(() => properties.defaultActiveSnapPoint),
             onChange: (point) => {
                 if (point !== undefined) {
                     properties.onActiveSnapPointChange?.(point);

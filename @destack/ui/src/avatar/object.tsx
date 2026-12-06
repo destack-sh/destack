@@ -1,7 +1,7 @@
 import userCircleDashedIcon from "@destack/icon/phosphor/user-circle-dashed";
 import { Choice } from "@destack/object";
 import * as style from "@destack/style";
-import type { ObjectReference } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -14,6 +14,7 @@ import {
     useObject,
 } from "@destack/view";
 import { Avatar, AvatarFallback, type AvatarSize } from "./avatar.tsx";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 
 /** The styles of an object's avatar: the outline for none. */
@@ -31,7 +32,7 @@ export interface ObjectAvatarProperties {
     readonly size?: AvatarSize | undefined;
 }
 
-/** Render an object as the initials of its title on its color, a dashed outline for none. */
+/** Render an object as its icon, else the initials of its title, a dashed outline for none. */
 export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
     return (
         <Show
@@ -62,7 +63,7 @@ export function ObjectTitle(properties: ObjectTitleProperties): JSX.Element {
     );
 }
 
-/** Render an object as its type presents it now, without initials where it is unread. */
+/** Render an object as its type presents it now: its icon, else its initials, none while unread. */
 function Found(properties: {
     /** The object. */
     readonly reference: ObjectReference;
@@ -72,9 +73,16 @@ function Found(properties: {
     const choice = useChoice(properties.reference);
 
     return (
-        <Avatar size={properties.size} color={choice()?.color}>
-            <AvatarFallback>{Avatar.initials(choice()?.title ?? "")}</AvatarFallback>
-        </Avatar>
+        <Show
+            when={choice()?.icon === undefined ? undefined : choice()}
+            fallback={
+                <Avatar size={properties.size} color={choice()?.color}>
+                    <AvatarFallback>{Avatar.initials(choice()?.title ?? "")}</AvatarFallback>
+                </Avatar>
+            }
+        >
+            {(iconed) => <ChoiceIcon choice={iconed()} />}
+        </Show>
     );
 }
 
@@ -97,12 +105,37 @@ export function useChoice(given: ObjectReference): Accessor<Choice | undefined> 
     const reference = { packageId, type, scope, id };
     const found = useObject(() => reference);
 
-    // read its title and color as its type presents it
-    return () => {
+    // follow the object that titles it, such as a tagging's tag
+    const titling = useObject(() => {
         const object = found();
+        const field = object?.type.titledBy;
 
-        return object === undefined
+        return object === undefined || field === undefined
             ? undefined
-            : Choice.object(object.type, reference, object.row, context(), locale);
+            : ObjectReference.parse(object.row[field]);
+    });
+
+    // read its title and color as its type presents it, or as the object titling it is
+    return () => {
+        // read the object and the one titling it, none before either loads
+        const object = found();
+        const titled = titling();
+
+        // none while the object loads
+        if (object === undefined) {
+            return undefined;
+        }
+        // the object titling it
+        else if (titled !== undefined) {
+            return Choice.object(titled.type, reference, titled.row, context(), locale);
+        }
+        // the object itself
+        else if (object.type.titledBy === undefined) {
+            return Choice.object(object.type, reference, object.row, context(), locale);
+        }
+        // none while the object titling it loads
+        else {
+            return undefined;
+        }
     };
 }

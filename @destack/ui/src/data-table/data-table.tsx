@@ -81,7 +81,7 @@ import {
 import type { Action } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { ActionBar, ActionBarClear, ActionBarCount, ActionBarMenu } from "../action/index.ts";
-import { hideColumn, openMenu, provideItems } from "../action/index.ts";
+import { hideColumn, openMenu, placeItems } from "../action/index.ts";
 import {
     clearSort,
     moveColumnLeft,
@@ -607,7 +607,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
         return id === undefined || selected.includes(id) ? selected : [id];
     };
     const actions = useActions();
-    const giveRows = provideItems({ targets, reference: (row) => properties.reference?.(row) });
+    const giveRows = placeItems({ targets, reference: (row) => properties.reference?.(row) });
 
     // place each pinned column at its edge, once per change of the pinning or the sizes
     const pins = createMemo(

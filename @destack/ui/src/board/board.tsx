@@ -54,7 +54,7 @@ import {
     moveItemsTo,
     moveItemsUp,
     openItem,
-    provideItems,
+    placeItems,
     removeItems,
     selectAll,
     toggleSelection,
@@ -972,10 +972,12 @@ export class BoardControl {
             : this.#locale.render(t`${column} for ${this.laneOf(cell.lane).label()}`);
     }
 
-    /** Count a column's cards across its lanes, a long cell's out of view included. */
-    count(column: string): number {
+    /** Count the cards of a column across its lanes, or of a lane across its columns. */
+    count(within: { readonly column: string } | { readonly lane: string }): number {
         return this.cells()
-            .filter((cell) => cell.column === column)
+            .filter((cell) =>
+                "column" in within ? cell.column === within.column : cell.lane === within.lane,
+            )
             .reduce((total, cell) => total + this.keysIn(cell).length, 0);
     }
 
@@ -983,7 +985,7 @@ export class BoardControl {
     isOver(column: string): boolean {
         const limit = this.columnOf(column).limit();
 
-        return limit !== undefined && this.count(column) > limit;
+        return limit !== undefined && this.count({ column }) > limit;
     }
 
     /** Report whether a column is hidden. */
@@ -1146,7 +1148,7 @@ export class BoardControl {
 
         return [
             // give the cards to the actions on them
-            provideItems({
+            placeItems({
                 targets: (element) => this.targets(element),
                 reference: (key) => properties.reference?.(key),
             }),
@@ -1740,7 +1742,9 @@ export function BoardHiddenList(
                                                 {column.label()}
                                             </span>
                                             <span {...style.attrs(styles.count)}>
-                                                {locale.number(control.count(column.key))}
+                                                {locale.number(
+                                                    control.count({ column: column.key }),
+                                                )}
                                             </span>
                                             <button
                                                 type="button"
@@ -1844,7 +1848,7 @@ export function BoardColumnCount(
     const locale = useLocale();
     const rest = omit(properties, "children");
     const count = () => {
-        const cards = locale.number(control.count(column.key));
+        const cards = locale.number(control.count({ column: column.key }));
         const limit = column.limit();
 
         return limit === undefined ? cards : locale.render(t`${cards} of ${locale.number(limit)}`);
@@ -2011,6 +2015,23 @@ export function BoardLaneHeader(
     const rest = properties;
 
     return renderElement("div", "board-lane-header", rest, [text.sm, styles.laneHeader]);
+}
+
+/** Render the nearest lane's count of cards across its columns. */
+export function BoardLaneCount(
+    properties: SortableElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
+): JSX.Element {
+    // count the cards in each of the lane's cells
+    const control = useBoard();
+    const lane = useBoardLane();
+    const locale = useLocale();
+    const rest = omit(properties, "children");
+
+    return renderElement("span", "board-lane-count", rest, styles.count, {
+        get children() {
+            return locale.number(control.count({ lane: lane.key }));
+        },
+    });
 }
 
 /** Render the button that collapses the nearest lane to its header, or expands it. */

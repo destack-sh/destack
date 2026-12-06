@@ -79,16 +79,8 @@ export const objectPropertiesNote = defineScenario({
                     {locale.render(t.context("title")`Properties`)}
                 </ObjectPropertiesTitle>
                 <ObjectPropertiesValues>
-                    <ObjectProperty
-                        object={note}
-                        name="stage"
-                        placeholder={t.context("label")`Set stage`}
-                    />
-                    <ObjectProperty
-                        object={note}
-                        name="dueOn"
-                        placeholder={t.context("label")`Set due date`}
-                    />
+                    <ObjectProperty object={note} name="stage" />
+                    <ObjectProperty object={note} name="dueOn" />
                 </ObjectPropertiesValues>
             </ObjectProperties>
         );
@@ -116,11 +108,7 @@ export const objectPropertiesLabeled = defineScenario({
                                     <ObjectFieldLabel object={note} name={name} />
                                 </DataListLabel>
                                 <DataListValue>
-                                    <ObjectProperty
-                                        object={note}
-                                        name={name}
-                                        placeholder={t.context("label")`Set value`}
-                                    />
+                                    <ObjectProperty object={note} name={name} />
                                 </DataListValue>
                             </DataListItem>
                         )}

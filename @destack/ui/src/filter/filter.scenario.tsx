@@ -8,6 +8,7 @@ import { createSignal, For, type JSX, useEnvironment } from "@destack/view";
 import { Cluster } from "../cluster/index.ts";
 import { Item, ItemContent, ItemTitle } from "../item/index.ts";
 import { matchesFilter } from "./control.ts";
+import { FilterInput } from "./input.tsx";
 import { Header, HeaderActions, HeaderTitle } from "../header/index.ts";
 import {
     Filter,
@@ -165,6 +166,47 @@ export const filterTasks = defineScenario({
                     </For>
                 </div>
                 <output>{JSON.stringify(where())}</output>
+            </div>
+        );
+    },
+});
+
+/** Tasks filtered by text a person writes, its conditions as chips, the matches counted. */
+export const filterText = defineScenario({
+    of: FilterInput,
+    name: "text",
+    description: t`Tasks filtered by text a person writes, its conditions as chips, the matches counted.`,
+    layout: "padded",
+    render: () => {
+        // match the tasks as the engine does
+        const moment = Moment.of(useEnvironment());
+        const [where, setWhere] = createSignal<JsonCondition>({
+            state: { in: ["open", "doing"] },
+            estimate: { lte: 2 },
+        });
+        const tasks = tasksAround(moment.now);
+        const shown = () => tasks.filter((task) => matchesFilter(where(), task, moment));
+
+        return (
+            <div {...style.attrs(styles.page)}>
+                <Filter
+                    filters={FILTERS}
+                    choices={CHOICES}
+                    value={where()}
+                    onValueChange={setWhere}
+                >
+                    <FilterInput
+                        aria-label="Filter"
+                        placeholder="Filter by status:open, -assignee:Ada, estimate:>2"
+                    />
+                    <FilterBar>
+                        <FilterList />
+                        <FilterClear />
+                    </FilterBar>
+                </Filter>
+                <output>
+                    {shown().length} of {tasks.length} tasks
+                </output>
             </div>
         );
     },

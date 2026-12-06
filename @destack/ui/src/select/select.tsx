@@ -1,6 +1,7 @@
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
@@ -250,6 +251,7 @@ export const Select = defineComponent({
                             styles.select,
                             properties.size === "sm" && styles.sm,
                             properties.variant === "ghost" && styles.ghost,
+                            transition.hover,
                             properties.multiple === true && styles.multiple,
                             join(),
                             properties.xstyle,
@@ -319,11 +321,17 @@ export function SelectItem(
         },
     );
 
-    return renderElement("option", "select-item", properties, [state.disabled, styles.item], {
-        ref: (created: HTMLOptionElement) => {
-            option = created;
+    return renderElement(
+        "option",
+        "select-item",
+        properties,
+        [state.disabled, styles.item, transition.hover],
+        {
+            ref: (created: HTMLOptionElement) => {
+                option = created;
+            },
         },
-    });
+    );
 }
 
 /** Render a group of a select's options under a label. */

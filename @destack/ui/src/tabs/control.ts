@@ -1,5 +1,5 @@
 import type { ObjectReference } from "@destack/sync";
-import { provideItems } from "../action/place.ts";
+import { placeItems } from "../action/place.ts";
 import {
     type Accessor,
     createContext,
@@ -199,7 +199,7 @@ export class TabsControl {
 
         return [
             // give the tab a person is on to the actions on it
-            provideItems({
+            placeItems({
                 targets: (element) => {
                     const value = tabs()?.valueAt(element);
                     const isOnTab = element?.closest("[role=tab], [data-tab]") != null;

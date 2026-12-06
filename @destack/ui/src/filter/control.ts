@@ -19,6 +19,9 @@ import {
     useContext,
 } from "@destack/view";
 
+/** The comparison of a field without a value, as the object package names it. */
+const EMPTY = "is-empty";
+
 /** The names of a condition that combine others. */
 const COMBINING: ReadonlySet<string> = new Set(["AND", "OR", "NOT"]);
 
@@ -281,17 +284,17 @@ export class FilterControl {
         if (comparison === undefined) {
             throw new TypeError(`filter field '${field}' is invalid: missing operators`);
         }
-        const id = this.#next();
+        const id = this.next();
         const rule = { id, kind: "rule", field, comparison: comparison.name, values } as const;
-        this.#edit(append(this.root(), set, rule));
+        this.edit(append(this.root(), set, rule));
 
         return id;
     }
 
     /** Add a set of conditions of which any holds, returning its id. */
     addSet(set: number = this.root().id): number {
-        const id = this.#next();
-        this.#edit(append(this.root(), set, { id, kind: "set", match: "OR", items: [] }));
+        const id = this.next();
+        this.edit(append(this.root(), set, { id, kind: "set", match: "OR", items: [] }));
 
         return id;
     }
@@ -304,31 +307,99 @@ export class FilterControl {
             (comparison.arity === "many" && before?.arity === "one")
                 ? rule.values
                 : [];
-        this.#edit(replace(this.root(), { ...rule, comparison: comparison.name, values }));
+        this.edit(replace(this.root(), { ...rule, comparison: comparison.name, values }));
     }
 
     /** Set what a condition compares with. */
     set(rule: FilterRule, values: readonly JsonValue[]): void {
-        this.#edit(replace(this.root(), { ...rule, values }));
+        this.edit(replace(this.root(), { ...rule, values }));
     }
 
     /** Set whether all of a set's conditions hold, or any does. */
     match(set: FilterSet, match: FilterSet["match"]): void {
-        this.#edit(replace(this.root(), { ...set, match }));
+        this.edit(replace(this.root(), { ...set, match }));
     }
 
     /** Remove a condition. */
     remove(id: number): void {
-        this.#edit(drop(this.root(), id));
+        this.edit(drop(this.root(), id));
     }
 
     /** Remove every condition. */
     clear(): void {
-        this.#edit({ ...this.root(), items: [] });
+        this.edit({ ...this.root(), items: [] });
+    }
+
+    /** Read the value a facet picks on a field: one value, null for none, undefined for all. */
+    picked(name: string): JsonValue | undefined {
+        // read the field's own rule beside the others, as a pick writes it
+        const rule = this.#facet(name);
+        const [first] = this.comparisons(name);
+        if (rule?.comparison === EMPTY) {
+            return null;
+        } else if (rule?.comparison === first?.name && rule?.values.length === 1) {
+            return rule.values[0];
+        }
+
+        return undefined;
+    }
+
+    /** Pick a field's value as a facet does: one value, null for none, undefined for every one. */
+    pick(name: string, value: JsonValue | undefined): void {
+        // take the other conditions, without the field's own rule
+        const root = this.root();
+        const others: FilterSet =
+            root.match === "AND"
+                ? { ...root, items: root.items.filter((item) => !FilterControl.#isOn(item, name)) }
+                : { id: this.next(), kind: "set", match: "AND", items: [root] };
+        if (value === undefined) {
+            this.edit(others);
+            return;
+        }
+
+        // add the value as the field's own rule, an empty field as having no value
+        const [first] = this.comparisons(name);
+        const comparison = value === null ? EMPTY : first?.name;
+        if (
+            comparison === undefined ||
+            !this.comparisons(name).some((each) => each.name === comparison)
+        ) {
+            throw new TypeError(
+                `filter field '${name}' is invalid: cannot pick ${JSON.stringify(value)}`,
+            );
+        }
+        const values = value === null ? [] : [value];
+        const rule = { id: this.next(), kind: "rule", field: name, comparison, values } as const;
+        this.edit({ ...others, items: [...others.items, rule] });
+    }
+
+    /** Read the condition without a field's own rule, as a facet counts its values by. */
+    without(name: string): JsonCondition {
+        const root = this.root();
+        const others =
+            root.match === "AND"
+                ? { ...root, items: root.items.filter((item) => !FilterControl.#isOn(item, name)) }
+                : root;
+
+        return this.#write(others) ?? {};
+    }
+
+    /** Find a field's own rule beside the other conditions, none inside sets of any. */
+    #facet(name: string): FilterRule | undefined {
+        const root = this.root();
+
+        return root.match === "AND"
+            ? root.items.find((item): item is FilterRule => FilterControl.#isOn(item, name))
+            : undefined;
+    }
+
+    /** Report whether an entry is a rule on a field. */
+    static #isOn(entry: FilterEntry, name: string): boolean {
+        return entry.kind === "rule" && entry.field === name;
     }
 
     /** Keep the conditions as edited, and give the condition they write. */
-    #edit(root: FilterSet): void {
+    edit(root: FilterSet): void {
         // give the condition where it changes
         const where: JsonCondition = this.#write(root) ?? {};
         const written = JSON.stringify(where);
@@ -365,7 +436,7 @@ export class FilterControl {
 
         return entries.length === 1 && first?.kind === "set"
             ? first
-            : { id: this.#next(), kind: "set", match: "AND", items: entries };
+            : { id: this.next(), kind: "set", match: "AND", items: entries };
     }
 
     /** Read a condition's entries: its sets, its fields' comparisons, and what else it has. */
@@ -378,7 +449,7 @@ export class FilterControl {
                     .filter(Condition.is)
                     .flatMap((condition) => this.#member(condition));
 
-                return [{ id: this.#next(), kind: "set", match: name, items }];
+                return [{ id: this.next(), kind: "set", match: name, items }];
             }
 
             // read a field's comparison, or its comparisons one by one
@@ -390,7 +461,7 @@ export class FilterControl {
     #member(where: JsonCondition): readonly FilterEntry[] {
         const items = this.#entries(where);
 
-        return items.length > 1 ? [{ id: this.#next(), kind: "set", match: "AND", items }] : items;
+        return items.length > 1 ? [{ id: this.next(), kind: "set", match: "AND", items }] : items;
     }
 
     /** Read the comparisons of a field. */
@@ -409,7 +480,7 @@ export class FilterControl {
 
         return rules.length > 0 && rules.length === parts.length
             ? rules
-            : [{ id: this.#next(), kind: "other", where: { [field]: entry } }];
+            : [{ id: this.next(), kind: "other", where: { [field]: entry } }];
     }
 
     /** Read a comparison as a rule, undefined where no operator of its field writes it. */
@@ -421,7 +492,7 @@ export class FilterControl {
             const values = comparison.read(entry);
             if (values !== undefined) {
                 return {
-                    id: this.#next(),
+                    id: this.next(),
                     kind: "rule",
                     field,
                     comparison: comparison.name,
@@ -433,8 +504,8 @@ export class FilterControl {
         return undefined;
     }
 
-    /** Count an entry. */
-    #next(): number {
+    /** Count an entry, giving its id. */
+    next(): number {
         this.#last += 1;
 
         return this.#last;

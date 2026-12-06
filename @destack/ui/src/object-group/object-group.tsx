@@ -22,8 +22,11 @@ export function ObjectGroupIcon(properties: ObjectGroupIconProperties): JSX.Elem
     const choice = () =>
         Choice.group(properties.object, properties.view, properties.group, context(), locale);
     const referenced = () => {
-        const { object: row } = properties.group;
-        const target = properties.object.grouping(properties.view).field.target?.();
+        const { object: row, by } = properties.group;
+        const target =
+            by === null
+                ? undefined
+                : properties.object.grouping(properties.view, by).field.target?.();
 
         return row === undefined || target === undefined
             ? null

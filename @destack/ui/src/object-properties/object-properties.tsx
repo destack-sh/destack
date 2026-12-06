@@ -1,12 +1,15 @@
-import type { Message } from "@destack/locale";
 import type { ObjectType } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import { createContext, createUniqueId, type JSX, useContext, useLocale } from "@destack/view";
 import { ActionSelect } from "../action/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { ABSENT } from "../value-field/index.ts";
+
+/** The least width of the labels, so values line up across groups: 96 pixels, a two-word label. */
+const LABEL_WIDTH = "6rem";
 
 /** The styles of an object's properties. */
 const styles = style.create({
@@ -20,11 +23,24 @@ const styles = style.create({
         color: color.mutedForeground,
         fontWeight: weight.medium,
     },
+    // set the labels in one column and the values beside them
     values: {
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "flex-start",
-        gap: space[1],
+        display: "grid",
+        gridTemplateColumns: `minmax(${LABEL_WIDTH}, max-content) minmax(0, 1fr)`,
+        alignItems: "center",
+        columnGap: space[2],
+        rowGap: 0,
+    },
+    // give each property a control's height, as a menu's rows have
+    property: {
+        display: "grid",
+        gridColumn: "1 / -1",
+        gridTemplateColumns: "subgrid",
+        alignItems: "center",
+        minHeight: size[2],
+    },
+    label: {
+        color: color.mutedForeground,
     },
     // a small control drawn as a pill, as dense property lists draw a value
     value: {
@@ -32,7 +48,8 @@ const styles = style.create({
         paddingInlineStart: space[2],
         paddingInlineEnd: space[3],
         borderRadius: radius.full,
-        fontWeight: weight.medium,
+        fontWeight: weight.regular,
+        justifySelf: "start",
     },
 });
 
@@ -68,7 +85,7 @@ export function ObjectPropertiesTitle(
     });
 }
 
-/** Render a group's values below each other. */
+/** Render a group's properties below each other, their labels in one column. */
 export function ObjectPropertiesValues(
     properties: ObjectPropertiesElementProperties<HTMLDivElement>,
 ): JSX.Element {
@@ -81,22 +98,26 @@ export interface ObjectPropertyProperties {
     readonly object: ObjectType;
     /** The field's name. */
     readonly name: string;
-    /** What it shows while empty, such as "Set status". */
-    readonly placeholder: Message;
 }
 
-/** Render a field's value as a pill, the select that shows and sets it. */
+/** Render a field's label, and its value as a pill, the select that shows and sets it. */
 export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Element {
-    const locale = useLocale();
-
     return (
-        <ActionSelect
-            size="sm"
-            action={properties.object.setter(properties.name)}
-            placeholder={locale.render(properties.placeholder)}
-            icon={properties.object.fields[properties.name]?.icon}
-            xstyle={styles.value}
-        />
+        <div data-slot="object-property" {...style.attrs(styles.property)}>
+            {/* Label */}
+            <span {...style.attrs(styles.label)}>
+                <ObjectFieldLabel object={properties.object} name={properties.name} />
+            </span>
+
+            {/* Value */}
+            <ActionSelect
+                size="sm"
+                action={properties.object.setter(properties.name)}
+                placeholder={ABSENT}
+                icon={properties.object.fields[properties.name]?.icon}
+                xstyle={styles.value}
+            />
+        </div>
     );
 }
 

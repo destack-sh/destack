@@ -106,7 +106,7 @@ export const objectTableNotes = defineScenario({
                             <For each={FIELDS}>
                                 {(name) => (
                                     <TableCell>
-                                        <ObjectTableValue object={note} name={name} />
+                                        <ObjectTableValue object={note} row={row()} name={name} />
                                     </TableCell>
                                 )}
                             </For>

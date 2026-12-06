@@ -10,7 +10,7 @@ import {
     moveItemsUp,
     openItem,
     openMenu,
-    provideItems,
+    placeItems,
     removeItems,
     ActionMenu,
 } from "./index.ts";
@@ -46,7 +46,7 @@ function drawNotes() {
             return (
                 <main>
                     <ul
-                        ref={provideItems({
+                        ref={placeItems({
                             targets: (element) => {
                                 const key = element?.closest("li")?.dataset["key"];
 

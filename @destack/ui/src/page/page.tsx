@@ -1,8 +1,9 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
-import { type JSX, omit } from "@destack/view";
+import { createSignal, type JSX, omit } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { ScrollerContext } from "../scroll-area/scroller.ts";
 
 /** The styles of a page and its parts. */
 const styles = style.create({
@@ -90,9 +91,16 @@ export function Page(properties: PageElementProperties<HTMLDivElement>): JSX.Ele
 
 /** Render a page's document, a centred column that scrolls on its own. */
 export function PageMain(properties: PageElementProperties<HTMLDivElement>): JSX.Element {
+    // share the scrolling element with the lists inside, which scroll with the page
+    const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+
     return (
-        <div data-slot="page-main" {...style.attrs(styles.main)}>
-            {renderElement("div", "page-column", properties, styles.column)}
+        <div data-slot="page-main" ref={setScroller} {...style.attrs(styles.main)}>
+            <ScrollerContext value={scroller}>
+                {renderElement("div", "page-column", properties, styles.column)}
+            </ScrollerContext>
         </div>
     );
 }

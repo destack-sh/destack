@@ -19,13 +19,12 @@ import {
     createEffect,
     createSignal,
     For,
-    isServer,
     type JSX,
     omit,
-    onCleanup,
     useContext,
     useEnvironment,
     useLocale,
+    untrack,
 } from "@destack/view";
 import { Hover } from "../interaction/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -165,12 +164,15 @@ export class CarouselControl {
         const [index, setIndex] = createControllableSignal({
             isControlled: () => properties.index !== undefined,
             value: () => properties.index ?? 0,
-            defaultValue: properties.defaultIndex ?? 0,
+            defaultValue: untrack(() => properties.defaultIndex) ?? 0,
             onChange: (next) => properties.onIndexChange?.(next),
         });
-        const [isPlaying, setPlaying] = createSignal(properties.autoplay !== undefined, {
-            ownedWrite: true,
-        });
+        const [isPlaying, setPlaying] = createSignal(
+            untrack(() => properties.autoplay) !== undefined,
+            {
+                ownedWrite: true,
+            },
+        );
         this.orientation = orientation;
         this.count = () => this.#slides.size();
         this.index = index;
@@ -239,8 +241,8 @@ export class CarouselControl {
         }
     }
 
-    /** Scroll the viewport to the shown slide's start. */
-    scroll(index: number): void {
+    /** Scroll the viewport along an axis to the shown slide's start. */
+    scroll(index: number, axis: Axis): void {
         // skip the slide a person scrolled to
         const slide = this.#viewport?.children[index];
         if (this.#isFollowing || this.#viewport === undefined || !(slide instanceof HTMLElement)) {
@@ -249,7 +251,7 @@ export class CarouselControl {
         }
 
         // scroll along the carousel's axis
-        const isHorizontal = this.orientation() === "horizontal";
+        const isHorizontal = axis === "horizontal";
         this.#viewport.scrollTo({
             [isHorizontal ? "left" : "top"]: isHorizontal ? slide.offsetLeft : slide.offsetTop,
             behavior: "smooth",
@@ -334,16 +336,22 @@ export const Carousel = defineComponent({
             "setApi",
         );
 
-        // move to the next slide on each autoplay tick of the page's clock, which a server render has none of
-        const delay = properties.autoplay;
-        if (delay !== undefined && !isServer) {
-            const { clock } = useEnvironment();
-            const timer = clock.setInterval(() => control.tick(), delay);
-            onCleanup(() => clock.clearInterval(timer));
-        }
+        // move to the next slide on each autoplay tick of the page's clock, at the delay the carousel has now
+        const { clock } = useEnvironment();
         createEffect(
-            () => control.index(),
-            (index) => control.scroll(index),
+            () => properties.autoplay,
+            (delay) => {
+                if (delay === undefined) {
+                    return undefined;
+                }
+                const timer = clock.setInterval(() => control.tick(), delay);
+
+                return () => clock.clearInterval(timer);
+            },
+        );
+        createEffect(
+            () => ({ index: control.index(), axis: control.orientation() }),
+            ({ index, axis }) => control.scroll(index, axis),
         );
         properties.setApi?.(control.api());
         const hover = new Hover({

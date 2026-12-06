@@ -11,8 +11,14 @@ import galleryIcon from "@destack/icon/phosphor/squares-four";
 import tableIcon from "@destack/icon/phosphor/table";
 import treeIcon from "@destack/icon/phosphor/tree-structure";
 import { type Message, t } from "@destack/locale";
-import type { ObjectLayout, ObjectType, ObjectView, ObjectViewArrangement } from "@destack/object";
-import { present } from "@destack/schema";
+import {
+    ObjectCompleted,
+    type ObjectLayout,
+    type ObjectType,
+    ObjectView,
+    type ObjectViewArrangement,
+} from "@destack/object";
+import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, radius, size, space, text, weight } from "@destack/theme/tokens.stylex";
 import { createContext, For, type JSX, Show, useContext, useLocale } from "@destack/view";
@@ -38,6 +44,18 @@ const LAYOUTS: Readonly<
     gallery: { icon: galleryIcon, title: t.context("option")`Gallery` },
     feed: { icon: feedIcon, title: t.context("option")`Feed` },
 };
+
+/** How each choice of finished objects reads. */
+const COMPLETED_TITLES: Readonly<Record<ObjectCompleted, Message>> = {
+    all: t.context("option")`All`,
+    day: t.context("option")`Past day`,
+    week: t.context("option")`Past week`,
+    month: t.context("option")`Past month`,
+    none: t.context("option")`None`,
+};
+
+/** The value HTML gives a select's option of none, here no sub-grouping or no slicing. */
+const NONE = "";
 
 /** The styles of a view's display options. */
 const styles = style.create({
@@ -136,8 +154,10 @@ interface ObjectDisplayValue {
     readonly object: ObjectType;
     /** The view. */
     readonly view: ObjectView;
-    /** Change the view's arrangement. */
-    readonly arrange: (change: Partial<ObjectViewArrangement>) => void;
+    /** Change the view's arrangement, clearing each option given as undefined. */
+    readonly arrange: (change: {
+        readonly [Key in keyof ObjectViewArrangement]?: ObjectViewArrangement[Key] | undefined;
+    }) => void;
 }
 
 /** The display around a part, null outside one. */
@@ -166,7 +186,10 @@ export function ObjectDisplay(properties: ObjectDisplayProperties): JSX.Element 
                 get view() {
                     return properties.view;
                 },
-                arrange: (change) => properties.onViewChange({ ...properties.view, ...change }),
+                arrange: (change) =>
+                    properties.onViewChange(
+                        ObjectView.parse(schema.defined({ ...properties.view, ...change })),
+                    ),
             }}
         >
             {properties.children}
@@ -264,13 +287,104 @@ export function ObjectDisplayGrouping(): JSX.Element {
             <Select
                 size="sm"
                 xstyle={styles.choice}
-                value={display.view.groupBy ?? ""}
-                onValueChange={(groupBy) => display.arrange({ groupBy, collapsed: [] })}
+                value={display.view.groupBy?.[0] ?? ""}
+                onValueChange={(by) => {
+                    // group by the field first, keeping a sub-grouping by another
+                    const inner = (display.view.groupBy ?? [])
+                        .slice(1)
+                        .filter((each) => each !== by);
+                    display.arrange({ groupBy: [by, ...inner], collapsed: [] });
+                }}
             >
                 <SelectTrigger>
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                    <For each={display.object.groupings()}>
+                        {(grouping) => (
+                            <SelectItem value={grouping.name}>{grouping.title(locale)}</SelectItem>
+                        )}
+                    </For>
+                </SelectContent>
+            </Select>
+        </Field>
+    );
+}
+
+/** Render the choice of the field the groups' objects group by inside them, or none. */
+export function ObjectDisplaySubgrouping(): JSX.Element {
+    // offer every grouping but the outer one
+    const locale = useLocale();
+    const display = useDisplay();
+    const outer = () => display.view.groupBy?.[0];
+    const groupings = () =>
+        display.object.groupings().filter((grouping) => grouping.name !== outer());
+
+    return (
+        <Show when={outer()}>
+            {(by) => (
+                <Field orientation="horizontal" xstyle={styles.row}>
+                    <FieldLabel xstyle={styles.label}>
+                        {locale.render(t.context("label")`Sub-grouping`)}
+                    </FieldLabel>
+                    <Select
+                        size="sm"
+                        xstyle={styles.choice}
+                        value={display.view.groupBy?.[1] ?? NONE}
+                        onValueChange={(inner) =>
+                            display.arrange({
+                                groupBy: inner === NONE ? [by()] : [by(), inner],
+                                collapsed: [],
+                            })
+                        }
+                    >
+                        <SelectTrigger>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value={NONE}>
+                                {locale.render(t.context("option")`No grouping`)}
+                            </SelectItem>
+                            <For each={groupings()}>
+                                {(grouping) => (
+                                    <SelectItem value={grouping.name}>
+                                        {grouping.title(locale)}
+                                    </SelectItem>
+                                )}
+                            </For>
+                        </SelectContent>
+                    </Select>
+                </Field>
+            )}
+        </Show>
+    );
+}
+
+/** Render the choice of the field whose values count the objects beside the view, or none. */
+export function ObjectDisplayFacet(): JSX.Element {
+    const locale = useLocale();
+    const display = useDisplay();
+
+    return (
+        <Field orientation="horizontal" xstyle={styles.row}>
+            <FieldLabel xstyle={styles.label}>
+                {locale.render(t.context("label")`Facet`)}
+            </FieldLabel>
+            <Select
+                size="sm"
+                xstyle={styles.choice}
+                value={display.view.facets?.[0] ?? NONE}
+                onValueChange={(facet) =>
+                    display.arrange(facet === NONE ? { facets: undefined } : { facets: [facet] })
+                }
+            >
+                <SelectTrigger>
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value={NONE}>
+                        {locale.render(t.context("option")`No facet`)}
+                    </SelectItem>
                     <For each={display.object.groupings()}>
                         {(grouping) => (
                             <SelectItem value={grouping.name}>{grouping.title(locale)}</SelectItem>
@@ -350,6 +464,43 @@ export function ObjectDisplayEmptyGroups(): JSX.Element {
                 onCheckedChange={(hasEmptyGroups) => display.arrange({ hasEmptyGroups })}
             />
         </Field>
+    );
+}
+
+/** Render the choice of which objects in a final state show, nothing for a type without states. */
+export function ObjectDisplayCompleted(): JSX.Element {
+    const locale = useLocale();
+    const display = useDisplay();
+
+    return (
+        <Show when={display.object.isFinishable}>
+            <Field orientation="horizontal" xstyle={styles.row}>
+                <FieldLabel xstyle={styles.label}>
+                    {locale.render(t.context("label")`Completed`)}
+                </FieldLabel>
+                <Select
+                    size="sm"
+                    xstyle={styles.choice}
+                    value={display.view.completed ?? "all"}
+                    onValueChange={(completed) =>
+                        display.arrange({ completed: ObjectCompleted.parse(completed) })
+                    }
+                >
+                    <SelectTrigger>
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <For each={ObjectCompleted.options}>
+                            {(completed) => (
+                                <SelectItem value={completed}>
+                                    {locale.render(COMPLETED_TITLES[completed])}
+                                </SelectItem>
+                            )}
+                        </For>
+                    </SelectContent>
+                </Select>
+            </Field>
+        </Show>
     );
 }
 

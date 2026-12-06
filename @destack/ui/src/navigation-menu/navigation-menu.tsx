@@ -203,7 +203,7 @@ export class NavigationMenuControl {
         const [open, setOpen] = createControllableSignal<string | undefined>({
             isControlled: () => "value" in properties,
             value: () => properties.value,
-            defaultValue: properties.defaultValue,
+            defaultValue: untrack(() => properties.defaultValue),
             onChange: (next) => properties.onValueChange?.(next),
         });
         const [viewport, setViewport] = createSignal<HTMLElement | undefined>(undefined, {

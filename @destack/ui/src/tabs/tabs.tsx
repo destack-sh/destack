@@ -397,8 +397,10 @@ const looks = style.create({
         borderEndEndRadius: 0,
         "::after": TICK,
     },
+    // a pill each, filled under the pointer, as a toolbar's toggles are
     subtle: {
-        "::after": TICK,
+        borderRadius: radius.full,
+        color: { default: color.mutedForeground, ":is([data-active])": color.foreground },
         backgroundColor: {
             default: null,
             ":hover": { default: null, [media.hover]: color.hover },
@@ -441,8 +443,7 @@ const marks = style.create({
         borderBlockEndColor: color.background,
     },
     subtle: {
-        backgroundColor: { default: color.card, [media.forcedColors]: "Highlight" },
-        boxShadow: shadow.raised,
+        backgroundColor: { default: color.selected, [media.forcedColors]: "Highlight" },
     },
 });
 

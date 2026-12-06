@@ -130,6 +130,12 @@
             "locations": ["src/paint-picker/paint-picker.scenario.tsx"],
             "translation": "Le fond d’une carte : un ciel de coucher de soleil, son type, sa forme, ses arrêts et son mélange."
         },
+        "11sl6gwc06v3c": {
+            "source": "Notes",
+            "context": "title",
+            "locations": ["src/frame/frame.browser.scenario.tsx"],
+            "translation": "Notes"
+        },
         "123bd55l9v12n": {
             "source": "A message to a team, whose @ finds people and pages to mention.",
             "locations": ["src/composer/composer.scenario.tsx"],
@@ -459,6 +465,12 @@
             "context": "action",
             "locations": ["src/object-list/object-list.scenario.tsx"],
             "translation": "Nouvelle note"
+        },
+        "16oatipaalyke": {
+            "source": "Facet",
+            "context": "label",
+            "locations": ["src/object-display/object-display.tsx"],
+            "translation": "Facette"
         },
         "16pr7ul85y63n": {
             "source": "How tall the entry is.",
@@ -815,6 +827,12 @@
             "source": "A long list of tags in a scrolling region.",
             "locations": ["src/scroll-area/scroll-area.scenario.tsx"],
             "translation": "Une longue liste d'étiquettes dans une zone défilante."
+        },
+        "1chkw4vmgcw6f": {
+            "source": "Filter…",
+            "context": "label",
+            "locations": ["src/filter/input.tsx"],
+            "translation": "Filtrer…"
         },
         "1cikq0mz87xhl": {
             "source": "Monthly",
@@ -1494,6 +1512,12 @@
             "source": "A message's text that takes files dropped anywhere on it, pasted into it or chosen beside it.",
             "locations": ["src/dropzone/dropzone.scenario.tsx"],
             "translation": "Le texte d'un message qui accepte les fichiers déposés n'importe où, collés ou choisis à côté."
+        },
+        "1kyjpkgflez24": {
+            "source": "Past week",
+            "context": "option",
+            "locations": ["src/object-display/object-display.tsx"],
+            "translation": "Dernière semaine"
         },
         "1l2x9jlv99wbd": {
             "source": "Subtle",
@@ -2955,6 +2979,11 @@
             "locations": ["src/sort/sort.scenario.tsx"],
             "translation": "Un ordre qu'on modifie tel qu'une requête le prend."
         },
+        "24adxrw282dic": {
+            "source": "A section with a title, a count and an add button over its rows.",
+            "locations": ["src/section/section.scenario.tsx"],
+            "translation": "Une section avec un titre, un nombre et un bouton d’ajout au-dessus de ses lignes."
+        },
         "24dc7ojhzeyb0": {
             "source": "Shows a spinner in place of the label while its action runs.",
             "locations": ["src/button/button.tsx"],
@@ -3057,6 +3086,12 @@
             "locations": ["src/paint-picker/paint-picker.scenario.tsx"],
             "translation": "Une lueur depuis le haut à gauche, sur des carreaux là où elle est transparente."
         },
+        "265qg7ogn74mz": {
+            "source": "Sub-grouping",
+            "context": "label",
+            "locations": ["src/object-display/object-display.tsx"],
+            "translation": "Sous-regroupement"
+        },
         "267iqwjg1f30h": {
             "source": "What an icon-only archive button does.",
             "locations": ["src/tooltip/tooltip.scenario.tsx"],
@@ -3119,7 +3154,7 @@
         "26ud6kgociddx": {
             "source": "Set due date",
             "context": "label",
-            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "locations": [],
             "translation": "Définir l’échéance"
         },
         "26x8xrvmahrwf": {
@@ -3590,6 +3625,11 @@
             "context": "option",
             "locations": ["src/diff/diff.tsx"],
             "translation": "Déplacé"
+        },
+        "2byk4ek1vzi87": {
+            "source": "Tasks filtered by text a person writes, its conditions as chips, the matches counted.",
+            "locations": ["src/filter/filter.scenario.tsx"],
+            "translation": "Des tâches filtrées par le texte qu’une personne écrit, ses conditions en puces, les résultats comptés."
         },
         "2c5qt18d7rhl8": {
             "source": "Pick a color",
@@ -4285,6 +4325,12 @@
             "locations": ["src/date-segment/date-segment.tsx"],
             "translation": "Choisissez {$p0} ou plus tard."
         },
+        "2lulwdbozf5fd": {
+            "source": "No stage",
+            "context": "option",
+            "locations": ["src/filter/facet.scenario.tsx"],
+            "translation": "Aucune étape"
+        },
         "2luygjwwam28k": {
             "source": "A page that cannot load while the device is offline, retrying once it reconnects.",
             "locations": ["src/cover/cover.scenario.tsx"],
@@ -4761,6 +4807,12 @@
             "locations": ["src/marker/marker.tsx"],
             "translation": "Entre deux lignes, comme un jour."
         },
+        "2sm3rikpkcl4w": {
+            "source": "Completed",
+            "context": "label",
+            "locations": ["src/object-display/object-display.tsx"],
+            "translation": "Terminés"
+        },
         "2sp2mpg6mvchm": {
             "source": [
                 ".input {$p0 :number}",
@@ -4989,6 +5041,12 @@
             "locations": ["src/alignment-field/alignment-field.tsx"],
             "translation": "Refuse les choix quand la place ne peut pas changer maintenant."
         },
+        "2w7ybpgm460d0": {
+            "source": "No facet",
+            "context": "option",
+            "locations": ["src/object-display/object-display.tsx"],
+            "translation": "Aucune facette"
+        },
         "2wadijlutut3b": {
             "source": "Five thousand people in one column under a search field, with only the rows in view in the document.",
             "locations": ["src/grid-list/grid-list.scenario.tsx"],
@@ -5032,6 +5090,7 @@
             "locations": [
                 "src/data-table/data-table.tsx",
                 "src/motion-field/animation.tsx",
+                "src/object-display/object-display.tsx",
                 "src/sidebar/sidebar.tsx"
             ],
             "translation": "Aucun"
@@ -5174,6 +5233,7 @@
             "source": "Stage",
             "context": "label",
             "locations": [
+                "src/filter/facet.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx"
@@ -5321,6 +5381,12 @@
             ],
             "translation": "Échéance"
         },
+        "31858y6ux2ulb": {
+            "source": "All notes",
+            "context": "title",
+            "locations": ["src/filter/facet.scenario.tsx"],
+            "translation": "Toutes les notes"
+        },
         "318u35mo72pkz": {
             "source": "Day",
             "context": "label",
@@ -5455,6 +5521,12 @@
             "context": "label",
             "locations": ["src/rich-text/rich-text.tsx"],
             "translation": "Indisponible"
+        },
+        "33ocswbljqyh3": {
+            "source": "All",
+            "context": "option",
+            "locations": ["src/filter/facet.tsx", "src/object-display/object-display.tsx"],
+            "translation": "Tous"
         },
         "33sv2csjta1zl": {
             "source": "The six-digit sign-in code marked invalid.",
@@ -5911,6 +5983,11 @@
             "locations": ["src/pagination/pagination.scenario.tsx"],
             "translation": "Les pages d'une longue liste de notes, sur sa deuxième page."
         },
+        "39z59xuywocvt": {
+            "source": "A list's bar with its saved views as tabs, then display and create buttons.",
+            "locations": ["src/view-bar/view-bar.scenario.tsx"],
+            "translation": "La barre d’une liste avec ses vues enregistrées en onglets, puis des boutons d’affichage et de création."
+        },
         "3a0krp4qmqc7d": {
             "source": "{$p0}, start",
             "locations": ["src/timeline/drag.ts"],
@@ -5931,6 +6008,12 @@
             "source": "A long trail with its middle steps left out.",
             "locations": ["src/breadcrumb/breadcrumb.scenario.tsx"],
             "translation": "Un long fil d'Ariane dont les étapes du milieu sont omises."
+        },
+        "3a88kp2ax8msw": {
+            "source": "No grouping",
+            "context": "option",
+            "locations": ["src/object-display/object-display.tsx"],
+            "translation": "Aucun regroupement"
         },
         "3ab4jhwt9r85y": {
             "source": "More pages",
@@ -6141,6 +6224,7 @@
             "source": "Done",
             "context": "option",
             "locations": [
+                "src/filter/facet.scenario.tsx",
                 "src/filter/filter.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
@@ -6166,6 +6250,12 @@
             "context": "label",
             "locations": ["src/value-field/money.tsx"],
             "translation": "Devise"
+        },
+        "3cruh5fxu4i2p": {
+            "source": "Filter",
+            "context": "label",
+            "locations": ["src/filter/input.tsx"],
+            "translation": "Filtrer"
         },
         "3ctwvx309byvk": {
             "source": "Quarter",
@@ -6726,6 +6816,12 @@
             "locations": ["src/event-calendar/event-calendar.browser.scenario.tsx"],
             "translation": "Parcourir les jours d'un mois avec les flèches, et passer au mois suivant avec Pg suiv."
         },
+        "3ktjj1czlb4hx": {
+            "source": "Add icon",
+            "context": "action",
+            "locations": ["src/object-header/object-header.tsx"],
+            "translation": "Ajouter une icône"
+        },
         "3l06sm8wi4n41": {
             "source": "A note search with a leading icon, its shortcut and a clear button.",
             "locations": ["src/input-group/input-group.scenario.tsx"],
@@ -6901,6 +6997,11 @@
             "source": "Latest {$p0}",
             "locations": ["src/data-table/data-table.tsx"],
             "translation": "Date la plus récente {$p0}"
+        },
+        "3n2takeuou0k1": {
+            "source": "The notes counted by stage, picking the done ones in the filter, then every note again.",
+            "locations": ["src/filter/facet.scenario.tsx"],
+            "translation": "Les notes comptées par étape : d’abord les terminées choisies dans le filtre, puis toutes les notes à nouveau."
         },
         "3n3z2g35j4x8n": {
             "source": "Bare, as an avatar.",
@@ -7229,6 +7330,12 @@
             "locations": ["src/value-field/size.tsx"],
             "translation": "Dimensionnement : {$p0}"
         },
+        "3soo5h4y214wt": {
+            "source": "More actions",
+            "context": "label",
+            "locations": ["src/action/action-menu.tsx"],
+            "translation": "Plus d’actions"
+        },
         "3srqxygr9sxl": {
             "source": "Justify",
             "context": "label",
@@ -7314,6 +7421,7 @@
             "source": "Draft",
             "context": "option",
             "locations": [
+                "src/filter/facet.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
@@ -7628,6 +7736,11 @@
             "context": "option",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Le plus proche"
+        },
+        "5fvfdmcn3u9h": {
+            "source": "A frame with the view's title atop the sidebar and a screen beside it.",
+            "locations": ["src/frame/frame.browser.scenario.tsx"],
+            "translation": "Un cadre avec le titre de la vue au-dessus de la barre latérale et un écran à côté."
         },
         "5k6fpubcu2le": {
             "source": "Shows a dash, as for a group of which some are checked.",
@@ -8034,7 +8147,7 @@
         "bleo6no6s16k": {
             "source": "Set value",
             "context": "label",
-            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "locations": [],
             "translation": "Définir la valeur"
         },
         "bszqp4sl9eoa": {
@@ -8096,7 +8209,7 @@
         "cf245cmftjkz": {
             "source": "Set stage",
             "context": "label",
-            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "locations": [],
             "translation": "Définir l’étape"
         },
         "cmt8nowvmrfo": {
@@ -8517,6 +8630,12 @@
             "locations": ["src/popover/popover.tsx"],
             "translation": "Aussi large qu'un formulaire, quel que soit son contenu."
         },
+        "im24yjj7q2a": {
+            "source": "Select {$group}",
+            "context": "action",
+            "locations": ["src/object-list/object-list.tsx"],
+            "translation": "Sélectionner {$group}"
+        },
         "implcfwcgtix": {
             "source": "A button's properties, each in a row of its name and its field.",
             "locations": ["src/action/action.scenario.tsx"],
@@ -8839,6 +8958,7 @@
         "o5du2wnohlya": {
             "source": [".input {$count :number}", ".match $count", "one {{Note}}", "* {{Notes}}"],
             "locations": [
+                "src/filter/facet.scenario.tsx",
                 "src/object-display/object-display.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
@@ -9032,6 +9152,12 @@
             "source": "Zoom to fit",
             "locations": ["src/action/action.ts"],
             "translation": "Ajuster à la fenêtre"
+        },
+        "q6kphectsqii": {
+            "source": "Past day",
+            "context": "option",
+            "locations": ["src/object-display/object-display.tsx"],
+            "translation": "Dernier jour"
         },
         "qb8d0qtpwjdq": {
             "source": "A note's fields beside their labels.",
@@ -9310,6 +9436,12 @@
             "locations": ["src/textarea/textarea.scenario.tsx"],
             "translation": "La zone de commentaire marquée invalide."
         },
+        "u3m59apdxdcu": {
+            "source": "Past month",
+            "context": "option",
+            "locations": ["src/object-display/object-display.tsx"],
+            "translation": "Dernier mois"
+        },
         "u3wuxywryzd1": {
             "source": "Remove",
             "context": "action",
@@ -9384,6 +9516,7 @@
             "source": "Idea",
             "context": "option",
             "locations": [
+                "src/filter/facet.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",

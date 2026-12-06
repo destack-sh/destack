@@ -1,3 +1,4 @@
+import dotsThreeIcon from "@destack/icon/phosphor/dots-three";
 import { t } from "@destack/locale";
 import type { Action } from "@destack/object";
 import {
@@ -23,7 +24,10 @@ import {
     openItem,
     openMenu,
 } from "./action.ts";
+import { Button, type ButtonProperties } from "../button/index.ts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { focusableAround } from "../focus/index.ts";
+import { Icon } from "../icon/index.ts";
 import { OpenChange } from "../layer/index.ts";
 import type { Point } from "../position/index.ts";
 import {
@@ -33,6 +37,7 @@ import {
     MenuControl,
     MenuSeparator,
     MenuSubTrigger,
+    MenuValue,
     useMenu,
 } from "../menu/index.ts";
 
@@ -126,7 +131,38 @@ function groupOf(actions: ActionRegistry, action: Action, element: Element | nul
     const [input, ...others] = untrack(() => actions.asked(action, element));
     const isPicked = input !== undefined && others.length === 0;
 
-    return isPicked && untrack(() => actions.isListed(action, input, element)) ? 1 : 2;
+    return isPicked &&
+        (MenuValue.isTaken(input) || untrack(() => actions.isListed(action, input, element)))
+        ? 1
+        : 2;
+}
+
+/** Render the button whose menu lists every action on what it sits in, such as a page's object. */
+export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                render={(attributes) => (
+                    <Button
+                        {...attributes}
+                        size="sm"
+                        isIconOnly
+                        variant="ghost"
+                        aria-label={locale.render(t.context("label")`More actions`)}
+                        data-slot="action-menu-button"
+                        {...properties}
+                    />
+                )}
+            >
+                <Icon icon={dotsThreeIcon} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <MenuActionList />
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
 }
 
 /** Render one menu for the page: the actions on what a right click, long press or key is on. */
@@ -137,7 +173,7 @@ export function ActionMenu(): JSX.Element {
     let content: HTMLElement | undefined;
     const open = (target: Element, point: Point): boolean => {
         // leave the browser's menu where no action acts on anything but the page
-        if (actions.targetAt(target)?.part === undefined) {
+        if (actions.targetAt(target)?.element === undefined) {
             return false;
         }
         const element = focusableAround(target, target.ownerDocument.documentElement);

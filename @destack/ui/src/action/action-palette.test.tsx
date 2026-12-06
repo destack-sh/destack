@@ -7,7 +7,7 @@ import { DeviceReplica } from "@destack/object/device";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
-import { ActionRegistry, flush, handle, handleOnPage, palette } from "@destack/view";
+import { ActionHost, ActionRegistry, flush, handle, handleOnPage, palette } from "@destack/view";
 import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
 import { ActionPalette, selectAll } from "./index.ts";
 
@@ -145,7 +145,12 @@ test("find and open objects by search", async () => {
     // open the palette and type
     const opened: string[] = [];
     const actions = new ActionRegistry();
-    actions.attach({ clients: new Map([[BOARD, client]]), scope: BOARD, person: PERSON });
+    actions.attach({
+        open: ActionHost.closed,
+        clients: new Map([[BOARD, client]]),
+        scope: BOARD,
+        person: PERSON,
+    });
     render(
         () => (
             <ActionPalette

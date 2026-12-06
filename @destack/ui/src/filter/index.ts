@@ -10,4 +10,7 @@ export {
     matchesFilter,
     useFilter,
 } from "./control.ts";
+export * from "./facet.tsx";
 export * from "./filter.tsx";
+export * from "./text.ts";
+export * from "./input.tsx";

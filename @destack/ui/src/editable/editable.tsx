@@ -5,6 +5,7 @@ import pencilIcon from "@destack/icon/phosphor/pencil-simple";
 import xIcon from "@destack/icon/phosphor/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { color, radius, space } from "@destack/theme/tokens.stylex";
@@ -374,6 +375,7 @@ export function EditablePreview(
                     state.focus,
                     styles.text,
                     styles.preview,
+                    transition.hover,
                     control.value() === "" && styles.empty,
                 ],
                 {

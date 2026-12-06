@@ -22,6 +22,7 @@ import {
     BoardLaneCell,
     BoardLaneRow,
     BoardLaneCollapse,
+    BoardLaneCount,
     BoardLaneHeader,
     type BoardCell,
     BoardMove,
@@ -202,6 +203,7 @@ function TeamBoard() {
                         <BoardLaneHeader>
                             <BoardLaneCollapse />
                             {person.label}
+                            <BoardLaneCount />
                         </BoardLaneHeader>
                         <BoardLaneRow>
                             <For each={COLUMNS}>

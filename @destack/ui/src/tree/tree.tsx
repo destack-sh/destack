@@ -1,6 +1,7 @@
 import { state } from "@destack/theme/state";
 import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, radius, space, stroke, size } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
@@ -17,15 +18,17 @@ import {
     useActions,
     useContext,
     useLocale,
+    untrack,
 } from "@destack/view";
 import type { Direction } from "@destack/locale";
-import { provideItems } from "../action/index.ts";
+import { placeItems } from "../action/index.ts";
 import { useCommandPlatform } from "../kbd/index.ts";
 import { Collection, CollectionBuilder } from "../collection/index.ts";
 import { DisclosureCaret, indent, indicator } from "../disclosure/index.ts";
 import { Focus, ListDelegate } from "../focus/index.ts";
 import { contentOr, type ElementProperties, renderElement, type Render } from "../render/index.ts";
 import { Selection, type SingleSelection } from "../selection/index.ts";
+import { rowMarker } from "./marker.stylex.ts";
 
 /** The tree of the nearest tree, null outside one. */
 const TreeContext = createContext<TreeControl | null>(null);
@@ -49,7 +52,7 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         minHeight: size[2],
-        gap: space[1],
+        gap: space[2],
         paddingBlock: space[1],
         paddingInlineEnd: space[2],
         borderRadius: radius[2],
@@ -73,6 +76,50 @@ const styles = style.create({
     toggle: {
         justifyContent: "center",
         width: space[4],
+    },
+    // stack an item's icon and its caret in one cell, as wide as a toggle
+    icon: {
+        display: "grid",
+        placeItems: "center",
+        flexShrink: 0,
+        width: space[4],
+    },
+    glyph: {
+        display: "inline-flex",
+        gridArea: "1 / 1",
+    },
+    // trade a parent's icon for its caret while its row is pointed at
+    glyphParent: {
+        opacity: {
+            default: 1,
+            [style.when.ancestor(":hover", rowMarker)]: { default: 1, [media.hover]: 0 },
+        },
+    },
+    caret: {
+        gridArea: "1 / 1",
+        opacity: {
+            default: 0,
+            [style.when.ancestor(":hover", rowMarker)]: { default: 0, [media.hover]: 1 },
+        },
+    },
+    title: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[1],
+        minWidth: 0,
+    },
+    // show while the row is pointed at, or while focus is in it
+    actions: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[1],
+        marginInlineStart: "auto",
+        opacity: {
+            default: 0,
+            ":focus-within": 1,
+            ":has(button[aria-expanded=true])": 1,
+            [style.when.ancestor(":hover", rowMarker)]: { default: 0, [media.hover]: 1 },
+        },
     },
 });
 
@@ -107,7 +154,7 @@ export class TreeControl {
                       },
                       onValueChange,
                   }
-                : { ...defaultOf(properties.defaultValue), onValueChange },
+                : { ...defaultOf(untrack(() => properties.defaultValue)), onValueChange },
         );
 
         // list the items outside collapsed parents, found by value
@@ -268,7 +315,7 @@ export function Tree(properties: TreeProperties): JSX.Element {
         <TreeContext value={control}>
             {renderElement("ul", "tree", rest, [text.sm, styles.tree], {
                 role: "tree" as const,
-                ref: provideItems({
+                ref: placeItems({
                     targets: (element) => control.targets(element),
                     reference: (value) => properties.reference?.(value),
                 }),
@@ -298,7 +345,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
     const [isExpanded, setExpanded] = createControllableSignal({
         isControlled: () => properties.expanded !== undefined,
         value: () => properties.expanded === true,
-        defaultValue: properties.defaultExpanded === true,
+        defaultValue: untrack(() => properties.defaultExpanded) === true,
         onChange: (expanded) => properties.onExpandedChange?.(expanded),
     });
     const groups = new CollectionBuilder<() => HTMLElement | undefined>((group) => group());
@@ -325,10 +372,10 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
     );
 
     // share the item with its row and group, which labels it and which makes it a parent
-    const rowId = createUniqueId();
+    const titleId = createUniqueId();
     const item: TreeItemControl = {
         value: properties.value,
-        rowId,
+        titleId,
         level,
         isParent,
         isExpanded,
@@ -339,7 +386,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
 
     return renderElement("li", "tree-item", rest, styles.item, {
         role: "treeitem" as const,
-        "aria-labelledby": rowId,
+        "aria-labelledby": titleId,
         "aria-level": level,
         get "aria-expanded"() {
             return isParent() ? (isExpanded() ? "true" : "false") : undefined;
@@ -361,9 +408,13 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
         },
         ref: (created) => (element = created),
         onClick: (event) => {
-            // select the clicked row's own item and toggle a parent
-            event.stopPropagation();
-            activate();
+            // select the clicked row's own item and toggle a parent, leaving its actions' clicks
+            const target = event.target instanceof Element ? event.target : null;
+            const isOwn = target?.closest("[data-slot=tree-item]") === element;
+            const isAction = target?.closest("[data-slot=tree-item-actions]") !== null;
+            if (isOwn && !isAction) {
+                activate();
+            }
         },
         onFocus: (event) => {
             // follow the focus onto the item's own element
@@ -394,8 +445,8 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
 export interface TreeItemControl {
     /** The value the item stands for. */
     readonly value: string;
-    /** The id of its row, which labels it. */
-    readonly rowId: string;
+    /** The id of its title, which names it. */
+    readonly titleId: string;
     /** The item's depth, 1 at the top level. */
     readonly level: number;
     /** Whether items are under it. */
@@ -437,28 +488,24 @@ export function TreeItemLabel(properties: TreeItemElementProperties<HTMLDivEleme
     return (
         <TreeItemRow {...rest}>
             <TreeItemToggle />
-            {properties.children}
+            <TreeItemTitle>{properties.children}</TreeItemTitle>
         </TreeItemRow>
     );
 }
 
 /** Render the row of an item: its guide, toggle, and what it stands for. */
 export function TreeItemRow(properties: TreeItemElementProperties<HTMLDivElement>): JSX.Element {
-    const { rowId, level, isFocused, isSelected } = useTreeItem();
+    const { level, isFocused, isSelected } = useTreeItem();
 
-    return renderElement(
-        "div",
-        "tree-item-row",
-        properties,
-        () => [
-            styles.row,
-            styles.hover,
-            indent.by("0px", level - 1),
-            isFocused() && styles.focused,
-            isSelected() && state.selected,
-        ],
-        { id: rowId },
-    );
+    return renderElement("div", "tree-item-row", properties, () => [
+        rowMarker,
+        styles.row,
+        styles.hover,
+        transition.hover,
+        indent.by(space[2], level - 1),
+        isFocused() && styles.focused,
+        isSelected() && state.selected,
+    ]);
 }
 
 /** Render the items under an item, one level deeper, while it is expanded. */
@@ -511,6 +558,60 @@ export function TreeItemToggle(properties: TreeItemElementProperties): JSX.Eleme
             },
         },
     );
+}
+
+/** Render an item's icon in its toggle's place, a parent's caret showing on hover instead. */
+export function TreeItemIcon(properties: TreeItemElementProperties): JSX.Element {
+    const { isParent, isExpanded } = useTreeItem();
+    const rest = omit(properties, "children");
+
+    return renderElement("span", "tree-item-icon", rest, styles.icon, {
+        get children() {
+            return (
+                <>
+                    <span
+                        {...style.attrs(
+                            styles.glyph,
+                            transition.reveal,
+                            isParent() && styles.glyphParent,
+                        )}
+                    >
+                        {properties.children}
+                    </span>
+                    <Show when={isParent()}>
+                        <span
+                            aria-hidden="true"
+                            {...style.attrs(
+                                styles.caret,
+                                transition.reveal,
+                                indicator.base,
+                                isExpanded() && indicator.open,
+                            )}
+                        >
+                            <DisclosureCaret />
+                        </span>
+                    </Show>
+                </>
+            );
+        },
+    });
+}
+
+/** Render what an item stands for, such as its icon and title, which names the item. */
+export function TreeItemTitle(properties: TreeItemElementProperties): JSX.Element {
+    const { titleId } = useTreeItem();
+
+    return renderElement("span", "tree-item-title", properties, styles.title, { id: titleId });
+}
+
+/** Render the buttons at the end of a row, which act on the item without selecting it. */
+export function TreeItemActions(
+    properties: TreeItemElementProperties<HTMLDivElement>,
+): JSX.Element {
+    return renderElement("div", "tree-item-actions", properties, [
+        styles.actions,
+        transition.reveal,
+    ]);
 }
 
 /** Render the lines of the items an item is under. */

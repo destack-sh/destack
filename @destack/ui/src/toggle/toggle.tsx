@@ -18,7 +18,7 @@ import {
     weight,
 } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { createControllableSignal, type JSX, omit } from "@destack/view";
+import { createControllableSignal, type JSX, omit, untrack } from "@destack/view";
 import {
     type ComponentProperties,
     type RenderProperties,
@@ -207,7 +207,7 @@ export const Toggle = Object.assign(
             const [isPressed, setPressed] = createControllableSignal({
                 isControlled: () => properties.pressed !== undefined,
                 value: () => properties.pressed === true,
-                defaultValue: properties.defaultPressed === true,
+                defaultValue: untrack(() => properties.defaultPressed) === true,
                 onChange: (isNext) => properties.onPressedChange?.(isNext),
             });
 

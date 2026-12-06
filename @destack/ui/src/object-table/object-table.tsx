@@ -1,14 +1,23 @@
-import { creating, Place, type ObjectRow, type ObjectType } from "@destack/object";
+import { creating, ObjectValue, Place, type ObjectRow, type ObjectType } from "@destack/object";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { type JSX, omit, provide, provideOnPage, useAppearance } from "@destack/view";
+import { type JSX, omit, place, placeOnPage, Show, useAppearance, useLocale } from "@destack/view";
 import { ActionSelect } from "../action/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Button } from "../button/index.ts";
+import { ABSENT, Value } from "../value-field/index.ts";
 import { Table, type TableElementProperties, TableRow } from "../table/index.ts";
 
 /** The styles of a table of objects: its title buttons and value cells. */
 const styles = style.create({
+    // scroll the table inside the screen, inset as a list's rows are
+    viewport: {
+        flexGrow: 1,
+        minHeight: 0,
+        overflow: "auto",
+        paddingInline: space[2],
+        paddingBlockEnd: space[8],
+    },
     // a title that starts where its column's heading does
     title: {
         marginInlineStart: `calc(-1 * ${space[2]})`,
@@ -32,10 +41,12 @@ export type ObjectTableProperties = TableElementProperties<JSX.HTMLAttributes<HT
 export function ObjectTable(properties: ObjectTableProperties): JSX.Element {
     // create the table's objects from it, and from the page where no part nearer starts any
     const starting = () => new Place().with(creating(properties.object), {});
-    provideOnPage(starting);
+    placeOnPage(starting);
 
     return (
-        <Table {...omit(properties, "object")} ref={provide(starting)} data-slot="object-table" />
+        <div data-slot="object-table-viewport" {...style.attrs(styles.viewport)}>
+            <Table {...omit(properties, "object")} ref={place(starting)} data-slot="object-table" />
+        </div>
     );
 }
 
@@ -53,7 +64,7 @@ export interface ObjectTableRowProperties {
 export function ObjectTableRow(properties: ObjectTableRowProperties): JSX.Element {
     return (
         <TableRow
-            ref={provide(() =>
+            ref={place(() =>
                 Place.current(properties.object.reference(properties.row.scope, properties.row.id)),
             )}
         >
@@ -89,19 +100,30 @@ export function ObjectTableTitle(properties: ObjectTableTitleProperties): JSX.El
 export interface ObjectTableValueProperties {
     /** The object's type. */
     readonly object: ObjectType;
-    /** The field the value sets. */
+    /** The object. */
+    readonly row: ObjectRow;
+    /** The field the value shows. */
     readonly name: string;
 }
 
-/** Render a field's value as the select that sets it, blank while empty. */
+/** Render a field's value as the select that sets it, or as it is where people do not set it. */
 export function ObjectTableValue(properties: ObjectTableValueProperties): JSX.Element {
+    const locale = useLocale();
+    const value = () =>
+        ObjectValue.of(properties.object, properties.name, properties.row[properties.name], locale);
+
     return (
-        <ActionSelect
-            action={properties.object.setter(properties.name)}
-            placeholder=""
-            variant="ghost"
-            size="sm"
-            xstyle={styles.value}
-        />
+        <Show
+            when={properties.object.isSettable(properties.name)}
+            fallback={<Value value={value()} />}
+        >
+            <ActionSelect
+                action={properties.object.setter(properties.name)}
+                placeholder={ABSENT}
+                variant="ghost"
+                size="sm"
+                xstyle={styles.value}
+            />
+        </Show>
     );
 }

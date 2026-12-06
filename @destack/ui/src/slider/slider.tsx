@@ -260,7 +260,7 @@ export class SliderControl {
         const [values, setValues] = createControllableSignal<readonly number[]>({
             isControlled: () => properties.value !== undefined,
             value: () => properties.value ?? [],
-            defaultValue: properties.defaultValue ?? [middle],
+            defaultValue: untrack(() => properties.defaultValue) ?? [middle],
             onChange: (next) => properties.onValueChange?.(next),
         });
         this.properties = properties;

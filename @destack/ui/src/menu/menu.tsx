@@ -39,7 +39,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { present } from "@destack/schema";
+import { canonicalize, type JsonValue, PlainDate, present } from "@destack/schema";
 import { Timeout } from "@destack/view/primitives/timer";
 import { Hover, type HoverEvent, SafePolygon } from "../interaction/index.ts";
 import {
@@ -51,7 +51,16 @@ import {
     mergeProperties,
 } from "../render/index.ts";
 import { type Direction, Shortcut, t } from "@destack/locale";
-import { type Action, type ActionInputs, field, type ValuesOf } from "@destack/object";
+import {
+    type Action,
+    type ActionInput,
+    type ActionInputs,
+    type Choice,
+    field,
+    type ValuesOf,
+} from "@destack/object";
+import { Calendar } from "../calendar/index.ts";
+import { Input } from "../input/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import type { IconDrawing } from "@destack/icon";
 import { useCommandPlatform } from "../kbd/index.ts";
@@ -90,6 +99,9 @@ const DRAG_TIME = 200;
 
 /** The time after a release in which the platform may dismiss the menu, in milliseconds. */
 const KEEP_TIME = 100;
+
+/** The kinds of values a menu takes in place, beside those picked from a list. */
+const TAKEN_KINDS: ReadonlySet<string> = new Set(["date", "text", "number"]);
 
 /** The properties people change in a menu's controls and inspector. */
 const MENU_CONTENT_PROPERTIES = {
@@ -508,9 +520,10 @@ export class MenuControl<Payload = unknown> {
         const delegate = this.list.delegate;
         const target = this.#focus === "first" ? delegate.first() : delegate.last();
 
-        // focus the item, or the menu itself without one
+        // focus the item, else as a dialog does: the control marked autofocus, the first, or itself
         if (target === undefined) {
-            content.focus();
+            const marked = content.querySelector<HTMLElement>("[autofocus]");
+            (marked ?? tabbablesIn(content)[0] ?? content).focus();
         } else {
             this.list.focus.enter(target);
         }
@@ -1191,12 +1204,20 @@ function navigate(
 
     // close on Escape, on the arrow key back out of a submenu, and on Tab
     const back = direction === "rtl" ? "ArrowRight" : "ArrowLeft";
-    if (event.key === "Escape" || (event.key === back && control.parent !== null)) {
+    const isControl =
+        event.target instanceof Element &&
+        event.target !== event.currentTarget &&
+        event.target.closest("[data-menu-item]") === null;
+    if (event.key === "Escape" || (event.key === back && control.parent !== null && !isControl)) {
         event.preventDefault();
         event.stopPropagation();
         control.close(true, new OpenChange(event.key === "Escape" ? "escape-key" : "none", event));
     } else if (event.key === "Tab") {
         control.root().close(false, new OpenChange("focus-out", event));
+    }
+    // leave the other keys to a control in the menu, such as a field or a calendar
+    else if (isControl) {
+        return;
     }
     // hand left and right in a top menu to its menubar
     else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && control.parent === null) {
@@ -1293,7 +1314,7 @@ export function MenuAction<Inputs extends ActionInputs>(
     return (
         <Show when={own.isEnabled()}>
             <Show
-                when={own.isListed() ? own.input() : undefined}
+                when={own.isListed() || MenuValue.isTaken(own.input()) ? own.input() : undefined}
                 fallback={
                     <Show
                         when={own.isOn() !== undefined}
@@ -1319,17 +1340,105 @@ export function MenuAction<Inputs extends ActionInputs>(
                     </Show>
                 }
             >
-                <Menu>
-                    <MenuSubTrigger>
-                        {title()}
-                        {shortcut()}
-                    </MenuSubTrigger>
-                    <MenuContent side="right" align="start">
-                        <MenuChoices state={own} isRepeated={properties.action.isRepeated} />
-                    </MenuContent>
-                </Menu>
+                {(input) => (
+                    <Menu>
+                        <MenuSubTrigger>
+                            {title()}
+                            {shortcut()}
+                        </MenuSubTrigger>
+                        <MenuContent side="right" align="start">
+                            <Show
+                                when={own.isListed()}
+                                fallback={<MenuValue state={own} input={input()} />}
+                            >
+                                <MenuChoices
+                                    state={own}
+                                    isRepeated={properties.action.isRepeated}
+                                />
+                            </Show>
+                        </MenuContent>
+                    </Menu>
+                )}
             </Show>
         </Show>
+    );
+}
+
+/** Render the value of an action's input in a submenu: a day on a calendar, else a field. */
+export function MenuValue(properties: {
+    /** The action's state. */
+    readonly state: ActionState;
+    /** The input. */
+    readonly input: ActionInput;
+}): JSX.Element {
+    // start from the value every target shares
+    const control = useMenu();
+    const locale = useLocale();
+    const own = untrack(() => properties.state);
+    const input = untrack(() => properties.input);
+    const shared = () => {
+        const [first, ...others] = own.chosen();
+
+        return others.length === 0 ? first : undefined;
+    };
+    const written = () => {
+        const value = shared();
+
+        return typeof value === "string" || typeof value === "number" ? String(value) : "";
+    };
+
+    // run the action with the value, then close every menu
+    const take = (value: JsonValue) => {
+        own.start(value);
+        control.root().close(true, new OpenChange("item-press"));
+    };
+
+    // take a number or text on Enter, a number only once it reads as one
+    const enter = (event: KeyboardEvent & { readonly currentTarget: HTMLInputElement }) => {
+        const { value, valueAsNumber } = event.currentTarget;
+        const isNumber = input.value.kind === "number";
+        if (event.key === "Enter" && !(isNumber && Number.isNaN(valueAsNumber))) {
+            event.preventDefault();
+            take(isNumber ? valueAsNumber : value);
+        }
+    };
+
+    return (
+        <Show
+            when={input.value.kind === "date"}
+            fallback={
+                <Input
+                    aria-label={input.title(locale)}
+                    type={input.value.kind === "number" ? "number" : "text"}
+                    value={written()}
+                    onKeyDown={enter}
+                />
+            }
+        >
+            <Calendar
+                mode="single"
+                selected={PlainDate.safeParse(shared()).data}
+                onSelect={take}
+                autoFocus
+            />
+        </Show>
+    );
+}
+
+/** Report whether a menu takes an input's value in place, as a day or in a field. */
+MenuValue.isTaken = (input: ActionInput | undefined): boolean =>
+    input !== undefined && TAKEN_KINDS.has(input.value.kind);
+
+/** Render a choice's icon and title in a menu item. */
+function MenuChoiceLabel(properties: {
+    /** The choice. */
+    readonly choice: Choice;
+}): JSX.Element {
+    return (
+        <>
+            <ChoiceIcon choice={properties.choice} />
+            {properties.choice.title}
+        </>
     );
 }
 
@@ -1340,44 +1449,61 @@ function MenuChoices(properties: {
     /** Whether a person picks several in a row, the menu staying open. */
     readonly isRepeated: boolean;
 }): JSX.Element {
-    // read whether some are marked, the others then rendered alike
+    // read the values the targets have, one shared value keyed for the radio group
     const own = untrack(() => properties.state);
-    const isMarked = () => properties.isRepeated || own.chosen().length > 0;
+    const isMarked = () => own.chosen().length > 0;
+    const shared = () => {
+        const [first, ...others] = own.chosen();
+
+        return first === undefined || others.length > 0 ? undefined : canonicalize(first);
+    };
+    const pick = (key: string) => {
+        const choice = own.choices().find((each) => canonicalize(each.value) === key);
+        own.start(present(choice, `the choice '${key}'`).value);
+    };
 
     return (
-        <For each={own.choices()}>
-            {(choice) => {
-                const content = () => (
-                    <>
-                        <ChoiceIcon choice={choice} />
-                        {choice.title}
-                    </>
-                );
-
-                return (
-                    <Show
-                        when={isMarked()}
-                        fallback={
-                            <MenuItem onSelect={() => own.start(choice.value)}>
-                                {content()}
-                            </MenuItem>
-                        }
-                    >
+        <Show
+            when={!properties.isRepeated}
+            fallback={
+                // mark each value the targets have, the menu staying open for another
+                <For each={own.choices()}>
+                    {(choice) => (
                         <MenuCheckboxItem
                             checked={own.isChosen(choice)}
                             onCheckedChange={() => own.start(choice.value)}
-                            onSelect={(event) => {
-                                // leave the menu open for another
-                                if (properties.isRepeated) {
-                                    event.preventDefault();
-                                }
-                            }}
+                            onSelect={(event) => event.preventDefault()}
                         >
-                            {content()}
+                            <MenuChoiceLabel choice={choice} />
                         </MenuCheckboxItem>
-                    </Show>
-                );
-            }}
-        </For>
+                    )}
+                </For>
+            }
+        >
+            <Show
+                when={isMarked()}
+                fallback={
+                    // offer the values as plain items while the targets have none
+                    <For each={own.choices()}>
+                        {(choice) => (
+                            <MenuItem onSelect={() => own.start(choice.value)}>
+                                <MenuChoiceLabel choice={choice} />
+                            </MenuItem>
+                        )}
+                    </For>
+                }
+            >
+                {/* Mark the one value the targets share, as a radio item */}
+                <MenuRadioGroup value={shared()} onValueChange={pick}>
+                    <For each={own.choices()}>
+                        {(choice) => (
+                            <MenuRadioItem value={canonicalize(choice.value)}>
+                                <MenuChoiceLabel choice={choice} />
+                            </MenuRadioItem>
+                        )}
+                    </For>
+                </MenuRadioGroup>
+            </Show>
+        </Show>
     );
 }

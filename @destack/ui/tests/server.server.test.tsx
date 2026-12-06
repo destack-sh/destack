@@ -3,7 +3,7 @@ import typescript from "@destack/code/grammar/typescript";
 import { testSimulation } from "@destack/test/world";
 import { afterAll, expect, test, vi } from "@destack/test";
 import { BrowserEnvironment } from "@destack/environment/browser";
-import { ActionRegistry, type JSX, PageRoot, renderToString } from "@destack/view";
+import { ActionHost, ActionRegistry, type JSX, PageRoot, renderToString } from "@destack/view";
 import { Scenario } from "@destack/scenario";
 import { Scope } from "@destack/sync";
 import { CodeBlockContent } from "@destack/ui/code-block";
@@ -120,7 +120,12 @@ test("render every scenario to strings", async () => {
 
             // render the scenario on a page for a person, recording an empty result, an error or a warning
             const actions = new ActionRegistry();
-            actions.attach({ clients: new Map(), scope: SPACE, person: PERSON });
+            actions.attach({
+                clients: new Map(),
+                open: ActionHost.closed,
+                scope: SPACE,
+                person: PERSON,
+            });
             const warned = warn.mock.calls.length;
             try {
                 const html = renderToString(() => (

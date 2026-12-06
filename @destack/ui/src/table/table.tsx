@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
@@ -104,7 +105,7 @@ export function TableFooter(
 export function TableRow(
     properties: TableElementProperties<JSX.HTMLAttributes<HTMLTableRowElement>>,
 ): JSX.Element {
-    return renderElement("tr", "table-row", properties, styles.row);
+    return renderElement("tr", "table-row", properties, [styles.row, transition.hover]);
 }
 
 /** Render a header cell that names its column or row. */

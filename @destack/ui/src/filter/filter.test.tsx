@@ -252,6 +252,89 @@ test("group conditions", () => {
     ]);
 });
 
+test("pick one value of a field as a facet", () => {
+    const given: JsonCondition[] = [];
+    const [where, setWhere] = createSignal<JsonCondition>({
+        AND: [{ estimate: 2 }, { state: { in: ["open", "done"] } }],
+    });
+    const control = new FilterControl({
+        filters: FILTERS,
+        get value() {
+            return where();
+        },
+        onValueChange: (next) => {
+            given.push(next);
+            setWhere(next);
+        },
+    });
+    const step = (pick: () => void) => {
+        pick();
+        flush();
+
+        return [control.picked("state"), control.without("state")];
+    };
+
+    // several values pick none, and each pick replaces the field's own rule alone
+    expect([
+        [control.picked("state"), control.without("state")],
+        step(() => control.pick("state", "done")),
+        step(() => control.pick("state", null)),
+        step(() => control.pick("state", undefined)),
+        given,
+    ]).toEqual([
+        [undefined, { estimate: 2 }],
+        ["done", { estimate: 2 }],
+        [null, { estimate: 2 }],
+        [undefined, { estimate: 2 }],
+        [
+            { AND: [{ estimate: 2 }, { state: "done" }] },
+            { AND: [{ estimate: 2 }, { state: { isNull: true } }] },
+            { estimate: 2 },
+        ],
+    ]);
+});
+
+test("read only what a pick writes as picked", () => {
+    const control = new FilterControl({
+        filters: FILTERS,
+        defaultValue: { state: { OR: [{ ne: "done" }, { isNull: true }] } },
+    });
+    const excluded = control.picked("state");
+    control.pick("state", "open");
+    flush();
+
+    // read a rule excluding a value as no pick, which a pick replaces
+    expect([excluded, control.picked("state"), rulesOf(control.root())]).toEqual([
+        undefined,
+        "open",
+        [["state", "is", "open"]],
+    ]);
+});
+
+test("pick a value beside conditions of which any holds", () => {
+    const control = new FilterControl({
+        filters: FILTERS,
+        defaultValue: { OR: [{ state: "open" }, { estimate: 2 }] },
+    });
+    control.pick("state", "done");
+    flush();
+
+    // leave the alternatives whole, the pick beside them
+    expect([control.picked("state"), rulesOf(control.root()), control.without("state")]).toEqual([
+        "done",
+        [
+            {
+                OR: [
+                    ["state", "is", "open"],
+                    ["estimate", "is", 2],
+                ],
+            },
+            ["state", "is", "done"],
+        ],
+        { OR: [{ state: "open" }, { estimate: 2 }] },
+    ]);
+});
+
 test("offer spans and choices", () => {
     const control = new FilterControl({ filters: FILTERS });
     const id = control.add("state", ["done"]);
@@ -291,6 +374,7 @@ test("resolve the objects a condition names", async () => {
         source: "picked",
         where: undefined,
         within: undefined,
+        under: undefined,
     });
     const control = new FilterControl(
         { filters: [person], defaultValue: { owner: { id: "ada" } } },

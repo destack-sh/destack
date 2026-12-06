@@ -4,10 +4,12 @@ import { ActionMenu, removeItems } from "../action/index.ts";
 import {
     Tree,
     TreeItem,
+    TreeItemActions,
     TreeItemGroup,
     TreeItemGuide,
     TreeItemLabel,
     TreeItemRow,
+    TreeItemTitle,
     TreeItemToggle,
 } from "./index.ts";
 import { render, stubPopovers, wait } from "@destack/view/test";
@@ -113,7 +115,12 @@ test("render items from parts", () => {
                         <TreeItemRow>
                             <TreeItemGuide />
                             <TreeItemToggle />
-                            <em>Porto</em>
+                            <TreeItemTitle>
+                                <em>Porto</em>
+                            </TreeItemTitle>
+                            <TreeItemActions>
+                                <button type="button">Add</button>
+                            </TreeItemActions>
                         </TreeItemRow>
                         <TreeItemGroup>
                             <TreeItem value="ribeira">
@@ -131,11 +138,17 @@ test("render items from parts", () => {
         ),
     );
 
+    const names = [...container.querySelectorAll("[role=treeitem]")].map(
+        (item) => document.getElementById(item.getAttribute("aria-labelledby") ?? "")?.textContent,
+    );
+
     expect(rows).toEqual([
-        ["tree-item-toggle"],
-        ["tree-item-guide", "tree-item-toggle", "em"],
-        ["tree-item-toggle"],
+        ["tree-item-toggle", "tree-item-title"],
+        ["tree-item-guide", "tree-item-toggle", "tree-item-title", "tree-item-actions"],
+        ["tree-item-toggle", "tree-item-title"],
     ]);
+    // name each item by its title alone, leaving its row's actions out
+    expect(names).toEqual(["Trips", "Porto", "Ribeira"]);
 });
 
 test("run caller handlers", () => {

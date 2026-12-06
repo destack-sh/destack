@@ -57,7 +57,7 @@ const note = defineObject(
 const VIEW: ObjectView = {
     name: "priorities",
     title: t.context("title")`Notes by priority`,
-    groupBy: "priority",
+    groupBy: ["priority"],
     layout: { kind: "list" },
     fields: ["dueOn"],
 };

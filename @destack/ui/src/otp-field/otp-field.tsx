@@ -17,6 +17,7 @@ import {
     type Setter,
     Show,
     useContext,
+    untrack,
 } from "@destack/view";
 import { readText, useFieldControl, useFieldValue } from "../field/control.ts";
 import {
@@ -136,7 +137,7 @@ export class OtpFieldControl {
         const [value, setValue] = createControllableSignal({
             isControlled: () => properties.value !== undefined,
             value: () => properties.value ?? "",
-            defaultValue: properties.defaultValue ?? "",
+            defaultValue: untrack(() => properties.defaultValue) ?? "",
             onChange: (next) => properties.onValueChange?.(next),
         });
         const [isFocused, setFocused] = createSignal(false);

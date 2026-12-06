@@ -30,7 +30,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { openItem, provideItems, removeItems, retryItem } from "../action/index.ts";
+import { openItem, placeItems, removeItems, retryItem } from "../action/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { ListState } from "../focus/index.ts";
 import { Progress, ProgressCircle } from "../progress/index.ts";
@@ -322,7 +322,7 @@ export const FileItem = defineComponent({
             "children",
         );
         const handlers = [
-            provideItems({ targets: () => [key], reference: () => properties.reference }),
+            placeItems({ targets: () => [key], reference: () => properties.reference }),
             handle(openItem, {
                 isEnabled: () => control.isOpenable,
                 run: () => opens(element)?.click(),

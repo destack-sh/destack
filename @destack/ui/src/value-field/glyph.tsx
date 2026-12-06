@@ -33,8 +33,18 @@ export interface GlyphInputProperties extends ValueInputProperties {
     readonly size?: GlyphPickerTriggerSize | undefined;
 }
 
-/** Render the input of an object's icon: an emoji, an icon, or an image a form sends. */
-export function GlyphInput(properties: GlyphInputProperties): JSX.Element {
+/** The icon an input shows and the handlers its picker takes. */
+export interface GlyphInputState {
+    /** The icon shown: chosen, or an image sent here until its object has it. */
+    readonly glyph: () => GlyphValue | undefined;
+    /** Take an icon a person picks, none to remove it. */
+    readonly pick: (picked: GlyphValue | undefined) => void;
+    /** Send an image a person drops, none where the input takes no images. */
+    readonly image: ((file: File) => Upload) | undefined;
+}
+
+/** Read an object's icon input: the icon it shows, and how it takes picks and images. */
+export function useGlyphInput(properties: GlyphInputProperties): GlyphInputState {
     // read the icon, and show an image sent here from its bytes until its object has it
     const lookup = useContext(ObjectLookupContext);
     const form = useContext(FormContext);
@@ -97,15 +107,24 @@ export function GlyphInput(properties: GlyphInputProperties): JSX.Element {
         properties.onValueChange(picked);
     };
 
+    return {
+        glyph,
+        pick,
+        image: files === null || !isImage ? undefined : (file) => send(files.collection, file),
+    };
+}
+
+/** Render the input of an object's icon: an emoji, an icon, or an image a form sends. */
+export function GlyphInput(properties: GlyphInputProperties): JSX.Element {
+    const input = useGlyphInput(properties);
+
     return (
         <GlyphPicker
-            glyph={glyph()}
+            glyph={input.glyph()}
             color={properties.color}
-            onGlyphChange={pick}
+            onGlyphChange={input.pick}
             onColorChange={properties.onColorChange}
-            onImage={
-                files === null || !isImage ? undefined : (file) => send(files.collection, file)
-            }
+            onImage={input.image}
         >
             <Popover>
                 <GlyphPickerTrigger size={properties.size} />

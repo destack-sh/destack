@@ -17,11 +17,11 @@ const STATE = new Set([
     "virtualizer",
 ]);
 
-/** The components whose examples all paint, which only browser scenarios show. */
-const PAINTED: ReadonlySet<string> = new Set(["canvas"]);
+/** The components only browser scenarios show: those that paint, and those on a view's page. */
+const BROWSER: ReadonlySet<string> = new Set(["canvas", "frame"]);
 
 /** The component directories the package exports with examples, outside its styles. */
 export const DIRECTORIES = Object.keys(manifest.exports)
     .filter((path) => !path.includes("*") && !path.endsWith(".css") && !path.endsWith(".stylex"))
     .map((path) => path.slice(2))
-    .filter((name) => !STATE.has(name) && !PAINTED.has(name));
+    .filter((name) => !STATE.has(name) && !BROWSER.has(name));

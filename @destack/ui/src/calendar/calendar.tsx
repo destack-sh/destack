@@ -501,6 +501,7 @@ function CalendarMonths(properties: {
                                             weekNumbers={calendar.showWeekNumber}
                                             outsideDays={calendar.showOutsideDays !== false}
                                             isDisabled={(day) => control.isUnavailable(day)}
+                                            isAutoFocused={calendar.autoFocus === true}
                                             onSelect={(day) => control.select(day)}
                                         />
                                     )}
@@ -642,6 +643,8 @@ interface CalendarGridProperties {
     readonly outsideDays: boolean;
     /** The weeks of the locale, which number the rows. */
     readonly week: Week;
+    /** Whether the focused day takes the focus once shown, as `autofocus` marks it. */
+    readonly isAutoFocused: boolean;
 }
 
 /** Render the grid of the month shown, which keys move through. */
@@ -688,6 +691,7 @@ function CalendarGrid(properties: CalendarGridProperties): JSX.Element {
                                                 PlainDate.equals(day, properties.today)
                                             }
                                             isDisabled={properties.isDisabled(day)}
+                                            isAutoFocused={properties.isAutoFocused}
                                             onSelect={properties.onSelect}
                                         />
                                     </Show>
@@ -782,6 +786,7 @@ function CalendarCell(properties: {
     readonly state: DayState;
     readonly isToday: boolean;
     readonly isDisabled: boolean;
+    readonly isAutoFocused: boolean;
     readonly onSelect: (day: PlainDate) => void;
 }): JSX.Element {
     // read how the day stands in the month and the selection, taking the focus as the keys reach it
@@ -803,6 +808,11 @@ function CalendarCell(properties: {
                 variant="ghost"
                 isIconOnly
                 tabindex={properties.focus.isActive(properties.day) ? 0 : -1}
+                autofocus={
+                    properties.isAutoFocused && properties.focus.isActive(properties.day)
+                        ? true
+                        : undefined
+                }
                 aria-label={locale.plainDate(properties.day, { dateStyle: "full" })}
                 aria-current={properties.isToday ? "date" : undefined}
                 disabled={properties.isDisabled}

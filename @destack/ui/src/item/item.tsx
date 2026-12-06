@@ -1,5 +1,6 @@
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
@@ -83,6 +84,10 @@ const styles = style.create({
     group: {
         display: "flex",
         flexDirection: "column",
+    },
+    // list an item its caller renders, such as a button, without a box of its own
+    entry: {
+        display: "contents",
     },
     // a plain button whose hit area covers its item
     button: {
@@ -251,6 +256,7 @@ function itemVariants(look: ItemLook): style.Styles {
         styles.item,
         variants[look.variant],
         links[look.variant],
+        transition.hover,
         sizes[look.size],
     ];
 }
@@ -263,11 +269,11 @@ export const Item = Object.assign(
         render(
             properties: RenderProperties<ItemElementProperties, typeof ITEM_PROPERTIES>,
         ): JSX.Element {
-            // list the item in its group
+            // list the item in its group, around an element its caller renders, such as a button
             const isGrouped = useContext(ItemGroupContext);
+            const isRendered = properties.render !== undefined;
             const rest = omit(properties, "variant", "size");
-
-            return renderElement(
+            const item = renderElement(
                 "div",
                 "item",
                 rest,
@@ -286,9 +292,17 @@ export const Item = Object.assign(
                         return properties.size;
                     },
                     get role() {
-                        return isGrouped ? "listitem" : undefined;
+                        return isGrouped && !isRendered ? "listitem" : undefined;
                     },
                 },
+            );
+
+            return isGrouped && isRendered ? (
+                <div role="listitem" data-slot="item-entry" {...style.attrs(styles.entry)}>
+                    {item}
+                </div>
+            ) : (
+                item
             );
         },
     }),

@@ -151,7 +151,7 @@ const NOTES: readonly Note[] = [
 const VIEW: ObjectView = {
     name: "stages",
     title: t.context("title")`Notes by stage`,
-    groupBy: "stage",
+    groupBy: ["stage"],
     hasEmptyGroups: true,
     layout: { kind: "list" },
 };
@@ -169,12 +169,7 @@ function Notes(): JSX.Element {
     const [view, setView] = createSignal(VIEW);
     const [opened, setOpened] = createSignal("");
     const actions = useActions();
-    const groups = (): ObjectGroup<Note>[] =>
-        STAGES.map((stage) => ({
-            value: stage,
-            rows: notes().filter((each) => each.stage === stage),
-            object: undefined,
-        }));
+    const groups = () => note.groups(view(), notes(), [STAGES], {});
 
     // add an untitled note in the stage of the group it starts in
     handleOnPage(createNote, {

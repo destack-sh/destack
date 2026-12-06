@@ -1,0 +1,72 @@
+import * as style from "@destack/style";
+import { color, size, space, weight } from "@destack/theme/tokens.stylex";
+import type { JSX } from "@destack/view";
+import { type ElementProperties, renderElement } from "../render/index.ts";
+
+/** The styles of a section and its parts. */
+const styles = style.create({
+    // stack the heading over the content
+    section: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[2],
+        minWidth: 0,
+    },
+    // line the title, its count and the actions up as high as a control
+    header: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[2],
+        minHeight: size[2],
+    },
+    title: {
+        margin: 0,
+        fontSize: "inherit",
+        fontWeight: weight.semibold,
+    },
+    count: {
+        color: color.mutedForeground,
+        fontVariantNumeric: "tabular-nums",
+    },
+    // put the actions at the heading's end
+    actions: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[1],
+        marginInlineStart: "auto",
+    },
+});
+
+/** The properties of a section's part, its native element's attributes included. */
+export type SectionElementProperties<Element extends HTMLElement = HTMLElement> = Omit<
+    JSX.HTMLAttributes<Element>,
+    "class"
+> &
+    ElementProperties;
+
+/** Render a section of a page: a heading, then its content. */
+export function Section(properties: SectionElementProperties): JSX.Element {
+    return renderElement("section", "section", properties, styles.section);
+}
+
+/** Render a section's heading: its title, count and actions. */
+export function SectionHeader(properties: SectionElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "section-header", properties, styles.header);
+}
+
+/** Render a section's title. */
+export function SectionTitle(
+    properties: SectionElementProperties<HTMLHeadingElement>,
+): JSX.Element {
+    return renderElement("h2", "section-title", properties, styles.title);
+}
+
+/** Render how many things a section has, such as `3` or `1/4`. */
+export function SectionCount(properties: SectionElementProperties<HTMLSpanElement>): JSX.Element {
+    return renderElement("span", "section-count", properties, styles.count);
+}
+
+/** Render the actions at a section heading's end, such as a picker and an add button. */
+export function SectionActions(properties: SectionElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "section-actions", properties, styles.actions);
+}

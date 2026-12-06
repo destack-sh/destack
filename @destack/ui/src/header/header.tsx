@@ -3,6 +3,7 @@ import { text } from "@destack/theme/text";
 import { color, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import type { JSX } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { barMarker } from "../view-bar/marker.stylex.ts";
 
 /** The styles of a header and its parts. */
 const styles = style.create({
@@ -12,18 +13,23 @@ const styles = style.create({
         gap: space[2],
         flexShrink: 0,
         minWidth: 0,
-        // stand as high as a large control, the text at the pane's inset and icons at its end
+        // stand as high as a large control, its first icon at the pane's inset as every bar's
         blockSize: size[3],
-        paddingInlineStart: space[4],
-        paddingInlineEnd: space[2],
-        borderBlockEndWidth: stroke.border,
+        paddingInline: space[2],
+        // end the top of a pane with a line, which a view bar under it draws instead
         borderBlockEndStyle: "solid",
         borderBlockEndColor: color.border,
+        borderBlockEndWidth: {
+            default: stroke.border,
+            [style.when.siblingAfter(":is(*)", barMarker)]: 0,
+        },
     },
+    // inset the text as a button insets its own, so it lines up with the glyphs of controls
     title: {
         flexGrow: 1,
         minWidth: 0,
         margin: 0,
+        paddingInline: space[2],
         overflow: "hidden",
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",

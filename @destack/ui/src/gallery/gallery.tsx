@@ -19,7 +19,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
-import { openItem, provideItems } from "../action/index.ts";
+import { openItem, placeItems } from "../action/index.ts";
 import { ListState } from "../focus/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { type Box, CollageLayout, type Flow, type Layout } from "./layout.ts";
@@ -286,7 +286,7 @@ export function GalleryItem(properties: GalleryItemProperties): JSX.Element {
                                 tabindex={item.list.focus.isActive(key) ? 0 : -1}
                                 ref={[
                                     (element: HTMLElement) => (button = element),
-                                    provideItems({
+                                    placeItems({
                                         targets: () => [key],
                                         reference: () => properties.reference,
                                     }),

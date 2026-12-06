@@ -1,5 +1,5 @@
 import type { Upload, UploadReason, UploadStatus } from "@destack/object/client";
-import { type Accessor, createEffect, createSignal } from "@destack/view";
+import { type Accessor, createEffect, createMemo, createSignal } from "@destack/view";
 
 /** How far a file on its way is. */
 export interface UploadProgress {
@@ -15,18 +15,18 @@ export interface UploadProgress {
 export function createProgress(
     upload: Accessor<Upload | undefined>,
 ): Accessor<UploadProgress | undefined> {
+    // count the upload's changes, starting over with each upload
+    const [changes, setChanges] = createSignal(0, { ownedWrite: true });
+    createEffect(upload, (followed) =>
+        followed?.watch(() => void setChanges((count) => count + 1)),
+    );
+
     // read it again at each change
-    const [progress, setProgress] = createSignal<UploadProgress | undefined>(progressOf(upload()), {
-        ownedWrite: true,
-    });
-    createEffect(upload, (followed) => {
-        const read = (): void => void setProgress(progressOf(followed));
-        read();
+    return createMemo(() => {
+        changes();
 
-        return followed?.watch(read);
+        return progressOf(upload());
     });
-
-    return progress;
 }
 
 /** Read how far a file on its way is. */

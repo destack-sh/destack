@@ -9,9 +9,10 @@ import { Glyph, type GlyphValue } from "../glyph/index.ts";
 
 /** The styles of a choice's icon and of its color. */
 const styles = style.create({
+    // fill the box of an icon in the text around it, so choices line up with other icons
     glyph: {
-        width: space[4],
-        height: space[4],
+        width: "1em",
+        height: "1em",
         fontSize: "1em",
     },
     hue: (fill: string) => ({

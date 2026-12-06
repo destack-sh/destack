@@ -385,7 +385,7 @@ export function TimelineRowToggle(
 export function TimelineCell(properties: TimelinePartProperties): JSX.Element {
     const rest = properties;
 
-    return renderElement("div", "timeline-cell", rest, [text.xs, styles.cell], {
+    return renderElement("div", "timeline-cell", rest, styles.cell, {
         role: "gridcell" as const,
     });
 }

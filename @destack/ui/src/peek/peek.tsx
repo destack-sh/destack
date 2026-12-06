@@ -1,6 +1,7 @@
 import xIcon from "@destack/icon/phosphor/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -170,7 +171,7 @@ export function PeekPanel(
                 minSize={PANEL_MINIMUM}
                 maxSize={PANEL_MAXIMUM}
             >
-                {renderElement("aside", "peek-panel", rest, styles.panel, {
+                {renderElement("aside", "peek-panel", rest, [styles.panel, transition.panel], {
                     "aria-labelledby": control.titleId,
                     onKeyDown: (event: KeyboardEvent) => {
                         // close it with Escape from inside it
