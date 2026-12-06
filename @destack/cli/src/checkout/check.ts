@@ -25,7 +25,7 @@ export const checkCommand: CommandBody = {
         const checked = await project.check(since === undefined ? {} : { since });
 
         // print every diagnostic, refusing a package with any
-        await report(checked, json, context);
+        await report(checked, "Checked", json, context);
     },
 };
 
@@ -38,7 +38,7 @@ export const fixCommand: CommandBody = {
         const project = await context.project(present(directory, "the package argument"));
 
         // print what is left to fix by hand, refusing a package with any
-        await report(await project.fix(), json, context);
+        await report(await project.fix(), "Fixed", json, context);
     },
 };
 
@@ -203,8 +203,13 @@ function testDatabase(value: unknown): { readonly database?: "sqlite" | "postgre
     return { database: value };
 }
 
-/** Print a check's diagnostics, then refuse a package that has any. */
-async function report(checked: CheckResult, json: boolean, context: CommandContext): Promise<void> {
+/** Print a check's or fix's diagnostics, then refuse a package that has any. */
+async function report(
+    checked: CheckResult,
+    verb: "Checked" | "Fixed",
+    json: boolean,
+    context: CommandContext,
+): Promise<void> {
     // print the diagnostics as JSON, or one line each
     const { diagnostics } = checked;
     const lines = diagnostics.map((each) => {
@@ -214,7 +219,7 @@ async function report(checked: CheckResult, json: boolean, context: CommandConte
         return `${each.filename}${place}  ${each.code ?? each.severity}  ${each.message}`;
     });
     const { terminal } = context;
-    const clean = terminal.event("Checked", "done", "no diagnostics");
+    const clean = terminal.event(verb, "done", "no diagnostics");
     await terminal.print(
         json ? JSON.stringify(checked) : diagnostics.length === 0 ? clean : lines.join("\n"),
     );
