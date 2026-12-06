@@ -2807,6 +2807,14 @@ export class ObjectStore {
                 const authorization = await this.#authorizeRun(transaction, planned);
                 const results = await this.#run(transaction, authorization, planned, progress);
 
+                // skip the read check of a run writing only its journal's records and preparing nothing
+                const isRecordOnly =
+                    transaction.changes.writes("every") ===
+                    transaction.changes.writes(Journal.tables);
+                if (isRecordOnly && planned.prepared.every((work) => work === undefined)) {
+                    transaction.ignoreReads();
+                }
+
                 // attribute a run that wrote changes
                 if (transaction.changes.writes("every") > 0) {
                     const attribution = Attribution.of(planned.caller);

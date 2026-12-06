@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import { asc, eq, isNull, sql, lte } from "@destack/db";
+import { asc, eq, isNull, sql, lte, type Table } from "@destack/db";
 import type { DatabaseConnection, TransactionOptions } from "@destack/db/database";
 import { type EventKind, EventTime } from "@destack/event";
 import type { EventStore } from "@destack/event/store";
@@ -242,6 +242,11 @@ export class Journal {
         if (refusal !== undefined) {
             throw refusal;
         }
+    }
+
+    /** The tables the journal writes: its calls and their call events. */
+    static get tables(): readonly Table[] {
+        return [journal, Journal.kind.table];
     }
 
     /** The call events type's kind, which the journal appends to. */

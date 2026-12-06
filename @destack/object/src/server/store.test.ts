@@ -519,6 +519,70 @@ test("rerun hooks on conflicts", async () => {
     })();
 });
 
+test("commit a call writing nothing over its changed reads", async () => {
+    // run in a world of its own, moving its time while the work waits
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    await (async () => {
+        // rename a card concurrently while a first attempt reads it, renaming it after for a text alone
+        const attempts: string[] = [];
+        const served: { store?: ObjectStore } = {};
+        const { store } = await serveCards(
+            world,
+            definePackage({
+                ...testIdentity,
+                objects: [
+                    card.implement({
+                        methods: {
+                            remark: async (call) => {
+                                // read the card, renaming it concurrently on its first read
+                                const read = present(
+                                    await call
+                                        .read(card)
+                                        .findFirst({ where: { id: call.target.id } }),
+                                    "the card",
+                                );
+                                attempts.push(`${call.input.text || "nothing"} on ${read.name}`);
+                                if (!read.name.endsWith("!")) {
+                                    await run(
+                                        present(served.store, "the store"),
+                                        card.call("update", {
+                                            spaceId,
+                                            id: call.target.id,
+                                            name: `${read.name}!`,
+                                        }),
+                                    );
+                                }
+
+                                // rename it with a remark's text
+                                if (call.input.text !== "") {
+                                    await call.mutate(call.caller, [
+                                        card.call("update", {
+                                            spaceId,
+                                            id: call.target.id,
+                                            name: `${read.name}: ${call.input.text}`,
+                                        }),
+                                    ]);
+                                }
+
+                                return call.target;
+                            },
+                        },
+                    }),
+                ],
+            }),
+        );
+        served.store = store;
+        const quiet = await run(store, card.call("create", { spaceId, name: "Plan" }));
+        const loud = await run(store, card.call("create", { spaceId, name: "Goal" }));
+        await run(store, card.call("remark", { spaceId, id: quiet.id, text: "" }));
+        await run(store, card.call("remark", { spaceId, id: loud.id, text: "ship it" }));
+
+        // commit the remark writing nothing at once, and run the renaming one again over the change
+        expect(attempts).toEqual(["nothing on Plan", "ship it on Goal", "ship it on Goal!"]);
+    })();
+});
+
 test("read cards in a hook", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
