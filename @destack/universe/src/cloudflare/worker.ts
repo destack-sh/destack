@@ -135,7 +135,7 @@ export class DurableObjectUniverse extends DurableObjectWorkload {
             callKey: () => key,
             mail,
             providers: ProviderClients.parse(JSON.parse(bindings.DESTACK_PROVIDERS)),
-            blobs: new BucketBlobStorage(files, BLOBS_PREFIX, environment.random),
+            blobs: new BucketBlobStorage(files, BLOBS_PREFIX, environment, { kind: "file" }),
             ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
             environment,
             alarm,
