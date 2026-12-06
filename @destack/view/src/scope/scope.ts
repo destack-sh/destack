@@ -5,7 +5,7 @@ import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import type { ObjectQuery, ObjectReplica, Submission } from "@destack/object/client";
 import { type Accessor, createMemo, onCleanup } from "solid-js";
 import { ViewContext } from "../declare/context.ts";
-import { useView } from "../page/context.ts";
+import { useMount, useView } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
 import { firstOnServer, useClient } from "./query.ts";
 import { useReplica } from "./replica.ts";
@@ -54,6 +54,7 @@ export function useSetting<Value extends schema.Schema>(
 
     // resolve the setting once its replica opens, then after each change in its chain or on the device
     const replica = useReplica(setting, { scope });
+    const mounted = useMount();
     const value = createMemo(() => {
         // resolve a visitor's user setting from its default, as only a person keeps settings
         const context = view();
@@ -75,6 +76,8 @@ export function useSetting<Value extends schema.Schema>(
                 (opened) => SettingValue.query(opened, declared, selection, at),
                 stopping.signal,
             ),
+            mounted,
+            { kind: "setting", name: declared.definition.name },
         );
     });
 

@@ -324,9 +324,11 @@ function isNone(value: unknown): boolean {
     return Array.isArray(value) ? value.length === 0 : value === undefined || value === null;
 }
 
-/** Follow an iterable's values in the browser, and take its first alone on the server. */
+/** Follow every value in the browser, and take the first on the server by the render's deadline. */
 export function firstOnServer<Value>(
     values: AsyncIterable<Value>,
+    mounted: Accessor<ViewMount>,
+    read: { readonly kind: string; readonly name: string },
 ): AsyncIterable<Value> | Promise<Value> {
     // follow every value in the browser
     if (!isServer) {
@@ -334,13 +336,23 @@ export function firstOnServer<Value>(
     }
 
     // take the first and close the rest, as a server render ends once every value settles
-    return (async () => {
+    const first = (async () => {
         for await (const value of values) {
             return value;
         }
 
         throw new TypeError("a followed value ended without a first value");
     })();
+
+    // refuse it at the render's deadline, by what it reads
+    const mount = mounted();
+    const refuse = () =>
+        ViewError.of(
+            "RENDER_UNAVAILABLE",
+            `render of view '${mount.context.view}' is unavailable: its ${read.kind} '${read.name}' is not ready after ${RENDER_DEADLINE} ms`,
+        );
+
+    return abortable(first, mount.signal, refuse);
 }
 
 /** Read a query once on the server, refusing it once the signal aborts before it is ready. */

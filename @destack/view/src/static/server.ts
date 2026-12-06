@@ -5,6 +5,7 @@ import type { ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import type { EphemeralHost, Workload, WorkloadContext } from "@destack/object/workload";
 import { present } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import type { PageDeclarations } from "../page/view.ts";
 import type { StaticSite, View } from "../declare/view.ts";
 import { CONTEXT_ELEMENT } from "../declare/context.ts";
@@ -125,6 +126,20 @@ export class ViewServer {
             `<script type="module" src="${escape(head.script)}" async></script>`,
         ].join("");
 
+        // time the render until its page ends, by whether it rendered or passed its deadline
+        const instruments = TelemetryScope.of(
+            import.meta.destack.package,
+            this.environment.telemetry,
+        );
+        const ended = Promise.withResolvers<"rendered" | "expired">();
+        void instruments.span(
+            "destack.view.serve",
+            { "destack.view.name": view.name },
+            async (span) => {
+                span.setAttributes({ "destack.view.outcome": await ended.promise });
+            },
+        );
+
         // start the render's deadline, the mount's lifetime
         const deadline = this.#deadline();
         const mounted = mount === null ? null : mount(deadline.signal);
@@ -157,10 +172,12 @@ export class ViewServer {
         const flushed = Promise.withResolvers<void>();
 
         // end the page once: by the render, or by its deadline
-        const end = () => {
+        const end = (outcome: "rendered" | "expired") => {
+            // close the response, then end the render's span
             isEnded = true;
             writable?.end();
             flushed.resolve();
+            ended.resolve(outcome);
         };
 
         // fail a render that passes its deadline
@@ -174,7 +191,7 @@ export class ViewServer {
             // end the page on the next turn, after the refused waits report
             void yieldToEventLoop().then(() => {
                 if (!isEnded) {
-                    end();
+                    end("expired");
                 }
             });
         };
@@ -206,7 +223,7 @@ export class ViewServer {
                 lifetime.removeEventListener("abort", expire);
                 deadline.clear();
                 if (!isEnded) {
-                    end();
+                    end("rendered");
                 }
             },
         });

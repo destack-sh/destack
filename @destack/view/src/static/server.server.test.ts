@@ -10,7 +10,10 @@ import type { ViewContext } from "../declare/context.ts";
 import { defineScreen, defineView } from "../declare/view.ts";
 import { none } from "@destack/access";
 import { defineObject, field, ObjectType } from "@destack/object";
+import { firstOnServer } from "../scope/query.ts";
 import { useClient, useQuery } from "../scope/index.ts";
+import { useMount } from "../page/context.ts";
+import { createMemo } from "../solid/reactive.ts";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type ObjectReplica, ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
@@ -180,7 +183,7 @@ test("fail on refused scopes", async () => {
     const refused = new TypeError("scope 'space-home' is unreachable");
     const failing: Promise<never> = Promise.reject(refused);
     failing.catch(() => undefined);
-    const response = await renderCards(testHost(), () => failing);
+    const response = await renderTasks(Cards, testHost(), () => failing);
     const html = await response.text();
 
     // expect the page ended and the refusal reported
@@ -192,7 +195,7 @@ test("fail at the render deadline", async () => {
     const reported = captureReports();
     const clock = new SimulatedClock(0);
     const opening = Promise.withResolvers<never>();
-    const response = await renderCards({ ...testHost(), clock }, () => opening.promise);
+    const response = await renderTasks(Cards, { ...testHost(), clock }, () => opening.promise);
 
     // pass the deadline after the shell streamed: the page ends, and the render is reported
     clock.advance(5000);
@@ -222,7 +225,7 @@ test("report waiting queries", async () => {
         { database, objects, scope: CONTEXT.space, caller: CONTEXT.user, environment, remote },
         opened,
     );
-    const response = await renderCards(environment, () => Promise.resolve(client));
+    const response = await renderTasks(Cards, environment, () => Promise.resolve(client));
 
     // pass the deadline: the query is refused, then the page ends
     clock.advance(5000);
@@ -230,6 +233,21 @@ test("report waiting queries", async () => {
     expect(reported.map(String)).toEqual([
         "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
         "FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
+    ]);
+});
+
+test("name a pending read at the render deadline", async () => {
+    // render a setting whose first value never comes, on a clock the test moves
+    const reported = captureReports();
+    const clock = new SimulatedClock(0);
+    const response = await renderTasks(Waiting, { ...testHost(), clock }, unreachable);
+
+    // pass the deadline: the render is reported, then the read by what it reads
+    clock.advance(5000);
+    await response.text();
+    expect(reported.map(String)).toEqual([
+        "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
+        "FamilyError: render of view 'tasks' is unavailable: its setting 'theme' is not ready after 5000 ms",
     ]);
 });
 
@@ -251,7 +269,8 @@ test("fail a read of a type the open replica lacks", async () => {
         { database, objects, scope: CONTEXT.space, caller: CONTEXT.user, environment, remote },
         opened,
     );
-    const response = await renderCards(
+    const response = await renderTasks(
+        Cards,
         environment,
         unreachable,
         new Map([[CONTEXT.space, client]]),
@@ -276,25 +295,42 @@ function captureReports(): unknown[] {
     return reported;
 }
 
-/** Render a page listing cards over open scopes, else ones a function opens. */
-async function renderCards(
+/** Count the cards. */
+function Cards(): JSX.Element {
+    const objects = useClient({ card });
+    const cards = useQuery(() => objects.card.findMany({}));
+
+    return `${cards().length} cards`;
+}
+
+/** Show a setting whose first value never comes. */
+function Waiting(): JSX.Element {
+    const mounted = useMount();
+    const never = (async function* () {
+        await Promise.withResolvers<never>().promise;
+        yield "dark";
+    })();
+    const theme = createMemo(() =>
+        firstOnServer(never, mounted, { kind: "setting", name: "theme" }),
+    );
+
+    return `theme ${theme()}`;
+}
+
+/** Render a page of a component over open scopes, else ones a function opens. */
+async function renderTasks(
+    component: () => JSX.Element,
     environment: Environment,
     open: (scope: string) => Promise<ObjectReplica>,
     clients: ReadonlyMap<string, ObjectReplica> = new Map(),
 ): Promise<Response> {
-    // declare a view listing cards
-    const Cards = () => {
-        const objects = useClient({ card });
-        const cards = useQuery(() => objects.card.findMany({}));
-
-        return `${cards().length} cards`;
-    };
+    // declare a view of the component
     const view = defineView(
         {
             name: "tasks",
             title: t`Tasks`,
             objects: [card],
-            component: async () => ({ default: Cards }),
+            component: async () => ({ default: component }),
         },
         { package: tasks },
     );

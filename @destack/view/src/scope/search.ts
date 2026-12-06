@@ -10,7 +10,7 @@ import {
 import type { JsonCondition } from "@destack/db";
 import { zip } from "@destack/schema";
 import { useContext } from "solid-js";
-import { ActionRegistryContext, useEnvironment } from "../page/context.ts";
+import { ActionRegistryContext, useEnvironment, useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { debounce, leadingAndTrailing } from "../primitives/scheduled.ts";
 import {
@@ -80,6 +80,7 @@ export function useSearch(
 
         return typed === undefined ? undefined : { typed, replicas, where: where?.() };
     };
+    const mounted = useMount();
     const result = createDeferred(() => {
         // find nothing without a text
         const search = searched();
@@ -111,6 +112,8 @@ export function useSearch(
             follow(searches, stopping.signal, (results) =>
                 listing(typed, results, options.limit, locale),
             ),
+            mounted,
+            { kind: "search", name: typed },
         );
     });
 

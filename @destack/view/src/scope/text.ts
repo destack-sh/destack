@@ -1,6 +1,7 @@
 import { type ObjectType, TextChange } from "@destack/object";
 import type { Submission, TextDocument } from "@destack/object/client";
 import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
+import { useMount } from "../page/context.ts";
 import { firstOnServer, type ScopeOptions } from "./query.ts";
 import { useReplica } from "./replica.ts";
 
@@ -36,12 +37,16 @@ export function useText(
     });
 
     // follow the text
+    const mounted = useMount();
     const text = createMemo(() => {
         // follow the field until it reopens or the component goes, the first text alone on the server
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return firstOnServer(follow(opened(), stopping.signal));
+        return firstOnServer(follow(opened(), stopping.signal), mounted, {
+            kind: "text",
+            name: `${object.name}.${field}`,
+        });
     });
 
     return {
