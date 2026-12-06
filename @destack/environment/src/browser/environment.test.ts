@@ -7,7 +7,7 @@ import { testSimulationOptions } from "@destack/test/world";
 const START = Date.UTC(2026, 9, 24);
 
 test("move through session history", async () => {
-    // store a value, and navigate, replace and traverse while listening
+    // store a value, remove another, and navigate, replace and traverse while listening
     await using simulation = new Simulation({
         ...testSimulationOptions(),
         seed: 1,
@@ -16,6 +16,8 @@ test("move through session history", async () => {
     const browsers = new BrowserSimulation(simulation, { url: "https://notes.test/" });
     const { storage, navigation } = browsers.environment("tab");
     storage.setItem("theme", "dark");
+    storage.setItem("draft", "words");
+    storage.removeItem("draft");
     const moves: string[] = [];
     using _subscription = navigation.on((entry) => moves.push(entry.url));
     navigation.navigate("/inbox");
@@ -28,12 +30,12 @@ test("move through session history", async () => {
     navigation.assign("/blog/");
 
     expect({
-        stored: [storage.getItem("theme"), storage.getItem("missing")],
+        stored: [storage.getItem("theme"), storage.getItem("draft"), storage.getItem("missing")],
         current: navigation.currentEntry,
         moves,
         loads: navigation.loads,
     }).toEqual({
-        stored: ["dark", null],
+        stored: ["dark", null, null],
         current: { url: "https://notes.test/blog/", index: 3, state: undefined },
         moves: [
             "https://notes.test/inbox",

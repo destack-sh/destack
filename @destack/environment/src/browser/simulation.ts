@@ -48,6 +48,11 @@ export class SimulatedStorage implements Storage {
         this.#values.set(key, value);
     }
 
+    /** Remove a key and its value. */
+    removeItem(key: string): void {
+        this.#values.delete(key);
+    }
+
     /** Persist the storage, at once or once the person answers the browser's prompt. */
     async persist(): Promise<boolean> {
         this.isPersisted =
