@@ -250,9 +250,10 @@ export class DatabaseDriver {
         // commit
         const result = await this.run(operation, statement);
 
-        // announce a commit that changed rows
-        if (tables.size > 0 && changed(result) > 0) {
-            this.state.commits.notify(tables, scripted, await sequence());
+        // announce a commit that changed rows or wrote the log
+        const logged = await sequence();
+        if ((tables.size > 0 && changed(result) > 0) || logged !== undefined) {
+            this.state.commits.notify(tables, scripted, logged);
         }
 
         return result;

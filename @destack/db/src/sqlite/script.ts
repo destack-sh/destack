@@ -35,6 +35,17 @@ const KEYWORDS: Readonly<Record<string, number>> = {
     end: TOKEN.end,
 };
 
+/** The longest keyword the state machine tells apart. */
+const KEYWORD_LENGTH = 9;
+
+/** The characters of a word: letters, digits, underscores and dollar signs. */
+const WORD: ReadonlySet<string> = new Set(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$",
+);
+
+/** The whitespace characters. */
+const SPACE: ReadonlySet<string> = new Set(" \t\n\v\f\r");
+
 /** Scripts of several SQLite statements. */
 export const SqliteScript = {
     /** Split a script into complete SQLite statements with whole trigger bodies. */
@@ -44,16 +55,21 @@ export const SqliteScript = {
         let state = 0;
         let start = 0;
         for (let index = 0; index < script.length;) {
-            // read the next token and where it ends
-            const { token, end } = next(script, index);
-
-            // close a statement at the semicolon completing it
-            state = transition(state, token);
-            if (token === TOKEN.semicolon && state === START) {
-                statements.push(script.slice(start, end).trim());
-                start = end;
+            // skip whitespace and comments
+            const skippedEnd = skipped(script, index);
+            if (skippedEnd > index) {
+                index = skippedEnd;
             }
-            index = end;
+            // read the next token, closing a statement at the semicolon completing it
+            else {
+                const read = next(script, index);
+                state = transition(state, read.token);
+                if (read.token === TOKEN.semicolon && state === START) {
+                    statements.push(script.slice(start, read.end).trim());
+                    start = read.end;
+                }
+                index = read.end;
+            }
         }
 
         // add a last statement without its closing semicolon
@@ -66,6 +82,34 @@ export const SqliteScript = {
     },
 };
 
+/** Read the index past the whitespace and comments at an index. */
+function skipped(script: string, index: number): number {
+    // skip a run of whitespace
+    const character = script.charAt(index);
+    if (SPACE.has(character)) {
+        let end = index + 1;
+        while (end < script.length && SPACE.has(script.charAt(end))) {
+            end += 1;
+        }
+
+        return end;
+    }
+    // skip a line comment to its line end
+    else if (character === "-" && script[index + 1] === "-") {
+        const end = script.indexOf("\n", index);
+
+        return end === -1 ? script.length : end + 1;
+    }
+    // skip a block comment to its close
+    else if (character === "/" && script[index + 1] === "*") {
+        const end = script.indexOf("*/", index + 2);
+
+        return end === -1 ? script.length : end + 2;
+    }
+
+    return index;
+}
+
 /** Read the token at an index and the index after it. */
 function next(script: string, index: number): { readonly token: number; readonly end: number } {
     const character = script.charAt(index);
@@ -74,22 +118,6 @@ function next(script: string, index: number): { readonly token: number; readonly
     if (character === ";") {
         return { token: TOKEN.semicolon, end: index + 1 };
     }
-    // read whitespace
-    else if (/\s/u.test(character)) {
-        return { token: TOKEN.whitespace, end: index + 1 };
-    }
-    // read a line comment to its line end
-    else if (character === "-" && script[index + 1] === "-") {
-        const end = script.indexOf("\n", index);
-
-        return { token: TOKEN.whitespace, end: end === -1 ? script.length : end + 1 };
-    }
-    // read a block comment to its close
-    else if (character === "/" && script[index + 1] === "*") {
-        const end = script.indexOf("*/", index + 2);
-
-        return { token: TOKEN.whitespace, end: end === -1 ? script.length : end + 2 };
-    }
     // read a quoted string or identifier
     else if (character === "'" || character === '"' || character === "`" || character === "[") {
         const close = character === "[" ? "]" : character;
@@ -97,15 +125,18 @@ function next(script: string, index: number): { readonly token: number; readonly
 
         return { token: TOKEN.other, end: end === -1 ? script.length : end + 1 };
     }
-    // read a word and match its keyword
-    else if (/[\w$]/u.test(character)) {
+    // read a word and match a keyword's
+    else if (WORD.has(character)) {
         let end = index + 1;
-        while (end < script.length && /[\w$]/u.test(script.charAt(end))) {
+        while (end < script.length && WORD.has(script.charAt(end))) {
             end += 1;
         }
-        const word = script.slice(index, end).toLowerCase();
+        const keyword =
+            end - index > KEYWORD_LENGTH
+                ? undefined
+                : KEYWORDS[script.slice(index, end).toLowerCase()];
 
-        return { token: KEYWORDS[word] ?? TOKEN.other, end };
+        return { token: keyword ?? TOKEN.other, end };
     }
 
     return { token: TOKEN.other, end: index + 1 };

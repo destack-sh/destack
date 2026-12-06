@@ -39,7 +39,7 @@ onSqlite(
         await database.transaction((transaction) =>
             transaction.insert(note).values(values).execute(),
         );
-        expect((await database.log.position()).sequence).toBe(1);
+        expect((await database.log.position()).sequence).toBe(3);
 
         // read exact values back
         const [row] = await database.select().from(note).orderBy(asc(note.id));

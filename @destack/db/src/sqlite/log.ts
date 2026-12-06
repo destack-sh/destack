@@ -1,15 +1,7 @@
 import type { ChangeDescription } from "../log/description.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
-import {
-    createEpoch,
-    LOG,
-    LOG_EPOCH,
-    LOG_ACTOR,
-    LOG_START,
-    LOG_TRANSACTION,
-    type LogDialect,
-} from "../log/schema.ts";
+import { createEpoch, LOG, LOG_EPOCH, LOG_START, type LogDialect } from "../log/schema.ts";
 
 /** The most arguments of a SQLite function call before 3.48, as Bun and Durable Objects build. */
 const FUNCTION_ARGUMENT_LIMIT = 127;
@@ -19,7 +11,7 @@ const JSON_PAIR_LIMIT = Math.floor((FUNCTION_ARGUMENT_LIMIT - 1) / 2);
 
 /** The SQLite log: its tables and a table's change triggers. */
 export const sqliteLog: LogDialect = {
-    version: 3,
+    version: 5,
     create: (namespace) => createSQLiteLog(namespace),
     install: (table, description, namespace) =>
         sqliteLogTriggers(table, description, (name) => quote(relation(name, namespace))),
@@ -29,41 +21,35 @@ export const sqliteLog: LogDialect = {
         ),
 };
 
-/** Create the SQLite log, log start and transaction identity within the database's namespace. */
+/** Create the SQLite log and its log start within the database's namespace. */
 function createSQLiteLog(namespace?: string): readonly string[] {
     const name = (table: string) => quote(relation(table, namespace));
     const log = name(LOG);
 
     return [
         `CREATE TABLE IF NOT EXISTS ${log} (
-            sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+            sequence INTEGER PRIMARY KEY,
             "transaction" TEXT NOT NULL,
-            "table" TEXT NOT NULL,
-            key TEXT NOT NULL,
-            operation TEXT NOT NULL,
-            "row" TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('begin', 'change', 'commit')),
+            "table" TEXT,
+            key TEXT,
+            operation TEXT,
+            "row" TEXT,
             previous TEXT,
-            scope TEXT NOT NULL,
-            retention TEXT NOT NULL,
-            changed_at INTEGER NOT NULL
+            scope TEXT,
+            retention TEXT,
+            changed_at INTEGER NOT NULL,
+            actor TEXT,
+            after TEXT,
+            caller TEXT,
+            request TEXT,
+            results TEXT
         )`,
-        `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_compaction`)} ON ${log}(retention, changed_at)`,
         `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_scope`)} ON ${log}(scope, sequence)`,
-        `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_table`)} ON ${log}("table", sequence)`,
-        `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_transaction_sequence`)} ON ${log}("transaction", sequence)`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS ${name(`${LOG}_request`)} ON ${log} (caller, request) WHERE request IS NOT NULL`,
         `CREATE TABLE IF NOT EXISTS ${name(LOG_START)} (
             "table" TEXT PRIMARY KEY,
             sequence INTEGER NOT NULL
-        )`,
-        `CREATE TABLE IF NOT EXISTS ${name(LOG_TRANSACTION)} (
-            slot INTEGER PRIMARY KEY CHECK (slot = 1),
-            id TEXT NOT NULL,
-            changed_at INTEGER NOT NULL
-        )`,
-        `CREATE TABLE IF NOT EXISTS ${name(LOG_ACTOR)} (
-            "transaction" TEXT PRIMARY KEY,
-            actor TEXT,
-            after TEXT NOT NULL
         )`,
         ...createEpoch(namespace),
     ];
@@ -75,9 +61,9 @@ function sqliteLogTriggers(
     description: ChangeDescription,
     name: (table: string) => string,
 ): string[] {
-    // abort a change outside a transaction, and of a table taking the database's scope while the database has none
+    // abort a change outside a transaction or without the database's scope
     const table = quote(target);
-    const stamped = `SELECT RAISE(ABORT, ${literal(`a logged write of ${description.table} runs outside a transaction: run it in a transaction`)}) WHERE NOT EXISTS (SELECT 1 FROM ${name(LOG_TRANSACTION)} WHERE slot = 1);`;
+    const stamped = `SELECT RAISE(ABORT, ${literal(`a logged write of ${description.table} runs outside a transaction: run it in a transaction`)}) WHERE NOT EXISTS (SELECT 1 FROM ${name(LOG)} WHERE sequence = (SELECT max(sequence) FROM ${name(LOG)}) AND kind IN ('begin', 'change'));`;
     const scoped =
         description.scope === undefined
             ? `${stamped}
@@ -126,16 +112,13 @@ function logUpdate(
     moved: string,
     name: (table: string) => string,
 ): string {
-    // read the transaction and the time its connection's clock stamped on it
-    const transaction = `(SELECT id FROM ${name(LOG_TRANSACTION)} WHERE slot = 1)`;
-    const now = `(SELECT changed_at FROM ${name(LOG_TRANSACTION)} WHERE slot = 1)`;
-
     // take the old values of an update's changed columns, testing each column once
     const previous = changedValues(description);
 
-    return `INSERT INTO ${name(LOG)} ("transaction", "table", key, operation, "row", previous, scope, retention, changed_at)
+    return `INSERT INTO ${name(LOG)} ("transaction", kind, "table", key, operation, "row", previous, scope, retention, changed_at)
             SELECT
-                ${transaction},
+                open."transaction",
+                'change',
                 ${literal(description.table)},
                 ${moveSide(recordedKey(description, "OLD"), recordedKey(description, "NEW"))},
                 CASE WHEN NOT image.moved THEN 'update' WHEN step.number = 1 THEN 'delete' ELSE 'insert' END,
@@ -143,11 +126,17 @@ function logUpdate(
                 CASE WHEN image.moved THEN NULL ELSE ${previous} END,
                 ${moveSide(rowScope(description, "OLD", name), rowScope(description, "NEW", name))},
                 ${literal(description.retention)},
-                ${now}
+                open.changed_at
             FROM (SELECT ${recordedRow(description, "NEW")} AS new, ${recordedRow(description, "OLD")} AS old, (${moved}) AS moved) AS image,
-                (SELECT 1 AS number UNION ALL SELECT 2) AS step
+                (SELECT 1 AS number UNION ALL SELECT 2) AS step,
+                ${openEntry(name)} AS open
             WHERE step.number = 1 OR image.moved
             ORDER BY step.number;`;
+}
+
+/** Select the open transaction's last entry. */
+function openEntry(name: (table: string) => string): string {
+    return `(SELECT "transaction", changed_at FROM ${name(LOG)} WHERE sequence = (SELECT max(sequence) FROM ${name(LOG)}))`;
 }
 
 /** Take an old row's value for a move's deletion, its first entry, and the new row's otherwise. */
@@ -162,13 +151,10 @@ function logEntry(
     source: "NEW" | "OLD",
     name: (table: string) => string,
 ): string {
-    // read the transaction and the time its connection's clock stamped on it
-    const transaction = `(SELECT id FROM ${name(LOG_TRANSACTION)} WHERE slot = 1)`;
-    const now = `(SELECT changed_at FROM ${name(LOG_TRANSACTION)} WHERE slot = 1)`;
-
-    return `INSERT INTO ${name(LOG)} ("transaction", "table", key, operation, "row", previous, scope, retention, changed_at)
+    return `INSERT INTO ${name(LOG)} ("transaction", kind, "table", key, operation, "row", previous, scope, retention, changed_at)
             SELECT
-                ${transaction},
+                open."transaction",
+                'change',
                 ${literal(description.table)},
                 ${recordedKey(description, source)},
                 ${operation},
@@ -176,7 +162,8 @@ function logEntry(
                 NULL,
                 ${rowScope(description, source, name)},
                 ${literal(description.retention)},
-                ${now};`;
+                open.changed_at
+            FROM ${openEntry(name)} AS open;`;
 }
 
 /** Read a recorded column of a row image as JSON takes it. */

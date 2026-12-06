@@ -2,9 +2,10 @@ import type { SpanContext } from "@destack/telemetry";
 import { quote } from "../dialect/quote.ts";
 import { placed } from "../sql/index.ts";
 import type { Session } from "../database/session.ts";
-import { present, schema, Uuid } from "@destack/schema";
+import { type JsonObject, type JsonValue, Uuid } from "@destack/schema";
 import type { DatabaseConnectionState } from "../database/connection.ts";
-import { CHANGED_AT_SETTING, COMMIT_TOKEN_SETTING, LOG, LOG_TRANSACTION } from "./schema.ts";
+import { CHANGED_AT_SETTING, COMMIT_TOKEN_SETTING, LOG, LOG_START } from "./schema.ts";
+import type { LogReplay, Watermark } from "./position.ts";
 import { relation } from "../table/namespace.ts";
 import { LogColumn } from "./position.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
@@ -19,6 +20,32 @@ interface CommitToken {
     isLogged: Promise<boolean>;
 }
 
+/** A transaction's writer and watermarks. */
+interface Attribution {
+    /** The actor as JSON text or null. */
+    readonly actor: string | null;
+    /** The watermarks as JSON text. */
+    readonly after: string;
+}
+
+/** An encoded change entry of a log-only table. */
+export interface StagedChange {
+    /** The table's SQL name. */
+    readonly table: string;
+    /** The encoded primary key in key order. */
+    readonly key: readonly JsonValue[];
+    /** Insert or update. */
+    readonly operation: "insert" | "update";
+    /** The encoded row by column name. */
+    readonly row: JsonObject;
+    /** The prior values an update changed or null for an insert. */
+    readonly previous: JsonObject | null;
+    /** The row's scope. */
+    readonly scope: string;
+    /** How long the log keeps the entry. */
+    readonly retention: string;
+}
+
 /** The first and last sequence a transaction stamped on its log entries. */
 interface LogStamp {
     /** The first sequence, absent where SQLite's one writer leaves no gap to check. */
@@ -27,7 +54,7 @@ interface LogStamp {
     readonly last: number;
 }
 
-/** A transaction's log identity: a SQLite marker, else PostgreSQL's transaction id. */
+/** A transaction's log identity. */
 export class TransactionIdentity {
     /** The session the transaction runs in. */
     readonly #session: Session;
@@ -35,16 +62,18 @@ export class TransactionIdentity {
     readonly #connection: DatabaseConnectionState;
     /** The span the transaction runs in, which a pass its changes wake links to. */
     readonly #span: SpanContext | undefined;
-    /** The stamped SQLite marker, absent before the first logged write. */
+    /** The id of SQLite's begin entry. */
     #stamped: Promise<string | undefined> | undefined;
     /** The PostgreSQL transaction's stamped time, absent before its first logged write. */
     #timed: Promise<unknown> | undefined;
-    /** PostgreSQL's transaction identifier, read once per transaction. */
-    #id: Promise<string> | undefined;
     /** The token PostgreSQL's commit notification sends back, while the connection listens. */
     #token: CommitToken | undefined;
     /** The sequences the closed transaction stamped, absent when it logged nothing. */
     #stamp: Promise<LogStamp | undefined> | undefined;
+    /** The transaction's writer and watermarks. */
+    #attribution: Attribution | undefined;
+    /** The results of the request the transaction runs. */
+    #replay: LogReplay | undefined;
 
     /** Prepare the identity of a transaction in a session. */
     constructor(session: Session, connection: DatabaseConnectionState) {
@@ -53,13 +82,11 @@ export class TransactionIdentity {
         this.#span = connection.transactionSpans.current();
     }
 
-    /** Read the identity, stamping it as PostgreSQL's `pg_current_xact_id` assigns it. */
+    /** Read SQLite's identity and stamp it. */
     async id(): Promise<string | undefined> {
-        // assign PostgreSQL's id, else stamp the SQLite marker, absent without a log
+        // leave PostgreSQL's open transaction unnumbered
         if (this.#session.dialect === "postgresql") {
-            this.#id ??= this.#assigned();
-
-            return await this.#id;
+            return undefined;
         }
         await this.stamp();
 
@@ -99,6 +126,71 @@ export class TransactionIdentity {
         return isLogged ? undefined : this.#stamped;
     }
 
+    /** Record the transaction's writer and watermarks once. */
+    attribute(actor: JsonValue | null, after: readonly Watermark[]): void {
+        this.#attribution ??= {
+            actor: actor === null ? null : JSON.stringify(actor),
+            after: JSON.stringify(after),
+        };
+    }
+
+    /** Record a request's results on the begin entry. */
+    record(replay: LogReplay): void {
+        // refuse a second request
+        const recorded = this.#replay;
+        if (
+            recorded !== undefined &&
+            (recorded.caller !== replay.caller || recorded.request !== replay.request)
+        ) {
+            throw new TypeError("cannot record two requests in one transaction");
+        }
+
+        // append the results and stamp the transaction
+        this.#replay = { ...replay, results: [...(recorded?.results ?? []), ...replay.results] };
+        void this.stamp();
+    }
+
+    /** The results the transaction records so far. */
+    get replay(): LogReplay | undefined {
+        return this.#replay;
+    }
+
+    /** Restore the results recorded before a rolled back savepoint. */
+    restore(replay: LogReplay | undefined): void {
+        this.#replay = replay;
+    }
+
+    /** Append change entries of log-only tables. */
+    async append(changes: readonly StagedChange[]): Promise<void> {
+        // stage PostgreSQL's entries with the trigger entries
+        if (this.#session.dialect === "postgresql") {
+            void this.stamp();
+            await this.#session.run(
+                `SELECT ${placed(`${LOG}_insert`, this.#connection)}($1::JSONB)`,
+                [JSON.stringify(changes)],
+            );
+
+            return;
+        }
+
+        // append SQLite's entries past its begin entry
+        const transaction = await this.id();
+        if (transaction === undefined) {
+            throw new TypeError("cannot append changes to a database without a log");
+        }
+        const log = quote(relation(LOG, this.#connection.namespace));
+        await this.#session.run(
+            `INSERT INTO ${log} ("transaction", kind, "table", key, operation, "row", previous, scope, retention, changed_at)
+                SELECT started."transaction", 'change', change.value ->> '$.table', json_extract(change.value, '$.key'),
+                    change.value ->> '$.operation', json_extract(change.value, '$.row'), json_extract(change.value, '$.previous'),
+                    change.value ->> '$.scope', change.value ->> '$.retention', started.changed_at
+                FROM json_each(?) AS change, ${log} AS started
+                WHERE started.sequence = ?
+                ORDER BY change.key`,
+            [JSON.stringify(changes), Number(transaction)],
+        );
+    }
+
     /** Forget a stamp that a rolled back savepoint undid. */
     unstamp(): void {
         this.abandon();
@@ -133,51 +225,113 @@ export class TransactionIdentity {
 
     /** Update written searched tables' full text, then stamp the transaction's log entries. */
     async close(written: ReadonlySet<string>): Promise<void> {
-        // surface a failed PostgreSQL time, and stamp in statement order ahead of the commit
+        // stamp a PostgreSQL commit in statement order
         if (this.#session.dialect === "postgresql") {
+            if (this.#timed === undefined) {
+                return;
+            }
             await this.#timed;
             const token = this.#token;
+            const attribution = this.#attribution;
+            const stamp = this.#session
+                .values(
+                    `SELECT first, last FROM ${placed(`${LOG}_stamp`, this.#connection)}($1::JSONB, $2::JSONB, $3, $4, $5::JSONB)`,
+                    [attribution?.actor ?? null, attribution?.after ?? null, ...this.#recorded()],
+                )
+                .then(([row]) =>
+                    row === undefined
+                        ? undefined
+                        : { first: LogColumn.integer(row[0]), last: LogColumn.integer(row[1]) },
+                );
+            stamp.catch(() => undefined);
+
+            // tag the transaction's span with its begin entry's id
+            const { transactionSpans } = this.#connection;
+            void stamp.then(
+                (stamped) =>
+                    stamped === undefined
+                        ? undefined
+                        : transactionSpans.add(String(stamped.first), this.#span),
+                () => undefined,
+            );
+
+            // tell the token whether the commit logged
             if (token !== undefined) {
-                const stamp = this.#session
-                    .values(
-                        `SELECT first, last FROM ${placed(`${LOG}_stamp`, this.#connection)}()`,
-                        [],
-                    )
-                    .then(([row]) =>
-                        row === undefined
-                            ? undefined
-                            : { first: LogColumn.integer(row[0]), last: LogColumn.integer(row[1]) },
-                    );
-                stamp.catch(() => undefined);
                 token.isLogged = stamp.then((stamped) => stamped !== undefined);
                 token.isLogged.catch(() => undefined);
-                this.#stamp = stamp;
             }
+            this.#stamp = stamp;
 
             return;
         }
 
         // leave a transaction that logged nothing
-        if ((await this.#stamped) === undefined) {
+        const transaction = await this.#stamped;
+        if (transaction === undefined && this.#replay !== undefined) {
+            throw new TypeError("cannot record results in a database without a log");
+        } else if (transaction === undefined) {
             return;
         }
 
-        // update the full-text rows of the written tables with a full-text index, then clear the marker
+        // update the full-text rows of the written tables with a full-text index
         const indexed = new Map(
             [...this.#connection.fullText].filter(([name]) => written.has(name)),
         );
-        await FullTextIndex.update(this.#session, indexed, this.#connection.namespace);
-        const { namespace } = this.#connection;
-        const marker = quote(relation(LOG_TRANSACTION, namespace));
-        const log = quote(relation(LOG, namespace));
-        const [cleared] = await this.#session.all(
-            `DELETE FROM ${marker} WHERE slot = 1 RETURNING (SELECT max(sequence) FROM ${log}) AS sequence`,
-            [],
+        await FullTextIndex.update(
+            this.#session,
+            indexed,
+            Number(transaction),
+            this.#connection.namespace,
         );
-        const last = LogColumn.nullableInteger(
-            present(cleared, "the transaction marker")["sequence"],
+
+        // record the attribution and the request's results on the begin entry
+        const log = quote(relation(LOG, this.#connection.namespace));
+        const attribution = this.#attribution;
+        if (attribution !== undefined || this.#replay !== undefined) {
+            await this.#session.run(
+                `UPDATE ${log} SET actor = ?, after = ?, caller = ?, request = ?, results = ? WHERE sequence = ?`,
+                [
+                    attribution?.actor ?? null,
+                    attribution?.after ?? null,
+                    ...this.#recorded(),
+                    Number(transaction),
+                ],
+            );
+        }
+
+        // append the commit entry or remove a bare begin
+        const [committed] = await this.#session.values(
+            `INSERT INTO ${log} ("transaction", kind, changed_at)
+                SELECT started."transaction", 'commit', started.changed_at
+                FROM ${log} AS started
+                WHERE started.sequence = ? AND (started.results IS NOT NULL OR started.sequence < (SELECT max(sequence) FROM ${log}))
+                RETURNING sequence`,
+            [Number(transaction)],
         );
-        this.#stamp = Promise.resolve(last === null ? undefined : { first: undefined, last });
+        if (committed === undefined) {
+            await this.#session.run(`DELETE FROM ${log} WHERE sequence = ?`, [Number(transaction)]);
+            this.#stamp = Promise.resolve(undefined);
+
+            return;
+        }
+        this.#stamp = Promise.resolve({ first: undefined, last: LogColumn.integer(committed[0]) });
+    }
+
+    /** Read the error the closing stamp failed with. */
+    async failure(): Promise<unknown> {
+        return await this.#stamp?.then(
+            () => undefined,
+            (error: unknown) => error,
+        );
+    }
+
+    /** Encode the recorded request as the begin entry's columns. */
+    #recorded(): [string | null, string | null, string | null] {
+        const replay = this.#replay;
+
+        return replay === undefined
+            ? [null, null, null]
+            : [replay.caller, replay.request, JSON.stringify(replay.results)];
     }
 
     /** Read a committed transaction's last sequence once the watch knows every earlier commit. */
@@ -196,10 +350,10 @@ export class TransactionIdentity {
         const { commits } = this.#connection;
         let timed: Promise<unknown[][]>;
         if (!commits.isShared) {
-            timed = this.#session.values(
-                "SELECT pg_current_xact_id()::TEXT, set_config($1, $2, true)",
-                [CHANGED_AT_SETTING, time],
-            );
+            timed = this.#session.values("SELECT set_config($1, $2, true)", [
+                CHANGED_AT_SETTING,
+                time,
+            ]);
         }
         // set the token beside the time, for the stamp trigger's commit notification to send
         else {
@@ -210,38 +364,25 @@ export class TransactionIdentity {
                 isLogged: Promise.resolve(false),
             };
             timed = this.#session.values(
-                "SELECT pg_current_xact_id()::TEXT, set_config($1, $2, true), set_config($3, $4, true)",
+                "SELECT set_config($1, $2, true), set_config($3, $4, true)",
                 [CHANGED_AT_SETTING, time, COMMIT_TOKEN_SETTING, value],
             );
         }
 
-        // keep the span the transaction runs in under the id PostgreSQL assigned
-        const { transactionSpans } = this.#connection;
-        const kept = timed.then(([row]) =>
-            transactionSpans.add(schema.string().parse(row?.[0]), this.#span),
-        );
-
         // surface a failure at the close
-        kept.catch(() => undefined);
+        timed.catch(() => undefined);
 
-        return kept;
+        return timed;
     }
 
-    /** Read PostgreSQL's transaction id, assigning it. */
-    async #assigned(): Promise<string> {
-        const [row] = await this.#session.all("SELECT pg_current_xact_id()::TEXT AS id", []);
-
-        return schema.string().parse(row?.["id"]);
-    }
-
-    /** Write the SQLite marker the change triggers stamp each entry with, once the log exists. */
+    /** Append the SQLite begin entry the change triggers read. */
     async #mark(): Promise<string | undefined> {
         // look for the log once per connection
         const connection = this.#connection;
         if (connection.logging === "unknown") {
             const found = await this.#session.values(
                 "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = ?",
-                [relation(LOG_TRANSACTION, connection.namespace)],
+                [relation(LOG, connection.namespace)],
             );
             connection.logging = found.length > 0 ? "logged" : "unlogged";
         }
@@ -249,13 +390,20 @@ export class TransactionIdentity {
             return undefined;
         }
 
-        // write the marker
-        const marker = quote(relation(LOG_TRANSACTION, connection.namespace));
-        const id = Uuid.v7(connection.environment);
-        await this.#session.run(`INSERT INTO ${marker} (slot, id, changed_at) VALUES (1, ?, ?)`, [
-            id,
-            connection.clock.now(),
-        ]);
+        // append the begin entry past every earlier entry
+        const log = quote(relation(LOG, connection.namespace));
+        const start = quote(relation(LOG_START, connection.namespace));
+        const [row] = await this.#session.values(
+            `INSERT INTO ${log} (sequence, "transaction", kind, changed_at)
+                SELECT next.sequence, CAST(next.sequence AS TEXT), 'begin', ?
+                FROM (SELECT max(
+                    COALESCE((SELECT max(sequence) FROM ${log}), 0),
+                    COALESCE((SELECT max(sequence) FROM ${start}), 0)
+                ) + 1 AS sequence) AS next
+                RETURNING "transaction"`,
+            [connection.clock.now()],
+        );
+        const id = LogColumn.text(row?.[0]);
         connection.transactionSpans.add(id, this.#span);
 
         return id;

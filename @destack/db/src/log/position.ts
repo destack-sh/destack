@@ -1,8 +1,8 @@
 import { sql, type SQL } from "../sql/index.ts";
-import { schema } from "@destack/schema";
+import { type JsonValue, schema } from "@destack/schema";
 import type { Dialect } from "../dialect/dialect.ts";
 import { DatabaseError } from "../error/error.ts";
-import { LOG, LOG_EPOCH, LOG_START, LOG_TRANSACTION } from "./schema.ts";
+import { LOG, LOG_EPOCH, LOG_START } from "./schema.ts";
 
 /** The log's columns, read by the driver types they return, since the log writes them all. */
 export const LogColumn = {
@@ -125,6 +125,16 @@ export const Watermark = schema.object({
 /** A position in one scope's log. */
 export type Watermark = schema.Infer<typeof Watermark>;
 
+/** A request's results a retry replays. */
+export interface LogReplay {
+    /** The authenticated caller. */
+    readonly caller: string;
+    /** The request's key among the caller's requests. */
+    readonly request: string;
+    /** The results in call order. */
+    readonly results: readonly JsonValue[];
+}
+
 /** The log's head as selection fields: log, epoch, latest sequence and log start. */
 export function headFields(dialect: Dialect): {
     readonly log: SQL<string>;
@@ -132,12 +142,11 @@ export function headFields(dialect: Dialect): {
     readonly logged: SQL<number | null>;
     readonly logStart: SQL<number>;
 } {
-    // read SQLite's latest entry outside the open transaction
+    // read SQLite's latest commit entry
     const log = sql.relation(LOG);
     const logged =
         dialect === "sqlite"
-            ? sql`(SELECT sequence FROM ${log} AS entry WHERE ${committedEntry(dialect, sql`entry`)}
-                ORDER BY sequence DESC LIMIT 1)`
+            ? sql`(SELECT sequence FROM ${log} WHERE kind = 'commit' ORDER BY sequence DESC LIMIT 1)`
             : sql`(SELECT max(sequence) FROM ${log})`;
 
     return {
@@ -155,11 +164,10 @@ export function headFields(dialect: Dialect): {
     };
 }
 
-/** Require a log entry to be committed: outside SQLite's open transaction. */
+/** Require a log entry to be committed. */
 export function committedEntry(dialect: Dialect, entry: SQL): SQL {
     return dialect === "sqlite"
-        ? sql`NOT EXISTS (SELECT 1 FROM ${sql.relation(LOG_TRANSACTION)} AS marker
-            WHERE marker.slot = 1 AND marker.id = ${entry}."transaction")`
+        ? sql`${entry}.sequence <= (SELECT sequence FROM ${sql.relation(LOG)} WHERE kind = 'commit' ORDER BY sequence DESC LIMIT 1)`
         : sql`TRUE`;
 }
 

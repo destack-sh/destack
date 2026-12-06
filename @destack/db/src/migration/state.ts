@@ -16,7 +16,14 @@ import { AggregateDescription } from "../aggregate/description.ts";
 import { DependentDescription } from "../dependent/description.ts";
 import { dialectSQL, inline, placed, sql } from "../sql/index.ts";
 import { boundedName, qualify, relation } from "../table/namespace.ts";
-import { describeLog, loggedKey, REPLICA_COLUMN } from "../log/schema.ts";
+import {
+    DATABASE_FORMAT,
+    describeLog,
+    LOG,
+    LOG_EPOCH,
+    loggedKey,
+    REPLICA_COLUMN,
+} from "../log/schema.ts";
 import { integer } from "../table/column.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -231,9 +238,30 @@ export function declareState(
     dialect: Dialect,
     options: DeclareOptions = {},
 ): TableState[] {
+    // refuse a stored table referencing a log-only one
+    const logged = new Set(
+        tables
+            .filter((table) => table[TABLE].storage === "log")
+            .map((table) => table[TABLE].sqlName),
+    );
+    const stored = tables.filter((table) => table[TABLE].storage === "table");
+    const [reference] = (logged.size === 0 ? [] : stored).flatMap((table) =>
+        describeTable(table, dialect).constraints.flatMap((constraint) =>
+            constraint.kind === "foreignKey" && logged.has(constraint.table)
+                ? [{ table: table[TABLE].sqlName, references: constraint.table }]
+                : [],
+        ),
+    );
+    if (reference !== undefined) {
+        throw DatabaseError.of(
+            "MIGRATION_BROKEN",
+            `table '${reference.table}' is invalid: references '${reference.references}', which lives only in the log`,
+        );
+    }
+
     // add foreign keys to tables this database has and leave other references logical
     const isReplica = options.isReplica === true;
-    const declared = expandMultikeyIndexes(tables);
+    const declared = expandMultikeyIndexes(stored);
     const local = new Set(isReplica ? [] : declared.map((table) => table[TABLE].sqlName));
     const replicated = options.replicated ?? new Set<string>();
     const { packages } = options;
@@ -422,6 +450,35 @@ export interface Replication {
     readonly table: string;
     /** Whether the table replicates another database's table. */
     readonly isReplicated: boolean;
+}
+
+/** Refuse a log of an older format. */
+export async function refuseOlderFormat(
+    database: DatabaseConnection,
+    tables: readonly string[],
+): Promise<void> {
+    // accept a database without a log
+    const { namespace } = database.state;
+    if (!tables.includes(relation(LOG, namespace))) {
+        return;
+    }
+
+    // read the whole epoch row
+    const rows = tables.includes(relation(LOG_EPOCH, namespace))
+        ? await database.execute(
+              sql`SELECT * FROM ${sql.relation(LOG_EPOCH)} WHERE slot = 1`,
+              schema.looseObject({ format: schema.number().exactOptional() }),
+          )
+        : [];
+    const format = rows[0]?.format;
+
+    // refuse an older or missing format
+    if (format === undefined || format < DATABASE_FORMAT) {
+        throw DatabaseError.of(
+            "MIGRATION_BROKEN",
+            `the database's format is older than version '${DATABASE_FORMAT}': create the database again`,
+        );
+    }
 }
 
 /** Read which applied tables are replicas, by name, without decoding their full states. */

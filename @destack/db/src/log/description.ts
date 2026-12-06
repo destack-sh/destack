@@ -1,7 +1,7 @@
 import { schema } from "@destack/schema";
 
-/** How long a table's committed changes stay in the log. */
-export const ChangeRetention = schema.enum(["none", "window", "history"]);
+/** How long a table's changes stay. */
+export const ChangeRetention = schema.enum(["none", "window", "history", "checkpoint"]);
 /** How long a table's committed changes stay in the log. */
 export type ChangeRetention = schema.Infer<typeof ChangeRetention>;
 
@@ -9,8 +9,8 @@ export type ChangeRetention = schema.Infer<typeof ChangeRetention>;
 export const ChangeDescription = schema.object({
     /** The table's SQL name. */
     table: schema.string().min(1),
-    /** Whether changes outlive the compaction window. */
-    retention: schema.enum(["window", "history"]),
+    /** How changes outlive the compaction window. */
+    retention: schema.enum(["window", "history", "checkpoint"]),
     /** Whether rows are only ever inserted: updates are refused and deletes are not logged. */
     appendOnly: schema.literal(true).exactOptional(),
     /** The primary key's SQL column names in key order. */

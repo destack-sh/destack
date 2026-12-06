@@ -196,7 +196,7 @@ test("log in commit order", async () => {
         "changes after '0' not found: they were compacted, so list the tables again",
     ]);
     const history = await database.execute(
-        sql`SELECT "table" FROM ${sql.relation("__destack_log")} ORDER BY sequence`,
+        sql`SELECT "table" FROM ${sql.relation("__destack_log")} WHERE kind = 'change' ORDER BY sequence`,
         schema.object({ table: schema.string() }),
     );
     expect(history.map((entry) => entry.table)).toEqual([
@@ -322,6 +322,28 @@ test("read uncommitted own changes", async () => {
     ).toEqual([[["update", { id: "a" }, "Renamed"]], [["delete", { id: "a" }, undefined]]]);
 });
 
+onSqlite("derive the head past the connection's own commit", async () => {
+    // commit a note after a head read
+    const { database, simulation } = await open();
+    await database.log.position();
+    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
+
+    // read the position, revisions and notes
+    const before = await Recording.read(simulation.telemetry);
+    const { sequence } = await database.log.position();
+    const revisions = await database.log.read({ tables: [revision], after: 0 });
+    const notes = await database.log.read({ tables: [note], after: 0 });
+    const statements = (await Recording.read(simulation.telemetry))
+        .since(before)
+        .count(TestDatabase.statements(database));
+    expect({
+        sequence,
+        revisions: [revisions.changes.length, revisions.sequence],
+        notes: [notes.changes.length, notes.sequence],
+        statements,
+    }).toEqual({ sequence: 3, revisions: [0, 3], notes: [1, 3], statements: 1 });
+});
+
 test("keep the log id across restores", async () => {
     // renew the epoch as a restore does, beside another database's log
     const world = testSimulation();
@@ -385,7 +407,7 @@ test("compact past the window", async () => {
     expect({ compacted, waiting, due }).toEqual({
         compacted: { next: logged + window, statements: 2 },
         waiting: { next: logged + window, statements: 0 },
-        due: { next: logged + 2 * window + 1, statements: 8 },
+        due: { next: logged + 2 * window + 1, statements: 9 },
     });
 });
 
@@ -786,11 +808,11 @@ test("bound transactions by position", async () => {
         await transaction.update(note).set({ title: "v" }).where(eq(note.id, "a"));
     });
 
-    // read the transaction's positions and times
+    // read the positions and times of each entry
     const bounds = await database.log.bounds(before + 1);
     expect([bounds.before, bounds.after, bounds.startedAt <= bounds.committedAt]).toEqual([
         before,
-        before + 2,
+        before + 4,
         true,
     ]);
 });
@@ -1012,7 +1034,7 @@ test("cache the log position", async () => {
     expect({ warm, afterLease, afterNote }).toEqual({
         warm: { sequence: 0, statements: 0 },
         afterLease: { sequence: 0, statements: 0 },
-        afterNote: { sequence: 1, statements: 0 },
+        afterNote: { sequence: 3, statements: 0 },
     });
 });
 
@@ -1137,8 +1159,8 @@ onSqlite("read the position again after another connection commits", async () =>
     expect({ cold, warm, theirs, own }).toEqual({
         cold: { sequence: 0, statements: 1 },
         warm: { sequence: 0, statements: 0 },
-        theirs: { sequence: 1, statements: 1 },
-        own: { sequence: 2, statements: 0 },
+        theirs: { sequence: 3, statements: 1 },
+        own: { sequence: 6, statements: 0 },
     });
 });
 
@@ -1342,14 +1364,20 @@ onPostgresql(
         );
         await committing;
 
-        // read the last commit at once through its writer's pool
-        expect((await storage.database.log.position()).sequence).toBe(total);
+        // read the last commit through its writer's pool
+        const commits = 1 + WRITERS * COMMITS;
+        expect((await storage.database.log.position()).sequence).toBe(total + 2 * commits);
 
-        // number every change once, without gaps
+        // number each entry once without gaps
         await following;
-        expect(followed.map((change) => change.sequence)).toEqual(
-            Array.from({ length: total }, (_, index) => index + 1),
-        );
+        const numbered = [
+            2,
+            ...Array.from({ length: WRITERS * COMMITS }, (_, index) => [
+                3 + 4 * index + 2,
+                3 + 4 * index + 3,
+            ]).flat(),
+        ];
+        expect(followed.map((change) => change.sequence)).toEqual(numbered);
 
         // place each later update of the shared note at a higher position, with its higher count
         const counts = followed.flatMap((change) =>

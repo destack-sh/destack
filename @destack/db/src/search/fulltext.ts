@@ -3,7 +3,7 @@ import { literal, quote } from "../dialect/quote.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import type { Session } from "../database/session.ts";
 import type { TableState } from "../migration/state.ts";
-import { LOG, LOG_TRANSACTION } from "../log/schema.ts";
+import { LOG } from "../log/schema.ts";
 import { dialectSQL, inline, sql, type SQL, type SQLWrapper } from "../sql/index.ts";
 import { boundedName, relation } from "../table/namespace.ts";
 import { JsonValue, present, schema } from "@destack/schema";
@@ -281,6 +281,7 @@ export class FullTextIndex {
     static async update(
         session: Session,
         searched: ReadonlyMap<string, Table>,
+        begin: number,
         namespace?: string,
     ): Promise<void> {
         // read the transaction's changes of searched tables, last change of each row winning
@@ -288,14 +289,13 @@ export class FullTextIndex {
             return;
         }
         const log = quote(relation(LOG, namespace));
-        const marker = quote(relation(LOG_TRANSACTION, namespace));
         const tables = [...searched.keys()];
         const changes = await session.all(
             `SELECT "table", "key", operation, "row" FROM ${log}
-                WHERE "transaction" = (SELECT id FROM ${marker} WHERE slot = 1)
+                WHERE sequence > ? AND kind = 'change'
                 AND "table" IN (${tables.map(() => "?").join(", ")})
                 ORDER BY sequence`,
-            tables,
+            [begin, ...tables],
         );
         const latest = new Map<string, Map<string, { operation: string; row: string }>>();
         for (const change of changes) {

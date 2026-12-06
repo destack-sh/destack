@@ -208,7 +208,7 @@ onPostgresql(
             return { ...commit, isToken: token !== undefined && UUID.test(token) };
         });
         expect(commits).toEqual([
-            { kind: "commit", tables: [note[TABLE].sqlName], sequence: 1, isToken: true },
+            { kind: "commit", tables: [note[TABLE].sqlName], sequence: 3, isToken: true },
         ]);
     },
 );
@@ -313,7 +313,7 @@ onPostgresql(
             inFlight: simulation.scheduler.inFlight,
         }).toEqual({
             refused: "roll back",
-            received: [{ kind: "commit", tables: [note[TABLE].sqlName], sequence: 1, token: true }],
+            received: [{ kind: "commit", tables: [note[TABLE].sqlName], sequence: 3, token: true }],
             inFlight: 0,
         });
     },

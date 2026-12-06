@@ -5,7 +5,14 @@ import { multikeyIndexTriggers, rebuildMultikeyIndex } from "../multikey/trigger
 import { FullTextIndex } from "../search/fulltext.ts";
 import { aggregateTriggers } from "../aggregate/trigger.ts";
 import { dependentTriggers } from "../dependent/trigger.ts";
-import { createStamp, createState, deleteState, coversState, type TableState } from "./state.ts";
+import {
+    createStamp,
+    createState,
+    deleteState,
+    coversState,
+    STATE,
+    type TableState,
+} from "./state.ts";
 import * as statement from "./statement.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
@@ -197,12 +204,14 @@ export function planTables(input: PlanInput): TablePlan {
         throw unreachablePlan(problems);
     }
 
-    // reinstall the generated triggers of the changed tables around the steps
+    // reinstall the changed tables' triggers around the steps
+    const isCreated = input.existing.includes(relation(STATE, input.namespace));
     const triggers = reinstallTriggers(
         [...applied, ...followed],
         [...declared, ...followed],
         dialect,
         steps,
+        isCreated,
         input.namespace,
     );
 
@@ -717,13 +726,14 @@ function reinstallTriggers(
     declared: readonly TableState[],
     dialect: Dialect,
     steps: readonly TableStep[],
+    isCreated: boolean,
     namespace: string | undefined,
 ): { readonly before: string[]; readonly after: string[] } {
-    // leave the triggers of an unchanged database whose triggers have the current version
+    // leave the current triggers of an unchanged database
     const appliedBy = new Map(applied.map((state) => [state.table.name, state]));
     const isCurrent = (state: TableState) =>
         appliedBy.get(state.table.name)?.logVersion === state.logVersion;
-    if (steps.length === 0 && declared.every(isCurrent)) {
+    if (isCreated && steps.length === 0 && declared.every(isCurrent)) {
         return { before: [], after: [] };
     }
 

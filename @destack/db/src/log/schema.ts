@@ -5,6 +5,9 @@ import { DatabaseError } from "../error/error.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
 
+/** The version of a database's format on disk. */
+export const DATABASE_FORMAT = 5;
+
 /** How long a database's log keeps windowed changes: a week. */
 export const LOG_WINDOW_MILLISECONDS = 7 * 24 * 60 * 60_000;
 
@@ -21,7 +24,7 @@ export const LOG_START = "__destack_log_start";
 /** The SQL name of the readers' checkpoints: position, tables and how long each retains changes. */
 export const LOG_CHECKPOINT = "__destack_log_checkpoint";
 
-/** The SQL name of the log's identity: its identifier, its epoch and the database's scope. */
+/** The SQL name of the log's identity row. */
 export const LOG_EPOCH = "__destack_log_epoch";
 
 /** The SQL name of the replica write marker, set while a replica's transaction writes. */
@@ -36,12 +39,6 @@ export const CHANGED_AT_SETTING = "destack.changed_at";
 /** The transaction-local setting with the token a commit notification sends back to its writer. */
 export const COMMIT_TOKEN_SETTING = "destack.commit_token";
 
-/** The SQL name of the open SQLite transaction's identity. */
-export const LOG_TRANSACTION = "__destack_log_transaction";
-
-/** The SQL name of each logged transaction's actor: who wrote it, and for whom. */
-export const LOG_ACTOR = "__destack_log_actor";
-
 /** The log's tables, which have no change triggers. */
 export const LOG_TABLES: readonly string[] = [
     LOG,
@@ -49,8 +46,6 @@ export const LOG_TABLES: readonly string[] = [
     LOG_CHECKPOINT,
     LOG_EPOCH,
     LOG_REPLICA,
-    LOG_TRANSACTION,
-    LOG_ACTOR,
 ];
 
 /** The channel name of logged commits. */
@@ -145,18 +140,19 @@ export function createEpoch(namespace?: string): readonly string[] {
             slot INTEGER PRIMARY KEY CHECK (slot = 1),
             log TEXT NOT NULL,
             epoch TEXT NOT NULL,
+            format INTEGER NOT NULL,
             scope TEXT
         )`,
     ];
 }
 
-/** Start the log once at a first epoch, its identifier, with the row scope of unscoped tables. */
+/** Start the log once at a first epoch. */
 export function insertEpoch(epoch: string, namespace?: string, scope?: string): string {
     const table = quote(relation(LOG_EPOCH, namespace));
     const scoped = scope === undefined ? "NULL" : literal(scope);
 
-    return `INSERT INTO ${table} (slot, log, epoch, scope)
-        VALUES (1, ${literal(epoch)}, ${literal(epoch)}, ${scoped})
+    return `INSERT INTO ${table} (slot, log, epoch, format, scope)
+        VALUES (1, ${literal(epoch)}, ${literal(epoch)}, ${DATABASE_FORMAT}, ${scoped})
         ON CONFLICT (slot) DO NOTHING`;
 }
 

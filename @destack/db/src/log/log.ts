@@ -1,24 +1,25 @@
-import { sql, type SQL } from "../sql/index.ts";
+import { sql } from "../sql/index.ts";
 import { listed, Statement, textElements } from "../query/statement.ts";
-import { dialectSQL } from "../sql/sql.ts";
+import { dialectSQL, type SQLWrapper } from "../sql/sql.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { ReplicaMark } from "../database/transaction.ts";
 import { TABLE, type RowImage, Table } from "../table/table.ts";
 import type { Dialect } from "../dialect/dialect.ts";
-import { assertNever, DatabaseError } from "../error/error.ts";
+import { DatabaseError } from "../error/error.ts";
 import { SpanPath } from "@destack/environment";
 import {
+    CHANGED_AT_SETTING,
     COMMIT_LOCK,
     LOG_EPOCH,
     LOG_CHECKPOINT,
     LOG_START,
     LOG_REPLICA,
     LOG,
-    LOG_TRANSACTION,
-    LOG_ACTOR,
     insertEpoch,
 } from "./schema.ts";
 import { createLog } from "./trigger.ts";
+import { describeLog } from "./schema.ts";
+import type { StagedChange } from "./transaction.ts";
 import { LogEntry, type SequencedEntry } from "./entry.ts";
 import type { TailRead } from "./tail.ts";
 import {
@@ -27,6 +28,7 @@ import {
     LogColumn,
     selectHead,
     type LogPosition,
+    type LogReplay,
     Watermark,
 } from "./position.ts";
 import { Snapshot, type Rewind } from "./snapshot.ts";
@@ -39,11 +41,14 @@ import {
     type TransactionBounds,
     type TransactionPage,
     type TransactionSelection,
+    type LogWrite,
     type Write,
 } from "./change.ts";
 import {
+    canonicalize,
     Digest,
     type DigestCrypto,
+    type JsonObject,
     type JsonValue,
     mapValues,
     present,
@@ -89,9 +94,6 @@ export const LogClaim = {
 
 /** The default page size of a log read, in changes. */
 const PAGE_LIMIT = 1000;
-
-/** The column of each dialect's log holding an entry's write-order id. */
-const LOG_ID: Readonly<Record<Dialect, string>> = { sqlite: "rowid", postgresql: "id" };
 
 /** The hex digits of a layout digest: 128 bits, with negligible collisions among tables. */
 const LAYOUT_LENGTH = 32;
@@ -222,6 +224,24 @@ export class Log {
 
     /** Read the latest commit's position: the watch's while it knows it, else the log's head. */
     async position(): Promise<LogPosition> {
+        // take the watch's position or read the head
+        const { watched, version } = await this.#watched();
+
+        // count watched and read positions on the running spans
+        const { context } = this.database.state.environment.telemetry;
+        SpanPath.add(context.active(), {
+            "destack.log.position.watched": watched === undefined ? 0 : 1,
+            "destack.log.position.read": watched === undefined ? 1 : 0,
+        });
+
+        return watched ?? (await this.#position(version));
+    }
+
+    /** Read the position the watch knows and the SQLite data version. */
+    async #watched(): Promise<{
+        readonly watched: LogPosition | undefined;
+        readonly version: number | undefined;
+    }> {
         // take a SQLite file's watch before a transaction's writes, while no other connection committed
         const { commits } = this.database.state;
         const { transaction } = this.database.driver;
@@ -235,15 +255,7 @@ export class Log {
         // take a complete PostgreSQL watch outside a transaction
         const postgres = !isSqlite && transaction === undefined ? commits.position : undefined;
 
-        // count on the running spans how each position was answered: from the watch or by a head read
-        const watched = sqlite ?? postgres;
-        const { context } = this.database.state.environment.telemetry;
-        SpanPath.add(context.active(), {
-            "destack.log.position.watched": watched === undefined ? 0 : 1,
-            "destack.log.position.read": watched === undefined ? 1 : 0,
-        });
-
-        return watched ?? (await this.#position(version));
+        return { watched: sqlite ?? postgres, version };
     }
 
     /** Read the SQLite file's data version, which another connection's commit changes. */
@@ -356,30 +368,6 @@ export class Log {
         };
     }
 
-    /** Read the open transaction's log identifier as an SQL expression. */
-    stamp(): SQL {
-        // require an open transaction
-        if (!this.database.driver.transaction) {
-            throw new TypeError("cannot read the transaction identity outside a transaction");
-        }
-
-        // read the SQLite transaction stamp
-        const dialect = this.database.dialect;
-        if (dialect === "sqlite") {
-            return this.database.state.logging === "logged"
-                ? sql`(SELECT id FROM ${sql.relation(LOG_TRANSACTION)} WHERE slot = 1)`
-                : sql`NULL`;
-        }
-        // read PostgreSQL's transaction identifier
-        else if (dialect === "postgresql") {
-            return sql`pg_current_xact_id_if_assigned()::TEXT`;
-        }
-        // reject other dialects
-        else {
-            return assertNever(dialect);
-        }
-    }
-
     /** Write as a replica: log the rows a source already derived, deriving nothing again. */
     async asReplica<Value>(run: () => Promise<Value>): Promise<Value> {
         // require an open transaction
@@ -446,9 +434,24 @@ export class Log {
     async #read<Definition extends Table>(
         selection: ChangeSelection<Definition>,
     ): Promise<ChangePage<Definition>> {
+        // answer an empty page when no commit since wrote the tables
+        const tables = new Map(selection.tables.map((table) => [table[TABLE].sqlName, table]));
+        const { watched } = await this.#watched();
+        const { commits } = this.database.state;
+        const isUnwritten =
+            watched !== undefined &&
+            (selection.after >= watched.sequence ||
+                !commits.isWritten([...tables.keys()], selection.after));
+        if (isUnwritten) {
+            return {
+                changes: [],
+                sequence: Math.max(selection.after, watched.sequence),
+                isLast: true,
+            };
+        }
+
         // read the entries and bounds in one statement
         const limit = selection.limit ?? PAGE_LIMIT;
-        const tables = new Map(selection.tables.map((table) => [table[TABLE].sqlName, table]));
         const rows = await this.#entries(selection, tables, selection.after, { limit });
 
         // require a retained sequence
@@ -458,7 +461,10 @@ export class Log {
             compacted: LogColumn.integer(rows[0]?.["compacted"]),
         };
         const logStart = bounds.logStart;
-        const isCompacted = selection.tables.some((table) => table[TABLE].retention === "window");
+        const isCompacted = selection.tables.some(
+            (table) =>
+                table[TABLE].retention === "window" || table[TABLE].retention === "checkpoint",
+        );
         if (isCompacted && selection.after < logStart) {
             throw DatabaseError.of(
                 "CHANGES_NOT_FOUND",
@@ -493,45 +499,97 @@ export class Log {
         return { changes, sequence, isLast: changes.length < limit };
     }
 
-    /** Read the open transaction's identity, stamping it, absent outside a transaction or a log. */
-    async transaction(): Promise<string | undefined> {
-        return await this.database.driver.transaction?.identity.id();
-    }
-
-    /** Record the open transaction's actor and the watermarks it follows. */
-    async attribute(actor: JsonValue | null, after: readonly Watermark[]): Promise<void> {
-        // require the open transaction's identity
-        const id = await this.transaction();
-        if (id === undefined) {
-            throw new Error("cannot attribute the transaction: the log gives it no identity");
+    /** Record the open transaction's actor and watermarks. */
+    attribute(actor: JsonValue | null, after: readonly Watermark[]): void {
+        // require an open transaction
+        const transaction = this.database.driver.transaction;
+        if (transaction === undefined) {
+            throw new TypeError("cannot attribute a transaction outside a transaction");
         }
 
-        // record them once per transaction
-        await this.database.run(sql`
-            INSERT INTO ${sql.relation(LOG_ACTOR)} ("transaction", actor, after)
-            VALUES (${id}, ${actor === null ? null : JSON.stringify(actor)}, ${JSON.stringify(after)})
-            ON CONFLICT ("transaction") DO NOTHING
+        // record the first attribution on the begin entry
+        transaction.identity.attribute(actor, after);
+    }
+
+    /** Record a request's results on the open transaction's begin entry. */
+    record(replay: LogReplay): void {
+        // require an open transaction
+        const transaction = this.database.driver.transaction;
+        if (transaction === undefined) {
+            throw new TypeError("cannot record results outside a transaction");
+        }
+
+        // record them on the begin entry
+        transaction.identity.record(replay);
+    }
+
+    /** Append writes of a log-only table to the open transaction. */
+    async append<Definition extends Table>(
+        table: Definition,
+        writes: readonly LogWrite<Definition>[],
+    ): Promise<void> {
+        // require an open transaction and a log-only table
+        const transaction = this.database.driver.transaction;
+        const definition = table[TABLE];
+        if (transaction === undefined) {
+            throw new TypeError("cannot append changes outside a transaction");
+        } else if (definition.storage !== "log") {
+            throw new TypeError(
+                `cannot append changes of '${definition.sqlName}': its rows live in the table`,
+            );
+        }
+
+        // encode each write as a change entry
+        const { dialect } = this.database;
+        const description = present(describeLog(table), `the log of '${definition.sqlName}'`);
+        const scope = present(description.scope, `the scope column of '${definition.sqlName}'`);
+        const changes = writes.map((write): StagedChange => {
+            const row = imageOf(table, write.after, dialect);
+            const before =
+                write.operation === "update" ? imageOf(table, write.before, dialect) : null;
+
+            return {
+                table: definition.sqlName,
+                key: description.key.map((name) => present(row[name], `key column '${name}'`)),
+                operation: write.operation,
+                row,
+                previous: before === null ? null : changedValues(before, row),
+                scope: schema.string().parse(row[scope]),
+                retention: description.retention,
+            };
+        });
+
+        // append them and announce the table at the commit
+        await transaction.identity.append(changes);
+        transaction.written.add(definition.sqlName);
+    }
+
+    /** Read the results a request recorded. */
+    async replay(caller: string, request: string): Promise<readonly JsonValue[] | undefined> {
+        // look the request up on its unique key
+        const [row] = await this.database.all(sql`
+            SELECT results FROM ${sql.relation(LOG)}
+            WHERE caller = ${caller} AND request = ${request}
         `);
+        const results = row?.["results"] ?? null;
+
+        return results === null
+            ? undefined
+            : schema.array(schema.json()).parse(LogColumn.array(results, this.database.dialect));
     }
 
     /** Read the watermarks some transactions follow. */
     async after(transactions: readonly string[]): Promise<Watermark[]> {
-        // read each transaction once
-        const unique = [...new Set(transactions)];
-        const rows =
-            unique.length === 0
-                ? []
-                : await this.database.all(sql`
-                      SELECT after FROM ${sql.relation(LOG_ACTOR)}
-                      WHERE "transaction" IN (${sql.join(
-                          unique.map((id) => sql`${id}`),
-                          sql.raw(", "),
-                      )})
-                  `);
+        // read each transaction's begin entry once
+        const rows = await this.#begins(transactions);
 
-        // parse SQLite's text and PostgreSQL's JSON, each watermark once
+        // parse each attributed commit's watermarks once
         const watermarks = rows.flatMap((row) => {
+            // leave an unattributed commit
             const after = row["after"];
+            if (after === null) {
+                return [];
+            }
             const value: unknown = typeof after === "string" ? JSON.parse(after) : after;
 
             return schema.array(Watermark).parse(value);
@@ -542,18 +600,8 @@ export class Log {
 
     /** Read the actors of some logged transactions, by transaction, absent for one without. */
     async actors(transactions: readonly string[]): Promise<Map<string, JsonValue>> {
-        // read each transaction's actor once
-        const unique = [...new Set(transactions)];
-        const rows =
-            unique.length === 0
-                ? []
-                : await this.database.all(sql`
-                      SELECT "transaction", actor FROM ${sql.relation(LOG_ACTOR)}
-                      WHERE actor IS NOT NULL AND "transaction" IN (${sql.join(
-                          unique.map((id) => sql`${id}`),
-                          sql.raw(", "),
-                      )})
-                  `);
+        // read the begin entries with an actor
+        const rows = (await this.#begins(transactions)).filter((row) => row["actor"] !== null);
 
         return new Map(
             rows.map((row): [string, JsonValue] => {
@@ -566,34 +614,61 @@ export class Log {
         );
     }
 
+    /** Read the begin entries of some transactions by id. */
+    async #begins(transactions: readonly string[]): Promise<Record<string, unknown>[]> {
+        // read nothing for no transactions
+        const unique = [...new Set(transactions)];
+        if (unique.length === 0) {
+            return [];
+        }
+
+        // look each one up on the log's key
+        return await this.database.all(sql`
+            SELECT "transaction", actor, after FROM ${sql.relation(LOG)}
+            WHERE kind = 'begin' AND sequence IN (${sql.join(
+                unique.map((id) => sql`${Number(id)}`),
+                sql.raw(", "),
+            )})
+        `);
+    }
+
     /** Read the open transaction's own changes after a log id, in write order. */
     async readTransaction<Definition extends Table>(
         selection: TransactionSelection<Definition>,
     ): Promise<TransactionPage<Definition>> {
-        // stamp the transaction, which finds the log, then require the log and a transaction
+        // require a logged database and an open transaction
         const { dialect } = this.database;
         const after = selection.after ?? 0;
-        const transaction = await this.transaction();
+        const identity = this.database.driver.transaction?.identity;
+        const transaction = await identity?.id();
         if (dialect === "sqlite" && this.database.state.logging !== "logged") {
             throw new TypeError("cannot read written changes of an unlogged database");
         }
-        if (transaction === undefined) {
+        if (identity === undefined || (dialect === "sqlite" && transaction === undefined)) {
             return { changes: [], after };
         }
 
-        // read its entries after the log id in write order
+        // read the transaction's change entries in write order
         const byName = new Map(selection.tables.map((table) => [table[TABLE].sqlName, table]));
         const names = sql.join(
             [...byName.keys()].map((name) => sql`${name}`),
             sql`, `,
         );
-        const id = sql.raw(LOG_ID[dialect]);
-        const rows = await this.database.all(sql`
-            SELECT ${id} AS log_id, sequence, "transaction", "table", key, operation, "row", previous, scope, changed_at
-            FROM ${sql.relation(LOG)}
-            WHERE "transaction" = ${transaction} AND "table" IN (${names}) AND ${id} > ${after}
-            ORDER BY ${id}
-        `);
+        const rows = await this.database.all(
+            dialect === "sqlite"
+                ? sql`
+                    SELECT sequence AS log_id, sequence, "transaction", "table", key, operation, "row", previous, scope, changed_at
+                    FROM ${sql.relation(LOG)}
+                    WHERE sequence > ${Math.max(after, Number(transaction))} AND kind = 'change' AND "table" IN (${names})
+                    ORDER BY sequence
+                `
+                : sql`
+                    SELECT ordinal AS log_id, NULL AS sequence, NULL AS "transaction", "table", key, operation, "row", previous, scope,
+                        NULLIF(current_setting(${CHANGED_AT_SETTING}, true), '')::BIGINT AS changed_at
+                    FROM ${sql.relation(`${LOG}_staged`)}(${after}) AS staged
+                    WHERE "table" IN (${names})
+                `,
+        );
 
         // decode each entry, continuing after the last one read
         const changes = rows.map((row) => {
@@ -938,14 +1013,17 @@ export class Log {
     /** Delete old changes no checkpoint of their table keeps; answer the oldest left's time. */
     async compact(before: number, now: number): Promise<number | undefined> {
         return await this.database.transaction(async (transaction) => {
-            // find the newest removable change and the oldest windowed one
+            // find the commit of the newest removable change and the oldest windowed change
             const log = sql.relation(LOG);
             const [newestRow] = await transaction.all(sql`
                 SELECT
-                    max(CASE WHEN changed_at < ${before} THEN sequence END) AS sequence,
-                    min(changed_at) AS "changedAt"
-                FROM ${log}
-                WHERE retention = 'window' AND sequence IS NOT NULL
+                    (SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > removable.sequence) AS sequence,
+                    removable."changedAt"
+                FROM (
+                    SELECT max(CASE WHEN changed_at < ${before} THEN sequence END) AS sequence, min(changed_at) AS "changedAt"
+                    FROM ${log}
+                    WHERE retention IN ('window', 'checkpoint')
+                ) AS removable
             `);
             const newest = LogColumn.nullableInteger(newestRow?.["sequence"]);
             const oldest = LogColumn.nullableInteger(newestRow?.["changedAt"]) ?? undefined;
@@ -965,22 +1043,26 @@ export class Log {
                 )
             `);
 
-            // cap each table at its newest removable change and the earliest live checkpoint reading it, past its log start
-            const starts = sql.relation(LOG_START);
+            // retain a log-only table's changes until every checkpoint passes them
+            const isHeld = sql`max(entry.retention) = 'checkpoint'`;
             const held = sql`(
                 SELECT min(checkpoint.sequence) FROM ${checkpoints} AS checkpoint
-                WHERE checkpoint.expires_at > ${now} AND ${listed(sql`entry."table"`, sql`checkpoint.tables`)}
+                WHERE (checkpoint.expires_at > ${now} OR ${isHeld}) AND ${listed(sql`entry."table"`, sql`checkpoint.tables`)}
             )`;
-            const removable = sql`max(entry.sequence)`;
+
+            // cap each table at its removable changes and live checkpoints
+            const starts = sql.relation(LOG_START);
+            const started = sql`(SELECT sequence FROM ${starts} AS start WHERE start."table" = entry."table")`;
+            const removable = sql`(SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > max(entry.sequence))`;
+            const unheld = sql`CASE WHEN ${isHeld} THEN COALESCE(${started}, 0) ELSE ${removable} END`;
             const cap = dialectSQL({
-                sqlite: sql`min(${removable}, COALESCE(${held}, ${removable}))`,
-                postgresql: sql`LEAST(${removable}, COALESCE(${held}, ${removable}))`,
+                sqlite: sql`min(${removable}, COALESCE(${held}, ${unheld}))`,
+                postgresql: sql`LEAST(${removable}, COALESCE(${held}, ${unheld}))`,
             });
             const rows = await transaction.all(sql`
-                SELECT entry."table" AS "table", ${cap} AS cap,
-                    (SELECT sequence FROM ${starts} AS start WHERE start."table" = entry."table") AS "logStart"
+                SELECT entry."table" AS "table", ${cap} AS cap, ${started} AS "logStart"
                 FROM ${log} AS entry
-                WHERE entry.retention = 'window' AND entry.sequence IS NOT NULL AND entry.changed_at < ${before}
+                WHERE entry.retention IN ('window', 'checkpoint') AND entry.changed_at < ${before}
                 GROUP BY entry."table"
             `);
             const caps = rows
@@ -994,31 +1076,36 @@ export class Log {
                 return oldest;
             }
 
-            // forget the actors of the transactions this removes whole
+            // remove the capped changes
             const capped = sql`WITH caps ("table", cap) AS (VALUES ${sql.join(
                 caps.map(({ table, through }) => sql`(${table}, CAST(${through} AS BIGINT))`),
                 sql`, `,
             )})`;
-            const isRemoved = sql`entry.retention = 'window' AND entry.sequence <= (
-                SELECT cap FROM caps WHERE caps."table" = entry."table"
-            )`;
-            const actor = sql.relation(LOG_ACTOR);
-            await transaction.run(sql`
-                ${capped}
-                DELETE FROM ${actor}
-                WHERE "transaction" IN (SELECT entry."transaction" FROM ${log} AS entry WHERE ${isRemoved})
-                    AND NOT EXISTS (
-                        SELECT 1 FROM ${log} AS entry
-                        WHERE entry."transaction" = ${actor}."transaction" AND NOT COALESCE(${isRemoved}, false)
-                    )
-            `);
-
-            // remove the capped changes, and record each table's new log start
             await transaction.run(sql`
                 ${capped}
                 DELETE FROM ${log}
-                WHERE retention = 'window' AND sequence <= (SELECT cap FROM caps WHERE caps."table" = ${log}."table")
+                WHERE retention IN ('window', 'checkpoint') AND sequence <= (SELECT cap FROM caps WHERE caps."table" = ${log}."table")
             `);
+
+            // remove the begin and commit entries of empty transactions
+            await transaction.run(sql`
+                DELETE FROM ${log}
+                WHERE kind <> 'change'
+                    AND sequence < (SELECT max(sequence) FROM ${log} WHERE kind = 'commit')
+                    AND "transaction" NOT IN (SELECT "transaction" FROM ${log} WHERE kind = 'change')
+                    AND "transaction" NOT IN (
+                        SELECT "transaction" FROM ${log}
+                        WHERE kind = 'begin' AND results IS NOT NULL AND changed_at >= ${before}
+                    )
+            `);
+
+            // forget the requests past the window
+            await transaction.run(sql`
+                UPDATE ${log} SET caller = NULL, request = NULL, results = NULL
+                WHERE kind = 'begin' AND results IS NOT NULL AND changed_at < ${before}
+            `);
+
+            // record each table's new log start
             await transaction.run(sql`
                 INSERT INTO ${starts} ("table", sequence)
                 VALUES ${sql.join(
@@ -1028,11 +1115,11 @@ export class Log {
                 ON CONFLICT ("table") DO UPDATE SET sequence = excluded.sequence
             `);
 
-            // read when the oldest windowed change left was made
+            // read the time of the oldest windowed change left
             const [oldestRow] = await transaction.all(sql`
                 SELECT min(changed_at) AS "changedAt"
                 FROM ${log}
-                WHERE retention = 'window' AND sequence IS NOT NULL
+                WHERE retention = 'window'
             `);
 
             return LogColumn.nullableInteger(oldestRow?.["changedAt"]) ?? undefined;
@@ -1054,14 +1141,19 @@ export class Log {
 
     /** Read the positions and times of a change's transaction. */
     async bounds(sequence: number): Promise<TransactionBounds> {
-        // read the transaction's first and last change
+        // read the begin and commit entries around the entry
         const log = sql.relation(LOG);
         const [row] = await this.database.all(sql`
-            SELECT min(sequence) AS first, max(sequence) AS last,
-                min(changed_at) AS "startedAt", max(changed_at) AS "committedAt"
-            FROM ${log}
-            WHERE sequence = ${sequence}
-                OR "transaction" = (SELECT "transaction" FROM ${log} WHERE sequence = ${sequence})
+            SELECT started.sequence AS first, committed.sequence AS last,
+                started.changed_at AS "startedAt", committed.changed_at AS "committedAt"
+            FROM ${log} AS entry
+            JOIN ${log} AS started ON started.sequence = (
+                SELECT max(sequence) FROM ${log} WHERE sequence <= entry.sequence AND kind = 'begin'
+            )
+            JOIN ${log} AS committed ON committed.sequence = (
+                SELECT min(sequence) FROM ${log} WHERE sequence >= entry.sequence AND kind = 'commit'
+            )
+            WHERE entry.sequence = ${sequence}
         `);
         const bounds = {
             first: LogColumn.nullableInteger(row?.["first"]),
@@ -1095,11 +1187,14 @@ export class Log {
     ): Promise<Record<string, unknown>[]> {
         // read through the statement of the selection's shape
         const isScoped = selection.scopes !== undefined;
+        const isMatched = isScoped && selection.contains !== undefined;
         const statement =
             options.transaction === undefined
-                ? isScoped
-                    ? ENTRY_READS.scopedPage
-                    : ENTRY_READS.page
+                ? isMatched
+                    ? ENTRY_READS.matchedPage
+                    : isScoped
+                      ? ENTRY_READS.scopedPage
+                      : ENTRY_READS.page
                 : isScoped
                   ? ENTRY_READS.scopedRest
                   : ENTRY_READS.rest;
@@ -1110,6 +1205,7 @@ export class Log {
             scopes: JSON.stringify(selection.scopes ?? []),
             limit: options.limit ?? null,
             transaction: options.transaction ?? null,
+            contains: selection.contains ?? null,
         });
     }
 }
@@ -1154,12 +1250,13 @@ const SERIALIZE = new Statement(
 
 /** The statements reading log entries after a sequence: a page or a transaction's rest. */
 const ENTRY_READS = {
-    page: entryRead({ tables: "listed", isScoped: false, part: "page" }),
-    scopedPage: entryRead({ tables: "listed", isScoped: true, part: "page" }),
-    rest: entryRead({ tables: "listed", isScoped: false, part: "rest" }),
-    scopedRest: entryRead({ tables: "listed", isScoped: true, part: "rest" }),
-    every: entryRead({ tables: "every", isScoped: false, part: "page" }),
-    everyRest: entryRead({ tables: "every", isScoped: false, part: "rest" }),
+    page: entryRead({ tables: "listed", isScoped: false, isMatched: false, part: "page" }),
+    scopedPage: entryRead({ tables: "listed", isScoped: true, isMatched: false, part: "page" }),
+    matchedPage: entryRead({ tables: "listed", isScoped: true, isMatched: true, part: "page" }),
+    rest: entryRead({ tables: "listed", isScoped: false, isMatched: false, part: "rest" }),
+    scopedRest: entryRead({ tables: "listed", isScoped: true, isMatched: false, part: "rest" }),
+    every: entryRead({ tables: "every", isScoped: false, isMatched: false, part: "page" }),
+    everyRest: entryRead({ tables: "every", isScoped: false, isMatched: false, part: "rest" }),
 };
 
 /** Which entries a read takes: its tables, whether in listed scopes only, and which part. */
@@ -1168,6 +1265,8 @@ interface EntryShape {
     readonly tables: "listed" | "every";
     /** Whether the read keeps the listed scopes only. */
     readonly isScoped: boolean;
+    /** Whether the read keeps only rows whose image contains a text. */
+    readonly isMatched: boolean;
     /** A page up to a limit, or the rest of one transaction. */
     readonly part: "page" | "rest";
 }
@@ -1175,14 +1274,18 @@ interface EntryShape {
 /** Build the statement reading the head and some scopes' latest committed change. */
 function changedRead(isListed: boolean): Statement {
     return new Statement((value, { dialect }) => {
-        // seek each scope's newest committed entry on the log's scope index
+        // seek each scope's newest committed change on the scope index
+        const log = sql.relation(LOG);
         const inTables = isListed ? sql`AND ${listed(sql`"table"`, value("tables"))}` : sql``;
-        const seek = sql`(SELECT sequence FROM ${sql.relation(LOG)} AS entry
+        const seek = sql`(SELECT sequence FROM ${log} AS entry
             WHERE scope = wanted.value ${inTables}
-                AND sequence IS NOT NULL AND ${committedEntry(dialect, sql`entry`)}
+                AND ${committedEntry(dialect, sql`entry`)}
             ORDER BY sequence DESC LIMIT 1)`;
 
-        return sql`${selectHead(dialect)}, (SELECT max(${seek}) FROM ${textElements(value("scopes"), "wanted")}) AS changed`;
+        // answer the commit of the newest one
+        const newest = sql`(SELECT max(${seek}) FROM ${textElements(value("scopes"), "wanted")})`;
+
+        return sql`${selectHead(dialect)}, (SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > ${newest}) AS changed`;
     });
 }
 
@@ -1204,10 +1307,11 @@ function entryRead(shape: EntryShape): Statement {
             ), entries AS (
                 SELECT sequence, "transaction", "table", key, operation, "row", previous, scope, changed_at
                 FROM ${log}
-                WHERE sequence > ${value("after")}
+                WHERE sequence > ${value("after")} AND kind = 'change'
                     ${shape.part === "rest" ? sql`AND "transaction" = ${value("transaction")}` : sql``}
                     ${shape.tables === "listed" ? sql`AND ${listed(sql`"table"`, value("tables"))}` : sql``}
                     ${shape.isScoped ? sql`AND ${listed(sql`scope`, value("scopes"))}` : sql``}
+                    ${shape.isMatched ? contains(value("contains")) : sql``}
                 ORDER BY sequence
                 ${shape.part === "rest" ? sql`` : sql`LIMIT ${value("limit")}`}
             )
@@ -1217,6 +1321,14 @@ function entryRead(shape: EntryShape): Statement {
             ORDER BY entries.sequence
         `,
     );
+}
+
+/** Keep the entries whose row image contains a text. */
+function contains(text: SQLWrapper): SQLWrapper {
+    return dialectSQL({
+        sqlite: sql`AND instr("row", ${text}) > 0`,
+        postgresql: sql`AND strpos("row"::TEXT, ${text}) > 0`,
+    });
 }
 
 /** Decode a log entry through its table's columns. */
@@ -1248,6 +1360,47 @@ function decodeChange<Definition extends Table>(
     const before = decodeLogged(table, { ...entry.row, ...entry.previous }, dialect);
 
     return { ...common, operation: "update", before, after: logged };
+}
+
+/** Encode a row's logged values as the change triggers do. */
+function imageOf(
+    table: Table,
+    row: Readonly<Record<string, unknown>>,
+    dialect: Dialect,
+): JsonObject {
+    return Object.fromEntries(
+        Object.entries(table[TABLE].logged).map(([property, column]): [string, JsonValue] => {
+            // record a missing value as null
+            const { definition } = column;
+            const value = row[property];
+            if (value === null || value === undefined) {
+                return [definition.name, null];
+            }
+
+            // encode each value as the change triggers do
+            const encoded = definition.encode(value, dialect);
+            if (definition.kind === "json" && dialect === "postgresql") {
+                return [definition.name, schema.json().parse(JSON.parse(String(encoded)))];
+            } else if (definition.kind === "bigint" || definition.kind === "numeric") {
+                return [definition.name, String(encoded)];
+            } else if (encoded instanceof Uint8Array) {
+                return [definition.name, encoded.toHex()];
+            } else if (typeof encoded === "bigint") {
+                return [definition.name, String(encoded)];
+            }
+
+            return [definition.name, encoded];
+        }),
+    );
+}
+
+/** Take the prior values of the columns an update changed. */
+function changedValues(before: JsonObject, after: JsonObject): JsonObject {
+    return Object.fromEntries(
+        Object.entries(before).filter(
+            ([name, value]) => canonicalize(value) !== canonicalize(after[name] ?? null),
+        ),
+    );
 }
 
 /** Decode a logged row's values by column name through its logged columns. */

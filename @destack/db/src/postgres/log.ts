@@ -7,21 +7,20 @@ import {
     LOG,
     LOG_CHANNEL,
     LOG_EPOCH,
-    LOG_ACTOR,
     LOG_START,
     type LogDialect,
     COMMIT_LOCK,
 } from "../log/schema.ts";
 
-/** The transaction-local setting with the already stamped transaction. */
-const STAMPED_SETTING = "destack.stamped";
+/** The SQL name of a session's staged changes. */
+const STAGE = `pg_temp.${LOG}_stage`;
 
 /** The bytes of table names in one commit notification. */
 const NOTIFICATION_BYTES = 7_800;
 
 /** The PostgreSQL log: its tables, functions and triggers. */
 export const postgresLog: LogDialect = {
-    version: 2,
+    version: 4,
     create: () => createPostgresLog(),
     install: (table, description) => postgresLogTriggers(table, description),
     remove: (table) => [
@@ -33,81 +32,78 @@ export const postgresLog: LogDialect = {
 /** Create the PostgreSQL log, its log start and its functions. */
 function createPostgresLog(): readonly string[] {
     // create the log with its stamp and record functions
-    return [...createLogTables(), ...createEpoch(), ...createStamp(), createRecord()];
+    return [
+        ...createLogTables(),
+        ...createEpoch(),
+        createStamp(),
+        createStaged(),
+        createInsert(),
+        createRecord(),
+    ];
 }
 
-/** Create the log table with its indexes and sequence and the log start. */
+/** Create the log table, its sequence and the log start. */
 function createLogTables(): string[] {
-    const log = quote(LOG);
-
     return [
-        `CREATE TABLE IF NOT EXISTS ${log} (
-            id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-            sequence BIGINT UNIQUE,
+        `CREATE TABLE IF NOT EXISTS ${quote(LOG)} (
+            sequence BIGINT PRIMARY KEY,
             "transaction" TEXT NOT NULL,
-            "table" TEXT NOT NULL,
-            key JSONB NOT NULL,
-            operation TEXT NOT NULL,
-            "row" JSONB NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('begin', 'change', 'commit')),
+            "table" TEXT,
+            key JSONB,
+            operation TEXT,
+            "row" JSONB,
             previous JSONB,
-            scope TEXT NOT NULL,
-            retention TEXT NOT NULL,
-            changed_at BIGINT NOT NULL
+            scope TEXT,
+            retention TEXT,
+            changed_at BIGINT NOT NULL,
+            actor JSONB,
+            after JSONB,
+            caller TEXT,
+            request TEXT,
+            results JSONB
         )`,
-        `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_compaction`)} ON ${log}(retention, changed_at)`,
-        `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_scope`)} ON ${log}(scope, sequence)`,
-        `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_table`)} ON ${log}("table", sequence)`,
-        `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_transaction_sequence`)} ON ${log}("transaction", sequence)`,
-        `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_unstamped`)} ON ${log}("transaction", id) WHERE sequence IS NULL`,
+        `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_scope`)} ON ${quote(LOG)}(scope, sequence)`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS ${quote(`${LOG}_request`)} ON ${quote(LOG)} (caller, request) WHERE request IS NOT NULL`,
         `CREATE SEQUENCE IF NOT EXISTS ${quote(`${LOG}_sequence`)}`,
         `CREATE TABLE IF NOT EXISTS ${quote(LOG_START)} (
             "table" TEXT PRIMARY KEY,
             sequence BIGINT NOT NULL
         )`,
-        `CREATE TABLE IF NOT EXISTS ${quote(LOG_ACTOR)} (
-            "transaction" TEXT PRIMARY KEY,
-            actor JSONB,
-            after JSONB NOT NULL
-        )`,
     ];
 }
 
-/** Create the stamp numbering entries in commit order, and its deferred trigger as the fallback. */
-function createStamp(): string[] {
-    // name the log, the stamp a transaction calls last, and the trigger function stamping at commit
+/** Create the stamp a logging transaction calls last. */
+function createStamp(): string {
+    // quote the log and the stamp
     const log = quote(LOG);
     const stamp = quote(`${LOG}_stamp`);
-    const commit = quote(`${LOG}_commit`);
 
-    return [
-        `DO $$ BEGIN
-            IF EXISTS (SELECT FROM pg_proc WHERE proname = '${LOG}_stamp' AND pronamespace = current_schema()::regnamespace AND prorettype = 'trigger'::regtype) THEN
-                DROP FUNCTION ${stamp}() CASCADE;
-            END IF;
-        END $$`,
-        `CREATE OR REPLACE FUNCTION ${stamp}() RETURNS TABLE (first BIGINT, last BIGINT) LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+    return `CREATE OR REPLACE FUNCTION ${stamp}(actor JSONB, after JSONB, caller TEXT, request TEXT, results JSONB) RETURNS TABLE (first BIGINT, last BIGINT) LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
         DECLARE
-            transaction_id TEXT := pg_current_xact_id_if_assigned()::TEXT;
-            unstamped BIGINT;
+            xid TEXT := pg_current_xact_id_if_assigned()::TEXT;
+            now_ms BIGINT := NULLIF(current_setting('${CHANGED_AT_SETTING}', true), '')::BIGINT;
+            staged BIGINT;
             tables TEXT[];
             batch TEXT[] := '{}';
             bytes INTEGER := 0;
             name TEXT;
         BEGIN
-            IF transaction_id IS NULL OR current_setting('${STAMPED_SETTING}', true) = transaction_id THEN RETURN; END IF;
-            SELECT count(*), array_agg(DISTINCT "table") INTO unstamped, tables
-            FROM ${log} WHERE "transaction" = transaction_id AND sequence IS NULL;
-            IF unstamped = 0 THEN RETURN; END IF;
+            IF results IS NULL AND (xid IS NULL OR to_regclass('${STAGE}') IS NULL) THEN RETURN; END IF;
+            ${createStage()}
+            SELECT count(*), COALESCE(array_agg(DISTINCT "table"), '{}') INTO staged, tables FROM ${STAGE};
+            IF results IS NULL AND staged = 0 THEN RETURN; END IF;
             PERFORM pg_advisory_xact_lock(${COMMIT_LOCK}, hashtext(current_schema()));
             first := nextval('${LOG}_sequence');
-            last := first + unstamped - 1;
+            last := first + staged + 1;
             PERFORM setval('${LOG}_sequence', last);
-            UPDATE ${log} SET sequence = numbered.sequence
-            FROM (
-                SELECT id, first + row_number() OVER (ORDER BY id) - 1 AS sequence
-                FROM ${log} WHERE "transaction" = transaction_id AND sequence IS NULL
-            ) AS numbered
-            WHERE ${log}.id = numbered.id;
+            INSERT INTO ${log} (sequence, "transaction", kind, "table", key, operation, "row", previous, scope, retention, changed_at, actor, after, caller, request, results)
+            SELECT first, first::TEXT, 'begin', NULL::TEXT, NULL::JSONB, NULL::TEXT, NULL::JSONB, NULL::JSONB, NULL::TEXT, NULL::TEXT, now_ms, actor, after, caller, request, results
+            UNION ALL
+            SELECT first + row_number() OVER (ORDER BY ordinal), first::TEXT, 'change', "table", key, operation, "row", previous, scope, retention, now_ms, NULL, NULL, NULL, NULL, NULL
+            FROM ${STAGE}
+            UNION ALL
+            SELECT last, first::TEXT, 'commit', NULL, NULL, NULL, NULL, NULL, NULL, NULL, now_ms, NULL, NULL, NULL, NULL, NULL;
             FOREACH name IN ARRAY tables LOOP
                 IF bytes + octet_length(name) + 3 > ${NOTIFICATION_BYTES} THEN
                     PERFORM pg_notify('${LOG_CHANNEL}_' || md5(current_schema()), json_build_object('kind', 'commit', 'tables', batch, 'sequence', last)::TEXT);
@@ -118,28 +114,54 @@ function createStamp(): string[] {
                 bytes := bytes + octet_length(name) + 3;
             END LOOP;
             PERFORM pg_notify('${LOG_CHANNEL}_' || md5(current_schema()), json_strip_nulls(json_build_object('kind', 'commit', 'tables', batch, 'sequence', last, 'token', NULLIF(current_setting('${COMMIT_TOKEN_SETTING}', true), '')))::TEXT);
-            PERFORM set_config('${STAMPED_SETTING}', transaction_id, true);
             RETURN NEXT;
-        END $$`,
-        `CREATE OR REPLACE FUNCTION ${commit}() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+        END $$`;
+}
+
+/** Create the function reading the open transaction's staged changes after an ordinal. */
+function createStaged(): string {
+    return `CREATE OR REPLACE FUNCTION ${quote(`${LOG}_staged`)}(after BIGINT)
+        RETURNS TABLE (ordinal BIGINT, "table" TEXT, key JSONB, operation TEXT, "row" JSONB, previous JSONB, scope TEXT)
+        LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
         BEGIN
-            IF current_setting('${STAMPED_SETTING}', true) = NEW."transaction" THEN RETURN NULL; END IF;
-            PERFORM ${stamp}();
-            RETURN NULL;
-        END $$`,
-        `DO $$ BEGIN
-            IF NOT EXISTS (SELECT FROM pg_trigger WHERE tgname = '${LOG}_stamp' AND tgrelid = '${log}'::regclass) THEN
-                CREATE CONSTRAINT TRIGGER ${stamp} AFTER INSERT ON ${log}
-                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${commit}();
-            END IF;
-        END $$`,
-    ];
+            IF to_regclass('${STAGE}') IS NULL THEN RETURN; END IF;
+            RETURN QUERY SELECT stage.ordinal, stage."table", stage.key, stage.operation, stage."row", stage.previous, stage.scope
+                FROM ${STAGE} AS stage WHERE stage.ordinal > after ORDER BY stage.ordinal;
+        END $$`;
+}
+
+/** Create the function staging change entries of log-only tables. */
+function createInsert(): string {
+    return `CREATE OR REPLACE FUNCTION ${quote(`${LOG}_insert`)}(entries JSONB) RETURNS void
+        LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+        BEGIN
+            ${createStage()}
+            INSERT INTO ${STAGE}("table", key, operation, "row", previous, scope, retention)
+            SELECT entry ->> 'table', entry -> 'key', entry ->> 'operation', entry -> 'row',
+                NULLIF(entry -> 'previous', 'null'::JSONB), entry ->> 'scope', entry ->> 'retention'
+            FROM jsonb_array_elements(entries) WITH ORDINALITY AS item(entry, position)
+            ORDER BY position;
+        END $$`;
+}
+
+/** Create a session's stage once. */
+function createStage(): string {
+    return `IF to_regclass('${STAGE}') IS NULL THEN
+                CREATE TEMP TABLE ${quote(`${LOG}_stage`)} (
+                    ordinal BIGINT GENERATED ALWAYS AS IDENTITY,
+                    "table" TEXT NOT NULL,
+                    key JSONB NOT NULL,
+                    operation TEXT NOT NULL,
+                    "row" JSONB NOT NULL,
+                    previous JSONB,
+                    scope TEXT NOT NULL,
+                    retention TEXT NOT NULL
+                ) ON COMMIT DELETE ROWS;
+            END IF;`;
 }
 
 /** Create the function recording a row change. */
 function createRecord(): string {
-    const log = quote(LOG);
-
     return `CREATE OR REPLACE FUNCTION ${quote(`${LOG}_record`)}() RETURNS trigger LANGUAGE plpgsql SET bytea_output = 'hex' SET search_path FROM CURRENT AS $$
         DECLARE
             retention TEXT := TG_ARGV[0];
@@ -153,7 +175,6 @@ function createRecord(): string {
             new_scope TEXT;
             previous JSONB;
             now_ms BIGINT := NULLIF(current_setting('${CHANGED_AT_SETTING}', true), '')::BIGINT;
-            transaction_id TEXT := pg_current_xact_id()::TEXT;
             old_row JSONB;
             new_row JSONB;
             old_key JSONB;
@@ -165,6 +186,7 @@ function createRecord(): string {
             IF now_ms IS NULL THEN
                 RAISE EXCEPTION 'a logged write of % runs outside a transaction: run it in a transaction', TG_TABLE_NAME USING ERRCODE = '25P01';
             END IF;
+            ${createStage()}
             IF TG_OP <> 'INSERT' THEN old_row := to_jsonb(OLD); END IF;
             IF TG_OP <> 'DELETE' THEN new_row := to_jsonb(NEW); END IF;
             IF TG_OP = 'UPDATE' AND old_row = new_row THEN RETURN NULL; END IF;
@@ -187,14 +209,14 @@ function createRecord(): string {
                 WHERE entry.value IS DISTINCT FROM new_recorded -> entry.key;
             END IF;
             IF TG_OP = 'DELETE' OR (TG_OP = 'UPDATE' AND (old_key <> new_key OR old_scope IS DISTINCT FROM new_scope)) THEN
-                INSERT INTO ${log}("transaction", "table", key, operation, "row", scope, retention, changed_at)
-                VALUES (transaction_id, TG_TABLE_NAME, old_key, 'delete', old_recorded, old_scope, retention, now_ms);
+                INSERT INTO ${STAGE}("table", key, operation, "row", scope, retention)
+                VALUES (TG_TABLE_NAME, old_key, 'delete', old_recorded, old_scope, retention);
             END IF;
             IF TG_OP <> 'DELETE' THEN
-                INSERT INTO ${log}("transaction", "table", key, operation, "row", previous, scope, retention, changed_at)
-                VALUES (transaction_id, TG_TABLE_NAME, new_key,
+                INSERT INTO ${STAGE}("table", key, operation, "row", previous, scope, retention)
+                VALUES (TG_TABLE_NAME, new_key,
                     CASE WHEN TG_OP = 'INSERT' OR old_key <> new_key OR old_scope IS DISTINCT FROM new_scope THEN 'insert' ELSE 'update' END,
-                    new_recorded, previous, new_scope, retention, now_ms);
+                    new_recorded, previous, new_scope, retention);
             END IF;
             RETURN NULL;
         END $$`;

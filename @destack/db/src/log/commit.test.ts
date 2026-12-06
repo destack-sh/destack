@@ -4,7 +4,7 @@ import { Recording } from "@destack/test/scenario";
 import { asc, eq, sql } from "../sql/index.ts";
 import { TestDatabase, type TestDatabaseOptions } from "../test/database.ts";
 import { defineTable, TABLE } from "../table/table.ts";
-import { integer, json, text } from "../table/column.ts";
+import { bigint, binary, boolean, integer, json, real, text } from "../table/column.ts";
 import { unique, uniqueIndex } from "../table/constraint.ts";
 import { ChangeSet, Transaction, ReadSet } from "./commit.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
@@ -99,6 +99,50 @@ const member = defineTable(
         scope: text("scope").notNull(),
         /** The member's role in the folder. */
         role: text("role").notNull(),
+    },
+    { log: {} },
+);
+
+/** Folder visits the log alone keeps. */
+const visit = defineTable(
+    "commit_visit",
+    {
+        /** The visit's key. */
+        id: text("id").primaryKey(),
+        /** The folder visited. */
+        scope: text("scope").notNull(),
+        /** The visits so far. */
+        count: bigint("count").notNull(),
+        /** Whether the visit is the first. */
+        isNew: boolean("is_new").notNull(),
+        /** What the visit saw. */
+        data: json("data", schema.json()).notNull(),
+        /** The visit's raw bytes. */
+        bytes: binary("bytes").notNull(),
+        /** The visit's weight. */
+        weight: real("weight").notNull(),
+    },
+    { log: { retention: "checkpoint" } },
+);
+
+/** The visits' twin table. */
+const visitTwin = defineTable(
+    "commit_visit_twin",
+    {
+        /** The visit's key. */
+        id: text("id").primaryKey(),
+        /** The folder visited. */
+        scope: text("scope").notNull(),
+        /** The visits so far. */
+        count: bigint("count").notNull(),
+        /** Whether the visit is the first. */
+        isNew: boolean("is_new").notNull(),
+        /** What the visit saw. */
+        data: json("data", schema.json()).notNull(),
+        /** The visit's raw bytes. */
+        bytes: binary("bytes").notNull(),
+        /** The visit's weight. */
+        weight: real("weight").notNull(),
     },
     { log: {} },
 );
@@ -1235,36 +1279,29 @@ test("answer keyed reads from writes", async () => {
 });
 
 test("read writer identities", async () => {
-    const { database } = await open();
+    const { database, base } = await open();
 
-    // write in two transactions with one rollback between, reading each identity
+    // write in two transactions with one rollback between
     const write = (id: string) =>
         database.transaction(async (writing) => {
             await writing.insert(task).values({ id, scope: "inbox", priority: 4 });
-
-            return writing.log.transaction();
         });
-    const first = await write("d");
+    await write("d");
     const refused = await database
         .transaction(async (writing) => {
             await writing.insert(task).values({ id: "e", scope: "inbox", priority: 5 });
             throw new TypeError("roll back");
         })
         .catch((error: unknown) => error);
-    const second = await write("f");
+    await write("f");
 
-    // record each identity on its entries, the two apart
-    const entries = await database.all(
-        sql`SELECT "transaction" AS id FROM ${sql.relation(LOG)} ORDER BY sequence DESC LIMIT 2`,
-    );
-    expect({
-        refused,
-        isApart: first !== second,
-        entries: entries.map((row) => row["id"]).toReversed(),
-    }).toEqual({
+    // give each change the id of its own transaction's begin entry
+    expect({ refused, entries: await identities(database, base.sequence) }).toEqual({
         refused: new TypeError("roll back"),
-        isApart: true,
-        entries: [first, second],
+        entries: [
+            { begin: base.sequence + 1, transaction: String(base.sequence + 1) },
+            { begin: base.sequence + 4, transaction: String(base.sequence + 4) },
+        ],
     });
 });
 
@@ -1286,21 +1323,20 @@ test("stamp only writers", async () => {
     });
     const after = TestDatabase.target() === "sqlite" ? await changes() : undefined;
 
-    // write in another, reading its identity after its write
-    const identity = await database.transaction(async (transaction) => {
+    // write in another
+    await database.transaction(async (transaction) => {
         await transaction.insert(task).values({ id: "g", scope: "inbox", priority: 6 });
-
-        return transaction.log.transaction();
     });
-    const entries = await database.all(
-        sql`SELECT "transaction" AS id FROM ${sql.relation(LOG)} WHERE sequence > ${base.sequence}`,
-    );
 
-    // change no row and assign no id for the reader, and give the writer's entry its identity
-    expect({ assigned, isUnchanged: after === before, entries }).toEqual({
+    // number only the writer's entry by its begin
+    expect({
+        assigned,
+        isUnchanged: after === before,
+        entries: await identities(database, base.sequence),
+    }).toEqual({
         assigned: null,
         isUnchanged: true,
-        entries: [{ id: identity }],
+        entries: [{ begin: base.sequence + 1, transaction: String(base.sequence + 1) }],
     });
 });
 
@@ -1308,7 +1344,7 @@ test("restamp after rollback", async () => {
     const { database, base } = await open();
 
     // write in a savepoint that rolls back, then write again in the same transaction
-    const identity = await database.transaction(async (transaction) => {
+    await database.transaction(async (transaction) => {
         await transaction
             .transaction(async (savepoint) => {
                 await savepoint.insert(task).values({ id: "h", scope: "inbox", priority: 7 });
@@ -1316,18 +1352,12 @@ test("restamp after rollback", async () => {
             })
             .catch(() => undefined);
         await transaction.insert(task).values({ id: "i", scope: "inbox", priority: 8 });
-
-        return transaction.log.transaction();
     });
 
-    // log the second write alone, under the transaction's identity
-    const entries = await database.all(
-        sql`SELECT "transaction" AS id FROM ${sql.relation(LOG)} WHERE sequence > ${base.sequence}`,
-    );
-    expect({ isStamped: identity !== undefined, entries }).toEqual({
-        isStamped: true,
-        entries: [{ id: identity }],
-    });
+    // log the second write under the transaction's begin entry
+    expect(await identities(database, base.sequence)).toEqual([
+        { begin: base.sequence + 1, transaction: String(base.sequence + 1) },
+    ]);
 });
 
 test("stamp interleaved writers", async () => {
@@ -1356,7 +1386,7 @@ test("stamp interleaved writers", async () => {
 
     // group the log's new entries by their transaction
     const entries = await database.all(
-        sql`SELECT "transaction" AS id FROM ${sql.relation(LOG)} WHERE sequence > ${base}`,
+        sql`SELECT "transaction" AS id FROM ${sql.relation(LOG)} WHERE sequence > ${base} AND kind = 'change'`,
     );
     const sizes = new Map<unknown, number>();
     for (const row of entries) {
@@ -1689,12 +1719,11 @@ test("attribute to the actor", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     const actor = { subject: "ada", actors: ["agent"] };
-    const written = await database.transaction(async (transaction) => {
+    await database.transaction(async (transaction) => {
         await transaction.insert(member).values({ id: "ada", scope: "s", role: "owner" }).execute();
-        await transaction.log.attribute(actor, []);
-
-        return present(await transaction.log.transaction(), "the logged transaction");
+        transaction.log.attribute(actor, []);
     });
+    const written = await lastTransaction(database);
 
     // read the actor back, then compact the change away with it
     const before = await database.log.actors([written]);
@@ -1714,12 +1743,12 @@ test("record each transaction's watermarks", async () => {
     const write = (id: string, actor: JsonValue | null, after: readonly Watermark[]) =>
         database.transaction(async (transaction) => {
             await transaction.insert(member).values({ id, scope: "s", role: "owner" }).execute();
-            await transaction.log.attribute(actor, after);
-
-            return present(await transaction.log.transaction(), "the logged transaction");
+            transaction.log.attribute(actor, after);
         });
-    const first = await write("ada", { subject: "ada" }, [shared]);
-    const second = await write("bob", null, [shared, other]);
+    await write("ada", { subject: "ada" }, [shared]);
+    const first = await lastTransaction(database);
+    await write("bob", null, [shared, other]);
+    const second = await lastTransaction(database);
 
     // read each watermark once, and one actor
     const after = await database.log.after([first, second]);
@@ -1729,3 +1758,264 @@ test("record each transaction's watermarks", async () => {
         actors: [first],
     });
 });
+
+test("record and replay a request's results", async () => {
+    // record two requests' results
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.transaction(async (transaction) => {
+        await transaction.insert(member).values({ id: "ada", scope: "s", role: "owner" }).execute();
+        transaction.log.record({ caller: "ada", request: "first", results: [{ id: "ada" }] });
+    });
+    const written = (await database.log.position()).sequence;
+    await database.transaction(async (transaction) => {
+        transaction.log.record({ caller: "ada", request: "second", results: [] });
+    });
+
+    // read each request's results
+    expect({
+        isCommitted: (await database.log.position()).sequence > written,
+        first: await database.log.replay("ada", "first"),
+        second: await database.log.replay("ada", "second"),
+        other: await database.log.replay("bob", "first"),
+    }).toEqual({ isCommitted: true, first: [{ id: "ada" }], second: [], other: undefined });
+});
+
+test("refuse a request recorded twice", async () => {
+    // record the same request twice
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const record = () =>
+        database.transaction(async (transaction) => {
+            transaction.log.record({ caller: "ada", request: "first", results: [] });
+        });
+    await record();
+
+    // refuse the second as a duplicate key
+    expect(await refusal(record())).toEqual([
+        "CONFLICT",
+        "ROW_EXISTS",
+        "a record with the same unique key already exists",
+    ]);
+});
+
+test("forget recorded results past the window", async () => {
+    // record a request's results and let the window pass
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.transaction(async (transaction) => {
+        await transaction.insert(member).values({ id: "ada", scope: "s", role: "owner" }).execute();
+        transaction.log.record({ caller: "ada", request: "first", results: [{ id: "ada" }] });
+    });
+    await database.log.compact(world.clock.now() + 1000, world.clock.now());
+
+    // record the request again
+    const forgotten = await database.log.replay("ada", "first");
+    await database.transaction(async (transaction) => {
+        transaction.log.record({ caller: "ada", request: "first", results: [{ id: "bob" }] });
+    });
+    expect({ forgotten, again: await database.log.replay("ada", "first") }).toEqual({
+        forgotten: undefined,
+        again: [{ id: "bob" }],
+    });
+});
+
+test("append log-only changes as the triggers do", async () => {
+    // insert and update a visit and its twin
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([visit, visitTwin], {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const first = {
+        id: "ada",
+        scope: "s",
+        count: 1n,
+        isNew: true,
+        data: { at: [1, "a"] },
+        bytes: new Uint8Array([1, 255]),
+        weight: 0.5,
+    };
+    const second = { ...first, count: 2n, isNew: false, data: { at: [2] } };
+    await database.transaction(async (transaction) => {
+        await transaction.log.append(visit, [{ operation: "insert", after: first }]);
+        await transaction.insert(visitTwin).values(first).execute();
+    });
+    await database.transaction(async (transaction) => {
+        await transaction.log.append(visit, [
+            { operation: "update", before: first, after: second },
+        ]);
+        await transaction.update(visitTwin).set(second).where(eq(visitTwin.id, "ada")).execute();
+    });
+
+    // read the same changes of both
+    const page = await database.log.read({ tables: [visit, visitTwin], after: 0 });
+    const changes = page.changes.map(({ table, sequence, transaction, changedAt, ...change }) => ({
+        table: table[TABLE].name,
+        ...change,
+    }));
+    expect(changes).toEqual([
+        {
+            table: "commit_visit",
+            key: { id: "ada" },
+            scope: "s",
+            operation: "insert",
+            after: first,
+        },
+        {
+            table: "commit_visit_twin",
+            key: { id: "ada" },
+            scope: "s",
+            operation: "insert",
+            after: first,
+        },
+        {
+            table: "commit_visit",
+            key: { id: "ada" },
+            scope: "s",
+            operation: "update",
+            before: first,
+            after: second,
+        },
+        {
+            table: "commit_visit_twin",
+            key: { id: "ada" },
+            scope: "s",
+            operation: "update",
+            before: first,
+            after: second,
+        },
+    ]);
+});
+
+test("read changes by text", async () => {
+    // write two members
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.transaction(async (transaction) => {
+        await transaction
+            .insert(member)
+            .values([
+                { id: "ada", scope: "s", role: "owner" },
+                { id: "bob", scope: "s", role: "reader" },
+            ])
+            .execute();
+    });
+
+    // read bob's change alone
+    const page = await database.log.read({
+        tables: [member],
+        scopes: ["s"],
+        after: 0,
+        contains: '"bob"',
+    });
+    expect(page.changes.map((change) => change.key)).toEqual([{ id: "bob" }]);
+});
+
+test("keep log-only changes until checkpoints pass", async () => {
+    // compact past a visit without a checkpoint
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([visit], { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const { clock } = world;
+    const row = {
+        id: "ada",
+        scope: "s",
+        count: 1n,
+        isNew: true,
+        data: {},
+        bytes: new Uint8Array([1]),
+        weight: 1,
+    };
+    await database.transaction(async (transaction) => {
+        await transaction.log.append(visit, [{ operation: "insert", after: row }]);
+    });
+    const visits = async () =>
+        (await database.log.read({ tables: [visit], after: 0 })).changes.map(
+            (change) => change.key,
+        );
+    await database.log.compact(clock.now() + 1, clock.now());
+    const unheld = await visits();
+
+    // move an expired checkpoint past the visit
+    const cursor = { name: "visits", tables: [visit] };
+    await database.log.place(cursor, clock.now());
+    await database.log.compact(clock.now() + 1, clock.now() + 1);
+    const expired = await visits();
+    const head = (await database.log.position()).sequence;
+    await database.log.move(cursor, 0, head, clock.now());
+    await database.log.compact(clock.now() + 1, clock.now() + 1);
+
+    // retain the visit until the checkpoint passes it
+    expect({ unheld, expired, passed: await refusal(visits()) }).toEqual({
+        unheld: [{ id: "ada" }],
+        expired: [{ id: "ada" }],
+        passed: [
+            "NOT_FOUND",
+            "CHANGES_NOT_FOUND",
+            "changes after '0' not found: they were compacted, so list the tables again",
+        ],
+    });
+});
+
+test("refuse queries and references of log-only tables", async () => {
+    // query the visits and reference them
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([visit], { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const referencing = defineTable("commit_visit_reference", {
+        id: text("id").primaryKey(),
+        visit: text("visit")
+            .notNull()
+            .references(() => visit.id),
+    });
+
+    // refuse both
+    expect({
+        query: await refusal(storage.database.select().from(visit)),
+        reference: await refusal(storage.database.migrate([visit, referencing])),
+    }).toEqual({
+        query: [
+            "BAD_REQUEST",
+            "QUERY_INVALID",
+            "query is invalid: table 'destack__db__commit_visit' lives only in the log",
+        ],
+        reference: [
+            "INTERNAL_SERVER_ERROR",
+            "MIGRATION_BROKEN",
+            "table 'destack__db__commit_visit_reference' is invalid: references 'destack__db__commit_visit', which lives only in the log",
+        ],
+    });
+});
+
+/** Read each change after a sequence with the begin entry before it. */
+async function identities(database: DatabaseConnection, after: number) {
+    const log = sql.relation(LOG);
+
+    return await database.execute(
+        sql`SELECT CAST((SELECT max(started.sequence) FROM ${log} AS started WHERE started.kind = 'begin' AND started.sequence < entry.sequence) AS INTEGER) AS begin, entry."transaction" AS "transaction"
+            FROM ${log} AS entry WHERE entry.sequence > ${after} AND entry.kind = 'change' ORDER BY entry.sequence`,
+        schema.object({ begin: schema.number(), transaction: schema.string() }),
+    );
+}
+
+/** Read the transaction of the log's newest change. */
+async function lastTransaction(database: DatabaseConnection): Promise<string> {
+    const [row] = await database.execute(
+        sql`SELECT "transaction" FROM ${sql.relation(LOG)} WHERE kind = 'change' ORDER BY sequence DESC LIMIT 1`,
+        schema.object({ transaction: schema.string() }),
+    );
+
+    return present(row, "the newest change").transaction;
+}

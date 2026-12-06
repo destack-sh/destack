@@ -13,8 +13,8 @@ export const SQLITE_LIMITS: SqlLimits = { variables: 32_766, columns: 2_000 };
 /** The histogram and span total of the time spent waiting for a connection, after OpenTelemetry. */
 const WAIT = "db.client.connection.wait_time";
 
-/** The most prepared statement texts per connection: a package runs 400 to 600 of 2 to 10 KB. */
-const PREPARED_TEXTS = 512;
+/** The most prepared texts per connection: twice the 640 a space database runs. */
+const PREPARED_TEXTS = 1024;
 
 /** How long work waits behind earlier work before failing: 30 s, HikariCP's default. */
 const TURN_WAIT_MILLISECONDS = 30_000;

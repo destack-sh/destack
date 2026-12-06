@@ -36,6 +36,7 @@ import {
     readState,
     readStored,
     readTables,
+    refuseOlderFormat,
     unappliedTables,
     type DeclareOptions,
     type TableState,
@@ -57,7 +58,7 @@ import { Snapshot } from "../log/snapshot.ts";
 import { type Announcer, CommitWatch } from "../log/watch.ts";
 import { LogTail } from "../log/tail.ts";
 import type { SequencedEntry } from "../log/entry.ts";
-import { LOG_TABLES, LOG_TOPIC, LOG_WINDOW_MILLISECONDS } from "../log/schema.ts";
+import { DATABASE_FORMAT, LOG_TABLES, LOG_TOPIC, LOG_WINDOW_MILLISECONDS } from "../log/schema.ts";
 import { ReadCache } from "../log/cache.ts";
 import { Commit, typedChannel, type Channel } from "../channel/channel.ts";
 import { Tracker, TRACKER_CHANNEL } from "../tracker/tracker.ts";
@@ -454,10 +455,11 @@ export class DatabaseConnection<
             .map(([name]) => name)
             .toSorted();
 
-        // stamp the declaration in its built key order, as a reordering only plans once more
+        // stamp the format and the declaration in key order
         const stamp = await scope.span("destack.database.stamp", {}, () =>
             Digest.of(
                 JSON.stringify({
+                    format: DATABASE_FORMAT,
                     declared,
                     states,
                     ...(left.length === 0 ? {} : { left }),
@@ -559,9 +561,12 @@ export class DatabaseConnection<
         state: Pick<Merge, "declared"> & Partial<Merge> & { readonly purged?: readonly string[] },
         manager: string,
     ): Promise<DatabasePlan> {
-        // leave a table the declaration only replicates to the other manager that applied it
+        // read the tables and refuse an older log format
         const { namespace } = this.state;
         const existing = await readTables(this);
+        await refuseOlderFormat(this, existing);
+
+        // leave the tables another manager applied
         const stored = (await readStored(this, existing)).map((entry) => ({
             ...entry,
             local: localName(entry.table, namespace),
@@ -688,6 +693,7 @@ export class DatabaseConnection<
                         new TransactionIdentity(session, this.state);
                     attempt = isNested ? undefined : identity;
                     const isStamped = identity.isStamped;
+                    const replay = identity.replay;
                     const mark = this.driver.transaction?.replicaMark;
                     const isMarked = mark?.isMarked ?? false;
 
@@ -701,8 +707,11 @@ export class DatabaseConnection<
                         mark,
                         signal,
                     ).catch(async (error: unknown) => {
-                        // forget the stamp and mark a rolled back savepoint undid
+                        // undo what a rolled back savepoint recorded
                         await deferring;
+                        if (isNested) {
+                            identity.restore(replay);
+                        }
                         if (isNested && !isStamped) {
                             identity.unstamp();
                         }
@@ -757,8 +766,12 @@ export class DatabaseConnection<
 
                     return committed;
                 } catch (error) {
+                    // throw the stamp's failure
                     attempt?.abandon();
-                    throw error;
+                    const failure = await attempt?.failure();
+                    throw failure === undefined
+                        ? error
+                        : classifyError(failure, this.state.declared);
                 }
             },
             signal,

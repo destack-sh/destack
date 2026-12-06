@@ -36,6 +36,23 @@ export type Write<Definition extends Table = Table> = {
       }
 );
 
+/** A write of a log-only table. */
+export type LogWrite<Definition extends Table = Table> =
+    | {
+          /** Insert the row. */
+          readonly operation: "insert";
+          /** The row after the insert. */
+          readonly after: RowImage<Definition>;
+      }
+    | {
+          /** Update the row. */
+          readonly operation: "update";
+          /** The row before the update. */
+          readonly before: RowImage<Definition>;
+          /** The row after the update. */
+          readonly after: RowImage<Definition>;
+      };
+
 /** One committed write, at its position in commit order. */
 export type Change<Definition extends Table = Table> = Write<Definition> & {
     /** The change's position in commit order. */
@@ -127,4 +144,6 @@ export interface ChangeSelection<Definition extends Table> {
     readonly limit?: number;
     /** The scopes to read. */
     readonly scopes?: readonly string[];
+    /** A text the row images contain. */
+    readonly contains?: string;
 }

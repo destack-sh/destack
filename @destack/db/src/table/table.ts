@@ -488,6 +488,11 @@ export class TableDefinition<
         };
     }
 
+    /** Where the rows live. */
+    get storage(): TableStorage {
+        return this.retention === "checkpoint" ? "log" : "table";
+    }
+
     /** The multikey indexes the table declares. */
     get multikeyIndexes(): readonly MultikeyIndex[] {
         this.#multikeyIndexes ??= this.#declared()
@@ -1090,6 +1095,9 @@ export interface Dependent {
     /** Cascade or restrict the deletion. */
     readonly onDelete: "cascade" | "restrict";
 }
+
+/** Where a table's rows live. */
+export type TableStorage = "table" | "log";
 
 /** How a table logs its committed changes: an append-only table is never shared. */
 export type LogOptions = {

@@ -310,7 +310,7 @@ test("pass a change's watermarks", async () => {
             .insert(job)
             .values({ id: "open", scope: "space", status: "open", dueAt: 0 })
             .execute();
-        await transaction.log.attribute(null, [watermark]);
+        transaction.log.attribute(null, [watermark]);
     });
     await waitEqual(simulation, () => passes, [[], [watermark]]);
 });

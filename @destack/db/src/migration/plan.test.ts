@@ -1,4 +1,4 @@
-import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import {
     defineTable,
     index,
@@ -25,9 +25,9 @@ import { mergeStates } from "./merge.ts";
 import { applyPlan } from "./apply.ts";
 import { TestDatabase } from "../test/database.ts";
 import { post, remark } from "../dependent/test/fixture.ts";
-import { revision } from "../log/test/fixture.ts";
 import { placed } from "../sql/index.ts";
 import { DATABASE_MANAGER, declareState, STAMP, STATE } from "./state.ts";
+import { DATABASE_FORMAT, LOG_EPOCH } from "../log/schema.ts";
 import type { TablePlan } from "./plan.ts";
 import { Expression } from "../expression/expression.ts";
 import { ResourceError } from "@destack/resource/error";
@@ -36,12 +36,6 @@ import type { DatabaseConnection } from "../database/connection.ts";
 
 /** This package's current release, which the tables migrating to the next release start from. */
 const CURRENT_RELEASE = { package: { ...import.meta.destack.package, version: "2026.10.0" } };
-
-/** Test against SQLite alone, as the test reads its schema table. */
-const onSqlite = testOn("sqlite");
-
-/** Test against PostgreSQL alone, as the test reads its catalog. */
-const onPostgresql = testOn("postgresql");
 
 /** Folders with documents, as first released. */
 const folderOne = defineTable(
@@ -2517,90 +2511,27 @@ test("key home rows uniquely", async () => {
     });
 });
 
-onSqlite("install the current change triggers over ones from before trigger versions", async () => {
-    const database = await open([revision]);
-    await database.migrate([revision]);
-    const triggers = async () =>
-        (
-            await database.execute(
-                sql`SELECT name FROM sqlite_schema WHERE type = 'trigger' AND tbl_name = 'destack__db__revision' ORDER BY name`,
-                schema.object({ name: schema.string() }),
-            )
-        ).map((row) => row.name);
+test("refuse an older log format", async () => {
+    const database = await open([folderOne]);
+    await database.migrate([folderOne]);
+    const epoch = placed(LOG_EPOCH, database.state);
+    const stamped = `UPDATE ${placed(STAMP, database.state)} SET digest = '${"0".repeat(64)}'`;
 
-    // leave the state of an older file: a move trigger, a state without the version, and that state's stamp
-    await database.transaction(async (transaction) => {
-        await transaction.run(
-            sql`CREATE TRIGGER "destack__db__revision__change_move" AFTER UPDATE ON "destack__db__revision" BEGIN SELECT 1; END`,
-        );
-        await transaction.run(
-            sql`UPDATE ${sql.relation(STATE)} SET state = json_remove(state, '$.logVersion')`,
-        );
-        await transaction.run(sql`UPDATE ${sql.relation(STAMP)} SET digest = ${"0".repeat(64)}`);
-    });
-    const older = await triggers();
+    // refuse the previous format
+    await database.executeScript(
+        [`UPDATE ${epoch} SET format = ${DATABASE_FORMAT - 1}`, stamped].join(";\n"),
+    );
+    const older = await refusal(database.migrate([folderOne]));
 
-    // migrate again, which removes the older triggers and installs the current ones
-    await database.migrate([revision]);
-    expect({ older, migrated: await triggers() }).toEqual({
-        older: [
-            "destack__db__revision__change_delete",
-            "destack__db__revision__change_insert",
-            "destack__db__revision__change_move",
-            "destack__db__revision__change_update",
-        ],
-        migrated: [
-            "destack__db__revision__change_delete",
-            "destack__db__revision__change_insert",
-            "destack__db__revision__change_update",
-        ],
-    });
+    // refuse a log from before formats
+    await database.executeScript(`ALTER TABLE ${epoch} DROP COLUMN format`);
+    const unrecorded = await refusal(database.migrate([folderOne]));
+
+    // refuse both with the same reason
+    const refused = [
+        "INTERNAL_SERVER_ERROR",
+        "MIGRATION_BROKEN",
+        `the database's format is older than version '${DATABASE_FORMAT}': create the database again`,
+    ];
+    expect({ older, unrecorded }).toEqual({ older: refused, unrecorded: refused });
 });
-
-onPostgresql(
-    "install the stamp function over the stamp trigger function of older logs",
-    async () => {
-        const database = await open([revision]);
-        await database.migrate([revision]);
-        const log = placed("__destack_log", database.state);
-        const stamp = placed("__destack_log_stamp", database.state);
-        const commit = placed("__destack_log_commit", database.state);
-        const stamps = async () =>
-            await database.execute(
-                sql`SELECT p.proname AS name, p.prorettype::regtype::TEXT AS returns FROM pg_trigger AS t JOIN pg_proc AS p ON p.oid = t.tgfoid WHERE t.tgname = '__destack_log_stamp' AND t.tgrelid = ${log}::TEXT::regclass`,
-                schema.object({ name: schema.string(), returns: schema.string() }),
-            );
-
-        // leave the state of an older log in one script: the stamp as the trigger function, states without the version
-        await database.executeScript(
-            [
-                `DROP FUNCTION ${commit}() CASCADE`,
-                `DROP FUNCTION ${stamp}()`,
-                `CREATE FUNCTION ${stamp}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$`,
-                `CREATE CONSTRAINT TRIGGER "__destack_log_stamp" AFTER INSERT ON ${log} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${stamp}()`,
-                `UPDATE ${placed(STATE, database.state)} SET state = (state::jsonb - 'logVersion')::TEXT`,
-                `UPDATE ${placed(STAMP, database.state)} SET digest = '${"0".repeat(64)}'`,
-            ].join(";\n"),
-        );
-        const older = await stamps();
-
-        // migrate again, then commit a revision, which the stamp numbers
-        await database.migrate([revision]);
-        const migrated = await stamps();
-        await database.transaction((transaction) =>
-            transaction
-                .insert(revision)
-                .values({ scope: "inbox", noteId: "a", number: 1, title: "First" })
-                .execute(),
-        );
-        const stamped = await database.execute(
-            sql`SELECT count(*)::INTEGER AS count FROM ${sql.relation("__destack_log")} WHERE sequence IS NOT NULL`,
-            schema.object({ count: schema.number() }),
-        );
-        expect({ older, migrated, stamped }).toEqual({
-            older: [{ name: "__destack_log_stamp", returns: "trigger" }],
-            migrated: [{ name: "__destack_log_commit", returns: "trigger" }],
-            stamped: [{ count: 1 }],
-        });
-    },
-);

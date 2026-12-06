@@ -93,8 +93,16 @@ export function render(
 
     // take the shape's rendering, its values collected in render order
     const values: Parameter[] = [];
-    const shape = shapeOf(fragment, dialect, values, new Set());
-    const key = `${dialect}\u0000${place.namespace ?? ""}\u0000${place.schema ?? ""}\u0000${shape}`;
+    const parts = [
+        dialect,
+        "\u0000",
+        place.namespace ?? "",
+        "\u0000",
+        place.schema ?? "",
+        "\u0000",
+    ];
+    shapeOf(fragment, dialect, values, new Set(), parts);
+    const key = parts.join("");
     const template = renderings.take(key, () => renderAnew(fragment, dialect, place, true));
     if (values.length === 0) {
         return template;
@@ -161,55 +169,60 @@ export function inline(value: SQLWrapper | DriverValue, dialect: Dialect): strin
     });
 }
 
-/** Write a fragment's shape as its rendering reads it, collecting its values in order. */
+/** Write a fragment's shape into parts and collect its values. */
 function shapeOf(
     chunk: Chunk,
     dialect: Dialect,
     values: Parameter[],
     commons: Set<string>,
-): string {
+    parts: string[],
+): void {
     // write text as it is, and each listed chunk
     if (typeof chunk === "string") {
-        return chunk;
+        parts.push(chunk);
     } else if (isChunkList(chunk)) {
-        return chunk.map((entry) => shapeOf(entry, dialect, values, commons)).join("");
+        for (const entry of chunk) {
+            shapeOf(entry, dialect, values, commons, parts);
+        }
     }
     // collect a value, and write a placeholder by its name
     else if (chunk instanceof Parameter) {
         values.push(chunk);
-
-        return "\u0001";
+        parts.push("\u0001");
     } else if (chunk instanceof Placeholder) {
-        return `\u0002${chunk.placeholder}`;
+        parts.push("\u0002", chunk.placeholder);
     }
     // write names, relations, columns and tables by what they render
     else if (chunk instanceof Name) {
-        return `\u0003${chunk.value}`;
+        parts.push("\u0003", chunk.value);
     } else if (chunk instanceof RelationName) {
-        return `\u0004${chunk.value}`;
+        parts.push("\u0004", chunk.value);
     } else if (Column.is(chunk)) {
-        return `\u0005${chunk.table}.${chunk.definition.name}${chunk.isAliased ? "@" : ""}`;
+        parts.push("\u0005", chunk.table, ".", chunk.definition.name, chunk.isAliased ? "@" : "");
     } else if (chunk instanceof Table) {
         const { source, sqlName } = chunk[TABLE];
-
-        return `\u0006${sqlName}${source === undefined ? "" : `@${source[TABLE].sqlName}`}`;
+        parts.push("\u0006", sqlName, source === undefined ? "" : `@${source[TABLE].sqlName}`);
     }
     // write a common table's query at its first read, as the rendering defines it once
     else if (chunk instanceof CommonTable) {
         const isFirst = !commons.has(chunk.name);
         commons.add(chunk.name);
-
-        return `\u0007${chunk.name}${isFirst ? `(${shapeOf(chunk.query, dialect, values, commons)})` : ""}`;
+        parts.push("\u0007", chunk.name);
+        if (isFirst) {
+            parts.push("(");
+            shapeOf(chunk.query, dialect, values, commons, parts);
+            parts.push(")");
+        }
     }
     // write the dialect's fragment, a fragment's chunks, a named fragment and any other value
     else if (chunk instanceof DialectSQL) {
-        return shapeOf(chunk.fragments[dialect], dialect, values, commons);
+        shapeOf(chunk.fragments[dialect], dialect, values, commons, parts);
     } else if (chunk instanceof SQL) {
-        return shapeOf(chunk.chunks, dialect, values, commons);
+        shapeOf(chunk.chunks, dialect, values, commons, parts);
     } else if (chunk instanceof Alias) {
-        return shapeOf(chunk.sql, dialect, values, commons);
+        shapeOf(chunk.sql, dialect, values, commons, parts);
     } else {
-        return shapeOf(chunk.getSQL(), dialect, values, commons);
+        shapeOf(chunk.getSQL(), dialect, values, commons, parts);
     }
 }
 
@@ -373,9 +386,16 @@ function renderChunk(chunk: Chunk, target: Target): string {
     else if (Column.is(chunk)) {
         return renderColumn(chunk, target);
     }
-    // render an alias by its name, and a table within the database's namespace
+    // render a table within the database's namespace
     else if (chunk instanceof Table) {
         const { source, sqlName } = chunk[TABLE];
+        // TODO #Incomplete: refuse queries of log-only tables at the type level
+        if ((source ?? chunk)[TABLE].storage === "log") {
+            throw DatabaseError.of(
+                "QUERY_INVALID",
+                `query is invalid: table '${sqlName}' lives only in the log`,
+            );
+        }
         target.tables?.add((source ?? chunk)[TABLE].sqlName);
 
         return source === undefined ? placed(sqlName, target) : quote(sqlName);

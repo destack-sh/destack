@@ -49,8 +49,8 @@ export class CommitWatch {
     #sequence = 0;
     /** The log and epoch a committed head read last saw, absent before one or after a restart. */
     #head: Omit<LogPosition, "sequence"> | undefined;
-    /** The file's data version and the generation at the last head read, absent without one. */
-    #read: { readonly version: number; readonly generation: number } | undefined;
+    /** The SQLite file's last head read. */
+    #read: HeadRead | undefined;
     /** The latest position whose written tables a read of the log woke, absent before the first. */
     #caughtUp: Omit<LogPosition, "log"> | undefined;
     /** The wakes since the watch began: each commit received, delivery start and stop. */
@@ -138,7 +138,26 @@ export class CommitWatch {
         this.#sequence = isSame ? Math.max(this.#sequence, position.sequence) : position.sequence;
 
         // keep the data version the head holds at, until another commit or this watch's next one
-        this.#read = version === undefined ? undefined : { version, generation: this.#generation };
+        this.#read =
+            version === undefined
+                ? undefined
+                : {
+                      version,
+                      generation: this.#generation,
+                      sequence: position.sequence,
+                      written: new Map(),
+                  };
+    }
+
+    /** Whether a commit after a sequence may have written some tables. */
+    isWritten(tables: readonly string[], after: number): boolean {
+        // rule out tables this connection left alone since the head read
+        const read = this.#read;
+        if (read === undefined) {
+            return true;
+        }
+
+        return tables.some((table) => (read.written.get(table) ?? read.sequence) > after);
     }
 
     /** The wakes since the watch began: each commit received, delivery start and stop. */
@@ -255,6 +274,15 @@ export class CommitWatch {
 
         // wake this connection's readers of every written table, which it knows before the channel delivers
         this.#wake([...tables]);
+
+        // move the head past this connection's own commit
+        const read = this.#read;
+        if (sequence !== undefined && read !== undefined) {
+            for (const table of tables) {
+                read.written.set(table, sequence);
+            }
+            this.#read = { ...read, generation: this.#generation };
+        }
 
         // announce the tables the database leaves unannounced, and every table a script changed
         const announced = [...tables].filter(
@@ -526,4 +554,16 @@ export class CommitWatch {
 
         return async () => stop?.();
     }
+}
+
+/** A head read of a SQLite file. */
+interface HeadRead {
+    /** The file's data version at the read. */
+    readonly version: number;
+    /** The watch's generation at the read or the latest own commit. */
+    readonly generation: number;
+    /** The head's sequence at the read. */
+    readonly sequence: number;
+    /** The sequence of this connection's latest commit to each table. */
+    readonly written: Map<string, number>;
 }
