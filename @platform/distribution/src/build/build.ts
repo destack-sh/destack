@@ -271,6 +271,9 @@ export class PlatformBuild implements AsyncDisposable {
                     const images = unreleased.map((name) => found(this.images, name));
                     const builds = `${url}${registryPackage.mounts.builds.path}/${handle}/`;
                     await new RemoteBuildStore(builds, fetch).push(this.store, images);
+                    PlatformBuild.#log(environment, "platform.images.pushed", handle, {
+                        "platform.image.count": images.length,
+                    });
 
                     // publish them layer by layer, each layer's at once
                     for (const layer of PlatformBuild.#layers(unreleased, this.releases)) {
@@ -284,6 +287,9 @@ export class PlatformBuild implements AsyncDisposable {
                                 }),
                             ),
                         );
+                        PlatformBuild.#log(environment, "platform.packages.published", handle, {
+                            "platform.package.names": layer,
+                        });
                     }
                 }
                 span.setAttribute("platform.release.unchanged", !isPublished);
@@ -319,6 +325,9 @@ export class PlatformBuild implements AsyncDisposable {
                 scope: home,
                 where: { id: { in: channels.map((channel) => channel.release.id) } },
                 limit: ids.length,
+            });
+            PlatformBuild.#log(environment, "platform.release.read", handle, {
+                "platform.release.count": latest.length,
             });
 
             // refuse a package without a latest release stored here
@@ -408,8 +417,23 @@ export class PlatformBuild implements AsyncDisposable {
         const url = `${mount}${PackageMount.path(registryPackage.id)}`;
         const fetch = session.fetch(registryPackage.id, { partition: home });
         const registry = ObjectCollection.http(registryPackage, { url, fetch }, environment);
+        PlatformBuild.#log(environment, "platform.forge.located", handle, {
+            "destack.space.id": home,
+            "url.full": url,
+        });
 
         return { registry, home, owner, url, fetch };
+    }
+
+    /** Log a step of a handle's release. */
+    static #log(
+        environment: Environment,
+        name: string,
+        handle: string,
+        attributes: Record<string, string | number | readonly string[]>,
+    ): void {
+        const { log } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+        log.info(name, { "platform.release.handle": handle, ...attributes });
     }
 
     /** Locate a space's mount at the machine serving it, following one move. */
