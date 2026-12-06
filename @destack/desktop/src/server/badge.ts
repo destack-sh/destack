@@ -32,11 +32,16 @@ export class Badge {
         }>,
         signal: AbortSignal,
     ): Promise<void> {
-        // count the unread notifications at each change of the inbox
+        // show each new count of unread notifications
         const { clock } = inbox.$environment;
         const rows = inbox.notification.findMany({ with: { activity: true } }).watch(signal);
+        let shown: number | undefined;
         for await (const read of rows) {
-            await this.show(Badge.count(read, clock.now()));
+            const count = Badge.count(read, clock.now());
+            if (count !== shown) {
+                shown = count;
+                await this.show(count);
+            }
         }
     }
 
