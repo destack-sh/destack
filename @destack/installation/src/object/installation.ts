@@ -41,6 +41,8 @@ import {
     shareable,
     SYNCED,
     type ObjectOf,
+    type Resource,
+    type ResourceType,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import {
@@ -59,6 +61,8 @@ import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sy
 import { space, Space } from "@destack/account/object";
 import { InstallationError } from "../error/index.ts";
 import { InstallationRevision, installationRevision, Resolution } from "./revision.ts";
+import { Database } from "./database.ts";
+import { MAIN_DATABASE } from "../declare/definition.ts";
 import { argument, type Message, plural, t } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
@@ -829,6 +833,60 @@ export const Installation = {
     /** Read the space an installation is installed in. */
     space(installed: Pick<Installation, "scope">): Identifier<"space"> {
         return schema.identifier("space").parse(installed.scope);
+    },
+
+    /** Read an installation's managed, owned or bound resources of some types, in name order. */
+    async resources(
+        view: Pick<Snapshot, "read">,
+        types: readonly ResourceType<typeof space>[],
+        target: Pick<Installation, "id" | "scope" | "targetRevision">,
+    ): Promise<{ readonly object: ResourceType<typeof space>; readonly row: Resource }[]> {
+        // read the targeted revision, the targets it binds and the main database it uses
+        const revision =
+            target.targetRevision === null
+                ? undefined
+                : await view
+                      .read(installationRevision.table)
+                      .findFirst({ where: { id: target.targetRevision.id } });
+        const bound = revision === undefined ? [] : revision.bindings;
+        const main =
+            revision?.states[MAIN_DATABASE] === undefined
+                ? undefined
+                : await Database.mainMaybe(view, Installation.space(target));
+        const targets = [
+            ...bound.map((entry) => entry.target),
+            ...(main === undefined ? [] : [main.id]),
+        ];
+
+        // read each kind's managed, owned or bound resources
+        const found: { readonly object: ResourceType<typeof space>; readonly row: Resource }[] = [];
+        const owner = { owner: principal.installation.reference(target.scope, target.id) };
+        for (const object of types) {
+            const targeted = targets.filter((id) => object.identifies(id));
+            const rows = await view.read(object.table).findMany({
+                where: {
+                    scope: Installation.space(target),
+                    OR: [
+                        { managerInstallationId: target.id },
+                        owner,
+                        ...(targeted.length === 0
+                            ? []
+                            : [
+                                  {
+                                      id: {
+                                          in: targeted.map((id) =>
+                                              schema.anyIdentifier().parse(id),
+                                          ),
+                                      },
+                                  },
+                              ]),
+                    ],
+                },
+            });
+            found.push(...rows.map((row) => ({ object, row })));
+        }
+
+        return found.toSorted((left, right) => left.row.name.localeCompare(right.row.name, "en"));
     },
 
     /** Report whether its bound resources and settings are ready at the generation it targets. */
