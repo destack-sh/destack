@@ -29,7 +29,7 @@ test("derive time-ordered UUIDv8s", async () => {
         isOther: true,
         isOrdered: true,
         isAccepted: true,
-        expiresAt: TIME + 7 * 24 * 60 * 60 * 1000,
+        expiresAt: TIME + 7 * 24 * 60 * 60 * 1000 - 5 * 60 * 1000,
     });
 });
 

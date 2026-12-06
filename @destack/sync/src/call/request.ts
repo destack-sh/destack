@@ -1,11 +1,13 @@
+import { LOG_WINDOW_MILLISECONDS } from "@destack/db";
 import { Digest, type DigestCrypto, type UuidEnvironment, Uuid } from "@destack/schema";
 import { SyncError } from "../error/error.ts";
 import { Mutation } from "./call.ts";
 
-/** The retry lifetime of a request identifier. */
-export const REQUEST_LIFETIME_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;
 /** How far a client's clock may run ahead when it creates a request identifier: five minutes. */
 const CLIENT_CLOCK_TOLERANCE_MILLISECONDS = 5 * 60 * 1000;
+/** The retry lifetime of a request identifier, which ends before the log drops its results. */
+export const REQUEST_LIFETIME_MILLISECONDS =
+    LOG_WINDOW_MILLISECONDS - CLIENT_CLOCK_TOLERANCE_MILLISECONDS;
 
 /** The version digit of a derived request identifier (RFC 9562 5.8). */
 const DERIVED = /^.{14}8/u;
