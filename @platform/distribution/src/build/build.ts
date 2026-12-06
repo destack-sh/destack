@@ -2,15 +2,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { join, resolve } from "node:path";
 import { Account, account } from "@destack/account/object";
 import type { Session } from "@destack/account/client";
-import {
-    LATEST_CHANNEL,
-    Claim,
-    PackageMount,
-    RetryAfter,
-    SERVER_EXPORT,
-    SpaceMount,
-} from "@destack/object";
-import { VIEW_EXPORT } from "@destack/view/declare";
+import { LATEST_CHANNEL, Claim, PackageMount, RetryAfter, SpaceMount } from "@destack/object";
 import {
     CompilerPool,
     type LayerLayout,
@@ -27,9 +19,16 @@ import {
     DISTRIBUTION_MANIFEST,
     DistributionManifest,
     DistributionPlatform,
+    PackageModule,
     PackageName,
 } from "@destack/package";
-import { type BuildReader, LAYER_INDEX, BuildManifest } from "@destack/package/manifest";
+import {
+    BuildImage,
+    type BuildReader,
+    ImportMap,
+    LAYER_INDEX,
+    BuildManifest,
+} from "@destack/package/manifest";
 import { Runtime } from "@destack/package/runtime";
 import { Digest, found, present, schema, Uuid, Version } from "@destack/schema";
 import { RemoteBuildStore } from "@destack/build/store";
@@ -570,31 +569,52 @@ export class PlatformBuild implements AsyncDisposable {
         return { releases, isLayered: false };
     }
 
-    /** Map each shipped package a machine runs in its process to its server's specifier. */
-    serverBundle(): Readonly<Record<string, string>> {
-        return this.#bundle(SERVER_EXPORT);
-    }
-
-    /** Map each package a machine runs in its process to its renderer's specifier. */
-    viewsBundle(): Readonly<Record<string, string>> {
-        return this.#bundle(VIEW_EXPORT);
-    }
-
-    /** Map each shipped package, which a machine trusts and runs in its process, to an export. */
-    #bundle(subpath: string): Record<string, string> {
-        // map each release exporting the subpath
-        const bundled: Record<string, string> = {};
-        for (const { manifest } of this.readers) {
-            const { name } = BuildManifest.package(manifest);
-            const isExporting = Object.values(manifest.outputs).some(
-                (output) => output.exports[subpath] !== undefined,
-            );
-            if (isExporting) {
-                bundled[name] = `${name}${subpath.slice(1)}`;
+    /** Map the releases' modules on a runtime into one map, pooling each build once. */
+    async imports(runtime: Runtime): Promise<ImportMap> {
+        // read each release with an output for the runtime, linking the builtins as a machine links them
+        const images = new Map<string, BuildImage>();
+        for (const [name, reader] of this.releases) {
+            if (BuildManifest.outputs(reader.manifest, runtime).length > 0) {
+                images.set(name, await this.store.image(found(this.images, name)));
             }
         }
+        const linked = new Map(
+            [...images].filter(([name]) => found(this.releases, name).manifest.role === "builtin"),
+        );
 
-        return bundled;
+        // map every image below the pool into one map
+        const base = `${this.store.pooled}/`;
+        const read = (digest: Digest) => this.store.get(digest);
+        const maps = await Promise.all(
+            [...images.values()].map((image) =>
+                BuildImage.scope(image, runtime, base, linked, read),
+            ),
+        );
+        const map = ImportMap.merge(maps);
+
+        // pool every build the map reaches
+        for (const digest of ImportMap.builds(map, base)) {
+            await this.store.pool(await this.store.contents(digest));
+        }
+
+        return map;
+    }
+
+    /** Read each release's package module, by the specifier its modules import it from. */
+    async packages(): Promise<Readonly<Record<string, string>>> {
+        const modules = await Promise.all(
+            [...this.releases.values()].map(async (reader) => {
+                // read the release's module of its package
+                const specifier = PackageModule.specifier(
+                    BuildManifest.package(reader.manifest).id,
+                );
+                const code = new TextDecoder().decode(await reader.load(PackageModule.path));
+
+                return [specifier, code] as const;
+            }),
+        );
+
+        return Object.fromEntries(modules);
     }
 
     /** Write the releases cloud Workers run as assets once per layer, answering its directory. */
