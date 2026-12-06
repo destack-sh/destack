@@ -251,7 +251,7 @@ export class Catalog {
             ...(each.definition.follows ?? []),
             ...(each.definition.standing ?? []),
         ]);
-        const known = new RelationGraph(implemented).known([
+        const known = RelationGraph.known(implemented, [
             ...givenPolicies,
             ...ObjectType.referenced(implemented),
             ...implementedFollows,
@@ -438,7 +438,7 @@ export class Catalog {
             ),
             providers,
             machine,
-            known: relations.known(policies),
+            known: RelationGraph.known(objects, policies),
             branch: objects.some((type) => type.same(branchType.object)) ? branchType : undefined,
             refused,
             waiting,
@@ -470,14 +470,16 @@ export class Catalog {
         objects: readonly ObjectType[],
         policies: readonly (Policy | ObjectType | TableMapping)[],
     ): ObjectType[] {
-        // list each durable type once, though several extensions name it
+        // list each durable type once
         const durable = [...objects, ...policies.filter((other) => other instanceof ObjectType)];
+        const first = new Map<string, ObjectType>();
+        for (const object of durable) {
+            if (!first.has(object.sqlName)) {
+                first.set(object.sqlName, object);
+            }
+        }
 
-        return durable.filter(
-            (object, index) =>
-                object.storage === "durable" &&
-                durable.findIndex((each) => each.same(object)) === index,
-        );
+        return [...first.values()].filter((object) => object.storage === "durable");
     }
 
     /** Control each served internal kind's resources that a provider here provides. */
@@ -514,10 +516,11 @@ export class Catalog {
         // map the types attached to the objects whose tables the database has beside them
         const stored = new Set(options.database.tables.map((table) => table[TABLE].sqlName));
         const attached: ObjectType[] = [];
+        const known = new Set(objects.map((object) => object.sqlName));
         const pending = objects.flatMap((object) => object.attachments.map((each) => each.object));
         for (let type = pending.shift(); type !== undefined; type = pending.shift()) {
-            const isKnown = [...objects, ...attached].some((each) => each.same(type));
-            if (!isKnown && stored.has(type.table[TABLE].sqlName)) {
+            if (!known.has(type.sqlName) && stored.has(type.sqlName)) {
+                known.add(type.sqlName);
                 attached.push(type);
                 pending.push(...type.attachments.map((each) => each.object));
             }
@@ -537,20 +540,21 @@ export class Catalog {
 
         // collect each object type once and the types they relate to
         const served = [...objects, ...attached];
-        const types: ObjectType[] = [];
+        const typed = new Map<string, ObjectType>();
         for (const type of [
             ...served,
             ...options.policies.filter((other) => other instanceof ObjectType),
         ]) {
-            if (!types.some((each) => each.same(type))) {
-                types.push(type);
+            if (!typed.has(type.sqlName)) {
+                typed.set(type.sqlName, type);
             }
         }
+        const types = [...typed.values()];
         const related = [
             ...new Set(
                 types
                     .flatMap((object) => object.related)
-                    .filter((target) => !types.some((type) => type.same(target))),
+                    .filter((target) => !typed.has(target.sqlName)),
             ),
         ];
 

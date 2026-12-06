@@ -149,12 +149,7 @@ import {
     type CatalogExclusion,
     type ObjectTypeImplementation,
 } from "./catalog.ts";
-import {
-    type ResourceApply,
-    ResourceController,
-    type ResourceControllerOptions,
-} from "./provisioned.ts";
-import type { Resource, ResourceType } from "../trait/provisioned.ts";
+import type { ResourceControllerOptions } from "./provisioned.ts";
 import { type ObjectConnectionState, ObjectRemote, type Signer } from "../replica/remote.ts";
 import { Observable } from "../client/observable.ts";
 import { Outbox, type OutboxOptions } from "./outbox.ts";
@@ -719,7 +714,7 @@ export class ObjectStore {
             principal: this.principal,
             ...(partition === undefined ? {} : { partition }),
         };
-        const start = this.environment.clock.now();
+        const start = this.#startCompile();
         this.#catalog = Catalog.compile({
             ...this.#compiling,
             servers: given.servers,
@@ -771,7 +766,7 @@ export class ObjectStore {
             return;
         }
 
-        // compile the catalog again with them, reusing its reads of the servers
+        // compile the catalog again with them
         const compiled = this.#compile(
             this.servers,
             this.isolates,
@@ -789,8 +784,8 @@ export class ObjectStore {
         established: readonly Policy[],
         cause: CatalogCause,
     ): { readonly catalog: Catalog; readonly established: readonly Policy[] } {
-        // compile what the servers serve, then keep the established policies none of them decides
-        const start = this.environment.clock.now();
+        // compile the servers' catalog, then keep the undecided established policies
+        const start = this.#startCompile();
         const options = { ...this.#compiling, servers, isolates };
         const served = Catalog.compile(options, this.#catalog);
         const left = established.filter(
@@ -806,12 +801,19 @@ export class ObjectStore {
         return { catalog, established: left };
     }
 
+    /** Start timing a catalog's compile. */
+    #startCompile(): CompileStart {
+        const { clock, telemetry } = this.environment;
+
+        return { world: clock.now(), host: telemetry.monotonic.now() };
+    }
+
     /** Record a catalog's compile: its cause, its size, and whether its declared types changed. */
     #recordCompile(
         cause: CatalogCause,
         catalog: Catalog,
         previous: Catalog | undefined,
-        start: number,
+        start: CompileStart,
     ): void {
         // compare the declared types by reference with the previous catalog's
         const isChanged =
@@ -828,7 +830,11 @@ export class ObjectStore {
                 "destack.object.catalog.types": catalog.declared.length,
                 "destack.object.catalog.is_changed": isChanged,
             },
-            { start, end: this.environment.clock.now() },
+            {
+                start: start.world,
+                end: this.environment.clock.now(),
+                elapsed: this.environment.telemetry.monotonic.now() - start.host,
+            },
         );
     }
 
@@ -1065,28 +1071,6 @@ export class ObjectStore {
     /** The providers reconciling the served kinds' resources, none for a store reconciling none. */
     get providers(): ResourceControllerOptions["providers"] {
         return this.#catalog.providers;
-    }
-
-    /** Report whether the provider a resource requests creates nothing outside the store. */
-    isPure(object: ResourceType<"space">, row: Pick<Resource, "provider" | "placement">): boolean {
-        const provided = this.#catalog.providers.filter((each) => each.object.same(object));
-
-        return ResourceController.select(provided, row)?.provision?.isPure === true;
-    }
-
-    /** Reconcile a provisioned resource inside a method call, as its kind's controller does. */
-    async reconcileResource(
-        call: MethodContext,
-        object: ResourceType<"space">,
-        row: Resource,
-        apply?: ResourceApply,
-    ): Promise<void> {
-        // require the machine provisioned resources are placed on
-        const { providers, machine } = this.#catalog;
-        if (machine === undefined) {
-            throw new TypeError("provisioned resources need a machine");
-        }
-        await new ResourceController(object, { providers, machine }).reconcileIn(call, row, apply);
     }
 
     /** The declarations installed object types resolve against: the types, policies and kinds. */
@@ -2833,6 +2817,12 @@ export class ObjectStore {
                 // run the calls as their authorized caller
                 const authorization = await this.#authorizeRun(transaction, planned);
                 const results = await this.#run(transaction, authorization, planned, progress);
+
+                // skip the read check of a run that changes no rows
+                const isUnchanged = transaction.changes.writes("every") === 0;
+                if (isUnchanged && planned.prepared.every((work) => work === undefined)) {
+                    transaction.ignoreReads();
+                }
 
                 // attribute a run that wrote changes
                 if (transaction.changes.writes("every") > 0) {
@@ -5494,6 +5484,14 @@ export class ObjectStore {
 
         return { shape, reads };
     }
+}
+
+/** The start of a catalog's compile on both clocks. */
+interface CompileStart {
+    /** The world's time it started at, in milliseconds. */
+    readonly world: number;
+    /** The host's monotonic time it started at, in milliseconds. */
+    readonly host: number;
 }
 
 /** A view a served installation's build compiles. */

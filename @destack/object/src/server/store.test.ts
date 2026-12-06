@@ -451,7 +451,7 @@ test("run hooks in an isolate", async () => {
 });
 
 test("rerun hooks on conflicts", async () => {
-    // run in a world of its own, moving its time while the work waits
+    // run in a world whose time moves while the work waits
     const simulation = testSimulation();
     const world = simulation.environment("test");
     await (async () => {
@@ -516,6 +516,70 @@ test("rerun hooks on conflicts", async () => {
             stored: "Roadmap: ship it",
             sessions: ["session 1", "session 2"],
         });
+    })();
+});
+
+test("commit a call writing nothing over its changed reads", async () => {
+    // run in a world whose time moves while the work waits
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    await (async () => {
+        // rename a card during a first attempt's read
+        const attempts: string[] = [];
+        const served: { store?: ObjectStore } = {};
+        const { store } = await serveCards(
+            world,
+            definePackage({
+                ...testIdentity,
+                objects: [
+                    card.implement({
+                        methods: {
+                            remark: async (call) => {
+                                // rename the card during its first read
+                                const read = present(
+                                    await call
+                                        .read(card)
+                                        .findFirst({ where: { id: call.target.id } }),
+                                    "the card",
+                                );
+                                attempts.push(`${call.input.text || "nothing"} on ${read.name}`);
+                                if (!read.name.endsWith("!")) {
+                                    await run(
+                                        present(served.store, "the store"),
+                                        card.call("update", {
+                                            spaceId,
+                                            id: call.target.id,
+                                            name: `${read.name}!`,
+                                        }),
+                                    );
+                                }
+
+                                // rename it with a remark's text
+                                if (call.input.text !== "") {
+                                    await call.mutate(call.caller, [
+                                        card.call("update", {
+                                            spaceId,
+                                            id: call.target.id,
+                                            name: `${read.name}: ${call.input.text}`,
+                                        }),
+                                    ]);
+                                }
+
+                                return call.target;
+                            },
+                        },
+                    }),
+                ],
+            }),
+        );
+        served.store = store;
+        const quiet = await run(store, card.call("create", { spaceId, name: "Plan" }));
+        const loud = await run(store, card.call("create", { spaceId, name: "Goal" }));
+        await run(store, card.call("remark", { spaceId, id: quiet.id, text: "" }));
+        await run(store, card.call("remark", { spaceId, id: loud.id, text: "ship it" }));
+
+        // commit the remark at once, and retry the rename
+        expect(attempts).toEqual(["nothing on Plan", "ship it on Goal", "ship it on Goal!"]);
     })();
 });
 
@@ -1130,6 +1194,34 @@ test("serve a later applied package", async () => {
         served: [notesPackage.id, pagesPackage.id, labelsPackage.id],
         isKept: true,
         name: "Urgent",
+    });
+});
+
+test("establish a policy over the served types, then serve its type", async () => {
+    // serve notes over a database that stores labels too
+    const simulation = testSimulation();
+    const scope = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000401");
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        tables: label.tables,
+        scope,
+        simulation,
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const decides = () => objects.store.authorizer.schema.find(label.typeReference) !== undefined;
+    const before = decides();
+
+    // establish the labels' policy
+    objects.store.establish([label.policy]);
+    const established = decides();
+
+    // serve labels
+    objects.apply([...objects.store.servers, testLocal(implementPackage(labelsPackage, {}))]);
+
+    expect({ before, established, served: decides() }).toEqual({
+        before: false,
+        established: true,
+        served: true,
     });
 });
 
