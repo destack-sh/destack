@@ -3,7 +3,7 @@ import { schema } from "@destack/schema";
 import type { Setting, SettingPlacement, SettingResolution } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import type { ObjectQuery, ObjectReplica, Submission } from "@destack/object/client";
-import { type Accessor, createMemo, onCleanup, untrack } from "solid-js";
+import { type Accessor, createMemo, onCleanup } from "solid-js";
 import type { ViewContext } from "../declare/context.ts";
 import { useView } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
@@ -32,12 +32,22 @@ export function useSetting<Value extends schema.Schema>(
         );
     }
 
-    // resolve a visitor's user setting from its default, as only a person keeps settings
+    // resolve a visitor's user setting from its default, as only a person keeps settings, else follow it
     const view = useView();
-    if (kind === "user" && !principal.user.is(untrack(view).user)) {
-        return visiting(declared, view);
-    }
+    const isVisiting = createMemo(() => kind === "user" && !principal.user.is(view().user));
+    const state = createMemo(() =>
+        isVisiting() ? visiting(declared, view) : following(declared, kind, view),
+    );
 
+    return [() => state()[0](), (value, place) => state()[1](value, place)];
+}
+
+/** Follow a person's or a space's setting on its scope's replica, the device's value first. */
+function following<Value extends schema.Schema>(
+    declared: Setting<Value>,
+    kind: "user" | "space",
+    view: Accessor<ViewContext>,
+): SettingState<Value> {
     // select the page's installation in the person's scope with their space, or in the space
     const placement = createMemo(() => {
         // read the scope from the view's context, and the device where it has one
