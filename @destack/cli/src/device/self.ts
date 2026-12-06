@@ -2,6 +2,9 @@ import { CommandOption, type CommandBody } from "../command/command.ts";
 
 import { Setup } from "./setup.ts";
 
+/** How long a started machine may take to serve every space, as a workload may take to start. */
+const READY_MILLISECONDS = 60_000;
+
 /** Install, start, stop, update and uninstall this Destack distribution itself. */
 export const selfCommand: CommandBody = {
     commands: {
@@ -16,10 +19,20 @@ export const selfCommand: CommandBody = {
                     environment.process.executable,
                     environment.process.runtime.isStandalone,
                 );
+
+                // wait until it serves every space, telling why it does not by the deadline
+                const deadline = environment.clock.now() + READY_MILLISECONDS;
+                const reason = await setup.machine.loopback.waitReady(deadline);
+                const isReady = reason === undefined;
                 await context.terminal.print(
                     json
-                        ? JSON.stringify({ started: true })
-                        : context.terminal.event("Started", "done", "the machine"),
+                        ? JSON.stringify({ started: true, isReady, ...(isReady ? {} : { reason }) })
+                        : context.terminal.event(
+                              "Started",
+                              isReady ? "done" : "step",
+                              "the machine",
+                              isReady ? undefined : `not ready: ${reason}`,
+                          ),
                 );
             },
         },
