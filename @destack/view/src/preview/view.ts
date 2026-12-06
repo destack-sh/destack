@@ -449,7 +449,10 @@ export class Preview {
             policies: [account, space],
             chain: async () => ({ kind: "home", parent: Scope.universe.id }),
             publisher: () => this.universe.source.publisher(principalOf),
-            directory: { claim, home: RemoteStore.served(this.universe, principalOf) },
+            directory: {
+                claim,
+                home: RemoteStore.served(this.universe, principalOf, Scope.universe.id),
+            },
             origin: { package: PackageVersion.of(objectPackage) },
             principal: principalOf,
             environment,
