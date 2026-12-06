@@ -26,7 +26,6 @@ export const authorizationRequest = defineObject(
             /** The session the person started the authorization in, which completes it. */
             session: field.string(schema.string().min(1)).sensitive(),
 
-            // a page or installation authorization
             /** The state the authorization server returns for the request. */
             state: field.string(schema.string().min(1)).optional(),
             /** The URI the server redirects the person back to, for a page or installation. */
@@ -34,7 +33,6 @@ export const authorizationRequest = defineObject(
             /** The PKCE code verifier of the code exchange (RFC 7636), for a page authorization. */
             verifier: field.string(schema.string().min(1)).sensitive().optional(),
 
-            // a device authorization
             /** The device code the controller polls the token endpoint with (RFC 8628 3.4). */
             deviceCode: field.string(schema.string().min(1)).sensitive().optional(),
             /** The seconds between polls the authorization server asks for (RFC 8628 3.2). */
@@ -75,7 +73,6 @@ export const authorizationRequest = defineObject(
             },
         },
         access: {
-            // the connection's managers start and use its authorizations
             permissions: { read: through("parent", "read"), record: through("parent", "manage") },
         },
         traits: [

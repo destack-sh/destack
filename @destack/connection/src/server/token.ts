@@ -170,7 +170,7 @@ export class ConnectionCredential {
             id: ConnectionCredential.secret(id),
         });
         const reading = SecretReading.parse(
-            await runner.query(this.#consumer(runner), secret.call("read", target)),
+            await runner.query(this.#consumer(runner), secret.call("access", target)),
         );
 
         return SecretReading.text(reading);

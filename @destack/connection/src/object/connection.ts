@@ -191,7 +191,6 @@ export const connection = defineObject(
             /** The scopes the authorization granted, which may differ from the requested ones. */
             granted: field.json(schema.array(schema.string().min(1))).default([]),
 
-            // the controller's authorization
             /** The external account's identifier, such as a user or installation identifier. */
             subject: field.string(schema.string().min(1)).optional(),
             /** The current access token's expiry, absent for credentials that do not expire. */
@@ -204,25 +203,18 @@ export const connection = defineObject(
             renewAt: field.time().optional(),
         },
         access: {
-            // let its consumers and the servers of its scope read it, and its consumers use it
             permissions: {
                 read: union(relation(CONSUMER), through("scope", "serve")),
-                // let the scope's managers create connections and rotate their credentials, and bind them at install
                 manage: through("scope", "manage"),
-                // let the connections' managers declare them, and an account's home the account's ones
                 declare: union(permission("manage"), through("scope", "provision")),
-                // let its consumers use it through the egress, and the people managing it through their tools
                 use: union(relation(CONSUMER), permission("manage")),
-                // let the installations of an account's primary control the account's connections
                 control: through("scope", "provision"),
             },
             reserved: ["use"],
         },
         traits: [
             provisioned({ kind: ConnectionKind, conditions: [REFRESH_CONDITION] }),
-            // let people bind a connection they manage to one installation at a time, such as per repository
             bindable({ by: "manage" }),
-            // replicate the connections of accounts and organizations into their scopes
             propagated({}),
         ],
     },

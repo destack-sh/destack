@@ -116,12 +116,9 @@ export const integration = defineObject(
         },
         access: {
             relations: {
-                // every space a public integration serves, beside its owner's spaces and the spaces below them
                 public: { subjects: [anyone.all()], grantedBy: null },
-                // the installation issuing its tokens, related as it is created
                 issuer: { subjects: [principal.installation], grantedBy: null },
             },
-            // let its spaces, its issuer and whoever serves its account read it, and installations request its tokens
             permissions: {
                 read: union(
                     contained(principal.space),
@@ -134,10 +131,7 @@ export const integration = defineObject(
             },
             reserved: ["request"],
         },
-        traits: [
-            // replicate the integrations of platforms and organizations into their scopes and the spaces connecting through them
-            propagated({}),
-        ],
+        traits: [propagated({})],
     },
     (method) => ({
         /** Register an integration, storing the secret its client authenticates with. */
