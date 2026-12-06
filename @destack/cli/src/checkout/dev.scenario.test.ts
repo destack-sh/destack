@@ -308,7 +308,7 @@ test("serve views live", async () => {
     const moved = await fetch("/about");
     await moved.arrayBuffer();
 
-    // save the static page and add a page, then reload until the server renders the saved heading
+    // save the static page and add a page, then reload each until the server renders the saved heading
     const site = join(directory, "src/view/site.tsx");
     const written = (await files.readTextFile(site)).replace("<h1>About</h1>", "<h1>Moved</h1>");
     await files.writeTextFile(site, written);
@@ -317,6 +317,7 @@ test("serve views live", async () => {
         'export const paths = ["/about/", "/contact/"];\n',
     );
     await reload("/about/", "Moved");
+    await reload("/contact/", "Moved");
     const contact = await heading("/contact/");
     const after = await terminal.installation(id, () => true, space);
 
