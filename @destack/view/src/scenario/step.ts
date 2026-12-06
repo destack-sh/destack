@@ -71,6 +71,14 @@ export const Step = schema.union([
         as: Actor.exactOptional(),
     }),
     schema.object({
+        /** Compose text with an input method: each draft in turn, then the last one written. */
+        compose: schema.array(schema.string().min(1)).min(1),
+        /** The characters before the caret the drafts replace, as a keyboard correcting a word. */
+        replace: schema.number().int().min(1).exactOptional(),
+        /** The person. */
+        as: Actor.exactOptional(),
+    }),
+    schema.object({
         /** Run an action by its name, as the `action` global says. */
         run: schema.string().min(1),
         /** The element it runs at, the focused element when absent. */

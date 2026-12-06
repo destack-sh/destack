@@ -3,7 +3,7 @@ import { argument, plural, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { defineAction, defineObject, field } from "@destack/object";
-import { ObjectRemote } from "@destack/object/client";
+import { ObjectRemote, type UndoSelection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -164,4 +164,67 @@ test("undo an action where it ran", async () => {
         document.activeElement === button,
         row?.title,
     ]).toEqual(["rename", true, true, "Apples"]);
+});
+
+test("restore an edit's selection on undo and redo", async () => {
+    // track a selection that records each restore
+    const { simulation, tab } = testWorld();
+    const client = await openClient(tab);
+    const { id } = await client.card.create({ title: "Apples" }).predicted;
+    await simulation.jump(tab.clock.now() + 1000);
+    const restored: string[] = [];
+    let current = "before";
+    const selection = (name: string): UndoSelection => ({
+        restore: () => void restored.push(name),
+        read: () => selection(current),
+    });
+    const undo = new PageUndo([client.$undoStack]);
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    undo.listen(stopping.signal);
+
+    // rename the card as an edit with a selection, move the selection, then undo and redo
+    await undo.select(selection("before"), () => client.card.update({ id, title: "Pears" }))
+        .predicted;
+    current = "after";
+    await expect.poll(() => undo.canUndo()).toBe(true);
+    const toggled = [await undo.undo(), await undo.redo()];
+
+    // restore the selection from before the edit, then from before the undo
+    expect([toggled, restored]).toEqual([
+        [null, null],
+        ["before", "after"],
+    ]);
+    await expect
+        .poll(() => ({ undo: undo.canUndo(), redo: undo.canRedo() }))
+        .toEqual({ undo: true, redo: false });
+});
+
+test("restore each group's first selection", async () => {
+    // edit twice in one group, then once in a later group
+    const { simulation, tab } = testWorld();
+    const client = await openClient(tab);
+    const { id } = await client.card.create({ title: "Apples" }).predicted;
+    await simulation.jump(tab.clock.now() + 1000);
+    const restored: string[] = [];
+    const selection = (name: string): UndoSelection => ({
+        restore: () => void restored.push(name),
+        read: () => selection("current"),
+    });
+    const undo = new PageUndo([client.$undoStack]);
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    undo.listen(stopping.signal);
+    const retitle = (name: string, title: string) =>
+        undo.select(selection(name), () => client.card.update({ id, title })).predicted;
+    await retitle("first", "Pears");
+    await retitle("second", "Plums");
+    await simulation.jump(tab.clock.now() + 1000);
+    await retitle("third", "Figs");
+    await expect.poll(() => undo.canUndo()).toBe(true);
+
+    // undo both groups, each restoring the selection before its first edit
+    await undo.undo();
+    await undo.undo();
+    expect(restored).toEqual(["third", "first"]);
 });

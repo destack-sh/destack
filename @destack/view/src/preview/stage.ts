@@ -342,6 +342,12 @@ export class Stage {
         } else if ("fill" in step) {
             this.#keyboard.fill(await this.screen.reach(step.fill), step.value);
         }
+        // refuse composing, which needs a browser's input method
+        else if ("compose" in step) {
+            throw new TypeError(
+                "a page cannot compose text: composing needs a browser's input method",
+            );
+        }
         // run an action as a call, or take the input that runs it
         else if ("run" in step && this.#mode === "call") {
             await this.run(step);

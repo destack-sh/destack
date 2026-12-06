@@ -1,0 +1,205 @@
+import { testWorld } from "../test/browser.ts";
+import { IconLibrary } from "@destack/icon";
+import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
+import { none, principal, relation } from "@destack/access";
+import { TestDatabase } from "@destack/db/test";
+import { defineObject, field, type TextBuffer, type TextRope } from "@destack/object";
+import { ObjectRemote, type UndoSelection } from "@destack/object/client";
+import { DeviceReplica } from "@destack/object/device";
+import { Digest, nth, schema } from "@destack/schema";
+import { Scope } from "@destack/sync";
+import { expect, onTestFinished, test } from "@destack/test";
+import type { Environment } from "@destack/environment";
+import { ActionHost, ActionRegistry } from "../page/action.ts";
+import { renderView } from "../page/mount.ts";
+import { createEffect, createSignal } from "../solid/reactive.ts";
+import { useTextField } from "./text.ts";
+
+/** A notebook with notes. */
+const notebook = defineObject({
+    name: "notebook",
+    plural: "notebooks",
+    title: t`${plural(argument("count"), { one: "Notebook", other: "Notebooks" })}`,
+    scope: Scope.universe.id,
+    fields: {},
+    container: "scope",
+    access: {
+        permissions: { read: none() },
+    },
+});
+
+/** A note with a body. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        scope: notebook,
+        fields: { owner: field.reference(principal.user).caller(), body: field.text() },
+        access: {
+            permissions: { read: relation("owner"), edit: relation("owner") },
+        },
+    },
+    (method) => ({
+        create: method.create("edit"),
+        update: method.update("edit"),
+    }),
+);
+
+/** The notebook the notes are in. */
+const SCOPE = schema.identifier("notebook").parse("notebook-01996ab0-0000-7000-8000-000000000001");
+
+/** A second scope the same replica serves, for a scope change. */
+const OTHER = schema.identifier("notebook").parse("notebook-01996ab0-0000-7000-8000-000000000002");
+
+/** The person writing the notes. */
+const USER = principal.user.reference(
+    Scope.universe.id,
+    "user-01996ab0-0000-7000-8000-000000000003",
+);
+
+/** Refuse a call a test page cannot make. */
+function refuse(target: string): never {
+    throw new TypeError(`the test page reaches no '${target}'`);
+}
+
+/** Open the notes offline, predicting every change locally. */
+async function openClient(environment: Environment) {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ note }), { environment });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { note },
+        scope: SCOPE,
+        caller: USER,
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+
+    return client;
+}
+
+/** Collect each new text a buffer yields, and whether its watch ended. */
+function follow(buffer: TextBuffer, signal: AbortSignal) {
+    const texts: string[] = [];
+    const followed = { texts, isEnded: false };
+    void (async () => {
+        // note each text that differs from the last
+        for await (const rope of buffer.watch(signal)) {
+            const text = textOf(rope);
+            if (texts.at(-1) !== text) {
+                texts.push(text);
+            }
+        }
+        followed.isEnded = true;
+    })();
+
+    return followed;
+}
+
+/** Read a rope's visible characters. */
+function textOf(rope: TextRope): string {
+    return rope.read().text();
+}
+
+test("edit a text field through the page's undo, a buffer per opening", async () => {
+    // open a note, with the page's undo over its replica
+    const { simulation, tab } = testWorld();
+    const client = await openClient(tab);
+    const { id } = await client.note.create({ body: [{ text: "Apples" }] }).predicted;
+    await simulation.jump(tab.clock.now() + 1000);
+    const actions = new ActionRegistry();
+    actions.attach({
+        open: ActionHost.closed,
+        clients: new Map([[SCOPE, client]]),
+        scope: SCOPE,
+        person: USER,
+    });
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    actions.undo().listen(stopping.signal);
+
+    // render the note's body in a scope the test changes, noting each buffer
+    const [scope, setScope] = createSignal<string>(SCOPE, { ownedWrite: true });
+    const buffers: TextBuffer[] = [];
+    const Body = () => {
+        const text = useTextField(note, id, "body", { scope });
+        createEffect(text, (buffer) => void buffers.push(buffer));
+
+        return undefined;
+    };
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(() => <Body />, element, {
+            package: import.meta.destack.package,
+            actions,
+            components: () => [],
+            icons: new IconLibrary([]),
+            mount: {
+                context: {
+                    installation: "installation-01996ab0-0000-7000-8000-000000000006",
+                    space: "space-01996ab0-0000-7000-8000-000000000005",
+                    account: "account-01996ab0-0000-7000-8000-000000000002",
+                    address: "@example",
+                    view: "notes",
+                    objects: {},
+                    build: Digest.parse(
+                        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                    ),
+                    base: "",
+                    universe: "https://destack.app",
+                    catalogs: [],
+                    user: USER,
+                },
+                signal: new AbortController().signal,
+                clients: () =>
+                    new Map([
+                        [SCOPE, client],
+                        [OTHER, client],
+                    ]),
+                packages: new Map(),
+                open: refuse,
+                origin: refuse,
+                connect: refuse,
+                host: null,
+            },
+            localization: Localization.of(SOURCE_LOCALE, []),
+            environment: tab,
+        }),
+    );
+    await expect.poll(() => buffers.map((buffer) => textOf(buffer.read()))).toEqual(["Apples"]);
+    const first = nth(buffers, 0);
+    const followed = follow(first, stopping.signal);
+
+    // append through the buffer with a selection, then undo it
+    const restored: string[] = [];
+    const selection: UndoSelection = {
+        restore: () => void restored.push("before"),
+        read: () => selection,
+    };
+    await first.edit(
+        (transaction) => transaction.change({ from: 6, to: 6, insert: " and pears" }),
+        selection,
+    ).predicted;
+    await expect.poll(() => actions.undo().canUndo()).toBe(true);
+    await actions.undo().undo();
+    await expect.poll(() => textOf(first.read())).toBe("Apples");
+
+    // change the scope: a new buffer on a new document, and the old one's watch ends
+    setScope(OTHER);
+    await expect.poll(() => buffers.length).toBe(2);
+    const second = nth(buffers, 1);
+    await expect.poll(() => textOf(second.read())).toBe("Apples");
+
+    // yield the edit and its undo, then end with the closed document
+    await expect
+        .poll(() => followed)
+        .toEqual({
+            texts: ["Apples", "Apples and pears", "Apples"],
+            isEnded: true,
+        });
+    expect([restored, second === first]).toEqual([["before"], false]);
+});

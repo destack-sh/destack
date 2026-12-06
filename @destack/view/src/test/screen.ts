@@ -1,4 +1,4 @@
-import { JsonValue, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import type { TestContext } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -174,6 +174,28 @@ export class BrowserScreen {
             const { deltaX = 0, deltaY = 0 } = step.wheel;
             await this.#scroll(() => this.page.mouse.wheel(deltaX, deltaY));
         }
+        // compose drafts through the browser's input method, then write the last
+        else if ("compose" in step) {
+            const session = await this.page.context().newCDPSession(this.page);
+            const caret = await this.page.evaluate(caretOffset);
+            for (const [index, draft] of step.compose.entries()) {
+                const end = draft.length;
+                const replaced =
+                    index === 0 && step.replace !== undefined
+                        ? { replacementStart: caret - step.replace, replacementEnd: caret }
+                        : {};
+                await session.send("Input.imeSetComposition", {
+                    text: draft,
+                    selectionStart: end,
+                    selectionEnd: end,
+                    ...replaced,
+                });
+            }
+            await session.send("Input.insertText", {
+                text: present(step.compose.at(-1), "the last draft"),
+            });
+            await session.detach();
+        }
         // press a key, focusing its target first, or type a field's value
         else if ("press" in step) {
             if (step.target !== undefined) {
@@ -316,3 +338,18 @@ const Point = schema.object({
     /** The vertical position. */
     y: schema.number(),
 });
+
+/** Count the characters before the caret in the focused editable, as input methods count. */
+function caretOffset(): number {
+    // measure from the editable's start to the caret
+    const selection = getSelection();
+    const root = document.activeElement;
+    if (selection === null || selection.focusNode === null || root === null) {
+        throw new TypeError("the caret is missing: nothing editable has focus");
+    }
+    const range = document.createRange();
+    range.setStart(root, 0);
+    range.setEnd(selection.focusNode, selection.focusOffset);
+
+    return range.toString().length;
+}

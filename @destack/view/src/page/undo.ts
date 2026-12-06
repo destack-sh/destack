@@ -1,5 +1,6 @@
 import type { Action } from "@destack/object";
-import type { ObjectReplica } from "@destack/object/client";
+import type { ObjectReplica, UndoSelection } from "@destack/object/client";
+import { present } from "@destack/schema";
 import { type Accessor, createSignal, type Setter } from "solid-js";
 
 /** The undo and redo of one scope's node. */
@@ -19,6 +20,14 @@ export interface ActionRun {
     readonly place: Element | null;
 }
 
+/** Where a group came from: the action run that started it, and the selection before it. */
+interface UndoOrigin {
+    /** The action run that started the group, null for none. */
+    readonly run: ActionRun | null;
+    /** The selection to restore on the group's next toggle, null for none. */
+    readonly selection: UndoSelection | null;
+}
+
 /** A page's undo across its scopes' stacks, each group assigned to the run that started it. */
 export class PageUndo {
     /** The undo stacks of the page's clients. */
@@ -27,8 +36,10 @@ export class PageUndo {
     readonly canUndo: Accessor<boolean>;
     /** Whether any stack has a group to redo. */
     readonly canRedo: Accessor<boolean>;
-    /** The action run each mutation was queued under, by mutation, which names its group. */
-    readonly #runs = new Map<string, ActionRun>();
+    /** Each stack's origins by mutation in queue order, a group named after its first. */
+    readonly #origins = new Map<UndoStack, Map<string, UndoOrigin>>();
+    /** The selection of the edit running now, none outside an edit. */
+    #selecting: UndoSelection | undefined = undefined;
     /** The run whose changes start groups until the next gesture, none outside a run. */
     #acting: ActionRun | undefined = undefined;
     /** Set what each stack can undo and redo, by stack. */
@@ -40,6 +51,9 @@ export class PageUndo {
     constructor(stacks: readonly UndoStack[]) {
         // start with nothing to undo or redo on any stack
         this.stacks = stacks;
+        for (const stack of stacks) {
+            this.#origins.set(stack, new Map());
+        }
         const [states, setStates] = createSignal<
             readonly { readonly canUndo: boolean; readonly canRedo: boolean }[]
         >(stacks.map(() => ({ canUndo: false, canRedo: false })));
@@ -51,6 +65,16 @@ export class PageUndo {
     /** Start an action run, whose changes until the next intent go to groups assigned to it. */
     act(run: ActionRun): void {
         this.#acting = run;
+    }
+
+    /** Run an edit whose mutations restore a selection on undo. */
+    select<Value>(selection: UndoSelection, edit: () => Value): Value {
+        this.#selecting = selection;
+        try {
+            return edit();
+        } finally {
+            this.#selecting = undefined;
+        }
     }
 
     /** Undo the latest group of any stack, focusing where its action ran. */
@@ -75,11 +99,22 @@ export class PageUndo {
             return undefined;
         }
 
-        // toggle it, then focus where its action ran while that is still on the page
-        const run = this.#runs.get(latest.group) ?? null;
+        // read the current selection, then toggle the group
+        const origins = present(this.#origins.get(latest.stack), "the stack's origins");
+        const origin = origins.get(latest.group);
+        const run = origin?.run ?? null;
+        const selection = origin?.selection ?? null;
+        const current = selection?.read() ?? null;
         const isToggled = await (state === "done" ? latest.stack.undo() : latest.stack.redo())
             .predicted;
-        if (isToggled && run?.place instanceof HTMLElement && run.place.isConnected) {
+
+        // swap in the current selection and restore the group's, as ProseMirror's history does
+        if (isToggled && selection !== null) {
+            origins.set(latest.group, { run, selection: current });
+            selection.restore();
+        }
+        // else focus where its action ran
+        else if (isToggled && run?.place instanceof HTMLElement && run.place.isConnected) {
             run.place.focus();
         }
 
@@ -90,15 +125,20 @@ export class PageUndo {
     listen(signal: AbortSignal): void {
         // follow each stack's undo and redo, and note the run acting as each mutation is queued
         for (const [position, stack] of this.stacks.entries()) {
+            const origins = present(this.#origins.get(stack), "the stack's origins");
             void (async () => {
-                for await (const state of stack.watch(signal)) {
+                for await (const history of stack.watch(signal)) {
+                    const state = { canUndo: history.canUndo, canRedo: history.canRedo };
                     this.#setStates((states) => states.with(position, state));
+                    this.#prune(stack, history.groups);
                 }
             })().catch((error: unknown) => globalThis.reportError(error));
             const stop = stack.listen((mutation) => {
-                if (this.#acting !== undefined) {
-                    this.#runs.set(mutation, this.#acting);
-                }
+                // note the acting run and the edit's selection
+                origins.set(mutation, {
+                    run: this.#acting ?? null,
+                    selection: this.#selecting ?? null,
+                });
             });
             signal.addEventListener("abort", stop, { once: true });
         }
@@ -127,6 +167,29 @@ export class PageUndo {
         };
         for (const intent of INTENTS) {
             window.addEventListener(intent, end, { capture: true, signal });
+        }
+    }
+
+    /**
+     * Drop the origins no group can restore.
+     *
+     * A mutation before the newest group's first one heads a group, or never will.
+     */
+    #prune(stack: UndoStack, groups: readonly string[]): void {
+        // keep the origins of the stack's groups, and of the mutations since its newest group
+        const origins = present(this.#origins.get(stack), "the stack's origins");
+        const heads = new Set(groups);
+        const newest = groups.at(-1);
+        if (newest === undefined || !origins.has(newest)) {
+            return;
+        }
+        for (const mutation of origins.keys()) {
+            if (mutation === newest) {
+                break;
+            }
+            if (!heads.has(mutation)) {
+                origins.delete(mutation);
+            }
         }
     }
 
