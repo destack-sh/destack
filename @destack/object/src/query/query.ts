@@ -52,8 +52,10 @@ export class RelationGraph {
     readonly #listed: readonly ObjectType[];
     /** The first listed type of each table, by table, as types sharing a table are the same. */
     readonly #byTable = new Map<string, ObjectType>();
-    /** The listed types nested in or referring to each table's type, by table. */
+    /** The listed types nested in, attached to or referring to each table's type, by table. */
     readonly #near = new Map<string, Set<ObjectType>>();
+    /** The place of each listed type in the list, which orders each type's children. */
+    readonly #positions = new Map<ObjectType, number>();
     /** The relations of each reference to several types, one per type, by table and reference. */
     readonly #variants = new Map<ObjectType["table"], Map<string, readonly string[]>>();
     /** The inverse references, by target table. */
@@ -79,13 +81,25 @@ export class RelationGraph {
         }
 
         // note each listed type under its parent's table and under each table it references
-        for (const type of this.#listed) {
+        for (const [position, type] of this.#listed.entries()) {
+            this.#positions.set(type, position);
             const referenced = Object.values(type.fields).map((field) => field.target?.());
             for (const near of [type.parent?.object, ...referenced]) {
                 if (near !== undefined && near !== "any") {
-                    const table = RelationGraph.#table(near);
-                    this.#near.set(table, (this.#near.get(table) ?? new Set()).add(type));
+                    this.#note(RelationGraph.#table(near), type);
                 }
+            }
+        }
+
+        // note the types each host takes as attachments under its table, text chunks for text
+        const tabled = Map.groupBy(this.#listed, (type) => RelationGraph.#table(type));
+        for (const host of this.#listed) {
+            const attached = host.attachments.map((attachment) => attachment.object);
+            const taken = host.text.length > 0 ? [...attached, textChunk] : attached;
+            for (const type of taken.flatMap(
+                (each) => tabled.get(RelationGraph.#table(each)) ?? [],
+            )) {
+                this.#note(RelationGraph.#table(host), type);
             }
         }
 
@@ -318,12 +332,11 @@ export class RelationGraph {
         }
 
         // relate the children nested in, attached to or referencing the type, in listed order
-        const near = this.#near.get(RelationGraph.#table(object)) ?? new Set();
-        for (const children of this.#listed) {
+        const near = [...(this.#near.get(RelationGraph.#table(object)) ?? [])].toSorted(
+            (left, right) => this.#position(left) - this.#position(right),
+        );
+        for (const children of near) {
             const isTaken = attached.has(RelationGraph.#table(children));
-            if (!near.has(children) && !isTaken) {
-                continue;
-            }
             const isAttached = !children.same(object) && isTaken;
             const column = QueryDerivation.childColumn(children, object, isAttached);
             const reference = QueryDerivation.referenceTo(children, object);
@@ -383,6 +396,16 @@ export class RelationGraph {
                     each instanceof Policy ? type.policy === each : type.same(each),
                 ),
         );
+    }
+
+    /** Note a listed type as near a table's type. */
+    #note(table: string, type: ObjectType): void {
+        this.#near.set(table, (this.#near.get(table) ?? new Set()).add(type));
+    }
+
+    /** Read a listed type's place in the list. */
+    #position(type: ObjectType): number {
+        return present(this.#positions.get(type), "the listed type's position");
     }
 
     /** Find the listed type sharing a type's table, absent for none. */

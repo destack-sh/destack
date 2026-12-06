@@ -9,6 +9,10 @@ import { DeviceReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
 import { device } from "../object/device.ts";
+import { RelationGraph } from "./query.ts";
+import objectPackage from "../package.ts";
+import { note } from "../../tests/fixture/approval.ts";
+import { TABLE } from "@destack/db";
 import { testSimulation } from "../test/index.ts";
 
 /** The permissions of a device's own objects. */
@@ -106,6 +110,135 @@ test("relate joined types", async () => {
             ["urgent", ["Plan", "Ship"]],
         ],
     });
+});
+
+test("relate the platform's types and an attaching type", () => {
+    // relate the platform's types, nested and joined, and notes taking approvals and change requests
+    const graph = new RelationGraph([...Object.values(objectPackage.objects), note]);
+
+    // describe each listed type's relations by table, as cardinality, table, join and condition
+    const described = Object.fromEntries(
+        graph.objects
+            .filter((type) => type.listing !== undefined)
+            .map((type) => [
+                type.table[TABLE].sqlName,
+                Object.fromEntries(
+                    Object.entries(graph.relations.of(type.table)).map(([name, relation]) => [
+                        name,
+                        [
+                            relation.cardinality,
+                            relation.table[TABLE].sqlName,
+                            JSON.stringify(relation.on),
+                            JSON.stringify(relation.where ?? null),
+                        ].join(" "),
+                    ]),
+                ),
+            ]),
+    );
+    expect(described).toMatchInlineSnapshot(`
+      {
+        "destack__access__grant": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca","type":"grant"}}",
+        },
+        "destack__access__invitation": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca","type":"invitation"}}",
+        },
+        "destack__access__relationship": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca","type":"relationship"}}",
+        },
+        "destack__access__role": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca","type":"role"}}",
+        },
+        "destack__object__activity": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"activity"}}",
+        },
+        "destack__object__approval": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"approval"}}",
+          "parent:destack__object__change_request": "one destack__object__change_request {"kind":"key","column":"id","parent":"parentId"} null",
+          "parent:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"parentId"} null",
+        },
+        "destack__object__branch": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch"}}",
+          "branchChanges": "many destack__object__branch_change {"kind":"key","column":"parentId","parent":"id"} null",
+          "branchEntries": "many destack__object__branch_entry {"kind":"key","column":"parentId","parent":"id"} null",
+          "change-requests": "many destack__object__change_request {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch"}}",
+        },
+        "destack__object__branch_change": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch-change"}}",
+          "parent": "one destack__object__branch {"kind":"key","column":"id","parent":"parentId"} null",
+        },
+        "destack__object__branch_entry": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch-entry"}}",
+          "parent": "one destack__object__branch {"kind":"key","column":"id","parent":"parentId"} null",
+        },
+        "destack__object__call": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"call"}}",
+        },
+        "destack__object__change_request": {
+          "approvals": "many destack__object__approval {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"change-request"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"change-request"}}",
+          "parent:destack__object__branch": "one destack__object__branch {"kind":"key","column":"id","parent":"parentId"} null",
+          "parent:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"parentId"} null",
+        },
+        "destack__object__draft": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"draft"}}",
+        },
+        "destack__object__link": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"link"}}",
+          "target:destack__access__grant": "one destack__access__grant {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__access__invitation": "one destack__access__invitation {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__access__relationship": "one destack__access__relationship {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__access__role": "one destack__access__role {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__activity": "one destack__object__activity {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__approval": "one destack__object__approval {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__branch": "one destack__object__branch {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__branch_change": "one destack__object__branch_change {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__branch_entry": "one destack__object__branch_entry {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__call": "one destack__object__call {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__change_request": "one destack__object__change_request {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__draft": "one destack__object__draft {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__link": "one destack__object__link {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__object_view": "one destack__object__object_view {"kind":"key","column":"id","parent":"targetId"} {"deletedAt":{"isNull":true}}",
+          "target:destack__object__proof": "one destack__object__proof {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__property": "one destack__object__property {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__tag": "one destack__object__tag {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__tagging": "one destack__object__tagging {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__text_chunk": "one destack__object__text_chunk {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__text_node": "one destack__object__text_node {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"targetId"} null",
+        },
+        "destack__object__object_view": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"object-view"}}",
+        },
+        "destack__object__proof": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"proof"}}",
+        },
+        "destack__object__property": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"property"}}",
+        },
+        "destack__object__tag": {
+          "ancestors": "many destack__object__tag {"kind":"ancestors","column":"parentId"} null",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"tag"}}",
+          "descendants": "many destack__object__tag {"kind":"descendants","column":"parentId"} null",
+          "taggings": "many destack__object__tagging {"kind":"key","column":"tagId","parent":"id"} null",
+        },
+        "destack__object__tagging": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"tagging"}}",
+          "tag": "one destack__object__tag {"kind":"key","column":"id","parent":"tagId"} null",
+        },
+        "destack__object__text_chunk": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"text-chunk"}}",
+        },
+        "destack__object__text_node": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"text-node"}}",
+        },
+        "example__notes__note": {
+          "approvals": "many destack__object__approval {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1","type":"note"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1","type":"note"}}",
+          "change-requests": "many destack__object__change_request {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1","type":"note"}}",
+        },
+      }
+    `);
 });
 
 test("follow junction labels live", async () => {
