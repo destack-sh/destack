@@ -1750,10 +1750,14 @@ export class ControlLoop {
             }
         }
 
-        // stop and wait for running reconciliations
+        // stop and wait for running reconciliations, refusing their callers as unavailable
+        const stopped = DatabaseError.of(
+            "CONTROL_UNAVAILABLE",
+            "the control loop is unavailable: stopping",
+        );
         for (const running of this.#running.values()) {
             for (const stop of running.values()) {
-                stop.abort(new Error("the control loop stopped"));
+                stop.abort(stopped);
             }
         }
 

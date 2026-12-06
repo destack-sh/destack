@@ -1,3 +1,4 @@
+import { DatabaseError } from "../error/index.ts";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import {
@@ -1162,6 +1163,42 @@ test("lock keys across instances", async () => {
     (holder === "first" ? first : second).abort();
     await nth(runs, holder === "first" ? 0 : 1);
     await expect.poll(() => reconciled).toEqual([holder, holder === "first" ? "second" : "first"]);
+});
+
+test("refuse a running reconciliation as unavailable once its loop stops", async () => {
+    // hold one job's reconciliation until its signal aborts, keeping the abort's reason
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    await write([{ id: "held", status: "open", dueAt: 0 }]);
+    const reasons: unknown[] = [];
+    const stopping = new AbortController();
+    const run = new ControlLoop(database, [
+        {
+            projections: [],
+            controllers: [
+                {
+                    name: "job",
+                    table: job,
+                    when: { status: "open" },
+                    reconcile: async (_rows, { signal }) => {
+                        reasons.push(undefined);
+                        await waitAborted(signal);
+                        reasons[0] = signal.reason;
+                    },
+                },
+            ],
+            cursors: [],
+        },
+    ]).run(stopping.signal);
+
+    // stop the loop while the job reconciles
+    await waitEqual(simulation, () => reasons.length, 1);
+    stopping.abort();
+    await run;
+
+    expect(reasons.map((reason) => (DatabaseError.is(reason) ? reason.reason : reason))).toEqual([
+        "CONTROL_UNAVAILABLE",
+    ]);
 });
 
 test("follow pending keys", async () => {
