@@ -86,7 +86,6 @@ export class Login {
                 cache: credential.tokens(row),
                 issue: (stepUp) => credential.issue(this, stepUp),
             },
-            new Map(),
             environment,
         );
         this.session = new Session(user, {
