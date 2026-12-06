@@ -101,6 +101,9 @@ export class Screen {
 
     /** Wait until the page's work and loading content settle, refusing loads past the timeout. */
     async settle(): Promise<void> {
+        // pass a frame, so work a page defers past its paint runs on a paused clock too
+        await this.#clock.sleep(REACH_INTERVAL);
+
         // wait out the page's work, then each loading boundary's content
         await this.#idle();
         for (
