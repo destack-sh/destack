@@ -307,6 +307,9 @@ function follow<Stream extends AsyncIterable<unknown>>(
     end: (failure?: unknown) => void,
 ): Stream {
     // step the stream's iterator in the span, ending it at the stream's end or failure
+    const closed = Failure.error(
+        Failure.http("CLIENT_CLOSED_REQUEST", "the reader closed the stream"),
+    );
     let iterator: AsyncIterator<unknown> | undefined;
     const source = () => (iterator ??= stream[Symbol.asyncIterator]());
     const step = async (next: () => Promise<IteratorResult<unknown>>) => {
@@ -318,7 +321,8 @@ function follow<Stream extends AsyncIterable<unknown>>(
 
             return result;
         } catch (error) {
-            end(error);
+            // end a stream its reader aborted as closed by the reader
+            end(error instanceof DOMException && error.name === "AbortError" ? closed : error);
             throw error;
         }
     };
@@ -332,11 +336,7 @@ function follow<Stream extends AsyncIterable<unknown>>(
                     () => source().return?.(value) ?? Promise.resolve({ done: true, value }),
                 );
             } finally {
-                end(
-                    Failure.error(
-                        Failure.http("CLIENT_CLOSED_REQUEST", "the reader closed the stream"),
-                    ),
-                );
+                end(closed);
             }
         },
     };
