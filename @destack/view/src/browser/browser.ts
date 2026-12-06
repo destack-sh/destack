@@ -272,9 +272,9 @@ export async function mount(
             window.addEventListener("pagehide", () => void unmount(), { once: true });
 
             // follow the device once its tabs open: its scopes, undo across them and the person's presentation
-            const { tabs, ready } = await tabbing;
+            const { tabs, open, ready } = await tabbing;
             setClients(tabs);
-            actions.attach({ clients: tabs, scope: context.space, person: context.user });
+            actions.attach({ clients: tabs, open, scope: context.space, person: context.user });
             const pageUndo = actions.undo();
             pageUndo.listen(stopping.signal);
             actions.handle(undo, {

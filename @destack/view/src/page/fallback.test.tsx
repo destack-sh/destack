@@ -1,7 +1,8 @@
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
 import { expect, test } from "@destack/test";
-import { defineView } from "../declare/view.ts";
+import { defineScreen, defineView } from "../declare/view.ts";
+import { Outlet } from "../location/index.ts";
 import type { JSX } from "../solid/component.ts";
 import { createMemo } from "../solid/reactive.ts";
 import { changed, render } from "../test/dom.ts";
@@ -58,6 +59,34 @@ test("draw failed views", async () => {
         "Nothing hereThere is no page at this address, or it moved.",
         "Sign in to continueYour session ended, so sign in again.Sign in",
     ]);
+});
+
+test("keep a failed screen inside its outlet", async () => {
+    // draw a frame around an outlet whose screen fails
+    const framed = defineView({
+        name: "framed",
+        title: t`Framed`,
+        screens: [defineScreen("/", { component: async () => ({ default: Missing }) })],
+        component: async () => ({
+            default: () => (
+                <>
+                    <nav>Frame</nav>
+                    <Outlet view={framed} />
+                </>
+            ),
+        }),
+        error: async () => ({ default: Code }),
+        render: {
+            mode: "static",
+            origin: "https://example.test",
+            pages: async () => ({ paths: ["/"] }),
+        },
+    });
+    const Root = await framed.load(FALLBACKS);
+    const { container } = render(() => <Root />);
+
+    // show the frame, the failure drawn where the screen was
+    expect(container.innerHTML).toBe("<nav>Frame</nav><p>NOT_FOUND</p>");
 });
 
 test("retry transient failures", async () => {

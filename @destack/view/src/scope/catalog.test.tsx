@@ -76,14 +76,14 @@ function Views() {
             .map((view) => {
                 const star = catalog.isArranged(view.name) ? "*" : "";
 
-                return `${star}${view.name}:${view.layout.kind}:${view.groupBy ?? ""}`;
+                return `${star}${view.name}:${view.layout.kind}:${view.groupBy?.join(",") ?? ""}`;
             })
             .join(" ");
     const client = useClient({ objectView });
     const rows = useQuery(() => client.objectView.findMany({ where: { name: "open" } }));
     const stored = () =>
         rows()
-            .map((row) => `${row.view.layout.kind}:${row.view.groupBy ?? ""}`)
+            .map((row) => `${row.view.layout.kind}:${row.view.groupBy?.join(",") ?? ""}`)
             .join(" ");
     const arrange = (kind: "list" | "board") =>
         void catalog.arrange({ ...catalog.view("open"), layout: { kind } });
@@ -171,7 +171,7 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
     await space.objectView.create({
         of: card.typeReference,
         name: "open",
-        view: { title: t`Open`, layout: { kind: "board" }, groupBy: "state" },
+        view: { title: t`Open`, layout: { kind: "board" }, groupBy: ["state"] },
     }).predicted;
     await changed(element, () => output() !== declared, RENDER_MILLISECONDS);
     const saved = output();

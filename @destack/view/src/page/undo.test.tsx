@@ -9,7 +9,7 @@ import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import type { Environment } from "@destack/environment";
-import { ActionRegistry } from "./action.ts";
+import { ActionHost, ActionRegistry } from "./action.ts";
 import { PageUndo } from "./undo.ts";
 
 /** A board with cards. */
@@ -129,7 +129,12 @@ test("undo an action where it ran", async () => {
     const client = await openClient(tab);
     const { id } = await client.card.create({ title: "Apples" }).predicted;
     const actions = new ActionRegistry();
-    actions.attach({ clients: new Map([[BOARD_ID, client]]), scope: BOARD_ID, person: USER });
+    actions.attach({
+        open: ActionHost.closed,
+        clients: new Map([[BOARD_ID, client]]),
+        scope: BOARD_ID,
+        person: USER,
+    });
     const undo = actions.undo();
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());

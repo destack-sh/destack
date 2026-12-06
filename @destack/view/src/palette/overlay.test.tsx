@@ -59,7 +59,7 @@ function palette(overrides: Readonly<Record<string, string | null>> = {}) {
     actions.handle(copyLink, { run: () => void ran.push("copy") });
     actions.handle(zoom, { run: () => void ran.push("zoom") });
     actions.handle(send, { run: () => void ran.push("send") });
-    actions.provide(() => Place.selected([NOTE]));
+    actions.place(() => Place.selected([NOTE]));
     const overlay = new PaletteOverlay({
         actions,
         declared: [{ packageId: NOTES, name: "archive", description: archive.describe() }],

@@ -99,7 +99,7 @@ export class ObjectLookup {
 
 /** Follow an object by its reference, read in one query with the view's others of its type. */
 export function useObject(
-    reference: Accessor<ObjectReference>,
+    reference: Accessor<ObjectReference | undefined>,
 ): Accessor<LookupObject | undefined> {
     // read the view's lookup
     const lookup = useContext(ObjectLookupContext);
@@ -107,8 +107,12 @@ export function useObject(
         throw new TypeError("an object lookup needs a mounted view around it");
     }
 
-    // hold the object anew only when the reference changes
-    const held = createMemo(() => lookup.hold(reference()));
+    // read the object anew only when the reference changes, nothing without one
+    const held = createMemo(() => {
+        const given = reference();
+
+        return given === undefined ? () => undefined : lookup.hold(given);
+    });
 
     return () => held()();
 }

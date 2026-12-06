@@ -15,6 +15,7 @@ import { Action, ActionKeybinding, ObjectType } from "@destack/object";
 import { draft, type Package, RelationGraph } from "@destack/object";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import type { ActionDeclaration } from "../palette/keybinding.ts";
+import type { JSX } from "@solidjs/web";
 import { type Component, createContext } from "solid-js";
 import { Failure } from "@destack/error";
 import { createComponent, isServer } from "../solid/component.ts";
@@ -380,8 +381,42 @@ export function defineScreen<
     );
 }
 
-/** The components of the mounted view's screens, which the view loads with its root. */
-export const ScreensContext = createContext<ReadonlyMap<Screen, Component<never>>>(new Map());
+/** The screens a view loaded with its root, and the parts drawn while one waits or fails. */
+export class ViewScreens {
+    /** The component of each screen. */
+    readonly components: ReadonlyMap<Screen, Component<never>>;
+    /** The parts drawn while the view or a screen waits or fails. */
+    readonly fallbacks: ViewFallbacks;
+
+    /** Create the screens of a loaded view. */
+    constructor(components: ReadonlyMap<Screen, Component<never>>, fallbacks: ViewFallbacks) {
+        this.components = components;
+        this.fallbacks = fallbacks;
+    }
+
+    /** Draw a part inside the failure and wait parts, so a failure stays inside it. */
+    guard(children: () => JSX.Element): JSX.Element {
+        const { loading, error } = this.fallbacks;
+
+        return createComponent(Errored, {
+            fallback: (thrown: () => unknown, reset: () => void) =>
+                createComponent(error, { failure: fail(thrown()), retry: reset }),
+            get children() {
+                return createComponent(Loading, {
+                    get fallback() {
+                        return createComponent(loading, {});
+                    },
+                    get children() {
+                        return children();
+                    },
+                });
+            },
+        });
+    }
+}
+
+/** The screens of the mounted view, absent outside one. */
+export const ScreensContext = createContext<ViewScreens | undefined>(undefined);
 
 /** Where a view opens: a path below it and some of its own state. */
 export type ViewProperties<State extends schema.Object> = schema.Output<View<State>["properties"]>;
@@ -514,29 +549,21 @@ export class View<State extends schema.Object = schema.Object> {
                 async (screen) => [screen, (await screen.component()).default] as const,
             ),
         ]);
-        const loaded: ReadonlyMap<Screen, Component<never>> = new Map(screens);
+        const loaded = new ViewScreens(new Map(screens), {
+            loading: waiting.default,
+            error: failing.default,
+        });
 
         // draw the component inside its failure and wait parts, the view's own where it has them
         return () =>
-            createComponent(Errored, {
-                fallback: (error: () => unknown, reset: () => void) =>
-                    createComponent(failing.default, { failure: fail(error()), retry: reset }),
-                get children() {
-                    return createComponent(Loading, {
-                        get fallback() {
-                            return createComponent(waiting.default, {});
-                        },
-                        get children() {
-                            return createComponent(ScreensContext, {
-                                value: loaded,
-                                get children() {
-                                    return createComponent(shown.default, {});
-                                },
-                            });
-                        },
-                    });
-                },
-            });
+            loaded.guard(() =>
+                createComponent(ScreensContext, {
+                    value: loaded,
+                    get children() {
+                        return createComponent(shown.default, {});
+                    },
+                }),
+            );
     }
 
     /** What the page runtime reads as the person: their settings and their profile's language. */

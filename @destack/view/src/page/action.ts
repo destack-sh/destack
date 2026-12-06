@@ -13,7 +13,7 @@ import {
     untrack,
     useContext,
 } from "solid-js";
-import { ObjectReference, Scope } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import { type Localization, type Message, Shortcut, t } from "@destack/locale";
 import {
     type Action,
@@ -30,7 +30,9 @@ import {
     type ObjectConnectionState,
     type ObjectType,
     Place,
+    relationship,
     selected,
+    StateMachine,
     type ValuesOf,
 } from "@destack/object";
 import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
@@ -111,38 +113,37 @@ interface Handling {
     readonly element: Element | undefined;
 }
 
-/** A place with the element it is of, absent for the whole page. */
-interface Provision {
-    /** Read the place where a person is in the element. */
-    readonly place: (element: Element | null) => Place;
-    /** The element, whose actions find the place. */
-    readonly element: Element | undefined;
-}
+/** Read the place where a person is in an element, such as the rows they selected. */
+type PlaceAt = (element: Element | null) => Place;
 
-/** What a part of a page, or the page itself, handles and provides, followed on its own. */
-class ActionPart {
+/** What an element of a page, or the page itself, gives the actions in it, followed on its own. */
+class ActionElement {
+    /** The element, absent for the page itself. */
+    readonly element: Element | undefined;
     /** The handlers, by setting key, the latest last. */
     readonly handlers = new Map<string, Handling[]>();
     /** The places it gives, the latest last. */
-    provisions: readonly Provision[] = [];
-    /** Count the changes, which readers of the part follow. */
+    places: readonly PlaceAt[] = [];
+    /** Count the changes, which readers of the element follow. */
     readonly #revision: Accessor<number>;
     /** Replace the count of changes. */
     readonly #setRevision: Setter<number>;
 
-    /** Start a part without handlers or places. */
-    constructor() {
+    /** Start an element's actions without handlers or places. */
+    constructor(element: Element | undefined) {
+        // take the element, and count its changes
+        this.element = element;
         const [revision, setRevision] = createSignal(0, { ownedWrite: true });
         this.#revision = revision;
         this.#setRevision = setRevision;
     }
 
-    /** Follow the changes to the part. */
+    /** Follow the changes to the element's actions. */
     follow(): void {
         this.#revision();
     }
 
-    /** Tell the readers of the part it changed, but on a server, which renders once. */
+    /** Tell the readers of the element's actions they changed, except on a server. */
     changed(): void {
         if (!isServer) {
             this.#setRevision((count) => count + 1);
@@ -152,8 +153,8 @@ class ActionPart {
 
 /** What actions act on at a place of a page, such as a list's rows. */
 export interface ActionTarget {
-    /** The part that gives it, absent for the page itself. */
-    readonly part: Element | undefined;
+    /** The element that gives it, absent for the page itself. */
+    readonly element: Element | undefined;
     /** What it gives the actions on it. */
     readonly places: readonly Place[];
 }
@@ -162,11 +163,23 @@ export interface ActionTarget {
 export interface ActionHost {
     /** The clients of the scopes the page opens, by scope. */
     readonly clients: ReadonlyMap<string, ObjectReplica>;
+    /** Open a scope the page has no client of, such as the universe its people live in. */
+    readonly open: (scope: string, signal: AbortSignal) => Promise<ObjectReplica>;
     /** The space the page is in. */
     readonly scope: string;
     /** The person the page runs actions for. */
     readonly person: ObjectReference;
 }
+
+/** What a page calls methods with: its clients, and the space it is in. */
+export const ActionHost = {
+    /** Refuse to open a scope, for a page that only has the clients it starts with. */
+    closed: async (scope: string): Promise<ObjectReplica> => {
+        throw new TypeError(
+            `cannot open scope '${scope}': the page only has the clients it starts with`,
+        );
+    },
+};
 
 /** What a person is asked before an action runs: the inputs left, and to confirm it. */
 export interface ActionQuestion {
@@ -220,10 +233,10 @@ export class ActionRegistry {
     readonly #actions = new Map<string, Action>();
     /** The number of handlers of each action, by setting key. */
     readonly #counts = new Map<string, number>();
-    /** What the page itself handles and provides. */
-    readonly #page = new ActionPart();
-    /** What each part of the page handles and provides, by its element. */
-    readonly #parts = new WeakMap<Element, ActionPart>();
+    /** What the page itself gives the actions. */
+    readonly #page = new ActionElement(undefined);
+    /** What each element of the page that gives actions anything gives them. */
+    readonly #elements = new WeakMap<Element, ActionElement>();
     /** The actions calling methods that the page offers, by setting key. */
     readonly #offered = new Map<string, Action>();
     /** What the page calls methods with, absent until the page attaches its clients. */
@@ -297,20 +310,20 @@ export class ActionRegistry {
                     }),
             },
         };
-        const part = this.#partOf(element);
-        part.handlers.set(key, [...(part.handlers.get(key) ?? []), stored]);
-        part.changed();
+        const given = this.#upsert(element);
+        given.handlers.set(key, [...(given.handlers.get(key) ?? []), stored]);
+        given.changed();
         this.#count(key, action, 1);
 
         return () => {
             // take it off, and the action off the page's once none handles it
-            const left = (part.handlers.get(key) ?? []).filter((each) => each !== stored);
+            const left = (given.handlers.get(key) ?? []).filter((each) => each !== stored);
             if (left.length === 0) {
-                part.handlers.delete(key);
+                given.handlers.delete(key);
             } else {
-                part.handlers.set(key, left);
+                given.handlers.set(key, left);
             }
-            part.changed();
+            given.changed();
             this.#count(key, action, -1);
         };
     }
@@ -387,22 +400,36 @@ export class ActionRegistry {
 
     /** List the actions on what is nearest around an element, as its rows allow. */
     async on(element: Element | null): Promise<Action[]> {
-        return this.#listed(this.actionsOn(element), this.targetAt(element)?.places ?? []);
+        // list those the rows allow, leaving out those with nothing under the objects to pick
+        const listed = await this.#listed(
+            this.actionsOn(element),
+            this.targetAt(element)?.places ?? [],
+        );
+        const isOffered = await Promise.all(
+            listed.map(async (action) => {
+                const under = action.inputs.find(
+                    ({ value }) => value.kind === "object" && value.under !== undefined,
+                );
+
+                return (
+                    under === undefined ||
+                    (await this.#attached(action, under, element)).rows.length > 0
+                );
+            }),
+        );
+
+        return listed.filter((_action, index) => isOffered[index] === true);
     }
 
     /** Find what actions act on nearest around an element, undefined for nothing. */
     targetAt(element: Element | null): ActionTarget | undefined {
-        // look from the innermost part around, the page last
+        // look from the innermost element around, the page last
         const running = this.actions(element);
-        const provisions = this.#around(element);
-        const parts = new Set(provisions.map(({ element: part }) => part));
 
-        return [...parts]
-            .map((part) => ({
-                part,
-                places: provisions
-                    .filter((each) => each.element === part)
-                    .map(({ place }) => place(element)),
+        return this.#path(element)
+            .map((given) => ({
+                element: given.element,
+                places: given.places.toReversed().map((at) => at(element)),
             }))
             .find(
                 ({ places }) =>
@@ -513,6 +540,7 @@ export class ActionRegistry {
         return (
             kind === "object" ||
             kind === "choice" ||
+            kind === "person" ||
             this.#chosen(key, element)?.handler.choices !== undefined
         );
     }
@@ -531,17 +559,232 @@ export class ActionRegistry {
         if (listed.length > 0) {
             return listed;
         } else if (value.kind === "choice") {
+            const states = await this.#states(action, input, element);
+
             return value.choices
-                .filter((each) => Choice.isOffered(each))
+                .filter(
+                    (each) =>
+                        Choice.isOffered(each) &&
+                        (states === undefined || states.has(String(each.value))),
+                )
                 .map((each) => Choice.of(each, localization));
+        } else if (value.kind === "person") {
+            return this.#people(action, input, element, localization);
         } else if (value.kind !== "object") {
             return [];
+        }
+        // list the objects under those the action is on, such as a task's tags
+        else if (value.under !== undefined) {
+            return this.#under(action, input, element, localization);
         }
 
         // list the objects in the scope of the one the action is on
         const where = await this.where(action, input, element, {});
 
         return this.search({ ...value, where }, "", this.#scopeAt(action, element), localization);
+    }
+
+    /** List the states all objects an action is on move to, undefined where nothing limits them. */
+    async #states(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+    ): Promise<ReadonlySet<string> | undefined> {
+        // find the machine of the field the input writes, and the objects the action is on
+        const { call } = action;
+        const field = call?.template.fieldOf(input.name);
+        const machine = field === undefined ? undefined : call?.object.fields[field]?.machine;
+        const on = this.#on(action, element);
+        const [first] = on;
+        if (
+            call === undefined ||
+            field === undefined ||
+            machine === undefined ||
+            first === undefined
+        ) {
+            return undefined;
+        }
+
+        // read the objects' states from their space
+        const client = present(
+            this.#host?.clients.get(first.scope),
+            `the client of scope '${first.scope}'`,
+        );
+        const rows = await client.$collection(call.object).getMany(on);
+        const states = rows.map((row) => schema.string().parse(row[field]));
+
+        // offer the states every object moves to
+        const [own, ...others] = states.map((from) => new Set(StateMachine.next(machine, from)));
+        const offered = present(own, `the state of ${action.name}'s first object`);
+
+        return others.reduce((shared, each) => shared.intersection(each), offered);
+    }
+
+    /** List the people a person input takes who may read the objects an action is on. */
+    async #people(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+        localization: Localization,
+    ): Promise<Choice[]> {
+        // find the kinds the input's field takes, any a relationship relates for none given
+        const { call } = action;
+        const field = call?.template.fieldOf(input.name);
+        const declared = field === undefined ? undefined : call?.object.fields[field];
+        const subjects = relationship.policy.definition.relations["subject"]?.subjects ?? [];
+        const kinds =
+            declared?.principals?.map((kind) => kind.typeReference) ??
+            subjects.map(({ packageId, type }) => ({ packageId, type }));
+        const reading = call?.object.reading;
+        if (call === undefined || declared === undefined || reading === undefined) {
+            throw new TypeError(`input '${input.name}' of '${action.name}' writes no person field`);
+        }
+
+        // ask about the first object the action is on, none before there is one
+        const [target] = this.#on(action, element);
+        const host = this.#host;
+        if (target === undefined || host === undefined) {
+            return [];
+        }
+
+        // ask the object's space who of each kind may read it
+        const client = present(
+            host.clients.get(target.scope),
+            `the client of scope '${target.scope}'`,
+        );
+        const relationships = client.$collection(relationship);
+        const pages = await Promise.all(
+            kinds.map(
+                async (type) =>
+                    await relationships.lookup({
+                        object: target,
+                        permission: reading.name,
+                        type,
+                        limit: CHOICES,
+                    }),
+            ),
+        );
+
+        // take each subject as the person it refers to
+        const people = pages.flatMap(({ items }) =>
+            items.map((subject) => ObjectReference.parse(subject)),
+        );
+
+        // title each by its row in its own scope, opened for the read
+        const opening = new AbortController();
+        try {
+            return await Promise.all(
+                people.map(async (person) => {
+                    // read the person's row from their scope
+                    const own =
+                        host.clients.get(person.scope) ??
+                        (await host.open(person.scope, opening.signal));
+                    const found = await this.#object(person, own);
+                    const { type, row } = present(found, `the row of person '${person.id}'`);
+
+                    return Choice.object(type, person, row, own.$context(), localization);
+                }),
+            );
+        } finally {
+            opening.abort();
+        }
+    }
+
+    /** List the objects under those an action is on, each titled as its type presents it. */
+    async #under(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+        localization: Localization,
+    ): Promise<Choice[]> {
+        // read them, then title each by itself, or by the object titling it
+        const { type, rows, client } = await this.#attached(action, input, element);
+        if (type === undefined || client === undefined) {
+            return [];
+        }
+        const context = client.$context();
+
+        return Promise.all(
+            rows.map(async (row) => {
+                // refer to the row, and read the object titling it if its type has one
+                const scope = schema.string().parse(row["scope"]);
+                const reference = type.reference(scope, schema.string().parse(row["id"]));
+                const by = type.titledBy;
+                const titling = by === undefined ? undefined : await this.#object(row[by]);
+
+                return titling === undefined
+                    ? Choice.object(type, reference, row, context, localization)
+                    : Choice.object(titling.type, reference, titling.row, context, localization);
+            }),
+        );
+    }
+
+    /** Read the objects an input takes under those an action is on, in their space. */
+    async #attached(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+    ): Promise<{
+        readonly type: ObjectType | undefined;
+        readonly rows: readonly JsonObject[];
+        readonly client: ObjectReplica | undefined;
+    }> {
+        // find their type and the replica of the space of those the action is on
+        const { value } = input;
+        const on = this.#on(action, element);
+        const [type] = value.kind !== "object" || value.types === "any" ? [] : value.types;
+        const under = value.kind === "object" ? value.under : undefined;
+        const [first] = on;
+        if (type === undefined || under === undefined || first === undefined) {
+            return { type, rows: [], client: undefined };
+        }
+        const client = present(
+            this.#host?.clients.get(first.scope),
+            `the client of scope '${first.scope}'`,
+        );
+
+        // read those referring to them
+        const ids = on.map(({ id }) => id);
+        const live = client
+            .$collection(type)
+            .findMany({ where: { [under]: { id: { in: ids } } } })
+            .subscribe();
+        const rows = await this.#read(live, client.$connection);
+
+        return { type, rows: rows.map((row) => JsonValue.object(row)), client };
+    }
+
+    /** List the objects an action is on: its targets, or the objects it attaches under. */
+    #on(action: Action, element: Element | null): ObjectReference[] {
+        // read the input naming them
+        const name = action.call?.target ?? action.call?.parent;
+        if (name === undefined) {
+            return [];
+        }
+        const given = this.#resolve(action, element, {}).values[name];
+
+        return schema.array(ObjectReference).parse(Array.isArray(given) ? given : [given]);
+    }
+
+    /** Read an object a reference refers to through the page's replicas, none outside them. */
+    async #object(
+        value: JsonValue | undefined,
+        client = this.#host?.clients.get(ObjectReference.parse(value).scope),
+    ): Promise<{ readonly type: ObjectType; readonly row: JsonObject } | undefined> {
+        // find its type in the replica of its scope
+        const reference = ObjectReference.parse(value);
+        const key = ObjectTypeReference.key(reference);
+        const type = client?.$objects.find(
+            (each) => ObjectTypeReference.key(each.typeReference) === key,
+        );
+        if (client === undefined || type === undefined) {
+            return undefined;
+        }
+
+        // read its row
+        const [row] = await client.$collection(type).getMany([reference]);
+
+        return row === undefined ? undefined : { type, row: JsonValue.object(row) };
     }
 
     /** Read the condition of the objects an input offers, besides those other inputs have. */
@@ -797,9 +1040,9 @@ export class ActionRegistry {
     /** Find where an action runs for an element: there, else where the person last was. */
     placeOf(action: Action, element: Element): Element | null {
         const last = this.#last();
-        const place = last?.isConnected === true ? last : null;
+        const visited = last?.isConnected === true ? last : null;
 
-        return this.has(action, element) ? element : place;
+        return this.has(action, element) ? element : visited;
     }
 
     /** Offer an action calling a method wherever it applies, until it stops. */
@@ -882,58 +1125,59 @@ export class ActionRegistry {
     }
 
     /** Give a place to the actions in an element, else the whole page, until it stops. */
-    provide(place: (element: Element | null) => Place, element?: Element): () => void {
+    place(at: PlaceAt, element?: Element): () => void {
         // add it, until it stops
-        const provision: Provision = { place, element };
-        const part = this.#partOf(element);
-        part.provisions = [...part.provisions, provision];
-        part.changed();
+        const given = this.#upsert(element);
+        given.places = [...given.places, at];
+        given.changed();
 
         return () => {
-            part.provisions = part.provisions.filter((each) => each !== provision);
-            part.changed();
+            given.places = given.places.filter((each) => each !== at);
+            given.changed();
         };
     }
 
     /** List the places around an element, the nearest first, the page's own last. */
     places(element: Element | null): Place[] {
-        return this.#around(element).map(({ place }) => place(element));
+        // take a later place of an element before an earlier one
+        return this.#path(element).flatMap((given) =>
+            given.places.toReversed().map((at) => at(element)),
+        );
     }
 
-    /** List the provisions around an element, the innermost first, the page's own last. */
-    #around(element: Element | null): Provision[] {
-        // take those of the parts around the element, a later one of a part before an earlier
-        return this.#partsAround(element).flatMap(({ provisions }) => provisions.toReversed());
-    }
-
-    /** List the parts around an element, the innermost first, the page last, following each. */
-    #partsAround(element: Element | null): ActionPart[] {
-        // follow each element up to the page
-        const parts: ActionPart[] = [];
+    /** List what the element and those around it give the actions, innermost first, page last. */
+    #path(element: Element | null): ActionElement[] {
+        // follow the elements that give anything up to the page, and any element that starts to
+        this.#revision();
+        const path: ActionElement[] = [];
         for (let each = element; each !== null; each = each.parentElement) {
-            const part = this.#partOf(each);
-            part.follow();
-            parts.push(part);
+            const given = this.#elements.get(each);
+            given?.follow();
+            if (given !== undefined) {
+                path.push(given);
+            }
         }
         this.#page.follow();
-        parts.push(this.#page);
+        path.push(this.#page);
 
-        return parts;
+        return path;
     }
 
-    /** Read what an element handles and provides, the page's own for none. */
-    #partOf(element: Element | undefined): ActionPart {
-        // start the part of an element the first time it is asked for
+    /** Read what an element gives the actions, starting it the first time, the page's for none. */
+    #upsert(element: Element | undefined): ActionElement {
+        // take the page's, else the element's, else start the element's and tell the readers
         if (element === undefined) {
             return this.#page;
         }
-        let part = this.#parts.get(element);
-        if (part === undefined) {
-            part = new ActionPart();
-            this.#parts.set(element, part);
+        const found = this.#elements.get(element);
+        if (found !== undefined) {
+            return found;
         }
+        const started = new ActionElement(element);
+        this.#elements.set(element, started);
+        this.#changed();
 
-        return part;
+        return started;
     }
 
     /** Count the handlers of an action, adding it with the first and dropping it with the last. */
@@ -1368,12 +1612,12 @@ export class ActionRegistry {
 
     /** Choose who handles an action: the innermost around the focus, else the page's latest. */
     #chosen(key: string, focus: Element | null): Handling | undefined {
-        // take the first enabled handler of the innermost part that has one, the page's latest
-        for (const part of this.#partsAround(focus)) {
-            const enabled = (part.handlers.get(key) ?? []).filter(
+        // take the first enabled handler of the innermost element that has one, the page's latest
+        for (const given of this.#path(focus)) {
+            const enabled = (given.handlers.get(key) ?? []).filter(
                 ({ handler }) => handler.isEnabled?.(focus) ?? true,
             );
-            const chosen = part === this.#page ? enabled.at(-1) : enabled[0];
+            const chosen = given === this.#page ? enabled.at(-1) : enabled[0];
             if (chosen !== undefined) {
                 return chosen;
             }
@@ -1442,15 +1686,15 @@ export function isTextField(target: EventTarget | null): boolean {
 }
 
 /** Give a place to the actions in the element this is the `ref` of, by where a person is in it. */
-export function provide(place: (element: Element | null) => Place): (element: Element) => void {
-    return attached((actions, element) => actions.provide(place, element));
+export function place(at: PlaceAt): (element: Element) => void {
+    return attached((actions, element) => actions.place(at, element));
 }
 
 /** Give a place to the actions of the running page while the calling component is mounted. */
-export function provideOnPage(place: () => Place): void {
+export function placeOnPage(at: () => Place): void {
     // give each settled place, the last until it changes or the component goes
     const actions = useContext(ActionRegistryContext);
-    createEffect(place, (settled) => untrack(() => actions.provide(() => settled)));
+    createEffect(at, (settled) => untrack(() => actions.place(() => settled)));
 }
 
 /** Read the actions the running page's components handle. */

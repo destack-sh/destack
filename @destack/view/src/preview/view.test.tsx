@@ -1,7 +1,15 @@
 import { testBrowser } from "../test/browser.ts";
 import { principal, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
-import { archivable, defineObject, field, numbered } from "@destack/object";
+import {
+    archivable,
+    defineObject,
+    field,
+    type FindResult,
+    numbered,
+    Place,
+    relationship,
+} from "@destack/object";
 import { worldTelemetry } from "@destack/object/test";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "../scenario/interaction.ts";
@@ -12,7 +20,7 @@ import { useClient, useQuery, useSetting } from "../scope/index.ts";
 import { recents } from "../palette/setting.ts";
 import { useSearch } from "../scope/search.ts";
 import { useTelemetry, useView } from "../page/context.ts";
-import { useActions } from "../page/action.ts";
+import { place, useActions } from "../page/action.ts";
 import { useLocale } from "../page/locale.ts";
 import { createSignal, onSettled, untrack } from "solid-js";
 import { present } from "@destack/schema";
@@ -200,10 +208,17 @@ const job = defineObject(
         fields: {
             title: field.string(),
             round: field.reference(round, { delete: "keep" }).local().optional().inverse("jobs"),
+            assignee: field
+                .subject()
+                .optional()
+                .labeled(t`Assignee`),
         },
     },
     (method) => ({ create: method.create("write") }),
 );
+
+/** A job as its replica reads it. */
+type Job = FindResult<typeof job, typeof job>;
 
 /** List the rounds a search for nothing finds, and the rounds a job's round setter offers. */
 function Rounds() {
@@ -252,6 +267,63 @@ export const roundsOneRound = defineScenario({
         },
         { call: "job.create", as: "owner", input: { title: "Plan", round: { id: "$week" } } },
     ],
+});
+
+/** List the people a job's assignee setter offers, asked on the job's row. */
+function Assignees() {
+    const objects = useClient({ job });
+    const jobs = useQuery(() => objects.job.findMany({}));
+
+    return <For each={jobs()}>{(row) => <Assignee job={row} />}</For>;
+}
+
+/** List the people the assignee setter offers on one job. */
+function Assignee(properties: { readonly job: Job }) {
+    // place the job on its row, then ask the setter's choices there
+    const actions = useActions();
+    const locale = useLocale();
+    const setter = job.setter("assignee");
+    const input = present(
+        setter.inputs.find((each) => each.name === "assignee"),
+        "the assignee input",
+    );
+    const [offered, setOffered] = createSignal<readonly string[]>([]);
+    const placed = place(() =>
+        Place.current(job.reference(properties.job.scope, properties.job.id)),
+    );
+    let element: HTMLElement | undefined;
+    onSettled(() => {
+        const listed = actions.choices(setter, input, element ?? null, locale);
+        void listed.then((choices) => setOffered(choices.map((choice) => choice.title)));
+    });
+
+    return (
+        <output
+            ref={(given) => {
+                element = given;
+                placed(given);
+            }}
+        >
+            {offered().join(",")}
+        </output>
+    );
+}
+
+/** The assignees of a space's jobs. */
+const assignees = defineView({
+    name: "assignees",
+    title: t`Assignees`,
+    objects: [job],
+    component: async () => ({ default: Assignees }),
+});
+
+/** The view holding one job. */
+export const assigneesOneJob = defineScenario({
+    of: assignees,
+    interaction: viewInteraction,
+    name: "oneJob",
+    description: t`The view holding one job.`,
+    when: [{ call: "job.create", as: "owner", input: { title: "Plan" } }],
 });
 
 /** Save the person's palette recents once, and list the entries saved. */
@@ -356,6 +428,20 @@ test("search stored and ephemeral objects at their home", async () => {
 
     // find the round, the visits adding nothing
     await changed(element, () => element.textContent === "Round 1", RENDER_MILLISECONDS);
+});
+
+test("offer the people who may read an object", async () => {
+    // render the view with one job, read by the space's one person, with the relationships a page has
+    const element = document.createElement("main");
+    const rendered = renderScenario(
+        element,
+        { scenario: assigneesOneJob, objects: [job, relationship] },
+        testBrowser(),
+    );
+    onTestFinished(() => rendered[Symbol.dispose]());
+
+    // list that person, titled from their row in the universe
+    await changed(element, () => element.textContent === "Example", RENDER_MILLISECONDS);
 });
 
 test("search numbered objects at their home", async () => {

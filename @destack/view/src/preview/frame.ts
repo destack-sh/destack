@@ -6,7 +6,7 @@ import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
 import { createComponent } from "solid-js";
 import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
-import { ActionRegistry } from "../page/action.ts";
+import { ActionHost, ActionRegistry } from "../page/action.ts";
 import { ViewRoot } from "../page/mount.ts";
 import { Operation, type PropertiesOf, Scenario } from "@destack/scenario";
 import { CallStep } from "@destack/object";
@@ -175,7 +175,12 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     // run a part's actions for the preview's person in its space, as a view's preview does
     if (!(frame.scenario.of instanceof View)) {
         const person = principal.user.reference(Scope.universe.id, PREVIEW_USER);
-        actions.attach({ clients: new Map(), scope: PREVIEW_SPACE, person });
+        actions.attach({
+            open: ActionHost.closed,
+            clients: new Map(),
+            scope: PREVIEW_SPACE,
+            person,
+        });
     }
 
     // render the declaration under its package's root as every page does, removing the frame on unmount

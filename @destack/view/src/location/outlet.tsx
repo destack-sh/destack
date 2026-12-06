@@ -4,7 +4,7 @@ import { present, type schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type Component, createComponent, createMemo, useContext } from "solid-js";
 import { ScreensContext, type View } from "../declare/view.ts";
-import { provideOnPage } from "../page/action.ts";
+import { placeOnPage } from "../page/action.ts";
 import { useLocation } from "./location.ts";
 
 /** The properties of an outlet. */
@@ -19,7 +19,7 @@ export function Outlet<State extends schema.Object>(
 ): JSX.Element {
     // act on each object the screen opens as the current one of its type
     const [location] = useLocation(properties.view);
-    provideOnPage(() => {
+    placeOnPage(() => {
         const opened = Object.values(location().parameters).flatMap((value) => {
             const parsed = ObjectReference.safeParse(value);
 
@@ -33,17 +33,20 @@ export function Outlet<State extends schema.Object>(
     });
 
     // create objects of the type the screen lists, else of the listed type it opens, where no list is nearer
-    provideOnPage(() => {
+    placeOnPage(() => {
         const type = location().screen.creation(properties.view);
 
         return type === undefined ? new Place() : new Place().with(creating(type), {});
     });
 
     // show the screen's component, which the view loaded with its root, with its parameters
-    const screens = useContext(ScreensContext);
+    const screens = present(useContext(ScreensContext), "the screens of a mounted view");
     const shown = createMemo(() => {
         const { screen } = location();
-        const component = present(screens.get(screen), `the component of screen '${screen.path}'`);
+        const component = present(
+            screens.components.get(screen),
+            `the component of screen '${screen.path}'`,
+        );
 
         return createComponent(screenComponent(component), {
             get parameters() {
@@ -52,7 +55,8 @@ export function Outlet<State extends schema.Object>(
         });
     });
 
-    return <>{shown()}</>;
+    // show a screen's failure and wait inside the outlet, so the frame around it stays
+    return screens.guard(() => shown());
 }
 
 /** Take a screen's component as one of the values it reads from paths by its own parameters. */

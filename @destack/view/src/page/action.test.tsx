@@ -20,9 +20,10 @@ import { DeclarationReference } from "@destack/package/declare";
 import { schema, type JsonValue, present } from "@destack/schema";
 import {
     type ActionHandler,
+    ActionHost,
     ActionRegistry,
     type ActionQuestion,
-    provideOnPage,
+    placeOnPage,
 } from "./action.ts";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
@@ -196,9 +197,9 @@ test("fill values from places", async () => {
     const actions = new ActionRegistry();
     const ran: unknown[] = [];
     actions.handle(plan, { run: ({ element, values }) => void ran.push([element, values]) });
-    const stopPage = actions.provide(at(1));
-    actions.provide(at(2), calendar);
-    const stopDay = actions.provide(at(3), day);
+    const stopPage = actions.place(at(1));
+    actions.place(at(2), calendar);
+    const stopDay = actions.place(at(3), day);
 
     // run it in the day, beside the calendar, with a week of one's own, and without any
     await actions.run(plan, day);
@@ -232,7 +233,7 @@ test("run by the person's keys", async () => {
     const ran: string[] = [];
     actions.handle(pick, { run: () => void ran.push("page") });
     actions.handle(plan, { run: () => void ran.push("calendar") }, calendar);
-    actions.provide(at(1));
+    actions.place(at(1));
     const closing = new AbortController();
     actions.listen(closing.signal);
 
@@ -290,7 +291,7 @@ test("run keys on the hovered item", async () => {
     const ran: string[] = [];
     actions.handle(plan, { run: () => void ran.push("plan") }, calendar);
     actions.handle(remove, { run: () => void ran.push("remove") }, calendar);
-    actions.provide(at(1));
+    actions.place(at(1));
     const closing = new AbortController();
     actions.listen(closing.signal);
     onTestFinished(() => closing.abort());
@@ -389,14 +390,14 @@ test("list nearest actions", async () => {
     for (const each of [search, close, next, archive]) {
         actions.handle(each, { run: () => undefined });
     }
-    actions.provide(() => new Place().with(notes, ["note"]), note);
-    actions.provide((on) => (on === tab ? new Place().with(tabs, ["tab"]) : new Place()), tab);
+    actions.place(() => new Place().with(notes, ["note"]), note);
+    actions.place((on) => (on === tab ? new Place().with(tabs, ["tab"]) : new Place()), tab);
     const on = async (element: Element | null) =>
         (await actions.on(element)).map(({ name }) => name);
 
     expect({
-        tab: [await on(tab), actions.targetAt(tab)?.part === tab],
-        note: [await on(note), actions.targetAt(note)?.part === note],
+        tab: [await on(tab), actions.targetAt(tab)?.element === tab],
+        note: [await on(note), actions.targetAt(note)?.element === note],
         page: [await on(null), actions.targetAt(null)],
         running: [tab, note, null].map((each) => actions.actions(each).map(({ name }) => name)),
     }).toEqual({
@@ -422,7 +423,7 @@ test("list selected objects", () => {
     document.body.append(list);
     onTestFinished(() => list.remove());
     const actions = new ActionRegistry();
-    actions.provide(() => Place.selected([note]), list);
+    actions.place(() => Place.selected([note]), list);
 
     expect([actions.selection(list), actions.selection(null)]).toEqual([[note], []]);
 });
@@ -610,6 +611,7 @@ async function openPage() {
     ];
     const actions = new ActionRegistry();
     actions.attach({
+        open: ActionHost.closed,
         clients: new Map([
             [BOARDS[0], first],
             [BOARDS[1], second],
@@ -658,7 +660,7 @@ test("call across spaces", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     const several = [apples, cheese].filter((each) => each !== undefined);
-    const stop = actions.provide(() => new Place().with(selected(card), several), part);
+    const stop = actions.place(() => new Place().with(selected(card), several), part);
 
     // finish them by the key, then once more, and nowhere
     const closing = new AbortController();
@@ -679,15 +681,8 @@ test("call across spaces", async () => {
         bread: bread?.scope,
     }).toEqual({
         names: ["card.finish", "card.follow", "card.add"],
-        // the finished cards offer no finish, their own methods and field setters beside the declared action
-        listed: [
-            "card.add",
-            "card.follow",
-            "card.update",
-            "card.delete",
-            "card.setTitle",
-            "card.setStatus",
-        ],
+        // the finished cards offer no finish, and their setters cover the edit, beside the declared action
+        listed: ["card.add", "card.follow", "card.delete", "card.setTitle", "card.setStatus"],
         again: `FamilyError: cannot call 'card.update': does not apply to card '${apples?.id}'`,
         nowhere: ["card.add"],
         bread: BOARDS[0],
@@ -733,11 +728,16 @@ test("offer the actions the caller may run", async () => {
 
     // select it in a part of the page, and list what it offers
     const actions = new ActionRegistry();
-    actions.attach({ clients: new Map([[BOARDS[0], client]]), scope: BOARDS[0], person: PERSON });
+    actions.attach({
+        open: ActionHost.closed,
+        clients: new Map([[BOARDS[0], client]]),
+        scope: BOARDS[0],
+        person: PERSON,
+    });
     const part = document.createElement("section");
     document.body.append(part);
     onTestFinished(() => part.remove());
-    actions.provide(
+    actions.place(
         () => new Place().with(selected(memo), [memo.policy.reference(BOARDS[0], id)]),
         part,
     );
@@ -766,6 +766,7 @@ test("ask for the fields the caller may write", async () => {
                     .optional()
                     .labeled(t`Level`)
                     .guardWrite("seal"),
+                body: field.json(schema.json()).optional(),
             },
             access: {
                 permissions: { read: relation("owner"), edit: relation("owner"), seal: none() },
@@ -774,7 +775,7 @@ test("ask for the fields the caller may write", async () => {
         (method) => ({
             list: method.list("read"),
             create: method.create("read"),
-            update: method.update("edit", { fields: ["stage", "level"] }),
+            update: method.update("edit", { fields: ["stage", "level", "body"] }),
         }),
     );
     const environment = testWorld().simulation.environment("view");
@@ -795,11 +796,16 @@ test("ask for the fields the caller may write", async () => {
 
     // select it in a part of the page, list what it offers, and edit it
     const actions = new ActionRegistry();
-    actions.attach({ clients: new Map([[BOARDS[0], client]]), scope: BOARDS[0], person: PERSON });
+    actions.attach({
+        open: ActionHost.closed,
+        clients: new Map([[BOARDS[0], client]]),
+        scope: BOARDS[0],
+        person: PERSON,
+    });
     const part = document.createElement("section");
     document.body.append(part);
     onTestFinished(() => part.remove());
-    actions.provide(
+    actions.place(
         () => new Place().with(selected(memo), [memo.policy.reference(BOARDS[0], id)]),
         part,
     );
@@ -818,18 +824,89 @@ test("ask for the fields the caller may write", async () => {
         part,
     );
 
-    // offer the edit and the stage's setter, and ask for the stage alone
+    // offer the edit, which writes a body no setter does, and ask it for the stage alone
     expect({ listed: listed.map(({ name }) => name), asked }).toEqual({
         listed: ["memo.update", "memo.setStage"],
         asked: ["stage"],
     });
 });
 
+test("offer the next states", async () => {
+    // make a chore that starts before it finishes, set through an edit of its state
+    const chore = defineObject(
+        {
+            name: "chore",
+            plural: "chores",
+            title: t`${plural(argument("count"), { one: "Chore", other: "Chores" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                state: field
+                    .state({
+                        initial: "todo",
+                        final: ["done"],
+                        transitions: {
+                            start: { from: ["todo"], to: "started", permission: "edit" },
+                            finish: { from: ["started"], to: "done", permission: "edit" },
+                        },
+                    })
+                    .labeled(t`State`),
+            },
+            access: { permissions: { read: relation("owner"), edit: relation("owner") } },
+        },
+        (method) => ({
+            list: method.list("read"),
+            create: method.create("read"),
+            update: method.update("edit", { fields: ["state"] }),
+        }),
+    );
+    const environment = testWorld().simulation.environment("view");
+    const storage = await TestDatabase.create(DeviceReplica.tables({ chore }), { environment });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { chore },
+        scope: BOARDS[0],
+        caller: PERSON,
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+    const { id } = await client.chore.create({}).predicted;
+
+    // select the new chore, and list the states its setter offers
+    const actions = new ActionRegistry();
+    actions.attach({
+        open: ActionHost.closed,
+        clients: new Map([[BOARDS[0], client]]),
+        scope: BOARDS[0],
+        person: PERSON,
+    });
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    actions.place(
+        () => new Place().with(selected(chore), [chore.policy.reference(BOARDS[0], id)]),
+        part,
+    );
+    const setter = chore.setter("state");
+    const input = present(
+        setter.inputs.find(({ name }) => name === "state"),
+        "the state input",
+    );
+    const listed = await actions.choices(setter, input, part, Localization.of("en", []));
+
+    // expect its own state and the one start enters, but not done, which no transition enters from it
+    expect(listed.map(({ value }) => value)).toEqual(["todo", "started"]);
+});
+
 test("ask for missing values", async () => {
     // answer each question in turn, cancelling the first
     const { actions, cards, state } = await openPage();
     const [apples, bread] = cards;
-    actions.provide(() => Place.current(apples ?? card.policy.reference("", "")));
+    actions.place(() => Place.current(apples ?? card.policy.reference("", "")));
     const asked: string[][] = [];
     const answers = [undefined, { after: bread ?? null }, { title: "Dates" }];
     actions.prompt(async ({ action, asked: inputs }: ActionQuestion) => {
@@ -862,7 +939,7 @@ test("confirm permanent removal", async () => {
     // remove the page's card by its own method, first with nobody to ask
     const { actions, cards, state } = await openPage();
     const [apples] = cards;
-    actions.provide(() => Place.current(apples ?? card.policy.reference("", "")));
+    actions.place(() => Place.current(apples ?? card.policy.reference("", "")));
     const remove = (await actions.at(null)).find(({ name }) => name === "card.delete");
     if (remove === undefined) {
         throw new TypeError("the page offers no delete");
@@ -882,7 +959,7 @@ test("follow shared target values", async () => {
     const { actions, cards } = await openPage();
     const [apples, , cheese] = cards;
     const several = [apples, cheese].filter((each) => each !== undefined);
-    actions.provide(() => Place.selected(several));
+    actions.place(() => Place.selected(several));
     const [input] = actions.asked(markCard, null);
     const told: (readonly JsonValue[])[] = [];
     actions.offer(markCard);
@@ -907,7 +984,7 @@ test("follow shared target values", async () => {
     await settle(["open"]);
 
     // finish one through a narrower place, then both
-    const narrow = actions.provide(() => Place.selected(several.slice(0, 1)));
+    const narrow = actions.place(() => Place.selected(several.slice(0, 1)));
     await actions.run(finish, null);
     narrow();
     await settle([]);
@@ -973,6 +1050,7 @@ test("take stored types people search at a replica's level for any object", () =
                     source: "picked",
                     where: undefined,
                     within: undefined,
+                    under: undefined,
                 },
                 replica,
             )
@@ -986,7 +1064,7 @@ test("give the page a place that follows its component", () => {
     const [current, setCurrent] = createSignal(card.policy.reference("board-1", "card-1"));
     const { unmount } = render(
         () => {
-            provideOnPage(() => Place.current(current()));
+            placeOnPage(() => Place.current(current()));
 
             return <output />;
         },
@@ -1106,7 +1184,12 @@ test("search scopes live", async () => {
     const [first, second] = clients;
     await first.card.create({ title: "The order book" }).predicted;
     await second.card.create({ title: "Order" }).predicted;
-    actions.attach({ clients: new Map([[BOARDS[0], first]]), scope: BOARDS[0], person: PERSON });
+    actions.attach({
+        open: ActionHost.closed,
+        clients: new Map([[BOARDS[0], first]]),
+        scope: BOARDS[0],
+        person: PERSON,
+    });
     const [text, setText] = createSignal<string | undefined>("order");
     const { container } = render(
         () => {
@@ -1135,6 +1218,7 @@ test("search scopes live", async () => {
 
     // attach the second board, and add and rename cards that match
     actions.attach({
+        open: ActionHost.closed,
         clients: new Map([
             [BOARDS[0], first],
             [BOARDS[1], second],
