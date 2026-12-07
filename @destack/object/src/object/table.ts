@@ -1,4 +1,4 @@
-import { canonicalize, present, type Identifier } from "@destack/schema";
+import { canonicalize, Duration, present, type Identifier } from "@destack/schema";
 import { Policy } from "@destack/access";
 import { Scope } from "@destack/sync";
 import {
@@ -397,12 +397,12 @@ export const ObjectTable = {
 
     /** Log a table's changes: tracked history, event appends, a controlled generation. */
     readLog(definition: ObjectDefinition, storage: ObjectStorage) {
-        // store events in the log alone or append them to their table
+        // store events in the log alone, or append them to their table, logged until they flush
         const written = definition.storage;
         if (storage === "events" && typeof written === "object" && written.buffer === "log") {
             return { retention: "checkpoint" as const };
-        } else if (storage === "events") {
-            return { appendOnly: true };
+        } else if (storage === "events" && typeof written === "object") {
+            return { appendOnly: true, window: Duration.milliseconds(written.flush.maxAge) };
         }
 
         // keep the history of tracked objects and of ones declaring it, and tell a controlled object's observations by its generation
