@@ -5034,6 +5034,11 @@
             "locations": ["src/message/message.tsx"],
             "translation": "Sempre"
         },
+        "2py84wn0qlyqq": {
+            "source": "A link in a line of text, as an account page offers signing up instead.",
+            "locations": ["src/link/link.scenario.tsx"],
+            "translation": "Um link numa linha de texto, como uma página de conta propõe registar-se em vez disso."
+        },
         "2q0lonuwzp2fb": {
             "source": "The edge they stand over.",
             "locations": ["src/bubble/bubble.tsx"],

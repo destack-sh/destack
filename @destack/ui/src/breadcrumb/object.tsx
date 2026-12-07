@@ -1,7 +1,7 @@
 import type { ObjectType } from "@destack/object";
 import type { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type JSX, Link, Show, useLocale, useObject } from "@destack/view";
+import { type JSX, Show, useLink, useLocale, useObject } from "@destack/view";
 import type { View } from "@destack/view/declare";
 import { ObjectTitle } from "../avatar/index.ts";
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbSeparator } from "./breadcrumb.tsx";
@@ -54,21 +54,14 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
     readonly type: ObjectType;
 }): JSX.Element {
     const locale = useLocale();
+    const link = useLink(properties.view);
 
     return (
         <Show when={properties.view.listing(properties.type)}>
             {(screen) => (
                 <>
                     <BreadcrumbItem>
-                        <BreadcrumbLink
-                            render={(attributes) => (
-                                <Link
-                                    {...attributes}
-                                    view={properties.view}
-                                    to={{ screen: screen(), parameters: {} }}
-                                />
-                            )}
-                        >
+                        <BreadcrumbLink {...link({ screen: screen(), parameters: {} })}>
                             {locale.render(properties.type.declared.title, { count: 2 })}
                         </BreadcrumbLink>
                     </BreadcrumbItem>
@@ -84,6 +77,7 @@ function ObjectTrailLink<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
     // follow the object to find the screen showing its type, and the parameter taking it
+    const link = useLink(properties.view);
     const found = useObject(() => properties.reference);
     const to = () => {
         // take the object's screen and the parameter taking it
@@ -108,11 +102,7 @@ function ObjectTrailLink<State extends schema.Object>(
                     }
                 >
                     {(destination) => (
-                        <BreadcrumbLink
-                            render={(attributes) => (
-                                <Link {...attributes} view={properties.view} to={destination()} />
-                            )}
-                        >
+                        <BreadcrumbLink {...link(destination())}>
                             <ObjectTitle reference={properties.reference} />
                         </BreadcrumbLink>
                     )}

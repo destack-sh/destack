@@ -18,6 +18,7 @@
         "./breadcrumb": "./src/breadcrumb/index.ts",
         "./canvas": "./src/canvas/index.ts",
         "./curve-field": "./src/curve-field/index.ts",
+        "./link": "./src/link/index.ts",
         "./link-list": "./src/link-list/index.ts",
         "./mark": "./src/mark/index.ts",
         "./markdown": "./src/markdown/index.ts",
