@@ -6,7 +6,8 @@ import type { BuildReader } from "@destack/package/manifest";
 import { canonicalize, fromJsonSchema, nth, Edition, schema, Version } from "@destack/schema";
 import { type JsonObject, JsonValue } from "@destack/schema";
 import { Expression, Condition } from "@destack/db";
-import { Message } from "@destack/locale";
+import { argument, Message, t } from "@destack/locale";
+import { Action, ActionInput } from "@destack/object";
 import type { SettingDefault, SettingDefinition } from "../declare/setting.ts";
 import type { SettingValue } from "../object/setting.ts";
 import type { DeviceValue, SettingResolution, SettingSource } from "./resolution.ts";
@@ -132,11 +133,26 @@ export class Setting<
     readonly package: PackageVersion;
     /** The name, schema, default, scopes and conversions. */
     readonly definition: SettingDefinition<Value, Default>;
+    /** The action changing its value, which the owner of the value handles. */
+    readonly action: Action<{ value: Value }>;
 
     /** Create a setting from a checked declaration. */
     constructor(owner: PackageVersion, definition: SettingDefinition<Value, Default>) {
+        // set the package and the definition
         this.package = owner;
         this.definition = definition;
+
+        // change the value by its own action, titled by the setting
+        const title = t.context("action")`Change ${argument("setting")}`;
+        this.action = new Action(
+            owner,
+            {
+                name: `${definition.name}.set`,
+                title: { ...title, values: { setting: definition.title } },
+            },
+            undefined,
+            [ActionInput.of("value", definition.schema)],
+        );
     }
 
     /** Rebuild a setting from its description, its schema from its JSON Schema. */

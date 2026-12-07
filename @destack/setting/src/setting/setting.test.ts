@@ -2,6 +2,8 @@ import { DeclarationReference } from "@destack/package/declare";
 import { expect, test, refusal } from "@destack/test";
 import { schema } from "@destack/schema";
 import { Expression } from "@destack/db";
+import { argument, t } from "@destack/locale";
+import { ActionInput } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { defineSetting } from "../declare/index.ts";
 import {
@@ -724,4 +726,17 @@ test("require a set value", async () => {
         ],
         "Alice",
     ]);
+});
+
+test("change a setting by its own action", () => {
+    expect(editor.action.describe()).toEqual({
+        package: editor.package,
+        title: {
+            ...t.context("action")`Change ${argument("setting")}`,
+            values: { setting: editor.definition.title },
+        },
+        name: "editor.mode.set",
+        focus: "page",
+        inputs: [ActionInput.of("value", editor.definition.schema).describe()],
+    });
 });

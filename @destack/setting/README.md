@@ -87,12 +87,13 @@ A setting has a `default` or is `required`, so each scope must place a value.
 
 A `Setting` answers its value and its resolutions.
 
-| Verb                                                | What it does                                                     |
-| --------------------------------------------------- | ---------------------------------------------------------------- |
-| `Setting.read(settings)`                            | reads the value among an installation's resolved settings        |
-| `Setting.resolve(selection, values, chain, device)` | resolves the value for a selection from placed and device values |
-| `Setting.isUnset(selection, values, chain)`         | reports whether a required setting has no value for a selection  |
-| `Setting.reference`                                 | the setting's `{ packageId, name }`, which its values refer to   |
+| Verb                                                | What it does                                                        |
+| --------------------------------------------------- | ------------------------------------------------------------------- |
+| `Setting.read(settings)`                            | reads the value among an installation's resolved settings           |
+| `Setting.resolve(selection, values, chain, device)` | resolves the value for a selection from placed and device values    |
+| `Setting.isUnset(selection, values, chain)`         | reports whether a required setting has no value for a selection     |
+| `Setting.reference`                                 | the setting's `{ packageId, name }`, which its values refer to      |
+| `Setting.action`                                    | the action changing its value, which the owner of the value handles |
 
 ### Scopes
 
