@@ -109,9 +109,7 @@ function stored(occurred: Banner["notice"]): Notice {
 
 /** The notification of a notice in this test's home. */
 function notificationOf(noticeId: string): Identifier<"notification"> {
-    return schema
-        .identifier("notification")
-        .parse(noticeId.replace("notice-", "notification-"));
+    return schema.identifier("notification").parse(noticeId.replace("notice-", "notification-"));
 }
 
 /** A person's state of a notice: when they read and archived it. */

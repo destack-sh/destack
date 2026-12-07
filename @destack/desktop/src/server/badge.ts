@@ -1,9 +1,4 @@
-import {
-    type notice,
-    Inbox,
-    type InboxRow,
-    type notification,
-} from "@destack/notification/client";
+import { type notice, Inbox, type InboxRow, type notification } from "@destack/notification/client";
 import type { message } from "@destack/message/client";
 import type { DeviceReplica } from "@destack/object/device";
 import type { Shell } from "../shell/index.ts";
