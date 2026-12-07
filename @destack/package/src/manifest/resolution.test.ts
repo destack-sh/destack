@@ -23,6 +23,12 @@ const DEPENDENCY = Digest.parse("c".repeat(64));
 /** A package hoisted to the root's imports, which the library imports. */
 const HOISTED = Digest.parse("d".repeat(64));
 
+/** The stylesheets and assets of each build's exports, by file; a bare index export by default. */
+const FILES = new Map<Digest, Readonly<Record<string, readonly [string, string]>>>([
+    [ROOT, { "later.js": ["later.css", "later.woff2"] }],
+    [LIBRARY, { "index.js": ["library.css", "library.woff2"] }],
+]);
+
 /** Map the image, the library's dependency at a build. */
 function mapOf(dependency: Digest): ImportMap {
     return {
@@ -73,7 +79,12 @@ function manifestOf(build: Digest, imports: readonly string[]): BuildManifest {
                 workloads: {},
                 views: {},
                 directory: "output",
-                exports: { ".": { path: "output/index.js", imports } },
+                exports: Object.fromEntries(
+                    Object.entries(FILES.get(build) ?? {}).map(([path, [stylesheet, asset]]) => [
+                        `./${path}`,
+                        { path, imports, stylesheets: [stylesheet], assets: [asset] },
+                    ]),
+                ),
                 peers: {},
             },
         },
@@ -147,7 +158,7 @@ test("rewrite page scripts", async () => {
     ]);
 });
 
-test("preload static imports", async () => {
+test("link static imports and reached files", async () => {
     // resolve an entry importing the library statically and a chunk dynamically
     const resolution = await resolve(DEPENDENCY);
     const entry = resolution.url(ROOT, "view.js");
@@ -155,12 +166,17 @@ test("preload static imports", async () => {
     const codes = new Map([
         [entry, 'import "@example/library";\nconst later = import("./later.js");\n'],
         [library, 'import "@example/dependency";\n'],
+        [resolution.url(ROOT, "later.js"), "export {};\n"],
         [resolution.url(DEPENDENCY, "index.js"), "export {};\n"],
     ]);
-    const preloads = await resolution.preloads(entry, async (url) =>
+    const links = await resolution.links(entry, async (url) =>
         present(codes.get(url), `the module '${url}'`),
     );
 
-    // expect the library and its dependency in the order reached, the dynamic chunk left out
-    expect(preloads).toEqual([library, resolution.url(DEPENDENCY, "index.js")]);
+    // preload the library and its dependency, and link the library's files alone
+    expect(links).toEqual({
+        preloads: [library, resolution.url(DEPENDENCY, "index.js")],
+        stylesheets: [resolution.url(LIBRARY, "library.css")],
+        assets: [resolution.url(LIBRARY, "library.woff2")],
+    });
 });

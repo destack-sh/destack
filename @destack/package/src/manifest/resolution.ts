@@ -1,6 +1,6 @@
 import { Digest, type DigestCrypto, present } from "@destack/schema";
 import { DependencyName } from "../definition/index.ts";
-import { ImportMap, RELATIVE_SPECIFIER } from "./output.ts";
+import { ImportMap, type ModuleImports, type PackageChunk, RELATIVE_SPECIFIER } from "./output.ts";
 import { BuildManifest } from "./manifest.ts";
 import { PackageModule } from "../definition/metadata.ts";
 import { PackageError } from "../error/index.ts";
@@ -33,6 +33,18 @@ interface ResolvedBuild {
     readonly prefix: string;
     /** The module URL of each specifier it imports. */
     readonly imports: Readonly<Record<string, string>>;
+    /** Its browser exports, by their emitted file. */
+    readonly exports: ReadonlyMap<string, PackageChunk>;
+}
+
+/** What a page links beside its entry: the modules it preloads, and the files of other builds. */
+export interface PageLinks {
+    /** The module URLs the entry imports statically, which the page preloads. */
+    readonly preloads: readonly string[];
+    /** The stylesheet URLs of other builds' exports the entry reaches, statically or on demand. */
+    readonly stylesheets: readonly string[];
+    /** The asset URLs of other builds' exports the entry reaches, which the page loads on use. */
+    readonly assets: readonly string[];
 }
 
 /**
@@ -155,10 +167,14 @@ export class ModuleResolution {
                 ),
                 ...packages,
             };
+            const exported = BuildManifest.outputs(await read(digest), "browser").flatMap(
+                (output) => Object.values(output.exports),
+            );
             builds.set(digest, {
                 digest,
                 prefix: present(placed.get(digest), "the build's prefix"),
                 imports,
+                exports: new Map(exported.map((chunk) => [chunk.path, chunk])),
             });
         }
 
@@ -237,29 +253,50 @@ export class ModuleResolution {
         return parts.join("");
     }
 
-    /** List the modules an entry imports statically, for preloading. */
-    async preloads(
+    /** List the modules an entry preloads and the stylesheets its page applies. */
+    async links(
         entry: string,
         load: (url: string) => Promise<string | undefined>,
-    ): Promise<string[]> {
-        // follow each static import once
-        const reached = new Set<string>();
+    ): Promise<PageLinks> {
+        // read each module of the image the entry imports once, statically or on demand
+        const reached = new Map<string, ModuleImports>();
         const pending = [entry];
         for (let url = pending.shift(); url !== undefined; url = pending.shift()) {
-            // read a module of the image once
             const loaded =
                 reached.has(url) || this.locate(url) === undefined ? undefined : await load(url);
-            if (loaded === undefined) {
-                continue;
+            if (loaded !== undefined) {
+                const code = await this.rewrite(loaded, url);
+                const imported = await ImportMap.imports({ imports: {}, scopes: {} }, code, url);
+                reached.set(url, imported);
+                pending.push(...imported.statics, ...imported.dynamics);
             }
-            reached.add(url);
-
-            // reach each module it imports statically
-            const code = await this.rewrite(loaded, url);
-            const imported = await ImportMap.imports({ imports: {}, scopes: {} }, code, url);
-            pending.push(...imported.statics);
         }
 
-        return [...reached].filter((url) => url !== entry);
+        // preload the modules a chain of static imports reaches from the entry
+        const statics = new Set([entry]);
+        for (const url of statics) {
+            for (const next of reached.get(url)?.statics ?? []) {
+                statics.add(next);
+            }
+        }
+        const preloads = [...statics].filter((url) => url !== entry && reached.has(url));
+
+        // link the files of other builds' exports reached, since the root's are the page's own
+        const stylesheets = new Set<string>();
+        const assets = new Set<string>();
+        for (const url of reached.keys()) {
+            const { build, path } = present(this.locate(url), `the build of '${url}'`);
+            const exported = present(this.#builds.get(build), `build '${build}'`).exports.get(path);
+            if (build !== this.root && exported !== undefined) {
+                for (const stylesheet of exported.stylesheets) {
+                    stylesheets.add(this.url(build, stylesheet));
+                }
+                for (const asset of exported.assets) {
+                    assets.add(this.url(build, asset));
+                }
+            }
+        }
+
+        return { preloads, stylesheets: [...stylesheets], assets: [...assets] };
     }
 }

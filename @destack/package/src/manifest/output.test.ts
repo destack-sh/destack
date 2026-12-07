@@ -67,9 +67,10 @@ test("list module imports", async () => {
                 "/app/src/worker.js",
             ],
             statics: ["/view-1/index.js", "/kit/src/button.js", "/app/src/local.js"],
+            dynamics: ["/app/shared/chunk.js"],
             isOpen: false,
         },
-        { modules: [], statics: [], isOpen: true },
+        { modules: [], statics: [], dynamics: [], isOpen: true },
     ]);
 });
 

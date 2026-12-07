@@ -8,14 +8,18 @@ import { ViewDescription } from "./view.ts";
 import { DeclarationName } from "../definition/package.ts";
 import { PackageError } from "../error/index.ts";
 
-/** A compiled entry: its emitted file and the dependency specifiers its chunks import. */
+/** A compiled entry: its emitted file, and the specifiers and files its chunks import. */
 export const PackageChunk = schema.object({
     /** The emitted file of the export. */
     path: PackagePath,
     /** The dependency specifiers the export's chunks import, such as `@destack/object/client`. */
     imports: schema.array(schema.string().min(1)),
+    /** The stylesheets the export's chunks import, statically or on demand, which pages link. */
+    stylesheets: schema.array(PackagePath),
+    /** The other assets the export's chunks and stylesheets reference, such as fonts. */
+    assets: schema.array(PackagePath),
 });
-/** A compiled entry: its emitted file and the dependency specifiers its chunks import. */
+/** A compiled entry: its emitted file, and the specifiers and files its chunks import. */
 export type PackageChunk = schema.Infer<typeof PackageChunk>;
 
 /** Compiled files and dependencies for one runtime. */
@@ -64,6 +68,8 @@ export interface ModuleImports {
     readonly modules: readonly string[];
     /** The paths of the modules it imports statically. */
     readonly statics: readonly string[];
+    /** The paths of the modules it imports on demand. */
+    readonly dynamics: readonly string[];
     /** Whether it imports a module by a computed name, which reaches any module beside it. */
     readonly isOpen: boolean;
 }
@@ -119,6 +125,7 @@ export const ImportMap = Object.assign(importMap, {
         const chain = chainOf(map, referrer);
         const modules: string[] = [];
         const statics: string[] = [];
+        const dynamics: string[] = [];
         let isOpen = false;
         for (const imported of imports) {
             const { specifier } = imported;
@@ -145,6 +152,8 @@ export const ImportMap = Object.assign(importMap, {
                 (imported.type === "static" || imported.type === "reexport-star")
             ) {
                 statics.push(resolved);
+            } else if (resolved !== undefined && imported.type === "dynamic") {
+                dynamics.push(resolved);
             }
         }
 
@@ -153,7 +162,7 @@ export const ImportMap = Object.assign(importMap, {
             modules.push(new URL(specifier, `${URL_BASE}${referrer}`).pathname);
         }
 
-        return { modules, statics, isOpen };
+        return { modules, statics, dynamics, isOpen };
     },
 
     /** Merge maps into one, refusing a specifier two of them map apart in one scope. */

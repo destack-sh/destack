@@ -157,7 +157,7 @@ function browserOutputs(
     const exports = Object.fromEntries(
         Object.entries(imports).map(([subpath, specifiers]) => [
             subpath,
-            { path: browserPath(subpath), imports: [...specifiers] },
+            { path: browserPath(subpath), imports: [...specifiers], stylesheets: [], assets: [] },
         ]),
     );
     const views =
