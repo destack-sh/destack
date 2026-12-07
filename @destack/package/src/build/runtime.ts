@@ -1,7 +1,7 @@
 import { isBuiltin } from "node:module";
 import type { CSSOptions } from "vite";
 import { nth, Version } from "@destack/schema";
-import type { Runtime } from "../runtime/index.ts";
+import { type Runtime, WORKERD_SCHEME } from "../runtime/index.ts";
 import { DependencyName } from "../definition/package.ts";
 
 /** Lightning CSS's `light-dark()` flag, `Features.LightDark` in its `node/flags.js`. */
@@ -147,6 +147,7 @@ export function isRuntimeModule(specifier: string, runtime: Runtime): boolean {
     return (
         specifier.startsWith(DESTACK_MODULE_SCHEME) ||
         (runtime === "bun" && (isHostModule(specifier) || isToolchainModule(specifier))) ||
+        (runtime === "workerd" && WORKERD_SCHEME.test(specifier)) ||
         (runtime === "workerd" &&
             isBuiltin(specifier) &&
             WORKERD_NODE_MODULES.has(nth(specifier.replace(/^node:/u, "").split("/"), 0)))

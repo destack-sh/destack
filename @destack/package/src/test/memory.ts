@@ -128,6 +128,13 @@ export const MemoryBuild = {
             }
         }
 
+        // write each exported module
+        for (const output of Object.values(rest.outputs ?? {})) {
+            for (const { path } of Object.values(output.exports)) {
+                files.set(path, files.get(path) ?? encoder.encode("export {};\n"));
+            }
+        }
+
         // record the package by its identity, name and version
         const { id, name, version } = owner;
 
