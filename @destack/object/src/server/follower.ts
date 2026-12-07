@@ -425,16 +425,8 @@ export class Follower implements Audience {
 
     /** Report whether a change alters the follower's own decisions, deciding every row again. */
     async redecides(change: Change): Promise<boolean> {
-        // require the follower to replicate its via scopes again after a change their decisions read
-        if (this.#isRelayed(change)) {
-            const via = this.#via.filter((relay) => Watch.matches(relay.watches, change));
-            await Promise.all(via.map((relay) => relay.require()));
-
-            return false;
-        }
-
-        // keep the decisions on a change that leaves the follower's access alone
-        if (!this.#isConcerned(change)) {
+        // report no change for a relayed change or one the follower's access ignores
+        if (this.#isRelayed(change) || !this.#isConcerned(change)) {
             return false;
         }
         // redecide on an access change of another storage, as it decides as of one position
@@ -449,6 +441,18 @@ export class Follower implements Audience {
         else {
             return decisionTables.includes(change.table) && change.table !== Scope.table;
         }
+    }
+
+    /** Replicate the via scopes again after a change their decisions read. */
+    async relay(change: Change): Promise<void> {
+        // skip a change outside the via scopes' decisions
+        if (!this.#isRelayed(change)) {
+            return;
+        }
+
+        // require each via scope whose watches see the change
+        const via = this.#via.filter((relay) => Watch.matches(relay.watches, change));
+        await Promise.all(via.map((relay) => relay.require()));
     }
 
     /** Find the other rows whose visibility a change may alter, read at some positions. */

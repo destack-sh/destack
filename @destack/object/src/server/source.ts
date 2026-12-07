@@ -1191,6 +1191,10 @@ export class ObjectSource {
                 signal,
             );
             for await (const page of pages) {
+                // replicate again the scopes the page's changes decide through
+                await Promise.all(page.changes.map((change) => audience.relay(change)));
+
+                // abort at a change the audience decides by
                 const isRevised = await Promise.all(
                     page.changes.map(
                         async (change) =>
