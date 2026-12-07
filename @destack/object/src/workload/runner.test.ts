@@ -356,6 +356,53 @@ test("start and export telemetry", async () => {
     });
 });
 
+test("stop a runner whose last export fails, reporting the failure", async () => {
+    // start a runner whose host refuses every export
+    const node = world.environment("test");
+    const environment = {
+        ...node,
+        network: { ...node.network, fetch: async () => new Response(null, { status: 404 }) },
+    };
+    const reported: unknown[] = [];
+    const runner = await WorkloadRunner.start(
+        {
+            environment,
+            log: new LineExporter(unprinted),
+            ephemeral: refusingEphemeral,
+            workload: defineWorkload(
+                { name: "main", start: async () => ({ packages: [] }) },
+                { package: NOTES },
+            ),
+            resources: {},
+            remote: () =>
+                TestRemote.of({
+                    request: async () => {},
+                    stream: () => {
+                        throw new Error("the fixture publisher streams no replicas");
+                    },
+                }),
+        },
+        start,
+        await MemoryBuild.write(new Map(), { role: "app", package: NOTES }, environment.crypto),
+        (options) => startTelemetry(options, world.environment("runner")),
+        (error) => reported.push(error),
+    );
+    await world.idle();
+
+    // stop it: the stop ends, the start's flush and the stop's shutdown each reporting their failed exports
+    await runner.close();
+    expect(reported.map(String)).toEqual([
+        "Error: otlp 'traces' export failed with 404: ''",
+        "Error: otlp 'logs' export failed with 404: ''",
+        "Error: telemetry failed",
+        "AggregateError: telemetry export failed",
+        "Error: otlp 'traces' export failed with 404: ''",
+        "Error: otlp 'logs' export failed with 404: ''",
+        "Error: otlp 'metrics' export failed with 404: ''",
+        "AggregateError: telemetry export failed",
+    ]);
+});
+
 test("open a subject's sockets as the subject", async () => {
     // record and refuse the runner's sockets
     const node = world.environment("test");
