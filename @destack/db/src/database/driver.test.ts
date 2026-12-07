@@ -25,7 +25,7 @@ test("count statements and waits", async () => {
     });
     onTestFinished(() => storage.close());
     const { database } = storage;
-    await database.state.commits.listen();
+    await database.log.listening();
     const before = await telemetry.counts();
     await database.transaction((transaction) =>
         transaction.insert(note).values({ id: "a", body: "first" }).execute(),
@@ -148,7 +148,7 @@ test("announce every write", async () => {
         { id: "b", body: "second" },
     ]);
     const { commits } = database.state;
-    await commits.listen();
+    await database.log.listening();
 
     // update a note through all without RETURNING, answering no rows, while waiting for its table
     const stop = new AbortController();
@@ -160,16 +160,14 @@ test("announce every write", async () => {
     const answered = await database.all(
         sql`UPDATE ${note} SET body = 'updated' WHERE ${note.id} = 'a'`,
     );
-    const isAnnounced = await announced;
+    await announced;
 
     // announce the note's table and keep the update
     expect({
         answered,
-        isAnnounced,
         notes: await database.select().from(note).orderBy(asc(note.id)),
     }).toEqual({
         answered: [],
-        isAnnounced: true,
         notes: [
             { id: "a", body: "updated" },
             { id: "b", body: "second" },
@@ -185,7 +183,7 @@ test("notify commit waiters", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await database.insert(note).values([{ id: "a", body: "first" }]);
-    await database.state.commits.listen();
+    await database.log.listening();
 
     // wait on the log while a checkpoint moves, then while the note changes
     const stop = new AbortController();
@@ -198,13 +196,10 @@ test("notify commit waiters", async () => {
     const { sequence } = await database.log.position();
     await database.log.move({ name: "reader", tables: [note] }, 0, sequence, world.clock.now());
     await database.all(sql`UPDATE ${note} SET body = 'updated' WHERE ${note.id} = 'a'`);
-    const isTold = await waiting;
+    await waiting;
 
     // leave out the first check, which runs before any commit
-    expect({ isTold, told: told.filter((tables) => tables.length > 0) }).toEqual({
-        isTold: true,
-        told: [[note[TABLE].sqlName]],
-    });
+    expect(told.filter((tables) => tables.length > 0)).toEqual([[note[TABLE].sqlName]]);
 });
 
 test("split a transaction's time into statements and idle time", async () => {

@@ -271,10 +271,9 @@ export class NoteStore {
             async (transaction) =>
                 await transaction.insert(note).values({ id: "w", title: "Waited for" }),
         );
-        const isFound = await waiting;
+        await waiting;
 
         return Response.json({
-            isFound,
             isWoken: clock.now() - started < READER_WAIT_MILLISECONDS,
         });
     }

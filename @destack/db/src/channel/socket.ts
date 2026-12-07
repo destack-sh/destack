@@ -111,7 +111,7 @@ class SocketChannel implements Channel<unknown> {
         return () => {
             this.#listeners.delete(listener);
             if (this.#listeners.size === 0) {
-                void this.#leave();
+                this.#leave().catch(reportError);
             }
         };
     }

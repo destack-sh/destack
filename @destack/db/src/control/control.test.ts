@@ -21,7 +21,7 @@ import { canonicalize, nth, found, PlainDate, TimeZone } from "@destack/schema";
 import { ControlLoop, type Controller, type Cursor, type Watch } from "./control.ts";
 import { now } from "../query/now.ts";
 import type { Watermark } from "../log/index.ts";
-import { waitAborted, yieldToEventLoop } from "@destack/environment";
+import { waitAborted, yieldToEventLoop, TaskGroup } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
 import { Failure } from "@destack/error";
 import { TestTelemetry } from "@destack/telemetry/test";
@@ -209,11 +209,10 @@ async function openJobs(simulation: Simulation, tables: readonly Table[] = [job,
 
 /** Run a loop until the test ends. */
 function running(loop: ControlLoop): void {
-    const stopping = new AbortController();
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await run;
+        await tasks.close();
     });
 }
 
@@ -416,8 +415,8 @@ test("reconcile when time comes due", async () => {
             },
         },
     );
-    const stopping = new AbortController();
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
 
     // run the due job, then each later one at its time, and clear the alarm once none waits
     await loop.idle();
@@ -425,8 +424,7 @@ test("reconcile when time comes due", async () => {
     await loop.idle();
     await simulation.jump(started + 80);
     await loop.idle();
-    stopping.abort();
-    await run;
+    await tasks.close();
     expect({ reconciled, alarms }).toEqual({
         reconciled: [
             ["due", 0],
@@ -493,8 +491,8 @@ test("reconcile when a date comes due", async () => {
             },
         },
     );
-    const stopping = new AbortController();
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
 
     // run today's reminder, then each later one at its day's midnight
     await loop.idle();
@@ -502,8 +500,7 @@ test("reconcile when a date comes due", async () => {
     await loop.idle();
     await simulation.jump(started + midnight(2));
     await loop.idle();
-    stopping.abort();
-    await run;
+    await tasks.close();
     expect({ reconciled, alarms }).toEqual({
         reconciled: [
             [day(0), 0],
@@ -739,16 +736,15 @@ test("reconcile at an OR branch's time", async () => {
     const loop = new ControlLoop(database, [
         { controllers: [controller], projections: [], cursors: [] },
     ]);
-    const stopping = new AbortController();
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
 
     // reconcile it at its due time, not before
     await loop.idle();
     const before = [...reconciled];
     await simulation.jump(start + 60_000);
     await loop.idle();
-    stopping.abort();
-    await run;
+    await tasks.close();
     expect({ before, after: reconciled }).toEqual({ before: [], after: [60_000] });
 });
 
@@ -1163,11 +1159,12 @@ test("cap key concurrency", async () => {
     const loop = new ControlLoop(database, [
         { projections: [], controllers: [controller], cursors: [] },
     ]);
-    const looping = loop.run(stopping.signal);
+    const tasks = new TaskGroup(stopping.signal);
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
         stopping.abort();
         releases.forEach((release) => release());
-        await looping;
+        await tasks.join();
     });
 
     // change the first while it runs and finish the second
@@ -1209,27 +1206,27 @@ test("lock keys across instances", async () => {
             await waitAborted(signal);
         },
     });
-    const first = new AbortController();
-    const second = new AbortController();
     const runs = [
         new ControlLoop(database, [
             { projections: [], controllers: [controllerOf("first")], cursors: [] },
-        ]).run(first.signal),
+        ]),
         new ControlLoop(other, [
             { projections: [], controllers: [controllerOf("second")], cursors: [] },
-        ]).run(second.signal),
-    ];
+        ]),
+    ].map((loop) => {
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
+
+        return tasks;
+    });
     onTestFinished(async () => {
-        first.abort();
-        second.abort();
-        await Promise.all(runs);
+        await Promise.all(runs.map((tasks) => tasks.close()));
     });
 
     // reconcile the job on one instance alone, then hand it to the other once the holder stops
     await waitEqual(simulation, () => reconciled.length, 1);
     const holder = nth(reconciled, 0);
-    (holder === "first" ? first : second).abort();
-    await nth(runs, holder === "first" ? 0 : 1);
+    await nth(runs, holder === "first" ? 0 : 1).close();
     await expect.poll(() => reconciled).toEqual([holder, holder === "first" ? "second" : "first"]);
 });
 
@@ -1240,8 +1237,7 @@ test("refuse a running reconciliation as unavailable once its loop stops", async
     await write([{ id: "held", status: "open", dueAt: 0 }]);
     let started = 0;
     const reasons: unknown[] = [];
-    const stopping = new AbortController();
-    const run = new ControlLoop(database, [
+    const loop = new ControlLoop(database, [
         {
             projections: [],
             controllers: [
@@ -1258,12 +1254,13 @@ test("refuse a running reconciliation as unavailable once its loop stops", async
             ],
             cursors: [],
         },
-    ]).run(stopping.signal);
+    ]);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
 
     // stop the loop while the job reconciles
     await waitEqual(simulation, () => started, 1);
-    stopping.abort();
-    await run;
+    await tasks.close();
 
     expect(reasons.map((reason) => (DatabaseError.is(reason) ? reason.reason : reason))).toEqual([
         "CONTROL_UNAVAILABLE",
@@ -1294,11 +1291,11 @@ test("follow pending keys", async () => {
             events.push(`${id} stopped`);
         },
     };
-    const stopping = new AbortController();
     const loop = new ControlLoop(database, [
         { projections: [], controllers: [controller], cursors: [] },
     ]);
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     await loop.idle();
 
     // stop the closed job's follow, then every follow with the loop
@@ -1306,8 +1303,7 @@ test("follow pending keys", async () => {
         transaction.update(job).set({ status: "done" }).where(eq(job.id, "closed")).execute(),
     );
     await waitEqual(simulation, () => events.includes("closed stopped"), true);
-    stopping.abort();
-    await run;
+    await tasks.close();
     expect(events.toSorted()).toEqual([
         "closed started",
         "closed stopped",
@@ -1449,8 +1445,8 @@ test("take cursor batches by age", async () => {
     const loop = new ControlLoop(database, [
         { projections: [], controllers: [], cursors: [cursor] },
     ]);
-    const stopping = new AbortController();
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
 
     // take the first a batch after it, then a later append a batch after it
     await loop.idle();
@@ -1461,8 +1457,7 @@ test("take cursor batches by age", async () => {
     await loop.idle();
     await simulation.jump(started + 110);
     await loop.idle();
-    stopping.abort();
-    await run;
+    await tasks.close();
     expect(taken).toEqual([50, 110]);
 });
 
@@ -1505,8 +1500,8 @@ test("take cursor batches by size or age", async () => {
     const loop = new ControlLoop(database, [
         { projections: [], controllers: [], cursors: [cursor] },
     ]);
-    const stopping = new AbortController();
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
 
     // take the full batch at once, a filled one when it fills, and a short one by its age
     await loop.idle();
@@ -1519,8 +1514,7 @@ test("take cursor batches by size or age", async () => {
     await loop.idle();
     await simulation.jump(started + 1020);
     await loop.idle();
-    stopping.abort();
-    await run;
+    await tasks.close();
     expect(taken).toEqual([
         [0, ["a1", "a2", "a3"]],
         [10, ["b1", "b2", "b3"]],
@@ -1552,18 +1546,17 @@ test("project changed keys across restarts", async () => {
         },
     };
     const start = async () => {
-        const stopping = new AbortController();
         const loop = new ControlLoop(
             database,
             [{ controllers: [], projections: [projection], cursors: [], position: "control" }],
             { positionInterval: 0 },
         );
-        const run = loop.run(stopping.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
         await loop.idle();
 
         return async () => {
-            stopping.abort();
-            await run;
+            await tasks.close();
         };
     };
 
@@ -1625,13 +1618,13 @@ test("project keys listed by several inputs", async () => {
             projected.push(key);
         },
     };
-    const stopping = new AbortController();
     const loop = new ControlLoop(
         database,
         [{ controllers: [], projections: [projection], cursors: [], position: "control" }],
         { positionInterval: 0 },
     );
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     await loop.idle();
     const listed = projected.splice(0);
 
@@ -1643,8 +1636,7 @@ test("project keys listed by several inputs", async () => {
             .execute(),
     );
     await simulation.waitUntil(() => projected.length > 0);
-    stopping.abort();
-    await run;
+    await tasks.close();
 
     // expect both spaces listed at the start, then the order's alone
     expect({ listed: listed.toSorted(), changed: projected }).toEqual({
@@ -1678,19 +1670,18 @@ test("reproject interrupted keys", async () => {
         },
     };
     const start = () => {
-        const stopping = new AbortController();
         const loop = new ControlLoop(
             database,
             [{ controllers: [], projections: [projection], cursors: [], position: "control" }],
             { positionInterval: 0 },
         );
-        const run = loop.run(stopping.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
 
         return {
             loop,
             stop: async () => {
-                stopping.abort();
-                await run;
+                await tasks.close();
             },
         };
     };
@@ -1733,14 +1724,13 @@ test("list in-process projections", async () => {
         },
     });
     const start = async () => {
-        const stopping = new AbortController();
         const projections = [projectionOf("rows", "rows"), projectionOf("process", "process")];
         const set = { controllers: [], projections, cursors: [], position: "control" };
         const loop = new ControlLoop(database, [set], { positionInterval: 0 });
-        const run = loop.run(stopping.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
         await loop.idle();
-        stopping.abort();
-        await run;
+        await tasks.close();
 
         // read which projections ran, as a key may project again for a change the listing already saw
         return [...new Set(projected.splice(0))].toSorted();
@@ -1776,7 +1766,6 @@ test("replay late projections", async () => {
         },
     };
     const start = async (activation?: Promise<void>) => {
-        const stopping = new AbortController();
         const set = {
             controllers: [],
             projections: [projection],
@@ -1788,14 +1777,14 @@ test("replay late projections", async () => {
             [activation === undefined ? set : { ...set, activation: () => activation }],
             { positionInterval: 0 },
         );
-        const run = loop.run(stopping.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
         await loop.idle();
 
         return {
             loop,
             stop: async () => {
-                stopping.abort();
-                await run;
+                await tasks.close();
             },
         };
     };
@@ -1834,13 +1823,13 @@ test("save positions periodically", async () => {
         result: "rows",
         project: async () => {},
     };
-    const stopping = new AbortController();
     const loop = new ControlLoop(
         database,
         [{ controllers: [], projections: [projection], cursors: [], position: "control" }],
         { positionInterval: 60_000 },
     );
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
 
     // save at the first idle, keep that position through a change within the interval
     await loop.idle();
@@ -1850,8 +1839,7 @@ test("save positions periodically", async () => {
     const within = await database.log.checkpoint("control");
 
     // save the log's head at the stop
-    stopping.abort();
-    await run;
+    await tasks.close();
     const stopped = await database.log.checkpoint("control");
     const { sequence } = await database.log.position();
     expect({ isKept: within === first, isMoved: stopped !== first, stopped }).toEqual({
@@ -1905,7 +1893,6 @@ test("continue jobs in the next loop", async () => {
         },
     };
     const start = async () => {
-        const stopping = new AbortController();
         const set = {
             controllers: [controller],
             projections: [projection],
@@ -1913,13 +1900,13 @@ test("continue jobs in the next loop", async () => {
             position: "set",
         };
         const loop = new ControlLoop(database, [set]);
-        const run = loop.run(stopping.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
         await loop.idle();
 
         return {
             stop: async () => {
-                stopping.abort();
-                await run;
+                await tasks.close();
             },
         };
     };
@@ -1980,11 +1967,11 @@ test("update the sets, continuing kept jobs under their new definitions", async 
     };
 
     // run the kept and removed jobs
-    const stopping = new AbortController();
     const loop = new ControlLoop(database, [
         { controllers: [passing("kept", "kept"), removed], projections: [], cursors: [] },
     ]);
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     await loop.idle();
     const started = events.splice(0);
 
@@ -2009,8 +1996,7 @@ test("update the sets, continuing kept jobs under their new definitions", async 
     );
     await loop.idle();
     const noted = events.splice(0).toSorted();
-    stopping.abort();
-    await run;
+    await tasks.close();
 
     // list the kept job once, run its new definition, add one job and stop the removed one
     expect({ started, updated, opened, noted }).toEqual({
@@ -2040,11 +2026,11 @@ test("list a kept controller again once its condition changes", async () => {
             passed.push(nth(rows, 0).id);
         },
     });
-    const stopping = new AbortController();
     const loop = new ControlLoop(database, [
         { controllers: [passing("open")], projections: [], cursors: [] },
     ]);
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     await loop.idle();
     const before = passed.splice(0);
 
@@ -2052,8 +2038,7 @@ test("list a kept controller again once its condition changes", async () => {
     loop.update([{ controllers: [passing("done")], projections: [], cursors: [] }]);
     await loop.idle();
     const after = passed.splice(0);
-    stopping.abort();
-    await run;
+    await tasks.close();
     expect({ before, after }).toEqual({ before: ["open"], after: ["done"] });
 });
 
@@ -2069,9 +2054,9 @@ test("take a removed job's lock again once its release ends", async () => {
         reconcile: async () => {},
     };
     const set = { controllers: [controller], projections: [], cursors: [] };
-    const stopping = new AbortController();
     const loop = new ControlLoop(database, [set]);
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     await loop.idle();
 
     // remove the job and add it back at once, then pass a new row
@@ -2080,8 +2065,7 @@ test("take a removed job's lock again once its release ends", async () => {
     await write([{ id: "second", status: "open", dueAt: 0 }]);
     await loop.idle();
     const locks = await database.select({ name: lock.name }).from(lock);
-    stopping.abort();
-    await run;
+    await tasks.close();
 
     // hold the job's lock after its release
     expect(locks).toEqual([{ name: "controller:job" }]);
@@ -2114,13 +2098,12 @@ test("list a timed controller at every start", async () => {
         },
     };
     const start = async () => {
-        const stopping = new AbortController();
         const set = { controllers: [controller], projections: [], cursors: [], position: "set" };
         const loop = new ControlLoop(database, [set], { positionInterval: 0 });
-        const run = loop.run(stopping.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
         await loop.idle();
-        stopping.abort();
-        await run;
+        await tasks.close();
     };
 
     // pass nothing early, then list the job once due
@@ -2204,8 +2187,8 @@ test("delete expired rows", async () => {
     const loop = new ControlLoop(database, [
         { controllers: [ControlLoop.expiry(challenge, database)], projections: [], cursors: [] },
     ]);
-    const stopping = new AbortController();
-    const run = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     const read = async () =>
         (await database.select().from(challenge)).map((row) => row.id).toSorted();
 
@@ -2215,8 +2198,7 @@ test("delete expired rows", async () => {
     await simulation.jump(start + 60_000);
     await loop.idle();
     const second = await read();
-    stopping.abort();
-    await run;
+    await tasks.close();
     expect({ first, second }).toEqual({ first: ["fresh"], second: [] });
 });
 
@@ -2293,18 +2275,17 @@ test("reproject after compaction", async () => {
         },
     };
     const start = async () => {
-        const stopping = new AbortController();
         const loop = new ControlLoop(
             database,
             [{ controllers: [], projections: [projection], cursors: [], position: "control" }],
             { positionInterval: 0 },
         );
-        const run = loop.run(stopping.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
         await loop.idle();
 
         return async () => {
-            stopping.abort();
-            await run;
+            await tasks.close();
         };
     };
     await (
@@ -2444,16 +2425,15 @@ test("run timers between reconciliations", async () => {
             events.push("tick");
         }
     })();
-    const stopping = new AbortController();
     const loop = new ControlLoop(database, [
         { projections: [], controllers: [controller], cursors: [] },
     ]);
-    const looping = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     await done.promise;
     probing.abort();
     await probe;
-    stopping.abort();
-    await looping;
+    await tasks.close();
 
     // tick between reconciliations after the first two, which share the turn the listing woke
     const reconciled = events.flatMap((event, index) => (event === "reconcile" ? [index] : []));

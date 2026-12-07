@@ -224,7 +224,7 @@ onPostgresql(
         });
         onTestFinished(() => storage.close());
         const watching = await storage.connect([note]);
-        await watching.state.commits.listen();
+        await watching.log.listening();
         const stopping = new AbortController();
         onTestFinished(() => stopping.abort());
         let isSeen = false;
@@ -266,7 +266,7 @@ onPostgresql(
         const storage = await TestDatabase.create([note], { environment, isMigrated: true });
         onTestFinished(() => storage.close());
         const { database } = storage;
-        await database.state.commits.listen();
+        await database.log.listening();
         const received: unknown[] = [];
         const isReceived = Promise.withResolvers<void>();
         const joined = Promise.withResolvers<void>();

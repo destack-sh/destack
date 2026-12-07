@@ -32,9 +32,11 @@ import { PackageName } from "@destack/package";
 import { ErrorCondition, Failure } from "@destack/error";
 import {
     Clock,
+    Notify,
     RetryPolicy,
+    TaskGroup,
     Telemetry,
-    untilAborted,
+    abortable,
     waitAborted,
     type Environment,
 } from "@destack/environment";
@@ -384,16 +386,16 @@ export class ControlLoop {
     #selected = 0;
     /** The log sequence the follow consumed, moved forward by the follow and by idle checks. */
     #followed = 0;
-    /** Aborts once an idle check found the follow behind a compaction, making it list again. */
-    #relisting = new AbortController();
-    /** Aborts once an update changed the watched tables. */
-    #retabling = new AbortController();
+    /** The relists that an idle check asks of the running follow. */
+    readonly #relists = new Notify();
+    /** The changes of the watched tables. */
+    readonly #retables = new Notify();
     /** The logged tables the controllers read and watch, which the follow reads, one per name. */
     #watched: readonly Table[] = [];
     /** Whether the loop stopped, after which nothing more runs. */
     #isStopped = false;
-    /** Aborts once work arrives after the worker last looked for it. */
-    #woken = new AbortController();
+    /** The arrivals of work. */
+    readonly #arrivals = new Notify();
     /** The jobs a start continues from their set's position. */
     #continued: ReadonlySet<Job> = new Set();
     /** The signal of the running loop, absent before it runs. */
@@ -591,9 +593,7 @@ export class ControlLoop {
             watched.some((table) => !before.has(table[TABLE].sqlName));
         this.#watched = watched;
         if (isRetabled) {
-            const retabling = this.#retabling;
-            this.#retabling = new AbortController();
-            retabling.abort();
+            this.#retables.notify();
         }
 
         // log the update's added, removed and kept jobs
@@ -814,10 +814,13 @@ export class ControlLoop {
     /** Wait for some work before the run ends, failing the loop as the work fails. */
     #track(work: Promise<void>): void {
         const tracked = work.catch((error: unknown) => {
-            this.#failing.abort(error);
+            // stop every loop on a failure
+            if (error !== this.#signal?.reason) {
+                this.#failing.abort(error);
+            }
         });
         this.#tasks.add(tracked);
-        void tracked.finally(() => this.#tasks.delete(tracked));
+        tracked.then(() => this.#tasks.delete(tracked)).catch(reportError);
     }
 
     /** Run the controllers until the signal aborts. */
@@ -851,11 +854,15 @@ export class ControlLoop {
             tracker?.watchStopped(() => this.#requeueWaiting()),
             tracker?.listen(RELEASED_TOPIC, () => this.#requeueWaiting()),
         ];
-        void tracker?.waitSynced().then(() => {
-            if (!this.#isStopped) {
-                this.#requeueWaiting();
-            }
-        });
+        if (tracker !== undefined) {
+            this.#track(
+                abortable(tracker.waitSynced(), running).then(() => {
+                    if (!this.#isStopped) {
+                        this.#requeueWaiting();
+                    }
+                }),
+            );
+        }
         try {
             // start the loops and the activations
             this.#signal = running;
@@ -913,6 +920,7 @@ export class ControlLoop {
                 tracker.broadcast(RELEASED_TOPIC, null);
             }
         }
+        signal.throwIfAborted();
     }
 
     /** The keys waiting or settling: due now and not running, or running and not yet settled. */
@@ -1149,8 +1157,8 @@ export class ControlLoop {
 
     /** Wait until the log listens to other writers' commits, failing as listening fails. */
     async #listen(signal: AbortSignal): Promise<void> {
-        await untilAborted(this.database.log.listening(), signal);
-        this.#isListening = !signal.aborted;
+        await abortable(this.database.log.listening(), signal);
+        this.#isListening = true;
         this.#wake();
     }
 
@@ -1198,17 +1206,17 @@ export class ControlLoop {
             }
 
             // wait for watched tables
-            const retabling = this.#retabling.signal;
+            const retables = this.#retables.signal;
             const tables = this.#watched;
             if (tables.length === 0) {
-                await waitAborted(AbortSignal.any([signal, retabling]));
+                await waitAborted(AbortSignal.any([signal, retables]));
                 isListing = false;
                 continue;
             }
 
-            // follow the changes after the listing until stopped, asked to list again or retabled
-            this.#relisting = new AbortController();
-            const following = AbortSignal.any([signal, this.#relisting.signal, retabling]);
+            // follow the changes after the listing
+            const relists = this.#relists.signal;
+            const following = AbortSignal.any([signal, relists, retables]);
             let isCompacted = false;
             try {
                 for await (const page of this.database.log.follow({ tables, after }, following)) {
@@ -1227,15 +1235,16 @@ export class ControlLoop {
                     await this.database.state.environment.scheduler.yield();
                 }
             } catch (error) {
-                // list again after compaction
-                if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
+                // restart after a compaction, relist or retable
+                isCompacted = DatabaseError.is(error, "CHANGES_NOT_FOUND");
+                const isRestarted = error === relists.reason || error === retables.reason;
+                if (!isCompacted && !isRestarted) {
                     throw error;
                 }
-                isCompacted = true;
             }
 
             // list again when asked, else follow the new tables from the last selected change
-            isListing = isCompacted || this.#relisting.signal.aborted;
+            isListing = isCompacted || relists.aborted;
             after = this.#selected;
         }
     }
@@ -1262,10 +1271,7 @@ export class ControlLoop {
     async #activate(set: ControllerSet, jobs: readonly Job[], signal: AbortSignal): Promise<void> {
         // wait for activation, then for the first listing
         await set.activation?.(signal);
-        await untilAborted(this.#started.promise, signal);
-        if (signal.aborted) {
-            return;
-        }
+        await abortable(this.#started.promise, signal);
 
         // mark the loop busy
         const unsettled = Symbol("activation");
@@ -1884,10 +1890,10 @@ export class ControlLoop {
         return LogColumn.integer(row?.["filled"]) >= size;
     }
 
-    /** Wake the controllers of unlogged tables once per batch of commits, as a work queue does. */
+    /** Wake the jobs reading unlogged tables at each batch of commits. */
     async #listUnlogged(signal: AbortSignal): Promise<void> {
         await this.database.log.waitUntil((committed) => {
-            // wake each active job reading a committed unlogged table
+            // wake the active jobs reading a committed table
             const at = this.#clock.now();
             for (const job of this.#jobs) {
                 if (job.status === "active" && job.unlogged.some((table) => committed.has(table))) {
@@ -1968,8 +1974,8 @@ export class ControlLoop {
             return true;
         }
 
-        // read one watched change past the cursor, for the follow running as the read starts
-        const relisting = this.#relisting;
+        // read one watched change past the cursor
+        const relists = this.#relists.signal;
         try {
             const page = await this.database.log.next({
                 tables: this.#watched,
@@ -1983,9 +1989,11 @@ export class ControlLoop {
 
             return isFollowed;
         } catch (error) {
-            // ask that follow to list again behind a compaction, a later one having listed
+            // relist the follow after a compaction
             if (DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
-                relisting.abort();
+                if (relists === this.#relists.signal) {
+                    this.#relists.notify();
+                }
 
                 return false;
             }
@@ -1996,83 +2004,92 @@ export class ControlLoop {
     /** Start due keys and wakes, and sleep until more are due. */
     async #work(signal: AbortSignal): Promise<void> {
         // start due keys until stopped
-        while (!signal.aborted) {
-            // list the controllers whose earliest waiting row came due
-            this.#woken = new AbortController();
-            const at = this.#clock.now();
-            const woken = this.#jobs.filter((job) => job.wake !== undefined && job.wake <= at);
-            if (woken.length > 0) {
-                await Promise.all(woken.map((job) => this.#list(job, "time")));
-                continue;
-            }
+        try {
+            while (!signal.aborted) {
+                // list the controllers whose earliest waiting row came due
+                const round = this.#arrivals.signal;
+                const at = this.#clock.now();
+                const woken = this.#jobs.filter((job) => job.wake !== undefined && job.wake <= at);
+                if (woken.length > 0) {
+                    await Promise.all(woken.map((job) => this.#list(job, "time")));
+                    continue;
+                }
 
-            // take the earliest runnable key
-            const { runnable, due, skipped } = this.#take(at);
-            const wake = this.#nextWake();
-            const next = earliest([due, wake]);
+                // take the earliest runnable key
+                const { runnable, due, skipped } = this.#take(at);
+                const wake = this.#nextWake();
+                const next = earliest([due, wake]);
 
-            // start it, holding no lock meanwhile
-            if (runnable !== undefined) {
-                this.#start(runnable);
+                // start it, holding no lock meanwhile
+                if (runnable !== undefined) {
+                    this.#start(runnable);
 
-                // set the wake-up due while the key runs
-                await this.#schedule(this.#busy);
+                    // set the wake-up due while the key runs
+                    await this.#schedule(this.#busy);
 
-                // let other tasks run before the next key
-                await this.database.state.environment.scheduler.yield();
-            }
-            // set the wake-up due while keys run, or at the next key or wake
-            else {
-                await this.#schedule(this.#busy ?? earliest([next, skipped]));
+                    // let other tasks run before the next key
+                    await this.database.state.environment.scheduler.yield();
+                }
+                // set the wake-up due while keys run, or at the next key or wake
+                else {
+                    await this.#schedule(this.#busy ?? earliest([next, skipped]));
 
-                // write what the cursors deferred and the position once nothing runs
-                if (this.#unsettled.size === 0 && skipped === undefined) {
-                    await this.#settleCursors();
+                    // write what the cursors deferred and the position once nothing runs
+                    if (this.#unsettled.size === 0 && skipped === undefined) {
+                        await this.#settleCursors();
 
-                    // write the positions due once the follow read every change
-                    const unsaved = this.#unsaved(
-                        [...this.#sets.keys()].filter((set) => this.#isSettled(set)),
-                        this.#positionInterval,
-                    );
+                        // write the positions due once the follow read every change
+                        const unsaved = this.#unsaved(
+                            [...this.#sets.keys()].filter((set) => this.#isSettled(set)),
+                            this.#positionInterval,
+                        );
+                        if (
+                            unsaved.length > 0 &&
+                            this.#isListed &&
+                            this.#isListening &&
+                            (await this.#isFollowed()) &&
+                            !round.aborted
+                        ) {
+                            await this.#settlePositions(unsaved);
+                        }
+                    }
+
+                    // settle idle waiters once every key and change is settled
                     if (
-                        unsaved.length > 0 &&
+                        this.#idle.length > 0 &&
                         this.#isListed &&
+                        this.#unsettled.size === 0 &&
+                        skipped === undefined &&
                         this.#isListening &&
                         (await this.#isFollowed()) &&
-                        !this.#woken.signal.aborted
+                        !round.aborted
                     ) {
-                        await this.#settlePositions(unsaved);
+                        for (const waiter of this.#idle.splice(0)) {
+                            waiter.resolve();
+                        }
                     }
-                }
 
-                // settle idle waiters once every key and change is settled
-                if (
-                    this.#idle.length > 0 &&
-                    this.#isListed &&
-                    this.#unsettled.size === 0 &&
-                    skipped === undefined &&
-                    this.#isListening &&
-                    (await this.#isFollowed()) &&
-                    !this.#woken.signal.aborted
-                ) {
-                    for (const waiter of this.#idle.splice(0)) {
-                        waiter.resolve();
-                    }
+                    // sleep until the next key or wake is due
+                    const delay = next === undefined ? undefined : Math.max(0, next - at);
+                    await this.#sleep(delay, round, signal);
                 }
-
-                // sleep until the next key or wake is due
-                await this.#sleep(next === undefined ? undefined : Math.max(0, next - at), signal);
             }
+        } finally {
+            await this.#stopRunning();
         }
+    }
 
-        // stop and wait for running reconciliations, refusing their callers as unavailable
-        const stopped = DatabaseError.of(
-            "CONTROL_UNAVAILABLE",
-            "the control loop is unavailable: stopping",
-        );
+    /** Stop the running keys and wait for them. */
+    async #stopRunning(): Promise<void> {
+        // stop the running keys
         for (const job of this.#jobs) {
-            for (const stop of job.running.values()) {
-                stop.abort(stopped);
+            for (const [key, stop] of job.running) {
+                stop.abort(
+                    DatabaseError.of(
+                        "CONTROL_UNAVAILABLE",
+                        `the control loop is unavailable: stopping '${job.name}' at '${key}'`,
+                    ),
+                );
             }
         }
 
@@ -2425,23 +2442,30 @@ export class ControlLoop {
                         return;
                     }
 
-                    // follow until stopped or the key stops matching, reporting once caught up
+                    // follow the key, reporting once caught up
                     if ("follow" in controller) {
-                        const ended = new AbortController();
-                        const watched = {
-                            ...reconciliation,
-                            signal: AbortSignal.any([reconciliation.signal, ended.signal]),
-                        };
-                        const watching = this.#stopWhenSettled(compiled, key, watched, stop);
+                        const watching = new TaskGroup(reconciliation.signal);
+                        watching.run((signal) =>
+                            this.#stopWhenSettled(
+                                compiled,
+                                key,
+                                { ...reconciliation, signal },
+                                stop,
+                            ),
+                        );
                         try {
                             const caughtUp = this.#caughtUp(work, synced);
                             await controller.follow(rows, {
                                 ...reconciliation,
                                 synced: caughtUp,
                             });
+                        } catch (error) {
+                            // end once stopped
+                            if (error !== reconciliation.signal.reason) {
+                                throw error;
+                            }
                         } finally {
-                            ended.abort();
-                            await watching.catch(() => undefined);
+                            await watching.close();
                         }
                         if (!reconciliation.signal.aborted) {
                             throw DatabaseError.of(
@@ -2512,10 +2536,7 @@ export class ControlLoop {
         stop: AbortController,
     ): Promise<void> {
         while (!reconciliation.signal.aborted) {
-            await untilAborted(reconciliation.changed(), reconciliation.signal);
-            if (reconciliation.signal.aborted) {
-                return;
-            }
+            await abortable(reconciliation.changed(), reconciliation.signal);
             const rows = await this.#rows(compiled, key);
             if (rows.length === 0) {
                 stop.abort(new Error(`'${compiled.controller.name}' no longer matches '${key}'`));
@@ -2671,18 +2692,22 @@ export class ControlLoop {
 
     /** Wake the worker for work that arrived, at once when it sleeps or after its current look. */
     #wake(): void {
-        this.#woken.abort();
+        this.#arrivals.notify();
     }
 
-    /** Sleep for a delay or until woken. */
-    async #sleep(delay: number | undefined, signal: AbortSignal): Promise<void> {
+    /** Sleep for a delay or until work arrives. */
+    async #sleep(
+        delay: number | undefined,
+        round: AbortSignal,
+        signal: AbortSignal,
+    ): Promise<void> {
         // wake at the clock's due time, or on work or stop
-        const waking = AbortSignal.any([signal, this.#woken.signal]);
+        const waking = AbortSignal.any([signal, round]);
         try {
             await (delay === undefined ? waitAborted(waking) : this.#clock.sleep(delay, waking));
         } catch (error) {
-            // end the sleep on a wake or a stop
-            if (!waking.aborted) {
+            // end the sleep on a wake
+            if (error !== round.reason) {
                 throw error;
             }
         }

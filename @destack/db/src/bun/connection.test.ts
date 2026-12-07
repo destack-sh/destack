@@ -65,7 +65,7 @@ onSqlite(
             },
         );
         expect([await child.exited, await new Response(child.stderr).text()]).toEqual([0, ""]);
-        expect(await waiting).toBe(true);
+        await waiting;
     },
 );
 

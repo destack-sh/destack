@@ -141,7 +141,7 @@ export function postgresChannel(
             () => undefined,
         );
         pending.add(settled);
-        void settled.then(() => pending.delete(settled));
+        settled.then(() => pending.delete(settled)).catch(reportError);
     };
 
     // send each payload on a reserved connection, failing the listeners as it fails

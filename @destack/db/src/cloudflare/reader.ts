@@ -93,7 +93,7 @@ export class DurableObjectReader implements SqliteConnectionClient, SqliteTurn {
                 // ask the object to wait for each next commit until stopped
                 const stop = new AbortController();
                 stops.add(stop);
-                void (async () => {
+                (async () => {
                     let after: CommitPosition | undefined;
                     while (!stop.signal.aborted) {
                         const answer = await this.#wait(name, after, stop.signal).catch(
@@ -129,7 +129,7 @@ export class DurableObjectReader implements SqliteConnectionClient, SqliteTurn {
                             after = answer.position;
                         }
                     }
-                })();
+                })().catch((error: unknown) => (fail ?? reportError)(error));
 
                 return () => {
                     stop.abort();

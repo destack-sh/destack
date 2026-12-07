@@ -253,8 +253,11 @@ test("log in commit order", async () => {
         [[], other],
         [[{ id: "d" }], (await database.log.position()).sequence],
     ]);
+
+    // fail both follows with the abort
     controller.abort();
-    expect([(await following.next()).done, (await advancing.next()).done]).toEqual([true, true]);
+    await expect(following.next()).rejects.toBe(controller.signal.reason);
+    await expect(advancing.next()).rejects.toBe(controller.signal.reason);
 });
 
 test("share log reads", async () => {
@@ -262,7 +265,7 @@ test("share log reads", async () => {
 
     // wait until a shared log listens, whose first delivery wakes every reader once more
     if (database.state.commits.isShared) {
-        await database.state.commits.listen();
+        await database.log.listening();
     }
 
     // follow the notes three times from the head, then commit a note
@@ -533,7 +536,7 @@ test("wait for positions", async () => {
 
     // return at once for a position the log has
     const signal = AbortSignal.timeout(5000);
-    expect(await database.log.wait(position, signal)).toBe(true);
+    await database.log.wait(position, signal);
 
     // wake on this connection's next commit
     const mine = database.log.wait(position + 1, signal);
@@ -543,7 +546,7 @@ test("wait for positions", async () => {
             .values({ ...first, id: "b" })
             .execute(),
     );
-    expect(await mine).toBe(true);
+    await mine;
 
     // wake on another connection's commit
     const foreign = database.log.wait(position + 2, signal);
@@ -553,10 +556,13 @@ test("wait for positions", async () => {
             .values({ ...first, id: "c" })
             .execute(),
     );
-    expect(await foreign).toBe(true);
+    await foreign;
 
-    // give up once the signal aborts
-    expect(await database.log.wait(position + 10, AbortSignal.timeout(20))).toBe(false);
+    // fail on timeout
+    await expect(database.log.wait(position + 10, AbortSignal.timeout(20))).rejects.toHaveProperty(
+        "name",
+        "TimeoutError",
+    );
 });
 
 test("end pages on whole transactions", async () => {

@@ -7,7 +7,7 @@ import { TABLE, type RowImage, Table } from "../table/table.ts";
 import type { Column } from "../table/column.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { DatabaseError } from "../error/error.ts";
-import { SpanPath } from "@destack/environment";
+import { SpanPath, abortTrace } from "@destack/environment";
 import {
     CHANGED_AT_SETTING,
     COMMIT_LOCK,
@@ -256,6 +256,11 @@ export class Log {
         });
 
         return watched ?? (await this.#position(version));
+    }
+
+    /** Take the position the watch knows, if any. */
+    async known(): Promise<LogPosition | undefined> {
+        return (await this.#watched()).watched;
     }
 
     /** Read the position the watch knows and the SQLite data version. */
@@ -709,27 +714,30 @@ export class Log {
         return { changes, after: last === undefined ? after : LogColumn.integer(last["log_id"]) };
     }
 
-    /** Wait until the log includes a sequence, returning false once the signal aborts. */
-    async wait(sequence: number, signal: AbortSignal): Promise<boolean> {
+    /** Wait until the log includes a sequence. */
+    async wait(sequence: number, signal: AbortSignal): Promise<void> {
         // wait on the connection
         if (this.database.driver.transaction) {
             throw new TypeError("cannot wait for changes inside a transaction");
         }
 
-        return this.waitUntil(async () => await this.#includes(sequence), signal);
+        await this.waitUntil(async () => await this.#includes(sequence), signal);
     }
 
     /** Settle once the log receives other writers' commits as they end. */
     listening(): Promise<void> {
-        return this.database.state.commits.listen();
+        const { commits } = this.database.state;
+        commits.listen();
+
+        return commits.listening;
     }
 
-    /** Wait until a check of the tables committed since the last check passes after a commit. */
+    /** Wait until a check of the newly committed tables passes. */
     waitUntil(
         check: (tables: ReadonlySet<string>) => Promise<boolean>,
         signal: AbortSignal,
         generation?: number,
-    ): Promise<boolean> {
+    ): Promise<void> {
         // leave out the log's own checkpoints, which cursors and positions write
         const written = async (tables: ReadonlySet<string>) => {
             const rows = new Set([...tables].filter((table) => table !== LOG_CHECKPOINT));
@@ -745,7 +753,7 @@ export class Log {
         return this.database.state.commits.waitUntil(written, signal, generation);
     }
 
-    /** Yield each page of selected changes past a sequence, or every advance, until aborted. */
+    /** Yield each page of changes past a sequence until aborted. */
     async *follow<Definition extends Table>(
         selection: ChangeSelection<Definition>,
         signal: AbortSignal,
@@ -754,15 +762,16 @@ export class Log {
             readonly isAdvancing?: boolean;
         } = {},
     ): AsyncGenerator<ChangePage<Definition>> {
-        // yield each page with changes or an advance as a keepalive, then wait for the next commit
+        // yield each page, then wait for the next commit
+        const site = abortTrace.begin();
         const tables = new Set(selection.tables.map((table) => table[TABLE].sqlName));
         let after = selection.after;
         while (!signal.aborted) {
-            // read the page from the process's shared tail, noting the watch's generation before it
+            // read the next page
             const { generation } = this.database.state.commits;
             const page = await this.#next({ ...selection, after }, generation);
 
-            // yield a page with changes, or an advance when asked
+            // yield changes, or an advance when asked
             const isYielded =
                 page.changes.length > 0 || (options.isAdvancing === true && page.sequence > after);
             after = Math.max(after, page.sequence);
@@ -770,7 +779,7 @@ export class Log {
                 yield page;
             }
 
-            // read on after a full page, else wait for a commit since the read
+            // wait for a commit after the last page
             if (page.isLast) {
                 await this.waitUntil(
                     async (committed) =>
@@ -782,6 +791,7 @@ export class Log {
                 );
             }
         }
+        abortTrace.throwIfAborted(signal, site);
     }
 
     /** Read the next page a reader woken by commits sees, from the process's tail. */

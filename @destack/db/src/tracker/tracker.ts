@@ -149,7 +149,12 @@ export class Tracker {
 
         // announce this instance and count silent ones stopped each heartbeat
         if (this.#channel !== undefined) {
-            void this.#beat();
+            this.#beat().catch((error: unknown) => {
+                // report failures
+                if (error !== this.#closing.signal.reason) {
+                    reportError(error);
+                }
+            });
         }
     }
 
@@ -278,12 +283,9 @@ export class Tracker {
         const { signal } = this.#closing;
         const missed = this.#heartbeat * MISSED_HEARTBEATS;
         let beatAt = clock.now();
-        while (
-            await clock.sleep(this.#heartbeat, signal).then(
-                () => true,
-                () => false,
-            )
-        ) {
+        for (;;) {
+            await clock.sleep(this.#heartbeat, signal);
+
             // announce this instance and its pending marks
             const marks = Object.fromEntries(this.#pending);
             this.#pending.clear();

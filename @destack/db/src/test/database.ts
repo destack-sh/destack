@@ -588,13 +588,13 @@ class TestSchema {
 
     /** Release the claim once the schema is emptied in the background, off the test's time. */
     release(): Promise<void> {
-        // empty it, mark it clean and release it, a failure staying unhandled and the schema dirty
-        void (async () => {
+        // empty and release it
+        (async () => {
             await this.server.session.unsafe(`SET LOCAL session_replication_role = replica;
                 ${this.#emptying().join("\n")}`);
             await this.#stamp(true);
             await this.server.release(this.name);
-        })();
+        })().catch(reportError);
 
         return Promise.resolve();
     }

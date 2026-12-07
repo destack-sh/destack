@@ -209,17 +209,19 @@ export class SqliteWorkQueue {
             () => undefined,
         );
         this.#running = { scheduler, settled };
-        void settled.then(() => {
-            this.#release();
-            if (this.#running?.settled === settled) {
-                this.#running = undefined;
-            }
-        });
+        settled
+            .then(() => {
+                this.#release();
+                if (this.#running?.settled === settled) {
+                    this.#running = undefined;
+                }
+            })
+            .catch(reportError);
 
         // keep the other worlds waiting for the file from moving time past it
         for (const waiting of this.#waiting.keys()) {
             if (waiting !== scheduler) {
-                void waiting.waitUntil(settled);
+                waiting.waitUntil(settled).catch(reportError);
             }
         }
 
@@ -236,7 +238,7 @@ export class SqliteWorkQueue {
         this.#waiting.set(scheduler, (this.#waiting.get(scheduler) ?? 0) + 1);
         const running = this.#running;
         if (running !== undefined && running.scheduler !== scheduler) {
-            void scheduler.waitUntil(running.settled);
+            scheduler.waitUntil(running.settled).catch(reportError);
         }
 
         // queue the turn with its deadline, refused by the queue's one watch once it passes
@@ -250,13 +252,13 @@ export class SqliteWorkQueue {
             this.#queued.push(waiting);
 
             // take the turn once the earlier work ends, unless refused, stopping the watch once none waits
-            void turn.then(() => {
+            turn.then(() => {
                 if (!waiting.isDone) {
                     waiting.isDone = true;
                     resolve();
                 }
                 this.#settle();
-            });
+            }).catch(reportError);
 
             // watch the deadlines while any turn waits
             if (this.#watch === undefined) {

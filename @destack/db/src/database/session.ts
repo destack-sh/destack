@@ -362,14 +362,14 @@ async function transact<Value>(
     // count the opening until the body starts, and the commit or rollback once it ends
     const opening = Promise.withResolvers<void>();
     const ending = Promise.withResolvers<void>();
-    void scheduler.task(() => opening.promise);
+    scheduler.task(() => opening.promise).catch(reportError);
     try {
         return await open(async (session) => {
             opening.resolve();
             try {
                 return await operation(session);
             } finally {
-                void scheduler.task(() => ending.promise);
+                scheduler.task(() => ending.promise).catch(reportError);
             }
         });
     } finally {

@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import { blob, blobMap, blobs, json, text, integer } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";
@@ -132,13 +133,14 @@ function collectingPacks(store: BlobStore): void {
     const controllers = store
         .controllers()
         .filter((controller) => controller.name === "destack.blob.pack");
-    const stopping = new AbortController();
-    const run = new ControlLoop(store.database, [
-        { controllers, projections: [], cursors: [] },
-    ]).run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) =>
+        new ControlLoop(store.database, [{ controllers, projections: [], cursors: [] }]).run(
+            signal,
+        ),
+    );
     onTestFinished(async () => {
-        stopping.abort();
-        await run;
+        await tasks.close();
     });
 }
 

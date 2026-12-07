@@ -147,7 +147,7 @@ export class TransactionIdentity {
 
         // append the results and stamp the transaction
         this.#replay = { ...replay, results: [...(recorded?.results ?? []), ...replay.results] };
-        void this.stamp();
+        this.stamp()?.catch(reportError);
     }
 
     /** The results the transaction records so far. */
@@ -164,7 +164,7 @@ export class TransactionIdentity {
     async append(changes: readonly StagedChange[]): Promise<void> {
         // stage PostgreSQL's entries with the trigger entries
         if (this.#session.dialect === "postgresql") {
-            void this.stamp();
+            this.stamp()?.catch(reportError);
             await this.#session.run(
                 `SELECT ${placed(`${LOG}_insert`, this.#connection)}($1::JSONB)`,
                 [JSON.stringify(changes)],

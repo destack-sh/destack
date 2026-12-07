@@ -1,3 +1,4 @@
+import { abortTrace } from "@destack/environment";
 import { type Channel, type Commit, DELIVERED, type Delivery } from "../channel/channel.ts";
 import type { LogPosition } from "./position.ts";
 import { LOG_TABLES } from "./schema.ts";
@@ -40,7 +41,7 @@ export class CommitWatch {
     /** The failure that ended listening. */
     #failure?: { readonly error: unknown };
     /** Settle once the watch receives others' commits or stops, failing as listening fails. */
-    readonly #listening: Promise<void>;
+    readonly listening: Promise<void>;
     /** Settle the listening wait. */
     readonly #settleListening: () => void;
     /** Fail the listening wait. */
@@ -92,7 +93,7 @@ export class CommitWatch {
         // receive a sole writer's commits at once, and other writers' once listening
         const { promise, resolve, reject } = Promise.withResolvers<void>();
         promise.catch(() => undefined);
-        this.#listening = promise;
+        this.listening = promise;
         this.#settleListening = resolve;
         this.#failListening = reject;
         if (channel === undefined) {
@@ -306,34 +307,37 @@ export class CommitWatch {
         }
     }
 
-    /** Wait until a check of the tables committed since the last check passes after a commit. */
+    /** Wait until a check of the newly committed tables passes. */
     async waitUntil(
         check: (tables: ReadonlySet<string>) => Promise<boolean>,
         signal: AbortSignal,
         generation?: number,
-    ): Promise<boolean> {
-        // collect each commit's tables from here on, starting from every table unless no wake came since the generation
+    ): Promise<void> {
+        // record where the wait begins
+        const site = abortTrace.begin();
+
+        // collect the committed tables
         const committed = new Set(generation === this.#generation ? [] : this.#tables);
         this.#committed.add(committed);
         const attributes = { "db.namespace": this.#namespace };
         let wait: { readonly pass: (isPassed: boolean) => void } | undefined;
         try {
-            // check first once the watch receives other writers' commits
+            // listen for other writers' commits
             await this.#listened(signal);
             while (!signal.aborted) {
-                // refuse waiting on a channel that failed
+                // fail on a failed channel
                 if (this.#failure) {
                     throw this.#failure.error;
                 }
 
-                // register before checking, and pass the tables committed since the last check
+                // register before the check
                 const next = this.#next(signal);
                 const tables: ReadonlySet<string> = new Set(committed);
                 committed.clear();
 
                 // check the committed tables
                 const isPassed = await check(tables).catch(async (error: unknown) => {
-                    // settle the registered wait
+                    // settle the wait
                     next.cancel();
                     await Promise.allSettled([next.settled]);
                     throw error;
@@ -343,10 +347,10 @@ export class CommitWatch {
                     await next.settled;
                     wait?.pass(true);
 
-                    return true;
+                    return;
                 }
 
-                // open the wait's span at the first failed check, as only a failed check waits
+                // open the span at the first failed check
                 wait ??= this.#openWait(attributes);
                 await next.settled;
             }
@@ -357,30 +361,27 @@ export class CommitWatch {
             this.#committed.delete(committed);
         }
         wait?.pass(false);
-
-        return false;
+        abortTrace.throwIfAborted(signal, site);
     }
 
-    /** Count a wait waiting until it passes or gives up. */
+    /** Count a wait until it settles. */
     #openWait(attributes: { readonly "db.namespace": string }): {
         readonly pass: (isPassed: boolean) => void;
     } {
-        // count the reader until the wait settles
+        // count the wait
         const settled = Promise.withResolvers<boolean>();
         this.#waits.add(1, attributes);
-        void settled.promise.finally(() => this.#waits.add(-1, attributes));
+        settled.promise.then(() => this.#waits.add(-1, attributes)).catch(reportError);
 
         return { pass: settled.resolve };
     }
 
-    /** Listen for other writers' commits once, settling once they arrive. */
-    listen(): Promise<void> {
+    /** Listen for other writers' commits once. */
+    listen(): void {
         // listen once a reader asks, so a connection without readers never listens
         if (this.#channel !== undefined) {
             this.#stop ??= this.#listen();
         }
-
-        return this.#listening;
     }
 
     /** Wake the readers of the tables commits up to a sequence wrote, as read from the log. */
@@ -479,7 +480,8 @@ export class CommitWatch {
                 resolve();
             };
             signal.addEventListener("abort", abort, { once: true });
-            this.listen().then(settle, settle);
+            this.listen();
+            this.listening.then(settle, settle);
         });
     }
 

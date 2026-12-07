@@ -276,7 +276,7 @@ onSqlite(
             .fetch("https://object.test/reader-wait");
 
         // find the row, woken by the commit rather than the wait's end
-        expect(await response.json()).toEqual({ isFound: true, isWoken: true });
+        expect(await response.json()).toEqual({ isWoken: true });
     },
 );
 

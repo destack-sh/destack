@@ -354,7 +354,7 @@ export class DatabaseDriver {
         // read directly until the watch sees every commit
         const { commits } = this.state;
         if (!commits.isComplete) {
-            void commits.listen();
+            commits.listen();
 
             return await read();
         }

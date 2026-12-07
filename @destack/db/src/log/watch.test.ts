@@ -47,7 +47,7 @@ test("drop own commit echoes", async () => {
     watch.declare(["log_note"], ["log_note"]);
 
     // commit before delivery resumes, then receive its echo and another writer's commit
-    void watch.listen();
+    watch.listen();
     void watch.expect("own");
     const listener = present(listening, "the watch's listener");
     listener.resume?.();
@@ -76,7 +76,7 @@ test("take an own commit's sequence once it follows every commit seen", () => {
     const scope = TelemetryScope.of(import.meta.destack.package, Telemetry.none(testHost().clock));
     const watch = new CommitWatch(channel, new Set(), "writer", scope, "test");
     watch.declare(["log_note"], ["log_note"]);
-    void watch.listen();
+    watch.listen();
     const listener = present(listening, "the watch's listener");
     listener.resume?.();
     watch.observe({ log: "log", epoch: "epoch", sequence: 4 }, undefined);

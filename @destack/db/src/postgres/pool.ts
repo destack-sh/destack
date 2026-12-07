@@ -269,7 +269,7 @@ export class PostgresPool {
         this.#waiters.push(released.resolve);
         this.#pending.add(1, pool);
         if ([...this.#holders.values()].some((holder) => holder !== scheduler)) {
-            void scheduler.waitUntil(ended.promise);
+            scheduler.waitUntil(ended.promise).catch(reportError);
         }
         try {
             // race the release against the wait on the clock
