@@ -21,7 +21,7 @@ export function Animation(properties: {
             if (still) {
                 element.pause();
             } else {
-                void element.play();
+                element.play().catch(reportError);
             }
         },
     );

@@ -30,7 +30,7 @@ export default function ReaderBehavior() {
 
     // align direct links once the webfonts load and on each hash change
     onSettled(() => {
-        void document.fonts.ready.then(() => scrollAfterLayout(environment));
+        document.fonts.ready.then(() => scrollAfterLayout(environment)).catch(reportError);
     });
     createEventListener(
         () => window,
