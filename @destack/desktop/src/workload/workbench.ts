@@ -64,7 +64,7 @@ export type WorkbenchDesktop = Pick<
     | "notify"
 > & {
     /** This computer's device: its issuer, views it launches and visits of objects it opens. */
-    readonly device: Pick<Device, "launch" | "locate" | "launcher" | "open"> & {
+    readonly device: Pick<Device, "url" | "locate" | "view" | "open"> & {
         /** The issuer people sign in at, whose origin signs the windows' origins in. */
         readonly issuer: Pick<Device["issuer"], "url">;
     };
@@ -184,9 +184,7 @@ export class Workbench {
         const device = this.#desktop.device;
         const home = Account.home((await this.session.personal(this.session.credential.userId)).id);
 
-        return await device
-            .launcher(this.session)
-            .view(await this.spaceAddress(home), category, path);
+        return await device.view(this.session, await this.spaceAddress(home), category, path);
     }
 
     /** Open what a signed-in person sees on this machine of their account, and follow it. */
@@ -547,7 +545,7 @@ export class Workbench {
             this.#windows.set(row.id, { kind: "launching" });
             try {
                 const launching = {
-                    launch: (asked: Address) => this.#desktop.device.launch(this.session, asked),
+                    url: (asked: Address) => this.#desktop.device.url(this.session, asked),
                 };
                 const opened = await Window.open(row, address, title, launching, this.#context);
                 await this.#record(row.id, opened);

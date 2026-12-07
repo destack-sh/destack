@@ -109,11 +109,9 @@ async function signedIn(
                 throw error;
             },
             device: {
-                launch: async (_session, address) => launched.url(address),
+                url: async (_session, address) => launched.url(address),
                 locate: refuse,
-                launcher: () => {
-                    throw new TypeError("the workbench launches nothing here");
-                },
+                view: refuse,
                 open: refuse,
                 issuer: { url: "https://destack.test/oauth" },
             },

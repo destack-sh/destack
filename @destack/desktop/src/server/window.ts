@@ -181,11 +181,11 @@ export class Window {
         row: WindowRow,
         address: Address,
         title: string,
-        device: { readonly launch: (address: Address) => Promise<{ readonly url: string }> },
+        device: { readonly url: (address: Address) => Promise<{ readonly url: string }> },
         context: WindowContext,
     ): Promise<Window> {
         // address its page on its origin, which the universe signs in within the person's profile
-        const launched = await device.launch(address);
+        const launched = await device.url(address);
         const profile = PERSON_PROFILE;
 
         // show it, and observe it shown with its title and profile
