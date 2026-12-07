@@ -2,6 +2,8 @@ import { DeclarationName, OriginPath } from "@destack/package";
 import { ViewPath } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { SpaceAddress } from "@destack/account/address";
+import { HOME_INSTALLATION } from "@destack/account/object";
+import type { ObjectReference } from "@destack/sync";
 import { Address, InstallationName } from "@destack/object";
 import { ADDRESS_PARAMETER } from "./context.ts";
 
@@ -83,5 +85,18 @@ export const OpenPath = {
         const address = Address.safeParse(url.searchParams.get(ADDRESS_PARAMETER));
 
         return address.success ? address.data : undefined;
+    },
+};
+
+/** The path at Home's origin showing an object in its package's app, under Home's reserved name. */
+export const ObjectPath = {
+    /** The pattern of Home's screen showing objects. */
+    pattern: `/${HOME_INSTALLATION}/object/:packageId/:type/:scope/:id` as const,
+
+    /** Write the path showing an object. */
+    of(object: ObjectReference): string {
+        const { packageId, type, scope, id } = object;
+
+        return `/${HOME_INSTALLATION}/object/${packageId}/${type}/${scope}/${id}`;
     },
 };

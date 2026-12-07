@@ -1,0 +1,110 @@
+import { ObjectReference } from "@destack/sync";
+import { expect, onTestFinished, test } from "@destack/test";
+import { Place } from "@destack/object";
+import { DeclarationReference } from "@destack/package/declare";
+import { ActionRegistry } from "../page/action.ts";
+import { FrameChannel } from "./channel.ts";
+import type { FrameTarget } from "./method.ts";
+import { peek, Shell } from "./shell.tsx";
+
+/** The task the shell moves the app to. */
+const TASK = ObjectReference.parse({
+    packageId: "package-01996ab0-0000-7000-8000-000000000009",
+    type: "task",
+    scope: "space-01996ab0-0000-7000-8000-000000000001",
+    id: "task-01996ab0-0000-7000-8000-000000000002",
+});
+
+/** A note beside the task, of the same app. */
+const NOTE = ObjectReference.parse({
+    ...TASK,
+    type: "note",
+    id: "note-01996ab0-0000-7000-8000-000000000003",
+});
+
+/** Ignore a call the test does not follow. */
+function ignore(): undefined {
+    return undefined;
+}
+
+/** Open an app's shell on a page's actions, taking its connect as the page framing it does. */
+async function connect(actions: ActionRegistry) {
+    // take the port the shell sends its parent, closing both ends after the test
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    const { signal } = closing;
+    const connected = Promise.withResolvers<MessagePort>();
+    const { parent } = window;
+    const posting = parent.postMessage.bind(parent);
+    onTestFinished(() => void (parent.postMessage = posting));
+    parent.postMessage = (_message: unknown, _origin: unknown, transfer?: Transferable[]) => {
+        const [port] = transfer ?? [];
+        if (port instanceof MessagePort) {
+            connected.resolve(port);
+        }
+    };
+    const shell = new Shell("https://home.example.test", actions, signal);
+
+    // answer as the shell, following the objects the app opens
+    const opened: { readonly object: ObjectReference; readonly target: FrameTarget }[] = [];
+    const isOpened = Promise.withResolvers<void>();
+    const channel = new FrameChannel<"shell">(
+        await connected.promise,
+        {
+            "location.set": ignore,
+            "document.set": ignore,
+            "object.open": (open) => {
+                opened.push(open);
+                isOpened.resolve();
+            },
+            "actions.set": ignore,
+            "key.press": ignore,
+            "focus.leave": ignore,
+            "size.set": ignore,
+            "status.show": ignore,
+            "status.hide": ignore,
+            "sync.set": ignore,
+        },
+        signal,
+    );
+
+    return { shell, channel, opened, isOpened: isOpened.promise };
+}
+
+test("move the app once its outlet routes, waiting for it before", async () => {
+    const { shell, channel } = await connect(new ActionRegistry());
+
+    // move before an outlet routes, then route through one, then through the next
+    const navigated: string[] = [];
+    const first = channel.request("location.navigate", { object: TASK });
+    const stop = shell.route((object) => void navigated.push(`first ${object.id}`));
+    await first;
+    stop();
+    const second = channel.request("location.navigate", { object: TASK });
+    shell.route((object) => void navigated.push(`second ${object.id}`));
+    await second;
+
+    expect(navigated).toEqual([`first ${TASK.id}`, `second ${TASK.id}`]);
+});
+
+test("peek the one object the person is on", async () => {
+    // select the task in one list, and the task and a note in another
+    const one = document.createElement("div");
+    const both = document.createElement("div");
+    document.body.append(one, both);
+    onTestFinished(() => void [one.remove(), both.remove()]);
+    const actions = new ActionRegistry();
+    actions.place(() => Place.selected([TASK]), one);
+    actions.place(() => Place.selected([TASK, NOTE]), both);
+    const { opened, isOpened } = await connect(actions);
+
+    // refuse to peek two objects, then peek the one
+    const refused = await actions.run(peek, both).catch(String);
+    await actions.run(peek, one);
+    await isOpened;
+
+    expect({ refused, opened }).toEqual({
+        refused: `TypeError: the page runs no action '${DeclarationReference.key(peek.reference)}' now`,
+        opened: [{ object: TASK, target: "peek" }],
+    });
+});

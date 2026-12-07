@@ -34,6 +34,7 @@ export const ViewError = defineErrorFamily({
         PAGE_HEAD_REQUIRED: {},
         RENDER_REQUIRED: {},
         RUNTIME_REQUIRED: {},
+        SHELL_REQUIRED: {},
 
         // denied
         NOTIFICATION_DENIED: {},

@@ -3,11 +3,16 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { FrameChannel } from "./channel.ts";
 import type { FrameSync } from "./method.ts";
 
-/** The action Home asks the app to run. */
+/** The action the shell asks the app to run. */
 const GO_TO_LINE = DeclarationReference.parse({
     packageId: "package-01996ab0-0000-7000-8000-000000000009",
     name: "goToLine",
 });
+
+/** Ignore a call the test does not follow. */
+function ignore(): undefined {
+    return undefined;
+}
 
 /** Open both sides of a channel on a port pair, closing them after the test. */
 function openPair(run: (action: DeclarationReference) => void) {
@@ -15,36 +20,47 @@ function openPair(run: (action: DeclarationReference) => void) {
     const closing = new AbortController();
     onTestFinished(() => closing.abort());
     const synced: FrameSync[] = [];
-    const home = new FrameChannel<"home">(
+    const shell = new FrameChannel<"shell">(
         port1,
         {
-            "status.show": () => undefined,
-            "status.hide": () => undefined,
+            "location.set": ignore,
+            "document.set": ignore,
+            "object.open": ignore,
+            "actions.set": ignore,
+            "key.press": ignore,
+            "focus.leave": ignore,
+            "size.set": ignore,
+            "status.show": ignore,
+            "status.hide": ignore,
             "sync.set": (sync) => void synced.push(sync),
         },
         closing.signal,
     );
-    const app = new FrameChannel<"app">(
+    const frame = new FrameChannel<"frame">(
         port2,
         {
+            "keys.set": ignore,
+            "location.navigate": () => null,
             "action.run": ({ action }) => {
                 run(action);
 
                 return null;
             },
+            "focus.enter": ignore,
+            "lifecycle.set": ignore,
         },
         closing.signal,
     );
 
-    return { home, app, synced, closing };
+    return { shell, frame, synced, closing };
 }
 
 test("notify and request across a frame's channel", async () => {
-    // set the sync from the app, then run an action from Home
+    // set the sync from the app, then run an action from the shell
     const ran: DeclarationReference[] = [];
-    const { home, app, synced } = openPair((action) => void ran.push(action));
-    app.notify("sync.set", { connection: "offline", waiting: 2 });
-    const answer = await home.request("action.run", { action: GO_TO_LINE });
+    const { shell, frame, synced } = openPair((action) => void ran.push(action));
+    frame.notify("sync.set", { connection: "offline", waiting: 2 });
+    const answer = await shell.request("action.run", { action: GO_TO_LINE });
 
     expect({ answer, ran, synced }).toEqual({
         answer: null,
@@ -55,11 +71,11 @@ test("notify and request across a frame's channel", async () => {
 
 test("fail a request as its handler fails, and as the channel closes", async () => {
     // fail the handler, then close the channel before an answer
-    const { home, closing } = openPair(() => {
+    const { shell, closing } = openPair(() => {
         throw new TypeError("action 'goToLine' is missing");
     });
-    const failed = await home.request("action.run", { action: GO_TO_LINE }).catch(String);
-    const pending = home.request("action.run", { action: GO_TO_LINE }).catch(String);
+    const failed = await shell.request("action.run", { action: GO_TO_LINE }).catch(String);
+    const pending = shell.request("action.run", { action: GO_TO_LINE }).catch(String);
     closing.abort();
 
     expect({ failed, closed: await pending }).toEqual({
@@ -69,13 +85,13 @@ test("fail a request as its handler fails, and as the channel closes", async () 
 });
 
 test("refuse a notification sent as a request, and a request sent as a notification", () => {
-    const { home, app } = openPair(() => undefined);
+    const { shell, frame } = openPair(() => undefined);
 
     // notify expects a method without an answer, and request one with an answer
-    expect(() => app.request("sync.set", { connection: "online", waiting: 0 })).toThrow(
+    expect(() => frame.request("sync.set", { connection: "online", waiting: 0 })).toThrow(
         new TypeError("method 'sync.set' is invalid: it does not answer, so notify it"),
     );
-    expect(() => home.notify("action.run", { action: GO_TO_LINE })).toThrow(
+    expect(() => shell.notify("action.run", { action: GO_TO_LINE })).toThrow(
         new TypeError("method 'action.run' is invalid: it answers, so request it"),
     );
 });

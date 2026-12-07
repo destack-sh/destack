@@ -1,13 +1,16 @@
-import { ObjectConnectionState } from "@destack/object";
+import { IconName } from "@destack/icon";
+import { KeyPress, Shortcut } from "@destack/locale";
+import { Icon, ObjectConnectionState } from "@destack/object";
+import { ObjectReference } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 import { StatusItem } from "../status/status.ts";
 
 /** The protocol version both sides of a frame speak, raised on any incompatible change. */
-export const FRAME_VERSION = 1;
+export const FRAME_VERSION = 2;
 
-/** A side of a frame: the app inside it, or Home around it. */
-export type FrameSide = "app" | "home";
+/** A side of a frame: the framed app, or the shell around it. */
+export type FrameSide = "frame" | "shell";
 
 /** A method of the frame protocol: the side that calls it, its parameters, and its answer. */
 export interface FrameMethod<From extends FrameSide, Parameters, Result> {
@@ -36,6 +39,64 @@ export const FrameMethod = {
     },
 };
 
+/** Where a framed app is: its path below its view, and the object its screen shows. */
+export const FrameLocation = schema.object({
+    /** The path below the view, such as `/tasks/task-…`. */
+    path: schema.string(),
+    /** The object the screen shows, null for a screen showing none. */
+    object: ObjectReference.nullable(),
+});
+/** Where a framed app is. */
+export type FrameLocation = schema.Infer<typeof FrameLocation>;
+
+/** What a framed app shows, as a tab shows its page: a title and an icon. */
+export const FrameDocument = schema.object({
+    /** The title, the shown object's or the view's. */
+    title: schema.string(),
+    /** The icon, null for the app's own. */
+    icon: Icon.nullable(),
+});
+/** What a framed app shows. */
+export type FrameDocument = schema.Infer<typeof FrameDocument>;
+
+/** Where a framed app asks its shell to open an object: in its view, or in its peek. */
+export const FRAME_TARGETS = ["view", "peek"] as const;
+
+/** Where a shell opens an object. */
+export type FrameTarget = (typeof FRAME_TARGETS)[number];
+
+/** An action a framed app runs where the person is, as the shell's palette lists it. */
+export const FrameAction = schema.object({
+    /** The action. */
+    action: DeclarationReference,
+    /** The title, in the person's language. */
+    title: schema.string(),
+    /** The icon, null for none. */
+    icon: IconName.nullable(),
+    /** The key combination running it, null for none. */
+    shortcut: Shortcut.nullable(),
+});
+/** An action a framed app runs where the person is. */
+export type FrameAction = schema.Infer<typeof FrameAction>;
+
+/** How present a framed app is: shown and focused, shown, or hidden, as the Page Lifecycle API. */
+export const FRAME_LIFECYCLES = ["active", "passive", "hidden"] as const;
+
+/** How present a framed app is. */
+export type FrameLifecycle = (typeof FRAME_LIFECYCLES)[number];
+
+/** Where focus enters a frame: at its first or its last element. */
+export const FRAME_EDGES = ["first", "last"] as const;
+
+/** Where focus enters a frame. */
+export type FrameEdge = (typeof FRAME_EDGES)[number];
+
+/** Where focus moves across a frame's edge: to the next or the previous element. */
+export const FRAME_DIRECTIONS = ["forward", "backward"] as const;
+
+/** Where focus moves across a frame's edge. */
+export type FrameDirection = (typeof FRAME_DIRECTIONS)[number];
+
 /** A frame's sync: whether its replicas answer, and how many changes wait. */
 export const FrameSync = schema.object({
     /** Whether the replicas answer. */
@@ -48,21 +109,80 @@ export type FrameSync = schema.Infer<typeof FrameSync>;
 
 /** The methods of the frame protocol, by noun and verb. */
 export const FRAME_METHODS = {
-    /** Show a status of the app in Home's status bar, in the place of its last item. */
-    "status.show": FrameMethod.define({ from: "app", parameters: StatusItem }),
-    /** Stop showing a status of the app. */
-    "status.hide": FrameMethod.define({
-        from: "app",
-        parameters: schema.object({ status: DeclarationReference }),
+    // ================================================================================
+    // Shell to frame
+    // ================================================================================
+
+    /** Set the key combinations the shell handles, which the app passes on. */
+    "keys.set": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ keys: schema.array(Shortcut) }),
     }),
-    /** Set the app's sync. */
-    "sync.set": FrameMethod.define({ from: "app", parameters: FrameSync }),
-    /** Start an action of the app, which tells the person where it fails, as a click does. */
+    /** Move the app to its screen showing an object. */
+    "location.navigate": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ object: ObjectReference }),
+        result: schema.null(),
+    }),
+    /** Start an action of the app where the person is, as a click does. */
     "action.run": FrameMethod.define({
-        from: "home",
+        from: "shell",
         parameters: schema.object({ action: DeclarationReference }),
         result: schema.null(),
     }),
+    /** Move focus into the app, to its first or last element. */
+    "focus.enter": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ edge: schema.enum(FRAME_EDGES) }),
+    }),
+    /** Set how present the app is. */
+    "lifecycle.set": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ state: schema.enum(FRAME_LIFECYCLES) }),
+    }),
+
+    // ================================================================================
+    // Frame to shell
+    // ================================================================================
+
+    /** Set where the app is. */
+    "location.set": FrameMethod.define({ from: "frame", parameters: FrameLocation }),
+    /** Set what the app shows. */
+    "document.set": FrameMethod.define({ from: "frame", parameters: FrameDocument }),
+    /** Open an object the app does not show, in its own app. */
+    "object.open": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({
+            object: ObjectReference,
+            target: schema.enum(FRAME_TARGETS),
+        }),
+    }),
+    /** Set the actions the app runs where the person is. */
+    "actions.set": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ actions: schema.array(FrameAction) }),
+    }),
+    /** Pass on a key press of a combination the shell handles. */
+    "key.press": FrameMethod.define({ from: "frame", parameters: KeyPress }),
+    /** Move focus out of the app, past its last or before its first element. */
+    "focus.leave": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ direction: schema.enum(FRAME_DIRECTIONS) }),
+    }),
+    /** Set the height of the app's content, which an embedding frame takes. */
+    "size.set": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ height: schema.number().min(0) }),
+    }),
+    /** Show a status of the app in the shell's status bar, in the place of its last item. */
+    "status.show": FrameMethod.define({ from: "frame", parameters: StatusItem }),
+    /** Stop showing a status of the app. */
+    "status.hide": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ status: DeclarationReference }),
+    }),
+    /** Set the app's sync. */
+    "sync.set": FrameMethod.define({ from: "frame", parameters: FrameSync }),
 };
 
 /** The name of a method of the frame protocol. */
@@ -85,7 +205,7 @@ export type FrameResult<Name extends FrameMethodName> =
         ? Result
         : never;
 
-/** The message that opens a frame's channel, which the app sends Home with its port. */
+/** The message that opens a frame's channel, which the app sends its shell with its port. */
 export const FrameConnect = schema.object({
     /** The method that opens a channel. */
     destack: schema.literal("frame.connect"),

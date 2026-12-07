@@ -1,6 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Address } from "@destack/object";
-import { OpenPath, ViewAddress } from "./address.ts";
+import { ObjectReference } from "@destack/sync";
+import { ObjectPath, OpenPath, ViewAddress } from "./address.ts";
 
 test("roundtrip a view location", () => {
     const parts = {
@@ -54,4 +55,17 @@ test("write a view's page at its origin", () => {
         ViewAddress.url({ view: "board", path: "/task/42" }, origin),
         ViewAddress.url({ path: "/" }, origin),
     ]).toEqual([`${origin}/board/task/42`, `${origin}/`]);
+});
+
+test("write the path showing an object at Home's origin", () => {
+    const task = ObjectReference.parse({
+        packageId: "package-01996ab0-0000-7000-8000-000000000009",
+        type: "task",
+        scope: "space-01996ab0-0000-7000-8000-000000000001",
+        id: "task-01996ab0-0000-7000-8000-000000000002",
+    });
+
+    expect(ObjectPath.of(task)).toBe(
+        `/home/object/${task.packageId}/task/${task.scope}/${task.id}`,
+    );
 });

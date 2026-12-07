@@ -237,3 +237,46 @@ function thrown(declare: () => unknown): string {
     }
     throw new TypeError("the declaration threw nothing");
 }
+
+test("find the screen showing an object of a type", () => {
+    // declare a view with a start, a screen of a page, and one of a note
+    const pageScreen = defineScreen("/page/:page", {
+        parameters: { page },
+        component: async () => ({ default: () => <p /> }),
+    });
+    const noteScreen = defineScreen("/:note", {
+        parameters: { note },
+        component: async () => ({ default: () => <p /> }),
+    });
+    const view = defineView(
+        {
+            name: "notes",
+            title: t`Notes`,
+            objects: [note, page],
+            screens: [
+                defineScreen("/", { component: async () => ({ default: () => <p /> }) }),
+                pageScreen,
+                noteScreen,
+            ],
+            component: async () => ({ default: () => <p /> }),
+        },
+        { package: notes },
+    );
+    const scope = "space-019f7480-0000-7000-8000-000000000002";
+    const shown = note.reference(scope, "note-019f7480-0000-7000-8000-000000000004");
+    const other = { ...shown, type: "budget" };
+
+    // show a note on its screen, a keyed page by its identifier, and nothing else
+    expect([
+        view.destination(shown),
+        view.destination(page.reference(scope, "page-019f7480-0000-7000-8000-000000000003")),
+        view.destination(other),
+    ]).toEqual([
+        { screen: noteScreen, parameters: { note: { scope, id: shown.id } } },
+        {
+            screen: pageScreen,
+            parameters: { page: { scope, id: "page-019f7480-0000-7000-8000-000000000003" } },
+        },
+        undefined,
+    ]);
+});

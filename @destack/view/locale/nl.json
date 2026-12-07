@@ -317,6 +317,12 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "De opdrachten die je in elk palet hebt uitgevoerd, die als eerste verschijnen."
         },
+        "7zxo7ele80wv": {
+            "source": "Open in Peek",
+            "context": "action",
+            "locations": ["src/frame/shell.tsx"],
+            "translation": "Openen in voorbeeld"
+        },
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",

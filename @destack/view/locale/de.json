@@ -317,6 +317,12 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "Die Befehle, die du in jeder Palette ausgeführt hast und die zuerst erscheinen."
         },
+        "7zxo7ele80wv": {
+            "source": "Open in Peek",
+            "context": "action",
+            "locations": ["src/frame/shell.tsx"],
+            "translation": "In Vorschau öffnen"
+        },
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",

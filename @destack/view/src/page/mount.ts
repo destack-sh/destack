@@ -12,7 +12,7 @@ import type { IconLibrary } from "@destack/icon";
 import type { ActionRegistry } from "./action.ts";
 import { LocaleContext } from "./locale.ts";
 import { PageRoot } from "./root.ts";
-import { FrameHost } from "../frame/host.tsx";
+import { ShellRoot } from "../frame/shell.tsx";
 import { ObjectLookup } from "../scope/lookup.ts";
 import { StatusContext, StatusRegistry } from "../status/status.ts";
 import {
@@ -107,12 +107,18 @@ export function MountRoot(properties: {
     /** The view's components. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // tell the page framing the view, if any, of its status and sync
+    // connect the view to the shell framing it, if any
     const { mount } = properties;
+    const { host } = mount;
     const content = () =>
-        mount.host === null
+        host === null
             ? properties.children
-            : [createComponent(FrameHost, { origin: mount.host }), properties.children];
+            : createComponent(ShellRoot, {
+                  origin: host,
+                  get children() {
+                      return properties.children;
+                  },
+              });
 
     return createComponent(ViewMountContext, {
         value: () => mount,

@@ -423,6 +423,14 @@ export const ScreensContext = createContext<ViewScreens | undefined>(undefined);
 /** Where a view opens: a path below it and some of its own state. */
 export type ViewProperties<State extends schema.Object> = schema.Output<View<State>["properties"]>;
 
+/** A screen of a view showing an object, with the object as its parameter. */
+export interface ViewObjectDestination {
+    /** The screen. */
+    readonly screen: Screen<Readonly<Record<string, ObjectType>>>;
+    /** The object, as the parameter taking it. */
+    readonly parameters: Readonly<Record<string, ScreenObject>>;
+}
+
 /** A view a package declares, acting under its user's grant to the package's installation. */
 export class View<State extends schema.Object = schema.Object> {
     /** The declaring package. */
@@ -494,6 +502,30 @@ export class View<State extends schema.Object = schema.Object> {
         });
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the partial of a generic State is that State's own partial
         this.properties = properties as unknown as View<State>["properties"];
+    }
+
+    /** Find the first screen showing objects of the reference's type, set to show it. */
+    destination(object: ObjectReference): ViewObjectDestination | undefined {
+        // find the screens with a parameter taking an object of the type
+        const found = this.screens.flatMap((screen) =>
+            Object.entries(screen.parameters).flatMap(([name, parameter]) =>
+                parameter instanceof ObjectType &&
+                parameter.package.id === object.packageId &&
+                parameter.name === object.type
+                    ? [{ screen, name }]
+                    : [],
+            ),
+        );
+
+        // show the object on the first
+        const [first] = found;
+        if (first === undefined) {
+            return undefined;
+        }
+        const parameters = { [first.name]: { scope: object.scope, id: object.id } };
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the parameter named here takes an object of its type
+        return { screen: first.screen as Screen<Readonly<Record<string, ObjectType>>>, parameters };
     }
 
     /** Read the view's state from its query's texts: text as itself, any other value as JSON. */

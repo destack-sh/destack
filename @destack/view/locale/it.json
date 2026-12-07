@@ -317,6 +317,12 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "I comandi che hai eseguito in ogni tavolozza, che compaiono per primi."
         },
+        "7zxo7ele80wv": {
+            "source": "Open in Peek",
+            "context": "action",
+            "locations": ["src/frame/shell.tsx"],
+            "translation": "Apri in anteprima"
+        },
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",

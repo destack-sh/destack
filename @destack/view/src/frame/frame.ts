@@ -1,0 +1,172 @@
+import type { KeyPress, Shortcut } from "@destack/locale";
+import type { DeclarationReference } from "@destack/package/declare";
+import type { ObjectReference } from "@destack/sync";
+import { type Accessor, createSignal } from "../solid/reactive.ts";
+import { StatusRegistry, type StatusItem } from "../status/status.ts";
+import { FrameChannel } from "./channel.ts";
+import type {
+    FrameAction,
+    FrameDirection,
+    FrameDocument,
+    FrameEdge,
+    FrameLifecycle,
+    FrameLocation,
+    FrameSync,
+    FrameTarget,
+} from "./method.ts";
+
+/** What a shell does for a framed app: open objects, handle its keys, and take focus back. */
+export interface FrameShell {
+    /** Open an object the app does not show, in its own app. */
+    readonly open: (object: ObjectReference, target: FrameTarget) => void;
+    /** Handle a key press the app passed on, of a combination the shell handles. */
+    readonly press: (press: KeyPress) => void;
+    /** Take focus as it leaves the app. */
+    readonly blur: (direction: FrameDirection) => void;
+}
+
+/** A framed app as its shell sees it: where it is, what it shows and runs, and its status. */
+export class Frame {
+    /** Where the app is, null until it says. */
+    readonly location: Accessor<FrameLocation | null>;
+    /** What the app shows, null until it says. */
+    readonly document: Accessor<FrameDocument | null>;
+    /** The actions the app runs where the person is. */
+    readonly actions: Accessor<readonly FrameAction[]>;
+    /** The app's statuses, in the order they first showed. */
+    readonly statuses = new StatusRegistry();
+    /** The app's sync, connecting until it sets its own. */
+    readonly sync: Accessor<FrameSync>;
+    /** The height of the app's content, null until it says. */
+    readonly size: Accessor<number | null>;
+    /** What the shell does for the app. */
+    readonly #shell: FrameShell;
+    /** Set what the app says of itself. */
+    readonly #set: {
+        readonly location: (location: FrameLocation | null) => void;
+        readonly document: (document: FrameDocument | null) => void;
+        readonly actions: (actions: readonly FrameAction[]) => void;
+        readonly sync: (sync: FrameSync) => void;
+        readonly size: (height: number | null) => void;
+    };
+    /** How present the shell shows the app, which a new channel learns. */
+    #lifecycle: FrameLifecycle = "active";
+    /** The key combinations the shell handles, which a new channel learns. */
+    #keys: readonly Shortcut[] = [];
+    /** The element framing the app, none before it attaches. */
+    #element: HTMLIFrameElement | undefined;
+    /** The channel the app opened last, which requests wait for. */
+    #channel = Promise.withResolvers<FrameChannel<"shell">>();
+    /** Whether the app opened a channel since it last loaded. */
+    #isOpen = false;
+
+    /** Create the frame of an app that opened no channel yet. */
+    constructor(shell: FrameShell) {
+        // know nothing of the app until it says, connecting and active
+        this.#shell = shell;
+        const owned = { ownedWrite: true };
+        const [location, setLocation] = createSignal<FrameLocation | null>(null, owned);
+        const [document, setDocument] = createSignal<FrameDocument | null>(null, owned);
+        const [actions, setActions] = createSignal<readonly FrameAction[]>([], owned);
+        const [sync, setSync] = createSignal<FrameSync>(
+            { connection: "connecting", waiting: 0 },
+            owned,
+        );
+        const [size, setSize] = createSignal<number | null>(null, owned);
+        this.location = location;
+        this.document = document;
+        this.actions = actions;
+        this.sync = sync;
+        this.size = size;
+        this.#set = {
+            location: (next) => void setLocation(next),
+            document: (next) => void setDocument(next),
+            actions: (next) => void setActions(next),
+            sync: (next) => void setSync(next),
+            size: (next) => void setSize(next),
+        };
+    }
+
+    /** Accept each channel the element's app opens until the signal aborts. */
+    attach(element: HTMLIFrameElement, signal: AbortSignal): void {
+        this.#element = element;
+
+        // follow what the app says, starting afresh on each channel
+        const handlers = {
+            "location.set": (location: FrameLocation) => this.#set.location(location),
+            "document.set": (document: FrameDocument) => this.#set.document(document),
+            "actions.set": ({ actions }: { readonly actions: readonly FrameAction[] }) =>
+                this.#set.actions(actions),
+            "object.open": (opened: {
+                readonly object: ObjectReference;
+                readonly target: FrameTarget;
+            }) => this.#shell.open(opened.object, opened.target),
+            "key.press": (press: KeyPress) => this.#shell.press(press),
+            "focus.leave": ({ direction }: { readonly direction: FrameDirection }) =>
+                this.#shell.blur(direction),
+            "size.set": ({ height }: { readonly height: number }) => this.#set.size(height),
+            "status.show": (item: StatusItem) => this.statuses.show(item),
+            "status.hide": ({ status }: { readonly status: DeclarationReference }) =>
+                this.statuses.hide(status),
+            "sync.set": (sync: FrameSync) => this.#set.sync(sync),
+        };
+        FrameChannel.accept(element, handlers, signal, (channel) => {
+            // forget what the app said before, and tell it the shell's keys and its lifecycle
+            this.statuses.clear();
+            this.#set.actions([]);
+            channel.notify("keys.set", { keys: [...this.#keys] });
+            channel.notify("lifecycle.set", { state: this.#lifecycle });
+
+            // answer the requests waiting for the first channel, and later ones on this one
+            if (this.#isOpen) {
+                this.#channel = Promise.withResolvers();
+            }
+            this.#channel.resolve(channel);
+            this.#isOpen = true;
+        });
+    }
+
+    /** Move the app to its screen showing an object, once it opened a channel. */
+    async navigate(object: ObjectReference): Promise<void> {
+        const channel = await this.#channel.promise;
+        await channel.request("location.navigate", { object });
+    }
+
+    /** Start an action of the app where the person is, as a click does. */
+    async run(action: DeclarationReference): Promise<void> {
+        const channel = await this.#channel.promise;
+        await channel.request("action.run", { action });
+    }
+
+    /** Move focus into the app, to its first or last element, else onto its frame. */
+    focus(edge: FrameEdge): void {
+        // focus the frame itself before the app opened a channel
+        if (!this.#isOpen) {
+            this.#element?.focus();
+        }
+        // else the app's element at the edge
+        else {
+            void this.#channel.promise.then((channel) => channel.notify("focus.enter", { edge }));
+        }
+    }
+
+    /** Set the key combinations the shell handles, telling the app once it opened a channel. */
+    setKeys(keys: readonly Shortcut[]): void {
+        this.#keys = keys;
+        if (this.#isOpen) {
+            void this.#channel.promise.then((channel) =>
+                channel.notify("keys.set", { keys: [...keys] }),
+            );
+        }
+    }
+
+    /** Set how present the shell shows the app, telling it once it opened a channel. */
+    setLifecycle(state: FrameLifecycle): void {
+        this.#lifecycle = state;
+        if (this.#isOpen) {
+            void this.#channel.promise.then((channel) =>
+                channel.notify("lifecycle.set", { state }),
+            );
+        }
+    }
+}

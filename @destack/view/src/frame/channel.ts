@@ -12,7 +12,7 @@ import {
 } from "./method.ts";
 
 /** The side across a frame's channel from a side. */
-type Across<Side extends FrameSide> = Side extends "app" ? "home" : "app";
+type Across<Side extends FrameSide> = Side extends "frame" ? "shell" : "frame";
 
 /** The handlers of the methods the side across calls, each answering its request. */
 export type FrameHandlers<Side extends FrameSide> = {
@@ -67,33 +67,43 @@ export class FrameChannel<Side extends FrameSide> {
         );
     }
 
-    /** Open the app's side: send Home a port at its origin, and answer its calls on the port. */
+    /** Open the frame's side: send the shell a port at its origin, and answer its calls on it. */
     static open(
-        host: string,
-        handlers: FrameHandlers<"app">,
+        shell: string,
+        handlers: FrameHandlers<"frame">,
         signal: AbortSignal,
-    ): FrameChannel<"app"> {
-        // send the other end of a new channel to Home
+    ): FrameChannel<"frame"> {
+        // send the other end of a new channel to the shell, at its origin alone
         const { port1, port2 } = new MessageChannel();
         const connect: FrameConnect = { destack: "frame.connect", version: FRAME_VERSION };
-        window.parent.postMessage(connect, host, [port2]);
+        window.parent.postMessage(connect, shell, [port2]);
 
         return new FrameChannel(port1, handlers, signal);
     }
 
-    /** Accept each channel a frame's app opens until the signal aborts, closing the one before. */
+    /** Accept each channel a frame's app opens from its first origin until the signal aborts. */
     static accept(
-        frame: HTMLIFrameElement,
-        handlers: FrameHandlers<"home">,
+        element: HTMLIFrameElement,
+        handlers: FrameHandlers<"shell">,
         signal: AbortSignal,
-        opened: (channel: FrameChannel<"home">) => void,
+        opened: (channel: FrameChannel<"shell">) => void,
     ): void {
+        // close each channel as the next opens, and take connects from the first origin alone
         let closing: AbortController | undefined;
+        let origin: string | undefined;
         const listener = (event: MessageEvent<unknown>) => {
-            // take only the frame's own window's connects
+            // take only the connects of the frame's own window
             const [port] = event.ports;
-            if (event.source !== frame.contentWindow || port === undefined) {
+            if (event.source !== element.contentWindow || port === undefined) {
                 return;
+            }
+
+            // pin the origin of the first, which the open path's redirect chose, refusing others
+            origin ??= event.origin;
+            if (event.origin !== origin) {
+                throw new TypeError(
+                    `frame connect is invalid: '${event.origin}' is not the app's origin`,
+                );
             }
             FrameConnect.parse(event.data);
 

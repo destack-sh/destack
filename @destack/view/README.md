@@ -12,7 +12,7 @@ A view shows objects to people, and changes as the objects change.
 3. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
 4. **Actions**: run actions with `handle`, on the objects a part of a page shows.
 5. **Pages**: show screens with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
-6. **Frame**: show statuses in the status bar of Home with `defineStatus` and `useStatus`.
+6. **Frame**: run in Home's frame through `Shell`, and show statuses in its status bar with `defineStatus` and `useStatus`.
 7. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
 
 For example, this is how you declare a notes view that lists notes live.
@@ -382,13 +382,16 @@ Each move adds a history entry _or_ replaces the current one.
 | to new state alone            | replaces the current entry |
 
 `Outlet` shows the current screen, and `useLink` gives an anchor a real address that moves the page.
+A link to an object goes to the view's screen for its type, else to Home, which opens the object in its own app.
 
 ```tsx
 import { Outlet, useLink } from "@destack/view";
 import type { Screen, View } from "@destack/view/declare";
+import type { ObjectReference } from "@destack/sync";
 
 declare const notes: View;
 declare const archive: Screen;
+declare const page: ObjectReference;
 
 function Navigation() {
     const link = useLink(notes);
@@ -396,6 +399,7 @@ function Navigation() {
     return (
         <nav>
             <a {...link({ screen: archive, parameters: {} })}>Archive</a>
+            <a {...link(page)}>Launch plan</a>
             <Outlet view={notes} />
         </nav>
     );
@@ -452,15 +456,36 @@ A status shows these fields.
 | `rows[].detail` | a row's muted line under its text                                |
 | `rows[].meta`   | a row's short value at its end, such as `1m 12s`, else its share |
 
-Home and a framed view talk over a `MessageChannel` of their own, which the view opens with `frame.connect` at the origin of its `host` parameter, and Home takes a port only from the window of its frame.
+Home and an app talk over a `MessageChannel` of their own.
+The app's `Shell` opens it with `frame.connect` at Home's origin, and Home's `Frame` takes a port only from its frame's window and first origin.
+
+| Noun           | Side | What it is                                                                     |
+| -------------- | ---- | ------------------------------------------------------------------------------ |
+| `Shell`        | app  | Home as the app sees it: what the app tells Home and asks of it                |
+| `ShellRoot`    | app  | the component connecting a page to its `Shell`, which `MountRoot` adds in Home |
+| `Frame`        | Home | an app as Home sees it: where it is, what it shows, runs and says              |
+| `FrameElement` | Home | the iframe opening an app's view, which its `Frame` attaches to                |
+| `peek`         | app  | the action opening the one object the person is on in Home's peek              |
+
 `FRAME_METHODS` lists each method by noun and verb, with its side, its parameters and its answer.
 
-| Method        | From | Parameters                | Answer |
-| ------------- | ---- | ------------------------- | ------ |
-| `status.show` | app  | a `StatusItem`            | none   |
-| `status.hide` | app  | `{ status }`              | none   |
-| `sync.set`    | app  | `{ connection, waiting }` | none   |
-| `action.run`  | Home | `{ action }`              | `null` |
+| Method              | From  | Parameters                | Answer |
+| ------------------- | ----- | ------------------------- | ------ |
+| `keys.set`          | shell | `{ keys }`                | none   |
+| `location.navigate` | shell | `{ object }`              | `null` |
+| `action.run`        | shell | `{ action }`              | `null` |
+| `focus.enter`       | shell | `{ edge }`                | none   |
+| `lifecycle.set`     | shell | `{ state }`               | none   |
+| `location.set`      | frame | `{ path, object }`        | none   |
+| `document.set`      | frame | `{ title, icon }`         | none   |
+| `object.open`       | frame | `{ object, target }`      | none   |
+| `actions.set`       | frame | `{ actions }`             | none   |
+| `key.press`         | frame | a `KeyPress`              | none   |
+| `focus.leave`       | frame | `{ direction }`           | none   |
+| `size.set`          | frame | `{ height }`              | none   |
+| `status.show`       | frame | a `StatusItem`            | none   |
+| `status.hide`       | frame | `{ status }`              | none   |
+| `sync.set`          | frame | `{ connection, waiting }` | none   |
 
 ### Scenarios
 

@@ -259,7 +259,7 @@ export class ActionRegistry {
     /** The controller that ends the current attachment's undo and its handlers. */
     #attachment: AbortController;
     /** Where the person last was, null for the page itself. */
-    readonly #last: Accessor<Element | null>;
+    readonly last: Accessor<Element | null>;
     /** Replace where the person last was. */
     readonly #setLast: Setter<Element | null>;
     /** What the pointer rests on, null off the page. */
@@ -302,7 +302,7 @@ export class ActionRegistry {
 
         // follow where the person is
         const [last, setLast] = createSignal<Element | null>(null, { ownedWrite: true });
-        this.#last = last;
+        this.last = last;
         this.#setLast = setLast;
     }
 
@@ -1107,7 +1107,7 @@ export class ActionRegistry {
 
     /** Find where an action runs for an element: there, else where the person last was. */
     placeOf(action: Action, element: Element): Element | null {
-        const last = this.#last();
+        const last = this.last();
         const visited = last?.isConnected === true ? last : null;
 
         return this.has(action, element) ? element : visited;

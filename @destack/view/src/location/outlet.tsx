@@ -2,10 +2,23 @@ import type { JSX } from "@solidjs/web";
 import { creating, ObjectInput, Place } from "@destack/object";
 import { present, type schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type Component, createComponent, createMemo, useContext } from "solid-js";
+import {
+    type Accessor,
+    type Component,
+    createComponent,
+    createEffect,
+    createMemo,
+    onCleanup,
+    useContext,
+} from "solid-js";
 import { ScreensContext, type View } from "../declare/view.ts";
 import { placeOnPage } from "../page/action.ts";
-import { useLocation } from "./location.ts";
+import { ViewError } from "../error/error.ts";
+import { type Shell, useShell } from "../frame/shell.tsx";
+import { useLocale } from "../page/locale.ts";
+import { useObject } from "../scope/lookup.ts";
+import { useActionContext } from "../scope/query.ts";
+import { type Navigate, useLocation, type ViewLocation } from "./location.ts";
 
 /** The properties of an outlet. */
 export interface OutletProperties<State extends schema.Object> {
@@ -18,7 +31,7 @@ export function Outlet<State extends schema.Object>(
     properties: OutletProperties<State>,
 ): JSX.Element {
     // act on each object the screen opens as the current one of its type
-    const [location] = useLocation(properties.view);
+    const [location, navigate] = useLocation(properties.view);
     placeOnPage(() => {
         const opened = Object.values(location().parameters).flatMap((value) => {
             const parsed = ObjectReference.safeParse(value);
@@ -38,6 +51,12 @@ export function Outlet<State extends schema.Object>(
 
         return type === undefined ? new Place() : new Place().with(creating(type), {});
     });
+
+    // tell the shell framing the app where it is and what it shows, and move for it
+    const shell = useShell();
+    if (shell !== null) {
+        followShell(properties.view, location, navigate, shell);
+    }
 
     // show the screen's component, which the view loaded with its root, with its parameters
     const screens = present(useContext(ScreensContext), "the screens of a mounted view");
@@ -65,4 +84,58 @@ function screenComponent(
 ): Component<{ readonly parameters: Readonly<Record<string, unknown>> }> {
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the screen reads these values by the parameters `defineScreen` typed its component with
     return component as Component<{ readonly parameters: Readonly<Record<string, unknown>> }>;
+}
+
+/** Tell the shell where the app is and what it shows, and move the app to objects for it. */
+function followShell<State extends schema.Object>(
+    view: View<State>,
+    location: Accessor<ViewLocation<State>>,
+    navigate: Navigate<State>,
+    shell: Shell,
+): void {
+    // tell the path and the innermost object the screen shows
+    const shown = createMemo(() => {
+        const { screen, parameters } = location();
+
+        return Object.values(screen.objects(parameters)).at(-1) ?? null;
+    });
+    createEffect(
+        () => ({ path: location().path, object: shown() }),
+        (at) => shell.locate(at),
+    );
+
+    // tell the shown object's title and icon, else the view's title
+    const object = useObject(() => shown() ?? undefined);
+    const context = useActionContext();
+    const localization = useLocale();
+    createEffect(
+        () => {
+            // fall back to the view's title without an object
+            const found = object();
+            if (found === undefined) {
+                return { title: localization.render(view.title), icon: null };
+            }
+
+            // present the object as its type does
+            const appearance = found.type.appearance(found.row, context(), localization);
+
+            return { title: appearance.title, icon: appearance.icon ?? null };
+        },
+        (document) => shell.describe(document),
+    );
+
+    // move to the screen showing an object of its type, for the shell
+    onCleanup(
+        shell.route((target) => {
+            // show the first screen for the target's type, else fail
+            const destination = view.destination(target);
+            if (destination === undefined) {
+                throw ViewError.of(
+                    "SCREEN_NOT_FOUND",
+                    `screen of ${target.type} '${target.id}' in view '${view.name}' not found`,
+                );
+            }
+            navigate(destination, { history: "push" });
+        }),
+    );
 }
