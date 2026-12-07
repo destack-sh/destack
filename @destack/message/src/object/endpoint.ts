@@ -1,5 +1,5 @@
 import { AuditActionName, call, defineObject, field, controlled } from "@destack/object";
-import { LogPosition, type SelectRecord } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { DatabaseConnection, LogCursor } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
 import { Duration, schema } from "@destack/schema";
@@ -41,7 +41,7 @@ export const endpoint = defineObject(
             /** Whether the calls go to the endpoint. */
             status: field.enum(["enabled", "disabled"]).default("enabled"),
             /** The log position its creating call started at, after which its calls go to it. */
-            base: field.json(LogPosition),
+            base: field.position(),
         },
         constraints: {
             scope: { kind: "index", on: ["scope", "status"] },
