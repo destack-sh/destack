@@ -651,11 +651,17 @@ export class InstallationOriginServer {
         } catch (error) {
             // ask the person for a grant the view needs, signed in already
             if (OAuthError.is(error, "CONSENT_REQUIRED")) {
-                const [grant] = error.data.authorization_details;
+                const details = error.data.authorization_details;
+                const [grant] = details;
+                if (details.length !== 1 || grant === undefined) {
+                    throw new TypeError(
+                        `consent is invalid: it asks ${details.length} grants, not one launch's`,
+                        { cause: error },
+                    );
+                }
 
-                // TODO #Robustness: ask for every detail, not the first alone
                 return await this.#signIn(url.origin, attempt.path, page, {
-                    grant: present(grant, "the grant the consent asks"),
+                    grant,
                     requested: attempt.requested,
                 });
             }
