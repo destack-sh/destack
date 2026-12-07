@@ -117,6 +117,7 @@ export const AccountError = defineErrorFamily({
         DNS_LOOKUP_UNAVAILABLE: {},
         DNS_RESOLVER_UNAVAILABLE: {},
         ENTITLEMENTS_UNAVAILABLE: {},
+        KEY_UNAVAILABLE: {},
         MAIL_UNAVAILABLE: {},
         SPACE_UNAVAILABLE: {},
         TOKEN_ENDPOINT_UNAVAILABLE: { data: RetryAfter.partial() },

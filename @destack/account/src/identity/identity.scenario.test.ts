@@ -12,7 +12,8 @@ import { expect, refusal, test } from "@destack/test";
 import { found, Identifier, present, schema } from "@destack/schema";
 import { MachineKey } from "../client/index.ts";
 import { TOKEN_PATH } from "../authentication/path.ts";
-import { Account, account, Identity, key, machine, region, Region } from "../object/index.ts";
+import { Account, account, Identity, Key, key, machine, region, Region } from "../object/index.ts";
+import { TestDatabase } from "@destack/db/test";
 import { JWT_BEARER } from "../oauth/index.ts";
 import accountPackage from "../package.ts";
 import { MemoryKeychain } from "@destack/identity";
@@ -260,7 +261,7 @@ test("enroll and revoke a machine", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'machine.rotate' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000a' cannot rotate machine 'account-01996ab0-0000-7000-8000-00000000000a/machine-01a0f4c2-c400-7707-8abd-cf4649f7135b'",
+        `permission 'machine.rotate' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000a' cannot rotate machine '${accountId}/${identity.machineId}'`,
     ]);
 
     // delete the machine as the owner
@@ -737,13 +738,34 @@ test("authenticate a machine in its space", async () => {
             { audience: AUDIENCE, partition: spaceId, now: accounts.clock.now() },
         );
     const standing = present(await authenticate(), "the standing machine's authentication");
+
+    // refuse the key as unavailable on a replica it has not reached yet
+    const replica = await TestDatabase.create(TestAccount.database, {
+        environment: accounts.environment,
+        isMigrated: true,
+    });
+    const lagging = await refusal(
+        Key.requireStanding(replica.database.snapshot(), standing.credential, accounts.clock.now()),
+    );
+    await replica.close();
+
+    // revoke the machine as the owner
     await owner.client(accountPackage).machine.delete({
         accountId: ids.account,
         id: identity.machineId,
     });
 
-    expect({ standing: standing.caller.subject, revoked: await refusal(authenticate()) }).toEqual({
+    expect({
+        standing: standing.caller.subject,
+        lagging,
+        revoked: await refusal(authenticate()),
+    }).toEqual({
         standing: principal.machine.reference(Scope.universe.id, identity.machineId),
+        lagging: [
+            "SERVICE_UNAVAILABLE",
+            "KEY_UNAVAILABLE",
+            "machine token key is unavailable: not replicated here yet",
+        ],
         revoked: [
             "UNAUTHORIZED",
             "KEY_UNAUTHENTICATED",

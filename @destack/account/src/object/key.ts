@@ -164,15 +164,29 @@ export const Key = {
         }
 
         // require the thumbprint's key to authenticate now: unrevoked, unexpired and unsuspended
-        const standing = await reader.read(key.table).findMany({
+        const standing = await reader.read(key.table).findFirst({
             where: { AND: [{ thumbprint: credential.id }, Key.authenticates(now)] },
         });
-        if (standing.length === 0) {
+        if (standing !== undefined) {
+            return;
+        }
+
+        // refuse a key this replica lacks as unavailable until it replicates
+        const known = await reader
+            .read(key.table)
+            .findFirst({ where: { thumbprint: credential.id } });
+        if (known === undefined) {
             throw AccountError.of(
-                "KEY_UNAUTHENTICATED",
-                "authentication required: machine token key revoked",
+                "KEY_UNAVAILABLE",
+                "machine token key is unavailable: not replicated here yet",
             );
         }
+
+        // refuse a known key that stopped standing
+        throw AccountError.of(
+            "KEY_UNAUTHENTICATED",
+            "authentication required: machine token key revoked",
+        );
     },
 
     /** Spend a verified proof once in the call's mutation, refusing a proof its key used before. */
