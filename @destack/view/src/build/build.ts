@@ -133,9 +133,10 @@ export const viewExtension: BuildExtension = {
         }
 
         // address a server output's assets where an origin publishes them, in a library too
-        const isServer = compilation.runtime === "bun";
-
-        return [entryPlugin(views, compilation), ...(isServer ? [assetPlugin()] : [])];
+        return [
+            entryPlugin(views, compilation),
+            ...(isServerOutput(compilation) ? [assetPlugin()] : []),
+        ];
     },
     describe(compilation, bundle) {
         // describe a server output's view workload: serving renders, with no packages, bindings or sandbox abilities
@@ -528,9 +529,15 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
 
 /** Report whether a compilation is a server output of a package with views its workload serves. */
 function isRendering(compilation: ViewPackage): boolean {
-    const isServer = compilation.runtime === "bun" || compilation.runtime === "workerd";
+    return (
+        isServerOutput(compilation) &&
+        locate(compilation).some((view) => isServed(view, compilation))
+    );
+}
 
-    return isServer && locate(compilation).some((view) => isServed(view, compilation));
+/** Report whether a compilation is a server output. */
+function isServerOutput(compilation: ViewPackage): boolean {
+    return compilation.runtime !== "browser";
 }
 
 /** Report whether the view workload serves a view: a client view, or any view in development. */
