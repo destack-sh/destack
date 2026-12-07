@@ -1339,7 +1339,7 @@ function profileId(id: string): Identifier<"profile"> {
 /** Name what a change does to a follower's rows: all redecided, some reached, or none. */
 async function outcome(follower: Follower, change: Change): Promise<"all" | "rows" | "none"> {
     // redecide every row, else reach some rows, else none
-    if (await follower.redecides(change)) {
+    if ((await follower.invalidates(change)) === "rows") {
         return "all";
     } else if ((await follower.rows(change)) !== undefined) {
         return "rows";

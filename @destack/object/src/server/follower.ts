@@ -7,7 +7,7 @@ import {
     replica,
     replicaPosition,
 } from "@destack/sync";
-import { type Audience, Watch } from "@destack/sync/dataflow";
+import { type Audience, type Invalidation, Watch } from "@destack/sync/dataflow";
 import {
     AccessContext,
     AccessError,
@@ -423,31 +423,29 @@ export class Follower implements Audience {
         await this.#authorize();
     }
 
-    /** Report whether a change alters the follower's own decisions, deciding every row again. */
-    async redecides(change: Change): Promise<boolean> {
-        // require the follower to replicate its via scopes again after a change their decisions read
+    /** Read what a change invalidates: the access, every row, or nothing. */
+    async invalidates(change: Change): Promise<Invalidation> {
+        // refresh the access on a change to a via scope's chain
         if (this.#isRelayed(change)) {
-            const via = this.#via.filter((relay) => Watch.matches(relay.watches, change));
-            await Promise.all(via.map((relay) => relay.require()));
-
-            return false;
+            return "access";
         }
-
-        // keep the decisions on a change that leaves the follower's access alone
-        if (!this.#isConcerned(change)) {
-            return false;
+        // ignore a change outside the follower's access
+        else if (!this.#isConcerned(change)) {
+            return "none";
         }
-        // redecide on an access change of another storage, as it decides as of one position
+        // decide every row on an access change, for another storage
         else if (this.#storage !== "durable") {
-            return decisionTables.includes(change.table);
+            return decisionTables.includes(change.table) ? "rows" : "none";
         }
-        // redecide on a subject set's relationship or one of an unserved type
+        // decide every row on a subject set or an unserved type
         else if (change.table === accessRelationship) {
-            return this.#related(change) === undefined;
+            return this.#related(change) === undefined ? "rows" : "none";
         }
-        // redecide on a role or grant change, leaving scope changes to their rows
+        // decide every row on a role or grant change
         else {
-            return decisionTables.includes(change.table) && change.table !== Scope.table;
+            return decisionTables.includes(change.table) && change.table !== Scope.table
+                ? "rows"
+                : "none";
         }
     }
 

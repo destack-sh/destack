@@ -4,7 +4,7 @@ import { ObjectError } from "../error/error.ts";
 import { TABLE, Table } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { nth, canonicalize, present, schema, type JsonObject } from "@destack/schema";
-import { type Audience, Dataflow, EVERYONE, View } from "@destack/sync/dataflow";
+import { type Audience, Dataflow, EVERYONE, Run } from "@destack/sync/dataflow";
 import type * as sync from "@destack/sync";
 import { Page } from "../method/page.ts";
 import { PageFields } from "../method/procedure.ts";
@@ -160,7 +160,7 @@ async function readList<Value>(
         ? EVERYONE
         : await listAudience(call, execution.store, execution.authorization, compiled);
     const dataflow = listDataflow(compiled, audience, execution);
-    await dataflow.load(await View.of(view.database, requested), after);
+    await dataflow.load(await Run.of(view.database, requested, audience, "collect"), after);
 
     return use(dataflow);
 }
