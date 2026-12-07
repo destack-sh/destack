@@ -2850,19 +2850,26 @@ export class Space {
                     this.machine.hibernation?.release(this.id);
 
                     // stop the store's controllers, then the instances they ran, telemetry receivers last
+                    const { scope } = this.machine;
                     const receivers = (this.#start?.mounts ?? []).filter(
                         (each) => each.name === OTLP_MOUNT,
                     );
-                    await this.#instance?.stopControllers();
-                    await stopInstances(
-                        this.database,
-                        this.id,
-                        this.machine.runtimes,
-                        new Set(receivers.map((each) => each.installationId)),
+                    await scope.span("destack.space.close.controllers", {}, async () =>
+                        this.#instance?.stopControllers(),
+                    );
+                    await scope.span("destack.space.close.instances", {}, () =>
+                        stopInstances(
+                            this.database,
+                            this.id,
+                            this.machine.runtimes,
+                            new Set(receivers.map((each) => each.installationId)),
+                        ),
                     );
 
                     // stop the store's servers, the builtin receivers among them
-                    await this.#instance?.close();
+                    await scope.span("destack.space.close.servers", {}, async () =>
+                        this.#instance?.close(),
+                    );
                 } finally {
                     await this.volume.close();
                     this.health.set("stopped", "the space closed");
