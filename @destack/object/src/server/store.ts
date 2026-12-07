@@ -2037,7 +2037,7 @@ export class ObjectStore {
         }, signal);
     }
 
-    /** Wait until each current gating replica is live. */
+    /** Wait until each gating replica synced once, as its persisted position states. */
     async #ready(signal: AbortSignal): Promise<boolean> {
         return await this.#waitLive(async () => {
             // wait for a pending chain, whose replicas the store lists once it is known
@@ -2047,14 +2047,13 @@ export class ObjectStore {
                 return `the chain of ${this.scope} is pending`;
             }
 
-            // require each gating replica live and current, naming the first that is not
+            // require each gating replica synced at its current subscription
+            const replicas = new sync.ReplicaSet(database);
             for (const subscription of await this.sink.gates()) {
                 const { name, scope } = subscription;
-                if (
-                    !new sync.ReplicaSet(database).isLive(name, scope, this.authorizer.schema.lag)
-                ) {
-                    return `the replica ${name} of ${scope} is not live`;
-                } else if (!(await new sync.ReplicaSet(database).isCurrent(subscription))) {
+                if (!(await replicas.isSynced(name, scope))) {
+                    return `the replica ${name} of ${scope} has not synced`;
+                } else if (!(await replicas.isCurrent(subscription))) {
                     return `the replica ${name} of ${scope} is not current`;
                 }
             }
@@ -2387,12 +2386,40 @@ export class ObjectStore {
         const answer = await this.#instruments.span(
             "destack.object.query",
             attributes,
-            () => this.#query(caller, call, site, options),
+            () =>
+                this.#query(caller, call, site, options).catch(async (error: unknown) => {
+                    throw await this.#retryable(error);
+                }),
             { duration: { attributes } },
         );
         const [result] = MethodContext.results(callable, [call], [answer]);
 
         return result;
+    }
+
+    /** Turn a denial into unavailable while the outside chains' access rows still sync. */
+    async #retryable(error: unknown): Promise<unknown> {
+        // pass on anything but a denial
+        if (AuditRecorder.outcome(error).kind !== "denied") {
+            return error;
+        }
+
+        // pass on a denial once the outside chains synced at their current subscription
+        const outside = await this.sink.outside(this.database.snapshot());
+        const replicas = new sync.ReplicaSet(this.database);
+        const isDecided =
+            outside === undefined ||
+            ((await replicas.isCurrent(outside)) &&
+                (await replicas.isSynced(outside.name, outside.scope)));
+        if (isDecided) {
+            return error;
+        }
+
+        return ObjectError.of(
+            "REPLICA_UNAVAILABLE",
+            `access of '${this.scope}' is unavailable: its outside chains are syncing`,
+            { cause: error, data: { retryAfter: REPLICA_RETRY_MILLISECONDS } },
+        );
     }
 
     /** Read through a method as a caller, answering its untyped result. */
@@ -2502,7 +2529,11 @@ export class ObjectStore {
         options: MutateOptions = {},
     ): Promise<ResultsOf<Calls>> {
         // parse each answer by its served type, or by the replicated one whose home answered it
-        const answers = await this.#mutate(caller, transaction, options);
+        const answers = await this.#mutate(caller, transaction, options).catch(
+            async (error: unknown) => {
+                throw await this.#retryable(error);
+            },
+        );
 
         return MethodContext.results(
             [...this.objects, ...this.replicated],

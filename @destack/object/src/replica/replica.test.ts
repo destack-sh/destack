@@ -1081,7 +1081,7 @@ test("replicate grants into the space", async () => {
     expect(remaining.map((row) => row.id)).toEqual([granted.id]);
 });
 
-test("serve woken stores once live", async () => {
+test("serve woken stores from their synced chain", async () => {
     // insert an account and its space at home, both databases on the world's clock
     const simulation = testSimulation();
     const { clock } = simulation;
@@ -1184,12 +1184,12 @@ test("serve woken stores once live", async () => {
     }
     const before = isReady;
 
-    // release the pages, which make the replicas live and the store ready
+    // serve before the chain's pages arrive, as the chain synced once already
     pages.resolve();
     await readying;
     waking.abort();
     await following;
-    expect({ before, after: isReady }).toEqual({ before: false, after: true });
+    expect({ before, after: isReady }).toEqual({ before: true, after: true });
 });
 
 test("follow without methods", async () => {

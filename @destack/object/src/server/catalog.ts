@@ -5,9 +5,9 @@ import type { ObjectRemote } from "../replica/remote.ts";
 import { graph, PackageVersion } from "@destack/package";
 import { RelationGraph } from "../query/query.ts";
 import type { EventStore } from "@destack/event/store";
-import { Policy, principal, decisionTables, type TableMapping } from "@destack/access";
+import { Caller, Policy, principal, decisionTables, type TableMapping } from "@destack/access";
 import { Authorizer } from "@destack/access/authorizer";
-import { ObjectTypeReference, type Subject } from "@destack/sync";
+import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { TABLE, type Table } from "@destack/db";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import { found, type Identifier } from "@destack/schema";
@@ -346,6 +346,7 @@ export class Catalog {
             policies,
             installed,
             ...(given.partition === undefined ? {} : { partition: given.partition }),
+            ...(given.machine === undefined ? {} : { machine: given.machine }),
         });
 
         // refuse each installation whose tracked types read through a type without history
@@ -485,6 +486,7 @@ export class Catalog {
             readonly policies: readonly CatalogPolicy[];
             readonly installed: ReadonlyMap<string, ObjectTypeImplementation>;
             readonly partition?: string;
+            readonly machine?: Identifier<"machine">;
         },
     ): Authorizer {
         // map the types attached to the objects whose tables the database has beside them
@@ -533,7 +535,11 @@ export class Catalog {
         ];
 
         // compile only against the tables the database declares, as its SQL runs there alone
-        const { database, partition } = options;
+        const { database, partition, machine } = options;
+        const server =
+            machine === undefined
+                ? undefined
+                : Caller.of(principal.machine.reference(Scope.universe.id, machine)).subject;
 
         return new Authorizer(
             [
@@ -558,6 +564,7 @@ export class Catalog {
                 replicated: new Set(database.tables.filter((table) => database.replicates(table))),
                 tables: new Set(database.tables),
                 ...(partition === undefined ? {} : { partition }),
+                ...(server === undefined ? {} : { server }),
                 sets,
                 servers,
             },
