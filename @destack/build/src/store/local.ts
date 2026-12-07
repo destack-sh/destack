@@ -1039,11 +1039,15 @@ export class LocalBuildStore
         }
     }
 
-    /** Open the store in a directory, collecting it daily when no other process has it open. */
+    /** Open the store below a directory, collecting it daily when no other process has it open. */
     static async open(
-        directory: string,
+        root: string,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<LocalBuildStore> {
+        // separate the stores by compiler version and database format
+        const version = `v${String(COMPILER_VERSION)}.${String(DATABASE_FORMAT)}`;
+        const directory = join(root, version);
+
         // lock the directory while one process opens and collects the store
         const { files } = environment;
         await files.mkdir(directory, { recursive: true });
@@ -1080,7 +1084,7 @@ export class LocalBuildStore
         }
     }
 
-    /** Open the person's store for one use and compiler version, in their cache directory. */
+    /** Open the person's store for one use, in their cache directory. */
     static async user(
         use: LocalStoreUse,
         environment: Environment<"files" | "process" | "host">,
@@ -1095,11 +1099,7 @@ export class LocalBuildStore
         }
         const cache = named ?? join(await environment.files.cacheDirectory(), CACHE_DIRECTORY);
 
-        // separate the stores by compiler version and database format
-        const version = `v${String(COMPILER_VERSION)}.${String(DATABASE_FORMAT)}`;
-        const directory = join(cache, version, use);
-
-        return await LocalBuildStore.open(directory, environment);
+        return await LocalBuildStore.open(join(cache, use), environment);
     }
 
     /** Open a store of one run's builds, removed on disposal. */

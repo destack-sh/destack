@@ -16,6 +16,8 @@ import { Recording } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "../test/world.ts";
 import { LocalBuildStore } from "./local.ts";
+import { COMPILER_VERSION } from "../cache/fingerprint.ts";
+import { DATABASE_FORMAT } from "@destack/db";
 import { BuildObject, BuildStore } from "./store.ts";
 import { BuildLayer, LAYER_FORMAT } from "@destack/package/manifest";
 import { hoisted } from "../dependency/test/store.ts";
@@ -119,15 +121,18 @@ test("reopen one store", async () => {
     }
     await using reopened = await LocalBuildStore.open(directory, environment);
 
-    // read the blob from the store's files beside its database and images
-    const entries = await files.readDirectory(directory);
+    // read the blob from the store's files below its version, beside its database and images
+    const versions = await files.readDirectory(directory);
+    const entries = await files.readDirectory(reopened.directory);
     expect({
+        versions: versions.map((entry) => entry.name),
         entries: entries
             .map((entry) => entry.name)
             .filter((name) => !name.startsWith("store.db-"))
             .toSorted(),
         isStored: (await reopened.has([marker]))[0],
     }).toEqual({
+        versions: [`v${String(COMPILER_VERSION)}.${String(DATABASE_FORMAT)}`],
         entries: ["collected", "files", "open.lock", "store.db", "store.lock", "tmp", "trees"],
         isStored: true,
     });
@@ -922,10 +927,12 @@ test("delete imageless temp dirs", async () => {
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
-    const temporaries = join(directory, "tmp");
+    const opened = await LocalBuildStore.open(directory, environment);
+    await opened[Symbol.asyncDispose]();
+    const temporaries = join(opened.directory, "tmp");
     await files.mkdir(join(temporaries, "unlocked", "build-1"), { recursive: true });
 
-    // open the store, which deletes it
+    // open the store again, which deletes it
     await using _store = await LocalBuildStore.open(directory, environment);
     expect(await files.exists(join(temporaries, "unlocked"))).toBe(false);
 });
@@ -1039,7 +1046,7 @@ test("collect layered copies", async () => {
     const contents = async () => {
         await using store = await LocalBuildStore.open(directory, environment);
         const layered = (build: Digest) =>
-            files.exists(join(directory, "layered", String(LAYER_FORMAT), build));
+            files.exists(join(store.directory, "layered", String(LAYER_FORMAT), build));
 
         return {
             rooted: [await layered(rooted.build), await files.exists(rooted.layer)],
