@@ -734,8 +734,9 @@ export class LocalBuildStore
             builtins: [...builtins].toSorted(([left], [right]) => (left < right ? -1 : 1)),
         };
         const record = join(this.realized, `${await Digest.json(inputs, crypto)}.json`);
-        if (await files.exists(record)) {
-            const recorded = RealizedTree.parse(JSON.parse(await files.readTextFile(record)));
+        const text = await files.readTextFile(record).catch(FileSystemError.absent);
+        if (text !== undefined) {
+            const recorded = RealizedTree.parse(JSON.parse(text));
             const packages = Object.fromEntries(
                 Object.entries(recorded).map(([name, entry]) => [
                     name,
