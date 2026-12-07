@@ -801,11 +801,11 @@ export class InstallationOriginServer {
         const revision = found.current?.id ?? null;
         const isOutdated = session !== undefined && session.revision !== revision;
 
-        // load a page with an expired or foreign session as a visitor, who signs in again
+        // load a page or a frame with an expired or foreign session as a visitor, who signs in again
         if (isForeign && ViewState.isPageLoad(request)) {
             return ANONYMOUS_VISITOR;
         }
-        // load a page launched under an earlier revision as a visitor, who signs in again
+        // load a page or a frame launched under an earlier revision as a visitor, who signs in again
         else if (isOutdated && ViewState.isPageLoad(request)) {
             return ANONYMOUS_VISITOR;
         }

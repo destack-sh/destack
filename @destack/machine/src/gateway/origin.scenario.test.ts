@@ -980,6 +980,17 @@ test("serve notes' origin by session", async () => {
         }),
     );
 
+    // load a frame with that cookie, which signs in again as a page does
+    const framed = await listener.fetch(
+        new Request(`${origin}/home`, {
+            headers: {
+                cookie: `${SESSION_COOKIE}=forged`,
+                "sec-fetch-mode": "navigate",
+                "sec-fetch-dest": "iframe",
+            },
+        }),
+    );
+
     // load the origin's root with no session, and sign the owner in at the issuer
     const loaded = await listener.fetch(new Request(`${origin}/`, { headers: navigate }));
     const authorize = new URL(header(loaded, "location"));
@@ -1021,6 +1032,7 @@ test("serve notes' origin by session", async () => {
         forgedToken: forgedToken.status,
         forgedSession: [...(await summary(forgedSession)), ...forgedSession.headers.getSetCookie()],
         foreign: [foreign.status, new URL(header(foreign, "location")).pathname],
+        framed: [framed.status, new URL(header(framed, "location")).pathname],
         loaded: loaded.status,
         client: [
             authorize.origin + authorize.pathname,
@@ -1067,6 +1079,7 @@ test("serve notes' origin by session", async () => {
             `${SESSION_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
         ],
         foreign: [302, "/oauth/oauth2/authorize"],
+        framed: [302, "/oauth/oauth2/authorize"],
         loaded: 302,
         client: [
             `${computer.world.universe.origin}/oauth/oauth2/authorize`,
