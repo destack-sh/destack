@@ -38,6 +38,9 @@ const SWITCHED = 200;
 /** The WebSocket close code refusing a message's data type, from RFC 6455 section 7.4.1. */
 const UNSUPPORTED_DATA = 1003;
 
+/** The WebSocket close code of a finished connection, from RFC 6455 section 7.4.1. */
+const NORMAL_CLOSURE = 1000;
+
 /** How a machine waits before dialing again: 0.5 s doubling to 30 s, with AWS's full jitter. */
 const RETRY = RetryPolicy.of({ initialInterval: 500, maximumInterval: 30_000, jitter: "full" });
 
@@ -153,14 +156,15 @@ export class TunnelClient {
         let failures = 0;
         while (!this.#stopping.signal.aborted) {
             // dial, counting failures from the first again after a tunnel that opened
-            const isOpened = await this.#dial();
-            if (isOpened) {
+            const ended = await this.#dial();
+            if (ended.isOpened) {
                 failures = 1;
             } else if (!this.#stopping.signal.aborted) {
                 failures += 1;
-                this.#instruments.captureMessage(`tunnel to ${this.#options.url} did not open`, {
-                    level: "warn",
-                });
+                this.#instruments.captureMessage(
+                    `tunnel to ${this.#options.url} did not open: ${ended.reason}`,
+                    { level: "warn" },
+                );
             }
 
             // wait out the backoff, jittered by the machine and the failure count
@@ -178,8 +182,8 @@ export class TunnelClient {
         }
     }
 
-    /** Dial the relay once and resolve whether the tunnel opened after it ends. */
-    async #dial(): Promise<boolean> {
+    /** Dial the relay once and resolve how the dial ended. */
+    async #dial(): Promise<DialEnd> {
         // connect with the machine's token for the resource the relay names
         let socket: ClientSocket;
         let audience: PackageId;
@@ -187,15 +191,8 @@ export class TunnelClient {
             audience = await this.#audience();
             socket = await this.#connect(audience);
         } catch (error) {
-            // warn of a dial the backoff retries
-            this.#instruments.captureMessage(
-                `dialing ${this.#options.url} failed: ${String(error)}`,
-                {
-                    level: "warn",
-                },
-            );
-
-            return false;
+            // end a dial that failed to connect, which the backoff retries
+            return { isOpened: false, reason: `dialing failed: ${String(error)}` };
         }
 
         // follow the socket and the client's close until the dial ends
@@ -203,7 +200,7 @@ export class TunnelClient {
             socket,
             audience,
             following: new AbortController(),
-            ended: Promise.withResolvers<boolean>(),
+            ended: Promise.withResolvers<DialEnd>(),
             session: undefined,
             renewal: undefined,
             isAlive: true,
@@ -246,7 +243,7 @@ export class TunnelClient {
     /** Listen to the client's close and the socket's events for one dial. */
     #follow(dial: Dial): void {
         // drop the socket when the client closes
-        const drop = () => this.#drop(dial);
+        const drop = () => this.#drop(dial, "the client closed");
         this.#stopping.signal.addEventListener("abort", drop, {
             once: true,
             signal: dial.following.signal,
@@ -259,7 +256,7 @@ export class TunnelClient {
         const socket = dial.socket;
         socket.addEventListener("open", () => this.#start(dial));
         socket.addEventListener("message", (event) => this.#receive(dial, event));
-        socket.addEventListener("close", () => this.#end(dial));
+        socket.addEventListener("close", (event) => this.#end(dial, event));
     }
 
     /** Start a session over an opened socket. */
@@ -319,14 +316,14 @@ export class TunnelClient {
         }
     }
 
-    /** Close the socket and end the dial. */
-    #drop(dial: Dial): void {
-        dial.socket.close();
-        this.#end(dial);
+    /** Close the socket and end the dial for a reason. */
+    #drop(dial: Dial, reason: string): void {
+        dial.socket.close(NORMAL_CLOSURE, reason);
+        this.#end(dial, { code: NORMAL_CLOSURE, reason });
     }
 
-    /** End the dial once and resolve whether its tunnel opened. */
-    #end(dial: Dial): void {
+    /** End the dial once with its close, resolving how it ended. */
+    #end(dial: Dial, closed: Pick<CloseEvent, "code" | "reason">): void {
         if (dial.following.signal.aborted) {
             return;
         }
@@ -342,7 +339,10 @@ export class TunnelClient {
 
         // end the session's streams, and tell an opened tunnel dialing again unless the client closed
         session?.terminate();
-        dial.ended.resolve(isOpened);
+        dial.ended.resolve({
+            isOpened,
+            reason: `closed with ${String(closed.code)} '${closed.reason}'`,
+        });
         if (isOpened && !this.#stopping.signal.aborted) {
             this.#options.changed("dialing");
         }
@@ -354,7 +354,7 @@ export class TunnelClient {
         while (await this.#sleep(this.#heartbeat, signal)) {
             // drop a socket whose last probe the relay did not answer
             if (!dial.isAlive) {
-                this.#drop(dial);
+                this.#drop(dial, "the relay did not answer a probe");
 
                 return;
             }
@@ -495,12 +495,20 @@ interface Dial {
     readonly audience: PackageId;
     /** Stops following the client's close once the dial ends. */
     readonly following: AbortController;
-    /** Resolves whether the tunnel opened once the dial ends. */
-    readonly ended: PromiseWithResolvers<boolean>;
+    /** Resolves how the dial ended once it ends. */
+    readonly ended: PromiseWithResolvers<DialEnd>;
     /** The session over the socket, absent until the socket opens. */
     session: Session | undefined;
     /** Stops the scheduled token renewal, absent until the tunnel opens. */
     renewal: AbortController | undefined;
     /** Whether the relay answered the last liveness probe. */
     isAlive: boolean;
+}
+
+/** How a dial ended: whether its tunnel opened, and why it ended. */
+interface DialEnd {
+    /** Whether the tunnel opened before the dial ended. */
+    readonly isOpened: boolean;
+    /** Why the dial ended: its failure, or the socket's close code and reason. */
+    readonly reason: string;
 }

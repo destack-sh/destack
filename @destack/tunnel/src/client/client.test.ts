@@ -181,12 +181,13 @@ test("redial without tokens", async () => {
         retry: { initialInterval: 10, maximumInterval: 10 },
     });
 
-    // warn of two failed dials and stop cleanly
-    await simulation.waitUntil(() => telemetry.records().length === 4);
+    // warn once of each of two failed dials, with its failure, and stop cleanly
+    await simulation.waitUntil(() => telemetry.records().length === 2);
     await client.close();
     const failed = [
-        warning(`dialing ${relay.url} failed: TypeError: the issuer is unreachable`),
-        warning(`tunnel to ${relay.url} did not open`),
+        warning(
+            `tunnel to ${relay.url} did not open: dialing failed: TypeError: the issuer is unreachable`,
+        ),
     ];
     expect([telemetry.records(), statuses, audiences]).toEqual([
         [...failed, ...failed],
@@ -234,7 +235,11 @@ test("drop silent relays", async () => {
                 closed: WebSocketClosure.normal,
             },
         ],
-        [warning(`tunnel to ${relay.url} did not open`)],
+        [
+            warning(
+                `tunnel to ${relay.url} did not open: closed with 1000 'the relay did not answer a probe'`,
+            ),
+        ],
         [],
     ]);
 });
