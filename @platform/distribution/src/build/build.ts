@@ -10,6 +10,8 @@ import {
     Workspace,
     type WorkspacePackage,
     type WorkspaceMemberOptions,
+    Bundle,
+    Linker,
 } from "@destack/build";
 import { CLOUD_RUNTIMES } from "@destack/machine/cloudflare";
 import { COMPUTER_RUNTIMES } from "@destack/machine/computer";
@@ -35,6 +37,7 @@ import { RemoteBuildStore } from "@destack/build/store";
 import { ObjectCollection } from "@destack/object/client";
 import type { MethodInput } from "@destack/object";
 import { packageObject, Release } from "@destack/registry/object";
+import { NpmTarball } from "@destack/registry/npm";
 import registryPackage from "@destack/registry/package";
 import { Toolchain } from "@destack/check/toolchain";
 import accountPackage from "@destack/account/package";
@@ -109,19 +112,27 @@ export class PlatformBuild implements AsyncDisposable {
     readonly images: ReadonlyMap<string, Digest>;
     /** The version every release takes. */
     readonly version: string;
+    /** The platform's bundle. */
+    readonly platform: Bundle;
+    /** The apps' bundles by package name. */
+    readonly bundles: ReadonlyMap<string, Bundle>;
 
-    /** Keep built releases and their images. */
+    /** Keep the releases, images and bundles. */
     private constructor(
         store: LocalBuildStore,
         releases: ReadonlyMap<string, BuildReader>,
         images: ReadonlyMap<string, Digest>,
         version: string,
+        platform: Bundle,
+        bundles: ReadonlyMap<string, Bundle>,
     ) {
-        // keep the store, the releases, their images and their version
+        // keep the build's parts
         this.store = store;
         this.releases = releases;
         this.images = images;
         this.version = version;
+        this.platform = platform;
+        this.bundles = bundles;
     }
 
     /** Build the stacks' closure and a checkout's published packages into its store. */
@@ -158,16 +169,45 @@ export class PlatformBuild implements AsyncDisposable {
         const workspace = await Workspace.open(root, compilers, { version });
         const packages = await PlatformBuild.#packages(workspace, root, host.files);
 
-        // build an image of each member once at the version, linking apps
+        // image each member
         const { releases, images } = await PlatformBuild.#image(store, packages, shared);
+
+        // bundle the platform, then each app
+        const linker = new Linker(store);
+        const platform = await linker.link(
+            PlatformBuild.#imagesOf(releases, images, (role) => role !== "app"),
+            [],
+        );
+        const bundles = new Map<string, Bundle>();
+        for (const [name, reader] of releases) {
+            if (Bundle.isApp(reader.manifest)) {
+                bundles.set(name, await linker.link([found(images, name)], [platform]));
+            }
+        }
+
+        // pack each release's npm tarball
+        for (const image of images.values()) {
+            await NpmTarball.attach(store, image, store.environment);
+        }
 
         // hand the store to the build, which closes it
         opened.move();
 
-        return new PlatformBuild(store, releases, images, version);
+        return new PlatformBuild(store, releases, images, version, platform, bundles);
     }
 
-    /** Build an image of each member of the packages, linking apps. */
+    /** List the images of some roles. */
+    static #imagesOf(
+        releases: ReadonlyMap<string, BuildReader>,
+        images: ReadonlyMap<string, Digest>,
+        isTaken: (role: BuildReader["manifest"]["role"]) => boolean,
+    ): Digest[] {
+        return [...releases]
+            .filter(([, reader]) => isTaken(reader.manifest.role))
+            .map(([name]) => found(images, name));
+    }
+
+    /** Build an image of each member of the packages. */
     static async #image(
         store: LocalBuildStore,
         packages: readonly WorkspacePackage[],
@@ -617,12 +657,28 @@ export class PlatformBuild implements AsyncDisposable {
         return Object.fromEntries(modules);
     }
 
+    /** List the bundles of some images: the platform's, then their apps'. */
+    #bundled(images: readonly Digest[]): Digest[] {
+        const apps = [...this.bundles.values()].filter((bundle) =>
+            bundle.images.every((image) => images.includes(image)),
+        );
+
+        return [this.platform.digest, ...apps.map((bundle) => bundle.digest)];
+    }
+
     /** Write the releases cloud Workers run as assets once per layer, answering its directory. */
     async writeAssets(directory: string): Promise<string> {
         // write the layer beside the earlier ones, which a running Worker may watch
         const { files, crypto, process } = this.store.environment;
         const staging = join(directory, `${ASSETS_STAGING}.${process.id}`);
-        await this.store.writeLayer([...this.images.values()], CLOUD_RUNTIMES, staging, "packed");
+        const images = [...this.images.values()];
+        await this.store.writeLayer(
+            images,
+            this.#bundled(images),
+            CLOUD_RUNTIMES,
+            staging,
+            "packed",
+        );
 
         // keep it under its index's digest, so a written layer never changes under a watcher
         const index = await files.readTextFile(join(staging, LAYER_INDEX));
@@ -658,15 +714,25 @@ export class PlatformBuild implements AsyncDisposable {
         // link the store's layer
         if (layout === "linked") {
             const images = [...this.images.values()];
-            const layer = await this.store.writeLinkedLayer(images, Runtime.options);
+            const layer = await this.store.writeLinkedLayer(
+                images,
+                this.#bundled(images),
+                Runtime.options,
+            );
             await this.store.link(layer, shipped);
         }
-        // pack the layer of the builtins and the desktop a computer runs, leaving the rest to the forge
+        // pack the platform's layer
         else {
             const runnable = [...this.releases]
-                .filter(([name, reader]) => reader.manifest.role === "builtin" || name === DESKTOP)
+                .filter(([, reader]) => Bundle.isPlatform(reader.manifest))
                 .map(([name]) => found(this.images, name));
-            await this.store.writeLayer(runnable, COMPUTER_RUNTIMES, shipped, "packed");
+            await this.store.writeLayer(
+                runnable,
+                this.#bundled(runnable),
+                COMPUTER_RUNTIMES,
+                shipped,
+                "packed",
+            );
         }
 
         // write the platform's manifest beside it, then rename it into place, so readers see it whole
