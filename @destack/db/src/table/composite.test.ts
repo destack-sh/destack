@@ -152,6 +152,12 @@ test("write composite conditions", () => {
     ]);
 });
 
+test("refuse a presence operator other than true", () => {
+    expect(() => links.condition({ list: { isNull: false } })).toThrow(
+        new TypeError("condition of 'list' is invalid: 'isNull' must be true"),
+    );
+});
+
 test("share parts with the row", () => {
     // store a parent in its row's own scope
     const parent = new Composite({

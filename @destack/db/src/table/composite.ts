@@ -197,13 +197,19 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
 
     /** Write a condition on the value as conditions on its columns. */
     condition(name: string, entry: JsonValue): JsonCondition {
-        // match an absent or present value by its key part
+        // read the presence operator, if any
         const operators: Readonly<Record<string, JsonValue | undefined>> =
             typeof entry === "object" && entry !== null && !Array.isArray(entry)
                 ? JsonValue.object(entry)
                 : {};
-        const presence = PRESENCE.find((operator) => operators[operator] === true);
-        if (presence !== undefined) {
+        const presence = PRESENCE.find((operator) => operators[operator] !== undefined);
+
+        // refuse a presence operator other than true, which conditions do not take
+        if (presence !== undefined && operators[presence] !== true) {
+            throw new TypeError(`condition of '${name}' is invalid: '${presence}' must be true`);
+        }
+        // match an absent or present value by its key part
+        else if (presence !== undefined) {
             return { [this.keyColumn]: { [presence]: true } };
         }
 
