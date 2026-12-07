@@ -225,8 +225,8 @@ function text(bytes: Uint8Array | undefined): string | undefined {
     return bytes === undefined ? undefined : new TextDecoder().decode(bytes);
 }
 
-/** Read a bundle's digest and parts, keyed for comparison. */
-function parts(bundle: Bundle) {
+/** Read a bundle's digest and fields, keyed for comparison. */
+function fields(bundle: Bundle) {
     return {
         digest: bundle.digest,
         below: bundle.below,
@@ -441,16 +441,65 @@ test("read a stored bundle back whole", async () => {
     const view = found(linked.exports, "view");
     const stylesheet = present(view.stylesheets[0], "the view's stylesheet");
     expect({
-        read: parts(read),
+        read: fields(read),
         again: again.digest,
         stylesheet: new TextDecoder().decode(found(linked.assets, stylesheet)),
         stylesheets: [view.stylesheets, found(linked.exports, "view/view.css").stylesheets],
     }).toEqual({
-        read: parts(linked),
+        read: fields(linked),
         again: linked.digest,
         stylesheet: ".view { color: red; }\n",
         stylesheets: [[stylesheet], [stylesheet]],
     });
+});
+
+test("link again only when browser code changes", async () => {
+    // link a platform, the same with a server module, then with other browser code
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const outcomes = () =>
+        simulation.telemetry.spans
+            .filter((span) => span.name === "destack.build.link")
+            .map((span) => span.attributes["destack.build.link.cache"]);
+    const first = await new Linker(store).link([await platform(store, VIEW, crypto)], []);
+    const server = { ...VIEW, "server/index.js": "export const port = 80;\n" };
+    const serverImage = await platform(store, server, crypto);
+    const reused = await new Linker(store).link([serverImage], []);
+    const again = await new Linker(store).link([serverImage], []);
+    const browser = { ...VIEW, "browser/extra.js": "export const extra = 3;\n" };
+    const changed = await new Linker(store).link([await platform(store, browser, crypto)], []);
+
+    // expect one link per browser change, the reused bundle bound to its own image
+    expect({
+        outcomes: outcomes(),
+        reused: { ...fields(reused), digest: first.digest },
+        images: reused.images,
+        again: again.digest,
+        extra:
+            found(changed.exports, "view/extra").chunk === found(first.exports, "view/extra").chunk,
+    }).toEqual({
+        outcomes: ["linked", "cached", "attached", "linked"],
+        reused: fields(first),
+        images: [serverImage],
+        again: reused.digest,
+        extra: false,
+    });
+});
+
+test("keep a cached bundle whole across a prune", async () => {
+    // link a platform, prune, then link the same browser code under a server change
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const first = await new Linker(store).link([await platform(store, VIEW, crypto)], []);
+    await store.prune();
+    const server = { ...VIEW, "server/index.js": "export const port = 80;\n" };
+    const reused = await new Linker(store).link([await platform(store, server, crypto)], []);
+
+    // expect the same chunks and assets, read back from the store
+    const read = await Bundle.read(reused.digest, store);
+    expect({ ...fields(read), digest: first.digest }).toEqual(fields(first));
 });
 
 test("share an npm release only at the same version", async () => {
@@ -601,12 +650,12 @@ test("ship a bundle in each layer layout", async () => {
 
         return {
             bundles: layer.bundles,
-            read: parts(await Bundle.read(linked.digest, layered)),
+            read: fields(await Bundle.read(linked.digest, layered)),
         };
     };
 
     // expect each layer to list the bundle and give it back whole
-    const expected = { bundles: [linked.digest], read: parts(linked) };
+    const expected = { bundles: [linked.digest], read: fields(linked) };
     expect({ linked: await read("linked"), packed: await read("packed") }).toEqual({
         linked: expected,
         packed: expected,

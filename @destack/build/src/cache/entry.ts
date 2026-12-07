@@ -1,7 +1,7 @@
 import { PackageFile } from "@destack/package/file";
 import { Digest, schema } from "@destack/schema";
 
-/** What a cache key stores: a build or a derived file. */
+/** What a cache key stores: a build, a derived file or a bundle. */
 const entry = schema.discriminatedUnion("kind", [
     schema.object({
         /** A whole build. */
@@ -15,10 +15,18 @@ const entry = schema.discriminatedUnion("kind", [
         /** The stored file. */
         file: PackageFile,
     }),
+    schema.object({
+        /** A linked bundle. */
+        kind: schema.literal("bundle"),
+        /** The digest of the bundle's form. */
+        form: Digest,
+        /** The blobs of its chunks, source maps and assets. */
+        blobs: schema.array(Digest),
+    }),
 ]);
-/** What a cache key stores: a build or a derived file. */
+/** What a cache key stores: a build, a derived file or a bundle. */
 export const BuildCacheEntry = Object.assign(entry, {
-    /** List the blobs an entry references: a manifest or a file. */
+    /** List the blobs an entry references: a manifest, a file, or a bundle's form and blobs. */
     digests(value: BuildCacheEntry): Digest[] {
         switch (value.kind) {
             // list a build's manifest
@@ -27,6 +35,9 @@ export const BuildCacheEntry = Object.assign(entry, {
             // list a transform's file
             case "file":
                 return [value.file.digest];
+            // list a bundle's form and blobs
+            case "bundle":
+                return [value.form, ...value.blobs];
         }
     },
 });

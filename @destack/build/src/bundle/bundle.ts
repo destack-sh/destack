@@ -8,7 +8,7 @@ import { BuildObject, type BuildStore } from "../store/store.ts";
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 
 /** The bundle format, bumped when linking or Rolldown changes. */
-const BUNDLE_FORMAT = 2;
+export const BUNDLE_FORMAT = 4;
 
 /** The name of a whole-module import. */
 export const WHOLE_MODULE = "*";
@@ -61,11 +61,8 @@ const form = schema.object({
 /** A bundle's stored form. */
 type BundleForm = schema.Infer<typeof form>;
 
-/** The parts of a bundle its digest names. */
-export type BundleParts = Pick<
-    Bundle,
-    "images" | "below" | "chunks" | "exports" | "imports" | "assets"
->;
+/** The fields of a bundle its digest covers. */
+type BundleField = "images" | "below" | "chunks" | "exports" | "imports" | "assets";
 
 /** The linked browser code of some images. */
 export class Bundle {
@@ -97,23 +94,23 @@ export class Bundle {
     /** The assets by path. */
     readonly assets: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
 
-    /** Keep a bundle's parts. */
-    private constructor(digest: Digest, parts: BundleParts) {
-        // keep the parts
+    /** Keep a bundle's digest and fields. */
+    private constructor(digest: Digest, fields: Pick<Bundle, BundleField>) {
+        // keep the fields
         this.digest = digest;
-        this.images = parts.images;
-        this.below = parts.below;
-        this.chunks = parts.chunks;
-        this.exports = parts.exports;
-        this.imports = parts.imports;
-        this.assets = parts.assets;
+        this.images = fields.images;
+        this.below = fields.below;
+        this.chunks = fields.chunks;
+        this.exports = fields.exports;
+        this.imports = fields.imports;
+        this.assets = fields.assets;
     }
 
-    /** Make a bundle of its parts. */
-    static async of(parts: BundleParts, crypto: DigestCrypto): Promise<Bundle> {
-        const digest = await Digest.json(await Bundle.#form(parts, crypto), crypto);
+    /** Make a bundle of its fields. */
+    static async of(fields: Pick<Bundle, BundleField>, crypto: DigestCrypto): Promise<Bundle> {
+        const digest = await Digest.json(await Bundle.#form(fields, crypto), crypto);
 
-        return new Bundle(digest, parts);
+        return new Bundle(digest, fields);
     }
 
     /** Read a bundle's attachment directory. */
@@ -178,6 +175,32 @@ export class Bundle {
         );
 
         return shipped === undefined ? undefined : await Bundle.read(shipped.digest, store);
+    }
+
+    /** Read the bundle a link key caches, bound to some images, absent on a miss. */
+    static async cached(
+        key: Digest,
+        images: readonly Digest[],
+        store: BuildStore,
+    ): Promise<Bundle | undefined> {
+        // read the cached form
+        const stored = await store.cache.get(key);
+        if (stored === undefined) {
+            return undefined;
+        } else if (stored.kind !== "bundle") {
+            throw BuildError.of(
+                "LINK_INVALID",
+                `link key '${key}' is invalid: it caches a ${stored.kind}, not a bundle`,
+            );
+        }
+
+        // bind its content to the images
+        const { below, chunks, exports, imports, assets } = await Bundle.read(stored.form, store);
+
+        return await Bundle.of(
+            { images, below, chunks, exports, imports, assets },
+            store.environment.crypto,
+        );
     }
 
     /** List an image's bundles. */
@@ -252,7 +275,7 @@ export class Bundle {
         if (bundle.digest !== digest) {
             throw BuildError.of(
                 "LINK_INVALID",
-                `bundle '${digest}' is invalid: its parts digest to '${bundle.digest}'`,
+                `bundle '${digest}' is invalid: its fields digest to '${bundle.digest}'`,
             );
         }
 
@@ -378,6 +401,16 @@ export class Bundle {
         );
     }
 
+    /** Cache the bundle under a link key, retaining its files, which are stored already. */
+    async cache(key: Digest, store: BuildStore): Promise<void> {
+        const [stored, ...blobs] = await this.files(store.environment.crypto);
+        await store.cache.set(key, {
+            kind: "bundle",
+            form: present(stored, "the bundle's form").file.digest,
+            blobs: blobs.map((each) => each.file.digest),
+        });
+    }
+
     /** Store the files and attach them to the images. */
     async attach(store: BuildStore): Promise<void> {
         // store each file once
@@ -398,31 +431,39 @@ export class Bundle {
     async files(
         crypto: DigestCrypto,
     ): Promise<{ readonly file: PackageFile; readonly bytes: Uint8Array<ArrayBuffer> }[]> {
-        // encode the form and chunks
+        // encode the chunks
         const encoder = new TextEncoder();
-        const stored = encoder.encode(canonicalize(await Bundle.#form(this, crypto)));
         const chunks = [...this.chunks].flatMap(([digest, chunk]) => [
             { path: `${digest}.js`, bytes: encoder.encode(chunk.code) },
             ...(chunk.map === undefined
                 ? []
                 : [{ path: `${digest}.js.map`, bytes: encoder.encode(chunk.map) }]),
         ]);
-        const parts = [
-            { path: FORM_FILE, bytes: stored },
-            ...chunks,
-            ...[...this.assets].map(([path, bytes]) => ({ path, bytes })),
-        ];
+        const encoded = [...chunks, ...[...this.assets].map(([path, bytes]) => ({ path, bytes }))];
 
-        return await Promise.all(
-            parts.map(async ({ path, bytes }) => ({
-                file: await PackageFile.describe(path, MediaType.of(path), bytes, crypto),
-                bytes,
-            })),
-        );
+        return [
+            await this.#formFile(crypto),
+            ...(await Promise.all(
+                encoded.map(async ({ path, bytes }) => ({
+                    file: await PackageFile.describe(path, MediaType.of(path), bytes, crypto),
+                    bytes,
+                })),
+            )),
+        ];
+    }
+
+    /** Describe the form's file with its bytes. */
+    async #formFile(
+        crypto: DigestCrypto,
+    ): Promise<{ readonly file: PackageFile; readonly bytes: Uint8Array<ArrayBuffer> }> {
+        const bytes = new TextEncoder().encode(canonicalize(await Bundle.#form(this, crypto)));
+        const file = await PackageFile.describe(FORM_FILE, MediaType.of(FORM_FILE), bytes, crypto);
+
+        return { file, bytes };
     }
 
     /** Key digested chunks by their digests. */
-    static chunked(digested: ReadonlyMap<string, DigestedChunk>): BundleParts["chunks"] {
+    static chunked(digested: ReadonlyMap<string, DigestedChunk>): Bundle["chunks"] {
         return new Map(
             [...digested.values()].map((chunk) => [
                 chunk.digest,
@@ -589,7 +630,10 @@ export class Bundle {
     }
 
     /** Make the stored form. */
-    static async #form(bundle: BundleParts, crypto: DigestCrypto): Promise<BundleForm> {
+    static async #form(
+        bundle: Pick<Bundle, BundleField>,
+        crypto: DigestCrypto,
+    ): Promise<BundleForm> {
         // digest each chunk and asset
         const text = (value: string) => Digest.of(value, crypto);
         const chunks = await Promise.all(
@@ -660,16 +704,16 @@ interface Span {
 /** Replace each span's specifier. */
 function rewrite(code: string, spans: readonly Span[], specifier: (span: Span) => string): string {
     // rewrite each span
-    const parts: string[] = [];
+    const pieces: string[] = [];
     let end = 0;
     for (const span of spans.toSorted((left, right) => left.start - right.start)) {
         const quoted = specifier(span);
-        parts.push(code.slice(end, span.start), span.isQuoted ? quoted : quoted.slice(1, -1));
+        pieces.push(code.slice(end, span.start), span.isQuoted ? quoted : quoted.slice(1, -1));
         end = span.end;
     }
-    parts.push(code.slice(end));
+    pieces.push(code.slice(end));
 
-    return parts.join("");
+    return pieces.join("");
 }
 
 /** List the chunks a chunk reaches. */
