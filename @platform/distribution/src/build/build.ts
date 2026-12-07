@@ -112,10 +112,8 @@ export class PlatformBuild implements AsyncDisposable {
     readonly images: ReadonlyMap<string, Digest>;
     /** The version every release takes. */
     readonly version: string;
-    /** The platform's bundle. */
-    readonly platform: Bundle;
-    /** The apps' bundles by package name. */
-    readonly bundles: ReadonlyMap<string, Bundle>;
+    /** The platform and app bundles of each runtime. */
+    readonly bundles: readonly Bundle[];
 
     /** Keep the releases, images and bundles. */
     private constructor(
@@ -123,15 +121,13 @@ export class PlatformBuild implements AsyncDisposable {
         releases: ReadonlyMap<string, BuildReader>,
         images: ReadonlyMap<string, Digest>,
         version: string,
-        platform: Bundle,
-        bundles: ReadonlyMap<string, Bundle>,
+        bundles: readonly Bundle[],
     ) {
         // keep the build's parts
         this.store = store;
         this.releases = releases;
         this.images = images;
         this.version = version;
-        this.platform = platform;
         this.bundles = bundles;
     }
 
@@ -172,18 +168,8 @@ export class PlatformBuild implements AsyncDisposable {
         // image each member
         const { releases, images } = await PlatformBuild.#image(store, packages, shared);
 
-        // bundle the platform, then each app
-        const linker = new Linker(store);
-        const platform = await linker.link(
-            PlatformBuild.#imagesOf(releases, images, (role) => role !== "app"),
-            [],
-        );
-        const bundles = new Map<string, Bundle>();
-        for (const [name, reader] of releases) {
-            if (Bundle.isApp(reader.manifest)) {
-                bundles.set(name, await linker.link([found(images, name)], [platform]));
-            }
-        }
+        // bundle the platform, then each app, for each runtime
+        const bundles = await new Linker(store).layer([...images.values()]);
 
         // pack each release's npm tarball
         for (const image of images.values()) {
@@ -193,18 +179,7 @@ export class PlatformBuild implements AsyncDisposable {
         // hand the store to the build, which closes it
         opened.move();
 
-        return new PlatformBuild(store, releases, images, version, platform, bundles);
-    }
-
-    /** List the images of some roles. */
-    static #imagesOf(
-        releases: ReadonlyMap<string, BuildReader>,
-        images: ReadonlyMap<string, Digest>,
-        isTaken: (role: BuildReader["manifest"]["role"]) => boolean,
-    ): Digest[] {
-        return [...releases]
-            .filter(([, reader]) => isTaken(reader.manifest.role))
-            .map(([name]) => found(images, name));
+        return new PlatformBuild(store, releases, images, version, bundles);
     }
 
     /** Build an image of each member of the packages. */
@@ -657,13 +632,15 @@ export class PlatformBuild implements AsyncDisposable {
         return Object.fromEntries(modules);
     }
 
-    /** List the bundles of some images: the platform's, then their apps'. */
+    /** List the platform bundles and the apps' of some images. */
     #bundled(images: readonly Digest[]): Digest[] {
-        const apps = [...this.bundles.values()].filter((bundle) =>
-            bundle.images.every((image) => images.includes(image)),
-        );
-
-        return [this.platform.digest, ...apps.map((bundle) => bundle.digest)];
+        return this.bundles
+            .filter(
+                (bundle) =>
+                    bundle.below.length === 0 ||
+                    bundle.images.every((image) => images.includes(image)),
+            )
+            .map((bundle) => bundle.digest);
     }
 
     /** Write the releases cloud Workers run as assets once per layer, answering its directory. */
