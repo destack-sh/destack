@@ -1655,15 +1655,25 @@ export class ActionRegistry {
             return undefined;
         }
 
-        // end the span on the frame after the run, recording its failure, which its caller handles
+        // end the span on the frame after the run
         const ran = Promise.withResolvers<void>();
         const attributes = { "destack.action.key": key };
-        void TelemetryScope.of(import.meta.destack.package, environment.telemetry)
-            .span("destack.view.action", attributes, async () => {
-                await ran.promise;
-                await environment.display.frame();
-            })
-            .catch(() => undefined);
+        const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+        const spanned = scope.span("destack.view.action", attributes, async () => {
+            await ran.promise;
+            await environment.display.frame();
+        });
+
+        // report failures besides the run's, which its caller handles
+        const failure = ran.promise.then(
+            () => undefined,
+            (error: unknown) => error,
+        );
+        spanned.catch(async (error: unknown) => {
+            if (error !== (await failure)) {
+                scope.captureException(error);
+            }
+        });
 
         return ran;
     }
