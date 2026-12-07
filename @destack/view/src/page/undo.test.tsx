@@ -129,16 +129,18 @@ test("undo an action where it ran", async () => {
     const client = await openClient(tab);
     const { id } = await client.card.create({ title: "Apples" }).predicted;
     const actions = new ActionRegistry();
-    actions.attach({
-        open: ActionHost.closed,
-        clients: new Map([[BOARD_ID, client]]),
-        scope: BOARD_ID,
-        person: USER,
-    });
-    const undo = actions.undo();
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
-    undo.listen(stopping.signal);
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[BOARD_ID, client]]),
+            scope: BOARD_ID,
+            person: USER,
+        },
+        stopping.signal,
+    );
+    const undo = actions.undo();
     actions.handle(rename, {
         run: () => void client.card.update({ id, title: "Pears" }),
     });

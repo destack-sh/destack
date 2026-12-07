@@ -256,6 +256,8 @@ export class ActionRegistry {
     readonly #setAttachments: Setter<number>;
     /** The undo across the attached clients' scopes, none before they attach or on a server. */
     #undo: PageUndo | undefined;
+    /** The controller that ends the current attachment's undo and its handlers. */
+    #attachment: AbortController;
     /** Where the person last was, null for the page itself. */
     readonly #last: Accessor<Element | null>;
     /** Replace where the person last was. */
@@ -288,6 +290,7 @@ export class ActionRegistry {
         this.#keys = options.keys ?? {};
         this.#environment = options.environment;
         this.#hostless = options.hostless ?? new HostWait();
+        this.#attachment = new AbortController();
         const [revision, setRevision] = createSignal(0, { ownedWrite: true });
         this.#revision = revision;
         this.#setRevision = setRevision;
@@ -1123,15 +1126,36 @@ export class ActionRegistry {
         };
     }
 
-    /** Call methods with a page's clients, in its space. */
-    attach(host: ActionHost): void {
+    /** Run a page's methods and undo through its clients until the signal aborts. */
+    attach(host: ActionHost, signal: AbortSignal): void {
         this.#host = host;
         this.#changed();
         if (!isServer) {
+            // end the attachment before, then follow the undo across the clients' stacks
+            this.#attachment.abort();
+            this.#attachment = new AbortController();
+            const lifetime = AbortSignal.any([signal, this.#attachment.signal]);
             this.#setAttachments((count) => count + 1);
-            this.#undo = new PageUndo(
+            const pageUndo = new PageUndo(
                 [...host.clients.values()].map((client) => client.$undoStack),
             );
+            this.#undo = pageUndo;
+            pageUndo.listen(lifetime);
+
+            // run undo and redo through it
+            const stops = [
+                this.handle(undo, {
+                    run: async () => void (await pageUndo.undo()),
+                    isEnabled: pageUndo.canUndo,
+                }),
+                this.handle(redo, {
+                    run: async () => void (await pageUndo.redo()),
+                    isEnabled: pageUndo.canRedo,
+                }),
+            ];
+            lifetime.addEventListener("abort", () => stops.forEach((stop) => stop()), {
+                once: true,
+            });
         }
     }
 
@@ -1709,7 +1733,7 @@ function isGiven({ target }: Action, places: readonly Place[]): boolean {
     );
 }
 
-/** Resolve the inputs of a page's own action from what is given and the places around. */
+/** Resolve a page's own action's inputs from what is given, the places around, and defaults. */
 function resolveInputs(
     inputs: readonly ActionInput[],
     places: readonly Place[],
@@ -1717,7 +1741,7 @@ function resolveInputs(
 ): ActionResolution {
     const values: Record<string, JsonValue> = {};
     for (const input of inputs) {
-        const value = given[input.name] ?? input.shown(places);
+        const value = input.filled(given[input.name] ?? input.shown(places));
         if (value !== undefined) {
             values[input.name] = value;
         }

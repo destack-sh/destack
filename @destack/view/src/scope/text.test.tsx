@@ -112,15 +112,17 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
     const { id } = await client.note.create({ body: [{ text: "Apples" }] }).predicted;
     await simulation.jump(tab.clock.now() + 1000);
     const actions = new ActionRegistry();
-    actions.attach({
-        open: ActionHost.closed,
-        clients: new Map([[SCOPE, client]]),
-        scope: SCOPE,
-        person: USER,
-    });
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
-    actions.undo().listen(stopping.signal);
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[SCOPE, client]]),
+            scope: SCOPE,
+            person: USER,
+        },
+        stopping.signal,
+    );
 
     // render the note's body in a scope the test changes, noting each buffer
     const [scope, setScope] = createSignal<string>(SCOPE, { ownedWrite: true });

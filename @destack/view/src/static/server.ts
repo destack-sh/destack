@@ -149,12 +149,15 @@ export class ViewServer {
         // run the render's actions for the mount's person in its space
         const root = page.root(rendered, deadline.signal);
         if (mounted !== null) {
-            root.actions.attach({
-                clients: mounted.clients(),
-                open: ActionHost.closed,
-                scope: mounted.context.space,
-                person: mounted.context.user,
-            });
+            root.actions.attach(
+                {
+                    clients: mounted.clients(),
+                    open: ActionHost.closed,
+                    scope: mounted.context.space,
+                    person: mounted.context.user,
+                },
+                deadline.signal,
+            );
         }
 
         // stream the page under the request, refusing a document without a head

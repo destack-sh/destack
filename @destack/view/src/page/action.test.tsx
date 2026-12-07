@@ -209,11 +209,12 @@ test("fill values from places", async () => {
     await actions.run(plan, day);
     stopPage();
 
+    // run each with the title's default where none is given
     expect(ran).toEqual([
-        [day, { week: 3 }],
-        [note, { week: 1 }],
+        [day, { week: 3, title: "Plan" }],
+        [note, { week: 1, title: "Plan" }],
         [day, { week: 9, title: "Own" }],
-        [day, { week: 2 }],
+        [day, { week: 2, title: "Plan" }],
     ]);
     await expect(actions.run(plan, note)).rejects.toThrow(
         new TypeError(
@@ -483,7 +484,9 @@ test("list selected objects", () => {
 test("type action values", () => {
     type Values = Parameters<Parameters<typeof handlePlan>[0]["run"]>[0]["values"];
 
-    expectTypeOf<Values>().toEqualTypeOf<{ readonly week: number } & { readonly title?: string }>();
+    // type the defaulted title as given, since the run fills it
+    expectTypeOf<Values["week"]>().toEqualTypeOf<number>();
+    expectTypeOf<Values["title"]>().toEqualTypeOf<string>();
     expectTypeOf<{ readonly week: string }>().not.toExtend<Values>();
 });
 
@@ -662,15 +665,21 @@ async function openPage() {
         await openBoard(environment, BOARDS[1]),
     ];
     const actions = new ActionRegistry();
-    actions.attach({
-        open: ActionHost.closed,
-        clients: new Map([
-            [BOARDS[0], first],
-            [BOARDS[1], second],
-        ]),
-        scope: BOARDS[0],
-        person: PERSON,
-    });
+    // stop following the undo with the test
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([
+                [BOARDS[0], first],
+                [BOARDS[1], second],
+            ]),
+            scope: BOARDS[0],
+            person: PERSON,
+        },
+        attaching.signal,
+    );
     for (const action of [finish, follow, add]) {
         actions.offer(action);
     }
@@ -732,11 +741,19 @@ test("call across spaces", async () => {
         nowhere: actions.actions(part).map(({ name }) => name),
         bread: bread?.scope,
     }).toEqual({
-        names: ["card.finish", "card.follow", "card.add"],
+        // the page undoes the cards' creation everywhere
+        names: ["undo", "card.finish", "card.follow", "card.add"],
         // the finished cards offer no finish, and their setters cover the edit, beside the declared action
-        listed: ["card.add", "card.follow", "card.delete", "card.setTitle", "card.setStatus"],
+        listed: [
+            "undo",
+            "card.add",
+            "card.follow",
+            "card.delete",
+            "card.setTitle",
+            "card.setStatus",
+        ],
         again: `FamilyError: cannot call 'card.update': does not apply to card '${apples?.id}'`,
-        nowhere: ["card.add"],
+        nowhere: ["undo", "card.add"],
         bread: BOARDS[0],
     });
 });
@@ -780,12 +797,18 @@ test("offer the actions the caller may run", async () => {
 
     // select it in a part of the page, and list what it offers
     const actions = new ActionRegistry();
-    actions.attach({
-        open: ActionHost.closed,
-        clients: new Map([[BOARDS[0], client]]),
-        scope: BOARDS[0],
-        person: PERSON,
-    });
+    // stop following the undo with the test
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[BOARDS[0], client]]),
+            scope: BOARDS[0],
+            person: PERSON,
+        },
+        attaching.signal,
+    );
     const part = document.createElement("section");
     document.body.append(part);
     onTestFinished(() => part.remove());
@@ -848,12 +871,18 @@ test("ask for the fields the caller may write", async () => {
 
     // select it in a part of the page, list what it offers, and edit it
     const actions = new ActionRegistry();
-    actions.attach({
-        open: ActionHost.closed,
-        clients: new Map([[BOARDS[0], client]]),
-        scope: BOARDS[0],
-        person: PERSON,
-    });
+    // stop following the undo with the test
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[BOARDS[0], client]]),
+            scope: BOARDS[0],
+            person: PERSON,
+        },
+        attaching.signal,
+    );
     const part = document.createElement("section");
     document.body.append(part);
     onTestFinished(() => part.remove());
@@ -930,12 +959,18 @@ test("offer the next states", async () => {
 
     // select the new chore, and list the states its setter offers
     const actions = new ActionRegistry();
-    actions.attach({
-        open: ActionHost.closed,
-        clients: new Map([[BOARDS[0], client]]),
-        scope: BOARDS[0],
-        person: PERSON,
-    });
+    // stop following the undo with the test
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[BOARDS[0], client]]),
+            scope: BOARDS[0],
+            person: PERSON,
+        },
+        attaching.signal,
+    );
     const part = document.createElement("section");
     document.body.append(part);
     onTestFinished(() => part.remove());
@@ -1236,12 +1271,18 @@ test("search scopes live", async () => {
     const [first, second] = clients;
     await first.card.create({ title: "The order book" }).predicted;
     await second.card.create({ title: "Order" }).predicted;
-    actions.attach({
-        open: ActionHost.closed,
-        clients: new Map([[BOARDS[0], first]]),
-        scope: BOARDS[0],
-        person: PERSON,
-    });
+    // stop following the undo with the test
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[BOARDS[0], first]]),
+            scope: BOARDS[0],
+            person: PERSON,
+        },
+        attaching.signal,
+    );
     const [text, setText] = createSignal<string | undefined>("order");
     const { container } = render(
         () => {
@@ -1269,15 +1310,18 @@ test("search scopes live", async () => {
     await settle("The order book");
 
     // attach the second board, and add and rename cards that match
-    actions.attach({
-        open: ActionHost.closed,
-        clients: new Map([
-            [BOARDS[0], first],
-            [BOARDS[1], second],
-        ]),
-        scope: BOARDS[0],
-        person: PERSON,
-    });
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([
+                [BOARDS[0], first],
+                [BOARDS[1], second],
+            ]),
+            scope: BOARDS[0],
+            person: PERSON,
+        },
+        attaching.signal,
+    );
     await settle("Order,The order book");
     const { id } = await first.card.create({ title: "Order form" }).predicted;
     await settle("Order,Order form,The order book");

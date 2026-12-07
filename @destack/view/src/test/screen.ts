@@ -13,6 +13,10 @@ const CAUSES_BINDING = "__destackCauses";
 /** The page's script handing each uncaught error's causes, as lines, to the test. */
 const CAUSES_SCRIPT = `
 const report = (thrown) => {
+    const stack = thrown instanceof Error ? (thrown.stack ?? "") : "";
+    if (thrown instanceof Error && !stack.includes(thrown.message)) {
+        void globalThis.${CAUSES_BINDING}("message: " + thrown.message);
+    }
     const causes = [];
     let cause = thrown instanceof Error ? thrown.cause : undefined;
     while (cause !== undefined) {
@@ -84,7 +88,7 @@ export class BrowserScreen {
         const level = process.variables[LOG_LEVEL_VARIABLE];
         page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
 
-        // keep the causes of each uncaught error, which a thrown error's stack leaves out
+        // keep the causes of each uncaught error, and a message its stack leaves out
         await page.exposeFunction(CAUSES_BINDING, (causes: string) => void errors.push(causes));
         await page.addInitScript({ content: CAUSES_SCRIPT });
 

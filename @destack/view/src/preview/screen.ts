@@ -184,7 +184,9 @@ export class Screen {
                     isExposed(element),
             );
         } else if ("text" in locator) {
-            matched = elements.filter((element) => isInnermostText(element, locator.text));
+            matched = elements.filter(
+                (element) => isInnermostText(element, locator.text) && isRendered(element),
+            );
         } else if ("testId" in locator) {
             matched = elements.filter((element) => element.dataset["testid"] === locator.testId);
         } else {

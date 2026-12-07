@@ -283,12 +283,15 @@ export class Preview {
         for (const action of view.offered()) {
             signal.addEventListener("abort", actions.offer(action), { once: true });
         }
-        actions.attach({
-            open: async (scope, closing) => await preview.reach(scope, closing),
-            clients: preview.clients,
-            scope: PREVIEW_SPACE,
-            person: context.user,
-        });
+        actions.attach(
+            {
+                open: async (scope, closing) => await preview.reach(scope, closing),
+                clients: preview.clients,
+                scope: PREVIEW_SPACE,
+                person: context.user,
+            },
+            signal,
+        );
 
         // mount the declared packages offline beside the scopes
         const packages = new Map(view.packages.map((handle) => [handle.id, OFFLINE]));

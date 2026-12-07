@@ -14,6 +14,9 @@ export interface ReplicaState {
 export function useReplica(object: ObjectType, options: ScopeOptions): Accessor<ReplicaState> {
     const mounted = useMount();
 
+    // read the scope apart, so a reread of the same scope keeps its replica
+    const scoped = createMemo(() => scopeOf(mounted().context, object, options));
+
     return createMemo(() => {
         // stop opening once the scope changes, the component goes or the mount ends
         const mount = mounted();
@@ -22,7 +25,7 @@ export function useReplica(object: ObjectType, options: ScopeOptions): Accessor<
         const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
         // open the scope's replica, refusing a scope the page cannot open
-        const replica = refusing(() => scopeOf(mount.context, object, options)).then((scope) =>
+        const replica = refusing(() => scoped()).then((scope) =>
             open(mount, object, scope, signal),
         );
 

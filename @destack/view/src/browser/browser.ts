@@ -38,7 +38,7 @@ import { DeviceRequest, DeviceRole } from "./request.ts";
 import { mountPackages, type PageDeclarations } from "../page/view.ts";
 import { PageAuthorization } from "./authorization.ts";
 import { PaletteOverlay } from "../palette/overlay.ts";
-import { ActionRegistry, palette, redo, undo } from "../page/action.ts";
+import { ActionRegistry, palette } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
 
 /** Mount a view with its package's theme and actions once its scopes' objects are open. */
@@ -276,21 +276,10 @@ export async function mount(
             // follow the device once its tabs open: its scopes, undo across them and the person's presentation
             const { tabs, open, ready } = await tabbing;
             setClients(tabs);
-            actions.attach({ clients: tabs, open, scope: context.space, person: context.user });
-            const pageUndo = actions.undo();
-            pageUndo.listen(stopping.signal);
-            actions.handle(undo, {
-                run: async () => {
-                    await pageUndo.undo();
-                },
-                isEnabled: pageUndo.canUndo,
-            });
-            actions.handle(redo, {
-                run: async () => {
-                    await pageUndo.redo();
-                },
-                isEnabled: pageUndo.canRedo,
-            });
+            actions.attach(
+                { clients: tabs, open, scope: context.space, person: context.user },
+                stopping.signal,
+            );
             const following =
                 visiting ??
                 follow(
