@@ -226,6 +226,70 @@ test("report conflicts to permitted callers", async () => {
     });
 });
 
+/** A memo from an author to a reader. */
+const memo = defineObject(
+    {
+        name: "memo",
+        plural: "memos",
+        title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+        scope: space,
+        fields: {
+            author: field.reference(principal.user),
+            reader: field.reference(principal.user),
+        },
+        access: { permissions: { read: relation("reader"), create: relation("author") } },
+    },
+    (method) => ({ create: method.create("create") }),
+);
+
+test("refuse creations openly to their readers", async () => {
+    // serve memos in a new space
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { memo }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([memo]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: memo.package },
+    });
+    const create = (reader: Identifier<"user">) =>
+        store.mutate(userContext(users.bob, spaceId, { environment: world }).access(), {
+            id: RequestId.create(world),
+            calls: [
+                memo.call("create", {
+                    spaceId,
+                    author: principal.user.reference("universe", users.alice),
+                    reader: principal.user.reference("universe", reader),
+                }),
+            ],
+        });
+
+    // create alice's memo as bob
+    const refusals = [await refusal(create(users.bob)), await refusal(create(users.carol))];
+
+    // deny the readable memo and hide the other
+    expect(refusals).toEqual([
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'memo.create' is forbidden: user 'universe/${users.bob}' cannot create a new memo in '${spaceId}'`,
+        ],
+        ["NOT_FOUND", "NOT_FOUND", "memo not found"],
+    ]);
+});
+
 /** Teams any caller creates as owner, updated only by owners. */
 const team = defineObject(
     {

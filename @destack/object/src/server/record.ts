@@ -906,7 +906,9 @@ export const RecordExecution = {
         const isReadable =
             refusal === "open" ||
             (reading !== undefined &&
-                (await authorizer.checkRows(snapshot, reading, access, [row])).permitted.has(0));
+                (
+                    await authorizer.checkRows(snapshot, reading, access, [row], grants)
+                ).permitted.has(0));
         const stored = context.object.reference(context.scope, schema.string().parse(row["id"]));
         const { type, scope } = stored;
         const target =
