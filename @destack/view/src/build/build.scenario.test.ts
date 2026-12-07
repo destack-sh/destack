@@ -1,7 +1,7 @@
 import { expect, refusal, test, afterAll, beforeAll, onTestFinished } from "@destack/test";
 import { present, schema, Version } from "@destack/schema";
 import { fileURLToPath } from "node:url";
-import { Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
+import { Linker, Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
 import { testStore, testSimulation, PackageCopy } from "@destack/build/test";
 import { ACTION_KIND } from "@destack/object";
 import { VIEW_KIND } from "../declare/view.ts";
@@ -138,8 +138,8 @@ test("derive the view workload", async () => {
     });
 });
 
-test("link an app's image", async () => {
-    // build and link the notes app
+test("bundle an app's image", async () => {
+    // build notes and bundle it over its builtins
     await using simulation = testSimulation();
     await using store = await testStore();
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
@@ -147,42 +147,46 @@ test("link an app's image", async () => {
     const workspace = await Workspace.open(NOTES, compilers, { version });
     const images = await (await workspace.package()).images({});
     const { image } = present(images.get("@example/view-notes"), "the app's image");
-    const root = await store.root(image);
-
-    // read the linked root's browser modules and source maps
-    const browserScripts = (await root.files()).filter(
-        (file) => file.path.startsWith("output/browser/") && /\.[cm]?js$/u.test(file.path),
+    const builtins = [...images.values()].flatMap((each) =>
+        each.image === image ? [] : [each.image],
     );
-    const mapped = new Set((await root.sourceMaps()).map((each) => each.generated));
-    const unmapped = browserScripts
-        .filter((file) => file.size > 0 && !mapped.has(file.path))
-        .map((file) => file.path);
-    // expect source maps for all but the facades and the worker start
-    expect(unmapped).toEqual([
-        "output/browser/asset/worker-CkluHXXU.js",
-        "output/browser/shared/P3Pd_6ND.js",
-        "output/browser/src/object/index.js",
-        "output/browser/src/view/index.js",
-        "output/browser/view-notebooks-module.js",
-    ]);
+    const platform = await new Linker(store).link(builtins, []);
+    const bundle = await new Linker(store).link([image], [platform]);
 
-    // expect the exports to import nothing, every builtin inlined
-    const output = present(root.manifest.outputs["browser"], "the browser output");
-    const imports = Object.values(output.exports).flatMap((each) => each.imports);
+    // expect a source map for every chunk except facades
+    const facade = /^export\{\w+ as \w+\}from"\.\/[0-9a-f]{64}\.js";$/u;
+    const unmapped = [...bundle.chunks.values()].filter(
+        (chunk) => chunk.map === undefined && !facade.test(chunk.code),
+    );
+    expect(unmapped).toEqual([]);
+
+    // expect the app over the platform
     expect({
-        exports: Object.keys(output.exports).toSorted(),
-        imported: [...new Set(imports)].toSorted(),
+        exports: [...bundle.exports.keys()].toSorted(),
+        imports: [...bundle.imports.keys()].toSorted(),
     }).toEqual({
         exports: [
-            "./device",
-            "./object",
-            "./objects",
-            "./package",
-            "./view",
-            "./view/notebooks",
-            "./view/notebooks/module",
+            "@example/view-notes/device",
+            "@example/view-notes/object",
+            "@example/view-notes/objects",
+            "@example/view-notes/output/browser/view-notebooks-module.js",
+            "@example/view-notes/output/browser/view-notebooks.js",
+            "@example/view-notes/package",
+            "@example/view-notes/view",
+            "@example/view-notes/view/notebooks",
+            "@example/view-notes/view/notebooks/module",
         ],
-        imported: [],
+        imports: [
+            "@destack/account/object",
+            "@destack/locale",
+            "@destack/object",
+            "@destack/schema",
+            "@destack/view/baseline",
+            "@destack/view/browser",
+            "@destack/view/declare",
+            "@destack/view/device/browser",
+            "@destack/view/runtime",
+        ],
     });
 });
 
@@ -417,7 +421,7 @@ test("generate a view's mount", async () => {
             'import { objects as module2 } from "@example/social/objects";',
             ``,
             `export function serve(scope, request, loading) {`,
-            `    serveDevice([module0, module1, ...Object.values(module2)], scope, request, __destackPackage, loading, BrowserEnvironment.system);`,
+            `    return serveDevice([module0, module1, ...Object.values(module2)], scope, request, __destackPackage, loading, BrowserEnvironment.system);`,
             `}`,
             ``,
         ],

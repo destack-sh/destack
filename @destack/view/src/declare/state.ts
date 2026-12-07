@@ -35,9 +35,17 @@ const STATES: Readonly<
 
 /** The pages of the states the platform answers page loads in. */
 export const ViewState = {
-    /** Report whether a request loads a page in a tab or a frame, as browsers mark a navigation. */
-    isPageLoad(request: Request): boolean {
-        return request.headers.get("sec-fetch-mode") === "navigate";
+    /** Read a request's navigation from Fetch Metadata, absent for a fetch. */
+    navigation(request: Request): "document" | "frame" | undefined {
+        // read the navigation
+        const destination = request.headers.get("sec-fetch-dest");
+        if (request.headers.get("sec-fetch-mode") !== "navigate") {
+            return undefined;
+        } else if (destination === "iframe" || destination === "frame") {
+            return "frame";
+        } else {
+            return "document";
+        }
     },
 
     /** Read the state a failure leaves a page in, by its call error code. */
