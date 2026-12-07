@@ -816,11 +816,11 @@ test("follow the distribution on restart", async () => {
 
         return served?.release;
     };
-    const isMoved = await restarted.world.simulation.wait(
+    await restarted.world.simulation.wait(
         database.log.waitUntil(
             async () => (await release()) === "2099.1.0",
             restarted.clock.timeout(MOVE_MILLISECONDS),
         ),
     );
-    expect({ isMoved, release: await release() }).toEqual({ isMoved: true, release: "2099.1.0" });
+    expect(await release()).toBe("2099.1.0");
 });

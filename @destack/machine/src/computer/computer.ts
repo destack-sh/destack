@@ -511,9 +511,16 @@ export class Computer implements AsyncDisposable {
                         announcing.signal,
                         device.database.state.commits.generation,
                     )
-                    .catch((error: unknown) =>
-                        Computer.capture(options.environment.telemetry, "machine.failed", error),
-                    );
+                    .catch((error: unknown) => {
+                        // capture failures
+                        if (error !== announcing.signal.reason) {
+                            Computer.capture(
+                                options.environment.telemetry,
+                                "machine.failed",
+                                error,
+                            );
+                        }
+                    });
                 stack.defer(async () => {
                     announcing.abort();
                     await announced;

@@ -1,4 +1,4 @@
-import { untilAborted, waitAborted } from "@destack/environment";
+import { abortable, waitAborted } from "@destack/environment";
 import {
     and,
     Condition,
@@ -629,8 +629,7 @@ export class SpaceTransfer {
             .catch((error: unknown) => halted.abort(error));
         try {
             // copy the rows' blobs once the replica took its first complete run, index the builds among them, then restore each resource
-            await untilAborted(isSynced.promise, following);
-            following.throwIfAborted();
+            await abortable(isSynced.promise, following);
             await this.#copyBlobs(source, options, signal);
             await this.#indexBuilds(options.builds);
             await this.#prepare(signal, options, store);
@@ -639,8 +638,6 @@ export class SpaceTransfer {
             const record = await SpaceTransfer.readActive(database, spaceId);
             const fenced = await source.fence(record);
             await this.space.replica.wait(database, fenced.position, following);
-
-            following.throwIfAborted();
 
             return fenced;
         } finally {
@@ -778,7 +775,7 @@ export class SpaceTransfer {
 
     /** Wait until each restore of the move restored its content, and caught up once fenced. */
     async #settle(database: DatabaseConnection, signal: AbortSignal): Promise<void> {
-        const isSettled = await database.log.waitUntil(
+        await database.log.waitUntil(
             async () =>
                 (await this.#restores(database)).every(
                     (row) =>
@@ -787,9 +784,6 @@ export class SpaceTransfer {
                 ),
             signal,
         );
-        if (!isSettled) {
-            signal.throwIfAborted();
-        }
     }
 
     /** List the resources whose provider here snapshots them. */

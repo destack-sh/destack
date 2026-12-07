@@ -240,11 +240,7 @@ test("hand a database over", async () => {
     expect(redirected).toEqual([moved, moved, moved, moved]);
 
     // wait for the fenced position on the target and verify the replica
-    const isReached = await new ReplicaSet(target.database).wait(
-        spaceId,
-        fenced.position,
-        AbortSignal.timeout(4000),
-    );
+    await new ReplicaSet(target.database).wait(spaceId, fenced.position, AbortSignal.timeout(4000));
     replicating.abort();
     await replicated;
     const digest = await SpaceReplica.digest(
@@ -252,7 +248,7 @@ test("hand a database over", async () => {
         arriving.digestTables(),
         arriving.scopes,
     );
-    expect([isReached, digest]).toEqual([true, fenced.digest]);
+    expect(digest).toEqual(fenced.digest);
 
     // promote the rows on the target and refuse writes until the space is located there at the next epoch
     const transferId = Identifier.create("transfer", world);

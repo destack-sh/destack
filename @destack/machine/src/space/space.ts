@@ -1328,7 +1328,7 @@ export class Space {
         if (known !== undefined) {
             return known;
         }
-        const remote = new PartitionRemote(this, start, scope);
+        const remote = start.connections.use(new PartitionRemote(this, start, scope));
         start.remotes.set(scope, remote);
 
         return remote;
@@ -2826,16 +2826,20 @@ export class Space {
             signal,
             this.machine.clock.timeout(INSTANTIATION_WAIT_MILLISECONDS),
         ]);
-        await this.database.log.waitUntil(isInstantiated, waited);
-        if (!(await isInstantiated())) {
+        await this.database.log.waitUntil(isInstantiated, waited).catch((error: unknown) => {
+            // refuse a space still starting at the timeout
+            if (error !== waited.reason || signal.aborted) {
+                throw error;
+            }
             throw MachineError.of(
                 "SPACE_UNAVAILABLE",
                 `space '${this.id}' is unavailable: starting`,
                 {
                     data: { retryAfter: SPACE_RETRY_MILLISECONDS },
+                    cause: error,
                 },
             );
-        }
+        });
     }
 
     /** Stop the space's workload, then release what the machine opened for it. */
@@ -3096,7 +3100,7 @@ export class Space {
             this.machine.environment.clock.timeout(DEPLOYING_WAIT_MILLISECONDS),
         ]);
         let served: Installation | undefined;
-        const isServed = await this.database.log.waitUntil(
+        const waiting = this.database.log.waitUntil(
             async (changed) => {
                 const attempt = [...changed].some((name) => tables.has(name))
                     ? await Space.#attempt(resolve)
@@ -3110,11 +3114,11 @@ export class Space {
         );
 
         // refuse as not served yet once the wait ends
-        if (!isServed || served === undefined) {
-            throw first.error;
-        }
+        await waiting.catch((error: unknown) => {
+            throw deadline.aborted ? first.error : error;
+        });
 
-        return served;
+        return present(served, "a served installation");
     }
 
     /** Read an installation once, taking a refusal as not served yet apart from other failures. */
@@ -3137,7 +3141,7 @@ export class Space {
     async waitServed(name: string, signal: AbortSignal): Promise<void> {
         // wake on changes of installations
         const installations = installation.table[TABLE].sqlName;
-        const isServed = await this.database.log.waitUntil(async (tables) => {
+        const waiting = this.database.log.waitUntil(async (tables) => {
             // skip commits that change no installation
             if (!tables.has(installations)) {
                 return false;
@@ -3155,13 +3159,19 @@ export class Space {
                 Installation.isServed(installed)
             );
         }, signal);
-        if (!isServed) {
+
+        // refuse an unserved installation
+        await waiting.catch((error: unknown) => {
+            if (!signal.aborted) {
+                throw error;
+            }
             const { status, reason } = this.health;
             throw MachineError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation '${name}' of space '${this.id}' is unavailable: serves nothing yet, as the space is ${status} ('${reason}')`,
+                { cause: error },
             );
-        }
+        });
     }
 
     /** Restart the workload in a changed role, and answer the role. */

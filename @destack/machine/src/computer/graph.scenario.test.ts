@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import { AccessContext, Caller, principal } from "@destack/access";
 import { eq } from "@destack/db";
@@ -144,11 +145,10 @@ test("serve a build's graph", async () => {
         caller: fixture.owner.subject,
         remote: fixture.as(fixture.owner.subject).connect(installationPackage, { scope: buildId }),
     });
-    const stopping = new AbortController();
-    const running = client.$run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
         await client.$close();
     });
     const service = `${notebookModule("src/service.ts")}#notebooksService`;

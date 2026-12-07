@@ -820,15 +820,9 @@ export class InstallationOriginServer {
     /** Send a stream's keep-alive at each period on the machine's clock until a signal aborts. */
     async #keepAlive(send: () => void, signal: AbortSignal): Promise<void> {
         const { clock } = this.#space.machine;
-        while (!signal.aborted) {
-            // send once a full period passed, ending once the signal aborts the sleep
-            const isSlept = await clock.sleep(KEEPALIVE_MILLISECONDS, signal).then(
-                () => true,
-                () => false,
-            );
-            if (isSlept) {
-                send();
-            }
+        for (;;) {
+            await clock.sleep(KEEPALIVE_MILLISECONDS, signal);
+            send();
         }
     }
 

@@ -395,20 +395,26 @@ export class ComputerServer {
                     // read the directory once it is a complete snapshot, which follows the enrollment
                     const { machine } = this;
                     const timeout = machine.clock.timeout(DIRECTORY_SYNC_MILLISECONDS);
-                    if (!(await machine.synced(timeout))) {
+                    await machine.synced(timeout).catch((error: unknown) => {
+                        if (!timeout.aborted) {
+                            throw error;
+                        }
                         throw ObjectError.of(
                             "REPLICA_UNAVAILABLE",
                             "the machine's directory is unavailable: missing complete snapshot yet",
-                            { data: { retryAfter: DIRECTORY_RETRY_MILLISECONDS } },
+                            { data: { retryAfter: DIRECTORY_RETRY_MILLISECONDS }, cause: error },
                         );
-                    }
+                    });
 
                     // answer where the space's machine answers, this machine's origin for its own
                     return machine.locate(call.input.space);
                 },
                 stop: async (call) => {
                     // stop once the answer is sent
-                    void call.environment.clock.sleep(0).then(() => this.shutdown());
+                    call.environment.clock
+                        .sleep(0)
+                        .then(() => this.shutdown())
+                        .catch(reportError);
 
                     return call.target;
                 },

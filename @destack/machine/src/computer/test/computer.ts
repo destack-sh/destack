@@ -1278,12 +1278,16 @@ export class TestComputer implements AsyncDisposable {
         limit = RECEIVE_MILLISECONDS,
     ): Promise<void> {
         const deadline = this.clock.timeout(limit);
-        if (!(await this.world.simulation.wait(database.log.waitUntil(check, deadline)))) {
-            throw this.#failure(`the check did not pass within ${limit} ms`, [
-                deadline.reason,
-                ...this.captured().map((record) => String(record.attributes["exception.message"])),
-            ]);
-        }
+        await this.world.simulation
+            .wait(database.log.waitUntil(check, deadline))
+            .catch((error: unknown) => {
+                throw this.#failure(`the check did not pass within ${limit} ms`, [
+                    error,
+                    ...this.captured().map((record) =>
+                        String(record.attributes["exception.message"]),
+                    ),
+                ]);
+            });
     }
 
     /** Describe a failure with the exceptions the computer's world captured meanwhile. */

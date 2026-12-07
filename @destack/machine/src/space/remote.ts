@@ -10,6 +10,7 @@ import type {
     PushResult,
     Signer,
 } from "@destack/object";
+import { TaskGroup } from "@destack/environment";
 import { Observable } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import type { PackageId } from "@destack/package";
@@ -19,7 +20,7 @@ import type * as sync from "@destack/sync";
 import type { Space, SpaceStart } from "./space.ts";
 
 /** A scope's remote at its home, following as the space or an installation, calling as signers. */
-export class PartitionRemote implements ObjectRemote {
+export class PartitionRemote implements ObjectRemote, Disposable {
     /** The space following and calling the scope. */
     readonly #space: Space;
     /** The start whose connections the remote opens. */
@@ -32,6 +33,8 @@ export class PartitionRemote implements ObjectRemote {
     readonly #connected = new Map<string, ObjectRemote & Disposable>();
     /** Whether the connection following the scope answers, as the latest follower's state. */
     readonly connection = new Observable<ObjectConnectionState>("connecting");
+    /** The follows of the latest follower's state. */
+    readonly #tasks = new TaskGroup();
     /** The follower whose state the remote takes, and how to stop following it. */
     #following: { readonly remote: ObjectRemote; readonly stop: AbortController } | undefined;
 
@@ -108,6 +111,18 @@ export class PartitionRemote implements ObjectRemote {
         return this.#located;
     }
 
+    /** Stop following and close the connections to the home. */
+    [Symbol.dispose](): void {
+        // stop the follows, reporting a failure
+        this.#tasks.close().catch(reportError);
+
+        // close the connections
+        for (const connection of this.#connected.values()) {
+            connection[Symbol.dispose]();
+        }
+        this.#connected.clear();
+    }
+
     /** Connect as a subscription's subject: an installation by its keys, else the space. */
     async #follower(subscription: sync.Subscription): Promise<ObjectRemote> {
         // connect as the subject
@@ -121,9 +136,10 @@ export class PartitionRemote implements ObjectRemote {
         // take the state of the latest follower
         if (this.#following?.remote !== remote) {
             this.#following?.stop.abort();
-            const stop = new AbortController();
+            const stop = this.#tasks.run((signal) =>
+                this.connection.follow(remote.connection, signal),
+            );
             this.#following = { remote, stop };
-            void this.connection.follow(remote.connection, stop.signal);
         }
 
         return remote;

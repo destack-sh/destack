@@ -66,11 +66,7 @@ export class SpaceMeter {
         let generation = this.#store.database.state.commits.generation;
         while (await this.#active(generation, signal)) {
             // gather a minute of it, reading at once when the space stops meanwhile
-            await this.#store.clock.sleep(READING_MILLISECONDS, signal).catch((error: unknown) => {
-                if (!signal.aborted) {
-                    throw error;
-                }
-            });
+            await this.#store.clock.sleep(READING_MILLISECONDS, signal);
             generation = await this.read();
         }
     }

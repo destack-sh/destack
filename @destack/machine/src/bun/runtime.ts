@@ -3,7 +3,7 @@ import type { PackageRelease } from "@destack/package";
 import { RequestBody } from "@destack/object";
 import { Authentication } from "@destack/access";
 import { join } from "node:path";
-import { type Environment, Pipe, untilAborted } from "@destack/environment";
+import { type Environment, Pipe, abortable } from "@destack/environment";
 import { BuildTree, type LocalBuildStore } from "@destack/build";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -738,9 +738,7 @@ export class BunRuntime implements Runtime {
             // wait for the ready line until a stop aborts the start
             const ready = BunRuntime.#ready(sandbox.stdout, environment);
             ready.catch(() => undefined);
-            await untilAborted(ready, signal);
-            signal.throwIfAborted();
-            await ready;
+            await abortable(ready, signal);
         } catch (error) {
             // kill the runner
             const stopped = await sandbox.stop(0).then(

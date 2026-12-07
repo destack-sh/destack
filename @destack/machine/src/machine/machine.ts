@@ -43,7 +43,7 @@ import {
     copyRequest,
     HostAddress,
     Once,
-    untilAborted,
+    abortable,
     WebSocketUpgrade,
 } from "@destack/environment";
 import { Release, packageObject, release } from "@destack/registry/object";
@@ -824,7 +824,7 @@ export class Machine {
 
     /** Wait until this machine's own job read an enrollment, or until aborted. */
     async #waitEnrolled(signal: AbortSignal): Promise<void> {
-        await untilAborted(this.#enrolling.promise, signal);
+        await abortable(this.#enrolling.promise, signal);
     }
 
     /** Read this machine's enrollment for an action, refusing it unenrolled or revoked. */
@@ -893,10 +893,9 @@ export class Machine {
     }
 
     /** Wait until the directory replica is a complete snapshot, as informers sync caches. */
-    async synced(signal: AbortSignal): Promise<boolean> {
+    async synced(signal: AbortSignal): Promise<void> {
         const directory = Directory.shape();
-
-        return this.database.log.waitUntil(
+        await this.database.log.waitUntil(
             () => Shape.isSynced(this.database, directory, Directory.objects),
             signal,
         );
@@ -1007,9 +1006,7 @@ export class Machine {
         };
 
         // skip a report the record matches
-        if (!(await this.synced(signal))) {
-            return;
-        }
+        await this.synced(signal);
         const row = await this.database
             .snapshot()
             .read(accountObject.machine.table)
@@ -1760,10 +1757,7 @@ export class Machine {
         while ((await this.#enrollment()) === undefined) {
             this.health.set("down", "it is not enrolled");
             synced();
-            await untilAborted(following.changed(), signal);
-            if (signal.aborted) {
-                return;
-            }
+            await abortable(following.changed(), signal);
         }
 
         // require the machine's key before anything signs
@@ -1782,7 +1776,10 @@ export class Machine {
             // follow the replicas of this machine's status and the placements here until stopped
             let replicated = "";
             const isChanged = async () => canonicalize(await this.#replicated()) !== replicated;
-            while (await this.database.log.waitUntil(isChanged, signal)) {
+            while (!signal.aborted) {
+                // wait for a change
+                await this.database.log.waitUntil(isChanged, signal);
+
                 // read the replicas
                 const current = await this.#replicated();
                 replicated = canonicalize(current);
@@ -1797,6 +1794,7 @@ export class Machine {
                 await this.#reconcile(current);
                 synced();
             }
+            signal.throwIfAborted();
         }
         // stop the spaces however serving ended, then the machine's partition
         finally {
@@ -1993,7 +1991,7 @@ export class Machine {
             connection.close();
         }
         this.#connections.clear();
-        void this.#accountConnection?.then((connection) => connection.close());
+        this.#accountConnection?.then((connection) => connection.close()).catch(reportError);
         this.#accountConnection = undefined;
     }
 
@@ -2028,7 +2026,12 @@ export class Machine {
 
     /** Announce what this machine runs once it serves, reporting a failed announcement. */
     async #announceServing(signal: AbortSignal): Promise<void> {
-        await this.announce(signal).catch((error: unknown) => this.#capture(error));
+        await this.announce(signal).catch((error: unknown) => {
+            // capture failures
+            if (error !== signal.reason) {
+                this.#capture(error);
+            }
+        });
     }
 
     /** Read the replicas of this machine's status, absent before it arrives, and its placements. */

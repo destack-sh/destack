@@ -37,7 +37,7 @@ import {
     present,
     Version,
 } from "@destack/schema";
-import { RetryPolicy, untilAborted } from "@destack/environment";
+import { RetryPolicy, abortable } from "@destack/environment";
 import { Scope, replica } from "@destack/sync";
 import { Failure } from "@destack/error";
 import {
@@ -235,7 +235,7 @@ export function implementInstance(options: DeploymentOptions) {
                             await reconciler.run(recorded, changed);
                         } else {
                             synced();
-                            await untilAborted(changed, following.signal);
+                            await abortable(changed, following.signal);
                         }
                     }
                 },

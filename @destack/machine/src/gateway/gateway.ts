@@ -878,11 +878,19 @@ export class Gateway {
         const isPending = async () =>
             (await Instance.pending(database, installationId)).some(serves);
         if (await isPending()) {
-            await database.log.waitUntil(
+            const timeout = this.#space.machine.clock.timeout(START_WAIT_MILLISECONDS);
+            const waiting = database.log.waitUntil(
                 async () =>
                     (await this.#endpoints(installationId)).some(serves) || !(await isPending()),
-                AbortSignal.timeout(START_WAIT_MILLISECONDS),
+                timeout,
             );
+
+            // read the newest after the wait
+            await waiting.catch((error: unknown) => {
+                if (error !== timeout.reason) {
+                    throw error;
+                }
+            });
 
             return await this.#newest(installationId, serves);
         }

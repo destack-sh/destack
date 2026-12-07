@@ -17,6 +17,7 @@ import {
     type Environment,
     type HostCapability,
     type Scheduler,
+    TaskGroup,
 } from "@destack/environment";
 import { TestTelemetry } from "@destack/telemetry/test";
 import { Refusal } from "./refusal.ts";
@@ -1309,7 +1310,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // stop once the world ends, then wait until caught up
         const stop = async () => {
             stopping.abort();
-            await running;
+            await running.catch((error: unknown) => {
+                if (error !== stopping.signal.reason) {
+                    throw error;
+                }
+            });
         };
         defer(stop);
         await Promise.race([caught.promise, running]);
@@ -2550,12 +2555,11 @@ export async function reconcile(
 /** Run some controllers and cursors until they idle. */
 export async function settle(database: DatabaseConnection, control: ControllerSet): Promise<void> {
     // run the loop until it idles
-    const stopping = new AbortController();
     const loop = new ControlLoop(database, [control]);
-    const running = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     await loop.idle();
-    stopping.abort();
-    await running;
+    await tasks.close();
 }
 
 /** Join two lists, the added items first, each item once. */

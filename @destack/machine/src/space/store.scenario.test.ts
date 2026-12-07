@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { Shape, PackageMount } from "@destack/object";
 import {
     principal,
@@ -248,11 +249,10 @@ test("follow home installations", async () => {
         caller: home.owner.subject,
         remote: home.as(home.owner.subject).connect(installationPackage, { scope: homeId }),
     });
-    const stopping = new AbortController();
-    const running = client.$run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
         await client.$close();
     });
 

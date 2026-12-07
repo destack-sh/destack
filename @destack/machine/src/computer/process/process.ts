@@ -307,7 +307,7 @@ export class MachineProcess {
             unix: path,
             accept: (socket) => {
                 ready.resolve();
-                void socket.close();
+                socket.close().catch(reportError);
             },
         });
 

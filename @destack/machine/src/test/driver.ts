@@ -6,7 +6,7 @@ import { PlacementEndpoint, space } from "@destack/account/object";
 import type { Workspace } from "@destack/build";
 import type { DatabaseConnection } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
-import type { Clock, Environment } from "@destack/environment";
+import { TaskGroup, type Clock, type Environment } from "@destack/environment";
 import { ObjectType, PackageMount, role, SpaceMount } from "@destack/object";
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import type { PackageId } from "@destack/package";
@@ -91,8 +91,8 @@ interface MemberDevice {
     readonly database: DatabaseConnection;
     /** The client following the installed objects. */
     readonly client: DeviceReplica;
-    /** Stops the client's loops. */
-    readonly following: AbortController;
+    /** The client's follow and push loops. */
+    readonly loops: TaskGroup;
 }
 
 /** A member of the world: their login on the home computer, their person and their devices. */
@@ -627,14 +627,14 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
                 return [type.name, client.$collection(type).findMany({}).subscribe()] as const;
             }),
         );
-        const following = new AbortController();
-        void client.$follow(following.signal);
-        void client.$push(following.signal);
+        const loops = new TaskGroup();
+        loops.run((signal) => client.$follow(signal));
+        loops.run((signal) => client.$push(signal));
 
         // end once the replica has every followed query
         await Promise.all([...queries.values()].map((live) => live.ready));
 
-        return { host: node, database, client, following };
+        return { host: node, database, client, loops };
     }
 
     /** Call a method as a person, a burst at a rate, binding its result, until settled. */
@@ -689,18 +689,14 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const position = await database.log.position();
         const deadline = this.clock.timeout(VISIBLE_MILLISECONDS);
         const devices = this.members.flatMap((member) => member.devices);
-        const reached = await simulation.wait(
-            Promise.all(
-                devices.map(({ client }) =>
-                    client.$replica.wait(client.$database, position, deadline),
-                ),
-            ),
+        const reached = Promise.all(
+            devices.map(({ client }) => client.$replica.wait(client.$database, position, deadline)),
         );
-        if (reached.includes(false)) {
+        await simulation.wait(reached).catch((error: unknown) => {
             throw new TypeError("a member's device did not reflect the home", {
-                cause: [this.home.world.telemetry.describe(), ...this.#failures],
+                cause: [error, this.home.world.telemetry.describe(), ...this.#failures],
             });
-        }
+        });
     }
 
     /** Send unstored events on an object from a member's device until its holders have them. */
@@ -780,9 +776,16 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const shown = await Promise.all(
             (await this.#holders(type, id)).map(async (device) => {
                 const text = this.#text(device, step.type, id, step.field);
-                for await (const rope of text.watch(deadline)) {
-                    if (rope.length >= typed) {
-                        return true;
+                try {
+                    for await (const rope of text.watch(deadline)) {
+                        if (rope.length >= typed) {
+                            return true;
+                        }
+                    }
+                } catch (error) {
+                    // miss the text at the deadline
+                    if (error !== deadline.reason) {
+                        throw error;
                     }
                 }
 
