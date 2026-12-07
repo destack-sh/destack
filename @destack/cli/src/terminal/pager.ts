@@ -1,15 +1,18 @@
 import {
     Action,
     type ActionInput,
-    ActionKeybinding,
+    Keybinding,
     type MethodKind,
     type ObjectType,
     type ObjectView,
 } from "@destack/object";
-import { type KeyPress, Shortcut } from "@destack/locale";
+import { Keyboard, type KeyPress } from "@destack/locale";
 import type { JsonObject, JsonValue } from "@destack/schema";
 import type { Frame } from "./frame.ts";
 import { type Page, type PageKey, PageState } from "./page.ts";
+
+/** The keyboard of a terminal, which sends Control for `mod` on every platform. */
+const TERMINAL_KEYBOARD = new Keyboard({ isCommand: false });
 
 /** The margin the pager's own lines start at, beside the gutter's words. */
 const MARGIN = "  ";
@@ -165,8 +168,8 @@ export class Pager {
         const bound = actions.flatMap((action) =>
             action.keybindings
                 .filter((binding) =>
-                    ActionKeybinding.on(binding, false, undefined).some((shortcut) =>
-                        Shortcut.matches(shortcut, event, false),
+                    Keybinding.on(binding, TERMINAL_KEYBOARD).some((shortcut) =>
+                        TERMINAL_KEYBOARD.matches(shortcut, event),
                     ),
                 )
                 .map(({ input }) => ({ action, input })),
