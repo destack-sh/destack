@@ -48,7 +48,7 @@ export class Authenticator {
     /** This machine's identifier. */
     readonly machineId: string;
     /** The machine verifying callers on other machines and in other spaces. */
-    readonly #machine: Pick<Machine, "verify" | "requireStanding" | "space">;
+    readonly #machine: Pick<Machine, "verify" | "requirePeerActive" | "space">;
     /** The clock the credentials are verified at. */
     readonly #clock: Clock;
     /** The hashing the owner's credential is compared through. */
@@ -62,7 +62,7 @@ export class Authenticator {
             readonly database: DatabaseConnection;
             readonly credential: Pick<NativeClient, "verify">;
         },
-        machine: Pick<Machine, "verify" | "requireStanding" | "space">,
+        machine: Pick<Machine, "verify" | "requirePeerActive" | "space">,
         environment: Pick<Environment, "clock" | "random" | "crypto">,
     ) {
         // draw the owner's credential
@@ -216,7 +216,7 @@ export class Authenticator {
 
         // require a peer machine's key to stand
         if (isPeer) {
-            await this.#machine.requireStanding(verified);
+            await this.#machine.requirePeerActive(verified, request.signal);
         }
 
         return verified;

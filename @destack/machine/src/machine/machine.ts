@@ -89,7 +89,13 @@ import {
     type TunnelStatus,
 } from "@destack/tunnel";
 import { Bearer, type PartitionId, SPACE_KEY, TokenVerifier } from "@destack/access/token";
-import { ObjectReference, ObjectTypeReference, Scope, type Publisher } from "@destack/sync";
+import {
+    ObjectReference,
+    ObjectTypeReference,
+    ReplicaSet,
+    Scope,
+    type Publisher,
+} from "@destack/sync";
 import {
     type EphemeralHost,
     HibernationHost,
@@ -203,8 +209,6 @@ export type MachineOptions = Pick<
         readonly url?: string;
         /** Answer a request for one of the machine's names. */
         readonly fetch: (request: Request) => Promise<Response>;
-        /** Report a failed renewal of the tunnel's name. */
-        readonly report: (error: unknown) => void;
         /** Learn that the tunnel opened, or ended and dials again. */
         readonly changed: (status: TunnelStatus) => void;
     };
@@ -1046,7 +1050,7 @@ export class Machine {
     ): Promise<MachineEnrollment> {
         // enroll the machine in its span
         return this.scope.span("destack.machine.enroll", {}, async () => {
-            // skip enrollment for a standing key
+            // skip enrollment for an active key
             const { accountId, ...enrollment } = input;
             const enrolled: MachineEnrollment = {
                 kind: "self",
@@ -1054,7 +1058,7 @@ export class Machine {
                 accountId: schema.identifier("account").parse(accountId),
                 status: "enrolled",
             };
-            if (await this.identity.isStanding(universe.issuer, (request) => this.send(request))) {
+            if (await this.identity.isActive(universe.issuer, (request) => this.send(request))) {
                 return enrolled;
             }
 
@@ -1267,7 +1271,7 @@ export class Machine {
     }
 
     /** Refuse a peer machine's caller whose key the directory replica no longer accepts. */
-    async requireStanding(authentication: Authentication): Promise<void> {
+    async requirePeerActive(authentication: Authentication, signal: AbortSignal): Promise<void> {
         // require a peer machine as the subject
         const { subject } = authentication.caller;
         if (!principal.machine.is(subject)) {
@@ -1277,11 +1281,19 @@ export class Machine {
             );
         }
 
-        // refuse a key the directory replica no longer lets authenticate: revoked, suspended or expired
+        // require an enrolled machine
         if ((await this.#enrollment()) === undefined) {
             throw MachineError.unenrolled("verifying peers");
         }
-        await Key.requireStanding(
+
+        // wait for the token's watermarks
+        await new ReplicaSet(this.database).waitAfter(
+            authentication.credential.watermarks ?? [],
+            signal,
+        );
+
+        // refuse a revoked, suspended or expired key
+        await Key.requireActive(
             this.directory.snapshot,
             authentication.credential,
             this.clock.now(),
@@ -1776,7 +1788,7 @@ export class Machine {
                 const current = await this.#replicated();
                 replicated = canonicalize(current);
 
-                // open the tunnel peers reach a personal machine through before its spaces start, while enrolled
+                // open a personal machine's tunnel while enrolled
                 const isEnrolled = await this.isEnrolled();
                 if (current.status !== undefined && isEnrolled) {
                     tunnel ??= await this.#openTunnel();
@@ -2045,7 +2057,7 @@ export class Machine {
         return this.#origin;
     }
 
-    /** Keep a personal machine's tunnel open at its relay. */
+    /** Open a personal machine's tunnel to its relay, dialing until closed. */
     async #openTunnel(): Promise<AsyncDisposable> {
         // open none for a cloud machine, which answers at its declared origin, nor for a personal one without a relay
         const enrollment = await this.enrolled("opening its tunnel");
@@ -2057,14 +2069,13 @@ export class Machine {
         // dial the configured relay, else the account region's
         const universe = UniverseOrigin.of(enrollment.universe);
         const { issuer } = universe;
-        const account = enrollment.accountId;
         const accounts = this.#session(enrollment).client(accountPackage);
-        const relay =
-            relayed.url ?? (await accounts.machine.tunnel({ accountId: account, id: this.id })).url;
-        const url = relayed.url ?? `${relay}${TUNNEL_PATH}`;
+        const configured = relayed.url;
+        const regional = async () =>
+            `${(await accounts.machine.tunnel({ accountId: enrollment.accountId, id: this.id })).url}${TUNNEL_PATH}`;
         const binding = { lifetime: TUNNEL_TOKEN_LIFETIME_MILLISECONDS };
         const tunnel = TunnelClient.open({
-            url,
+            url: configured === undefined ? regional : async () => configured,
             machineId: this.id,
             fetch: relayed.fetch,
             // open a forwarded upgrade's socket at this machine's host, as its listener would
@@ -2076,10 +2087,10 @@ export class Machine {
             environment: this.environment,
             token: (audience) =>
                 this.identity.at(issuer, (request) => this.send(request)).token(audience, binding),
-            renewed: ({ name, lapsesAt }) => {
+            renewed: ({ name, lapsesAt }, url) => {
                 // answer at the relayed name, and publish the tunnel until it lapses
                 this.#origin = universe.url(name);
-                this.#publish(enrollment, new URL(relay).origin, lapsesAt).catch((error: unknown) =>
+                this.#publish(enrollment, new URL(url).origin, lapsesAt).catch((error: unknown) =>
                     this.scope.captureException(error),
                 );
             },

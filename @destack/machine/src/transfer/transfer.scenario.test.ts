@@ -186,7 +186,7 @@ async function openEcho(world: TestWorld, name: string, relay: TestRegionRelay) 
     const failures: unknown[] = [];
     const served = await TestComputer.serve(world, world.owner.account, name, {
         node,
-        relay: relay.url,
+        relay: { kind: "url", url: relay.url },
         runtime: (egress, identity, packages) => {
             const runtime = new LocalRuntime({
                 telemetry: world.simulation.telemetry,
@@ -508,11 +508,11 @@ test("authorize a move by step-up", async () => {
     const world = await TestComputer.world();
     const relay = await TestComputer.relay(world);
     const served = await TestComputer.serve(world, world.owner.account, "work", {
-        relay: relay.url,
+        relay: { kind: "url", url: relay.url },
     });
     const { computer, space } = served;
     const other = await computer.space(served.login.id, world.owner.account, "other");
-    const peer = await TestComputer.open({ world, relay: relay.url });
+    const peer = await TestComputer.open({ world, relay: { kind: "url", url: relay.url } });
     await peer.enroll(await peer.signIn(OWNER_EMAIL), world.owner.account);
 
     // challenge the owner's token without a second factor for a step-up

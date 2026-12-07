@@ -67,7 +67,7 @@ test("answer at loopback or relay", async () => {
     const relay = await TestComputer.relay(world);
     const [local, relayed] = [
         await TestComputer.open({ world }),
-        await TestComputer.open({ world, relay: relay.url }),
+        await TestComputer.open({ world, relay: { kind: "url", url: relay.url } }),
     ];
     for (const computer of [local, relayed]) {
         await computer.enroll(await computer.signIn(OWNER_EMAIL), world.owner.account);
@@ -93,7 +93,7 @@ test("list checkouts across computers", async () => {
     // enroll a computer tunnelled through the region's relay, and register a checkout as its local owner
     const world = await TestComputer.world();
     const relay = await TestComputer.relay(world);
-    const relayed = await TestComputer.open({ world, relay: relay.url });
+    const relayed = await TestComputer.open({ world, relay: { kind: "url", url: relay.url } });
     await relayed.enroll(await relayed.signIn(OWNER_EMAIL), world.owner.account);
     const registered = await relayed.connect(machinePackage).checkout.create({
         machineId: relayed.machine.id,
@@ -190,7 +190,7 @@ test("deliver changes after a restart", async () => {
     const { home, login } = await TestComputer.home();
     const { world } = home;
     const relay = home.relay();
-    const laptop = await TestComputer.open({ world, relay: relay.url });
+    const laptop = await TestComputer.open({ world, relay: { kind: "url", url: relay.url } });
     const signedIn = await laptop.signIn(OWNER_EMAIL);
     await laptop.enroll(signedIn, world.owner.account);
 

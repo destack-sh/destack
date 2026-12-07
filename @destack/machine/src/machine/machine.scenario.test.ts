@@ -13,7 +13,7 @@ test("keep the origin on rename", async () => {
     const world = await TestComputer.world();
     const relay = await TestComputer.relay(world);
     const { computer } = await TestComputer.serve(world, world.owner.account, "work", {
-        relay: relay.url,
+        relay: { kind: "url", url: relay.url },
     });
     const universe = world.universe.storage.database;
     const published = async () => {
@@ -58,5 +58,24 @@ test("keep the origin on rename", async () => {
         origin,
         [],
         [],
+    ]);
+});
+
+test("serve spaces while the relay is closed", async () => {
+    // serve a space on a computer whose relay never opens
+    const world = await TestComputer.world();
+    const { computer, space } = await TestComputer.serve(world, world.owner.account, "work", {
+        relay: { kind: "region" },
+    });
+    await computer.ready(space);
+    world.telemetry.take();
+
+    // restart it, serve the space, and warn of the tunnel
+    const restarted = await computer.restart();
+    await restarted.ready(space);
+    await restarted.refused();
+    const warned = restarted.captured().map((record) => record.attributes["exception.message"]);
+    expect([...new Set(warned)]).toEqual([
+        "tunnel did not open: dialing https://relay-eu.machine.test/tunnel failed: TypeError: fetch failed: nothing serves https://relay-eu.machine.test",
     ]);
 });
