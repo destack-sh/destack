@@ -348,7 +348,11 @@ export class TestFollower {
     async close(): Promise<void> {
         // stop the run, then close the client and its database
         this.#stopping.abort();
-        await this.#running;
+        await this.#running.catch((error: unknown) => {
+            if (error !== this.#stopping.signal.reason) {
+                throw error;
+            }
+        });
         await this.#client.$close();
         await this.#resources.disposeAsync();
     }
