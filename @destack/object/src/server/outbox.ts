@@ -2,7 +2,7 @@ import { Observable } from "../client/observable.ts";
 import { type Table, TABLE } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Failure } from "@destack/error";
-import { RetryPolicy } from "@destack/environment";
+import { Backoff, RetryPolicy } from "@destack/environment";
 import type { Subject } from "@destack/sync";
 import { canonicalize, found, type JsonValue, nth, present, schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
@@ -297,15 +297,16 @@ export class Outbox {
 
     /** Push the queued mutations until aborted, retrying transient failures. */
     async #push(signal: AbortSignal): Promise<void> {
-        // push as this node's log, under which a queueing receiver publishes the outcomes
+        // push as this node's log
         const { database, clock } = this.#store;
         const origin = (await database.log.position()).log;
-        let failures = 0;
+        let seed = "";
+        const backoff = new Backoff(this.#retry, clock, (failures) =>
+            RetryPolicy.draw(`${seed} ${failures}`),
+        );
         while (!signal.aborted) {
             // wait for pending mutations
-            if (!(await this.prediction.wait(database, signal))) {
-                return;
-            }
+            await this.prediction.wait(database, signal);
             const pending = await this.prediction.send(database, { limit: this.#mutations });
 
             // push the leading mutations of one home, a branch's edits as one push to the branch
@@ -339,7 +340,7 @@ export class Outbox {
                     },
                     { kind: "client" },
                 );
-                failures = 0;
+                backoff.reset();
             } catch (error) {
                 // stop on abort, reject the push's mutations on a refusal no retry passes, else retry
                 const failure = CallError.of(error);
@@ -349,14 +350,14 @@ export class Outbox {
                     Replay.failure(error) !== undefined ||
                     refusal?.reason === ASSURANCE_UNAUTHENTICATED;
                 if (signal.aborted) {
-                    return;
+                    throw signal.reason;
                 } else if (refusal !== undefined && isRefused) {
                     await this.#refuse(
                         mutations.map((each) => each.id),
                         refusal,
                         origins,
                     );
-                    failures = 0;
+                    backoff.reset();
                     continue;
                 }
                 // warn of retries other than a concurrent writer's conflict
@@ -365,12 +366,12 @@ export class Outbox {
                 }
 
                 // back off, drawn from the leading mutation's request
-                failures += 1;
-                const leading = present(mutations[0], "the leading mutation");
-                const drawn = RetryPolicy.draw(`${leading.id} ${failures}`);
-                await RetryPolicy.pause(this.#retry, failures, clock, signal, () => drawn);
+                backoff.fail();
+                seed = present(mutations[0], "the leading mutation").id;
+                await backoff.wait(signal);
             }
         }
+        signal.throwIfAborted();
     }
 
     /** Wait for a mutation's outcome, answering what its home answered or its rejection. */
@@ -396,7 +397,9 @@ export class Outbox {
 
     /** Close the outbox, failing the outcome waits, once it reads no more. */
     async close(): Promise<void> {
-        this.#closing.abort();
+        this.#closing.abort(
+            new DOMException("the outbox closed before its mutations settled", "AbortError"),
+        );
         await this.#settling;
     }
 
@@ -612,16 +615,16 @@ export class Outbox {
 
     /** Settle waiting mutations as their outcomes arrive. */
     async #settle(): Promise<void> {
-        // settle known outcomes
+        // settle the outcomes
         const { database } = this.#store;
         let failure: Error | undefined;
         try {
-            const isSettled = await database.log.waitUntil(async () => {
+            await database.log.waitUntil(async () => {
                 const outcomes = await this.prediction.outcomes(database, [
                     ...this.#waiting.keys(),
                 ]);
                 for (const [id, outcome] of outcomes) {
-                    // leave a mutation a queueing receiver took to the outcome its page brings
+                    // leave queued mutations to their pages
                     const isEnded = outcome.kind === "settled" || outcome.kind === "rejected";
                     if (isEnded && !this.#queuedAt.has(id)) {
                         this.#end(id, outcome);
@@ -630,12 +633,6 @@ export class Outbox {
 
                 return this.#waiting.size === 0;
             }, this.#closing.signal);
-            if (!isSettled) {
-                failure = new DOMException(
-                    "the outbox closed before its mutations settled",
-                    "AbortError",
-                );
-            }
         } catch (error) {
             failure = error instanceof Error ? error : new Error(String(error));
         }

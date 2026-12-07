@@ -1,5 +1,5 @@
 import { type Channel, Condition, Table } from "@destack/db";
-import { type Environment, Telemetry, untilAborted } from "@destack/environment";
+import { type Environment, Telemetry, abortable, TaskGroup } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { Duration, type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
 import * as sync from "@destack/sync";
@@ -357,7 +357,7 @@ export class ChannelRemote implements ObjectRemote {
         remote: ObjectRemote,
         environment: Environment,
         replicas: (scope: string) => Promise<DeviceReplica>,
-    ): () => void {
+    ): () => Promise<void> {
         // answer each send and probe, tracing each answer, and abort a send its party abandons
         const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         const typed = ChannelRemote.#trace(
@@ -367,6 +367,7 @@ export class ChannelRemote implements ObjectRemote {
             environment.telemetry,
         );
         const traced = traceCalls("server", CHANNEL_SYSTEM, environment);
+        const tasks = new TaskGroup();
         const running = new Map<string, AbortController>();
         const follows = new Map<string, Set<() => Promise<void>>>();
         const mutations = new Map<string, ChannelMutation>();
@@ -379,16 +380,21 @@ export class ChannelRemote implements ObjectRemote {
                 // answer a send
                 else if (frame.kind === "send") {
                     const key = `${frame.from} ${frame.id}`;
-                    const controller = new AbortController();
-                    running.set(key, controller);
-                    void traced([frame.send.verb], () =>
-                        ChannelRemote.#answer(
-                            typed,
-                            frame,
-                            { remote, replicas, follows, mutations, scope },
-                            controller.signal,
-                        ),
-                    ).finally(() => running.delete(key));
+                    const answering = tasks.run(async (signal) => {
+                        try {
+                            await traced([frame.send.verb], () =>
+                                ChannelRemote.#answer(
+                                    typed,
+                                    frame,
+                                    { remote, replicas, follows, mutations, scope },
+                                    signal,
+                                ),
+                            );
+                        } finally {
+                            running.delete(key);
+                        }
+                    });
+                    running.set(key, answering);
                 }
                 // abort an abandoned one
                 else if (frame.kind === "abort") {
@@ -397,33 +403,30 @@ export class ChannelRemote implements ObjectRemote {
             },
         });
         // tell the parties the node serves, with its connection and waiting changes at each change
-        const watching = new AbortController();
         const serving = (): Frame => ({
             kind: "serving",
             connection: node.$connection.value,
             waiting: node.$waiting.value,
         });
-        const changes = Observable.latest<ObjectConnectionState | number, Frame>(
-            [node.$connection.watch(watching.signal), node.$waiting.watch(watching.signal)],
-            serving,
-        );
-        void (async () => {
+        const watching = tasks.run(async (signal) => {
+            const changes = Observable.latest<ObjectConnectionState | number, Frame>(
+                [node.$connection.watch(signal), node.$waiting.watch(signal)],
+                serving,
+            );
             for await (const frame of changes) {
                 typed.notify(frame);
             }
-        })();
+        });
 
         // tell the parties the node stopped before aborting its answers
-        return () => {
+        return async () => {
             // stop telling the node's state, and tell it stopped
             watching.abort();
             typed.notify({ kind: "stopped" });
             stop();
 
             // abort the open answers
-            for (const controller of running.values()) {
-                controller.abort();
-            }
+            await tasks.close();
         };
     }
 
@@ -898,15 +901,10 @@ export class ChannelRemote implements ObjectRemote {
                 // yield the current value, then each new one until aborted
                 yield await current();
                 while (!signal.aborted) {
-                    const isChanged = await untilAborted(changed.promise, signal).then(
-                        () => true,
-                        () => false,
-                    );
-                    if (!isChanged) {
-                        return;
-                    }
+                    await abortable(changed.promise, signal);
                     yield await current();
                 }
+                signal.throwIfAborted();
             },
             close: async () => {
                 closing.abort();
@@ -976,8 +974,7 @@ export class ChannelRemote implements ObjectRemote {
         const base = this.#base ?? this;
         await (signal === undefined
             ? base.#serving.promise
-            : untilAborted(base.#serving.promise, signal));
-        signal?.throwIfAborted();
+            : abortable(base.#serving.promise, signal));
         const id = this.#next;
         this.#next += 1;
         const answered = Promise.withResolvers<JsonValue>();

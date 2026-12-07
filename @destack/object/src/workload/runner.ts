@@ -423,9 +423,7 @@ export class WorkloadRunner implements AsyncDisposable {
         if (this.#isClosing) {
             return;
         }
-        void this.#scheduler.task(() =>
-            this.#telemetry.flush(["traces", "logs"]).catch(this.#report),
-        );
+        this.#scheduler.task(() => this.#telemetry.flush(["traces", "logs"])).catch(this.#report);
     }
 
     /** Hand the workload one of its host's requests, answering a refusal as it is. */

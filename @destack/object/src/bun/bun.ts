@@ -73,7 +73,7 @@ export async function serveProcess(options: BunProcessOptions): Promise<void> {
     signals.use(host.on("SIGTERM", shutdown));
 
     // shut down once a parent that forked the process disconnects, as it does when it dies
-    void host.parent?.disconnected.then(shutdown);
+    host.parent?.disconnected.then(shutdown).catch(reportError);
     try {
         // open every listener, on its socket or its interface's port
         for (const endpoint of options.endpoints) {

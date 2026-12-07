@@ -98,7 +98,14 @@ import {
     zip,
 } from "@destack/schema";
 import type { ServerContext } from "../workload/workload.ts";
-import { copyRequest, waitAborted, type Clock, type Environment } from "@destack/environment";
+import {
+    TaskGroup,
+    abortable,
+    copyRequest,
+    waitAborted,
+    type Clock,
+    type Environment,
+} from "@destack/environment";
 import { implement, type Router } from "./handler.ts";
 import type { ServerAccess, RequestContext } from "./context.ts";
 import type { PackageHandler } from "./http.ts";
@@ -615,8 +622,8 @@ export class ObjectStore {
     #updating: PromiseWithResolvers<void> | undefined;
     /** Aborts once the store serves other types, which streams that left some out recompile at. */
     #serving = new AbortController();
-    /** The wait for the replicas gating readiness, shared by every implemented package. */
-    #readiness: Promise<boolean> | undefined;
+    /** The shared readiness wait and its server's stop. */
+    #readiness: { readonly wait: Promise<void>; readonly signal: AbortSignal } | undefined;
     /** The health of each server waiting on the replicas gating readiness. */
     readonly #waiting = new Set<Health>();
     /** Write a transaction's recorded calls at its commit. */
@@ -1803,9 +1810,9 @@ export class ObjectStore {
         await this.waitSynced(shape, signal);
     }
 
-    /** Wait until the replicas follow a shape's queries, refusing replicas still syncing. */
+    /** Wait until the replicas follow a shape's queries. */
     async waitSynced(shape: Shape, signal?: AbortSignal): Promise<void> {
-        // wait on commits until the synced replicas follow the queries, refusing a late one
+        // wait for the synced replicas
         const subject = this.#follower(shape.subject);
         const read = {
             scope: shape.scope,
@@ -1813,29 +1820,25 @@ export class ObjectStore {
             ...(subject === undefined ? {} : { subject }),
         };
         const timeout = this.clock.timeout(ACQUIRE_MILLISECONDS);
-        const isSynced = await this.database.log
+        await this.database.log
             .waitUntil(
                 () => Shape.isSynced(this.database, read, this.#types),
                 signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
             )
             .catch((error: unknown) => {
-                // rethrow a failure, and take a passed wait as not synced
+                // rethrow a failure or abort
                 if (!timeout.aborted) {
                     throw error;
                 }
+                signal?.throwIfAborted();
 
-                return false;
+                // refuse a replica still syncing
+                throw ObjectError.of(
+                    "REPLICA_UNAVAILABLE",
+                    `replica of '${shape.scope}' is unavailable: still syncing`,
+                    { data: { retryAfter: REPLICA_RETRY_MILLISECONDS }, cause: error },
+                );
             });
-
-        // refuse a replica still syncing once the wait passes, unless the caller abandoned it
-        if (!isSynced) {
-            signal?.throwIfAborted();
-            throw ObjectError.of(
-                "REPLICA_UNAVAILABLE",
-                `replica of '${shape.scope}' is unavailable: still syncing`,
-                { data: { retryAfter: REPLICA_RETRY_MILLISECONDS } },
-            );
-        }
     }
 
     /** Follow some shapes for a follower, until it unfollows them or for a time. */
@@ -2005,18 +2008,22 @@ export class ObjectStore {
             this.#waiting.add(health);
         }
 
-        // share one check of the replicas, checking again after the checking server stopped first
-        const stopped = new Promise<boolean>((resolve) => {
-            signal.addEventListener("abort", () => resolve(false), { once: true });
-        });
+        // share one check of the replicas
         try {
-            while (!signal.aborted) {
-                const readiness = (this.#readiness ??= this.#ready(signal));
-                if (await Promise.race([readiness, stopped])) {
+            for (;;) {
+                const readiness = (this.#readiness ??= { wait: this.#ready(signal), signal });
+                try {
+                    await abortable(readiness.wait, signal);
+
                     return;
-                }
-                if (this.#readiness === readiness) {
-                    this.#readiness = undefined;
+                } catch (error) {
+                    // check again after the checking server stopped
+                    if (error !== readiness.signal.reason || readiness.signal === signal) {
+                        throw error;
+                    }
+                    if (this.#readiness === readiness) {
+                        this.#readiness = undefined;
+                    }
                 }
             }
         } finally {
@@ -2039,8 +2046,8 @@ export class ObjectStore {
     }
 
     /** Wait until each gating replica synced once, as its persisted position states. */
-    async #ready(signal: AbortSignal): Promise<boolean> {
-        return await this.#waitLive(async () => {
+    async #ready(signal: AbortSignal): Promise<void> {
+        await this.#waitLive(async () => {
             // wait for a pending chain, whose replicas the store lists once it is known
             const { database } = this;
             const chain = await this.chain(database.snapshot());
@@ -2064,11 +2071,8 @@ export class ObjectStore {
     }
 
     /** Check now and after each replica record or liveness change, until it passes. */
-    async #waitLive(
-        check: () => Promise<string | undefined>,
-        signal: AbortSignal,
-    ): Promise<boolean> {
-        // check until passed or aborted
+    async #waitLive(check: () => Promise<string | undefined>, signal: AbortSignal): Promise<void> {
+        // check until passed
         const { database } = this;
         const records = new Set(sync.replicaRecordTables.map((table) => table[TABLE].sqlName));
         while (!signal.aborted) {
@@ -2079,7 +2083,7 @@ export class ObjectStore {
             try {
                 const reason = await check();
                 if (reason === undefined) {
-                    return true;
+                    return;
                 }
                 for (const health of this.#waiting) {
                     health.set("starting", reason);
@@ -2094,7 +2098,7 @@ export class ObjectStore {
                         generation,
                     )
                     .catch((error: unknown) => {
-                        if (!waking.aborted) {
+                        if (error !== changed.signal.reason) {
                             throw error;
                         }
                     });
@@ -2102,8 +2106,7 @@ export class ObjectStore {
                 unwatch();
             }
         }
-
-        return false;
+        signal.throwIfAborted();
     }
 
     /** The server access deciding the served objects. */
@@ -3529,11 +3532,16 @@ export class ObjectStore {
 
         // run it, ending the updates once it ends
         const ended = new AbortController();
-        const stopped = loop.run(signal).finally(() => {
-            this.#loop = Promise.withResolvers();
-            ended.abort();
+        await using tasks = new TaskGroup(signal);
+        tasks.run(async (running) => {
+            try {
+                await loop.run(running);
+            } finally {
+                this.#loop = Promise.withResolvers();
+                ended.abort();
+            }
         });
-        this.#loop.resolve({ loop, stopping: signal, stopped });
+        this.#loop.resolve({ loop, stopping: signal, stopped: waitAborted(ended.signal) });
 
         // update the loop as the jobs change, until it ends
         const ending = AbortSignal.any([signal, ended.signal]);
@@ -3551,7 +3559,8 @@ export class ObjectStore {
             await this.#dropPositions(updated);
             this.#settleUpdates();
         }
-        await stopped;
+        await tasks.join();
+        signal.throwIfAborted();
     }
 
     /** Settle the waiters for updates once no reload asks for another. */
@@ -3902,18 +3911,18 @@ export class ObjectStore {
         return new Set([scope, ...chain.map((link) => link.object.id)]);
     }
 
-    /** Wait until the scope's log or its replicas have each watermark, refusing one still late. */
+    /** Wait until the log or the replicas have each watermark. */
     async waitWatermarks(watermarks: readonly Watermark[], signal: AbortSignal): Promise<void> {
         for (const watermark of watermarks) {
             const bounded = AbortSignal.any([
                 signal,
                 this.clock.timeout(BOOKMARK_TIMEOUT_MILLISECONDS),
             ]);
-            if (!(await this.wait(watermark, bounded))) {
-                // end with the caller's abort, which the bound did not cause
+            await this.wait(watermark, bounded).catch(async (error: unknown) => {
+                // rethrow the caller's abort
                 signal.throwIfAborted();
 
-                // refuse a scope still without a home or replica here
+                // refuse an unknown scope
                 const history = await this.history(watermark);
                 if (history.kind === "unknown") {
                     throw ObjectError.of(
@@ -3922,17 +3931,18 @@ export class ObjectStore {
                     );
                 }
 
-                // refuse the late position, with where the log or the first late replica is
+                // refuse a late watermark
                 throw ObjectError.of("REPLICA_UNAVAILABLE", await this.#late(watermark, history), {
                     data: { retryAfter: REPLICA_RETRY_MILLISECONDS },
+                    cause: error,
                 });
-            }
+            });
         }
     }
 
-    /** Write why a watermark is late here: where the store's log or its first late replica is. */
+    /** Describe why a watermark is late. */
     async #late(watermark: Watermark, history: WatermarkHistory): Promise<string> {
-        // read the store's own log for a watermark it wrote
+        // report the log
         const { scope, sequence } = watermark;
         if (history.kind !== "replicated") {
             const head = await this.database.log.position();
@@ -3940,7 +3950,7 @@ export class ObjectStore {
             return `log of '${scope}' is unavailable: at sequence ${head.sequence} and the call needs sequence ${sequence}`;
         }
 
-        // find the first late replica among those the wait reads
+        // find the first late replica
         const replicas = history.followed.length > 0 ? history.followed : history.including;
         const [late] = sync.ReplicaSet.late(
             await new sync.ReplicaSet(this.database).homes(replicas),
@@ -3982,12 +3992,12 @@ export class ObjectStore {
         if (isServed && watermark.log === head.log) {
             return { kind: watermark.epoch === head.epoch ? "local" : "stale" };
         }
-        // refuse another log for a scope homed here, which a move's lineage would continue
+        // refuse another log for a scope homed here
         else if (isHome) {
             return { kind: "stale" };
         }
 
-        // take the replicas including the scope and the followed ones reading it
+        // find the replicas of the scope
         const including = await new sync.ReplicaSet(database).including(watermark.scope);
         const followed = (await this.sink.followed())
             .filter(({ replica }) => replica.contains(watermark.scope))
@@ -3998,32 +4008,28 @@ export class ObjectStore {
             : { kind: "replicated", including, followed };
     }
 
-    /** Wait until the store's log or its replicas of another scope's log have a watermark. */
-    async wait(watermark: Watermark, signal: AbortSignal): Promise<boolean> {
+    /** Wait until the log or the replicas have a watermark. */
+    async wait(watermark: Watermark, signal: AbortSignal): Promise<void> {
         const history = await this.history(watermark);
 
-        // wait on the store's log for a watermark it wrote in its current epoch
+        // wait on the log
         if (history.kind === "local") {
-            return await this.database.log.wait(watermark.sequence, signal);
+            await this.database.log.wait(watermark.sequence, signal);
         }
-        // refuse a watermark of a history this store no longer has
+        // refuse a lost history
         else if (history.kind === "stale") {
             throw DatabaseError.of(
                 "EPOCH_CONFLICT",
                 `cannot read '${watermark.scope}' at the watermark: history gone`,
             );
         }
-        // wait until the followed replicas reading the scope have it, as only a followed replica moves
+        // wait on the followed replicas
         else if (history.kind === "replicated" && history.followed.length > 0) {
-            return await this.sink.wait(watermark, history.followed, signal);
+            await this.sink.wait(watermark, history.followed, signal);
         }
-        // wait until the replicas including the scope reach it, for a store following none yet
+        // wait on the other replicas
         else {
-            return await new sync.ReplicaSet(this.database).wait(
-                watermark.scope,
-                watermark,
-                signal,
-            );
+            await new sync.ReplicaSet(this.database).wait(watermark.scope, watermark, signal);
         }
     }
 

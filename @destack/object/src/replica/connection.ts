@@ -578,9 +578,7 @@ class ObjectConnectionSocket {
     #waitOpened(signal: AbortSignal | undefined): Promise<Opened> {
         const opening = this.#opening();
 
-        return signal === undefined
-            ? opening
-            : abortable(opening, signal, (): unknown => signal.reason);
+        return signal === undefined ? opening : abortable(opening, signal);
     }
 
     /** Open a socket with a fresh credential, settling once it opens. */
@@ -625,7 +623,7 @@ class ObjectConnectionSocket {
             } else if (frame === CONNECTION_PONG) {
                 isAnswered = true;
             } else {
-                void peer.message(frame);
+                peer.message(frame).catch(reportError);
             }
         });
 

@@ -1,4 +1,4 @@
-import { type Environment, waitAborted, yieldToEventLoop } from "@destack/environment";
+import { type Environment, waitAborted, yieldToEventLoop, TaskGroup } from "@destack/environment";
 import { worldTelemetry } from "../test/world.ts";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import {
@@ -267,13 +267,10 @@ test("decide over relayed access", async () => {
 
     // follow the space's chain in one replica, which at the universe has the grants delegated in
     const head = await home.database.log.position();
-    const { keys, controller, running } = await followReplicas(store, {});
-    onTestFinished(async () => {
-        controller.abort();
-        await running;
-    });
+    const { keys, tasks } = await followReplicas(store, {});
+    onTestFinished(() => tasks.close());
     for (const scope of [spaceId, accountId, Scope.universe.id]) {
-        await new ReplicaSet(installed.database).wait(scope, head, controller.signal);
+        await new ReplicaSet(installed.database).wait(scope, head, tasks.signal);
     }
     expect(keys.map(readScope)).toEqual([spaceId]);
 
@@ -655,11 +652,10 @@ test("skip follows at home", async () => {
     });
 
     // list the replicas in the store's sync loop, following its chain above it and the other space alone
-    const controller = new AbortController();
-    const running = new ControlLoop(machine.database, [store.syncing()]).run(controller.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => new ControlLoop(machine.database, [store.syncing()]).run(signal));
     onTestFinished(async () => {
-        controller.abort();
-        await running;
+        await tasks.close();
     });
     const scopes = async () =>
         (await store.sink.followed()).map((entry) => entry.subscription.scope);
@@ -757,10 +753,11 @@ test("report and drop refused follows", async () => {
     const telemetry = worldTelemetry(store.environment);
     const failures: string[] = [];
     const take = () => failures.push(...telemetry.take().map((exception) => exception.message));
-    const running = loop.run(controller.signal);
+    const tasks = new TaskGroup(controller.signal);
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
         controller.abort();
-        await running;
+        await tasks.join();
     });
     const head = await home.database.log.position();
     for (const scope of [spaceId, otherSpaceId, accountId, Scope.universe.id]) {
@@ -885,10 +882,11 @@ test("end waits on dropped shapes", async () => {
     // follow the replicas to the home's head
     const controller = new AbortController();
     const loop = new ControlLoop(machine.database, [store.syncing()]);
-    const running = loop.run(controller.signal);
+    const tasks = new TaskGroup(controller.signal);
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
         controller.abort();
-        await running;
+        await tasks.join();
     });
     const followed = await home.database.log.position();
     for (const scope of [spaceId, otherSpaceId, accountId, Scope.universe.id]) {
@@ -924,14 +922,13 @@ test("end waits on dropped shapes", async () => {
     );
 
     // reach the head through the replica, which follows the activity alone
+    await waiting;
     expect({
-        isReached: await waiting,
         followed: (await store.sink.followed()).map(({ subscription }) => [
             subscription.name,
             subscription.scope,
         ]),
     }).toEqual({
-        isReached: true,
         followed: [
             [ObjectSink.chainName(spaceId), spaceId],
             [Shape.replicaName(QUERIES_PUBLICATION), otherSpaceId],
@@ -959,14 +956,11 @@ test("reach outside watermarks at once", async () => {
 
     // wait for the head well before the feed's heartbeat would publish it
     const start = world.clock.now();
-    const isReached = await store.wait(
+    await store.wait(
         { scope: otherSpaceId, ...head },
         world.clock.timeout(HEARTBEAT_MILLISECONDS / 2),
     );
-    expect({ isReached, isEarly: world.clock.now() - start < HEARTBEAT_MILLISECONDS }).toEqual({
-        isReached: true,
-        isEarly: true,
-    });
+    expect(world.clock.now() - start < HEARTBEAT_MILLISECONDS).toBe(true);
 });
 
 test("record abandoned waits", async () => {
@@ -981,16 +975,16 @@ test("record abandoned waits", async () => {
     // wait for a position the home never reaches, giving up after a second
     const head = await homeDatabase.database.log.position();
     const ahead = { scope: otherSpaceId, ...head, sequence: head.sequence + 1000 };
-    const waiting = store.wait(ahead, world.clock.timeout(1000));
+    const waiting = store.wait(ahead, world.clock.timeout(1000)).catch((error: unknown) => error);
     await simulation.jump(world.clock.now() + 1000);
-    const isReached = await waiting;
+    const failure = await waiting;
 
     // record the late replica, the watermark and the wait
     const waited = worldTelemetry(world)
         .records()
         .filter((record) => record.event === "destack.replica.waited");
-    expect({ isReached, waited }).toEqual({
-        isReached: false,
+    expect({ failure, waited }).toEqual({
+        failure: new DOMException("signal timed out", "TimeoutError"),
         waited: [
             {
                 scope: "@destack/object",
@@ -1068,10 +1062,11 @@ test("replicate grants into the space", async () => {
     });
     const controller = new AbortController();
     const loop = new ControlLoop(machine.database, [store.syncing()]);
-    const running = loop.run(controller.signal);
+    const tasks = new TaskGroup(controller.signal);
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
         controller.abort();
-        await running;
+        await tasks.join();
     });
     const head = await home.database.log.position();
     await new ReplicaSet(machine.database).wait(Scope.universe.id, head, controller.signal);
@@ -1133,8 +1128,10 @@ test("serve woken stores from their synced chain", async () => {
     };
     const start = (store: ObjectStore, signal: AbortSignal) => {
         const loop = new ControlLoop(installed.database, [store.syncing()]);
+        const tasks = new TaskGroup(signal);
+        tasks.run((running) => loop.run(running));
 
-        return loop.run(signal);
+        return tasks;
     };
 
     // follow the chain once, then stop as an evicted worker does and let a minute pass
@@ -1158,7 +1155,7 @@ test("serve woken stores from their synced chain", async () => {
     };
     await expect.poll(isComplete).toBe(true);
     first.abort();
-    await firstFollow;
+    await firstFollow.join();
     await simulation.jump(clock.now() + 60_000);
 
     // wake a store over the same database, blocking the chain's pages
@@ -1188,7 +1185,7 @@ test("serve woken stores from their synced chain", async () => {
     pages.resolve();
     await readying;
     waking.abort();
-    await following;
+    await following.join();
     expect({ before, after: isReady }).toEqual({ before: true, after: true });
 });
 
@@ -1231,10 +1228,11 @@ test("follow without methods", async () => {
     });
     const controller = new AbortController();
     const loop = new ControlLoop(follower.database, store.control(), {});
-    const running = loop.run(controller.signal);
+    const tasks = new TaskGroup(controller.signal);
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
         controller.abort();
-        await running;
+        await tasks.join();
     });
     const head = await home.database.log.position();
     await new ReplicaSet(follower.database).wait(Scope.universe.id, head, controller.signal);
@@ -1357,7 +1355,7 @@ test("replicate two spaces' chains", async () => {
         events: await testEvents(installed.database, world),
         origin: { package: document.package },
     });
-    const controller = await followUniverse(replicating, home.database);
+    const following = await followUniverse(replicating, home.database);
 
     // request the universe's rows and one replica of both spaces' chains via them
     const requests = (
@@ -1370,7 +1368,7 @@ test("replicate two spaces' chains", async () => {
 
     // stream the first page of a request at home, refusing the second space until replicable
     const first = async (subscription: Subscription): Promise<Page | undefined> => {
-        const pages = source.source.replicate(subscription, undefined, follower, controller.signal);
+        const pages = source.source.replicate(subscription, undefined, follower, following);
         const page = await pages.next();
         await pages.return(undefined);
 
@@ -1887,8 +1885,9 @@ test("serve on a confirmed chain", async () => {
     // follow both, and serve once the chain is confirmed
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
-    const following = new ControlLoop(installed.database, [store.syncing()], {}).run(
-        stopping.signal,
+    const following = new TaskGroup(stopping.signal);
+    following.run((signal) =>
+        new ControlLoop(installed.database, [store.syncing()], {}).run(signal),
     );
     const ready = present(
         store.implement(
@@ -1905,7 +1904,7 @@ test("serve on a confirmed chain", async () => {
         (await store.sink.followed()).map(({ subscription }) => subscription.name),
     );
     stopping.abort();
-    await following;
+    await following.join();
     expect([...followed].toSorted()).toEqual(
         [chain, Shape.replicaName(QUERIES_PUBLICATION)].toSorted(),
     );
@@ -2032,12 +2031,13 @@ test("replicate a declared scoped table", async () => {
         origin: { package: document.package },
     });
     const controller = new AbortController();
-    const loop = new ControlLoop(installed.database, [replicating.syncing()], {}).run(
-        controller.signal,
+    const tasks = new TaskGroup(controller.signal);
+    tasks.run((signal) =>
+        new ControlLoop(installed.database, [replicating.syncing()], {}).run(signal),
     );
     onTestFinished(async () => {
         controller.abort();
-        await loop;
+        await tasks.join();
     });
 
     // receive the followed space's document, then lose it once the installation may no longer read the space
@@ -2326,10 +2326,11 @@ test("replicate an account brought earlier", async () => {
     // run the replicas, whose universe replica then only records the account it shares with the other replica
     const controller = new AbortController();
     const loop = new ControlLoop(installed.database, [replicating.syncing()]);
-    const running = loop.run(controller.signal);
+    const tasks = new TaskGroup(controller.signal);
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
         controller.abort();
-        await running;
+        await tasks.join();
     });
 
     // list the replicas again and follow the chain via the account
@@ -2343,15 +2344,12 @@ test("replicate an account brought earlier", async () => {
 async function followUniverse(
     replicating: ObjectStore,
     home: DatabaseConnection,
-): Promise<AbortController> {
+): Promise<AbortSignal> {
     // follow the store's replicas of the universe's rows, and of the grants delegated into it
-    const { keys, controller, running } = await followReplicas(replicating, {
+    const { keys, tasks } = await followReplicas(replicating, {
         isFollowed: (key) => readScope(key) === Scope.universe.id,
     });
-    onTestFinished(async () => {
-        controller.abort();
-        await running;
-    });
+    onTestFinished(() => tasks.close());
 
     // wait for each followed replica to arrive at the home's head, by the name and scope of its key
     const head = await home.log.position();
@@ -2360,9 +2358,9 @@ async function followUniverse(
 
         return { name, scope };
     });
-    await new ReplicaSet(replicating.database).waitAt(followed, head, controller.signal);
+    await new ReplicaSet(replicating.database).waitAt(followed, head, tasks.signal);
 
-    return controller;
+    return tasks.signal;
 }
 
 test("require via for in-process followers", async () => {
@@ -2517,10 +2515,11 @@ async function followDocuments(world: Environment) {
     // follow the replicas until the documents' replica is synced
     const controller = new AbortController();
     const loop = new ControlLoop(machine.database, [store.syncing()]);
-    const running = loop.run(controller.signal);
+    const tasks = new TaskGroup(controller.signal);
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
         controller.abort();
-        await running;
+        await tasks.join();
     });
     const documents = Shape.replicaName(QUERIES_PUBLICATION);
     await machine.database.log.waitUntil(

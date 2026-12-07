@@ -39,7 +39,7 @@ import { user } from "../../tests/fixture/schema.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
 import { nth, present, schema, type Identifier } from "@destack/schema";
-import { Environment } from "@destack/environment";
+import { Environment, TaskGroup } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
@@ -144,11 +144,10 @@ async function openClient(world: Environment, name: Identifier<"user">, remote: 
     const live = client.document.findMany().subscribe();
 
     // push and follow until the test finishes, reading the world's captured failures
-    const stop = new AbortController();
-    const running = client.$run(stop.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
     onTestFinished(async () => {
-        stop.abort();
-        await running;
+        await tasks.close();
         await client.$close();
     });
 

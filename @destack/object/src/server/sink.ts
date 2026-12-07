@@ -28,7 +28,7 @@ import { canonicalize, Digest, schema, present } from "@destack/schema";
 import { ObjectQueryInput } from "../replica/replica.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
-import { untilAborted, waitAborted } from "@destack/environment";
+import { Notify, TaskGroup, abortable, waitAborted } from "@destack/environment";
 import type { ObjectStore, Subscriber } from "./store.ts";
 import { replicaRequest } from "../replica/request.ts";
 import { shapeFollower } from "../replica/follower.ts";
@@ -68,20 +68,20 @@ export class ObjectSink {
         return `${subscription.name} ${subscription.scope}`;
     }
 
-    /** Wait until some followed replicas have a watermark, which the late ones request. */
+    /** Wait until some followed replicas have a watermark. */
     async wait(
         watermark: sync.Watermark,
         replicas: readonly sync.SubscriptionRecord[],
         signal: AbortSignal,
-    ): Promise<boolean> {
-        // list the replicas yet to have the watermark, none for replicas caught up
+    ): Promise<void> {
+        // list the late replicas
         const { database } = this.store;
         const homes = await new sync.ReplicaSet(database).homes(replicas);
         const late = new Set(
             sync.ReplicaSet.late(homes, watermark).map((home) => ObjectSink.#key(home)),
         );
 
-        // request each late one at the store's position now, as this follower's log, with the position it waits for
+        // request the watermark from each late replica
         const followed = late.size === 0 ? [] : await this.followed();
         const revision = await database.log.position();
         const origin = revision.log;
@@ -99,10 +99,11 @@ export class ObjectSink {
                 ),
         );
 
-        // wait, recording a wait that gives up with the late replicas' positions and how long it waited
+        // wait for the replicas
         const started = this.store.clock.now();
-        const isReached = await new sync.ReplicaSet(database).waitAt(replicas, watermark, signal);
-        if (!isReached) {
+        const waiting = new sync.ReplicaSet(database).waitAt(replicas, watermark, signal);
+        await waiting.catch(async (error: unknown) => {
+            // record the late replicas
             const waited = this.store.clock.now() - started;
             const { log: telemetry } = TelemetryScope.of(
                 import.meta.destack.package,
@@ -120,9 +121,8 @@ export class ObjectSink {
                     "destack.wait.duration": waited,
                 });
             }
-        }
-
-        return isReached;
+            throw error;
+        });
     }
 
     /** Build the cursor listing the requested replicas at each start and as their tables change. */
@@ -495,24 +495,35 @@ export class ObjectSink {
                     revision,
                     ...(refresh === undefined ? {} : { refresh }),
                 },
-                waking: new AbortController(),
+                moves: new Notify(),
             };
-            const watching = this.#watch(key, request, current, revised, following);
+            const watching = new TaskGroup(revised.signal);
+            const watched = request;
+            watching.run(() => this.#watch(key, watched, current, revised, following));
 
             // follow a requested replica, or drop an unrequested one and wait for a change
             const until = AbortSignal.any([signal, revised.signal]);
-            if (request.action === "follow") {
-                await this.#followReplica(subscriber, request, current, until, following);
-            } else {
-                await dataflow.Replica.drop(this.store.database, {
-                    ...request.subscription,
-                    tables: [],
-                });
-                following.synced();
-                await waitAborted(until);
+            try {
+                if (request.action === "follow") {
+                    await this.#followReplica(subscriber, request, current, until, following);
+                } else {
+                    await dataflow.Replica.drop(this.store.database, {
+                        ...request.subscription,
+                        tables: [],
+                    });
+                    following.synced();
+                    await waitAborted(until);
+                }
+            } catch (error) {
+                // follow the revised request
+                if (error !== revised.signal.reason) {
+                    throw error;
+                }
+            } finally {
+                // end the request watch
+                revised.abort();
+                await watching.close();
             }
-            revised.abort();
-            await watching;
             request = await this.#read(key);
         }
 
@@ -541,8 +552,8 @@ export class ObjectSink {
         let watched = request;
         while (!revised.signal.aborted) {
             // wait for the request's row to change
-            await untilAborted(following.changed(), revised.signal);
-            const next = revised.signal.aborted ? watched : await this.#read(key);
+            await abortable(following.changed(), revised.signal);
+            const next = await this.#read(key);
 
             // keep an unchanged request
             if (next?.digest === watched.digest) {
@@ -562,8 +573,7 @@ export class ObjectSink {
                     revision,
                     ...(refresh === undefined ? {} : { refresh }),
                 };
-                current.waking.abort();
-                current.waking = new AbortController();
+                current.moves.notify();
                 watched = next;
             }
             // revise any other change
@@ -618,14 +628,10 @@ export class ObjectSink {
                 ObjectSink.#forward(current, publisher, this.store.database, until),
             ]);
         } catch (error) {
-            // end quietly on the follow's own abort, failing on any other error
-            const isAbort =
-                until.aborted &&
-                (error === until.reason || (error instanceof Error && error.name === "AbortError"));
-            if (isAbort) {
-                return;
+            // refuse the store's waits on a failure
+            if (error !== until.reason) {
+                this.store.refuse(error);
             }
-            this.store.refuse(error);
             throw error;
         }
     }
@@ -637,11 +643,11 @@ export class ObjectSink {
         database: DatabaseConnection,
         signal: AbortSignal,
     ): Promise<void> {
-        let waking = current.waking;
+        let moves = current.moves.signal;
         while (!signal.aborted) {
             // wait for the subscription to move, taking the next move's signal before requesting
-            await waitAborted(AbortSignal.any([signal, waking.signal]));
-            waking = current.waking;
+            await waitAborted(AbortSignal.any([signal, moves]));
+            moves = current.moves.signal;
 
             // request the moved subscription as this follower's log, failing the follow on a refusal
             if (!signal.aborted) {
@@ -919,10 +925,10 @@ export class ObjectSink {
     }
 }
 
-/** The subscription a follow requests now, and the signal waking its request once it moves. */
+/** A follow's subscription and its moves. */
 interface Request {
     /** The subscription at its latest revision. */
     subscription: sync.Subscription;
-    /** Aborts once the subscription moves. */
-    waking: AbortController;
+    /** The moves of the subscription. */
+    readonly moves: Notify;
 }

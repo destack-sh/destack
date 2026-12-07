@@ -90,7 +90,11 @@ export class ProcedureCall<State extends Context> {
 
                     return result;
                 } catch (error) {
+                    // end a stream its caller stopped
                     ending = this.#end(error);
+                    if (ending.outcome === "cancelled") {
+                        return { done: true, value: undefined };
+                    }
                     throw ending.error ?? error;
                 }
             },
@@ -101,8 +105,10 @@ export class ProcedureCall<State extends Context> {
                         await iterator.return?.();
                     }
                 } catch (error) {
-                    ending = { outcome: "failure", error };
-                    throw CallError.report(error, this.#options.environment.telemetry);
+                    ending = this.#end(error);
+                    if (ending.outcome !== "cancelled") {
+                        throw ending.error ?? error;
+                    }
                 } finally {
                     await this.#audit(ending);
                 }

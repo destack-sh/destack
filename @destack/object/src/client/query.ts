@@ -1,5 +1,5 @@
 import * as db from "@destack/db";
-import { type Scheduler, untilAborted } from "@destack/environment";
+import { type Scheduler, abortable } from "@destack/environment";
 import { type Duration, mapValues, present } from "@destack/schema";
 import * as sync from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
@@ -71,11 +71,9 @@ export class ObjectQuery<Value> implements PromiseLike<Value> {
     async *watch(signal: AbortSignal): AsyncGenerator<Value> {
         const live = this.subscribe();
         try {
-            // wait for the replica to have the query, unless aborted first
-            await untilAborted(live.ready, signal);
-            if (!signal.aborted) {
-                yield* live.watch(signal);
-            }
+            // wait for the replica to have the query
+            await abortable(live.ready, signal);
+            yield* live.watch(signal);
         } finally {
             await live.close();
         }
@@ -161,7 +159,7 @@ export const Subscription = {
     /** Count a subscription as the world's work until its first value or its close. */
     counted<Value>(live: Subscription<Value>, scheduler: Scheduler): Subscription<Value> {
         const first = Promise.withResolvers<void>();
-        void scheduler.task(async () => first.promise);
+        scheduler.task(async () => first.promise).catch(reportError);
 
         return {
             ready: live.ready,
@@ -226,7 +224,7 @@ export const Subscription = {
         // yield every query's latest value once each has one, until one watch stops
         try {
             while (!signal.aborted) {
-                await untilAborted(changed.promise, signal);
+                await abortable(changed.promise, signal);
                 changed = Promise.withResolvers<void>();
 
                 // fail with a watch's failure
@@ -245,6 +243,7 @@ export const Subscription = {
                     >(queries, (_query, key) => latest.get(key));
                 }
             }
+            signal.throwIfAborted();
         } finally {
             stopped.abort();
             await watched;
@@ -387,6 +386,7 @@ async function* watchEither<Value>(
                 second = other?.next();
             }
         }
+        signal.throwIfAborted();
     } finally {
         stopping.abort();
     }
@@ -403,8 +403,8 @@ async function* opened<Value>(
             yield* live.watch(signal);
         }
     } catch (error) {
-        // rethrow unless stopped
-        if (!signal.aborted) {
+        // end once stopped
+        if (error !== signal.reason) {
             throw error;
         }
     }

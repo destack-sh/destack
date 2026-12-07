@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { worldTelemetry } from "../test/world.ts";
 import { testSimulation, testIdentity, testEvents, TestObjectStore } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
@@ -409,8 +410,8 @@ test("undo and redo across restarts", async () => {
         isMigrated: true,
         remote: connection(users.alice).at(spaceId),
     });
-    const stopping = new AbortController();
-    const running = restarted.$run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => restarted.$run(signal));
     await restarted.$undoStack.redo();
     expect(await read(restarted)).toEqual({
         title: "Plan",
@@ -424,8 +425,7 @@ test("undo and redo across restarts", async () => {
     expect(await Promise.all(quick.map((undone) => undone.predicted))).toEqual([true, true]);
     await Promise.all(quick.map((undone) => undone));
     expect(await restarted.$undoStack.undo().predicted).toBe(false);
-    stopping.abort();
-    await running;
+    await tasks.close();
     await restarted.$close();
     expect(device.errors).toEqual([]);
 });
@@ -465,10 +465,11 @@ test("share an outbox across scopes", async () => {
 
     // push it from the base, which runs the shared outbox, refusing to run the scope's client
     const stopping = new AbortController();
-    const running = base.$push(stopping.signal);
+    const tasks = new TaskGroup(stopping.signal);
+    tasks.run((signal) => base.$push(signal));
     await created;
     stopping.abort();
-    await running;
+    await tasks.join();
     const refused = await scoped.$run(stopping.signal).then(
         () => undefined,
         (error: unknown) => (error instanceof Error ? error.message : String(error)),
@@ -699,8 +700,9 @@ test("undo an exact integer", async () => {
         remote: served.as(users.alice).connect(tallies, { scope: spaceId }),
     });
     client.$collection(tally).findMany().subscribe();
-    const stopping = new AbortController();
-    const loops = [client.$follow(stopping.signal), client.$push(stopping.signal)];
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$follow(signal));
+    loops.run((signal) => client.$push(signal));
 
     // create a tally beyond the exact range of numbers and change its count and label
     const created = client.tally.create({ count: (2n ** 62n).toString(), label: "a" });
@@ -715,8 +717,7 @@ test("undo an exact integer", async () => {
             .select({ count: tally.table.count, label: tally.table.label })
             .from(tally.table)
             .where(eq(tally.table.id, id));
-    stopping.abort();
-    await Promise.all(loops);
+    await loops.close();
     expect([
         await read(client.$database),
         await read(storage.database),
@@ -776,8 +777,9 @@ test("undo a bytes field", async () => {
         remote: served.as(users.alice).connect(stamps, { scope: spaceId }),
     });
     client.$collection(stamp).findMany().subscribe();
-    const stopping = new AbortController();
-    const loops = [client.$follow(stopping.signal), client.$push(stopping.signal)];
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$follow(signal));
+    loops.run((signal) => client.$push(signal));
 
     // create a stamp of every byte value and change its bytes and label
     const original = Uint8Array.from({ length: 256 }, (_, index) => index);
@@ -793,8 +795,7 @@ test("undo a bytes field", async () => {
             .select({ bytes: stamp.table.bytes, label: stamp.table.label })
             .from(stamp.table)
             .where(eq(stamp.table.id, id));
-    stopping.abort();
-    await Promise.all(loops);
+    await loops.close();
     expect([
         await read(client.$database),
         await read(storage.database),
@@ -849,8 +850,9 @@ test("undo an upsert", async () => {
         remote: served.as(users.alice).connect(badges, { scope: spaceId }),
     });
     client.$collection(badge).findMany().subscribe();
-    const stopping = new AbortController();
-    const loops = [client.$follow(stopping.signal), client.$push(stopping.signal)];
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$follow(signal));
+    loops.run((signal) => client.$push(signal));
     const read = async (database: DatabaseConnection) =>
         database
             .select({
@@ -879,8 +881,7 @@ test("undo an upsert", async () => {
     const restored = [await read(client.$database), await read(storage.database)];
     await client.$undoStack.undo();
     const undone = [await read(client.$database), await read(storage.database)];
-    stopping.abort();
-    await Promise.all(loops);
+    await loops.close();
 
     // land each upsert on the first badge, writing a revision only for the changed colour
     expect({

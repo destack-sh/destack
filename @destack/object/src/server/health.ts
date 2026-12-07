@@ -79,11 +79,17 @@ export class Health {
     /** Wait until the server is up, refusing at once once it fails, drains or stops. */
     async waitUp(signal?: AbortSignal): Promise<void> {
         // settle once up, and refuse any status past starting
-        for await (const { status, reason } of this.#state.watch(signal)) {
-            if (status === "up") {
-                return;
-            } else if (status !== "starting") {
-                throw this.#refusal(status, reason);
+        try {
+            for await (const { status, reason } of this.#state.watch(signal)) {
+                if (status === "up") {
+                    return;
+                } else if (status !== "starting") {
+                    throw this.#refusal(status, reason);
+                }
+            }
+        } catch (error) {
+            if (error !== signal?.reason) {
+                throw error;
             }
         }
 

@@ -29,7 +29,7 @@ import { definePackage } from "@destack/object";
 import { user } from "../../tests/fixture/schema.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
-import { Environment } from "@destack/environment";
+import { Environment, TaskGroup } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "./store.ts";
@@ -584,7 +584,11 @@ async function serveBoards(world: Environment) {
                         // discard the page
                         void page;
                     }
-                })();
+                })().catch((error: unknown) => {
+                    if (error !== controller.signal.reason) {
+                        throw error;
+                    }
+                });
                 onTestFinished(async () => {
                     controller.abort();
                     await reading;
@@ -636,10 +640,11 @@ async function openClient(
 
     // run until stopped, failing on any captured failure
     const controller = new AbortController();
-    const running = client.$run(controller.signal);
+    const tasks = new TaskGroup(controller.signal);
+    tasks.run((signal) => client.$run(signal));
     onTestFinished(async () => {
         controller.abort();
-        await running;
+        await tasks.join();
         await client.$close();
         await storage.close();
         expect(worldTelemetry(world).exceptions()).toEqual([]);

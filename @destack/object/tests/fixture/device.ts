@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { isDeepStrictEqual } from "node:util";
 import { onTestFinished } from "@destack/test";
 import { isNull } from "@destack/db";
@@ -94,10 +95,8 @@ export class Device {
     get errors(): CapturedException[] {
         return worldTelemetry(this.client.$environment).exceptions();
     }
-    /** Stop pushing and following. */
-    #controller = new AbortController();
     /** The running push and follow loops. */
-    #loops: Promise<void>[] = [];
+    #tasks = new TaskGroup();
 
     /** Store a device's storage and objects. */
     private constructor(storage: TestDatabase, client: DeviceReplica<typeof DEVICE_OBJECTS>) {
@@ -145,20 +144,18 @@ export class Device {
 
     /** Start following the space, rebasing predictions onto what arrives. */
     follow(): void {
-        this.#loops.push(this.client.$follow(this.#controller.signal));
+        this.#tasks.run((signal) => this.client.$follow(signal));
     }
 
     /** Start pushing queued mutations. */
     push(): void {
-        this.#loops.push(this.client.$push(this.#controller.signal));
+        this.#tasks.run((signal) => this.client.$push(signal));
     }
 
     /** Stop pushing and following and retain the queue and the replica. */
     async offline(): Promise<void> {
-        this.#controller.abort();
-        await Promise.all(this.#loops);
-        this.#controller = new AbortController();
-        this.#loops = [];
+        await this.#tasks.close();
+        this.#tasks = new TaskGroup();
     }
 
     /** Read the titles of the notes outside the trash the device has. */

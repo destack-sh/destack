@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { worldTelemetry } from "../test/world.ts";
 import {
     testSimulation,
@@ -207,12 +208,11 @@ async function openStores(): Promise<{
         publisher: () => publisher,
         remote: publisher,
     });
-    const controller = new AbortController();
     const loop = new ControlLoop(followerTest.database, [follower.syncing()]);
-    const running = loop.run(controller.signal);
+    const loops = new TaskGroup();
+    loops.run((signal) => loop.run(signal));
     onTestFinished(async () => {
-        controller.abort();
-        await running;
+        await loops.close();
         expect(worldTelemetry(follower.environment).exceptions()).toEqual([]);
     });
 
@@ -1869,11 +1869,10 @@ async function openDevice(
         caller,
         remote: store.asRemote(Caller.of(caller)),
     });
-    const stop = new AbortController();
-    const running = device.$run(stop.signal);
+    const loops = new TaskGroup();
+    loops.run((signal) => device.$run(signal));
     onTestFinished(async () => {
-        stop.abort();
-        await running;
+        await loops.close();
         await device.$close();
     });
 
@@ -1973,10 +1972,11 @@ async function openChained() {
         environment: world,
     });
     const controller = new AbortController();
-    const running = store.run(controller.signal);
+    const loops = new TaskGroup(controller.signal);
+    loops.run((signal) => store.run(signal));
     onTestFinished(async () => {
         controller.abort();
-        await running;
+        await loops.join();
     });
 
     // wait for the space's chain

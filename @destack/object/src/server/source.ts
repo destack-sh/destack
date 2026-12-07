@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { QUERY_TTL, Shape } from "../replica/shape.ts";
@@ -1151,7 +1152,8 @@ export class ObjectSource {
             const audience = await Follower.of(this.store, scope, this.#reader(follower, scope), {
                 storage,
             });
-            const watching = this.#watchAccess(audience, since, revised, signal);
+            const watching = new TaskGroup(signal);
+            watching.run((watched) => this.#watchAccess(audience, since, revised, watched));
 
             // resume only under the access that decided the replica's rows, marking the first page with it
             const access = await audience.digest(this.store.environment.crypto);
@@ -1160,9 +1162,15 @@ export class ObjectSource {
             // follow until access changes, and from a snapshot after, ending the watch however the follow ends
             try {
                 yield* ObjectSource.#decidedBy(follow(audience, signal, isResumed), access);
+            } catch (error) {
+                // follow again under the revised access
+                if (error !== revised.signal.reason) {
+                    throw error;
+                }
             } finally {
+                // end the access watch
                 revised.abort();
-                await watching;
+                await watching.close();
             }
             isFirst = false;
         }
@@ -1418,18 +1426,21 @@ export class ObjectSource {
                       arrived.resolve();
                   });
         const iterator = pages[Symbol.asyncIterator]();
-        let next = iterator.next();
+        let next = Promise.allSettled([iterator.next()]);
         let last: sync.Page | undefined;
         let scopes: Pick<sync.Page, "scopes"> | undefined;
         try {
             while (true) {
                 // mark each page with the scopes the store's own replica of the scope reads, read again at a reset, and the events arrived so far
-                const won = await Promise.race([next, arrived.promise.then(() => undefined)]);
+                const won = await Promise.race([
+                    next.then((reads) => ObjectSource.#take(reads)),
+                    arrived.promise.then(() => undefined),
+                ]);
                 if (won !== undefined && won.done === true) {
                     return;
                 } else if (won !== undefined) {
                     last = won.value;
-                    next = iterator.next();
+                    next = Promise.allSettled([iterator.next()]);
                     scopes =
                         scopes === undefined || won.value.reset
                             ? await this.#readScopes(subscription)
@@ -1463,6 +1474,13 @@ export class ObjectSource {
         } finally {
             stopOutcomes?.(outcomes.splice(0));
             stop();
+
+            // settle the page read ahead
+            await next.then(([read]) => {
+                if (read.status === "rejected" && read.reason !== signal.reason) {
+                    throw read.reason;
+                }
+            });
             await iterator.return?.(undefined);
             await demand?.end();
         }
@@ -2003,6 +2021,15 @@ export class ObjectSource {
         );
     }
 
+    /** Take a settled read's value, rethrowing its failure. */
+    static #take<Value>([read]: [PromiseSettledResult<Value>]): Value {
+        if (read.status === "rejected") {
+            throw read.reason;
+        }
+
+        return read.value;
+    }
+
     /** Interleave a stream's pages with the readable objects' events, once it yielded a page. */
     async *#interleave(
         pages: AsyncGenerator<sync.Page>,
@@ -2014,7 +2041,7 @@ export class ObjectSource {
         const readable = new Map<string, boolean>();
         let decider = audience.authorization;
         let last: sync.Page | undefined;
-        let next = pages.next();
+        let next = Promise.allSettled([pages.next()]);
         try {
             while (!signal.aborted) {
                 // wait for the next page, or for events once a page gave their position
@@ -2022,7 +2049,10 @@ export class ObjectSource {
                     last !== undefined && events.received.length > 0
                         ? { kind: "events" as const }
                         : await Promise.race([
-                              next.then((page) => ({ kind: "page" as const, page })),
+                              next.then((reads) => ({
+                                  kind: "page" as const,
+                                  page: ObjectSource.#take(reads),
+                              })),
                               ...(last === undefined
                                   ? []
                                   : [
@@ -2038,7 +2068,7 @@ export class ObjectSource {
                         return;
                     }
                     last = arrived.page.value;
-                    next = pages.next();
+                    next = Promise.allSettled([pages.next()]);
                     yield arrived.page.value;
                     continue;
                 }
@@ -2066,6 +2096,12 @@ export class ObjectSource {
                 }
             }
         } finally {
+            // settle the page read ahead
+            await next.then(([read]) => {
+                if (read.status === "rejected" && read.reason !== signal.reason) {
+                    throw read.reason;
+                }
+            });
             await pages.return(undefined);
         }
     }

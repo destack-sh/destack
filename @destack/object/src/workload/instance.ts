@@ -1,5 +1,5 @@
 import { TelemetryScope } from "@destack/telemetry";
-import { untilAborted, type Environment } from "@destack/environment";
+import { abortable, type Environment } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { present, Uuid } from "@destack/schema";
 import { ObjectError } from "../error/error.ts";
@@ -148,7 +148,7 @@ export class WorkloadInstance implements AsyncDisposable {
                     this.#instruments.captureException(error, { isEscaped: true }),
                 );
             this.#draining.add(draining);
-            void draining.then(() => this.#draining.delete(draining));
+            draining.then(() => this.#draining.delete(draining)).catch(reportError);
         })();
         this.#starting = starting.finally(() => {
             this.#starting = undefined;
@@ -351,16 +351,21 @@ class WorkloadStart {
         // wait for the start's turn
         const { options, clock, activation } = this.#serving;
         const signal = AbortSignal.any([this.#controller.signal, this.#stopping.signal]);
-        await untilAborted(activation, signal);
-        if (store === undefined || signal.aborted) {
-            return;
-        }
-
-        // run the loop, capturing its failure and marking every server down
-        const alarm = clock?.alarm(`store/${Uuid.v4(options.environment.random)}`);
         try {
-            await store.run(signal, { sets, ...(alarm === undefined ? {} : { alarm }) });
+            await abortable(activation, signal);
+
+            // run the loop
+            if (store !== undefined) {
+                const alarm = clock?.alarm(`store/${Uuid.v4(options.environment.random)}`);
+                await store.run(signal, { sets, ...(alarm === undefined ? {} : { alarm }) });
+            }
         } catch (error) {
+            // end once stopped
+            if (error === signal.reason) {
+                return;
+            }
+
+            // capture the failure and mark every server down
             this.#instruments.captureException(error, { isEscaped: true });
 
             // say why with the failure's causes, which a caller of a down server reads
@@ -447,7 +452,7 @@ class WorkloadStart {
                     this.#instruments.captureException(error, { isEscaped: true }),
                 );
             this.#draining.add(draining);
-            void draining.then(() => this.#draining.delete(draining));
+            draining.then(() => this.#draining.delete(draining)).catch(reportError);
         }
     }
 

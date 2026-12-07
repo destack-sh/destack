@@ -10,7 +10,7 @@ import {
 } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 import { Failure } from "@destack/error";
-import { waitAborted } from "@destack/environment";
+import { waitAborted, TaskGroup } from "@destack/environment";
 import type { ApplyResult, PushResult } from "./replica.ts";
 import { Observable } from "../client/observable.ts";
 
@@ -67,6 +67,8 @@ export class ObjectConnectionSet {
     readonly connection = new Observable<ObjectConnectionState>("connecting");
     /** Each followed connection's latest state. */
     readonly #states = new Map<Observable<ObjectConnectionState>, ObjectConnectionState>();
+    /** The watches of the followed connections. */
+    readonly #tasks = new TaskGroup();
 
     /** Follow a remote's connection until the signal aborts, once for each connection. */
     add(connection: Observable<ObjectConnectionState>, signal: AbortSignal): void {
@@ -77,14 +79,27 @@ export class ObjectConnectionSet {
         this.#states.set(connection, connection.value);
 
         // combine the states at each change, dropping the connection once it stops
-        void (async () => {
-            for await (const state of connection.watch(signal)) {
-                this.#states.set(connection, state);
+        this.#tasks.run(async (closing) => {
+            try {
+                for await (const state of connection.watch(AbortSignal.any([closing, signal]))) {
+                    this.#states.set(connection, state);
+                    this.#combine();
+                }
+            } catch (error) {
+                // end once the caller stops following
+                if (error !== signal.reason) {
+                    throw error;
+                }
+            } finally {
+                this.#states.delete(connection);
                 this.#combine();
             }
-            this.#states.delete(connection);
-            this.#combine();
-        })();
+        });
+    }
+
+    /** Stop following the connections. */
+    async close(): Promise<void> {
+        await this.#tasks.close();
     }
 
     /** Take the combined state of the followed connections, connecting without any. */

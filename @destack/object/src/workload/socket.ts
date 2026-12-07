@@ -196,7 +196,7 @@ export class Hibernation {
     attach(id: string, attachment: JsonValue): void {
         const url = `${this.#host.url}/${encodeURIComponent(id)}`;
         const body = JSON.stringify(attachment);
-        void this.#enqueue(id, { method: "PUT", body }, url);
+        this.#enqueue(id, { method: "PUT", body }, url).catch(reportError);
     }
 
     /** Hand a handler a socket event the host delivered, settling once its sends arrived. */
@@ -251,11 +251,13 @@ export class Hibernation {
         this.#pending.set(id, settled);
 
         // forget a socket's queue once its last send or close settled
-        void settled.then(() => {
-            if (this.#pending.get(id) === settled) {
-                this.#pending.delete(id);
-            }
-        });
+        settled
+            .then(() => {
+                if (this.#pending.get(id) === settled) {
+                    this.#pending.delete(id);
+                }
+            })
+            .catch(reportError);
 
         return settled;
     }
@@ -619,11 +621,13 @@ export class HibernationHost {
         this.#delivering.set(socket, delivered);
 
         // forget a socket's queue once its last event arrived
-        void delivered.then(() => {
-            if (this.#delivering.get(socket) === delivered) {
-                this.#delivering.delete(socket);
-            }
-        });
+        delivered
+            .then(() => {
+                if (this.#delivering.get(socket) === delivered) {
+                    this.#delivering.delete(socket);
+                }
+            })
+            .catch(reportError);
     }
 
     /** Hand a hibernated socket's message to its instance, answering the declared text itself. */

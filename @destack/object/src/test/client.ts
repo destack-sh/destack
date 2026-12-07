@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import type { Scenario, SetStep } from "@destack/scenario";
 import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry, Simulation } from "@destack/environment/simulation";
@@ -243,11 +244,10 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         this.#disposables.defer(() => client.$close());
 
         // push and follow until disposal
-        const stopping = new AbortController();
-        const running = client.$run(stopping.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => client.$run(signal));
         this.#disposables.defer(async () => {
-            stopping.abort();
-            await running;
+            await tasks.close();
         });
 
         return { client, queries: new Map() };

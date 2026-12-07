@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import {
     TestObjectStore,
     testSimulation,
@@ -255,10 +256,11 @@ test("list published objects from another space", async () => {
     // sync the reader's replicas while the test runs
     const syncing = new AbortController();
     const loop = new ControlLoop(database.database, [reader.syncing()]);
-    const running = loop.run(syncing.signal);
+    const tasks = new TaskGroup(syncing.signal);
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
         syncing.abort();
-        await running;
+        await tasks.join();
     });
 
     // follow the universe's notes as grace through the reader

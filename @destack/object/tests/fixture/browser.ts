@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import type { DatabaseConnection } from "@destack/db/database";
 import { broadcastChannel, connectWasmSqlite, WasmClient } from "@destack/db/browser";
 import type { SimulatedBrowserEnvironment } from "@destack/environment/browser/simulation";
@@ -46,12 +47,11 @@ export function deviceWorker(options: {
 
         // run it until the leading tab stops it
         options.served?.(device);
-        const stopping = new AbortController();
-        const running = device.run(stopping.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => device.run(signal));
 
         return async () => {
-            stopping.abort();
-            await running;
+            await tasks.close();
             await device.close();
         };
     };

@@ -180,21 +180,24 @@ export class UndoStack {
         let last = await this.#history();
         yield last;
 
-        // yield them again after each commit that changes them
+        // yield them again after each change
         const isSame = (next: UndoHistory) =>
             next.canUndo === last.canUndo &&
             next.canRedo === last.canRedo &&
             next.groups.length === last.groups.length &&
             next.groups.every((group, position) => group === last.groups[position]);
-        while (
+        while (!signal.aborted) {
+            // wait for a change
             await this.client.$database.log.waitUntil(
                 async () => !isSame(await this.#history()),
                 signal,
-            )
-        ) {
+            );
+
+            // yield the history
             last = await this.#history();
             yield last;
         }
+        signal.throwIfAborted();
     }
 
     /** Push an undoable mutation, returning composed steps when it composes into the latest. */

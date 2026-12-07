@@ -36,7 +36,7 @@ import { spacePrincipal, space, openSpace } from "../test/space.ts";
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
 import { calledPath, tapSocket } from "../../tests/fixture/socket.ts";
 import { userContext, users, userName } from "../../tests/fixture/user.ts";
-import { Environment } from "@destack/environment";
+import { Environment, TaskGroup } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { TestRemote } from "../test/publisher.ts";
@@ -288,10 +288,11 @@ async function followChain(
     // run the store's replicas until the test ends: its consumer lists them, its controller follows each
     const controller = new AbortController();
     const loop = new ControlLoop(database, [replica.syncing()]);
-    const running = loop.run(controller.signal);
+    const tasks = new TaskGroup(controller.signal);
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
         controller.abort();
-        await running;
+        await tasks.join();
     });
 
     // wait for the requested replicas until the scopes their rows bring request no more, each at the home's head
@@ -331,12 +332,11 @@ async function openRoom(world: Environment, served: Awaited<ReturnType<typeof se
     const live = client.preference.findMany().subscribe();
 
     // follow and push until the test ends
-    const controller = new AbortController();
-    const loops = client.$run(controller.signal);
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$run(signal));
     const failures = () => worldTelemetry(world).exceptions();
     onTestFinished(async () => {
-        controller.abort();
-        await loops;
+        await loops.close();
         await client.$close();
         await storage.close();
     });
@@ -360,13 +360,10 @@ async function setTheme(home: ObjectStore, value: string): Promise<Identifier<"p
 
 /** Wait until a client's database meets a condition, failing after the replica's bound. */
 async function waitFor(client: DeviceReplica, condition: () => Promise<boolean>): Promise<void> {
-    const isMet = await client.$database.log.waitUntil(
+    await client.$database.log.waitUntil(
         condition,
         client.$environment.clock.timeout(REPLICA_MILLISECONDS),
     );
-    if (!isMet) {
-        throw new Error("the client's replica never met the condition");
-    }
 }
 
 /** Wait until the client's replica has no queued mutation, its home's commits streamed back. */
@@ -480,12 +477,11 @@ test("read universe rows through a room", async () => {
     });
 
     // follow her person through the room until it arrives
-    const controller = new AbortController();
-    const loops = client.$run(controller.signal);
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$run(signal));
     const failures = () => worldTelemetry(world).exceptions();
     onTestFinished(async () => {
-        controller.abort();
-        await loops;
+        await loops.close();
         await client.$close();
     });
     const live = client.person.findMany({ scopes: "every", where: { id: personId } }).subscribe();
@@ -519,12 +515,11 @@ test("read one's own universe row", async () => {
     });
 
     // follow her person until it arrives
-    const controller = new AbortController();
-    const loops = client.$run(controller.signal);
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$run(signal));
     const failures = () => worldTelemetry(world).exceptions();
     onTestFinished(async () => {
-        controller.abort();
-        await loops;
+        await loops.close();
         await client.$close();
     });
     const live = client.person.findMany({ scopes: "every", where: { id: personId } }).subscribe();
@@ -640,13 +635,10 @@ test("wait for an outside home commit", async () => {
     const head = await served.homeDatabase.log.position();
 
     // wait through the room's store for the home's head, far within the feed's heartbeat
-    const isCaughtUp = await served.replica.wait(
+    await served.replica.wait(
         { scope: personId, ...head },
         world.clock.timeout(CONFIRM_MILLISECONDS),
     );
-
-    // arrive at the position by the home's confirmation
-    expect(isCaughtUp).toBe(true);
 });
 
 test("wait for a watermark elsewhere", async () => {
@@ -658,12 +650,10 @@ test("wait for a watermark elsewhere", async () => {
     const head = await served.replica.database.log.position();
 
     // arrive at it on the store's log, far within the feed's heartbeat
-    expect(
-        await served.replica.wait(
-            { scope: roomId, ...head },
-            world.clock.timeout(CONFIRM_MILLISECONDS),
-        ),
-    ).toBe(true);
+    await served.replica.wait(
+        { scope: roomId, ...head },
+        world.clock.timeout(CONFIRM_MILLISECONDS),
+    );
 });
 
 test("end a late watermark wait with the caller's abort", async () => {
@@ -944,11 +934,10 @@ test("forward writes to a moved scope", async () => {
             environment,
         }),
     });
-    const stopping = new AbortController();
-    const running = client.$run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
     });
 
     // confirm the note only on the new machine, without a captured failure
@@ -1009,11 +998,10 @@ test("follow a moved scope separately", async () => {
         caller: principal.user.reference("universe", users.alice),
         remote: connection,
     });
-    const stopping = new AbortController();
-    const running = client.$run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
     });
     await client.note.create({ title: "Ideas" });
     await other.describe();
@@ -2265,20 +2253,22 @@ test("watch queries until aborted", async () => {
         ];
     };
 
-    // see both notebooks and both edits once the second arrives, then nothing after the abort
+    // see both notebooks and both edits once the second arrives, then the abort's reason
     await create("Travel");
     await create("Work");
     await record("edit-01996ab0-0000-7000-8000-0000000000e1", "Draft");
     await record("edit-01996ab0-0000-7000-8000-0000000000e2", "Final");
     const seen = [await named(), await joined()];
     watching.abort();
-    const ended = [(await names.next()).done, (await together.next()).done];
+    const ended = await Promise.all(
+        [names.next(), together.next()].map((next) => next.catch((error: unknown) => error)),
+    );
     expect({ seen, ended }).toEqual({
         seen: [
             ["Travel", "Work"],
             [["Travel", "Work"], ["Plan"], ["Draft", "Final"]],
         ],
-        ended: [true, true],
+        ended: [watching.signal.reason, watching.signal.reason],
     });
 });
 
@@ -2347,10 +2337,11 @@ test("fail queries the source refuses", async () => {
         ),
     });
     const stopping = new AbortController();
-    const running = client.$run(stopping.signal);
+    const tasks = new TaskGroup(stopping.signal);
+    tasks.run((signal) => client.$run(signal));
     onTestFinished(async () => {
         stopping.abort();
-        await running;
+        await tasks.join();
         await client.$close();
         await storage.close();
     });
@@ -2459,11 +2450,10 @@ test("back off after dropped connections", async () => {
         remote,
     });
     client.note.findMany().subscribe();
-    const stopping = new AbortController();
-    const running = client.$run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
     });
 
     // confirm the note after two captured failures with doubling retry waits, moving time for them
@@ -2531,11 +2521,10 @@ test("reject a step-up refusal once", async () => {
         remote,
     });
     client.note.findMany().subscribe();
-    const stopping = new AbortController();
-    const running = client.$run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
     });
 
     // reject the refused note without a retry, then confirm the next one

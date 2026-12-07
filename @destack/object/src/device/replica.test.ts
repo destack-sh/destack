@@ -4,7 +4,7 @@ import { expect, test, onTestFinished, refusal } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { field } from "../field/index.ts";
 import { defineObject, ObjectType } from "../object/index.ts";
-import { type Clock, Environment } from "@destack/environment";
+import { type Clock, Environment, TaskGroup } from "@destack/environment";
 import {
     testSimulation,
     testIdentity,
@@ -1189,8 +1189,9 @@ test("undo a bulk creation", async () => {
         remote: served.as(users.alice).connect(labels, { scope: spaceId }),
     });
     client.$collection(label).findMany().subscribe();
-    const stopping = new AbortController();
-    const loops = [client.$follow(stopping.signal), client.$push(stopping.signal)];
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$follow(signal));
+    tasks.run((signal) => client.$push(signal));
 
     // create two labels under the identifiers the device predicted
     const created = client.label.createMany({
@@ -1205,8 +1206,7 @@ test("undo a bulk creation", async () => {
 
     // undo the creation into the trash on the device and through the server
     await client.$undoStack.undo();
-    stopping.abort();
-    await Promise.all(loops);
+    await tasks.close();
     expect([
         before,
         await labelsIn(client.$database),
@@ -1450,8 +1450,9 @@ test("perform an action as one", async () => {
     });
     onTestFinished(() => client.$close());
     client.$collection(job).findMany().subscribe();
-    const stopping = new AbortController();
-    const loops = [client.$follow(stopping.signal), client.$push(stopping.signal)];
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$follow(signal));
+    tasks.run((signal) => client.$push(signal));
     const ids: string[] = [];
     for (const name of ["Paint", "Sweep", "Mend"]) {
         const created = client.job.create({ name });
@@ -1480,8 +1481,7 @@ test("perform an action as one", async () => {
     const [, , third] = ids;
     await client.$call(job, "grab", { id: third ?? "" });
     await expect.poll(async () => (await state())[0]).toEqual(["Mend", "taken", users.alice]);
-    stopping.abort();
-    await Promise.all(loops);
+    await tasks.close();
 
     expect({ predicted, undone, refused, stored: await state() }).toEqual({
         // both taken at once, before the store confirmed
@@ -1567,11 +1567,10 @@ test.for([
             caller,
             remote,
         });
-        const controller = new AbortController();
-        const following = client.$follow(controller.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => client.$follow(signal));
         onTestFinished(async () => {
-            controller.abort();
-            await following;
+            await tasks.close();
             await client.$close();
         });
 

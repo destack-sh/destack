@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { isDeepStrictEqual } from "node:util";
 import type { Environment } from "@destack/environment";
 import { principal } from "@destack/access";
@@ -497,11 +498,9 @@ async function openDevice(
         remote,
     });
     client.order.findMany().subscribe();
-    const controller = new AbortController();
-    const loops: Promise<void>[] = [];
+    const tasks = new TaskGroup();
     onTestFinished(async () => {
-        controller.abort();
-        await Promise.all(loops);
+        await tasks.close();
         await storage.close();
     });
 
@@ -519,7 +518,8 @@ async function openDevice(
         client,
         numbers,
         online: () => {
-            loops.push(client.$push(controller.signal), client.$follow(controller.signal));
+            tasks.run((signal) => client.$push(signal));
+            tasks.run((signal) => client.$follow(signal));
         },
         waitFor: async (expected: readonly (readonly [number, number | null])[]) => {
             const isReached = async () => isDeepStrictEqual(await numbers(), expected);

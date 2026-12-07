@@ -105,7 +105,7 @@ export class ObjectConnectionServer {
     /** Count a call as running until it settles. */
     #track(running: Promise<void>): void {
         this.#running.add(running);
-        void running.finally(() => this.#running.delete(running));
+        running.finally(() => this.#running.delete(running)).catch(reportError);
     }
 
     /** Answer one call in its own context: the upgrade's caller, the call's headers and abort. */

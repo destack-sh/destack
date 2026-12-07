@@ -206,8 +206,8 @@ class Replica<
     readonly #connections: ObjectConnectionSet;
     /** The refusal the queries open now fail with once the source refuses a follow for good. */
     #refusal = new FollowRefusal();
-    /** Settles once the replica has the caller's access rows, or false once the client closes. */
-    #accessed: Promise<boolean> | undefined;
+    /** Settles once the replica has the caller's access rows. */
+    #accessed: Promise<void> | undefined;
     /** The open followed queries. */
     readonly #subscriptions = new Set<StorageFollow>();
     /** The unfollows of closed queries still under way. */
@@ -549,11 +549,11 @@ class Replica<
 
         // push and follow until then, capturing a failure that ends the loops
         const stopping = new AbortController();
-        const running = client
-            .$run(stopping.signal)
-            .catch((error: unknown) =>
-                client.#instruments.captureException(error, { isEscaped: true }),
-            );
+        const running = client.$run(stopping.signal).catch((error: unknown) => {
+            if (error !== stopping.signal.reason) {
+                client.#instruments.captureException(error, { isEscaped: true });
+            }
+        });
         stack.defer(async () => {
             stopping.abort();
             await running;
@@ -933,10 +933,10 @@ class Replica<
     /** Close the client and fail unsettled mutations. */
     async $close(): Promise<void> {
         // stop the scope's queries, closing the outbox when the client owns the store
-        this.#closing.abort();
+        this.#closing.abort(new DOMException("the client closed", "AbortError"));
         this.#stopRefusals();
         await Promise.all([
-            ...(this.#base === undefined ? [this.#outbox.close()] : []),
+            ...(this.#base === undefined ? [this.#outbox.close(), this.#connections.close()] : []),
             ...[...this.#subscriptions].map((subscribed) => subscribed.done),
             ...this.#unfollows,
         ]);
@@ -980,6 +980,7 @@ class Replica<
                     yield event;
                 }
             }
+            signal.throwIfAborted();
         } finally {
             signal.removeEventListener("abort", abort);
             stop();
@@ -1083,7 +1084,8 @@ class Replica<
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) => this.#watch(named, compiled, stop),
-                    [signal, this.#closing.signal],
+                    signal,
+                    this.#closing.signal,
                 ),
             close: () => followed.close(),
         };
@@ -1122,7 +1124,8 @@ class Replica<
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) => this.#watchResults(named, compiled, stop),
-                    [signal, this.#closing.signal],
+                    signal,
+                    this.#closing.signal,
                 ),
             close: () => followed.close(),
         };
@@ -1137,17 +1140,20 @@ class Replica<
         // follow the storage query and its lookups
         const { split, compiled } = this.#prepare(object, query);
         const closed = new AbortController();
-        const subscribed = this.#subscribe(
-            split,
-            AbortSignal.any([closed.signal, this.#closing.signal]),
-        );
+        const signal = AbortSignal.any([closed.signal, this.#closing.signal]);
+        const subscribed = this.#subscribe(split, signal);
         this.#subscriptions.add(subscribed);
 
         // settle once the replica has the query, and the caller's access for objects it follows, or refused
         const refusal = this.#refusal;
         const accessed = object.storage === "local" ? true : this.#access();
         const replicated = Promise.all([subscribed.ready, accessed]).then(() => {});
-        const ready = Promise.race([replicated, refusal.failed]);
+        const ready = Promise.race([replicated, refusal.failed]).catch((error: unknown) => {
+            // settle once closed
+            if (error !== signal.reason) {
+                throw error;
+            }
+        });
         ready.catch(() => {});
 
         return {
@@ -1156,7 +1162,7 @@ class Replica<
             ready,
             close: async () => {
                 // stop following
-                closed.abort();
+                closed.abort(new DOMException("the query closed", "AbortError"));
                 await subscribed.done;
                 this.#subscriptions.delete(subscribed);
 
@@ -1428,9 +1434,9 @@ class Replica<
         return this.#outbox.waiting;
     }
 
-    /** Settle once the replica has the caller's access rows, or once the client closes. */
+    /** Settle once the replica has the caller's access rows. */
     get $ready(): Promise<void> {
-        return this.#access().then(() => {});
+        return this.#access();
     }
 
     /** Describe the client for inspection. */
@@ -1558,8 +1564,8 @@ class Replica<
         }
     }
 
-    /** Wait until the replica has the caller's access rows, once for every query. */
-    #access(): Promise<boolean> {
+    /** Wait until the replica has the caller's access rows. */
+    #access(): Promise<void> {
         const isAccessed = async () => (await this.$access.position(this.$database)) !== undefined;
         this.#accessed ??= this.$database.log.waitUntil(isAccessed, this.#closing.signal);
 
@@ -1590,7 +1596,7 @@ class Replica<
             const scopes = canonicalize(await this.$replica.chain(this.$database));
             const read = await this.#read(query);
 
-            // watch over them until the replica reads others
+            // watch them until they change
             const rescoping = new AbortController();
             const stopped = AbortSignal.any([signal, rescoping.signal]);
             const isRescoped = async () =>
@@ -1598,16 +1604,22 @@ class Replica<
             const watching = new sync.ReplicaSet(this.$database)
                 .waitMarked(isRescoped, stopped)
                 .then(
-                    (isChanged) => isChanged && rescoping.abort(),
+                    () => rescoping.abort(),
                     () => rescoping.abort(),
                 );
             try {
                 yield* watch(name, read, stopped);
+            } catch (error) {
+                // read again once rescoped
+                if (error !== rescoping.signal.reason) {
+                    throw error;
+                }
             } finally {
                 rescoping.abort();
                 await watching;
             }
         }
+        signal.throwIfAborted();
     }
 
     /** Widen a durable query to every scope of its type the replica last read. */
@@ -1822,7 +1834,7 @@ class Replica<
 
         return {
             named,
-            ready: Promise.race([ready, done.then(() => replicated)]),
+            ready: replicated.then(async () => await Promise.race([ready, done])),
             done,
             unfollow: async (ttl) => {
                 // unfollow the query's key and its lookups'
@@ -2286,12 +2298,27 @@ class FollowRefusal {
         return new FollowRefusal();
     }
 
-    /** Yield a watch until a signal or the refusal stops it, then throw the refusal. */
+    /** Yield a watch until aborted, ending once the replica closes and throwing a refusal. */
     async *watch<Value>(
         watch: (signal: AbortSignal) => AsyncGenerator<Value>,
-        signals: readonly AbortSignal[],
+        signal: AbortSignal,
+        closing: AbortSignal,
     ): AsyncGenerator<Value> {
-        yield* watch(AbortSignal.any([...signals, this.#stopping.signal]));
+        const stopping = this.#stopping.signal;
+        try {
+            yield* watch(AbortSignal.any([signal, closing, stopping]));
+        } catch (error) {
+            // end once the replica closes, unless the caller stopped too
+            if (error === closing.reason) {
+                signal.throwIfAborted();
+
+                return;
+            }
+            // rethrow every failure besides the refusal's stop
+            else if (error !== stopping.reason) {
+                throw error;
+            }
+        }
         if (this.#refused !== undefined) {
             throw this.#refused.error;
         }

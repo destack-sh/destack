@@ -21,13 +21,13 @@ export class BrowserDevice<
     /** The device's client of each other scope its tabs opened, by scope. */
     readonly #scopes: Map<string, Promise<DeviceReplica<Objects>>>;
     /** Stop answering the tabs. */
-    readonly #stop: () => void;
+    readonly #stop: () => Promise<void>;
 
     /** Serve the clients of the tabs' scopes on a channel. */
     private constructor(
         client: DeviceReplica<Objects>,
         scopes: Map<string, Promise<DeviceReplica<Objects>>>,
-        stop: () => void,
+        stop: () => Promise<void>,
     ) {
         this.client = client;
         this.#scopes = scopes;
@@ -91,18 +91,25 @@ export class BrowserDevice<
     }
 
     /** Open the device a starting tab asks for, tell the tab it serves or why not, and run it. */
-    static answer(
+    static async answer(
         scope: DeviceWorkerScope,
         open: (message: unknown) => Promise<BrowserDevice>,
         message: unknown,
-    ): void {
-        open(message).then(
-            (device) => {
-                scope.postMessage({ kind: "serving" });
-                void device.run(new AbortController().signal);
-            },
-            (error: unknown) => scope.postMessage(BrowserDevice.failed(error)),
+    ): Promise<void> {
+        // tell the tab why the device does not serve
+        const opened = await open(message).then(
+            (device) => ({ device }),
+            (error: unknown) => ({ error }),
         );
+        if ("error" in opened) {
+            scope.postMessage(BrowserDevice.failed(opened.error));
+
+            return;
+        }
+
+        // serve until the worker ends
+        scope.postMessage({ kind: "serving" });
+        await opened.device.run(new AbortController().signal);
     }
 
     /** Write the message telling a starting tab why its device does not serve. */
@@ -116,16 +123,18 @@ export class BrowserDevice<
     /** Push the tabs' writes and follow their queries until aborted, capturing a final failure. */
     async run(signal: AbortSignal): Promise<void> {
         await this.client.$run(signal).catch((error: unknown) => {
-            TelemetryScope.of(
-                import.meta.destack.package,
-                this.client.$environment.telemetry,
-            ).captureException(error, { isEscaped: true });
+            if (error !== signal.reason) {
+                TelemetryScope.of(
+                    import.meta.destack.package,
+                    this.client.$environment.telemetry,
+                ).captureException(error, { isEscaped: true });
+            }
         });
     }
 
     /** Stop answering the tabs and close the clients. */
     async close(): Promise<void> {
-        this.#stop();
+        await this.#stop();
         for (const opened of this.#scopes.values()) {
             await (await opened).$close();
         }

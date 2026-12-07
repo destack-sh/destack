@@ -462,12 +462,11 @@ test("linger after close", async () => {
         name: "Later",
     });
     const database = device.client.$database;
-    const isReceived = await database.log.waitUntil(
+    await database.log.waitUntil(
         async () =>
             (await database.select().from(notebook.table)).some((row) => row.name === "Later"),
         environment.clock.timeout(4000),
     );
-    expect(isReceived).toBe(true);
 });
 
 test("evict past the storage budget", async () => {
@@ -502,17 +501,11 @@ test("evict past the storage budget", async () => {
     // evict notebooks beyond the budget, and home once released
     const waiting = new AbortController();
     onTestFinished(() => waiting.abort());
-    const isEvicted = await database.log.waitUntil(
-        async () => (await names()).length === 1,
-        waiting.signal,
-    );
+    await database.log.waitUntil(async () => (await names()).length === 1, waiting.signal);
     const remaining = await names();
     await device.client.$release(notebook, home);
-    const isReleased = await database.log.waitUntil(
-        async () => (await names()).length === 0,
-        waiting.signal,
-    );
-    expect([refused, isEvicted, remaining, isReleased]).toEqual([
+    await database.log.waitUntil(async () => (await names()).length === 0, waiting.signal);
+    expect([refused, remaining]).toEqual([
         [
             {
                 scope: "@destack/db",
@@ -521,9 +514,7 @@ test("evict past the storage budget", async () => {
                     "local replica has 3 rows, more than 2, for open and forever followed queries",
             },
         ],
-        true,
         ["Home"],
-        true,
     ]);
 });
 

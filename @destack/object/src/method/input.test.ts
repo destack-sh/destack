@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { testSimulation, testEvents, serversOf, auditedCalls } from "../test/index.ts";
 import { ObjectStore } from "../server/store.ts";
 import { AccessContext, Caller, none, through } from "@destack/access";
@@ -123,12 +124,11 @@ test("hide sensitive input everywhere", async () => {
         );
 
     // run the store's controllers until they settle, then flush the telemetry
-    const stopping = new AbortController();
     const loop = new ControlLoop(store.database, store.control());
-    const running = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     await loop.idle();
-    stopping.abort();
-    await running;
+    await tasks.close();
     await telemetry.flush();
 
     // read every place a call leaves a trace

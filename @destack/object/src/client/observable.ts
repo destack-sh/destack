@@ -20,9 +20,10 @@ export class Observable<Value> {
                 throw new Error("snapshot subscription closed without a value");
             }
         }
+        signal.throwIfAborted();
     }
 
-    /** Yield the combined latest values of several streams, once each has one. */
+    /** Yield the latest values of several streams, once each has one. */
     static async *latest<Value, Combined>(
         streams: readonly AsyncIterator<Value>[],
         combine: (values: readonly Value[]) => Combined,
@@ -41,17 +42,24 @@ export class Observable<Value> {
                 .next()
                 .then((result) => ({ index, result }));
         const pending = new Map(streams.map((_, index) => [index, next(index)]));
-        while (pending.size > 0) {
-            // yield once every stream has a value, reading on only once the reader does
-            const { index, result } = await Promise.race(pending.values());
-            if (result.done === true) {
-                pending.delete(index);
-            } else {
-                values.set(index, result.value);
-                if (values.size === streams.length) {
-                    yield combine(streams.map((_, position) => found(values, position)));
+        try {
+            while (pending.size > 0) {
+                // yield once every stream has a value
+                const { index, result } = await Promise.race(pending.values());
+                if (result.done === true) {
+                    pending.delete(index);
+                } else {
+                    values.set(index, result.value);
+                    if (values.size === streams.length) {
+                        yield combine(streams.map((_, position) => found(values, position)));
+                    }
+                    pending.set(index, next(index));
                 }
-                pending.set(index, next(index));
+            }
+        } finally {
+            // drop the reads the reader left
+            for (const reading of pending.values()) {
+                reading.catch(() => undefined);
             }
         }
     }
@@ -149,5 +157,6 @@ export class Observable<Value> {
                 signal?.removeEventListener("abort", wake);
             }
         }
+        signal?.throwIfAborted();
     }
 }

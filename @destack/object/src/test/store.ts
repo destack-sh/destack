@@ -158,9 +158,11 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         this.#sockets = new ObjectConnectionHost(store.environment.telemetry);
 
         // run the store's jobs, failing the world once the loop fails
-        this.#running = store
-            .run(this.#stopping.signal)
-            .catch((error: unknown) => this.#fail(error));
+        this.#running = store.run(this.#stopping.signal).catch((error: unknown) => {
+            if (error !== this.#stopping.signal.reason) {
+                this.#fail(error);
+            }
+        });
 
         // refuse the failures no test took last, after closing the servers and the loop first on disposal
         this.#disposables.defer(() => this.telemetry[Symbol.dispose]());
@@ -200,7 +202,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         for (const [, server] of replaced) {
             const draining = server.close().catch((error: unknown) => this.#fail(error));
             this.#draining.add(draining);
-            void draining.then(() => this.#draining.delete(draining));
+            draining.then(() => this.#draining.delete(draining)).catch(reportError);
         }
     }
 

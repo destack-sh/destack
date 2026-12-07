@@ -42,7 +42,7 @@ import { testCallKey, testServerContext, testKeys } from "@destack/object/test";
 import { MemoryBuild } from "@destack/package/test";
 import { implementPackage, ObjectStore, type MountFetch, type ObjectPackage } from "./index.ts";
 import { spaceId } from "../../tests/fixture/device.ts";
-import { Environment } from "@destack/environment";
+import { Environment, TaskGroup } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { pagesPackage, page, pageDatabase } from "../../tests/fixture/page.ts";
@@ -1682,11 +1682,10 @@ async function openClient(world: Environment, name: Identifier<"user">, remote: 
     });
 
     // push and follow until the test finishes
-    const stop = new AbortController();
-    const running = client.$run(stop.signal);
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$run(signal));
     onTestFinished(async () => {
-        stop.abort();
-        await running;
+        await loops.close();
         await client.$close();
     });
 

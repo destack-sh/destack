@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { worldTelemetry } from "../test/world.ts";
 import {
     testSimulation,
@@ -350,11 +351,10 @@ test("reconcile on gate change", async () => {
         origin: { package: reminder.package },
     });
     const loop = new ControlLoop(database, store.control());
-    const stopping = new AbortController();
-    const running = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
     });
     const mutate = (calls: Parameters<typeof store.mutate>[1]["calls"]) =>
         store.mutate(userContext(users.frank, spaceId, { environment: world }).access(), {
@@ -436,11 +436,10 @@ test("wake on another type's conditions, refuse its own", async () => {
     // create a gate naming tea, then decide its condition alone
     const store = await open([watching, gate]);
     const loop = new ControlLoop(database, store.control());
-    const stopping = new AbortController();
-    const running = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
     });
     const access = userContext(users.frank, spaceId, { environment: world }).access();
     await store.mutate(access, {
@@ -562,11 +561,10 @@ test("record lasting reconcile failures", async () => {
         origin: { package: gate.package },
     });
     const loop = new ControlLoop(database, store.control());
-    const stopping = new AbortController();
-    const running = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
     });
 
     // create a refused gate and an unavailable one, each failing its reconcile
@@ -635,11 +633,10 @@ test("trace each pass with its type and controller", async () => {
         origin: { package: gate.package },
     });
     const loop = new ControlLoop(database, store.control());
-    const stopping = new AbortController();
-    const running = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
     });
 
     // create a gate whose reconcile fails a parse
@@ -717,11 +714,10 @@ test("reconcile changes during a pass", async () => {
         origin: { package: gate.package },
     });
     const loop = new ControlLoop(database, store.control());
-    const stopping = new AbortController();
-    const running = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
     });
 
     // create a held gate, and open it while its first pass waits
@@ -779,11 +775,10 @@ test("record lasting projection failures", async () => {
         origin: { package: latch.package },
     });
     const loop = new ControlLoop(database, store.control());
-    const stopping = new AbortController();
-    const running = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
     });
 
     // create a refused latch, then open it
@@ -842,11 +837,10 @@ test("report projections on the object", async () => {
         origin: { package: lever.package },
     });
     const loop = new ControlLoop(database, store.control());
-    const stopping = new AbortController();
-    const running = loop.run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
     });
 
     // create a toggle and a refused lever on it, then open the lever

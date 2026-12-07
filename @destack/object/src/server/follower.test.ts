@@ -880,13 +880,10 @@ test("replicate people's profiles", async () => {
                 ),
         }),
     );
-    const { controller, running } = await followReplicas(replicating, {
+    const { tasks } = await followReplicas(replicating, {
         isFollowed: isUniverseKey,
     });
-    onTestFinished(async () => {
-        controller.abort();
-        await running;
-    });
+    onTestFinished(() => tasks.close());
     const replicated = async () => {
         await new ReplicaSet(spaceStorage.database).wait(
             Scope.universe.id,
@@ -1295,13 +1292,10 @@ async function follow(
     spaceStorage: DatabaseConnection,
 ): Promise<void> {
     // run the replica controller's key of the universe's rows
-    const { controller, running } = await followReplicas(replicating, {
+    const { tasks } = await followReplicas(replicating, {
         isFollowed: isUniverseKey,
     });
-    onTestFinished(async () => {
-        controller.abort();
-        await running;
-    });
+    onTestFinished(() => tasks.close());
 
     // wait for the replica to arrive at home
     await new ReplicaSet(spaceStorage).wait(

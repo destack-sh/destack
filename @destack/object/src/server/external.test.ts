@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { worldTelemetry } from "../test/world.ts";
 import {
     testSimulation,
@@ -218,11 +219,10 @@ test("read external objects", async () => {
         caller: principal.user.reference("universe", users.alice),
         remote: served.as(users.alice).connect(notebooks, { scope: spaceId }),
     });
-    const stopping = new AbortController();
-    const running = client.$run(stopping.signal);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
     onTestFinished(async () => {
-        stopping.abort();
-        await running;
+        await tasks.close();
         await client.$close();
     });
     const entries = client.entry.findMany().subscribe();

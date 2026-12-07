@@ -15,7 +15,7 @@ import { anyone, principal, LinkSecret, Role } from "@destack/access";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
-import { Environment } from "@destack/environment";
+import { Environment, TaskGroup } from "@destack/environment";
 import { ObjectStore } from "../server/store.ts";
 import { testLocal } from "../test/server.ts";
 
@@ -81,11 +81,11 @@ async function openDevice(world: Environment, user: Identifier<"user">, remote: 
 
     // replicate every page of the space, pushing and following until the test finishes
     client.page.findMany({ deleted: "include" }).subscribe();
-    const controller = new AbortController();
-    const loops = [client.$push(controller.signal), client.$follow(controller.signal)];
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$push(signal));
+    tasks.run((signal) => client.$follow(signal));
     onTestFinished(async () => {
-        controller.abort();
-        await Promise.all(loops);
+        await tasks.close();
         await storage.close();
     });
 

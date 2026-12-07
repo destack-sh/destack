@@ -96,7 +96,12 @@ export class TextDocument {
                 this.#taken = this.#reads;
                 this.#rebase(rows);
             }
-        })();
+        })().catch((error: unknown) => {
+            // end once closed
+            if (error !== this.#stop.signal.reason) {
+                throw error;
+            }
+        });
     }
 
     /** The text as it stands here, with the pending edits. */

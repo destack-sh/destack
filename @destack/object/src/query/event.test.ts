@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
 import { AccessContext, Caller, none, principal, relation, through } from "@destack/access";
 import { defineDatabase, TABLE } from "@destack/db";
@@ -414,11 +415,10 @@ test("follow visits on a client", async () => {
             .connect(present(servers[0], "the visits' server").implementation.package),
     });
     const followed = client.visit.findMany({ where: { page: "home" } }).subscribe();
-    let controller = new AbortController();
-    let following = client.$follow(controller.signal);
+    let tasks = new TaskGroup();
+    tasks.run((signal) => client.$follow(signal));
     onTestFinished(async () => {
-        controller.abort();
-        await following;
+        await tasks.close();
         await client.$close();
     });
     await followed.ready;
@@ -452,11 +452,10 @@ test("follow visits on a client", async () => {
     const received = await ids();
 
     // stop following, append another home visit, and catch up on it once following again
-    controller.abort();
-    await following;
+    await tasks.close();
     await visited(users.alice, "visit-01996ab0-0000-7000-8000-0000000000a5", "home");
-    controller = new AbortController();
-    following = client.$follow(controller.signal);
+    tasks = new TaskGroup();
+    tasks.run((signal) => client.$follow(signal));
     await storage.database.log.waitUntil(
         async () => (await ids()).length === 3,
         environment.clock.timeout(FOLLOW_MILLISECONDS),
