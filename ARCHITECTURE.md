@@ -36,7 +36,7 @@ What apps build on for shared work: stacks, connections, messages, notifications
 | [`@destack/workflow`](@destack/workflow) | Run durable functions step by step as objects of the space they run in. | Temporal, DBOS, Inngest, Restate |
 | [`@destack/message`](@destack/message) | Send messages on a channel, email, push, webhook or a desktop. | Standard Webhooks |
 | [`@destack/notification`](@destack/notification) | Declare notifications, notify recipients, watch objects and deliver them as messages. | Knock, Novu |
-| [`@destack/social`](@destack/social) | Attach comments, reactions, receipts, favourites, reviews and presence to any object, notifying mentioned and participating principals. | Liveblocks |
+| [`@destack/social`](@destack/social) | Attach comments, reactions, favourites, reviews and presence to any object, notifying mentioned and participating principals. | Liveblocks |
 | [`@destack/observability`](@destack/observability) | Query, follow and alert on the telemetry and analytics of Destack scopes, group their failures into issues, and measure what their spaces use. | Sentry, Grafana |
 | [`@destack/finance`](@destack/finance) | Sell products with features, bill accounts for subscriptions and usage, and derive their entitlements. | Autumn, Orb |
 | [`@destack/vault`](@destack/vault) | Keep secrets as encrypted versions and rotate them without redeploying. | AWS Secrets Manager |
