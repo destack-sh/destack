@@ -28,6 +28,18 @@ test("read default values", () => {
     ]);
 });
 
+test("read an enum as choices and a union as JSON", () => {
+    const union = schema.union([schema.literal("system"), schema.number()]);
+
+    expect([
+        ActionInput.of("size", schema.enum(["small", "large"])).value,
+        ActionInput.of("contrast", union).value,
+    ]).toEqual([
+        { kind: "choice", choices: [{ value: "small" }, { value: "large" }] },
+        { kind: "json", schema: JsonValue.object(toJsonSchema(union)) },
+    ]);
+});
+
 /** Colors in order, at least two of them. */
 const PAIR = schema.array(Color.schema).min(2);
 

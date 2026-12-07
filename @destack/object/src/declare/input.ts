@@ -49,7 +49,7 @@ const SCHEMA_KINDS: Readonly<Partial<Record<string, "text" | "boolean">>> = {
 /** A schema by its type, with the options of an enum and the schema it wraps. */
 const SCHEMA = schema.looseObject({
     type: schema.string(),
-    options: schema.array(schema.string()).exactOptional(),
+    options: schema.array(schema.unknown()).exactOptional(),
     def: schema.looseObject({
         innerType: schema.unknown().exactOptional(),
         defaultValue: schema.unknown().exactOptional(),
@@ -238,7 +238,10 @@ export class ActionInput {
             inner.type === "enum"
                 ? {
                       kind: "choice",
-                      choices: (inner.options ?? []).map((each) => ({ value: each })),
+                      choices: schema
+                          .array(schema.string())
+                          .parse(inner.options)
+                          .map((each) => ({ value: each })),
                   }
                 : inner.type === "number"
                   ? { kind: "number", ...NumberInput.of(definition) }
