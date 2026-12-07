@@ -59,6 +59,15 @@ const PAGE_EVENTS = 100;
 /** The reads a query retries while flushes and compactions change the catalog under it. */
 const SNAPSHOT_ATTEMPTS = 5;
 
+/** The time a query may spend reading hot events from the log: 10 ms, under one 60 Hz frame. */
+const HOT_READ_MILLISECONDS = 10;
+
+/** The time a query spends on one hot event in the log, measured at 640-byte rows: 4.7 µs. */
+const HOT_EVENT_MILLISECONDS = 0.0047;
+
+/** The most hot events a kind leaves in the log before its flush: 2127, one hot read's worth. */
+const HOT_EVENTS = Math.floor(HOT_READ_MILLISECONDS / HOT_EVENT_MILLISECONDS);
+
 /** A page of events in time order and the cursor after its last one. */
 export interface EventPage<Fields extends EventKeyFields, Data extends JsonValue> {
     /** The events. */
@@ -244,7 +253,7 @@ export class EventStore {
         const { log } = this.database;
         const cursor = EventStore.#flushCursor(kind);
         const at = this.#clock.now();
-        const expiresAt = at + cursor.batch;
+        const expiresAt = at + cursor.batch.age;
         const placed = await log.checkpoint(cursor.name);
         if (placed === undefined) {
             await log.place(cursor, expiresAt);
@@ -271,12 +280,12 @@ export class EventStore {
         });
     }
 
-    /** Describe a kind's flush cursor: its checkpoint, table and page wait. */
+    /** Describe a kind's flush cursor: its checkpoint, table and batch. */
     static #flushCursor(kind: EventKind) {
         return {
             name: `${kind.table[TABLE].sqlName}/flush`,
             tables: [kind.table],
-            batch: kind.policy.flush.maxAge,
+            batch: { age: kind.policy.flush.maxAge, size: HOT_EVENTS },
             isClaimed: true,
         };
     }
@@ -856,7 +865,7 @@ export class EventStore {
             tables: [kind.table],
             scopes: filter.scopes,
             after: (await log.checkpoint(EventStore.#flushCursor(kind).name)) ?? 0,
-            ...(id === undefined ? {} : { contains: JSON.stringify(id) }),
+            ...(id === undefined ? {} : { key: { id } }),
         };
 
         // read through the log's end
