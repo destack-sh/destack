@@ -1,4 +1,3 @@
-import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import {
     type SimulatedTelemetry,
     type Simulation,
@@ -13,10 +12,8 @@ import type { JSX } from "@solidjs/web";
 import { Stage } from "../preview/stage.ts";
 import { PREVIEW_ADDRESS } from "../declare/context.ts";
 import { type Locator, Observation, Step, viewInteraction } from "../scenario/index.ts";
+import { testTab } from "./browser.ts";
 import { stubPopovers } from "./dom.ts";
-
-/** The node the driver's tab runs as in its world. */
-const TAB_NODE = "tab";
 
 /** A driver that plays UI scenarios in the test DOM in process. */
 export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
@@ -77,7 +74,7 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
         mounted.defer(() => container.remove());
 
         // render the declaration with its start's properties in the world's tab, waiting on its time
-        const tab = new BrowserSimulation(simulation).environment(TAB_NODE);
+        const tab = testTab(simulation);
         const properties = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
         const wait = async <Value>(result: Promise<Value>) => simulation.wait(result);
         const stage = Stage.render(container, scenario, properties, tab, wait);

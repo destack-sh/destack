@@ -150,8 +150,8 @@ test("bundle an app's image", async () => {
     const builtins = [...images.values()].flatMap((each) =>
         each.image === image ? [] : [each.image],
     );
-    const platform = await new Linker(store).link(builtins, []);
-    const bundle = await new Linker(store).link([image], [platform]);
+    const platform = await new Linker(store).link("browser", builtins, []);
+    const bundle = await new Linker(store).link("browser", [image], [platform]);
 
     // expect a source map for every chunk except facades
     const facade = /^export\{\w+ as \w+\}from"\.\/[0-9a-f]{64}\.js";$/u;
