@@ -119,7 +119,7 @@ export class TerminalFixture {
         const { world } = home;
         const computer = await TestComputer.open({
             world,
-            relay: home.relay().url,
+            relay: { kind: "url", url: home.relay().url },
             localObjects: DESKTOP_OBJECTS,
         });
         const login = await computer.signIn(OWNER_EMAIL);
