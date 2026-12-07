@@ -333,9 +333,11 @@ function watchLauncher(launcher: Launcher): WatchedLauncher {
             fail(message.message);
         }
     });
-    void launcher.channel.disconnected.then(() => {
-        isConnected = false;
-    });
+    launcher.channel.disconnected
+        .then(() => {
+            isConnected = false;
+        })
+        .catch(reportError);
     const closed = launcher.exited.then((code) => {
         // require the workload result and successful manager cleanup
         if (!failure && (code !== 0 || launcher.signal !== undefined || !result)) {

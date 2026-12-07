@@ -56,11 +56,13 @@ export async function runLauncher(
     let gracePeriod = 0;
     let isConnected = true;
     let isExited = false;
-    void parent.disconnected.then(() => {
-        isConnected = false;
-        stopped.abort();
-        request.reject(SandboxError.of("START_BROKEN", "sandbox parent disconnected"));
-    });
+    parent.disconnected
+        .then(() => {
+            isConnected = false;
+            stopped.abort();
+            request.reject(SandboxError.of("START_BROKEN", "sandbox parent disconnected"));
+        })
+        .catch(reportError);
     using _terminated = process.on("SIGTERM", () => stopped.abort());
     using _interrupted = process.on("SIGINT", () => stopped.abort());
     using _received = parent.on((received) => {
