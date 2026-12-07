@@ -1,6 +1,6 @@
 import { sql } from "../sql/index.ts";
 import { listed, Statement, textElements } from "../query/statement.ts";
-import { dialectSQL, type SQLWrapper } from "../sql/sql.ts";
+import { dialectSQL, type SQL, type SQLWrapper } from "../sql/sql.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { ReplicaMark } from "../database/transaction.ts";
 import { TABLE, type RowImage, Table } from "../table/table.ts";
@@ -265,32 +265,41 @@ export class Log {
         return LogColumn.integer(row?.[0]);
     }
 
-    /** Run a read of the log in its span, recording by whom and whether it found changes. */
-    #readTraced<Page>(
+    /** Run a log read in its span, recording its reader, bounds and whether it found changes. */
+    #readTraced<Page extends { readonly sequence: number }>(
         reader: "tail" | "own",
+        after: number,
         run: () => Promise<Page>,
         found: (page: Page) => number,
     ): Promise<Page> {
-        // name the reader
+        // name the reader and where it reads from
         const attributes = {
             "db.namespace": this.database.state.name,
             "destack.log.reader": reader,
+            "destack.log.read.after": after,
         };
 
-        // read, noting whether the read found changes
+        // read in the span, noting whether the read found changes and where it ended
         let outcome: "changes" | "empty" = "empty";
-        const read = async () => {
-            const page = await run();
-            outcome = found(page) > 0 ? "changes" : "empty";
+        const { scope } = this.database.state;
 
-            return page;
-        };
+        return scope.span(
+            "destack.log.read",
+            attributes,
+            async (span) => {
+                // read the page, then record its outcome and end
+                const page = await run();
+                outcome = found(page) > 0 ? "changes" : "empty";
+                span.setAttribute("destack.log.read.sequence", page.sequence);
 
-        return this.database.state.scope.span("destack.log.read", attributes, read, {
-            duration: {
-                attributes: () => ({ ...attributes, "destack.log.read.outcome": outcome }),
+                return page;
             },
-        });
+            {
+                duration: {
+                    attributes: () => ({ ...attributes, "destack.log.read.outcome": outcome }),
+                },
+            },
+        );
     }
 
     /** Read the position of the latest commit from the log's head, at the file's data version. */
@@ -420,6 +429,7 @@ export class Log {
     ): Promise<ChangePage<Definition>> {
         return this.#readTraced(
             "own",
+            selection.after,
             () => this.#read(selection),
             (page) => page.changes.length,
         );
@@ -773,6 +783,7 @@ export class Log {
         await tail.advance(generation, selection.after, (from) =>
             this.#readTraced(
                 "tail",
+                from,
                 () => this.#tailRead(from),
                 (read) => read.entries.length,
             ),
@@ -1005,29 +1016,35 @@ export class Log {
         );
     }
 
-    /** Delete old changes no checkpoint of their table keeps; answer the oldest left's time. */
+    /** Delete old changes no checkpoint of their table keeps; answer when the next left expires. */
     async compact(before: number, now: number): Promise<number | undefined> {
+        // keep each table's changes for the database's window, or for the table's own shorter one
+        const window = now - before;
+        const windowOf = Log.#window(this.database.state.tables, window);
+
         return await this.database.transaction(async (transaction) => {
-            // find the commit of the newest removable change and the oldest windowed change
+            // find the commit of the newest removable change and when the next windowed change expires
             const log = sql.relation(LOG);
             const [newestRow] = await transaction.all(sql`
                 SELECT
                     (SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > removable.sequence) AS sequence,
-                    removable."changedAt"
+                    removable."expiresAt"
                 FROM (
-                    SELECT max(CASE WHEN changed_at < ${before} THEN sequence END) AS sequence, min(changed_at) AS "changedAt"
+                    SELECT max(CASE WHEN changed_at < ${now} - ${windowOf(sql`"table"`)} THEN sequence END) AS sequence,
+                        min(changed_at + ${windowOf(sql`"table"`)}) AS "expiresAt"
                     FROM ${log}
                     WHERE retention IN ('window', 'checkpoint')
                 ) AS removable
             `);
             const newest = LogColumn.nullableInteger(newestRow?.["sequence"]);
-            const oldest = LogColumn.nullableInteger(newestRow?.["changedAt"]) ?? undefined;
+            const next = LogColumn.nullableInteger(newestRow?.["expiresAt"]) ?? undefined;
             if (newest === null) {
-                return oldest;
+                return next;
             }
 
-            // move each unclaimed checkpoint past the removable changes when none is of its tables
+            // move each unclaimed checkpoint past removable changes outside its tables, unless it lost changes to compaction
             const checkpoints = sql.relation(LOG_CHECKPOINT);
+            const starts = sql.relation(LOG_START);
             await transaction.run(sql`
                 UPDATE ${checkpoints} SET sequence = ${newest}
                 WHERE claim IS NULL AND sequence < ${newest} AND NOT EXISTS (
@@ -1035,6 +1052,10 @@ export class Log {
                     WHERE entry.sequence > ${checkpoints}.sequence
                         AND entry.sequence <= ${newest}
                         AND ${listed(sql`entry."table"`, sql`${checkpoints}.tables`)}
+                ) AND NOT EXISTS (
+                    SELECT 1 FROM ${starts} AS start
+                    WHERE start.sequence > ${checkpoints}.sequence
+                        AND ${listed(sql`start."table"`, sql`${checkpoints}.tables`)}
                 )
             `);
 
@@ -1046,7 +1067,6 @@ export class Log {
             )`;
 
             // cap each table at its removable changes and live checkpoints
-            const starts = sql.relation(LOG_START);
             const started = sql`(SELECT sequence FROM ${starts} AS start WHERE start."table" = entry."table")`;
             const removable = sql`(SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > max(entry.sequence))`;
             const unheld = sql`CASE WHEN ${isHeld} THEN COALESCE(${started}, 0) ELSE ${removable} END`;
@@ -1057,7 +1077,8 @@ export class Log {
             const rows = await transaction.all(sql`
                 SELECT entry."table" AS "table", ${cap} AS cap, ${started} AS "logStart"
                 FROM ${log} AS entry
-                WHERE entry.retention IN ('window', 'checkpoint') AND entry.changed_at < ${before}
+                WHERE entry.retention IN ('window', 'checkpoint')
+                    AND entry.changed_at < ${now} - ${windowOf(sql`entry."table"`)}
                 GROUP BY entry."table"
             `);
             const caps = rows
@@ -1068,7 +1089,7 @@ export class Log {
                 }))
                 .filter(({ through, logStart }) => through > logStart);
             if (caps.length === 0) {
-                return oldest;
+                return next;
             }
 
             // remove the capped changes
@@ -1110,15 +1131,37 @@ export class Log {
                 ON CONFLICT ("table") DO UPDATE SET sequence = excluded.sequence
             `);
 
-            // read the time of the oldest windowed change left
-            const [oldestRow] = await transaction.all(sql`
-                SELECT min(changed_at) AS "changedAt"
+            // read when the next windowed change left expires
+            const [nextRow] = await transaction.all(sql`
+                SELECT min(changed_at + ${windowOf(sql`"table"`)}) AS "expiresAt"
                 FROM ${log}
                 WHERE retention = 'window'
             `);
 
-            return LogColumn.nullableInteger(oldestRow?.["changedAt"]) ?? undefined;
+            return LogColumn.nullableInteger(nextRow?.["expiresAt"]) ?? undefined;
         });
+    }
+
+    /** Build the window of a logged table's changes: its own when shorter, else the database's. */
+    static #window(tables: readonly Table[], window: number): (table: SQL) => SQL {
+        // list the tables keeping their changes for less than the database's window
+        const shorter = tables.flatMap((table) => {
+            const own = table[TABLE].window;
+
+            return own !== undefined && own < window ? [{ name: table[TABLE].sqlName, own }] : [];
+        });
+        const database = sql`CAST(${window} AS BIGINT)`;
+        if (shorter.length === 0) {
+            return () => database;
+        }
+
+        // pick each table's window by its name
+        const cases = sql.join(
+            shorter.map(({ name, own }) => sql`WHEN ${name} THEN CAST(${own} AS BIGINT)`),
+            sql` `,
+        );
+
+        return (table) => sql`(CASE ${table} ${cases} ELSE ${database} END)`;
     }
 
     /** Compact once due, answering the moment after which compacting is due again. */
@@ -1128,10 +1171,10 @@ export class Log {
             return due;
         }
 
-        // compact, then wait for the oldest change left to leave the window, else a whole window
-        const oldest = await this.compact(now - window, now);
+        // compact, then wait for the next change left to expire, else a whole window
+        const next = await this.compact(now - window, now);
 
-        return oldest !== undefined && oldest + window >= now ? oldest + window : now + window;
+        return next !== undefined && next >= now ? next : now + window;
     }
 
     /** Read the positions and times of a change's transaction. */
@@ -1182,17 +1225,20 @@ export class Log {
     ): Promise<Record<string, unknown>[]> {
         // read through the statement of the selection's shape
         const isScoped = selection.scopes !== undefined;
-        const isMatched = isScoped && selection.contains !== undefined;
+        const key = this.#key(selection);
+        const isKeyed = key !== null;
         const statement =
             options.transaction === undefined
-                ? isMatched
-                    ? ENTRY_READS.matchedPage
+                ? isKeyed
+                    ? ENTRY_READS.keyedPage
                     : isScoped
                       ? ENTRY_READS.scopedPage
                       : ENTRY_READS.page
-                : isScoped
-                  ? ENTRY_READS.scopedRest
-                  : ENTRY_READS.rest;
+                : isKeyed
+                  ? ENTRY_READS.keyedRest
+                  : isScoped
+                    ? ENTRY_READS.scopedRest
+                    : ENTRY_READS.rest;
 
         return statement.all(this.database, {
             after,
@@ -1200,8 +1246,31 @@ export class Log {
             scopes: JSON.stringify(selection.scopes ?? []),
             limit: options.limit ?? null,
             transaction: options.transaction ?? null,
-            contains: selection.contains ?? null,
+            key,
         });
+    }
+
+    /** Encode a selection's row key as the log records it, null without one. */
+    #key(selection: ChangeSelection<Table>): string | null {
+        // read every row without a key
+        const { key, tables, scopes } = selection;
+        if (key === undefined) {
+            return null;
+        }
+
+        // require one table and listed scopes
+        const [table] = tables;
+        if (table === undefined || tables.length > 1 || scopes === undefined) {
+            throw new TypeError("cannot read a row's changes outside listed scopes of one table");
+        }
+
+        // encode the key columns in key order
+        const image = imageOf(table, key, this.database.dialect);
+        const description = present(describeLog(table), `the log of '${table[TABLE].sqlName}'`);
+
+        return JSON.stringify(
+            description.key.map((name) => present(image[name], `key column '${name}'`)),
+        );
     }
 }
 
@@ -1245,13 +1314,14 @@ const SERIALIZE = new Statement(
 
 /** The statements reading log entries after a sequence: a page or a transaction's rest. */
 const ENTRY_READS = {
-    page: entryRead({ tables: "listed", isScoped: false, isMatched: false, part: "page" }),
-    scopedPage: entryRead({ tables: "listed", isScoped: true, isMatched: false, part: "page" }),
-    matchedPage: entryRead({ tables: "listed", isScoped: true, isMatched: true, part: "page" }),
-    rest: entryRead({ tables: "listed", isScoped: false, isMatched: false, part: "rest" }),
-    scopedRest: entryRead({ tables: "listed", isScoped: true, isMatched: false, part: "rest" }),
-    every: entryRead({ tables: "every", isScoped: false, isMatched: false, part: "page" }),
-    everyRest: entryRead({ tables: "every", isScoped: false, isMatched: false, part: "rest" }),
+    page: entryRead({ tables: "listed", isScoped: false, isKeyed: false, part: "page" }),
+    scopedPage: entryRead({ tables: "listed", isScoped: true, isKeyed: false, part: "page" }),
+    keyedPage: entryRead({ tables: "listed", isScoped: true, isKeyed: true, part: "page" }),
+    rest: entryRead({ tables: "listed", isScoped: false, isKeyed: false, part: "rest" }),
+    scopedRest: entryRead({ tables: "listed", isScoped: true, isKeyed: false, part: "rest" }),
+    keyedRest: entryRead({ tables: "listed", isScoped: true, isKeyed: true, part: "rest" }),
+    every: entryRead({ tables: "every", isScoped: false, isKeyed: false, part: "page" }),
+    everyRest: entryRead({ tables: "every", isScoped: false, isKeyed: false, part: "rest" }),
 };
 
 /** Which entries a read takes: its tables, whether in listed scopes only, and which part. */
@@ -1260,8 +1330,8 @@ interface EntryShape {
     readonly tables: "listed" | "every";
     /** Whether the read keeps the listed scopes only. */
     readonly isScoped: boolean;
-    /** Whether the read keeps only rows whose image contains a text. */
-    readonly isMatched: boolean;
+    /** Whether the read selects one row's changes. */
+    readonly isKeyed: boolean;
     /** A page up to a limit, or the rest of one transaction. */
     readonly part: "page" | "rest";
 }
@@ -1306,7 +1376,7 @@ function entryRead(shape: EntryShape): Statement {
                     ${shape.part === "rest" ? sql`AND "transaction" = ${value("transaction")}` : sql``}
                     ${shape.tables === "listed" ? sql`AND ${listed(sql`"table"`, value("tables"))}` : sql``}
                     ${shape.isScoped ? sql`AND ${listed(sql`scope`, value("scopes"))}` : sql``}
-                    ${shape.isMatched ? contains(value("contains")) : sql``}
+                    ${shape.isKeyed ? keyed(value("key")) : sql``}
                 ORDER BY sequence
                 ${shape.part === "rest" ? sql`` : sql`LIMIT ${value("limit")}`}
             )
@@ -1318,11 +1388,11 @@ function entryRead(shape: EntryShape): Statement {
     );
 }
 
-/** Keep the entries whose row image contains a text. */
-function contains(text: SQLWrapper): SQLWrapper {
+/** Match the entries of one row key. */
+function keyed(key: SQLWrapper): SQLWrapper {
     return dialectSQL({
-        sqlite: sql`AND instr("row", ${text}) > 0`,
-        postgresql: sql`AND strpos("row"::TEXT, ${text}) > 0`,
+        sqlite: sql`AND key = json(${key})`,
+        postgresql: sql`AND key = ${key}::JSONB`,
     });
 }
 

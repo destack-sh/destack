@@ -52,7 +52,7 @@ export const lease = defineTable("lease", {
     expiresAt: integer("expires_at").notNull(),
 });
 
-/** Readings that are only ever appended, pruned once sealed elsewhere. */
+/** Readings that are only ever appended, pruned once sealed elsewhere, logged for ten seconds. */
 export const reading = defineTable(
     "reading",
     {
@@ -63,7 +63,7 @@ export const reading = defineTable(
         /** The value read. */
         value: integer("value").notNull(),
     },
-    { log: { appendOnly: true } },
+    { log: { appendOnly: true, window: 10_000 } },
 );
 
 /** The log example's tables. */

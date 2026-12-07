@@ -123,6 +123,7 @@ export class Table<
             retention: "none",
             expiry: undefined,
             isAppendOnly: false,
+            window: undefined,
             generation: undefined,
             moved: {},
             convert: {},
@@ -206,6 +207,7 @@ export class Table<
                 retention: state.log?.retention ?? "none",
                 expiry: undefined,
                 isAppendOnly: state.log?.appendOnly === true,
+                window: undefined,
                 generation: undefined,
                 moved: {},
                 convert: {},
@@ -381,6 +383,8 @@ export class TableDefinition<
     readonly expiry: string | undefined;
     /** Whether rows are only ever inserted, deletes going unlogged. */
     readonly isAppendOnly: boolean;
+    /** The longest the log keeps the changes, in milliseconds, absent for the database's window. */
+    readonly window: number | undefined;
     /** The column counting the desired state's changes, absent for a table without one. */
     readonly generation: string | undefined;
     /** The table's previous names. */
@@ -447,6 +451,7 @@ export class TableDefinition<
         this.retention = declaration.retention;
         this.expiry = declaration.expiry;
         this.isAppendOnly = declaration.isAppendOnly;
+        this.window = declaration.window;
         this.generation = declaration.generation;
         this.moved = declaration.moved;
         this.convert = declaration.convert;
@@ -472,6 +477,7 @@ export class TableDefinition<
                 retention: this.retention,
                 expiry: this.expiry,
                 isAppendOnly: this.isAppendOnly,
+                window: this.window,
                 generation: this.generation,
                 moved: this.moved,
                 convert,
@@ -1052,6 +1058,8 @@ interface TableDeclaration {
     readonly expiry: string | undefined;
     /** Whether rows are only ever inserted, deletes going unlogged. */
     readonly isAppendOnly: boolean;
+    /** The longest the log keeps the changes, in milliseconds, absent for the database's window. */
+    readonly window: number | undefined;
     /** The column counting the desired state's changes, absent for a table without one. */
     readonly generation: string | undefined;
     /** The table's previous names. */
@@ -1105,6 +1113,8 @@ export type LogOptions = {
     readonly retention?: Exclude<ChangeRetention, "none">;
     /** Whether rows are only inserted, as events are, their deletes going unlogged. */
     readonly appendOnly?: boolean;
+    /** The longest the log keeps the changes, in milliseconds, the database's window by default. */
+    readonly window?: number;
     /** The column counting the desired state's changes: an update leaving it is status alone. */
     readonly generation?: string;
 };
@@ -1378,6 +1388,7 @@ export function defineTable<
             retention: options.log === undefined ? "none" : (options.log.retention ?? "window"),
             expiry: options.expiry,
             isAppendOnly: options.log?.appendOnly === true,
+            window: options.log?.window,
             generation: options.log?.generation,
             moved: options.moved ?? {},
             convert: options.convert ?? {},
@@ -1420,6 +1431,7 @@ export function alias<Definition extends Table, Name extends string>(
             retention: source[TABLE].retention,
             expiry: source[TABLE].expiry,
             isAppendOnly: source[TABLE].isAppendOnly,
+            window: source[TABLE].window,
             generation: source[TABLE].generation,
             moved: source[TABLE].moved,
             convert: source[TABLE].convert,

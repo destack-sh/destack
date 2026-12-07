@@ -411,6 +411,33 @@ test("compact past the window", async () => {
     });
 });
 
+test("compact a table past its own shorter window", async () => {
+    const { database, clock } = await open();
+    const window = 60_000;
+    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
+    await database.transaction((transaction) =>
+        transaction.insert(reading).values({ id: "r", scope: "inbox", value: 1 }).execute(),
+    );
+    const logged = clock.now();
+
+    // compact past the reading's window: its change goes, the note's stays and expires next
+    const next = await database.log.compactIfDue(window, 0, logged + 10_001);
+    const notes = await database.log.read({ tables: [note], after: 0 });
+    expect({
+        next,
+        notes: notes.changes.map((change) => change.key),
+        readings: await refusal(database.log.read({ tables: [reading], after: 0 })),
+    }).toEqual({
+        next: logged + window,
+        notes: [{ id: "a" }],
+        readings: [
+            "NOT_FOUND",
+            "CHANGES_NOT_FOUND",
+            "changes after '0' not found: they were compacted, so list the tables again",
+        ],
+    });
+});
+
 test("read scope changes with images", async () => {
     const { database } = await open();
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
@@ -468,6 +495,36 @@ test("read scope changes with images", async () => {
         ["insert", { id: "b" }],
         ["insert", { id: "a" }],
     ]);
+});
+
+test("read one row's changes", async () => {
+    // write two notes, b titled like a's key
+    const { database } = await open();
+    await database.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values([first, { ...first, id: "b", title: "a" }])
+            .execute(),
+    );
+
+    // read a's change alone, and refuse a key outside listed scopes
+    const page = await database.log.read({
+        tables: [note],
+        after: 0,
+        scopes: ["inbox"],
+        key: { id: "a" },
+    });
+    const unscoped = database.log.read({ tables: [note], after: 0, key: { id: "a" } });
+    expect({
+        keys: page.changes.map((change) => change.key),
+        unscoped: await unscoped.then(
+            () => "read",
+            (error: unknown) => String(error),
+        ),
+    }).toEqual({
+        keys: [{ id: "a" }],
+        unscoped: "TypeError: cannot read a row's changes outside listed scopes of one table",
+    });
 });
 
 test("wait for positions", async () => {
@@ -784,12 +841,22 @@ test("retain changes until checkpoint expiry", async () => {
         ),
     ).toEqual(["update"]);
 
-    // compact past an expired and a dropped checkpoint
+    // compact past an expired and a dropped checkpoint, then again past a reading
     await database.log.compact(now + 1, now + 120_000);
-    expect(await refusal(database.log.read({ tables: [note], after: kept }))).toEqual([
-        "NOT_FOUND",
-        "CHANGES_NOT_FOUND",
-        `changes after '${kept}' not found: they were compacted, so list the tables again`,
+    await database.transaction((transaction) =>
+        transaction.insert(reading).values({ id: "r", scope: "inbox", value: 1 }).execute(),
+    );
+    await database.log.compact(now + 1, now + 120_000);
+    expect([
+        await database.log.checkpoint("subscription"),
+        await refusal(database.log.read({ tables: [note], after: kept })),
+    ]).toEqual([
+        kept,
+        [
+            "NOT_FOUND",
+            "CHANGES_NOT_FOUND",
+            `changes after '${kept}' not found: they were compacted, so list the tables again`,
+        ],
     ]);
     await database.log.drop("subscription");
     expect(

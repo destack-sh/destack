@@ -1896,32 +1896,6 @@ test("append log-only changes as the triggers do", async () => {
     ]);
 });
 
-test("read changes by text", async () => {
-    // write two members
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    await database.transaction(async (transaction) => {
-        await transaction
-            .insert(member)
-            .values([
-                { id: "ada", scope: "s", role: "owner" },
-                { id: "bob", scope: "s", role: "reader" },
-            ])
-            .execute();
-    });
-
-    // read bob's change alone
-    const page = await database.log.read({
-        tables: [member],
-        scopes: ["s"],
-        after: 0,
-        contains: '"bob"',
-    });
-    expect(page.changes.map((change) => change.key)).toEqual([{ id: "bob" }]);
-});
-
 test("keep log-only changes until checkpoints pass", async () => {
     // compact past a visit without a checkpoint
     const world = testSimulation().environment("test");
