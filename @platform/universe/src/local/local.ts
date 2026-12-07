@@ -99,8 +99,11 @@ const Invited = schema.array(
     }),
 );
 
+/** The directory of a local universe's run under workerd: its files and storage. */
+const WORKERD_DIRECTORY = "workerd";
+
 /** The directories of a local universe's state, which a reset removes. */
-const STATE_DIRECTORIES = ["universe", "machines", "workers", "distribution"] as const;
+const STATE_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY, "distribution"] as const;
 
 /** How long the local universe's machine may take to answer after it starts, in milliseconds. */
 const MACHINE_START_MILLISECONDS = 30_000;
@@ -143,9 +146,6 @@ const INSPECTOR_OFFSET = 5000;
 
 /** The configuration keys a run under workerd leaves out: routes and tails. */
 const DEPLOYED_KEYS = new Set(["routes", "tail_consumers"]);
-
-/** The directory below a local universe's directory a run under workerd keeps its files in. */
-const WORKERD_DIRECTORY = "workerd";
 
 /** The password local Hyperdrive requires, which the trusting local server ignores. */
 const HYPERDRIVE_PASSWORD = "local";
@@ -792,7 +792,7 @@ export class LocalUniverse {
     ): Promise<void> {
         // start it in a span, which records the start once the Worker answers
         const { deployment, environment } = this;
-        const storage = join(this.stage.directory, "workers");
+        const storage = join(this.stage.directory, WORKERD_DIRECTORY, "storage");
         await this.scope.span(
             "platform.worker.start",
             { "platform.worker.name": script.service, "url.full": script.origin },
