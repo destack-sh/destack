@@ -13,4 +13,24 @@ export const surface = style.create({
         color: color.foreground,
         boxShadow: shadow.overlay,
     },
+    /** A floating control or navigation bar of frosted glass, over content or a sky. */
+    glass: {
+        backdropFilter: "blur(32px) saturate(1.7)",
+        backgroundColor: `color-mix(in oklab, ${color.background} 82%, transparent)`,
+        // catch light from the top left, as a sheen on curved glass
+        backgroundImage: `radial-gradient(140% 90% at 0% 0%, light-dark(color-mix(in oklab, white 50%, transparent), color-mix(in oklab, white 6%, transparent)), transparent 55%)`,
+        borderColor: `color-mix(in oklab, ${color.foreground} 7%, transparent)`,
+        borderRadius: radius[6],
+        borderStyle: "solid",
+        borderWidth: stroke.border,
+        // polish the rim, gather light along the edges, then lift the pane a little off what is behind it
+        boxShadow: [
+            `inset 0 1px 0 light-dark(color-mix(in oklab, white 95%, transparent), color-mix(in oklab, white 18%, transparent))`,
+            `inset 0 0 0 1px light-dark(color-mix(in oklab, white 40%, transparent), color-mix(in oklab, white 5%, transparent))`,
+            `inset 0 0 24px light-dark(color-mix(in oklab, white 35%, transparent), color-mix(in oklab, white 3%, transparent))`,
+            `0 1px 1px color-mix(in oklab, ${color.foreground} 5%, transparent)`,
+            `0 8px 24px -12px color-mix(in oklab, ${color.foreground} 14%, transparent)`,
+        ].join(", "),
+        color: color.foreground,
+    },
 });

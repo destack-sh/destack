@@ -1,38 +1,39 @@
 import { Theme, type ThemeDefinition, TYPEFACES } from "../theme/index.ts";
 import { defineTheme } from "./theme.ts";
 
-/** Destack's type: IBM Plex for interface and code text. */
+/** Destack's type: IBM Plex for interface and code text, soft Fraunces for headings. */
 export const DESTACK_FONTS = {
     text: TYPEFACES.plex,
+    display: '"Fraunces", "Georgia", serif',
     code: '"IBM Plex Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"',
 } as const;
 
 /** The tracking of large headings in ems, tightened so they read as one shape. */
-const HEADING_TRACKING = -0.02;
+const HEADING_TRACKING = -0.01;
 
-/** The headings Destack sets lighter and tighter than the type scale, for IBM Plex. */
+/** The headings Destack sets heavier and tighter than the type scale, for Fraunces. */
 export const DESTACK_TEXT = {
-    "9xl": { tracking: HEADING_TRACKING },
-    "8xl": { tracking: HEADING_TRACKING },
-    "7xl": { tracking: HEADING_TRACKING },
-    "6xl": { tracking: HEADING_TRACKING },
-    "5xl": { tracking: HEADING_TRACKING },
-    "4xl": { tracking: HEADING_TRACKING },
-    "3xl": { tracking: HEADING_TRACKING },
-    "2xl": { weight: "medium", tracking: HEADING_TRACKING },
-    xl: { weight: "medium" },
-    lg: { weight: "medium" },
+    "9xl": { weight: "medium", tracking: HEADING_TRACKING },
+    "8xl": { weight: "medium", tracking: HEADING_TRACKING },
+    "7xl": { weight: "medium", tracking: HEADING_TRACKING },
+    "6xl": { weight: "medium", tracking: HEADING_TRACKING },
+    "5xl": { weight: "medium", tracking: HEADING_TRACKING },
+    "4xl": { weight: "medium", tracking: HEADING_TRACKING },
+    "3xl": { weight: "medium", tracking: HEADING_TRACKING },
+    "2xl": { weight: "medium" },
+    xl: { weight: "medium", font: "display" },
+    lg: { weight: "medium", font: "display" },
 } as const;
 
-/** Destack's look for every package's views: warm white by day, night water by night. */
+/** Destack's look for every package's views: warm cream by day, soft indigo by night. */
 export const destackTheme = defineTheme({
     name: "destack",
-    base: "#8d8d89",
-    accent: "#ff792e",
+    base: "#8f8789",
+    accent: "#f4713f",
     radius: "medium",
     ground: {
-        light: { background: "#fbfaf7", foreground: "#12313c", muted: "#f2efe9" },
-        dark: { background: "#0f191e", foreground: "#eeeae1", muted: "#182228" },
+        light: { background: "#f5efe6", foreground: "#2b2742", muted: "#ebe3d6" },
+        dark: { background: "#18172b", foreground: "#f2ece1", muted: "#222039" },
     },
     fonts: DESTACK_FONTS,
     text: DESTACK_TEXT,
@@ -40,8 +41,8 @@ export const destackTheme = defineTheme({
         // raise cards and popovers a warm step off the page by day, instead of to white
         card: { from: "background", lightness: { light: 0.008, dark: 0.09 } },
         popover: { from: "background", lightness: { light: 0.008, dark: 0.115 } },
-        // veil the page in warm umber by day, black water by night
-        scrim: { light: "#2b2119", dark: "#05090b", alpha: { light: 0.2, dark: 0.45 } },
+        // veil the page in warm plum by day, deep indigo by night
+        scrim: { light: "#2b2742", dark: "#08071a", alpha: { light: 0.2, dark: 0.45 } },
     },
 });
 

@@ -282,6 +282,8 @@ export const swatch = defineConsts({
 export const font = defineConsts({
     /** The interface font stack. */
     text: "var(--destack-font-text)",
+    /** The heading font stack, the interface font unless a theme sets its own. */
+    display: "var(--destack-font-display)",
     /** The code font stack. */
     code: "var(--destack-font-code)",
 });

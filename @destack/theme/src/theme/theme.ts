@@ -147,8 +147,8 @@ export const TextOverride = schema.object({
     weight: WeightName.exactOptional(),
     /** The letter spacing in ems instead of the token spacing. */
     tracking: schema.number().exactOptional(),
-    /** The font the style sets in instead of the text font. */
-    font: schema.enum(["text", "code"]).exactOptional(),
+    /** The font the style sets in instead of its token font. */
+    font: schema.enum(["text", "display", "code"]).exactOptional(),
 });
 /** A theme's change to one text style. */
 export type TextOverride = schema.Infer<typeof TextOverride>;
@@ -200,11 +200,13 @@ export const ThemeDefinition = schema.object({
     radius: Radius.exactOptional(),
     /** The interface scale, 100% when absent. */
     scaling: Scaling.exactOptional(),
-    /** The font stacks of interface and code text as CSS `font-family` values. */
+    /** The font stacks of interface, heading and code text as CSS `font-family` values. */
     fonts: schema
         .object({
             /** The interface font stack. */
             text: schema.string().min(1).exactOptional(),
+            /** The heading font stack, the interface font when absent. */
+            display: schema.string().min(1).exactOptional(),
             /** The code font stack. */
             code: schema.string().min(1).exactOptional(),
         })
@@ -581,6 +583,11 @@ export class Theme {
                 style[entry.member("letterSpacing")] = "0px";
             }
         }
+
+        // set headings in the theme's display face, else in the text face
+        const heading = TOKENS.entry(["font", "display"]).variable;
+        const text = TOKENS.entry(["font", "text"]).variable;
+        style[heading] = fonts?.display ?? `var(${text})`;
 
         // replace the token code font with the theme's
         if (fonts?.code !== undefined) {
