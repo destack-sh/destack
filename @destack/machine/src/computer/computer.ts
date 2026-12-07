@@ -2,7 +2,6 @@ import type { TunnelStatus } from "@destack/tunnel";
 import { BunDistribution, Program } from "@destack/package/bun";
 import {
     PackageMount,
-    refusal,
     tablesOf,
     call,
     Egress,
@@ -11,6 +10,7 @@ import {
     SpaceMount,
     CallKey,
     type ObjectType,
+    CallError,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { checkout } from "./checkout/index.ts";
@@ -1238,7 +1238,7 @@ export class Computer implements AsyncDisposable {
         }
         // refuse a service of a partition this machine does not serve yet
         else if (own !== undefined && "error" in own) {
-            return refusal(own.error, this.machine.environment.telemetry);
+            return CallError.response(own.error, this.machine.environment.telemetry);
         }
         // serve one of the machine's own services
         else if (own?.found !== undefined) {
@@ -1275,7 +1275,7 @@ export class Computer implements AsyncDisposable {
                 "machine is unavailable: it is enrolling",
             );
 
-            return refusal(unavailable, this.machine.environment.telemetry);
+            return CallError.response(unavailable, this.machine.environment.telemetry);
         }
 
         // serve a name the relay routes here, else the machine's peers at its origin or its name
@@ -1298,7 +1298,7 @@ export class Computer implements AsyncDisposable {
             (error: unknown) => ({ error }),
         );
         if ("error" in own) {
-            return refusal(own.error, this.machine.environment.telemetry);
+            return CallError.response(own.error, this.machine.environment.telemetry);
         }
         // serve the machine's own service
         else if (own.found?.isMachine === true) {

@@ -33,7 +33,6 @@ import {
     InstallationMount,
     type Package,
     PackageMount,
-    refusal,
     RequestBody,
     SpaceMount,
     VERSION_HEADER,
@@ -350,7 +349,7 @@ export class Gateway {
                 : error;
 
             // answer a refused page load with its state's page
-            const refused = refusal(failure, this.#space.machine.environment.telemetry);
+            const refused = CallError.response(failure, this.#space.machine.environment.telemetry);
 
             return ViewState.isPageLoad(request) ? await ViewState.document(refused) : refused;
         }

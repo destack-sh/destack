@@ -21,7 +21,7 @@ import {
 } from "@destack/db/cloudflare";
 import { Forwarded, Once, WebSocketUpgrade } from "@destack/environment";
 import { WorkerdEnvironment } from "@destack/environment/workerd";
-import { ClaimLookup, claimTable, InstallationMount, Egress, refusal } from "@destack/object";
+import { ClaimLookup, claimTable, InstallationMount, Egress, CallError } from "@destack/object";
 import {
     ALARM_MILLISECONDS,
     BUILD_PATH,
@@ -202,7 +202,7 @@ export class PartitionObject {
             try {
                 return await this.#relayed(await this.#openRelay(), request);
             } catch (error) {
-                return refusal(error, WorkerdEnvironment.system.telemetry);
+                return CallError.response(error, WorkerdEnvironment.system.telemetry);
             }
         }
 
@@ -271,7 +271,7 @@ export class PartitionObject {
                     : answer;
             }
         } catch (error) {
-            return refusal(error, WorkerdEnvironment.system.telemetry);
+            return CallError.response(error, WorkerdEnvironment.system.telemetry);
         }
     }
 
@@ -424,7 +424,7 @@ export class PartitionObject {
         // refuse an object serving no space
         const served = await this.#served;
         if (served === undefined) {
-            return refusal(
+            return CallError.response(
                 MachineError.of(
                     "SPACE_UNAVAILABLE",
                     "space is unavailable: no space runs here yet",
@@ -617,7 +617,7 @@ export class MachineWorker {
     async fetch(given: Request, bindings: MachineBindings): Promise<Response> {
         // serve the request, answering a thrown failure as a refusal
         const response = await this.#serve(given, bindings).catch((error: unknown) =>
-            refusal(error, WorkerdEnvironment.system.telemetry),
+            CallError.response(error, WorkerdEnvironment.system.telemetry),
         );
         const refused = await SocketRefusal.of(given, response);
         if (refused === undefined) {

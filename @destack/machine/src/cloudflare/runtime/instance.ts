@@ -28,7 +28,7 @@ import {
     SocketAcceptance,
     SocketMessage,
 } from "@destack/object/workload";
-import { refusal, reportError } from "@destack/object";
+import { CallError } from "@destack/object";
 import { Attribution } from "../attribution.ts";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../error/index.ts";
@@ -285,7 +285,7 @@ export class InstallationFacet {
                 ? response
                 : this.#accept(SocketAcceptance.parse(JSON.parse(accepted)));
         } catch (error) {
-            return refusal(error, this.#environment.telemetry);
+            return CallError.response(error, this.#environment.telemetry);
         }
     }
 
@@ -321,7 +321,7 @@ export class InstallationFacet {
         pair[1].serializeAttachment(description);
         // tell the workload the socket is kept before any of its messages, reporting a failed delivery
         this.#event(pair[1], { method: "PUT" }).catch((error: unknown) => {
-            reportError(error, this.#environment.telemetry);
+            CallError.report(error, this.#environment.telemetry);
         });
 
         // answer the declared text message without waking the object
@@ -444,7 +444,7 @@ export class InstallationFacet {
                     throw error;
                 }
 
-                return refusal(error, this.#environment.telemetry);
+                return CallError.response(error, this.#environment.telemetry);
             });
         await response.arrayBuffer();
     }

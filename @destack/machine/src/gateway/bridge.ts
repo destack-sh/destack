@@ -6,7 +6,7 @@ import {
     WebSocketMessage,
     WebSocketUpgrade,
 } from "@destack/environment";
-import { refusal, reportError } from "@destack/object";
+import { CallError } from "@destack/object";
 import {
     type HibernationHost,
     SOCKET_HEADER,
@@ -61,7 +61,7 @@ export class SocketBridge {
             opened.addEventListener("close", () => resolve(false), { once: true });
         });
         if (!isOpen) {
-            return refusal(
+            return CallError.response(
                 MachineError.of(
                     "SOCKET_UNREACHABLE",
                     `could not open a socket to '${new URL(target).host}'`,
@@ -80,7 +80,7 @@ export class SocketBridge {
                     await this.#host.answer(id, new Request(url, request));
                 })
                 .catch((error: unknown) => {
-                    reportError(error, this.#environment.telemetry);
+                    CallError.report(error, this.#environment.telemetry);
                 });
         };
         opened.addEventListener("message", (event) =>

@@ -14,7 +14,7 @@ import { ModuleMetadata, PackageId } from "@destack/package";
 import { ResourceId } from "@destack/resource";
 import { MemoryContentStore } from "@destack/resource";
 import { schema } from "@destack/schema";
-import { refusal } from "@destack/object";
+import { CallError } from "@destack/object";
 import { Scope, Subject } from "@destack/sync";
 import { release } from "@destack/registry/object";
 import { SpaceStorage } from "../../space/storage.ts";
@@ -183,7 +183,7 @@ class Space {
 
             return await this.measure();
         } catch (error) {
-            return refusal(error, WorkerdEnvironment.system.telemetry);
+            return CallError.response(error, WorkerdEnvironment.system.telemetry);
         }
     }
 

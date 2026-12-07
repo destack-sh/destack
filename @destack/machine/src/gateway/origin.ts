@@ -18,8 +18,8 @@ import {
     CallFrame,
     CONNECTION_PATH,
     RequestBody,
-    refusal,
     type Location,
+    CallError,
 } from "@destack/object";
 import {
     Build,
@@ -247,7 +247,7 @@ export class InstallationOriginServer {
             return await this.#view(request, url, page);
         } catch (error) {
             // refuse, clearing a session cookie the space did not sign
-            const refused = refusal(error, this.#space.machine.environment.telemetry);
+            const refused = CallError.response(error, this.#space.machine.environment.telemetry);
             if (MachineError.is(error, "SESSION_UNAUTHENTICATED")) {
                 const url = new URL(given.url);
                 for (const [name, value] of new OriginCookie(SESSION_COOKIE, url).clear()) {

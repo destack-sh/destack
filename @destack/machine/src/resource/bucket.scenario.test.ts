@@ -6,7 +6,7 @@ import { LocalBucket } from "@destack/bucket/bun";
 import { defineBucket } from "@destack/bucket/declare";
 import { S3Client, S3Server } from "@destack/bucket/s3";
 import { Digest, present, schema } from "@destack/schema";
-import { Egress, refusal } from "@destack/object";
+import { Egress, CallError } from "@destack/object";
 import { Failure } from "@destack/error";
 import { expect, onTestFinished, test } from "@destack/test";
 import { InstanceSpec, type Runtime, type WorkloadResource } from "../runtime/runtime.ts";
@@ -104,7 +104,9 @@ test("connect a workload to its bucket", async () => {
         hostname: "127.0.0.1",
         port: 0,
         fetch: (request) =>
-            gateway.egress(request).catch((error: unknown) => refusal(error, testHost().telemetry)),
+            gateway
+                .egress(request)
+                .catch((error: unknown) => CallError.response(error, testHost().telemetry)),
     });
     onTestFinished(() => host.stop(true));
 

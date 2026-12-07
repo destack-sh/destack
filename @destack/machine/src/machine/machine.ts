@@ -66,7 +66,6 @@ import {
     type Package,
     CONNECTION_PATH,
     PackageMount,
-    refusal,
     SERVER_EXPORT,
     SpaceMount,
 } from "@destack/object";
@@ -949,7 +948,7 @@ export class Machine {
 
                 return new Response(null, { status: 204 });
             } catch (error) {
-                return refusal(error, this.environment.telemetry);
+                return CallError.response(error, this.environment.telemetry);
             }
         }
         // pass a forwarded socket's event on to the other end of its bridge
@@ -965,7 +964,7 @@ export class Machine {
             if (relay === undefined) {
                 const stopped = `'${this.id}' is unavailable: its relay stopped`;
 
-                return refusal(
+                return CallError.response(
                     MachineError.of("MACHINE_UNAVAILABLE", stopped),
                     this.environment.telemetry,
                 );
@@ -1589,7 +1588,7 @@ export class Machine {
             }
             const message = `could not reach the registry at '${mount}'`;
 
-            return refusal(
+            return CallError.response(
                 MachineError.of("REGISTRY_UNREACHABLE", message, { cause }),
                 this.environment.telemetry,
             );
@@ -1659,7 +1658,7 @@ export class Machine {
             domain: domains.space,
             ...SpaceRequest.served(this.directory, this.id, this.clock),
             route: (host, path, serves) => stackObject.Route.locate(claims, host, path, serves),
-        }).catch((error: unknown) => refusal(error, this.environment.telemetry));
+        }).catch((error: unknown) => CallError.response(error, this.environment.telemetry));
         if (routed instanceof Response) {
             return routed;
         }
@@ -1826,7 +1825,7 @@ export class Machine {
             return undefined;
         }
 
-        return refusal(refused, this.environment.telemetry);
+        return CallError.response(refused, this.environment.telemetry);
     }
 
     /** Report whether a request carries the secret of an instance this machine runs. */
@@ -1854,7 +1853,7 @@ export class Machine {
 
             return await space.fetch(routed.request, voucher);
         } catch (error) {
-            return refusal(error, this.environment.telemetry);
+            return CallError.response(error, this.environment.telemetry);
         }
     }
 
