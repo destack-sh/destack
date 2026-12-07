@@ -1,4 +1,5 @@
 import { diag, DiagLogLevel } from "@opentelemetry/api";
+import { loggingErrorHandler, setGlobalErrorHandler } from "@opentelemetry/core";
 
 /** A running telemetry's report of an SDK warning: its message and the details the SDK passes. */
 type DiagnosticReport = (message: string, ...details: unknown[]) => void;
@@ -21,12 +22,13 @@ function report(message: string, ...details: unknown[]): void {
 export const Diagnostics = {
     /** Pass the SDK's warnings to a report until the returned removal. */
     register(reporting: DiagnosticReport): () => void {
-        // register the logger once, for the first report
+        // register the logger and the failure handler once, for the first report, passing failures as they are
         if (REPORTS.size === 0) {
             diag.setLogger(
                 { error: report, warn: report, info: ignore, debug: ignore, verbose: ignore },
                 DiagLogLevel.WARN,
             );
+            setGlobalErrorHandler((error) => report("telemetry failed", error));
         }
         REPORTS.add(reporting);
 
@@ -35,6 +37,7 @@ export const Diagnostics = {
             REPORTS.delete(reporting);
             if (REPORTS.size === 0) {
                 diag.disable();
+                setGlobalErrorHandler(loggingErrorHandler());
             }
         };
     },

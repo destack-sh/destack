@@ -190,7 +190,25 @@ test("capture handled failures", async () => {
         scope.captureException(
             Object.assign(new Error("note is gone"), {
                 audience: "caller",
-                toCallError: () => ({ code: "NOT_FOUND" as const, message: "note is gone" }),
+                toCallError: () => ({
+                    code: "NOT_FOUND" as const,
+                    reason: "NOTE_NOT_FOUND",
+                    domain: "@example/notes",
+                    message: "note is gone",
+                }),
+            }),
+        );
+
+        // capture a transient failure, which a later attempt may answer
+        scope.captureException(
+            Object.assign(new Error("notes are unavailable"), {
+                audience: "caller",
+                toCallError: () => ({
+                    code: "SERVICE_UNAVAILABLE" as const,
+                    reason: "NOTES_UNAVAILABLE",
+                    domain: "@example/notes",
+                    message: "notes are unavailable",
+                }),
             }),
         );
 
@@ -211,7 +229,7 @@ test("capture handled failures", async () => {
         await telemetry.shutdown();
     }
 
-    // record each failure once as an exception that did not escape, at its level, the refusal typed by its service code
+    // record each failure once as an exception that did not escape, at its level, a transient one as a warning, the refusal typed by its service code
     expect(records).toEqual([
         [
             "exception",
@@ -229,8 +247,20 @@ test("capture handled failures", async () => {
             "ERROR",
             {
                 "error.type": "NOT_FOUND",
+                "destack.error.reason": "NOTE_NOT_FOUND",
                 "exception.type": "Error",
                 "exception.message": "note is gone",
+                "exception.escaped": false,
+            },
+        ],
+        [
+            "exception",
+            "WARN",
+            {
+                "error.type": "SERVICE_UNAVAILABLE",
+                "destack.error.reason": "NOTES_UNAVAILABLE",
+                "exception.type": "Error",
+                "exception.message": "notes are unavailable",
                 "exception.escaped": false,
             },
         ],

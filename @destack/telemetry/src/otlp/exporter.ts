@@ -15,6 +15,7 @@ import { TailSampler } from "../trace/tail.ts";
 import { StackFrame, type Symbolicator } from "@destack/package/stack";
 import type { LineExporter } from "@destack/environment/line";
 import { type Environment, Random, RetryPolicy } from "@destack/environment";
+import { TelemetryError } from "../error/error.ts";
 
 /** The most bytes a keepalive request carries, as browsers refuse a larger body (Fetch). */
 const KEEPALIVE_BYTES = 65_536;
@@ -123,7 +124,7 @@ export class OtlpExporter {
 
     /** Deliver one request. */
     readonly #send: OtlpSend;
-    /** Report a failed delivery, which the SDK otherwise drops silently. */
+    /** Report a failed delivery and the SDK's failures. */
     readonly #report: (error: Error) => void;
     /** The symbolicator of the build the exceptions ran, absent where none is at hand. */
     readonly #symbolicator: Pick<Symbolicator, "frames"> | undefined;
@@ -309,9 +310,14 @@ export class OtlpExporter {
             failures += 1;
         }
 
-        // refuse a delivery the endpoint refused
+        // refuse a delivery the endpoint refused, as unavailable once its retries ran out
         const text = await response.text();
-        if (!response.ok) {
+        if (RETRYABLE_STATUSES.has(response.status)) {
+            throw TelemetryError.of(
+                "RECEIVER_UNAVAILABLE",
+                `otlp '${signal}' receiver is unavailable: answered '${String(response.status)}': '${text}'`,
+            );
+        } else if (!response.ok) {
             throw new Error(`otlp '${signal}' export failed with ${response.status}: '${text}'`);
         }
 

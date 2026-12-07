@@ -9,6 +9,9 @@ export const TelemetryError = defineErrorFamily({
 
         // denied
         EMITTER_ATTRIBUTE_DENIED: {},
+
+        // unavailable
+        RECEIVER_UNAVAILABLE: {},
     },
 });
 /** A stable cause of telemetry failures. */
