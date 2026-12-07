@@ -42,6 +42,12 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Enviar"
         },
+        "169hvkyiqtlv4": {
+            "source": "Flagged by",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Sinalizado por"
+        },
         "19q24z3vsyyi": {
             "source": [".input {$count :number}", ".match $count", "one {{Draft}}", "* {{Drafts}}"],
             "locations": ["src/draft/draft.ts"],
@@ -78,6 +84,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "a semana passada"
+        },
+        "1bbca6nh6btgr": {
+            "source": "Unverify",
+            "context": "action",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Remover verificação"
         },
         "1buhkpu750anx": {
             "source": "is not",
@@ -212,6 +224,12 @@
             "locations": ["src/trait/controlled.ts"],
             "translation": "Observar"
         },
+        "1v8pd0taysyz7": {
+            "source": "Verified until",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Verificado até"
+        },
         "1wlc4y9jlvven": {
             "source": "is more than",
             "locations": ["src/filter/comparison.ts"],
@@ -270,6 +288,12 @@
             "locations": ["src/device/replica.scenario.ts"],
             "translation": "Seguir os cem cadernos de uma pessoa através do seu cliente até ao primeiro resultado."
         },
+        "24oad87v39soc": {
+            "source": "Verify",
+            "context": "action",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Verificar"
+        },
         "2660nygl6ctje": {
             "source": [".input {$count :number}", ".match $count", "one {{Link}}", "* {{Links}}"],
             "locations": ["src/link/link.ts"],
@@ -319,6 +343,12 @@
             "locations": ["src/sequence/rope.scenario.ts"],
             "translation": "Construir um texto de cerca de cinquenta mil caracteres com marcas e parágrafos e depois escrever, eliminar, marcar, desmarcar, inserir e alterar nós e ler excertos nele."
         },
+        "2e3v6zrih1j1s": {
+            "source": "Verified by",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Verificado por"
+        },
         "2ejebsy7k1f2q": {
             "source": "Blocks",
             "context": "option",
@@ -365,6 +395,12 @@
             "context": "action",
             "locations": ["src/trait/controlled.ts"],
             "translation": "Finalizar"
+        },
+        "2mvmkmijl6b5u": {
+            "source": "Owner",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Proprietário"
         },
         "2n8sorixjhpe6": {
             "source": "Read series",
@@ -459,6 +495,12 @@
             "context": "action",
             "locations": ["src/tag/tag.ts"],
             "translation": "Remover etiqueta"
+        },
+        "30ph5v7egoedn": {
+            "source": "Flag as outdated",
+            "context": "action",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Marcar como desatualizado"
         },
         "30yf1c83tbzl1": {
             "source": "Change",

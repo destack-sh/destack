@@ -1,4 +1,5 @@
 import { principal, through } from "@destack/access";
+import { Random } from "@destack/environment";
 import type { ObjectTypeReference } from "@destack/sync";
 import { argument, plural, t } from "@destack/locale";
 import { type JsonObject, MergePatch, schema } from "@destack/schema";
@@ -26,6 +27,15 @@ const PROPERTY_BUILDERS: ReadonlySet<string> = new Set([
     "date",
     "enum",
 ]);
+
+/** The letters a property key draws after its leading `p`. */
+const KEY_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+/** The random letters of a key: 62^8 keys, so 500 properties collide at odds near 6e-10. */
+const KEY_LETTERS = 8;
+
+/** The prefix of a property's name in queries, as `properties.priority`. */
+const NAME_PREFIX = "properties.";
 
 /** The most properties a space defines for a type, archived ones too, as 500-field tables allow. */
 const MAX_PROPERTIES = 500;
@@ -111,6 +121,16 @@ export type Property = {
 
 /** The properties of a type's objects: their fields, defaults and checks. */
 export const Property = {
+    /** Draw the key of a property people add: a letter, then random letters, as `pK3x9aQ2`. */
+    key(random: Random): string {
+        const letters = Array.from(
+            { length: KEY_LETTERS },
+            () => KEY_ALPHABET[Random.int(random, KEY_ALPHABET.length)],
+        );
+
+        return `p${letters.join("")}`;
+    },
+
     /** Read the properties of a type in the call's space, archived ones too, or some keys alone. */
     async list(
         object: ObjectType,
@@ -138,10 +158,19 @@ export const Property = {
     fields(properties: readonly Property[]): Readonly<Record<string, Field>> {
         return Object.fromEntries(
             properties.map((each) => [
-                `properties.${each.key}`,
+                `${NAME_PREFIX}${each.key}`,
                 Property.field([...each.field, { builder: "labeled", arguments: [each.name] }]),
             ]),
         );
+    },
+
+    /** Read a property's key from its name in queries, as `priority` from `properties.priority`. */
+    keyOf(name: string): string {
+        if (!name.startsWith(NAME_PREFIX)) {
+            throw new TypeError(`name '${name}' is invalid: it must start with '${NAME_PREFIX}'`);
+        }
+
+        return name.slice(NAME_PREFIX.length);
     },
 
     /** Read the values an object starts with: each active property's default. */

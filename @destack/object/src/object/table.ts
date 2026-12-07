@@ -35,6 +35,7 @@ import type { ArchiveBuilderMap, ArchiveColumns } from "../trait/archivable.ts";
 import type { ParentFieldMap } from "../trait/nested.ts";
 import type { TraitObject } from "../trait/trait.ts";
 import type { SuspensionColumns } from "../trait/suspendable.ts";
+import type { VerificationFieldMap } from "../trait/verifiable.ts";
 import {
     controlled,
     Controlled,
@@ -140,6 +141,7 @@ export type ObjectFields<
     RecordFieldMap<Storage> &
     ParentFieldMap<Identity, TraitOf<Traits, "nested">> &
     DeletionFieldMap<TraitOf<Traits, "trashable">> &
+    VerificationFieldMap<TraitOf<Traits, "verifiable">> &
     (TraitOf<Traits, "controlled"> extends ControlledDefinition ? DeletionFields : {});
 
 /** Every column of an object's derived table. */

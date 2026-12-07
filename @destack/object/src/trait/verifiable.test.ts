@@ -1,0 +1,120 @@
+import { principal, relation, through } from "@destack/access";
+import { schema } from "@destack/schema";
+import { type ObjectReference, Scope } from "@destack/sync";
+import { expect, refusal, test } from "@destack/test";
+import { defineObject, definePackage, field, verifiable, Verifiable } from "../index.ts";
+import { TestObjectStore, testIdentity } from "../test/index.ts";
+import { space } from "../test/space.ts";
+import { users } from "../../tests/fixture/user.ts";
+import { argument, plural, t } from "@destack/locale";
+
+/** A guide its owner writes and vouches for, which any reader flags as outdated. */
+const guide = defineObject(
+    {
+        name: "guide",
+        plural: "guides",
+        title: t`${plural(argument("count"), { one: "Guide", other: "Guides" })}`,
+        scope: space,
+        fields: {
+            title: field.string(schema.string().min(1)),
+            owner: field.reference(principal.user).caller().relate("owner"),
+        },
+        access: {
+            permissions: {
+                read: through("scope", "read"),
+                write: relation("owner"),
+                verify: relation("owner"),
+            },
+        },
+        traits: [verifiable({ by: "verify", flag: "read" })],
+    },
+    (method) => ({ create: method.create("write") }),
+);
+
+/** Read a guide's verification and flag. */
+function verificationOf(
+    row: {
+        readonly verifiedBy?: ObjectReference | null;
+        readonly verifiedUntil?: number | null;
+        readonly flaggedBy?: ObjectReference | null;
+    },
+    now: number,
+) {
+    const verification = {
+        verifiedBy: row.verifiedBy ?? null,
+        verifiedUntil: row.verifiedUntil ?? null,
+        flaggedBy: row.flaggedBy ?? null,
+    };
+
+    return { ...verification, state: Verifiable.state(verification, now) };
+}
+
+/** Guides. */
+const guidesPackage = definePackage({ ...testIdentity, objects: [guide] });
+
+test("verify, flag and unverify a guide by its owner's permission", async () => {
+    // serve a guide alice owns in a space bob reads
+    await using objects = await TestObjectStore.open({
+        packages: [guidesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000320"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const alice = objects.as(users.alice).client(guidesPackage);
+    const bob = objects.as(users.bob).client(guidesPackage);
+    const request = () => ({ spaceId: objects.scope });
+    const owner = principal.user.reference(Scope.universe.id, users.alice);
+    const reader = `${Scope.universe.id}/${users.bob}`;
+    const { id } = await alice.guide.create({ ...request(), title: "Onboarding" });
+    const now = objects.environment.clock.now();
+
+    // verify it for a month as its owner, and refuse bob and a past time
+    const month = now + 30 * 24 * 60 * 60 * 1000;
+    const verified = verificationOf(
+        await alice.guide.verify({ ...request(), id, until: month }),
+        now,
+    );
+    const refused = [
+        await refusal(bob.guide.verify({ ...request(), id, until: month })),
+        await refusal(alice.guide.verify({ ...request(), id, until: now - 1 })),
+    ];
+
+    // flag it as bob, then verify it for good, then unverify it
+    const flagged = verificationOf(await bob.guide.flag({ ...request(), id }), now);
+    const forever = verificationOf(
+        await alice.guide.verify({ ...request(), id, until: null }),
+        now,
+    );
+    const unverified = verificationOf(await alice.guide.unverify({ ...request(), id }), now);
+
+    // read the month's verification as expired once the month passed, and running at an unknown time
+    const monthly = { verifiedBy: owner, verifiedUntil: month, flaggedBy: null };
+    const expired = Verifiable.state(monthly, month);
+    const unknown = Verifiable.state(monthly, undefined);
+
+    // verifying needs the owner, which the access model reads from the guide's relation
+    expect({ verified, refused, flagged, forever, unverified, expired, unknown }).toEqual({
+        verified: { verifiedBy: owner, verifiedUntil: month, flaggedBy: null, state: "verified" },
+        refused: [
+            [
+                "FORBIDDEN",
+                "PERMISSION_DENIED",
+                `permission 'guide.verify' is forbidden: user '${reader}' cannot verify guide '${objects.scope}/${id}'`,
+            ],
+            [
+                "BAD_REQUEST",
+                "VERIFICATION_INVALID",
+                `verification time '${String(now - 1)}' is invalid: it must be in the future`,
+            ],
+        ],
+        flagged: {
+            verifiedBy: null,
+            verifiedUntil: null,
+            flaggedBy: principal.user.reference(Scope.universe.id, users.bob),
+            state: "flagged",
+        },
+        forever: { verifiedBy: owner, verifiedUntil: null, flaggedBy: null, state: "verified" },
+        unverified: { verifiedBy: null, verifiedUntil: null, flaggedBy: null, state: "unverified" },
+        expired: "expired",
+        unknown: "verified",
+    });
+});

@@ -935,7 +935,8 @@ test("fill from places", () => {
             initial: {},
             asked: [["title", "text"]],
         },
-        addNowhere: { values: {}, initial: {}, asked: [["title", "text"]] },
+        // take the status's default where nothing gives one
+        addNowhere: { values: { status: "todo" }, initial: {}, asked: [["title", "text"]] },
         addGiven: {
             values: { project: atlas, status: "done", title: "Write" },
             initial: {},

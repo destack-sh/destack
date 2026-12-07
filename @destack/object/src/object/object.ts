@@ -171,6 +171,11 @@ import {
     type SharingGateOf,
 } from "../trait/shareable.ts";
 import { suspendable, type SuspendableMethodMap } from "../trait/suspendable.ts";
+import {
+    verifiable,
+    type VerifiableDefinition,
+    type VerifiableMethodMap,
+} from "../trait/verifiable.ts";
 import { archivable, type ArchivableMethodMap } from "../trait/archivable.ts";
 import {
     numbered,
@@ -359,6 +364,9 @@ const FILLED_FIELDS: ReadonlySet<string> = new Set(["requestId", "revision"]);
 
 /** The input field of the object a method acts on. */
 const TARGET_FIELD = "id";
+
+/** The field a customizable type keeps the values of its properties in. */
+const PROPERTIES_FIELD = "properties";
 
 /** A reference input as one value, whose identifier may be its target's key. */
 const REFERENCE_KEY = schema.looseObject({ id: schema.string() });
@@ -608,6 +616,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly shareable?: ShareableDefinition<Permissions>;
     /** Holders of the permission suspend and resume a scope object. */
     readonly suspendable?: TraitPermission<Permissions>;
+    /** Holders of the permissions verify the objects until a time, and flag them as outdated. */
+    readonly verifiable?: VerifiableDefinition<Permissions>;
     /** Holders of the permission fence the objects' scope while it moves, and lift the fence. */
     readonly fencing?: TraitPermission<Permissions>;
     /** Every change stays in the log, grouped into activities. */
@@ -1681,7 +1691,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const top =
             tree === undefined || view.hasNested === true
                 ? []
-                : [{ [tree.parent]: { isNull: true } }];
+                : [this.table[TABLE].compare(tree.parent, { isNull: true })];
         const unfinished =
             view.completed === undefined || view.completed === "all"
                 ? []
@@ -2519,6 +2529,33 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         return this.#setter(input, method);
+    }
+
+    /** Build the action setting a property people define for the type, by its key and field. */
+    propertySetter(this: ObjectType, key: string, field: Field): Action {
+        // find the first update clients call taking the properties
+        const method = Object.keys(this.methods).find(
+            (name) =>
+                this.method(name).kind === "update" &&
+                this.#isClientMethod(name) &&
+                this.inputs(name).some((input) => input.name === PROPERTIES_FIELD),
+        );
+        if (method === undefined) {
+            throw new TypeError(`object '${this.name}' has no update taking properties`);
+        }
+
+        // name it by the key, and title it by the property's label in the reader's language
+        const name = Action.nameOf(this, `setProperty${Casing.pascal(key)}`);
+        const title = t.context("action")`Change ${argument("field")}`;
+
+        return new Action(
+            this.package,
+            {
+                name,
+                title: { ...title, values: { field: present(field.label, `property '${key}'`) } },
+            },
+            ActionCall.property(this, method, key, field),
+        );
     }
 
     /** Build a titled method's action, under each selected object of a host where given. */
@@ -4847,6 +4884,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             controlled,
             shareable,
             suspendable,
+            verifiable,
             fencing,
             bindable,
             attachments,
@@ -5096,6 +5134,7 @@ type DefinitionTraits<Definition> = TraitOptions<{
     readonly numbered: Option<Definition, "numbered">;
     readonly controlled: Option<Definition, "controlled">;
     readonly suspendable: Option<Definition, "suspendable">;
+    readonly verifiable: Option<Definition, "verifiable">;
     readonly fencing: Option<Definition, "fencing">;
     readonly bindable: Option<Definition, "bindable">;
     readonly tracked: Option<Definition, "tracked">;
@@ -5320,6 +5359,7 @@ export type TraitMethods<
     MoveMethodMap<Fields, TraitOf<Traits, "nested">, TraitOf<Traits, "orderable">> &
     ShareableMethodMap<SharingGateOf<TraitOf<Traits, "shareable">>> &
     SuspendableMethodMap<TraitPermissionOf<TraitOf<Traits, "suspendable">>> &
+    VerifiableMethodMap<TraitOf<Traits, "verifiable">> &
     FencingMethodMap<TraitPermissionOf<TraitOf<Traits, "fencing">>> &
     BindableMethodMap<TraitOf<Traits, "bindable">> &
     TrackedMethodMap<TraitOf<Traits, "tracked">> &

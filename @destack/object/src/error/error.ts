@@ -100,6 +100,7 @@ export const ObjectError = defineErrorFamily({
         STORAGE_INVALID: {},
         TEXT_EDIT_INVALID: {},
         TRASH_INVALID: {},
+        VERIFICATION_INVALID: {},
         VERSION_INVALID: {},
         VIEW_INVALID: {},
         WATCH_INVALID: {},

@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import {
@@ -279,7 +279,7 @@ test("define, set and query properties", async () => {
             ["low", ["Acme"]],
         ],
         offered: {
-            filters: ["Priority", "Renewal", "Renews"],
+            filters: ["Owner", "Priority", "Renewal", "Renews"],
             sorts: ["properties.renews", "createdAt", "updatedAt"],
             groupings: ["properties.priority"],
         },
@@ -306,4 +306,43 @@ test("refuse a property past the most a type takes", () => {
         undefined,
         "invalid input: of: a type with fewer than 500 properties",
     ]);
+});
+
+test("set a property through its action", async () => {
+    // build the action changing a deal's customer, labeled by the property's name
+    const customer = Property.field([
+        { builder: "string", arguments: [] },
+        { builder: "labeled", arguments: ["Customer"] },
+    ]);
+    const action = deal.propertySetter("customer", customer);
+    const call = present(action.call, "the setter's call");
+    const input = present(
+        call.inputs.find(({ name }) => name === "customer"),
+        "the customer input",
+    );
+    const target = deal.policy.reference("device-1", "deal-1");
+    const row = { id: "deal-1", properties: { customer: "Acme" } };
+
+    // read the deal's customer, then write a new one under its properties
+    const context = { subject: undefined, scope: "device-1", moment: { now: 0, timeZone: "UTC" } };
+    const calls = await call.calls(
+        { values: { target, customer: "Initech" } },
+        { context, read: async () => [row] },
+    );
+
+    expect({
+        name: action.name,
+        title: Localization.of(SOURCE_LOCALE, []).render(action.title),
+        isPresetting: call.isPresetting,
+        chosen: call.chosen(input, row),
+        calls,
+    }).toEqual({
+        name: "deal.setPropertyCustomer",
+        title: "Change \u2068Customer\u2069",
+        isPresetting: false,
+        chosen: "Acme",
+        calls: [
+            { scope: "device-1", input: { id: "deal-1", properties: { customer: "Initech" } } },
+        ],
+    });
 });

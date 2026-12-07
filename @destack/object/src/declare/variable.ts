@@ -358,18 +358,20 @@ type ValueOf<Definition> =
               ? schema.Output<Definition>
               : never;
 
-/** Whether an input may be left out: an optional or defaulted one. */
+/** Whether an input's value may be absent: an optional one, which its default does not fill. */
 type IsOptional<Definition> =
     Definition extends ObjectInput<ObjectType, ActionSource, infer Optional>
         ? Optional
         : Definition extends ContextVariable<schema.Schema, infer Optional>
           ? Optional
           : Definition extends Field<infer Configuration>
-            ? Configuration extends { readonly required: true; readonly default: false }
+            ? Configuration extends { readonly default: true }
                 ? false
-                : true
+                : Configuration extends { readonly required: true }
+                  ? false
+                  : true
             : Definition extends schema.Schema
-              ? undefined extends schema.Input<Definition>
+              ? undefined extends schema.Output<Definition>
                   ? true
                   : false
               : true;

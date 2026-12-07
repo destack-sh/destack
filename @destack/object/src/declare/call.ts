@@ -2,7 +2,9 @@ import { PackageError, PackageId } from "@destack/package";
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import { ObjectError, refuseInput } from "../error/error.ts";
+import type { Field } from "../field/index.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
+import { ObjectValue } from "../presentation/value.ts";
 import type { ConditionOf } from "../query/index.ts";
 import {
     type ActionInputs,
@@ -212,6 +214,34 @@ export class ActionCall {
         });
     }
 
+    /** Build the call setting one property of the selected objects through an update. */
+    static property(object: ObjectType, method: string, key: string, field: Field): ActionCall {
+        // take the selected objects and the property's value, written under the object's properties
+        const target = new ActionInput({
+            name: TARGET_INPUT,
+            label: undefined,
+            presence: "required",
+            value: {
+                kind: "object",
+                types: [object],
+                source: "selected",
+                where: undefined,
+                within: undefined,
+                under: undefined,
+            },
+        });
+        const input = field.actionInput(key, "optional");
+
+        return new ActionCall(method, {
+            object,
+            method,
+            inputs: [target, input],
+            template: Template.of({ properties: { [key]: new Variable(key) } }),
+            target: TARGET_INPUT,
+            parent: undefined,
+        });
+    }
+
     /** Whether the call removes its target for good, which people confirm first. */
     get isDestructive(): boolean {
         return this.object.isDestructive(this.method);
@@ -224,9 +254,7 @@ export class ActionCall {
 
     /** Whether the call writes a value of its own, such as the caller as a task's assignee. */
     get isPresetting(): boolean {
-        return Object.keys(this.template.value).some(
-            (field) => this.template.inputAt(field) === undefined,
-        );
+        return this.template.fields.some((path) => this.template.inputAt(path) === undefined);
     }
 
     /** Whether the call takes everything its method takes, presetting nothing. */
@@ -245,10 +273,10 @@ export class ActionCall {
 
     /** Read the value a target has for an input, absent for one that sets no field of it. */
     chosen(input: ActionInput, row: JsonObject): JsonValue | undefined {
-        // read the field the input sets, a reference as its record holds it
-        const field = this.target === undefined ? undefined : this.template.fieldOf(input.name);
+        // read the field the input sets by its path, a reference as its record holds it
+        const path = this.target === undefined ? undefined : this.template.fieldOf(input.name);
 
-        return field === undefined ? undefined : row[field];
+        return path === undefined ? undefined : ObjectValue.at(row, path);
     }
 
     /** Query the targets the call applies to: every one, or those among some objects. */
@@ -311,8 +339,14 @@ export class ActionCall {
             },
         );
 
-        // take what places show over that, and what is given over both
-        const values = { ...Object.fromEntries([...at, ...started, ...shown]), ...given };
+        // take what places show over that, what is given over both, and defaults for the rest
+        const found = { ...Object.fromEntries([...at, ...started, ...shown]), ...given };
+        const defaults = this.inputs.flatMap((each): [string, JsonValue][] => {
+            const value = each.filled(found[each.name]);
+
+            return value === undefined ? [] : [[each.name, value]];
+        });
+        const values = { ...found, ...Object.fromEntries(defaults) };
 
         return {
             values,

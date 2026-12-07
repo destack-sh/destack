@@ -1,5 +1,5 @@
 import { ObjectReference } from "@destack/sync";
-import { type JsonValue, PlainDate, schema } from "@destack/schema";
+import { type JsonObject, JsonValue, PlainDate, schema } from "@destack/schema";
 import { type Field, type FieldType, StateMachine, type StateStage } from "../field/field.ts";
 import { type Localization, Message, type NumberFormat } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
@@ -59,6 +59,17 @@ const KINDS: Readonly<Record<FieldType, Exclude<ObjectValue["kind"], "absent">>>
 
 /** A field's value with what it means for drawing it. */
 export const ObjectValue = {
+    /** Read a row's stored value by its field's name or path, as `properties.size`. */
+    at(row: JsonObject, name: string): JsonValue | undefined {
+        return name
+            .split(".")
+            .reduce<JsonValue | undefined>(
+                (value, key) =>
+                    value !== undefined && JsonValue.isObject(value) ? value[key] : undefined,
+                row,
+            );
+    },
+
     /** Read a field's or a property's stored value in a locale, refusing what it cannot store. */
     of(
         type: ObjectType,

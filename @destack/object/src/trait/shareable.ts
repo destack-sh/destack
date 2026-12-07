@@ -244,7 +244,13 @@ export const Roles = {
             fields:
                 definition.isScope === true || owner !== undefined
                     ? (definition.fields ?? {})
-                    : { owner: field.subject().caller(), ...definition.fields },
+                    : {
+                          owner: field
+                              .subject()
+                              .caller()
+                              .labeled(t.context("label")`Owner`),
+                          ...definition.fields,
+                      },
             relations: { ...definition.relations, ...relations },
             permissions: { ...declared, ...Roles.permissions(definition, declared) },
         };

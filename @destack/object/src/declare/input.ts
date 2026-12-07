@@ -294,6 +294,11 @@ export class ActionInput {
         );
     }
 
+    /** Fill an absent value with the input's default, where the input declares one. */
+    filled(value: JsonValue | undefined): JsonValue | undefined {
+        return value ?? (this.presence === "default" ? this.default : undefined);
+    }
+
     /** List the inputs of some a person still gives: those needed, and those they may give. */
     static asked(inputs: readonly ActionInput[], values: JsonObject): ActionInput[] {
         return inputs.filter(

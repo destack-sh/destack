@@ -42,6 +42,12 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Pousser"
         },
+        "169hvkyiqtlv4": {
+            "source": "Flagged by",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Signalé par"
+        },
         "19q24z3vsyyi": {
             "source": [".input {$count :number}", ".match $count", "one {{Draft}}", "* {{Drafts}}"],
             "locations": ["src/draft/draft.ts"],
@@ -78,6 +84,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "la semaine dernière"
+        },
+        "1bbca6nh6btgr": {
+            "source": "Unverify",
+            "context": "action",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Retirer la vérification"
         },
         "1buhkpu750anx": {
             "source": "is not",
@@ -212,6 +224,12 @@
             "locations": ["src/trait/controlled.ts"],
             "translation": "Observer"
         },
+        "1v8pd0taysyz7": {
+            "source": "Verified until",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Vérifié jusqu’au"
+        },
         "1wlc4y9jlvven": {
             "source": "is more than",
             "locations": ["src/filter/comparison.ts"],
@@ -270,6 +288,12 @@
             "locations": ["src/device/replica.scenario.ts"],
             "translation": "Suivre les cent carnets d'une personne via son client jusqu'au premier résultat."
         },
+        "24oad87v39soc": {
+            "source": "Verify",
+            "context": "action",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Vérifier"
+        },
         "2660nygl6ctje": {
             "source": [".input {$count :number}", ".match $count", "one {{Link}}", "* {{Links}}"],
             "locations": ["src/link/link.ts"],
@@ -319,6 +343,12 @@
             "locations": ["src/sequence/rope.scenario.ts"],
             "translation": "Construire un texte d'environ cinquante mille caractères avec marques et paragraphes, puis y taper, supprimer, marquer, démarquer, insérer et modifier des nœuds, et lire des portions."
         },
+        "2e3v6zrih1j1s": {
+            "source": "Verified by",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Vérifié par"
+        },
         "2ejebsy7k1f2q": {
             "source": "Blocks",
             "context": "option",
@@ -365,6 +395,12 @@
             "context": "action",
             "locations": ["src/trait/controlled.ts"],
             "translation": "Finaliser"
+        },
+        "2mvmkmijl6b5u": {
+            "source": "Owner",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Propriétaire"
         },
         "2n8sorixjhpe6": {
             "source": "Read series",
@@ -459,6 +495,12 @@
             "context": "action",
             "locations": ["src/tag/tag.ts"],
             "translation": "Retirer l’étiquette"
+        },
+        "30ph5v7egoedn": {
+            "source": "Flag as outdated",
+            "context": "action",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Signaler comme obsolète"
         },
         "30yf1c83tbzl1": {
             "source": "Change",

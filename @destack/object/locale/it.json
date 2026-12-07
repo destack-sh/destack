@@ -42,6 +42,12 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Invia"
         },
+        "169hvkyiqtlv4": {
+            "source": "Flagged by",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Segnalato da"
+        },
         "19q24z3vsyyi": {
             "source": [".input {$count :number}", ".match $count", "one {{Draft}}", "* {{Drafts}}"],
             "locations": ["src/draft/draft.ts"],
@@ -78,6 +84,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "la settimana scorsa"
+        },
+        "1bbca6nh6btgr": {
+            "source": "Unverify",
+            "context": "action",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Rimuovi verifica"
         },
         "1buhkpu750anx": {
             "source": "is not",
@@ -212,6 +224,12 @@
             "locations": ["src/trait/controlled.ts"],
             "translation": "Osserva"
         },
+        "1v8pd0taysyz7": {
+            "source": "Verified until",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Verificato fino al"
+        },
         "1wlc4y9jlvven": {
             "source": "is more than",
             "locations": ["src/filter/comparison.ts"],
@@ -270,6 +288,12 @@
             "locations": ["src/device/replica.scenario.ts"],
             "translation": "Seguire i cento quaderni di una persona tramite il suo client fino al primo risultato."
         },
+        "24oad87v39soc": {
+            "source": "Verify",
+            "context": "action",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Verifica"
+        },
         "2660nygl6ctje": {
             "source": [".input {$count :number}", ".match $count", "one {{Link}}", "* {{Links}}"],
             "locations": ["src/link/link.ts"],
@@ -319,6 +343,12 @@
             "locations": ["src/sequence/rope.scenario.ts"],
             "translation": "Costruire un testo di circa cinquantamila caratteri con segni e paragrafi, poi digitare, eliminare, segnare, togliere segni, inserire e cambiare nodi e leggerne porzioni."
         },
+        "2e3v6zrih1j1s": {
+            "source": "Verified by",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Verificato da"
+        },
         "2ejebsy7k1f2q": {
             "source": "Blocks",
             "context": "option",
@@ -365,6 +395,12 @@
             "context": "action",
             "locations": ["src/trait/controlled.ts"],
             "translation": "Finalizza"
+        },
+        "2mvmkmijl6b5u": {
+            "source": "Owner",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Proprietario"
         },
         "2n8sorixjhpe6": {
             "source": "Read series",
@@ -459,6 +495,12 @@
             "context": "action",
             "locations": ["src/tag/tag.ts"],
             "translation": "Rimuovi etichetta"
+        },
+        "30ph5v7egoedn": {
+            "source": "Flag as outdated",
+            "context": "action",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Segnala come obsoleto"
         },
         "30yf1c83tbzl1": {
             "source": "Change",

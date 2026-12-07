@@ -3,6 +3,13 @@ export { trashable, Trashable } from "./trashable.ts";
 export type { ManagedTable } from "./record.ts";
 export { controlled, Controlled, type ControlledDefinition } from "./controlled.ts";
 export { suspendable, Suspendable } from "./suspendable.ts";
+export {
+    verifiable,
+    Verifiable,
+    type VerifiableDefinition,
+    type VerificationRow,
+    type VerificationState,
+} from "./verifiable.ts";
 export { fencing, Fencing } from "./fencing.ts";
 export { bindable, Bindable, CONSUMER } from "./bindable.ts";
 export {

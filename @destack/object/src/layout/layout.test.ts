@@ -104,7 +104,7 @@ test("extend list queries", () => {
         groupBy: ["state"],
     };
     const list = { name: "list", title: t`List`, layout: { kind: "list" as const } };
-    const top = { parentId: { isNull: true } };
+    const top = { parent: { id: { isNull: true } } };
 
     expect({
         board: task.viewed(board, query, {

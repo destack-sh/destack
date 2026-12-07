@@ -1,0 +1,177 @@
+import { schema } from "@destack/schema";
+import type { ObjectReference } from "@destack/sync";
+import { t } from "@destack/locale";
+import { ObjectError } from "../error/error.ts";
+import { field } from "../field/field.ts";
+import { method } from "../method/builder.ts";
+import { Execution } from "../method/execution.ts";
+import type { Method } from "../method/method.ts";
+import { callableTrait, type TraitBehavior } from "./trait.ts";
+
+/** Who verifies objects, and who flags them as outdated. */
+export interface VerifiableDefinition<Permission extends string = string> {
+    /** The permission whose holders verify and unverify the objects. */
+    readonly by: Permission;
+    /** The permission whose holders flag the objects as outdated. */
+    readonly flag: Permission;
+}
+
+/** The input of verifying an object: until when it holds, null for good. */
+const VERIFY_INPUT = schema.object({
+    /** The time the verification runs out, null for one that never does. */
+    until: schema.int().nullable(),
+});
+
+/** The fields recording an object's verification and a flag that it is outdated. */
+const VERIFICATION_FIELDS = {
+    /** The subject who last verified the object, absent while unverified. */
+    verifiedBy: field
+        .reference()
+        .optional()
+        .labeled(t.context("label")`Verified by`),
+    /** The time the verification runs out, absent while unverified or verified for good. */
+    verifiedUntil: field
+        .time()
+        .optional()
+        .labeled(t.context("label")`Verified until`),
+    /** The subject who flagged the object as outdated, absent without a flag. */
+    flaggedBy: field
+        .reference()
+        .optional()
+        .labeled(t.context("label")`Flagged by`),
+};
+
+/** Where an object stands: unverified, verified, past its verification, or flagged as outdated. */
+export type VerificationState = "unverified" | "verified" | "expired" | "flagged";
+
+/** The fields of an object its verification state reads. */
+export interface VerificationRow {
+    /** The subject who last verified the object, null while unverified. */
+    readonly verifiedBy: ObjectReference | null;
+    /** The time the verification runs out, null while unverified or verified for good. */
+    readonly verifiedUntil: number | null;
+    /** The subject who flagged the object as outdated, null without a flag. */
+    readonly flaggedBy: ObjectReference | null;
+}
+
+/** The methods verifiable objects take. */
+export type VerifiableMethodMap<Definition> =
+    Definition extends VerifiableDefinition<infer Permission>
+        ? {
+              readonly verify: Method<{
+                  kind: "custom";
+                  permission: Permission;
+                  input: typeof VERIFY_INPUT;
+                  mutates: true;
+              }>;
+              readonly unverify: Method<{ kind: "custom"; permission: Permission; mutates: true }>;
+              readonly flag: Method<{ kind: "custom"; permission: Permission; mutates: true }>;
+          }
+        : {};
+
+/** The fields of a verifiable object, none without the trait. */
+export type VerificationFieldMap<Definition> = Definition extends VerifiableDefinition
+    ? typeof VERIFICATION_FIELDS
+    : {};
+
+/** Objects people vouch for until a time, and flag as outdated. */
+const verifiableTrait: TraitBehavior<VerifiableDefinition> = {
+    key: "verifiable",
+    storages: ["durable"],
+    options: (definition) => definition.verifiable,
+    fields: () => VERIFICATION_FIELDS,
+    columns: () => ({}),
+    constraints: () => [],
+    methods: (options) => ({
+        verify: Verifiable.verify(options.by),
+        unverify: Verifiable.unverify(options.by),
+        flag: Verifiable.flag(options.flag),
+    }),
+};
+
+/** Let people vouch for objects until a time, and flag them as outdated. */
+export const verifiable = callableTrait("verifiable", verifiableTrait);
+
+/** The methods between an unverified, a verified and a flagged object. */
+export const Verifiable = {
+    /** The fields recording the verification and the flag. */
+    fields: VERIFICATION_FIELDS,
+
+    /** Read where an object stands at a time, a verification still running at an unknown time. */
+    state(row: VerificationRow, now: number | undefined): VerificationState {
+        // flagged as outdated
+        if (row.flaggedBy !== null) {
+            return "flagged";
+        }
+        // never verified, or unverified since
+        else if (row.verifiedBy === null) {
+            return "unverified";
+        }
+        // past its time
+        else if (now !== undefined && row.verifiedUntil !== null && row.verifiedUntil <= now) {
+            return "expired";
+        }
+        // verified until a later time or for good
+        else {
+            return "verified";
+        }
+    },
+
+    /** Declare verifying an object as the caller until a time, clearing its flag. */
+    verify<const Permission extends string>(permission: Permission) {
+        return Execution.handle(
+            method.mutation({
+                title: t.context("action")`Verify`,
+                permission,
+                input: VERIFY_INPUT,
+                inverse: "unverify",
+                isPredicted: true,
+            }),
+            async (call) => {
+                // refuse a time already past
+                const { until } = call.input;
+                if (until !== null && until <= call.now) {
+                    throw ObjectError.of(
+                        "VERIFICATION_INVALID",
+                        `verification time '${String(until)}' is invalid: it must be in the future`,
+                    );
+                }
+
+                return await call.update({
+                    verifiedBy: call.caller.subject,
+                    verifiedUntil: until,
+                    flaggedBy: null,
+                });
+            },
+        );
+    },
+
+    /** Declare removing an object's verification. */
+    unverify<const Permission extends string>(permission: Permission) {
+        return Execution.handle(
+            method.mutation({
+                title: t.context("action")`Unverify`,
+                permission,
+                isPredicted: true,
+            }),
+            async (call) => await call.update({ verifiedBy: null, verifiedUntil: null }),
+        );
+    },
+
+    /** Declare flagging an object as outdated as the caller, which ends its verification. */
+    flag<const Permission extends string>(permission: Permission) {
+        return Execution.handle(
+            method.mutation({
+                title: t.context("action")`Flag as outdated`,
+                permission,
+                isPredicted: true,
+            }),
+            async (call) =>
+                await call.update({
+                    verifiedBy: null,
+                    verifiedUntil: null,
+                    flaggedBy: call.caller.subject,
+                }),
+        );
+    },
+};

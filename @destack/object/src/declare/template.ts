@@ -164,19 +164,26 @@ export class Template {
         return [...new Set(names)].filter((name) => name !== ME);
     }
 
-    /** Read the name of the input a field takes as it is, absent for another value. */
-    inputAt(field: string): string | undefined {
-        const variable = PLACEHOLDER.safeParse(this.value[field]).data?.placeholder;
+    /** List the paths of the fields the template writes, as `properties.size`. */
+    get fields(): string[] {
+        return Template.#paths(this.value).map(([path]) => path);
+    }
+
+    /** Read the name of the input a field's path takes as it is, absent for another value. */
+    inputAt(path: string): string | undefined {
+        const value = Template.#paths(this.value).find(([each]) => each === path)?.[1];
+        const variable = PLACEHOLDER.safeParse(value).data?.placeholder;
 
         return variable === undefined || Template.isReserved(variable) ? undefined : variable;
     }
 
-    /** Read the field that takes an input as it is, or its object's identifier, absent for none. */
+    /** Read the path of the field taking an input or its object's identifier, absent for none. */
     fieldOf(input: string): string | undefined {
-        return Object.entries(this.value).find(([, value]) => {
+        return Template.#paths(this.value).find(([path, value]) => {
             const variable = PLACEHOLDER.safeParse(value).data?.placeholder;
+            const isTop = !path.includes(FIELD_SEPARATOR);
 
-            return variable === input || variable === `${input}${FIELD_SEPARATOR}id`;
+            return variable === input || (isTop && variable === `${input}${FIELD_SEPARATOR}id`);
         })?.[0];
     }
 
@@ -207,6 +214,21 @@ export class Template {
         }
 
         return value;
+    }
+
+    /** List the fields an object writes by path, entering plain objects, stopping at variables. */
+    static #paths(value: JsonObject, prefix = ""): [string, JsonValue][] {
+        return Object.entries(value).flatMap(([key, each]): [string, JsonValue][] => {
+            // stop at a variable, a list or a scalar, and enter a plain object
+            const path = `${prefix}${key}`;
+            if (each === undefined) {
+                return [];
+            } else if (JsonValue.isObject(each) && !PLACEHOLDER.safeParse(each).success) {
+                return Template.#paths(each, `${path}${FIELD_SEPARATOR}`);
+            }
+
+            return [[path, each]];
+        });
     }
 
     /** List the names of the variables a value reads. */
