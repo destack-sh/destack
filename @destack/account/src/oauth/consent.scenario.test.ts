@@ -1,5 +1,5 @@
 import objectPackage from "@destack/object/package";
-import { principal } from "@destack/access";
+import { accessGrant, principal } from "@destack/access";
 import { eq } from "@destack/db";
 import { Identifier, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -212,6 +212,104 @@ test("bind exchanged tokens to the client", async () => {
             "BAD_REQUEST",
             "GRANT_INVALID",
             "the token endpoint refused the request: invalid_grant: cannot use client: revoked",
+        ],
+    });
+});
+
+test("grow a grant without consent within its space or home", async () => {
+    // start identities for the owner's home and a shared space, each with an installation
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const home = await fixture.personalHome(owner);
+    const shared = await fixture.createSpace(owner);
+    await fixture.startIdentity(home.spaceId, home.machine);
+    await fixture.startIdentity(shared.spaceId, shared.machine);
+    const installation = (spaceId: Identifier<"space">) =>
+        principal.installation.reference(
+            spaceId,
+            Identifier.create("installation", fixture.environment),
+        );
+    const [notes, inbox, stranger] = [
+        installation(home.spaceId),
+        installation(shared.spaceId),
+        installation(shared.spaceId),
+    ];
+    const [signedIn] = await fixture.storage.database
+        .select({ id: session.table.id })
+        .from(session.table)
+        .where(eq(session.table.userId, owner.id));
+    const sessionId = present(signedIn, "the owner's session").id;
+
+    // ask for reading clients within a scope, as a delegate's grant request
+    const description = {
+        package: accountPackage.id,
+        id: "permission.client.read",
+        source: "See devices",
+        values: {},
+    };
+    const requested = (delegate: typeof notes, scope: string, within: "space" | "account") => ({
+        delegate,
+        installation: "app",
+        package: "@example/app",
+        space: `@${owner.handle}`,
+        permissions: [{ ...client.permission("read"), scope, within, description }],
+    });
+    const asDelegate = (
+        [delegate, spaceId]: readonly [typeof notes, Identifier<"space">],
+        scope: string,
+        within: "space" | "account",
+        isBound = true,
+    ) =>
+        fixture.identityOf(delegate).exchange(accountPackage.id, {
+            subject: owner.subject,
+            partition: spaceId,
+            ...(isBound ? { credential: sessionId } : {}),
+            requested: requested(delegate, scope, within),
+        });
+
+    // grow within the shared space, refuse reach outside it, and grow nothing for an unbound delegate
+    const within = await asDelegate([inbox, shared.spaceId], shared.spaceId, "space").then(
+        () => "exchanged",
+    );
+    const outside = await refusal(asDelegate([inbox, shared.spaceId], owner.id, "account"));
+    const unbound = await refusal(
+        asDelegate([stranger, shared.spaceId], shared.spaceId, "space", false),
+    );
+
+    // refuse the home installation reaching outside as a delegate, and grow it as the person asks
+    const homeDelegate = await refusal(asDelegate([notes, home.spaceId], owner.id, "account"));
+    const homePerson = await owner
+        .exchange(accountPackage.id, {
+            partition: home.spaceId,
+            requested: requested(notes, owner.id, "account"),
+        })
+        .then(() => "exchanged");
+    const grants = await fixture.storage.database
+        .select({ delegate: accessGrant.delegateId, permissions: accessGrant.permissions })
+        .from(accessGrant)
+        .where(eq(accessGrant.scope, owner.id));
+
+    // grant inbox its space's reach, and notes the person's reach they asked through it
+    const consent = (delegate: typeof notes) => [
+        "BAD_REQUEST",
+        "CONSENT_REQUIRED",
+        `the token endpoint refused the request: consent_required: consent is required: '${owner.id}' has not granted '${delegate.id}' what the call needs`,
+    ];
+    expect({ within, outside, unbound, homeDelegate, homePerson, grants }).toEqual({
+        within: "exchanged",
+        outside: consent(inbox),
+        unbound: consent(stranger),
+        homeDelegate: consent(notes),
+        homePerson: "exchanged",
+        grants: [
+            {
+                delegate: inbox.id,
+                permissions: [{ ...client.permission("read"), scope: shared.spaceId }],
+            },
+            {
+                delegate: notes.id,
+                permissions: [{ ...client.permission("read"), scope: owner.id }],
+            },
         ],
     });
 });

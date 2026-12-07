@@ -51,8 +51,8 @@ const grantRequestSchema = schema.object({
     package: schema.string().min(1),
     /** The address of the installation's space. */
     space: schema.string().min(1),
-    /** The permissions it asks for. */
-    permissions: schema.array(RequestedPermission).min(1),
+    /** The permissions it asks for, none for a view that lends nothing. */
+    permissions: schema.array(RequestedPermission),
 });
 /** The grant an installation asks a person for, signed by its space (RFC 9396). */
 export const GrantRequest = Object.assign(grantRequestSchema, {

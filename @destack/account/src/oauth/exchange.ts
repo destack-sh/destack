@@ -15,7 +15,9 @@ import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db
 import { PackageId } from "@destack/package";
 import { type Identifier, nth, schema } from "@destack/schema";
 import { PartitionId, TokenVerifier } from "@destack/access/token";
-import { Scope, Subject } from "@destack/sync";
+import { grant } from "@destack/object";
+import type { ObjectStore } from "@destack/object/server";
+import { RequestId, Scope, Subject } from "@destack/sync";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { account, type Account } from "../object/account.ts";
 import { session } from "../object/session.ts";
@@ -102,6 +104,8 @@ export interface ExchangeOptions {
     readonly database: DatabaseConnection;
     /** The policies expanding memberships. */
     readonly authorizer: Authorizer;
+    /** The account objects, which grow a person's grant within a delegate's space. */
+    readonly objects: Pick<ObjectStore, "mutate">;
     /** The universe's issuer, which the exchanged access tokens include. */
     readonly issuer: string;
     /** The clock tokens are verified at, and the WebCrypto and network verifying them. */
@@ -176,6 +180,13 @@ async function describe(
     const lapses = isAccessToken ? [] : [verified.credential.expiresAt];
     const subject = asked.subject === undefined ? undefined : Subject.read(asked.subject);
 
+    // grow the person's grant by what needs no consent
+    const [requested] = asked.authorization_details ?? [];
+    const parties = partiesOf(verified.caller, subject, requested);
+    if (requested !== undefined && parties !== undefined && asked.grants === undefined) {
+        await growImplicit(options, verified.caller, parties, requested, asked, now);
+    }
+
     return options.database.transaction(async (transaction) => {
         // describe a person acting through a delegate under a grant, outside a space toward a universe package
         const isDelegate = Delegate.is(verified.caller.subject);
@@ -192,7 +203,7 @@ async function describe(
             isDelegate,
             now,
         );
-        const expiries = granted.map((grant) => grant.expiresAt ?? Number.POSITIVE_INFINITY);
+        const expiries = granted.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY);
         const boundEnds =
             asked.credential === undefined
                 ? []
@@ -495,14 +506,14 @@ class PartitionVerification {
 
         // act through the delegates under the grants, until the first grant lapses
         const { credential } = represented;
-        const lapse = Math.min(...chain.map((grant) => grant.expiresAt ?? credential.expiresAt));
+        const lapse = Math.min(...chain.map((each) => each.expiresAt ?? credential.expiresAt));
 
         return {
             caller: {
                 ...represented.caller,
-                actors: chain.map((grant) => grant.delegate),
+                actors: chain.map((each) => each.delegate),
                 contacts: [],
-                grants: chain.map((grant) => Grant.claim(grant)),
+                grants: chain.map((each) => Grant.claim(each)),
             },
             credential: { ...credential, expiresAt: Math.min(credential.expiresAt, lapse) },
         };
@@ -619,7 +630,7 @@ function describeDelegation(
     const { credential } = verified;
     const lapse = Math.min(
         credential.expiresAt,
-        ...chain.map((grant) => grant.expiresAt ?? Number.POSITIVE_INFINITY),
+        ...chain.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY),
     );
 
     // act as the first grant's delegator through each delegate
@@ -628,8 +639,8 @@ function describeDelegation(
     return {
         caller: {
             ...Caller.of(delegator),
-            actors: chain.map((grant) => grant.delegate),
-            grants: chain.map((grant) => Grant.claim(grant)),
+            actors: chain.map((each) => each.delegate),
+            grants: chain.map((each) => Grant.claim(each)),
         },
         credential: {
             kind: credential.kind,
@@ -639,6 +650,93 @@ function describeDelegation(
             expiresAt: lapse,
         },
     };
+}
+
+/** Read the person and the delegate of an exchange: a delegate's person, or a person's delegate. */
+function partiesOf(
+    caller: Caller,
+    subject: Subject | undefined,
+    requested: GrantRequest | undefined,
+): { readonly delegator: Subject; readonly delegate: Subject } | undefined {
+    // take a delegate asking for its person
+    if (Delegate.is(caller.subject) && subject !== undefined) {
+        return { delegator: subject, delegate: caller.subject };
+    }
+    // take a person asking through a delegate
+    else if (
+        principal.user.is(caller.subject) &&
+        subject === undefined &&
+        requested !== undefined
+    ) {
+        return { delegator: caller.subject, delegate: requested.delegate };
+    }
+
+    return undefined;
+}
+
+/** Grow a person's grant by what needs no consent: the delegate's own space, or their home. */
+async function growImplicit(
+    options: ExchangeOptions,
+    caller: Caller,
+    parties: { readonly delegator: Subject; readonly delegate: Subject },
+    requested: GrantRequest,
+    asked: schema.Infer<typeof ExchangeRequest>,
+    now: number,
+): Promise<void> {
+    // require the delegate's space as the partition
+    const { delegator: person, delegate } = parties;
+    const spaceId = Grant.spaceId(delegate);
+    if (!principal.user.is(person) || spaceId === null || asked.partition !== spaceId) {
+        return;
+    }
+
+    // require a person's live credential when the delegate asks
+    const isPerson = Subject.same(caller.subject, person);
+    if (!isPerson && asked.credential === undefined) {
+        return;
+    }
+    if (asked.credential !== undefined) {
+        await credentialEnd(options.database, asked.credential, person, now);
+    }
+
+    // grow within the delegate's space, or for the person's home
+    const snapshot = options.database.snapshot();
+    const found = await snapshot
+        .read(user.table)
+        .findFirst({ where: { id: user.identifier(person.id) } });
+    const isHome = isPerson && found !== undefined && found.home.id === spaceId;
+    const isWithin = requested.permissions.every((permission) => permission.scope === spaceId);
+    if (!isHome && !isWithin) {
+        return;
+    }
+
+    // leave a standing grant that covers the request
+    const standing = await Grant.find(snapshot, parties, now);
+    const permissions = requested.permissions.map((permission) =>
+        RequestedPermission.permission(permission),
+    );
+    if (standing !== undefined && GrantPermission.includes(standing.permissions, permissions)) {
+        return;
+    }
+
+    // grow it as the person, keeping the standing grant's session and expiry
+    const sessionId = standing?.sessionId ?? null;
+    const expiresAt = standing?.expiresAt ?? null;
+    const bound = {
+        ...(sessionId === null ? {} : { sessionId }),
+        ...(expiresAt === null ? {} : { expiresAt }),
+    };
+    await options.objects.mutate(AccessContext.of(Caller.of(person), now), {
+        id: RequestId.create(options.environment),
+        calls: [
+            grant.call("create", {
+                ...grant.in(person.id),
+                delegate,
+                permissions: GrantPermission.merge(standing?.permissions ?? [], permissions),
+                ...bound,
+            }),
+        ],
+    });
 }
 
 /** Read the chain of grants an exchange acts under, from the caller or from a person to it. */
@@ -658,21 +756,21 @@ async function readGrants(
     if (isDelegate && input.subject !== undefined && input.grants !== undefined) {
         return requireChain(snapshot, input.grants, input.subject, caller.subject, now);
     }
-    // require the person's only live grant to the calling delegate
-    else if (isDelegate && input.subject !== undefined) {
-        const parties = { delegator: input.subject, delegate: caller.subject };
+    // require the person's only live grant to the delegate
+    const parties = partiesOf(caller, input.subject, input.requested);
+    if (parties !== undefined && input.grants === undefined) {
         const grants = await snapshot.read(accessGrant).findMany({
             where: {
                 scope: parties.delegator.id,
-                delegate: Subject.object(caller.subject),
+                delegate: Subject.object(parties.delegate),
             },
         });
-        const live = grants.filter((grant) => grant.expiresAt === null || grant.expiresAt > now);
+        const live = grants.filter((each) => each.expiresAt === null || each.expiresAt > now);
         const [only, ...others] = live;
 
         // refuse a grant asked for another delegate than the caller
         const { requested } = input;
-        if (requested !== undefined && !Subject.same(requested.delegate, caller.subject)) {
+        if (requested !== undefined && !Subject.same(requested.delegate, parties.delegate)) {
             throw OAuthError.of(
                 "REQUEST_INVALID",
                 "request is invalid: a delegate asks grants for itself alone",
@@ -691,7 +789,7 @@ async function readGrants(
         if (requested !== undefined && others.length === 0 && first !== undefined) {
             throw OAuthError.of(
                 "CONSENT_REQUIRED",
-                `consent is required: '${parties.delegator.id}' has not granted '${caller.subject.id}' what the call needs`,
+                `consent is required: '${parties.delegator.id}' has not granted '${parties.delegate.id}' what the call needs`,
                 {
                     data: {
                         authorization_details: [
@@ -707,8 +805,8 @@ async function readGrants(
             throw AccountError.of(
                 "LIVE_GRANT_DENIED",
                 live.length === 0
-                    ? `${parties.delegator.id} has no grant to ${caller.subject.id}`
-                    : `${parties.delegator.id} has ${live.length} grants to ${caller.subject.id}, name one`,
+                    ? `${parties.delegator.id} has no grant to ${parties.delegate.id}`
+                    : `${parties.delegator.id} has ${live.length} grants to ${parties.delegate.id}, name one`,
             );
         }
 
@@ -740,11 +838,11 @@ async function requireChain(
     const chain: Grant[] = [];
     for (const [index, id] of ids.entries()) {
         // link each grant from the prior grant's delegate, the last one to the given delegate
-        const grant = await Grant.read(snapshot, id);
+        const found = await Grant.read(snapshot, id);
         const from = index === 0 ? delegator : nth(chain, index - 1).delegate;
         const last = index === ids.length - 1 ? delegate : undefined;
-        const start = grant === undefined ? from : grant.delegate;
-        chain.push(Grant.require(grant, id, { delegator: from, delegate: last ?? start }, now));
+        const start = found === undefined ? from : found.delegate;
+        chain.push(Grant.require(found, id, { delegator: from, delegate: last ?? start }, now));
     }
 
     return chain;
