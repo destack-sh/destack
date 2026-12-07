@@ -1,4 +1,5 @@
 import { PackageModule } from "@destack/package";
+import { TelemetryScope } from "@destack/telemetry";
 import type { WorkloadTelemetry } from "@destack/object/workload";
 import type { Random, Telemetry } from "@destack/environment";
 import { Authentication } from "@destack/access";
@@ -90,6 +91,8 @@ export class WorkerdRuntime implements Runtime {
     readonly #served: () => Pick<Space, "imports" | "builds">;
     /** The instances starting and running. */
     readonly #registry: InstanceRegistry<Runner>;
+    /** The runtime's spans, such as reading an instance's modules. */
+    readonly #scope: TelemetryScope;
 
     /** Run a space's instances in its object's facets, calling out through the space's egress. */
     constructor(options: {
@@ -139,6 +142,7 @@ export class WorkerdRuntime implements Runtime {
         this.#random = options.random;
         this.#served = options.served;
         this.#registry = new InstanceRegistry(WORKERD_RUNTIME, options.telemetry);
+        this.#scope = TelemetryScope.of(import.meta.destack.package, options.telemetry);
     }
 
     /** Start an instance in its installation's facet, replacing its previous deployment. */
@@ -197,7 +201,26 @@ export class WorkerdRuntime implements Runtime {
             );
         }
 
-        return this.#modules(identified.build, identified.image);
+        // read them in a span
+        return this.#scope.span(
+            "destack.runtime.modules",
+            { "destack.build.image": identified.image },
+            async (span) => {
+                // read every module the build reaches
+                const modules = await this.#modules(identified.build, identified.image);
+
+                // count them and their characters
+                const sources = Object.values(modules);
+                span.setAttribute("destack.runtime.modules.count", sources.length);
+                span.setAttribute(
+                    "destack.runtime.modules.characters",
+                    sources.reduce((total, source) => total + source.length, 0),
+                );
+
+                return modules;
+            },
+            { level: "info" },
+        );
     }
 
     /** Read each module an image's root's modules reach, resolved through its import map. */
