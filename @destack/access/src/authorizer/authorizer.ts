@@ -1,4 +1,5 @@
 import {
+    ReplicaSet,
     Scope,
     type ScopeLink,
     ObjectReference,
@@ -38,6 +39,7 @@ import type { Environment } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import type { RowAccess } from "./schema.ts";
 import { ScopeChain } from "./chain.ts";
+import { CHAIN_PUBLICATION } from "../replica/replica.ts";
 import { AccessSchema } from "./schema.ts";
 
 /** The resolved accesses kept per database: a few per active caller and scope, about 1 KB each. */
@@ -63,6 +65,8 @@ export class Authorizer {
     readonly schema: AccessSchema;
     /** The scope chains of this database: where scopes live and what replicates them. */
     readonly chain: ScopeChain;
+    /** The principal serving the database, absent for a database without one. */
+    readonly server: Subject | undefined;
 
     /** Compile the policies, their referenced policies and their tables in this database. */
     constructor(
@@ -81,11 +85,43 @@ export class Authorizer {
             readonly sets?: readonly TableMapping[];
             /** The package serving each type, by type key. */
             readonly servers?: ReadonlyMap<string, PackageId>;
+            /** The principal serving the database, such as the machine serving a space. */
+            readonly server?: Subject;
         } = {},
     ) {
         // compile the schema, then the chains over it
         this.schema = new AccessSchema(policies, mappings, options);
         this.chain = new ScopeChain(this.schema);
+        this.server = options.server;
+    }
+
+    /** Refuse a chain stale for a lag, but to its server, which holds every row it bounds. */
+    async requireLive(
+        database: DatabaseConnection,
+        chain: readonly string[],
+        subject: Subject,
+    ): Promise<void> {
+        // decide at once for the server, and on a live chain
+        const { lag } = this.schema;
+        const isServer = this.server !== undefined && Subject.same(this.server, subject);
+        if (isServer || (await Access.stale(database, chain, lag)) === undefined) {
+            return;
+        }
+
+        // wait a lag for a stale replica's next page, then refuse it
+        const deadline = database.state.clock.timeout(lag);
+        const stale = await new ReplicaSet(database).waitLive(
+            CHAIN_PUBLICATION,
+            chain,
+            lag,
+            deadline,
+        );
+        if (stale !== undefined) {
+            throw AccessError.of(
+                "REPLICA_UNAVAILABLE",
+                `access replica of '${stale}' is unavailable: no page within ${lag} ms`,
+            );
+        }
     }
 
     /** The canonical form of each caller list a key wrote, by list. */
@@ -281,7 +317,7 @@ export class Authorizer {
         if (known !== undefined && isCurrent) {
             // require the chain's access replicas live on the clock, then add the reads
             const chain = known.access.scopes.map((link) => link.id);
-            await Access.requireLive(database, chain, this.schema.lag);
+            await this.requireLive(database, chain, context.subject);
             snapshot.reads?.add(known.reads);
 
             return known.access.at(context);
