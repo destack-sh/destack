@@ -195,6 +195,16 @@
             "locations": ["src/access/relationship.ts"],
             "translation": "Rechercher"
         },
+        "1qh1fpfb1gc8i": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Text run}}",
+                "* {{Text runs}}"
+            ],
+            "locations": ["src/text/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{Passage de texte}} * {{Passages de texte}}"
+        },
         "1rc7wgzfn0pao": {
             "source": "Table",
             "context": "option",

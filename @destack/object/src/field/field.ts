@@ -21,6 +21,7 @@ import {
     blobs,
     blobMap,
     json,
+    LogPosition,
     real,
     text,
     type Column,
@@ -103,6 +104,7 @@ export const FIELD_TYPES = [
     "blob",
     "blobs",
     "blobMap",
+    "position",
     "state",
     "text",
     "rollup",
@@ -131,6 +133,7 @@ const BUILDER_TYPES: Readonly<Record<FieldSource["builder"], FieldType>> = {
     blob: "blob",
     blobs: "blobs",
     blobMap: "blobMap",
+    position: "position",
     subject: "subject",
     type: "type",
     state: "state",
@@ -256,6 +259,7 @@ export type FieldSource =
               | "date"
               | "fractionalIndex"
               | "message"
+              | "position"
               | "type";
           readonly arguments: readonly [];
       }
@@ -2020,6 +2024,13 @@ export const field = {
     blobMap(options: Extract<BlobOptions, { onDelete?: "restrict" }> = {}) {
         return Field.required({ builder: "blobMap", arguments: [options] }, (name) =>
             blobMap(name, options),
+        );
+    },
+
+    /** A position in the space's log, whose rows its history keeps while the row has it. */
+    position() {
+        return Field.required({ builder: "position", arguments: [] }, (name) =>
+            LogPosition.column(name),
         );
     },
 

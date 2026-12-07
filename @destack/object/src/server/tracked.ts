@@ -1,9 +1,8 @@
 import type { Authorizer } from "@destack/access/authorizer";
 import { Duration, Identifier, present } from "@destack/schema";
 import { type ObjectReference, Subject } from "@destack/sync";
-import { TABLE, type Row, Table, LogPosition } from "@destack/db";
-import { type MethodContext, RecordedRow } from "../method/context.ts";
-import { Step } from "../method/step.ts";
+import { TABLE, Table, LogPosition } from "@destack/db";
+import type { MethodContext } from "../method/context.ts";
 import type { ObjectType } from "../object/object.ts";
 
 import type { TrackedDefinition } from "../trait/tracked.ts";
@@ -45,31 +44,21 @@ export const TrackedHistory = {
         });
     },
 
-    /** Record a served change in the caller's current or a new activity. */
+    /** Record a served change of some fields in the caller's current or a new activity. */
     async record(
         options: TrackedDefinition,
         context: MethodContext,
         execution: StoreExecution,
-        before: Row | undefined,
-        after: Row,
+        parent: ObjectReference,
+        changed: readonly string[],
         from: LogPosition,
     ): Promise<void> {
         // find the caller's latest activity on the object
-        const { object } = context;
-        const { id } = RecordedRow.parse(after);
         const table = options.activity.table;
         const caller = Subject.object(
             present(context.caller.subject, "the author of a tracked change"),
         );
-        const parent = object.reference(context.scope, id);
         const latest = await TrackedHistory.latestActivity(options, { parent, caller }, execution);
-
-        // list the fields the change wrote, comparing their JSON forms
-        const encoded = Table.json(object.table, after);
-        const prior = before === undefined ? {} : Table.json(object.table, before);
-        const changed = Object.keys(object.fields).filter(
-            (name) => !Step.same(prior[name], encoded[name]),
-        );
 
         // continue the activity within the session window
         const session = Duration.milliseconds(options.session ?? SESSION);
@@ -101,7 +90,7 @@ export const TrackedHistory = {
                     startedAt: context.now,
                     endedAt: context.now,
                     from,
-                    fields: changed,
+                    fields: [...changed],
                     changes: 1,
                     createdAt: context.now,
                     updatedAt: context.now,

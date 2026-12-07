@@ -47,7 +47,7 @@ import {
     type SQL,
     TABLE,
     type Scalar,
-    type Table,
+    Table,
     type TreeColumns,
     type RecordImage,
     type SelectRecord,
@@ -64,6 +64,7 @@ import {
     type JsonObject,
     type TimeScale,
     JsonValue,
+    canonicalize,
     mapValues,
     nth,
     present,
@@ -220,7 +221,7 @@ import {
     Searchable,
     type SearchableDefinition,
 } from "../trait/searchable.ts";
-import { textChunkTable, textNodeTable } from "../text/table.ts";
+import { textChunkTable, textNodeTable, textRunTable } from "../text/table.ts";
 import {
     customizable,
     Customizable,
@@ -1294,6 +1295,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** The fields callers write at creation. */
     get created(): readonly string[] {
         return this.definition.created;
+    }
+
+    /** List the fields whose JSON forms differ between a row before, absent for none, and after. */
+    changed(before: Row | undefined, after: Row): string[] {
+        const encoded = Table.json(this.table, after);
+        const prior = before === undefined ? {} : Table.json(this.table, before);
+
+        return Object.keys(this.fields).filter(
+            (name) => canonicalize(prior[name] ?? null) !== canonicalize(encoded[name] ?? null),
+        );
     }
 
     /** The fields callers write, at creation, after it, or both. */
@@ -4218,7 +4229,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return [
             type.table,
             ...SYSTEM_TABLES,
-            ...(type.text.length === 0 ? [] : [textChunkTable, textNodeTable]),
+            ...(type.text.length === 0 ? [] : [textChunkTable, textNodeTable, textRunTable]),
         ];
     }
 

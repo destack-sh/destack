@@ -1,5 +1,4 @@
 import { through } from "@destack/access";
-import { LogPosition } from "@destack/db";
 import { schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import type { MethodBuilder } from "../method/builder.ts";
@@ -16,7 +15,7 @@ export const checkpoint = defineObject(
         title: t`${plural(argument("count"), { one: "Checkpoint", other: "Checkpoints" })}`,
         fields: {
             /** The log position the checkpoint marks. */
-            position: field.json(LogPosition),
+            position: field.position(),
             /** The checkpoint's name. */
             title: field.string(schema.string().min(1).max(200)),
             /** What the checkpoint marks. */

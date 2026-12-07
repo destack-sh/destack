@@ -55,6 +55,7 @@ const KINDS: Readonly<Record<FieldType, Exclude<ObjectValue["kind"], "absent">>>
     blob: "json",
     blobs: "json",
     blobMap: "json",
+    position: "json",
 };
 
 /** A field's value with what it means for drawing it. */

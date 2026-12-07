@@ -50,7 +50,7 @@ export const textChunkTable = defineTable(
         text: text("text").notNull(),
     },
     {
-        log: {},
+        log: { retention: "history" },
         // read the owner as one value over its columns
         composites: { parent: PARENT },
         fullText: ["text"],
@@ -76,6 +76,46 @@ export const textChunkTable = defineTable(
 
 /** The pieces of every chunk by text, run and first offset: where a run's elements are. */
 export const runEntry = textChunkTable[TABLE].entryTable("text_chunk_run");
+
+/** The runs of owners' texts: the writer of each run's elements. */
+export const textRunTable = defineTable(
+    "text_run",
+    {
+        /** The row's identifier. */
+        id: identifier("id", "run").primaryKey(),
+        /** The scope with the owner. */
+        scope: text("scope").notNull(),
+        /** The package declaring the owner's type. */
+        parentPackageId: identifier("parent_package_id", "package").notNull(),
+        /** The owner's type. */
+        parentType: text("parent_type").notNull(),
+        /** The owner's identifier. */
+        parentId: text("parent_id").notNull(),
+        /** The owner's text field. */
+        field: text("field").notNull(),
+        /** The run's identifier within the text, which its elements carry. */
+        run: text("run").notNull(),
+        /** The subject who wrote the run. */
+        writer: text("writer").notNull(),
+        /** When the home took the run's first edit. */
+        createdAt: integer("created_at").notNull(),
+    },
+    {
+        log: { retention: "history" },
+        // read the owner as one value over its columns
+        composites: { parent: PARENT },
+        constraints: (columns) => [
+            // hold each run once per text
+            unique("text_run_field").on(
+                columns.parentPackageId,
+                columns.parentType,
+                columns.parentId,
+                columns.field,
+                columns.run,
+            ),
+        ],
+    },
+);
 
 /** The nodes of owners' texts, one row per field and node, such as a mention. */
 export const textNodeTable = defineTable(
@@ -103,7 +143,7 @@ export const textNodeTable = defineTable(
         count: integer("count").notNull(),
     },
     {
-        log: {},
+        log: { retention: "history" },
         // read the owner as one value over its columns
         composites: { parent: PARENT },
         constraints: (columns) => [

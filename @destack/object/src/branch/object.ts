@@ -1,5 +1,4 @@
 import { none, principal, relation, through, union } from "@destack/access";
-import { LogPosition } from "@destack/db";
 import { schema } from "@destack/schema";
 import { Call, ObjectTypeReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
@@ -32,9 +31,9 @@ export const branch = defineObject(
             /** Whether the branch is open, or merged or discarded for good. */
             state: field.enum(["open", "merged", "discarded"]).default("open"),
             /** The log position of the main line the branch starts from. */
-            base: field.json(LogPosition),
+            base: field.position(),
             /** The log position the branch's rows were last built at. */
-            built: field.json(LogPosition),
+            built: field.position(),
             /** The SQL names of the tables the branch's calls read or write. */
             tables: field.json(schema.array(schema.string())).default([]),
         },

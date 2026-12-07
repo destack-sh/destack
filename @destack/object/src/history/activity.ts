@@ -1,5 +1,4 @@
 import { through } from "@destack/access";
-import { LogPosition } from "@destack/db";
 import { schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import type { ObjectTable } from "../object/table.ts";
@@ -16,7 +15,7 @@ const activityFields = {
     /** When its latest change committed, in UTC epoch milliseconds. */
     endedAt: field.time(),
     /** The log position before the session. */
-    from: field.json(LogPosition),
+    from: field.position(),
     /** The fields the session changed. */
     fields: field.json(schema.array(schema.string())),
     /** How many changes the session records. */

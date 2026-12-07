@@ -66,6 +66,7 @@ import {
     type Controller,
     type DatabaseConnection,
     ReadSet,
+    type RowChange,
     type Snapshot,
     type BatchWriter,
     Transaction,
@@ -126,7 +127,7 @@ import {
 } from "../replica/replica.ts";
 import { CONNECTION_PATH } from "../replica/connection.ts";
 import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
-import { MethodContext, type ResultsOf, type Run } from "../method/context.ts";
+import { MethodContext, RecordedRow, type ResultsOf, type Run } from "../method/context.ts";
 import { CallSite } from "../method/site.ts";
 import { Limits } from "../method/limits.ts";
 import { Method } from "../method/method.ts";
@@ -157,7 +158,7 @@ import { Outbox, type OutboxOptions } from "./outbox.ts";
 import { TrackedHistory } from "./tracked.ts";
 import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type { Execution, StoreExecution } from "../method/execution.ts";
+import { Execution, type StoreExecution } from "../method/execution.ts";
 import type { Isolate } from "../hook/isolate.ts";
 import type { MountFetch, ObjectPackage, PackageServer } from "./implementation.ts";
 import { RecordExecution } from "./record.ts";
@@ -4809,6 +4810,7 @@ export class ObjectStore {
         // build the call on the served type, a creation identified, hiding a refused target the caller cannot see
         const { prepared, from, writerId, requestId } = options;
         const writes = transaction.changes.writes("every");
+        const earlier = object.text.length === 0 ? undefined : new Set(transaction.changes.changes);
         const { context, execution, method, scope, targetId } = await this.#context(
             transaction,
             authorization,
@@ -4869,7 +4871,7 @@ export class ObjectStore {
 
         // present the result, track changes and record the call
         const presented = await this.#present(
-            transaction,
+            execution.view ?? transaction.view(),
             authorization,
             object,
             context,
@@ -4877,7 +4879,11 @@ export class ObjectStore {
         );
         const id = targetId ?? Method.resultId(executed);
         if (method.mutates && id !== undefined) {
-            await ObjectStore.#track(execution, object, context.with({ id }), from);
+            const changes =
+                earlier === undefined
+                    ? []
+                    : transaction.changes.changes.filter((change) => !earlier.has(change));
+            await ObjectStore.#change(execution, object, context.with({ id }), from, changes);
         }
         this.#record(
             transaction,
@@ -4983,7 +4989,7 @@ export class ObjectStore {
 
     /** Redact and encode a call's result: a value, an object page, or an object with its texts. */
     async #present(
-        transaction: Transaction,
+        view: Snapshot,
         authorization: Authorization,
         object: ObjectType,
         context: MethodContext,
@@ -5037,9 +5043,7 @@ export class ObjectStore {
                 });
             }
             const texts =
-                object.text.length === 0
-                    ? undefined
-                    : await Chunk.texts(transaction, object, scope, [id]);
+                object.text.length === 0 ? undefined : await Chunk.texts(view, object, scope, [id]);
 
             const read = Row.parse(executed);
             const rolled =
@@ -5120,25 +5124,51 @@ export class ObjectStore {
         return record;
     }
 
-    /** Record a tracked object's change by a call, from the log position before its mutation. */
-    static async #track(
+    /** Update an object for a call's writes beside its row, then record its history if tracked. */
+    static async #change(
         execution: StoreExecution,
         object: ObjectType,
         context: MethodContext,
         from: LogPosition | undefined,
+        changes: readonly RowChange[],
     ): Promise<void> {
-        // skip untracked objects
+        // skip objects without history or texts
         const history = object.lifecycle.tracked;
-        if (history === undefined) {
+        if (history === undefined && object.text.length === 0) {
             return;
         }
 
-        // record the row after the call against the target before it
-        const id = present(context.id, "the tracked object");
+        // read the object after the call, leaving one the call removed
+        const id = present(context.id, "the changed object");
         const after = await execution.transaction.read(object.table).findFirst({ where: { id } });
-        if (after !== undefined) {
-            const before = present(from, "the log position before a tracked call");
-            await TrackedHistory.record(history, context, execution, context.target, after, before);
+        if (after === undefined) {
+            return;
+        }
+
+        // list the fields the call changed: its row's and its texts'
+        const before: Row | undefined = context.target;
+        const reference = object.reference(context.scope, id);
+        const fields = [
+            ...new Set([...object.changed(before, after), ...Chunk.fields(reference, changes)]),
+        ];
+
+        // advance the object's revision when the call wrote its texts alone
+        const isRowWritten =
+            before === undefined ||
+            RecordedRow.parse(before).revision !== RecordedRow.parse(after).revision;
+        if (!isRowWritten && fields.length > 0) {
+            const revised = Row.parse({ ...after, ...context.at(after).revised({}) });
+            await Execution.write(execution, context, {
+                table: object.table,
+                before: after,
+                after: revised,
+            });
+        }
+
+        // record the change in the object's history
+        if (history !== undefined) {
+            const recorded = present(from, "the log position before a tracked call");
+            await TrackedHistory.record(history, context, execution, reference, fields, recorded);
         }
     }
 

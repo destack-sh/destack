@@ -1,10 +1,10 @@
 import { testSimulation, testEvents, serversOf, testBlobs } from "../test/index.ts";
-import { Scope } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { principal, relation, through, union } from "@destack/access";
 import { defineDatabase, type LogPosition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { schema, type Identifier } from "@destack/schema";
+import { present, schema, type Identifier } from "@destack/schema";
 import {
     activity,
     type CallableName,
@@ -15,6 +15,7 @@ import {
     tablesOf,
     nested,
     shareable,
+    textRun,
     tracked,
 } from "../index.ts";
 import { user } from "../../tests/fixture/schema.ts";
@@ -45,6 +46,34 @@ const page = defineObject(
             body: field.string(),
         },
         attachments: [checkpoint.attach({ by: "edit" })],
+        access: {
+            relations: { editor: { subjects: [user] } },
+            permissions: {
+                read: union(relation("owner"), relation("editor")),
+                edit: union(relation("owner"), relation("editor")),
+                manage: relation("owner"),
+            },
+        },
+        traits: [shareable({ by: "manage" }), tracked({ by: "edit", activity })],
+    },
+    (method) => ({
+        create: method.create("edit"),
+        update: method.update("edit"),
+    }),
+);
+
+/** Documents with a text body and history, as Pages' pages. */
+const document = defineObject(
+    {
+        name: "document",
+        plural: "documents",
+        title: t`${plural(argument("count"), { one: "Document", other: "Documents" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            title: field.string(),
+            body: field.text(),
+        },
         access: {
             relations: { editor: { subjects: [user] } },
             permissions: {
@@ -172,7 +201,8 @@ test("group and revert activities", async () => {
     ]);
 
     // revert to before bob's session
-    const reverted = await call(page, "revert", { id: created.id, at: second.from });
+    await call(page, "revert", { id: created.id, at: second.from });
+    const reverted = await call(page, "get", { id: created.id });
     expect([reverted.title, reverted.body]).toEqual(["Plan", "outline"]);
     const latest = await call(activity, "list", {});
     expect(
@@ -380,7 +410,7 @@ async function servePages() {
     const world = simulation.environment("test");
 
     // store the pages, their activities and checkpoints, and requests in one database
-    const objects = [activity, checkpoint, page];
+    const objects = [activity, checkpoint, page, document, textRun];
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "main",
@@ -442,6 +472,147 @@ async function servePages() {
     };
 }
 
+test("record a body edit as a change of its document", async () => {
+    // create a document, then edit its body in a later session
+    const { call, at } = await servePages();
+    const created = await call(document, "create", { title: "Plan" });
+    await at(30 * MINUTE);
+    await call(document, "edit", {
+        id: created.id,
+        field: "body",
+        edits: [{ insert: "Ship it", run: "ada", start: 0 }],
+    });
+
+    // advance the document's revision and time, and record the body in the edit's activity
+    const edited = await call(document, "get", { id: created.id });
+    const activities = await call(activity, "list", {});
+    expect({
+        revision: edited.revision,
+        updatedAt: edited.updatedAt,
+        sessions: activities.items
+            .toSorted((left, right) => left.startedAt - right.startedAt)
+            .map(({ fields, changes }) => ({ fields, changes })),
+    }).toEqual({
+        revision: 2,
+        updatedAt: 30 * MINUTE,
+        sessions: [
+            { fields: ["owner", "title"], changes: 1 },
+            { fields: ["body"], changes: 1 },
+        ],
+    });
+});
+
+test("read, revert and undo a document's title and body", async () => {
+    // write a title and a body, then change both in a later session
+    const { call, at } = await servePages();
+    const created = await call(document, "create", { title: "Plan" });
+    await call(document, "edit", {
+        id: created.id,
+        field: "body",
+        edits: [{ insert: "Ship it", run: "ada", start: 0 }],
+    });
+    const first = await call(document, "get", { id: created.id });
+    await at(30 * MINUTE);
+    await call(document, "update", { id: created.id, title: "Roadmap" });
+    await call(document, "edit", {
+        id: created.id,
+        field: "body",
+        edits: [
+            { delete: [{ run: "ada", start: 0, text: 4 }] },
+            { insert: "Launch", run: "bea", start: 0 },
+        ],
+    });
+
+    // read both as of the later session's start
+    const sessions = (await call(activity, "list", {})).items.toSorted(
+        (left, right) => left.startedAt - right.startedAt,
+    );
+    const later = present(sessions[1], "the later session");
+    const version = await call(document, "get", { id: created.id, at: later.from });
+    expect({ title: version.title, body: version.body }).toEqual({
+        title: first.title,
+        body: first.body,
+    });
+
+    // revert to it, restoring both
+    const edited = await call(document, "get", { id: created.id });
+    const reversion = await call(document, "revert", { id: created.id, at: later.from });
+    const reverted = await call(document, "get", { id: created.id });
+    expect({ title: reverted.title, body: reverted.body }).toEqual({
+        title: first.title,
+        body: first.body,
+    });
+
+    // undo the body's revert through its inverse edits
+    await call(document, "edit", {
+        id: created.id,
+        field: "body",
+        edits: present(reversion.inverse["body"], "the body's inverse edits"),
+    });
+    const undone = await call(document, "get", { id: created.id });
+    expect(undone.body).toEqual(edited.body);
+});
+
+test("attribute each run to its writer", async () => {
+    // write the body as alice, then as bob once he edits the document
+    const { call, as } = await servePages();
+    const created = await call(document, "create", { title: "Plan" });
+    await call(document, "edit", {
+        id: created.id,
+        field: "body",
+        edits: [{ insert: "Ship ", run: "ada", start: 0 }],
+    });
+    await call(document, "grant", {
+        id: created.id,
+        relation: "editor",
+        subject: principal.user.reference("universe", users.bob),
+    });
+    as(users.bob);
+    await call(document, "edit", {
+        id: created.id,
+        field: "body",
+        edits: [{ insert: "it", run: "bea", start: 0, after: { run: "ada", offset: 4 } }],
+    });
+
+    // list each run with its writer, and refuse bob alice's run
+    const runs = schema
+        .looseObject({
+            items: schema.array(
+                schema.looseObject({
+                    run: schema.string(),
+                    writer: schema.string(),
+                    field: schema.string(),
+                }),
+            ),
+        })
+        .parse(await call(textRun, "list", {}));
+    expect(
+        runs.items
+            .map((row) => ({ run: row.run, writer: row.writer, field: row.field }))
+            .toSorted((left, right) => left.run.localeCompare(right.run)),
+    ).toEqual([
+        {
+            run: "ada",
+            writer: Subject.key(principal.user.reference("universe", users.alice)),
+            field: "body",
+        },
+        {
+            run: "bea",
+            writer: Subject.key(principal.user.reference("universe", users.bob)),
+            field: "body",
+        },
+    ]);
+    expect(
+        await refusal(
+            call(document, "edit", {
+                id: created.id,
+                field: "body",
+                edits: [{ insert: "!", run: "ada", start: 5, after: { run: "bea", offset: 1 } }],
+            }),
+        ),
+    ).toEqual(["BAD_REQUEST", "RUN_INVALID", "run 'ada' is invalid: another writer started it"]);
+});
+
 test("undo a revert", () => {
     // restore the title and leave the later body change
     const input = { spaceId, id: "page-1", at: { log: "log", epoch: "epoch", sequence: 3 } };
@@ -456,6 +627,7 @@ test("undo a revert", () => {
             object: page,
             name: "revert",
             input,
+            result: { inverse: {} },
             before,
             after,
             current: { title: "Plan", body: "edited" },

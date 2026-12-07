@@ -1,7 +1,7 @@
-import type { ObjectReference } from "@destack/sync";
+import { type ObjectReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { type RecordImage, Table } from "@destack/db";
-import type { Transaction, Snapshot } from "@destack/db/database";
+import type { RowChange, Snapshot } from "@destack/db/database";
 import { schema, canonicalize, Identifier, type JsonValue, present, Uuid } from "@destack/schema";
 
 import { FractionalIndex } from "../field/fractional-index.ts";
@@ -20,7 +20,7 @@ import {
     type TextSpan,
 } from "../sequence/index.ts";
 import { counter } from "../trait/numbered.ts";
-import { textChunkTable, runEntry, textNodeTable } from "./table.ts";
+import { textChunkTable, runEntry, textNodeTable, textRunTable } from "./table.ts";
 import { Execution } from "../method/execution.ts";
 
 import type {} from "@destack/package/import-meta";
@@ -55,6 +55,14 @@ const INCLUDED_CHUNKS = schema.array(INCLUDED_CHUNK);
 
 /** The values identifying one text field of one owner. */
 type Parent = Pick<Chunk, "scope" | "parent" | "field">;
+
+/** The owner and field of a written text row, a chunk's or a node's, by its columns. */
+const WRITTEN = schema.looseObject({
+    parentPackageId: schema.string(),
+    parentType: schema.string(),
+    parentId: schema.string(),
+    field: schema.string(),
+});
 
 /** Whether a text field has every element a query asks about. */
 export const Containment = schema.object({
@@ -100,9 +108,9 @@ export const Chunk = {
         );
     },
 
-    /** Read the texts of some owners, by owner identifier. */
+    /** Read the texts of some owners in a view, by owner identifier. */
     async texts(
-        transaction: Transaction,
+        view: Snapshot,
         owner: ObjectType,
         scope: string,
         ids: readonly string[],
@@ -111,19 +119,16 @@ export const Chunk = {
         const rows =
             ids.length === 0
                 ? []
-                : await transaction
-                      .view()
-                      .read(textChunkTable)
-                      .findMany({
-                          where: {
-                              scope,
-                              parent: {
-                                  packageId: owner.policy.definition.packageId,
-                                  type: owner.name,
-                                  id: { in: [...ids] },
-                              },
+                : await view.read(textChunkTable).findMany({
+                      where: {
+                          scope,
+                          parent: {
+                              packageId: owner.policy.definition.packageId,
+                              type: owner.name,
+                              id: { in: [...ids] },
                           },
-                      });
+                      },
+                  });
 
         return new Map(
             ids.map((id) => [
@@ -156,12 +161,99 @@ export const Chunk = {
         );
     },
 
+    /** Read one text field of an owner in a view as its sequence. */
+    async sequence(
+        view: Snapshot,
+        scope: string,
+        owner: ObjectReference,
+        field: string,
+    ): Promise<TextSequence> {
+        const where = { scope, parent: owner, field };
+
+        return joinChunks(await view.read(textChunkTable).findMany({ where }));
+    },
+
+    /** List the text fields of an owner that row changes wrote, in the order first written. */
+    fields(owner: ObjectReference, changes: readonly RowChange[]): string[] {
+        // take the field of each chunk and node change of the owner
+        const written = changes.flatMap(({ table, before, after }) =>
+            table === textChunkTable || table === textNodeTable
+                ? [WRITTEN.parse(after ?? before)]
+                : [],
+        );
+        const fields = written
+            .filter(
+                (row) =>
+                    row.parentId === owner.id &&
+                    row.parentType === owner.type &&
+                    row.parentPackageId === owner.packageId,
+            )
+            .map(({ field }) => field);
+
+        return [...new Set(fields)];
+    },
+
     /** Apply a call's edits to one text field, writing the changed chunks. */
     async edit(context: MethodContext, execution: Execution): Promise<Undo> {
         const { field, edits } = EDIT_INPUT.parse(context.input);
         const id = present(context.id, `the edited ${context.object.name}'s identifier`);
 
-        return { inverse: await editField(context, execution, id, field, edits) };
+        return { inverse: await Chunk.apply(context, execution, id, field, edits) };
+    },
+
+    /** Apply edits to one text field of an owner, answering the edits that undo them. */
+    async apply(
+        context: MethodContext,
+        execution: Execution,
+        id: string,
+        field: string,
+        edits: readonly TextEdit[],
+    ): Promise<TextEdit[]> {
+        // read the chunks the edits touch
+        const owner = context.object;
+        const parent: Parent = {
+            scope: context.scope,
+            parent: owner.reference(context.scope, id),
+            field,
+        };
+        const rows = await readTouched(context, parent, edits);
+
+        // order the marks at the home, a prediction leaving them last until it does
+        const marked = edits.filter((edit) => "mark" in edit).length;
+        const first =
+            !execution.isPredicted && marked > 0
+                ? await issueOrders(context, execution, parent, marked)
+                : undefined;
+        let issued = 0;
+        const ordered = edits.map((edit): TextEdit => {
+            if (!("mark" in edit)) {
+                return edit;
+            }
+            const order = first === undefined ? null : first + issued;
+            issued += 1;
+
+            return { mark: { ...edit.mark, order } };
+        });
+
+        // apply each edit
+        const allowed = textSchema(owner, field);
+        const { sequence, inverse } = applyEdits(rows, ordered, field, allowed);
+
+        // cut the text back into chunks, and count the field's nodes again by the chunks it changed
+        const chunks = await recut(context, parent, rows, sequence);
+        const nodes = await recount(context, parent, chunks, allowed);
+
+        // record the writer of each new run at the home
+        const runs = execution.isPredicted ? [] : await startRuns(context, parent, edits);
+        await Execution.write(
+            execution,
+            context,
+            ...chunks.map(({ before, after }) => ({ table: textChunkTable, before, after })),
+            ...nodes.map(({ before, after }) => ({ table: textNodeTable, before, after })),
+            ...runs.map((after) => ({ table: textRunTable, before: null, after })),
+        );
+
+        return inverse;
     },
 
     /** Write a created object's first text in a field, as one editor's edit of the empty text. */
@@ -175,7 +267,7 @@ export const Chunk = {
         const run = Uuid.v7(context.environment);
         const edits = startingEdits(spans, textSchema(context.object, field), run);
         if (edits.length > 0) {
-            await editField(context, execution, id, field, edits);
+            await Chunk.apply(context, execution, id, field, edits);
         }
     },
 
@@ -251,57 +343,6 @@ function continues(last: TextEdit, edits: readonly TextEdit[], undo: readonly Te
     else {
         return false;
     }
-}
-
-/** Apply edits to an object's text field, write its changed chunks and nodes, answer the undo. */
-async function editField(
-    context: MethodContext,
-    execution: Execution,
-    id: string,
-    field: string,
-    edits: readonly TextEdit[],
-): Promise<TextEdit[]> {
-    // read the chunks the edits touch
-    const owner = context.object;
-    const parent: Parent = {
-        scope: context.scope,
-        parent: owner.reference(context.scope, id),
-        field,
-    };
-    const rows = await readTouched(context, parent, edits);
-
-    // order the marks at the home, a prediction leaving them last until it does
-    const marked = edits.filter((edit) => "mark" in edit).length;
-    const first =
-        !execution.isPredicted && marked > 0
-            ? await issueOrders(context, execution, parent, marked)
-            : undefined;
-    let issued = 0;
-    const ordered = edits.map((edit): TextEdit => {
-        if (!("mark" in edit)) {
-            return edit;
-        }
-        const order = first === undefined ? null : first + issued;
-        issued += 1;
-
-        return { mark: { ...edit.mark, order } };
-    });
-
-    // apply each edit
-    const allowed = textSchema(owner, field);
-    const { sequence, inverse } = applyEdits(rows, ordered, field, allowed);
-
-    // cut the text back into chunks, and count the field's nodes again by the chunks it changed
-    const chunks = await recut(context, parent, rows, sequence);
-    const nodes = await recount(context, parent, chunks, allowed);
-    await Execution.write(
-        execution,
-        context,
-        ...chunks.map(({ before, after }) => ({ table: textChunkTable, before, after })),
-        ...nodes.map(({ before, after }) => ({ table: textNodeTable, before, after })),
-    );
-
-    return inverse;
 }
 
 /** Build the edits that write spans into an empty text as one run, with their marks. */
@@ -448,6 +489,48 @@ async function readChunks(
     });
 
     return orderChunks(rows);
+}
+
+/** Start the runs some edits insert into, refusing a run of another writer or text. */
+async function startRuns(
+    context: MethodContext,
+    parent: Parent,
+    edits: readonly TextEdit[],
+): Promise<RecordImage<typeof textRunTable>[]> {
+    // list the runs the edits insert into
+    const runs = [...new Set(edits.flatMap((edit) => ("insert" in edit ? [edit.run] : [])))];
+    if (runs.length === 0) {
+        return [];
+    }
+
+    // refuse a run of the text that another writer started
+    const subject = present(context.caller.subject, "the writer of a text run");
+    const writer = Subject.key(Subject.object(subject));
+    const known = await context
+        .read(textRunTable)
+        .findMany({ where: { ...parent, run: { in: runs } } });
+    const taken = known.find((row) => row.writer !== writer);
+    if (taken !== undefined) {
+        throw ObjectError.of(
+            "RUN_INVALID",
+            `run '${taken.run}' is invalid: another writer started it`,
+        );
+    }
+
+    // start the others
+    const started = new Set(known.map((row) => row.run));
+
+    return runs
+        .filter((run) => !started.has(run))
+        .map((run) =>
+            Table.complete(textRunTable, {
+                id: Identifier.create("run", context.environment),
+                ...parent,
+                run,
+                writer,
+                createdAt: context.now,
+            }),
+        );
 }
 
 /** Read the contiguous chunks containing the elements some edits refer to. */
