@@ -61,12 +61,16 @@ function tierOptions(tier: TestTier) {
     return {
         testTimeout: hang,
         hookTimeout: hang,
+        setupFiles: [ABORT_SETUP],
         slowTestThreshold: slow,
         expect: { poll: { interval: POLL_INTERVAL, timeout: hang } },
         // measure one file at a time, so no benchmark shares the machine with another
         ...(tier === "bench" ? { fileParallelism: false } : {}),
     };
 }
+
+/** The setup each worker runs first. */
+const ABORT_SETUP = new URL("../setup/abort.ts", import.meta.url).pathname;
 
 /** The time past a test's hang limit for its own timeout to fail it, in milliseconds. */
 const HANG_GRACE = 10_000;

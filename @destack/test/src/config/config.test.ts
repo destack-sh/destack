@@ -7,10 +7,14 @@ import { TIERS_VARIABLE } from "./variable.ts";
 /** The modules every project leaves to Bun: those in the pinned cache directory. */
 const SERVER = { deps: { external: [/\/cache\//u] } };
 
+/** The setup each worker runs first. */
+const SETUP = [new URL("../setup/abort.ts", import.meta.url).pathname];
+
 /** The options a unit project takes from its tier. */
 const UNIT = {
     testTimeout: 5000,
     hookTimeout: 5000,
+    setupFiles: SETUP,
     slowTestThreshold: 100,
     expect: { poll: { interval: 5, timeout: 5000 } },
 };
@@ -19,6 +23,7 @@ const UNIT = {
 const SCENARIO = {
     testTimeout: 60_000,
     hookTimeout: 60_000,
+    setupFiles: SETUP,
     slowTestThreshold: 5000,
     expect: { poll: { interval: 5, timeout: 60_000 } },
 };
