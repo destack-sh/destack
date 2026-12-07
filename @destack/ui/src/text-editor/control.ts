@@ -136,7 +136,12 @@ export class TextEditorControl {
             for await (const rope of text.watch(stopping.signal)) {
                 setChanged(rope);
             }
-        })().catch((error: unknown) => globalThis.reportError(error));
+        })().catch((error: unknown) => {
+            // report failures
+            if (error !== stopping.signal.reason) {
+                globalThis.reportError(error);
+            }
+        });
         this.rope = createMemo(() => {
             changed();
 

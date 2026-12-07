@@ -207,9 +207,11 @@ export class FilterControl {
         // find them by their identifiers, within what the filter offers
         const named = { id: { in: missing } };
         const where = value.where === undefined ? named : { AND: [value.where, named] };
-        void this.#search?.({ ...value, where }, "").then((choices) => {
-            this.#setResolved(name, FilterControl.#identified(choices));
-        });
+        this.#search?.({ ...value, where }, "")
+            .then((choices) => {
+                this.#setResolved(name, FilterControl.#identified(choices));
+            })
+            .catch(reportError);
     }
 
     /** Read found objects by their identifiers, the values their conditions compare. */
@@ -251,11 +253,13 @@ export class FilterControl {
         // keep the answer of the latest search alone, as an earlier one may answer later
         const search = (this.#searches.get(name) ?? 0) + 1;
         this.#searches.set(name, search);
-        void this.#search?.(value, text).then((choices) => {
-            if (this.#searches.get(name) === search) {
-                this.#setFound(name, FilterControl.#identified(choices));
-            }
-        });
+        this.#search?.(value, text)
+            .then((choices) => {
+                if (this.#searches.get(name) === search) {
+                    this.#setFound(name, FilterControl.#identified(choices));
+                }
+            })
+            .catch(reportError);
     }
 
     /** Count what has a value of a filter, undefined where nothing counts it. */

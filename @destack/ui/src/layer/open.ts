@@ -174,13 +174,13 @@ export class OpenState<Payload = unknown> {
 
     /** Take the content off the page once its exit motion ends, unless it opened again. */
     unmount(content: HTMLElement): void {
-        void Promise.allSettled(content.getAnimations().map((motion) => motion.finished)).then(
-            () => {
+        Promise.allSettled(content.getAnimations().map((motion) => motion.finished))
+            .then(() => {
                 if (!untrack(this.isOpen)) {
                     this.#setGone(true);
                 }
-            },
-        );
+            })
+            .catch(reportError);
     }
 
     /** What the overlay shows for the trigger it last opened from. */

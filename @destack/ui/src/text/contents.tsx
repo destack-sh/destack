@@ -66,11 +66,17 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
         for (const each of heading.path.filter((block) => !isOpen(block))) {
             open(each, true);
         }
-        void environment.display.frame().then(() => {
-            const root = element.closest("[data-slot=prose]");
-            const selector = `[data-heading="${CSS.escape(heading.block.key)}"]`;
-            root?.querySelector(selector)?.scrollIntoView({ block: "start", behavior: "smooth" });
-        });
+        environment.display
+            .frame()
+            .then(() => {
+                const root = element.closest("[data-slot=prose]");
+                const selector = `[data-heading="${CSS.escape(heading.block.key)}"]`;
+                root?.querySelector(selector)?.scrollIntoView({
+                    block: "start",
+                    behavior: "smooth",
+                });
+            })
+            .catch(reportError);
     };
 
     return (

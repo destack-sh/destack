@@ -1261,7 +1261,7 @@ export class EventCalendarControl {
 
             // copy the free time while marking it
             on(copyAvailability, isMarked, () => {
-                void writeClipboard(this.availability.text());
+                writeClipboard(this.availability.text()).catch(reportError);
             }),
             on(clearAvailability, isMarked, () => this.availability.clear()),
         ];

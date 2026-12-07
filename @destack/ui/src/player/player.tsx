@@ -1022,7 +1022,7 @@ export function PlayerFrame(properties: PlayerFrameProperties): JSX.Element {
                 onDblClick: (event: MouseEvent) => {
                     const isFilm = event.target instanceof HTMLVideoElement;
                     if (isFilm && pointer !== "touch" && control.canFullscreen()) {
-                        void control.toggleFullscreen();
+                        control.toggleFullscreen().catch(reportError);
                     }
                 },
                 get children() {

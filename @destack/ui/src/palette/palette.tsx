@@ -176,13 +176,13 @@ function PaletteContent(properties: {
             control.act(control.acting() === undefined ? item : undefined);
         } else if (second !== undefined && keyboard.matches("mod+enter", event)) {
             event.preventDefault();
-            void control.run(item, second);
+            control.run(item, second).catch(reportError);
         } else if (event.key === "Tab" && !event.shiftKey && item.page !== undefined) {
             event.preventDefault();
             control.drill(item);
         } else if (shortcut !== undefined) {
             event.preventDefault();
-            void control.run(item, shortcut);
+            control.run(item, shortcut).catch(reportError);
         }
     };
 
@@ -298,7 +298,7 @@ function PaletteEntry(properties: {
                 if (item.actions.length === 0) {
                     properties.control.drill(item);
                 } else {
-                    void properties.control.run(item);
+                    properties.control.run(item).catch(reportError);
                 }
             }}
         >

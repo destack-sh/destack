@@ -384,7 +384,7 @@ export function Viewer<Item>(properties: ViewerProperties<Item>): JSX.Element {
     // grow from what stands for the item on the page, and shrink back to it
     createEffect(control.dialog.isOpen, (isOpen, wasOpen) => {
         if (isOpen && element !== undefined) {
-            void grow(element, control.shown());
+            grow(element, control.shown()).catch(reportError);
         } else if (!isOpen && wasOpen === true) {
             shrink(element, control.shown());
             queueMicrotask(() => control.restore());

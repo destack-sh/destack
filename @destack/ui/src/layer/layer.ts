@@ -114,7 +114,10 @@ export class TopLayer {
     #hold(element: HTMLElement, event: Event, scheduler: Scheduler): void {
         if (!this.#held.has(element)) {
             this.#held.set(element, event);
-            void scheduler.yield().then(() => this.#settle(element));
+            scheduler
+                .yield()
+                .then(() => this.#settle(element))
+                .catch(reportError);
         }
     }
 

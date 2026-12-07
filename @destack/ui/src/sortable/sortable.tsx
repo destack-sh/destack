@@ -336,7 +336,7 @@ export class SortableControl {
         const items = [...this.#items.values()]
             .flatMap((entry) => entry.element() ?? [])
             .filter((element) => !isLanding || element !== landing);
-        void startViewTransition(
+        startViewTransition(
             root,
             () => {
                 move();
@@ -345,11 +345,13 @@ export class SortableControl {
                 }
             },
             items,
-        ).then(() => {
-            if (isLanding) {
-                landing.style.viewTransitionName = "";
-            }
-        });
+        )
+            .then(() => {
+                if (isLanding) {
+                    landing.style.viewTransitionName = "";
+                }
+            })
+            .catch(reportError);
     }
 
     /** Attach the sortable's element, which its transitions run in. */

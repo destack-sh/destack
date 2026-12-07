@@ -287,10 +287,13 @@ export class OverflowControl {
     #schedule(): void {
         if (!this.#isScheduled) {
             this.#isScheduled = true;
-            void this.#environment.display.frame().then(() => {
-                this.#isScheduled = false;
-                this.measure();
-            });
+            this.#environment.display
+                .frame()
+                .then(() => {
+                    this.#isScheduled = false;
+                    this.measure();
+                })
+                .catch(reportError);
         }
     }
 

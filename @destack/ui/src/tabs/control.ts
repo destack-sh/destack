@@ -349,7 +349,7 @@ export class TabsControl {
     /** Run a change of the tabs as a view transition, each tab morphing to its new place. */
     #transition(update: () => void): void {
         const tabs = this.list.items.items().flatMap((tab) => this.element(tab.key) ?? []);
-        void startViewTransition(present(this.#element, "a tab list"), update, tabs);
+        startViewTransition(present(this.#element, "a tab list"), update, tabs).catch(reportError);
     }
 
     /** Read the element of a tab itself. */

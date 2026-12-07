@@ -231,10 +231,13 @@ export class PaneGroupControl {
                 const resizes = new ResizeObserver(() => {
                     if (!isWaiting) {
                         isWaiting = true;
-                        void manager.environment.display.frame().then(() => {
-                            isWaiting = false;
-                            measure();
-                        });
+                        manager.environment.display
+                            .frame()
+                            .then(() => {
+                                isWaiting = false;
+                                measure();
+                            })
+                            .catch(reportError);
                     }
                 });
                 resizes.observe(element);
@@ -320,7 +323,10 @@ export class PaneGroupControl {
         // go on where it landed, once a menu it came from gave the focus back
         const landed = this.#latest === before ? undefined : this.#latest?.next.active;
         if (landed !== undefined && move.type !== PANE_TYPE) {
-            void this.manager.environment.display.frame().then(() => this.focus(landed));
+            this.manager.environment.display
+                .frame()
+                .then(() => this.focus(landed))
+                .catch(reportError);
         }
     }
 
@@ -422,25 +428,30 @@ export class PaneGroupControl {
     /** Move the focus to a pane: its selected tab, else what takes the focus in it first. */
     focus(pane: string): void {
         // wait until it shows
-        void this.manager.environment.display.frame().then(() => {
-            // find what takes the focus: the tab, else the content, else the pane
-            const entry = this.#entries.get(pane);
-            const selected = untrack(() => {
-                const current = PaneLayout.pane(this.options.layout, pane);
+        this.manager.environment.display
+            .frame()
+            .then(() => {
+                // find what takes the focus: the tab, else the content, else the pane
+                const entry = this.#entries.get(pane);
+                const selected = untrack(() => {
+                    const current = PaneLayout.pane(this.options.layout, pane);
 
-                return current === undefined ? undefined : PaneLayout.selected(current);
-            });
-            const root = this.#element?.ownerDocument;
-            const tab =
-                selected === undefined ? null : root?.getElementById(this.tabId(selected.id));
-            const content =
-                selected === undefined ? null : root?.getElementById(this.contentId(selected.id));
-            const element = entry?.element();
-            const first = [content, element].flatMap((each) =>
-                each === null || each === undefined ? [] : tabbablesIn(each),
-            )[0];
-            (tab ?? first)?.focus();
-        });
+                    return current === undefined ? undefined : PaneLayout.selected(current);
+                });
+                const root = this.#element?.ownerDocument;
+                const tab =
+                    selected === undefined ? null : root?.getElementById(this.tabId(selected.id));
+                const content =
+                    selected === undefined
+                        ? null
+                        : root?.getElementById(this.contentId(selected.id));
+                const element = entry?.element();
+                const first = [content, element].flatMap((each) =>
+                    each === null || each === undefined ? [] : tabbablesIn(each),
+                )[0];
+                (tab ?? first)?.focus();
+            })
+            .catch(reportError);
     }
 
     /** Read the id of the pane an element is in, or shows in, the active one elsewhere. */
