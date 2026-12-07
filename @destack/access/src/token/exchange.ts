@@ -16,7 +16,9 @@ export const PersonCredential = schema.union([
 export type PersonCredential = schema.Infer<typeof PersonCredential>;
 
 /** Whom an exchanged token acts for: a subject under its grants, within a person's credential. */
-export const ExchangeSubject = Caller.schema.pick({ subject: true, grants: true }).extend({
+export const ExchangeSubject = Caller.schema.pick({ subject: true }).extend({
+    /** The grants it acts under. */
+    grants: schema.array(schema.identifier("grant")),
     /** The person's session or client the token lives within, ending with it. */
     credential: PersonCredential.exactOptional(),
 });
@@ -40,7 +42,7 @@ export const Exchange = {
 
         // act for the subject under the grants of a delegated call
         if (caller !== undefined && subject !== undefined && caller.grants.length > 0) {
-            return { subject, grants: [...caller.grants], ...within };
+            return { subject, grants: caller.grants.map((grant) => grant.id), ...within };
         }
         // act for a person calling directly
         else if (subject !== undefined && principal.user.is(subject)) {

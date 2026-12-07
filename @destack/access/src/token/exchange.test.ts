@@ -42,13 +42,13 @@ test("ask the egress to act", () => {
             person: { subject: person, grants: [] },
             session: { subject: person, grants: [], credential: session },
             token: { subject: person, grants: [] },
-            delegated: { subject: person, grants: [grant] },
+            delegated: { subject: person, grants: [grant.id] },
             installation: undefined,
             anyone: { subject: anyone, grants: [] },
             outside: undefined,
         },
-        asked: { [Exchange.header]: JSON.stringify({ subject: person, grants: [grant] }) },
-        read: { subject: person, grants: [grant] },
+        asked: { [Exchange.header]: JSON.stringify({ subject: person, grants: [grant.id] }) },
+        read: { subject: person, grants: [grant.id] },
         none: {},
     });
     expect(malformed).toThrow(
@@ -58,7 +58,7 @@ test("ask the egress to act", () => {
 
 test("ask the egress to open a socket as a subject", () => {
     // offer the exchange beside a bearer token, as a socket's opening sends no other header
-    const delegated = { subject: person, grants: [grant] };
+    const delegated = { subject: person, grants: [grant.id] };
     const headers = new Headers({
         "sec-websocket-protocol": `destack.bearer.dG9rZW4, ${Exchange.protocol(delegated)}`,
     });
