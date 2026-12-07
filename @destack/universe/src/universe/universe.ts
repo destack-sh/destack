@@ -532,7 +532,12 @@ export class Universe implements AsyncDisposable {
         const stopping = new AbortController();
         const running = store
             .run(stopping.signal, options.alarm === undefined ? {} : { alarm: options.alarm })
-            .catch((error: unknown) => options.report(error));
+            .catch((error: unknown) => {
+                // report failures
+                if (error !== stopping.signal.reason) {
+                    options.report(error);
+                }
+            });
         // take each server's connections, then start
         for (const [packageId, server] of servers) {
             connections.serve(PackageId.parse(packageId), server);
