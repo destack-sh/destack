@@ -121,6 +121,8 @@ import type { Runtime } from "../runtime/index.ts";
 import { insertBuildScope, insertRelease } from "./install.ts";
 import { BunGraphStorage } from "../computer/graph.ts";
 import { MemoryBuild } from "@destack/package/test";
+import { Linker } from "@destack/build";
+import { Bundle } from "@destack/build/bundle";
 import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store";
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
 import { TestDistribution } from "../computer/test/distribution.ts";
@@ -1620,6 +1622,12 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const root = await store.putIndexed(build);
         const hoisted = await BuildImage.hoisted(root, digests, (digest) => store.get(digest));
         const image = await store.putImage(hoisted);
+
+        // link an app's bundle, as a publisher does
+        if (Bundle.isApp(await store.get(root))) {
+            const platform = await Bundle.platform(machine.builds);
+            await new Linker(store).link([image], [platform]);
+        }
 
         // leave a release the forge published already from this image
         const registry = TestSpace.#client(home, registryPackage);

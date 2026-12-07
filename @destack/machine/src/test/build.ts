@@ -131,6 +131,12 @@ export async function fixtureBuild(
         ],
         crypto,
         {
+            files: new Map(
+                ["view.js", "view-module.js", "editor.js", "editor-module.js"].map((path) => [
+                    path,
+                    new TextEncoder().encode("export {};\n"),
+                ]),
+            ),
             outputs: fixtureOutputs({
                 browser: {
                     runtime: "browser",

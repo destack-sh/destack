@@ -9,6 +9,7 @@ import type { TestProject } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import {
     BUILDS_VARIABLE,
+    LAYER_VARIABLE,
     SCENARIOS_VARIABLE,
     DESKTOP_PACKAGE,
     PLATFORM_PACKAGES,
@@ -25,7 +26,6 @@ import {
 } from "./fixture.ts";
 import { MachineDriver } from "../../test/driver.ts";
 import { Toolchain } from "@destack/check/toolchain";
-import { COMPUTER_RUNTIMES } from "../computer.ts";
 import { TelemetryScope } from "@destack/telemetry";
 
 /** The directory in the run's images entry with the dependency trees its computers share. */
@@ -60,6 +60,7 @@ async function setup(
     // build the platform's packages, the stacks and the fixtures at once, so each world only reads the run's store
     const built: Record<string, Digest> = {};
     const scenario: Record<string, string> = {};
+    let layer: string | undefined;
     {
         await using store = await testStore();
         await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
@@ -172,18 +173,20 @@ async function setup(
             ),
         );
 
-        // write the layer every computer ships once here, so no test pays for it
-        await phase("layer", async () => {
-            const layered = await TestDistribution.bundled(store, built, []);
-            await store.writeLinkedLayer(layered, COMPUTER_RUNTIMES);
-        });
+        // write the layer every computer ships
+        layer = await phase("layer", async () =>
+            TestDistribution.write(await TestDistribution.bundled(store, built, []), store),
+        );
     }
 
     // hand the images to the tests and to the templates the setup builds
     project.provide("built", built);
+    const shipped = present(layer, "the run's layer");
+    project.provide("layer", shipped);
     project.provide("scenarios", scenario);
     const variables = {
         [BUILDS_VARIABLE]: canonicalize(built),
+        [LAYER_VARIABLE]: shipped,
         [SCENARIOS_VARIABLE]: canonicalize(scenario),
     };
 

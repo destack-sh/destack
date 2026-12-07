@@ -6,9 +6,8 @@ import { OriginPath, PackageId, PackageVersion, Sandbox } from "@destack/package
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
-import type { GrantRequest } from "@destack/account/authentication";
+import { type GrantRequest, OAuthError } from "@destack/account/authentication";
 import { Bearer, type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
-import { Launcher } from "@destack/installation/client";
 import { InstallationError } from "@destack/installation/error";
 import {
     InstallationMount,
@@ -18,12 +17,12 @@ import {
     CallFrame,
     CONNECTION_PATH,
     RequestBody,
-    type Location,
     CallError,
 } from "@destack/object";
 import {
     Build,
     InstallationRevision,
+    InstallationView,
     Installation,
     installation,
 } from "@destack/installation/object";
@@ -54,7 +53,6 @@ import {
     ImportMap,
     MODULE_TYPE,
     ModuleResolution,
-    type PageLinks,
     BuildManifest,
     ViewDescription,
     ViewScreen,
@@ -72,6 +70,7 @@ import {
     ADDRESS_PARAMETER,
     OpenPath,
     ViewAddress,
+    type ViewAddressParts,
     PageHead,
     PREVIEW_VIEW,
     ViewContext,
@@ -82,6 +81,7 @@ import { LINK_SECRET_HEADER } from "@destack/object/server";
 import { PARTITION_HEADER, PARTITION_PARAMETER } from "@destack/object/workload";
 import { ScopePrimary } from "./primary.ts";
 import { MachineError } from "../error/index.ts";
+import { Memo } from "./memo.ts";
 import machinePackage from "../package.ts";
 import { DEVELOPMENT_PATH } from "../computer/checkout/index.ts";
 import { OriginCookie } from "./cookie.ts";
@@ -141,6 +141,9 @@ const LAUNCH_FORM_BYTES = 16 * 1024;
 /** How long an origin's session lasts from its launch: two weeks, as GitHub's sign-in. */
 const SESSION_SECONDS = 14 * 24 * 60 * 60;
 
+/** The lifetime of a launch token in seconds: one redirect on a slow network. */
+const LAUNCH_SECONDS = 60;
+
 /** The most link secrets a visitor's cookie has: 32 secrets of 65 bytes fit its 4 KiB. */
 const MAX_LINKS = 32;
 
@@ -161,23 +164,21 @@ export class InstallationOriginServer {
     /** The gateway routing a page's calls into the space, exchanging its person's tokens. */
     readonly #gateway: Pick<Gateway, "serve" | "record" | "exchange" | "act" | "render">;
     /** The static site of each build served so far, none for a build without, by build and view. */
-    readonly #sites = new Map<string, Promise<StaticHost | undefined>>();
+    readonly #sites = new Memo<StaticHost | undefined>();
     /** The build of each revision served so far, which a revision never changes, by revision. */
-    readonly #builds = new Map<string, Promise<Pick<Page, "image" | "reader">>>();
+    readonly #builds = new Memo<Pick<Page, "image" | "reader">>();
     /** The browser import map of each image served so far, by image and base. */
-    readonly #maps = new Map<string, Promise<ImportMap>>();
+    readonly #maps = new Memo<ImportMap>();
     /** The module URLs of each image's builds, by image and base. */
-    readonly #resolutions = new Map<string, Promise<ModuleResolution>>();
-    /** The modules each entry preloads and the stylesheets it links, by image, base and entry. */
-    readonly #links = new Map<string, Promise<PageLinks>>();
+    readonly #resolutions = new Memo<ModuleResolution>();
     /** The builds each image's page loads, its own and its map's, by image and base. */
-    readonly #loaded = new Map<string, Promise<ReadonlySet<Digest>>>();
+    readonly #loaded = new Memo<ReadonlySet<Digest>>();
     /** The assets of the builds each image's map points into, by mount base, indexed once. */
-    readonly #assets = new Map<string, Promise<AssetIndex>>();
+    readonly #assets = new Memo<AssetIndex>();
     /** The catalog paths each build's pages load, by build and base. */
-    readonly #catalogs = new Map<string, Promise<string[]>>();
+    readonly #catalogs = new Memo<string[]>();
     /** The reader of each build a served page reaches, opened once, by build. */
-    readonly #readers = new Map<string, Promise<BuildReader>>();
+    readonly #readers = new Memo<BuildReader>();
 
     /** Serve the origins of a space's installations through its gateway. */
     constructor(
@@ -234,7 +235,7 @@ export class InstallationOriginServer {
             const isDevelopment = url.pathname.startsWith(`${OriginPath.development}/`);
             const launch = isDevelopment ? undefined : await this.#launchToken(request, url);
             if (launch !== undefined) {
-                return await this.#launch(request, url, found, launch, mount);
+                return await this.#exchange(request, url, found, launch, mount);
             }
 
             // store a link's secret in the origin's cookie, sending the visitor on without it
@@ -270,7 +271,7 @@ export class InstallationOriginServer {
             }
             // open another installation's view, or a space's front, at its own origin
             else if (url.pathname === OriginPath.open && url.searchParams.has(ADDRESS_PARAMETER)) {
-                return await this.#open(url);
+                return await this.#open(url, page);
             }
 
             // send a path naming a child to the child's origin, the installation's own views first
@@ -294,12 +295,14 @@ export class InstallationOriginServer {
                 }
             }
 
-            return ViewState.isPageLoad(given) ? await ViewState.document(refused) : refused;
+            return ViewState.navigation(given) !== undefined
+                ? await ViewState.document(refused)
+                : refused;
         }
     }
 
-    /** Send a page load to a view, or a space's front, at its own origin. */
-    async #open(url: URL): Promise<Response> {
+    /** Redirect a page load to its origin. */
+    async #open(url: URL, page: Page): Promise<Response> {
         // read the installation's view, else the space, the path's address names
         const address = OpenPath.read(url);
         const view = address === undefined ? undefined : ViewAddress.parts(address);
@@ -328,11 +331,88 @@ export class InstallationOriginServer {
         // open the view, else the main installation, with the asking origin as host
         const opened = new URL(view === undefined ? `${origin}/` : ViewAddress.url(view, origin));
         opened.searchParams.set(HOST_PARAMETER, url.origin);
+
+        // launch a view of this space as the page's person
+        const { visitor } = page;
+        const isHere = located.placement.space === this.#space.id;
+        if (view !== undefined && visitor.kind === "person" && isHere) {
+            const session = this.#session(page, visitor);
+            opened.searchParams.set(TOKEN_PARAMETER, await this.#launch(view, session, visitor));
+        }
         const location = opened.href;
 
         return new Response(null, {
             status: 303,
             headers: { location, "cache-control": "no-store" },
+        });
+    }
+
+    // TODO #Cleanup: share the launch flow with Device.launch
+    /** Sign a person's launch of a view. */
+    async #launch(
+        view: ViewAddressParts,
+        session: Session,
+        person: PagePerson,
+        further: readonly PermissionReference[] = [],
+    ): Promise<string> {
+        // find the installation through the session
+        const spaceId = this.#space.id;
+        const { machine } = this.#space;
+        const host = { partition: spaceId, url: SpaceMount.url(machine.origin, spaceId) };
+        const installations = session.client(installationPackage, host);
+        const [found] = await installations.installation.findMany({
+            scope: spaceId,
+            where: { name: view.installation },
+        });
+        if (found === undefined) {
+            throw InstallationError.of(
+                "INSTALLATION_NOT_FOUND",
+                `installation '${view.installation}' of '${view.space}' not found`,
+            );
+        }
+
+        // open the view
+        const opened = InstallationView.parse(
+            await installations.installation.open({
+                scope: spaceId,
+                id: found.id,
+                path: view.path,
+                requested: [...further],
+                ...(view.view === undefined ? {} : { view: view.view }),
+            }),
+        );
+
+        // exchange as the installation for the person
+        const delegate = principal.installation.reference(spaceId, found.id);
+        const audience = PackageId.parse(found.packageId);
+        const token = await this.#space.identityOf(delegate).exchange(audience, {
+            subject: person.subject,
+            partition: spaceId,
+            credential: person.credential,
+            requested: {
+                delegate,
+                installation: view.installation,
+                package: opened.package,
+                space: view.space,
+                permissions: opened.permissions,
+            },
+        });
+        const now = machine.clock.now();
+        const verified = await machine.verifier.verify(token, {
+            audience,
+            partition: spaceId,
+            now,
+        });
+        const [grant] = verified.caller.grants;
+
+        // sign a short launch session for the installation's origin
+        return await this.#sign(OriginSession, {
+            sub: schema.identifier("user").parse(person.subject.id),
+            credential: person.credential,
+            grant: present(grant, "the person's grant to the installation").id,
+            installation: found.id,
+            revision: found.current === null ? null : found.current.id,
+            exp: Math.floor(now / 1000) + LAUNCH_SECONDS,
         });
     }
 
@@ -542,34 +622,25 @@ export class InstallationOriginServer {
             environment,
         });
 
-        // launch the view the path asks for as the person, from this machine
+        // read the person's sign-in session
+        const verified = await machine.verifier.verify(signedIn.tokens.accessToken, {
+            audience: accountPackage.id,
+            now: environment.clock.now(),
+        });
+        const person: PagePerson = {
+            kind: "person",
+            subject: principal.user.reference(Scope.universe.id, signedIn.userId),
+            grants: [],
+            credential: PersonCredential.parse(verified.credential.id),
+        };
+
+        // launch the view, then exchange its token
         const page = await this.#page(request, url, found, mount);
         try {
-            // launch the installation's view as the person
-            const location = this.#launched(found, page, attempt.path);
-            const launcher = new Launcher(session, (space) => machine.locate(space));
-            const launched = new URL((await launcher.open(location, attempt.requested)).url);
-
-            // send a route's visitor to the installation's origin
-            let response: Response;
-            if (mount !== undefined) {
-                response = new Response(null, {
-                    status: 303,
-                    headers: [
-                        ["location", launched.href],
-                        ["cache-control", "no-store"],
-                    ],
-                });
-            }
-            // trade the launch for this origin's session
-            else {
-                const token = present(
-                    launched.searchParams.get(TOKEN_PARAMETER),
-                    "the launch's token",
-                );
-                const address = new URL(`${launched.pathname}${launched.search}`, url.origin);
-                response = await this.#launch(request, address, found, token, mount);
-            }
+            const view = await this.#resolve(found, page, attempt.path);
+            const token = await this.#launch(view, session, person, attempt.requested);
+            const address = new URL(ViewAddress.url(view, url.origin));
+            const response = await this.#exchange(request, address, found, token, mount);
 
             // forget the attempt
             for (const [name, value] of cookie.clear()) {
@@ -579,9 +650,12 @@ export class InstallationOriginServer {
             return response;
         } catch (error) {
             // ask the person for a grant the view needs, signed in already
-            if (InstallationError.is(error, "GRANT_DENIED")) {
+            if (OAuthError.is(error, "CONSENT_REQUIRED")) {
+                const [grant] = error.data.authorization_details;
+
+                // TODO #Robustness: ask for every detail, not the first alone
                 return await this.#signIn(url.origin, attempt.path, page, {
-                    grant: error.data,
+                    grant: present(grant, "the grant the consent asks"),
                     requested: attempt.requested,
                 });
             }
@@ -604,29 +678,35 @@ export class InstallationOriginServer {
         );
     }
 
-    /** Locate the view a page's path asks for: its first segment's view, else the main view. */
-    #launched(found: Installation, page: Page, asked: string): Location {
-        // read the views the installation serves, and the one the path's first segment names
+    /** Resolve a path's view. */
+    async #resolve(found: Installation, page: Page, asked: string): Promise<ViewAddressParts> {
+        // read the path's view
         const url = new URL(asked, LAUNCH_BASE);
         const views = ViewDescription.list(page.reader.manifest);
         const [, segment = ""] = url.pathname.split("/");
         const isNamed = Object.hasOwn(views, segment);
-        const view = isNamed ? segment : ViewDescription.main(views);
-        if (view === undefined) {
-            throw MachineError.of("VIEW_NOT_FOUND", `view '${asked}' of '${found.name}' not found`);
-        }
         const rest = isNamed ? url.pathname.slice(segment.length + 1) : url.pathname;
 
         return {
-            object: installation.reference(this.#space.id, found.id),
-            view,
-            path: rest === "" ? "/" : rest,
-            state: Object.fromEntries(url.searchParams),
+            space: await this.#address(),
+            installation: found.name,
+            ...(isNamed ? { view: segment } : {}),
+            path: ViewPath.parse(`${rest === "" ? "/" : rest}${url.search}`),
         };
     }
 
-    /** Trade a launch's token for the origin's session: a bearer for JSON, else a cookie. */
-    async #launch(
+    /** Read the space's address. */
+    async #address(): Promise<SpaceAddress> {
+        // read the space and the account it belongs to
+        const snapshot = this.#space.database.snapshot();
+        const space = await accountObject.Space.read(snapshot, this.#space.id);
+        const owner = await accountObject.Account.of(snapshot, space.scope);
+
+        return SpaceAddress.of({ space: space.name, handle: owner.handle });
+    }
+
+    /** Exchange a launch's token for the origin's session: a bearer for JSON, else a cookie. */
+    async #exchange(
         request: Request,
         url: URL,
         found: Installation,
@@ -641,28 +721,16 @@ export class InstallationOriginServer {
             );
         }
 
-        // require a person acting through the installation under one grant, within their session or client
-        const { caller, credential } = await this.#verify(request, token, found);
-        const [grant, ...further] = caller.grants;
-        const within = PersonCredential.safeParse(credential.id);
-        const isWithin = credential.kind === "client" || credential.kind === "session";
-        if (!isWithin || !within.success || grant === undefined || further.length > 0) {
-            throw MachineError.of(
-                "VIEW_GRANT_DENIED",
-                "view is forbidden: a person can only open a view under their grant, within their session or client",
-            );
-        }
+        // take a launch or a universe token
+        const launched = await this.#read(OriginSession, token);
+        const claims =
+            launched?.installation === found.id
+                ? launched
+                : await this.#granted(request, token, found);
 
         // sign the origin's session
         const now = Math.floor(this.#space.machine.clock.now() / 1000);
-        const session = await this.#sign(OriginSession, {
-            sub: schema.identifier("user").parse(caller.subject.id),
-            credential: within.data,
-            grant: grant.id,
-            installation: found.id,
-            revision: found.current === null ? null : found.current.id,
-            exp: now + SESSION_SECONDS,
-        });
+        const session = await this.#sign(OriginSession, { ...claims, exp: now + SESSION_SECONDS });
 
         // answer a fetch asking JSON with the session as its bearer
         if (request.headers.get("accept") === "application/json") {
@@ -683,28 +751,36 @@ export class InstallationOriginServer {
         });
     }
 
-    /** Open a build a served page reaches once, keeping its reader while the space serves. */
-    #reader(digest: Digest): Promise<BuildReader> {
-        return InstallationOriginServer.#memo(this.#readers, digest, () =>
-            this.#space.builds.contents(digest),
-        );
-    }
-
-    /** Read a value once per key, forgetting a failed read so a later one tries again. */
-    static #memo<Value>(
-        known: Map<string, Promise<Value>>,
-        key: string,
-        read: () => Promise<Value>,
-    ): Promise<Value> {
-        // reuse the key's read, else start it and forget it should it fail
-        let found = known.get(key);
-        if (found === undefined) {
-            found = read();
-            known.set(key, found);
-            found.catch(() => known.delete(key));
+    /** Read the session of a universe token. */
+    async #granted(
+        request: Request,
+        token: string,
+        found: Installation,
+    ): Promise<Omit<OriginSession, "exp">> {
+        // require one grant
+        const { caller, credential } = await this.#verify(request, token, found);
+        const [grant, ...further] = caller.grants;
+        const within = PersonCredential.safeParse(credential.id);
+        const isWithin = credential.kind === "client" || credential.kind === "session";
+        if (!isWithin || !within.success || grant === undefined || further.length > 0) {
+            throw MachineError.of(
+                "VIEW_GRANT_DENIED",
+                "view is forbidden: a person can only open a view under their grant, within their session or client",
+            );
         }
 
-        return found;
+        return {
+            sub: schema.identifier("user").parse(caller.subject.id),
+            credential: within.data,
+            grant: grant.id,
+            installation: found.id,
+            revision: found.current === null ? null : found.current.id,
+        };
+    }
+
+    /** Open a build a served page reaches once, keeping its reader while the space serves. */
+    #reader(digest: Digest): Promise<BuildReader> {
+        return this.#readers.read(digest, () => this.#space.builds.contents(digest));
     }
 
     /** Read a page's request: its installation at its revision, and its visitor. */
@@ -742,7 +818,7 @@ export class InstallationOriginServer {
         // read the revision's image and its root once per revision, as revisions never change
         const followed = following.id;
 
-        return await InstallationOriginServer.#memo(this.#builds, followed, async () => {
+        return await this.#builds.read(followed, async () => {
             // pull the revision's image and open its root
             const revision = present(
                 await InstallationRevision.followed(this.#space.database, found),
@@ -843,11 +919,11 @@ export class InstallationOriginServer {
         const isOutdated = session !== undefined && session.revision !== revision;
 
         // load a page or a frame with an expired or foreign session as a visitor, who signs in again
-        if (isForeign && ViewState.isPageLoad(request)) {
+        if (isForeign && ViewState.navigation(request) !== undefined) {
             return ANONYMOUS_VISITOR;
         }
         // load a page or a frame launched under an earlier revision as a visitor, who signs in again
-        else if (isOutdated && ViewState.isPageLoad(request)) {
+        else if (isOutdated && ViewState.navigation(request) !== undefined) {
             return ANONYMOUS_VISITOR;
         }
         // refuse any other request with it
@@ -1362,41 +1438,46 @@ export class InstallationOriginServer {
             return await this.#developmentFile(request, url, found, policy);
         }
 
+        // serve a bundle's file
+        if (pathname.startsWith(`${OriginPath.chunk}/`)) {
+            const path = pathname.slice(`${OriginPath.chunk}/`.length);
+            const { file, load } = await this.#space.bundles.file(page.image, path);
+
+            return this.#file(request, file, load, {
+                "cache-control": IMMUTABLE,
+                "permissions-policy": policy,
+            });
+        }
+
         // serve a file of a dependency build the installation's import map reaches, unchanging under its digest
         const { base } = page.mount;
         const prefix = `${base}${OriginPath.build}/`;
-        const map = await InstallationOriginServer.#memo(this.#maps, `${page.image} ${base}`, () =>
+        const map = await this.#maps.read(`${page.image} ${base}`, () =>
             this.#space.imports(page.image, "browser", prefix),
         );
-        const resolution = await InstallationOriginServer.#memo(
-            this.#resolutions,
-            `${page.image} ${base}`,
-            async () =>
-                ModuleResolution.of(
-                    map,
-                    await reader.digest(),
-                    { builds: prefix, modules: `${base}${OriginPath.module}/` },
-                    async (build) => (await this.#reader(build)).manifest,
-                    async (build) => build,
-                    this.#space.machine.environment.crypto,
-                ),
+        const resolution = await this.#resolutions.read(`${page.image} ${base}`, async () =>
+            ModuleResolution.of(
+                map,
+                await reader.digest(),
+                { builds: prefix, modules: `${base}${OriginPath.module}/` },
+                async (build) => (await this.#reader(build)).manifest,
+                async (build) => build,
+                this.#space.machine.environment.crypto,
+            ),
         );
 
         // serve a module of the image below its build and resolution
         if (pathname.startsWith(`${OriginPath.module}/`)) {
             return await this.#module(request, `${base}${pathname}`, resolution, policy);
         }
-        const builds = await InstallationOriginServer.#memo(
-            this.#loaded,
+        const builds = await this.#loaded.read(
             `${page.image} ${base}`,
             async () => new Set([await reader.digest(), ...ImportMap.builds(map, prefix)]),
         );
 
         // serve an asset of the installation's build or of a build its import map reaches, unchanging under its name
-        const assets = await InstallationOriginServer.#memo(
-            this.#assets,
-            `${page.image} ${base}`,
-            () => AssetIndex.of(builds, (digest) => this.#reader(digest)),
+        const assets = await this.#assets.read(`${page.image} ${base}`, () =>
+            AssetIndex.of(builds, (digest) => this.#reader(digest)),
         );
         const published = assets.find(pathname);
         if (published !== undefined) {
@@ -1414,7 +1495,7 @@ export class InstallationOriginServer {
         // redirect as the static site's host configuration has it, before serving any file
         const files = StaticHost.publicFiles(reader.manifest, await reader.files());
         const key = routed === undefined ? page.image : `${page.image} ${routed}`;
-        const site = await InstallationOriginServer.#memo(this.#sites, key, () =>
+        const site = await this.#sites.read(key, () =>
             StaticHost.open(reader.manifest, files, routed, (file) => reader.load(file.path)),
         );
         const redirected = site?.redirect(pathname);
@@ -1482,7 +1563,7 @@ export class InstallationOriginServer {
         }
 
         // answer a development build's preview page at its reserved path, as a view serving people
-        const opened = { request, url, page, policy, resolution, builds };
+        const opened = { request, url, page, policy, builds };
         if (pathname === OriginPath.preview) {
             const preview = reader.manifest.outputs["browser"]?.preview;
             if (preview === undefined) {
@@ -1580,25 +1661,6 @@ export class InstallationOriginServer {
         });
     }
 
-    /** Read the modules an entry preloads and the stylesheets of other builds it reaches. */
-    async #linksOf(page: Page, resolution: ModuleResolution, entry: string): Promise<PageLinks> {
-        return await InstallationOriginServer.#memo(
-            this.#links,
-            `${page.image} ${page.mount.base} ${entry}`,
-            () =>
-                resolution.links(entry, async (module) => {
-                    // read a module's code
-                    const located = present(resolution.locate(module), `module '${module}'`);
-                    const build = await this.#reader(located.build);
-                    const file = await build.file(located.path);
-
-                    return file.mediaType === MODULE_TYPE
-                        ? new TextDecoder().decode(await build.load(file.path))
-                        : undefined;
-                }),
-        );
-    }
-
     /** Answer a view's or an preview page's document in its context, signing a visitor in first. */
     async #document(
         opened: {
@@ -1606,7 +1668,6 @@ export class InstallationOriginServer {
             readonly url: URL;
             readonly page: Page;
             readonly policy: string;
-            readonly resolution: ModuleResolution;
             readonly builds: ReadonlySet<Digest>;
         },
         shown: {
@@ -1620,17 +1681,22 @@ export class InstallationOriginServer {
         },
     ): Promise<Response> {
         // read the page and what it shows
-        const { request, url, page, policy, resolution, builds } = opened;
+        const { request, url, page, policy, builds } = opened;
         const { reader, installation: found } = page;
         const { base } = page.mount;
         const { name } = shown;
         const view = shown;
-        // sign an anonymous visitor in first on a page load of a view serving people
-        if (
-            view.audience === "person" &&
-            page.visitor.kind === "anonymous" &&
-            ViewState.isPageLoad(request)
-        ) {
+        // refuse a signed-out frame
+        const isSignedOut = view.audience === "person" && page.visitor.kind === "anonymous";
+        const navigation = ViewState.navigation(request);
+        if (isSignedOut && navigation === "frame") {
+            throw MachineError.of(
+                "FRAME_UNAUTHENTICATED",
+                "authentication required: a framed view opens through its host's launch",
+            );
+        }
+        // sign a visitor in
+        else if (isSignedOut && navigation === "document") {
             return await this.#signIn(url.origin, `${url.pathname}${url.search}`, page, {
                 requested: [],
             });
@@ -1642,7 +1708,6 @@ export class InstallationOriginServer {
         const snapshot = this.#space.database.snapshot();
         const space = await accountObject.Space.read(snapshot, this.#space.id);
         const owner = await accountObject.Account.of(snapshot, space.scope);
-        const entry = resolution.url(resolution.root, shown.entrypoint);
         const context: ViewContext = {
             installation: found.id,
             space: this.#space.id,
@@ -1653,10 +1718,8 @@ export class InstallationOriginServer {
             build: page.image,
             base,
             universe: this.#space.universe.origin,
-            catalogs: await InstallationOriginServer.#memo(
-                this.#catalogs,
-                `${page.image} ${base}`,
-                () => this.#catalogPaths(reader, builds),
+            catalogs: await this.#catalogs.read(`${page.image} ${base}`, () =>
+                this.#catalogPaths(reader, builds),
             ),
             ...(visitor.kind === "person"
                 ? {
@@ -1669,36 +1732,37 @@ export class InstallationOriginServer {
                   }
                 : { user: ANONYMOUS }),
         };
-        // link a checkout's live module, else the build's entry with its stylesheets and preloads
-        const links =
+        // link the live module or the bundle
+        const chunks = `${base}${OriginPath.chunk}/`;
+        const bundled =
             found.source.kind === "checkout"
                 ? undefined
-                : await this.#linksOf(page, resolution, entry);
+                : await this.#space.bundles.head(page.image, shown.entrypoint);
         const head =
-            links === undefined
+            bundled === undefined
                 ? InstallationOriginServer.#live(base, name)
                 : {
-                      script: entry,
-                      stylesheets: [
-                          ...view.stylesheets.map((path) => `${base}/${path}`),
-                          ...links.stylesheets,
-                      ],
-                      preloads: links.preloads,
+                      script: `${chunks}${bundled.script}`,
+                      stylesheets: bundled.stylesheets.map((path) => `${chunks}${path}`),
+                      preloads: bundled.preloads.map((path) => `${chunks}${path}`),
                   };
 
         // answer a mounting page as JSON
         if (request.headers.get("accept") === "application/json") {
-            if (links === undefined || shown.module === null) {
+            if (bundled === undefined || shown.module === null) {
                 throw MachineError.of(
                     "VIEW_NOT_FOUND",
                     `page of view '${name}' of '${found.name}' not found: only a built view has one`,
                 );
             }
 
+            // read the mount module
+            const mounted = await this.#space.bundles.head(page.image, shown.module);
+
             return Response.json(
                 {
                     context,
-                    module: resolution.url(resolution.root, shown.module),
+                    module: `${chunks}${mounted.script}`,
                     stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
                 },
                 { headers: { "cache-control": "no-store" } },

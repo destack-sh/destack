@@ -6,8 +6,9 @@ import type { Environment } from "@destack/environment";
 import { fileURLToPath } from "node:url";
 import type { Home } from "@destack/account/object";
 import type { ReleaseRegistry } from "@destack/universe";
-import { type LocalBuildStore, Workspace } from "@destack/build";
-import { BuildStore, RemoteBuildStore } from "@destack/build/store";
+import { Linker, type LocalBuildStore, Workspace } from "@destack/build";
+import { Bundle } from "@destack/build/bundle";
+import { RemoteBuildStore } from "@destack/build/store";
 import { ObjectCollection } from "@destack/object/client";
 import { Scope } from "@destack/sync";
 import { BuildLayer } from "@destack/package/manifest";
@@ -23,6 +24,7 @@ import {
     PackageRelease,
 } from "@destack/package";
 import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
+import { NpmTarball } from "@destack/registry/npm";
 import registryPackage from "@destack/registry/package";
 import { Digest, found, type Identifier, present, schema, Version } from "@destack/schema";
 import { inject, onTestFinished } from "@destack/test";
@@ -37,6 +39,8 @@ declare module "vitest" {
     export interface ProvidedContext {
         /** The manifest digests of the run's builds, by name, absent without a setup. */
         built?: Readonly<Record<string, string>>;
+        /** The directory of the layer every computer ships, absent without a setup. */
+        layer?: string;
         /** The manifest digests of the packages only scenarios install, by name. */
         scenarios?: Readonly<Record<string, string>>;
         /** Where computers' state directories move after their tests, absent without a setup. */
@@ -48,6 +52,9 @@ declare module "vitest" {
 
 /** The variable the run's setup writes templates with: its images' digests by name. */
 export const BUILDS_VARIABLE = "DESTACK_MACHINE_BUILDS";
+
+/** The run variable with the directory of the layer every computer ships. */
+export const LAYER_VARIABLE = "DESTACK_MACHINE_LAYER";
 
 /** The run variable with the images of the packages only scenarios install, by name. */
 export const SCENARIOS_VARIABLE = "DESTACK_MACHINE_SCENARIOS";
@@ -129,7 +136,6 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     /** Ship the run's images of the platform and the fixture Home, and the builds a test adds. */
     static async build(
         host: Environment<"files" | "process" | "host">,
-        given: readonly BuildReader[] = [],
         variables: Readonly<Record<string, string>> = {},
     ): Promise<TestDistribution> {
         // measure the build on the host
@@ -151,11 +157,8 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 const start = BuildManifest.package((await read(START_FIXTURE)).manifest);
                 const home = { packageId: start.id, source: { kind: "distribution" as const } };
 
-                // ship the computers' own release, the platform's packages, the fixture Home, and the builds the test adds
-                const extra = await Promise.all(
-                    given.map((build) => TestDistribution.#imageAt(build, store)),
-                );
-                const bundled = await TestDistribution.bundled(store, built, extra);
+                // ship the computers' own release, the platform's packages and the fixture Home
+                const bundled = await TestDistribution.bundled(store, built, []);
                 const target = DistributionPlatform.of(host.host);
                 const releases = await Promise.all(
                     bundled.map(async (image) => {
@@ -168,7 +171,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                         };
                     }),
                 );
-                const layer = await TestDistribution.layer(bundled, store);
+                const layer = await TestDistribution.shipped(variables, store.environment);
 
                 // read the root of every bundled release
                 const builds = await Promise.all(bundled.map((image) => store.root(image)));
@@ -285,6 +288,17 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return schema.record(schema.string(), Digest).parse(built);
     }
 
+    /** Open the layer every computer ships, which the run's setup writes. */
+    static async shipped(
+        variables: Readonly<Record<string, string>>,
+        environment: Environment<"files" | "host">,
+    ): Promise<BuildLayer> {
+        const written = variables[LAYER_VARIABLE] ?? testHost().process.variables[LAYER_VARIABLE];
+        const directory = present(written ?? inject("layer"), "the run's layer");
+
+        return await BuildLayer.open(directory, environment);
+    }
+
     /** Read the dependency trees the run's computers share, none while the setup builds worlds. */
     static trees(variables: Readonly<Record<string, string>> = {}): string | undefined {
         return variables[BUILDS_VARIABLE] === undefined ? inject("trees") : undefined;
@@ -299,22 +313,6 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             written === undefined ? (inject("scenarios") ?? {}) : JSON.parse(written);
 
         return schema.record(schema.string(), Digest).parse(scenarios);
-    }
-
-    /** Find the run's image rooted at a given build, refusing a build the run did not image. */
-    static async #imageAt(build: BuildReader, store: LocalBuildStore): Promise<Digest> {
-        // compare the build with each run image's root
-        const root = await BuildStore.digest(build.manifest, store.environment.crypto);
-        const images = [
-            ...Object.values(TestDistribution.built()),
-            ...Object.values(TestDistribution.scenarios()),
-        ];
-        for (const image of images) {
-            if ((await store.image(image)).root === root) {
-                return image;
-            }
-        }
-        throw new TypeError(`the run made no image of build '${root}'`);
     }
 
     /** Read the run's image of a fixture package. */
@@ -417,7 +415,13 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const origin = InstallationMount.url(endpoint.url, home, FORGE_INSTALLATION);
         const url = `${origin}${PackageMount.path(registryPackage.id)}`;
 
-        // push its image, then publish it at the test commit
+        // link the app's bundle
+        if (Bundle.isApp(build.manifest)) {
+            const platform = await Bundle.platform(machine.builds);
+            await new Linker(this.#store).link([image], [platform]);
+        }
+
+        // push and publish it
         const builds = `${url}${registryPackage.mounts.builds.path}/${parsed.handle}/`;
         await new RemoteBuildStore(builds, fetch).push(this.#store, [image]);
         await ObjectCollection.http(registryPackage, { url, fetch }, environment).package.publish({
@@ -456,18 +460,63 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     static async layer(releases: readonly Digest[], store: LocalBuildStore): Promise<BuildLayer> {
         // write it once per process on the host's store, one long operation of the world whether written before or not
         const key = JSON.stringify(releases);
-        const writing = TestDistribution.#distributed.get(key) ?? TestDistribution.#write(releases);
+        const writing =
+            TestDistribution.#distributed.get(key) ??
+            (async () => {
+                await using host = await testStore();
+
+                return await TestDistribution.write(releases, host);
+            })();
         TestDistribution.#distributed.set(key, writing);
         const directory = await store.environment.scheduler.run(() => writing, { isLong: true });
 
         return await BuildLayer.open(directory, store.environment);
     }
 
-    /** Write a linked layer of release images in the host's store, returning its directory. */
-    static async #write(releases: readonly Digest[]): Promise<string> {
-        await using store = await testStore();
+    /** Write a linked layer of releases and bundles. */
+    static async write(releases: readonly Digest[], store: LocalBuildStore): Promise<string> {
+        // time each step on the host
+        const { span } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+        const step = <Result>(name: string, work: () => Promise<Result>) =>
+            span(`destack.test.distribution.${name}`, {}, work, { level: "info" });
 
-        return await store.writeLinkedLayer(releases, COMPUTER_RUNTIMES);
+        // split apps from the platform
+        const apps: Digest[] = [];
+        const builtins: Digest[] = [];
+        for (const image of releases) {
+            const root = await store.get((await store.image(image)).root);
+            if (Bundle.isApp(root)) {
+                apps.push(image);
+            } else if (Bundle.isPlatform(root)) {
+                builtins.push(image);
+            }
+        }
+
+        // bundle the platform, then each app
+        const bundles = await step("link", async () => {
+            if (builtins.length === 0) {
+                return [];
+            }
+            const linker = new Linker(store);
+            const platform = await linker.link(builtins, []);
+            const linked = [platform.digest];
+            for (const app of apps) {
+                linked.push((await linker.link([app], [platform])).digest);
+            }
+
+            return linked;
+        });
+
+        // pack each release's npm tarball
+        await step("pack", async () => {
+            for (const image of releases) {
+                await NpmTarball.attach(store, image, store.environment);
+            }
+        });
+
+        return await step("layer", () =>
+            store.writeLinkedLayer(releases, bundles, COMPUTER_RUNTIMES),
+        );
     }
 
     /** The releases the distribution ships, which a scope runs of a package it installs none of. */

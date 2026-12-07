@@ -427,7 +427,7 @@ export class Machine {
         return pulling;
     }
 
-    /** Pull an image's closure or a build with its attachments, refusing another package's root. */
+    /** Pull an image or a build. */
     #pull(
         packageId: PackageId,
         root: { readonly kind: "image" | "manifest"; readonly digest: Digest },
@@ -449,6 +449,7 @@ export class Machine {
                             yield* (await open()).read(objects);
                         }
                     },
+                    attachments: async () => await (await open()).attachments(),
                 };
                 await this.builds.pull(source, root, runtimes);
 
@@ -464,17 +465,6 @@ export class Machine {
                         "MANIFEST_INVALID",
                         `${kind} '${root.digest}' is invalid: its root is a build of '${built.name}' instead of the requested package`,
                     );
-                }
-
-                // pull a build's attachments beside it, such as its graph
-                if (root.kind === "manifest") {
-                    const remote = await open();
-                    const files = await remote.attachments();
-                    const objects = files.map(
-                        (file) => ({ kind: "file", digest: file.digest }) as const,
-                    );
-                    await this.builds.write(remote.read(objects));
-                    await this.builds.attach(root.digest, files);
                 }
             },
         );

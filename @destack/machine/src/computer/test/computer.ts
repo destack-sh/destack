@@ -87,7 +87,7 @@ const HTTPS_PORT = 443;
 export const RELAY_NODE = "relay";
 
 /** The region the owner and the cloud machine live in. */
-const REGION: RegionCode = "eu";
+export const REGION: RegionCode = "eu";
 
 /** The characters of a machine identifier a test name uses: its UUID's last group. */
 const NAME_SUFFIX_LENGTH = 12;
@@ -298,11 +298,9 @@ export class TestComputer implements AsyncDisposable {
         return `${prefix}-${id.slice(-NAME_SUFFIX_LENGTH)}`;
     }
 
-    /** Start a copy of the run's world, shipping the given builds too. */
+    /** Start a copy of the run's world. */
     static async world(
         options: {
-            /** The further builds the computers ship, such as a library a test builds against. */
-            readonly bundled?: readonly BuildReader[];
             /** The world to start in and image the universe in, a copy by default. */
             readonly simulation?: Simulation;
         } = {},
@@ -320,10 +318,7 @@ export class TestComputer implements AsyncDisposable {
             defer(() => storage.close());
 
             // start the universe over it, with the image's keys when restored
-            const distribution = await TestDistribution.build(
-                simulation.environment(FILES_NODE),
-                options.bundled ?? [],
-            );
+            const distribution = await TestDistribution.build(simulation.environment(FILES_NODE));
             const restored = simulation.restored(UNIVERSE_MOUNT);
             const world = await TestComputer.#start(
                 distribution,
@@ -346,10 +341,7 @@ export class TestComputer implements AsyncDisposable {
             isBridged: true,
         });
         defer(() => databases.universe.close());
-        const distribution = await TestDistribution.build(
-            simulation.environment(FILES_NODE),
-            options.bundled ?? [],
-        );
+        const distribution = await TestDistribution.build(simulation.environment(FILES_NODE));
 
         return await TestComputer.#start(
             distribution,
@@ -417,7 +409,6 @@ export class TestComputer implements AsyncDisposable {
                 await using lifetime = new AsyncDisposableStack();
                 const distribution = await TestDistribution.build(
                     simulation.environment(FILES_NODE),
-                    [],
                     variables,
                 );
                 const world = await TestComputer.#start(
@@ -701,8 +692,14 @@ export class TestComputer implements AsyncDisposable {
             defer,
         );
 
-        // start the cloud computer over a clone of its state, serving the owner's home
-        const home = await TestComputer.restore(world, value, started, defer);
+        // start from the image, wait for the home
+        const home = await TestComputer.restore(
+            world,
+            value,
+            { ...started, region: REGION },
+            defer,
+        );
+        await home.ready(world.owner.home);
 
         return {
             home,
@@ -746,7 +743,6 @@ export class TestComputer implements AsyncDisposable {
                 };
                 const distribution = await TestDistribution.build(
                     simulation.environment(FILES_NODE),
-                    [],
                     variables,
                 );
                 const world = await TestComputer.#start(
@@ -779,11 +775,11 @@ export class TestComputer implements AsyncDisposable {
         };
     }
 
-    /** Start the cloud computer over a clone of an image's state, serving the owner's home. */
+    /** Start a computer from an image. */
     static async restore(
         world: TestWorld,
         image: TestComputerImage,
-        options: Omit<TestComputerOptions, "region" | "directory" | "keychains">,
+        options: Omit<TestComputerOptions, "directory" | "keychains">,
         defer: Defer = onTestFinished,
     ): Promise<TestComputer> {
         // measure the restore on the host, beside the world's own spans
@@ -798,12 +794,13 @@ export class TestComputer implements AsyncDisposable {
                 const directory = join(await TestComputer.#directory(files, defer), "state");
                 await files.copy(image.directory, directory);
                 const computer = await TestComputer.open(
-                    { ...options, world, region: REGION, directory, keychains: image.keychains },
+                    { ...options, world, directory, keychains: image.keychains },
                     defer,
                 );
 
-                // wait until it serves the owner's home
-                await computer.ready(world.owner.home);
+                // wait for the machine
+                const deadline = computer.clock.timeout(READY_MILLISECONDS);
+                await world.simulation.wait(computer.machine.health.waitUp(deadline));
 
                 return computer;
             },

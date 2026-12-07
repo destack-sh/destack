@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { ObjectListing } from "./listing.ts";
 import { principal, StepUp, Role } from "@destack/access";
 import { ObjectConnection, type TextDocument, ObjectCollection } from "@destack/object/client";
@@ -39,6 +40,7 @@ import * as accountObject from "@destack/account/object";
 import {
     FILES_NODE,
     OWNER_EMAIL,
+    REGION,
     TestComputer,
     TestComputerImage,
     type TestWorld,
@@ -68,7 +70,7 @@ const OWNER = "owner";
 /** The second factor moving a space asks of its owner: assurance two within fifteen minutes. */
 const MOVE_STEP_UP = StepUp.schema.parse({ assurance: 2, maxAge: 900_000 });
 
-/** The status a launch's token trade answers with, See Other to the page (RFC 9110). */
+/** The status a launch's token exchange answers with: See Other to the page (RFC 9110). */
 const REDIRECT_STATUS = 303;
 
 /** Milliseconds per second. */
@@ -246,24 +248,29 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         return new MachineDriver(home, login, stack);
     }
 
-    /** Restore the owner's home, its fixtures and its members from a world's image. */
+    /** Restore a world from its image. */
     static async #restore(
         world: TestWorld,
         restored: MachineWorldRecord,
         stack: AsyncDisposableStack,
     ): Promise<MachineDriver> {
-        // start the home over its imaged state
-        const home = await TestComputer.restore(world, restored.home, { node: HOME }, (cleanup) => {
+        // start the home from its image
+        const defer = (cleanup: () => Promise<void> | void) => {
             stack.defer(cleanup);
-        });
+        };
+        const home = await TestComputer.restore(
+            world,
+            restored.home,
+            { node: HOME, region: REGION },
+            defer,
+        );
+        await home.ready(world.owner.home);
         const driver = new MachineDriver(home, restored.login, stack);
 
         // take the fixtures, bindings, invitations and spaces the image recorded
         for (const fixture of restored.installed) {
             const files = world.simulation.environment(FILES_NODE);
-            const build = await TestDistribution.fixture(fixture, files, (cleanup) => {
-                stack.defer(cleanup);
-            });
+            const build = await TestDistribution.fixture(fixture, files, defer);
             await driver.#record(fixture, build);
         }
         for (const [name, outputs] of Object.entries(restored.bound)) {
@@ -289,16 +296,16 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         return driver;
     }
 
-    /** Write the driver's record into a world's image below a directory, with the home's state. */
+    /** Write the world's image to a directory. */
     async #image(directory: string): Promise<MachineWorldRecord> {
-        // TODO #Incomplete: image joined personal computers and followed texts, refused until then
+        // TODO #Incomplete: image personal computers and texts
         if (this.computers.size > 1 || this.#texts.size > 0) {
-            throw new TypeError("a machine world images only its home and members' devices");
+            throw new TypeError("world image is invalid: it has personal computers or texts");
         }
 
         // record the home's state, the members and what the steps bound
         return {
-            home: await this.home.image(directory),
+            home: await this.home.image(join(directory, HOME)),
             login: this.login,
             installed: [...this.#installed],
             members: this.members.map(({ login, user, devices }) => ({
@@ -339,11 +346,12 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // start a personal computer through the relay with the owner signed in
         else if ("open" in step) {
             const relay = this.home.relay();
-            const computer = await TestComputer.open({
-                world: this.home.world,
-                node: step.open,
-                relay: { kind: "url", url: relay.url },
-            });
+            const computer = await TestComputer.open(
+                { world: this.home.world, node: step.open, relay: { kind: "url", url: relay.url } },
+                (cleanup) => {
+                    this.#stack.defer(cleanup);
+                },
+            );
             const signedIn = await computer.signIn(OWNER_EMAIL);
             await computer.enroll(signedIn, this.home.world.owner.account);
             this.computers.set(step.open, computer);
@@ -867,20 +875,20 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         return remote;
     }
 
-    /** Launch a view of the owner's home as the owner, then load it with its traded session. */
+    /** Launch a view of the owner's home, then load it. */
     async #launch(installation: string, view: string): Promise<void> {
-        // launch the view and trade the launch's token for the session cookie
+        // launch the view, then exchange its token
         const { computer, device, world } = this.home;
         const session = await device.session(this.login);
         const home = SpaceAddress.parse(`@${world.owner.handle}`);
         const address = ViewAddress.of({ space: home, installation, view, path: "/" });
         const located = await session.resolve(address, undefined, (each) => device.locate(each));
-        const launched = await device.launcher(session).open(located);
-        const traded = await computer.fetch(new Request(launched.url));
-        const location = traded.headers.get("location");
-        const cookie = traded.headers.get("set-cookie")?.split(";")[0];
-        if (traded.status !== REDIRECT_STATUS || location === null || cookie === undefined) {
-            throw new TypeError(`launching '${installation}/${view}' answered ${traded.status}`);
+        const launched = await device.launch(session, located);
+        const exchanged = await computer.fetch(new Request(launched.url));
+        const location = exchanged.headers.get("location");
+        const cookie = exchanged.headers.get("set-cookie")?.split(";")[0];
+        if (exchanged.status !== REDIRECT_STATUS || location === null || cookie === undefined) {
+            throw new TypeError(`launching '${installation}/${view}' answered ${exchanged.status}`);
         }
 
         // load the document with the session, as the browser does

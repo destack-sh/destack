@@ -151,7 +151,6 @@ export function implementInstallations(options: InstallationOptions) {
                     allowed: call.target.allowed.filter((name) => name !== call.input.capability),
                 }),
             open: async (call) => open(call, call.target, options),
-            request: async (call) => request(call, call.target, options),
             resources: async (call) => {
                 // read the resources it manages, owns or binds
                 const found = await Installation.resources(call, options.resources, call.target);
@@ -551,31 +550,14 @@ function planWatches(targets: readonly ObjectType[]): ObjectWatch[] {
     ];
 }
 
-/** Describe a permission the installation's package lets it ask its opener for. */
-async function request(
-    context: MethodContextOf<typeof installation, "request">,
+/** Read where a package asks a permission. */
+function askedOf(
     target: Installation,
-    options: Pick<InstallationOptions, "accounts" | "space" | "known">,
-): Promise<ResultOf<typeof installation, "request">> {
-    // read the applied revision's build, refusing an installation applying none
-    const { permission } = context.input;
+    declared: PackageDescription | undefined,
+    permission: PermissionReference,
+): PermissionSet {
+    // keep the permission where the package asks it
     const key = PermissionReference.key(permission);
-    const running = Installation.revision(target);
-    const revision =
-        running === null
-            ? undefined
-            : await context.read(installationRevision).findFirst({ where: { id: running.id } });
-    if (revision === undefined) {
-        throw InstallationError.of(
-            "PERMISSION_DENIED",
-            `permission '${key}' is forbidden: undeclared by '${target.name}'`,
-        );
-    }
-    const built = await Build.require(context, Installation.space(target), revision.build.id);
-    const { packageId } = target;
-    const declared = await PackageDescription.of(await options.space.root(packageId, built.image));
-
-    // keep the permission where the package asks it on use or on first use, refusing one it never asks
     const sets = (["user", "optional"] as const).map((delegator) =>
         Installation.permissions(target, declared, delegator),
     );
@@ -595,12 +577,12 @@ async function request(
         );
     }
 
-    return (await requested(context, target, asked, options)).permissions;
+    return asked;
 }
 
 /** Describe the permissions an installation requests of its opener, in the scopes they place. */
 async function requested(
-    context: MethodContextOf<typeof installation, "open" | "request">,
+    context: MethodContextOf<typeof installation, "open">,
     target: Installation,
     asked: PermissionSet,
     options: Pick<InstallationOptions, "accounts" | "known">,
@@ -668,18 +650,20 @@ async function open(
     if (revision === undefined) {
         throw InstallationError.of(
             "VIEW_NOT_FOUND",
-            `view '${view}' of '${target.name}' not found`,
+            `view '${view ?? "main"}' of '${target.name}' not found`,
         );
     }
 
     // read the revision's build and the view it mounts
     const built = await Build.require(context, Installation.space(target), revision.build.id);
     const reader = await options.space.root(target.packageId, built.image);
-    const mounted = ViewDescription.list(reader.manifest)[view];
-    if (mounted === undefined) {
+    const views = ViewDescription.list(reader.manifest);
+    const name = view ?? ViewDescription.main(views);
+    const mounted = name === undefined ? undefined : views[name];
+    if (name === undefined || mounted === undefined) {
         throw InstallationError.of(
             "VIEW_NOT_FOUND",
-            `view '${view}' of '${target.name}' not found`,
+            `view '${view ?? "main"}' of '${target.name}' not found`,
         );
     }
 
@@ -688,15 +672,24 @@ async function open(
     const asked = Installation.permissions(target, declared, "user");
     const { home, permissions } = await requested(context, target, asked, options);
 
+    // describe the calls' requests
+    const further = await Promise.all(
+        context.input.requested.map(async (permission) => {
+            const set = askedOf(target, declared, permission);
+
+            return (await requested(context, target, set, options)).permissions;
+        }),
+    );
+
     return {
         installationId: target.id,
         revisionId: revision.id,
         image: built.image,
-        view,
+        view: name,
         package: reader.manifest.package.name,
         description: mounted,
         path,
         home,
-        permissions,
+        permissions: [...permissions, ...further.flat()],
     };
 }

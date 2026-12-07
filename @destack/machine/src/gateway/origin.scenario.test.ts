@@ -22,7 +22,6 @@ import {
 import type { Session, UserIdentity } from "@destack/account/client";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import type { Device } from "../computer/device/index.ts";
-import type { Launcher } from "@destack/installation/client";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     defineObject,
@@ -143,6 +142,25 @@ const notesPackage = definePackage(
     { package: notes },
 );
 
+/** A notes package that opens the space's other views. */
+const openingNotesPackage = definePackage(
+    {
+        ...testIdentity,
+        objects: [note],
+        access: {
+            permissions: {
+                user: {
+                    space: [
+                        stackObject.installation.permission("list"),
+                        stackObject.installation.permission("open"),
+                    ],
+                },
+            },
+        },
+    },
+    { package: notes },
+);
+
 /** The drafts package, whose editor view also opens notes. */
 const drafts = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000e2",
@@ -228,7 +246,11 @@ const Launched = schema.looseObject({
 });
 
 /** Write a notes build with a home view listing notes and an editor presenting them. */
-function notesBuild(crypto: Crypto, built: PackageVersion = notes): Promise<BuildReader> {
+function notesBuild(
+    crypto: Crypto,
+    built: PackageVersion = notes,
+    described: typeof notesPackage = notesPackage,
+): Promise<BuildReader> {
     return TestViewBuild.of(
         built,
         {
@@ -268,7 +290,7 @@ function notesBuild(crypto: Crypto, built: PackageVersion = notes): Promise<Buil
                 render: { mode: "client", module: "browser/editor-module.js" },
             },
         },
-        { package: notesPackage },
+        { package: described },
         crypto,
     );
 }
@@ -354,6 +376,7 @@ function tasksBuild(
     return MemoryBuild.of(tasks, declared, crypto, {
         files: new Map([
             [board.entrypoint, new TextEncoder().encode("export {};\n")],
+            [board.render.module, new TextEncoder().encode("export {};\n")],
             ...rendering.files,
         ]),
         tables: describedTables(declared, tasks.id, KNOWN_TYPES),
@@ -465,6 +488,10 @@ function articlesBuild(crypto: Crypto): Promise<BuildReader> {
     ];
 
     return MemoryBuild.of(articles, declared, crypto, {
+        files: new Map([
+            [reader.entrypoint, new TextEncoder().encode("export {};\n")],
+            [reader.render.module, new TextEncoder().encode("export {};\n")],
+        ]),
         tables: describedTables(declared, articles.id, KNOWN_TYPES),
         outputs: {
             browser: {
@@ -581,7 +608,7 @@ async function installTasks(served: Served) {
 
 /** Open a view as the signed-in owner, as a browser opens its launch. */
 async function openPage(served: Served, address: Address) {
-    // launch it under the owner's grant, and trade its token for the session cookie
+    // launch it, then exchange its token
     const { device, computer } = served.computer;
     const listener = computer;
     const session = await device.session(served.login);
@@ -591,8 +618,8 @@ async function openPage(served: Served, address: Address) {
         await session.granted(principal.installation.reference(launched.space, launched.target)),
         "the owner's grant to the view's installation",
     );
-    const traded = await listener.fetch(new Request(launched.url));
-    const cookie = nth(header(traded, "set-cookie").split(";"), 0);
+    const exchanged = await listener.fetch(new Request(launched.url));
+    const cookie = nth(header(exchanged, "set-cookie").split(";"), 0);
     const origin = new URL(launched.url).origin;
 
     // send from the page's own origin with its cookie
@@ -623,7 +650,7 @@ async function openPage(served: Served, address: Address) {
             environment: device.environment,
         });
 
-    return { session, signedIn, grant, launched, traded, cookie, origin, fetch, connect };
+    return { session, signedIn, grant, launched, exchanged, cookie, origin, fetch, connect };
 }
 
 /** Describe the refusal an origin answers with, as its JSON body states it. */
@@ -691,6 +718,15 @@ async function contextOf(document: Response): Promise<unknown> {
     return embedded === null ? text : JSON.parse(nth(embedded, 1));
 }
 
+/** Read a document's view, or its text when it embeds no view. */
+async function viewOf(document: Response): Promise<string> {
+    const context = await contextOf(document);
+
+    return typeof context === "string"
+        ? context
+        : Launched.pick({ view: true }).parse(context).view;
+}
+
 /** Write the hostname label of the notes installation of a space. */
 function notesLabel(address: SpaceAddress): string {
     return InstallationOrigin.format({ ...SpaceAddress.origin(address), name: "notes" });
@@ -698,14 +734,14 @@ function notesLabel(address: SpaceAddress): string {
 
 /** Open the view an address locates as a person from a device. */
 async function launch(
-    device: Pick<Device, "launcher" | "locate">,
+    device: Pick<Device, "launch" | "locate">,
     session: Session<UserIdentity>,
     address: Address,
     further: readonly PermissionReference[] = [],
-): ReturnType<Launcher["open"]> {
+): ReturnType<Device["launch"]> {
     const location = await session.resolve(address, undefined, (each) => device.locate(each));
 
-    return await device.launcher(session).open(location, further);
+    return await device.launch(session, location, further);
 }
 
 // build the home world the tests copy before they run
@@ -757,9 +793,9 @@ test("sign stale sessions in again", async () => {
         path: "/",
     });
     const launched = await launch(device, login, address);
-    const traded = await listener.fetch(new Request(launched.url));
-    const cookie = nth(header(traded, "set-cookie").split(";"), 0);
-    const page = new URL(header(traded, "location"), launched.url).href;
+    const exchanged = await listener.fetch(new Request(launched.url));
+    const cookie = nth(header(exchanged, "set-cookie").split(";"), 0);
+    const page = new URL(header(exchanged, "location"), launched.url).href;
     const navigate = { cookie, "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
     const before = await listener.fetch(new Request(page, { headers: navigate }));
     const loaded = ViewContext.parse(await contextOf(before));
@@ -802,12 +838,12 @@ test("launch a view", async () => {
         path: "/",
     });
 
-    // launch it, granting what the view asks at once, and trade the launch's token for the session cookie
+    // launch it with the view's grant, then exchange its token
     const launched = await launch(device, login, address);
     const granted = await login.granted(principal.installation.reference(spaceId, installation.id));
-    const traded = await listener.fetch(new Request(launched.url));
-    const cookie = nth(header(traded, "set-cookie").split(";"), 0);
-    const page = new URL(header(traded, "location"), launched.url).href;
+    const exchanged = await listener.fetch(new Request(launched.url));
+    const cookie = nth(header(exchanged, "set-cookie").split(";"), 0);
+    const page = new URL(header(exchanged, "location"), launched.url).href;
     const document = await listener.fetch(new Request(page, { headers: { cookie } }));
     const policy = document.headers.get("permissions-policy");
     const context = await contextOf(document);
@@ -840,9 +876,9 @@ test("launch a view", async () => {
             .run(note, "create", { slug: "groceries", title: "Groceries" }),
     );
     const groceries = ObjectReference.parse(note.reference(spaceId, written.id));
-    const launcher = device.launcher(login);
+
     const openIn = async (view?: string) => {
-        const object = await launcher.open({
+        const object = await device.launch(login, {
             object: groceries,
             view: view ?? null,
             path: "/",
@@ -864,12 +900,12 @@ test("launch a view", async () => {
     // refuse the editor view once drafts serves an editor of notes too
     await install(opened, await draftsBuild(computer.environment.crypto), "drafts");
     const ambiguous = await refusal(
-        launcher.open({ object: groceries, view: "editor", path: "/", state: {} }),
+        device.launch(login, { object: groceries, view: "editor", path: "/", state: {} }),
     );
 
     // refuse a type no view presents
     const unpresented = await refusal(
-        launcher.open({
+        device.launch(login, {
             object: { ...groceries, type: "folder" },
             view: null,
             path: "/",
@@ -887,8 +923,8 @@ test("launch a view", async () => {
         granted: { ...granted, id: "grant" },
         url: launched.url.replace(/token=[^&]+/u, "token=…"),
         target: launched.target,
-        traded: [traded.status, header(traded, "location"), cookie.split("=")[0]],
-        cookie: traded.headers.getSetCookie(),
+        exchanged: [exchanged.status, header(exchanged, "location"), cookie.split("=")[0]],
+        cookie: exchanged.headers.getSetCookie(),
         document: document.status,
         context,
         policies: [policy, allowed.headers.get("permissions-policy")],
@@ -902,7 +938,7 @@ test("launch a view", async () => {
         granted: { id: "grant", scope: owner.id, permissions },
         url: `http://${notesLabel(opened.address)}.space.localhost:${port}/home?token=…`,
         target: installation.id,
-        traded: [303, "/home", SESSION_COOKIE],
+        exchanged: [303, "/home", SESSION_COOKIE],
         cookie: [
             expect.stringMatching(
                 /^destack-session=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=1209600$/u,
@@ -980,7 +1016,7 @@ test("serve notes' origin by session", async () => {
         }),
     );
 
-    // load a frame with that cookie, which signs in again as a page does
+    // refuse a frame with that cookie
     const framed = await listener.fetch(
         new Request(`${origin}/home`, {
             headers: {
@@ -998,8 +1034,16 @@ test("serve notes' origin by session", async () => {
     const back = new URL(
         await computer.world.universe.approve(authorize.href, computer.world.owner),
     );
+    const asked = await listener.fetch(new Request(back.href, { headers: { cookie: attempt } }));
+
+    // consent to notes' permissions on its first launch
+    const consent = nth(header(asked, "set-cookie").split(";"), 0);
+    const consented = await computer.world.universe.approve(
+        header(asked, "location"),
+        computer.world.owner,
+    );
     const completed = await listener.fetch(
-        new Request(back.href, { headers: { cookie: attempt } }),
+        new Request(consented, { headers: { cookie: consent } }),
     );
 
     // expect the completion to set the origin's session, then load the page as the owner
@@ -1032,7 +1076,7 @@ test("serve notes' origin by session", async () => {
         forgedToken: forgedToken.status,
         forgedSession: [...(await summary(forgedSession)), ...forgedSession.headers.getSetCookie()],
         foreign: [foreign.status, new URL(header(foreign, "location")).pathname],
-        framed: [framed.status, new URL(header(framed, "location")).pathname],
+        framed: framed.status,
         loaded: loaded.status,
         client: [
             authorize.origin + authorize.pathname,
@@ -1045,7 +1089,7 @@ test("serve notes' origin by session", async () => {
             header(completed, "location"),
             completed.headers.getSetCookie().slice(-2),
         ],
-        page: [page.status, Launched.pick({ view: true }).parse(await contextOf(page)).view],
+        page: [page.status, await viewOf(page)],
         redirected: [redirected.status, header(redirected, "location")],
         front: [front.status, header(front, "location")],
         invalid: invalid.status,
@@ -1079,7 +1123,7 @@ test("serve notes' origin by session", async () => {
             `${SESSION_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
         ],
         foreign: [302, "/oauth/oauth2/authorize"],
-        framed: [302, "/oauth/oauth2/authorize"],
+        framed: 401,
         loaded: 302,
         client: [
             `${computer.world.universe.origin}/oauth/oauth2/authorize`,
@@ -1089,7 +1133,7 @@ test("serve notes' origin by session", async () => {
         back: `${origin}/.destack/open`,
         completed: [
             303,
-            "/home",
+            "/",
             [
                 "destack-sign-in=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
                 "destack-sign-in.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
@@ -1104,6 +1148,69 @@ test("serve notes' origin by session", async () => {
         // at the root of the space's main installation, which serves its main view
         front: [303, `https://${home}.destack.space/?host=${encodeURIComponent(origin)}`],
         invalid: 400,
+    });
+});
+
+test("launch a view of the page's space for its person", async () => {
+    // install notes and the tasks board
+    const opened = await openHome();
+    const { computer, spaceId } = opened;
+    const listener = computer.computer;
+    const { crypto } = computer.environment;
+    await install(opened, await notesBuild(crypto, notes, openingNotesPackage), "notes");
+    const board = await installTasks(opened);
+    const page = await openPage(
+        opened,
+        ViewAddress.of({ space: opened.address, installation: "notes", view: "home", path: "/" }),
+    );
+
+    // open the board in a frame through notes
+    const framed = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" };
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: "tasks",
+        view: "board",
+        path: "/",
+    });
+    const launched = await page.fetch(
+        new Request(`${page.origin}${OpenPath.of(address)}`, { headers: framed }),
+    );
+    const location = new URL(header(launched, "location"));
+
+    // exchange the launch for a cookie, then load the board
+    const [label] = location.hostname.split(".");
+    const local = `http://${label}.space.localhost:${new URL(page.origin).port}`;
+    const exchanged = await listener.fetch(
+        new Request(`${local}${location.pathname}${location.search}`, { headers: framed }),
+    );
+    const cookie = nth(header(exchanged, "set-cookie").split(";"), 0);
+    const loaded = new URL(header(exchanged, "location"), local);
+    const document = await listener.fetch(
+        new Request(loaded.href, { headers: { cookie, ...framed } }),
+    );
+    const granted = await page.session.granted(principal.installation.reference(spaceId, board.id));
+
+    expect({
+        launched: [
+            launched.status,
+            location.pathname,
+            [...location.searchParams.keys()],
+            location.searchParams.get("host"),
+        ],
+        exchanged: [exchanged.status, loaded.pathname, [...loaded.searchParams.keys()]],
+        document: [document.status, document.headers.get("content-security-policy")],
+        granted: granted?.permissions,
+    }).toEqual({
+        // launch the board for the owner
+        launched: [303, "/board", ["host", "token"], page.origin],
+        exchanged: [303, "/board", ["host"]],
+        // framed by notes as host
+        document: [200, `frame-ancestors 'self' ${page.origin}`],
+        // grant the board's space reach
+        granted: [
+            { packageId: tasks.id, type: "task", name: "read", scope: spaceId },
+            { packageId: tasks.id, type: "task", name: "manage", scope: spaceId },
+        ],
     });
 });
 
@@ -1124,10 +1231,10 @@ test("serve another origin by bearer", async () => {
     const launched = await launch(device, login, address);
     const origin = new URL(launched.url).origin;
     const host = "https://home.example";
-    const traded = await listener.fetch(
+    const exchanged = await listener.fetch(
         new Request(launched.url, { headers: { origin: host, accept: "application/json" } }),
     );
-    const { session } = schema.object({ session: schema.string() }).parse(await traded.json());
+    const { session } = schema.object({ session: schema.string() }).parse(await exchanged.json());
 
     // ask whether it may call with the bearer
     const preflight = await listener.fetch(
@@ -1165,7 +1272,7 @@ test("serve another origin by bearer", async () => {
     const listed = (await mounted.list(note)).map((row) => row["title"]);
 
     expect({
-        traded: [traded.status, traded.headers.get("access-control-allow-origin")],
+        exchanged: [exchanged.status, exchanged.headers.get("access-control-allow-origin")],
         preflight: [
             preflight.status,
             preflight.headers.get("access-control-allow-origin"),
@@ -1175,7 +1282,7 @@ test("serve another origin by bearer", async () => {
         ],
         listed,
     }).toEqual({
-        traded: [200, "*"],
+        exchanged: [200, "*"],
         preflight: [204, "*", "POST", "authorization, content-type", "7200"],
         listed: ["Groceries"],
     });
@@ -1198,8 +1305,8 @@ test("serve a mounting page the view's context and module", async () => {
     const { origin } = new URL(launched.url);
     const host = "https://home.example";
     const json = { origin: host, accept: "application/json" };
-    const traded = await listener.fetch(new Request(launched.url, { headers: json }));
-    const { session } = schema.object({ session: schema.string() }).parse(await traded.json());
+    const exchanged = await listener.fetch(new Request(launched.url, { headers: json }));
+    const { session } = schema.object({ session: schema.string() }).parse(await exchanged.json());
 
     // read the view's entry from its document under the bearer, then ask the document as JSON
     const bearer = { origin: host, authorization: `Bearer ${session}` };
@@ -1221,20 +1328,20 @@ test("serve a mounting page the view's context and module", async () => {
         .parse(await described.json());
     const loaded = await listener.fetch(new Request(`${origin}${module}`, { headers: authorized }));
 
-    // expect the owner's context of the home view, and its module beside its entry
+    // expect the home view from chunks
     expect({
         described: described.status,
         view: context.view,
         user: context.user.id,
-        module,
+        chunks: [entry, module].map((path) => CHUNK_PATH.test(path)),
         loaded: [loaded.status, await loaded.text()],
         stylesheets,
     }).toEqual({
         described: 200,
         view: "home",
         user: computer.world.owner.id,
-        module: entry.replace(/home\.js$/u, "home-module.js"),
-        loaded: [200, "export {};\n"],
+        chunks: [true, true],
+        loaded: [200, ""],
         stylesheets: [],
     });
 });
@@ -1284,7 +1391,7 @@ test("ask for consent at the issuer", async () => {
     const growing = await follow(asked, firstCookie(asked));
     const returned = await follow(growing, firstCookie(growing));
 
-    // ask the grant again with writing in both home scopes, then return to the editor
+    // ask only for writing
     const request = new URL(header(growing, "location")).searchParams.get("request");
     const details = schema
         .looseObject({
@@ -1298,7 +1405,7 @@ test("ask for consent at the issuer", async () => {
     expect({
         asking: [asking.status, new URL(header(asking, "location")).pathname],
         completed: completed.status,
-        page: [page.status, Launched.pick({ view: true }).parse(await contextOf(page)).view],
+        page: [page.status, await viewOf(page)],
         asked: [asked.status, new URL(header(asked, "location")).pathname],
         permissions: details.authorization_details.flatMap((detail) =>
             detail.permissions.map((permission) => permission.name),
@@ -1309,7 +1416,7 @@ test("ask for consent at the issuer", async () => {
         completed: 303,
         page: [200, "home"],
         asked: [302, "/oauth/oauth2/authorize"],
-        permissions: ["read", "manage", "read", "read", "write", "write"],
+        permissions: ["write", "write"],
         returned: "/editor",
     });
 });
@@ -1682,7 +1789,7 @@ test("retain sessions across restarts", async () => {
 
         return restarted.computer.fetch(new Request(request, { headers }));
     };
-    const location = new URL(header(page.traded, "location"), page.launched.url).href;
+    const location = new URL(header(page.exchanged, "location"), page.launched.url).href;
     const document = await send(new Request(location));
     await document.body?.cancel();
     const objects = ObjectCollection.http(
@@ -1707,17 +1814,17 @@ test("retain sessions across restarts", async () => {
             path: "/",
         }),
     );
-    const traded = await restarted.computer.fetch(
+    const exchanged = await restarted.computer.fetch(
         new Request(launched.url, { headers: { cookie: page.cookie } }),
     );
-    await traded.body?.cancel();
+    await exchanged.body?.cancel();
 
     expect({
-        traded: traded.status,
+        exchanged: exchanged.status,
         document: document.status,
         installations: installations.map((row) => row.name).toSorted(),
     }).toEqual({
-        traded: 303,
+        exchanged: 303,
         document: 200,
         installations: SPACE_INSTALLATIONS,
     });
@@ -1844,7 +1951,7 @@ test("scope the start page and bind clients", async () => {
         );
     const bound = await bind(url);
     const cookie = nth(header(bound, "set-cookie").split(";"), 0);
-    const location = new URL(header(page.traded, "location"), page.launched.url).href;
+    const location = new URL(header(page.exchanged, "location"), page.launched.url).href;
     const document = await home.computer.computer.fetch(
         new Request(location, { headers: { cookie } }),
     );
@@ -1930,14 +2037,14 @@ test("call a space on another machine", async () => {
         path: "/",
     });
     const launched = await launch(device, login, address);
-    const traded = await home.computer.browse(new Request(launched.url));
-    const cookie = nth(header(traded, "set-cookie").split(";"), 0);
+    const exchanged = await home.computer.browse(new Request(launched.url));
+    const cookie = nth(header(exchanged, "set-cookie").split(";"), 0);
     const document = await home.computer.browse(
-        new Request(new URL(header(traded, "location"), launched.url).href, {
+        new Request(new URL(header(exchanged, "location"), launched.url).href, {
             headers: { cookie },
         }),
     );
-    await Promise.all([traded.body?.cancel(), document.body?.cancel()]);
+    await Promise.all([exchanged.body?.cancel(), document.body?.cancel()]);
 
     // create and list tasks in the work space through the route the CLI's platform calls take
     const remote = login.connection({ id: tasks.id }, work.spaceId, async () =>
@@ -1948,12 +2055,12 @@ test("call a space on another machine", async () => {
 
     expect({
         host: new URL(launched.url).host,
-        traded: [traded.status, header(traded, "location")],
+        exchanged: [exchanged.status, header(exchanged, "location")],
         document: document.status,
         listed: listed.map((row) => [row["title"], row["status"]]),
     }).toEqual({
         host: `${InstallationOrigin.format({ ...SpaceAddress.origin(work.address), name: "tasks" })}.${TEST_UNIVERSE.domains.space}`,
-        traded: [303, "/board"],
+        exchanged: [303, "/board"],
         document: 200,
         listed: [["Write the report", "open"]],
     });
@@ -1982,6 +2089,7 @@ test("serve a view's modules and assets", async () => {
         {
             files: new Map([
                 ["locale/de.json", catalog(WIDGETS.id, "Schließen")],
+                ["browser/index.js", new TextEncoder().encode("export const close = () => {};\n")],
                 ["browser/asset/type.woff2", new TextEncoder().encode("type")],
             ]),
         },
@@ -1993,7 +2101,7 @@ test("serve a view's modules and assets", async () => {
         ["browser/greeting.js", 'import "./device.js";\n'],
         [
             "browser/device.js",
-            'import { close } from "@example/widgets";\nimport "./chunk/shared.js";\n',
+            'import { close } from "@example/widgets";\nimport "./chunk/shared.js";\nglobalThis.close = close;\n',
         ],
         ["browser/chunk/shared.js", "export const shared = 1;\n"],
         ["browser/chunk/shared-Bq3x9Zk1.js", "export {};"],
@@ -2040,7 +2148,7 @@ test("serve a view's modules and assets", async () => {
             path: "/",
         }),
     );
-    const address = new URL(header(page.traded, "location"), page.launched.url).href;
+    const address = new URL(header(page.exchanged, "location"), page.launched.url).href;
     const served = await Promise.all(
         ["/locale/de.json", `/locale/${WIDGETS.id}/de.json`].map(async (path) => {
             const response = await page.fetch(new Request(new URL(path, address).href));
@@ -2073,7 +2181,7 @@ test("serve a view's modules and assets", async () => {
     const entry = await cached("/browser/greeting.js");
     const chunk = await cached("/browser/chunk/shared-Bq3x9Zk1.js");
 
-    // read the document's entry and preloads
+    // read the entry and preloads
     const document = await (await page.fetch(new Request(address))).text();
     const located = nth(
         present(/<script type="module" src="([^"]+)"/u.exec(document), "the entry"),
@@ -2082,27 +2190,24 @@ test("serve a view's modules and assets", async () => {
     const preloads = [...document.matchAll(/<link rel="modulepreload" href="([^"]+)">/gu)].map(
         (match) => nth(match, 1),
     );
-    const root = located.slice(0, -"browser/greeting.js".length);
 
-    // read a module, a catalog and a stale module
+    // read the entry, its map and a missing chunk
     const read = async (path: string) => {
         const response = await page.fetch(new Request(new URL(path, address).href));
 
         return [response.status, response.headers.get("cache-control"), await response.text()];
     };
-    const module = await read(`${root}browser/device.js`);
-    const catalogued = await read(`${root}locale/de.json`);
-    const stale = await read(
-        `${OriginPath.module}/${"0".repeat(64)}.${"0".repeat(16)}/browser/device.js`,
-    );
+    const script = await read(located);
+    const map = await read(`${located}.map`);
+    const absent = await read(`${OriginPath.chunk}/${"0".repeat(64)}.js`);
 
-    // read the module gzipped, refused gzip and plain, decompressing the gzipped body
+    // read the entry in each encoding
+    const url = new URL(located, address).href;
     const coded = async (encoding: string | undefined) => {
         const headers = encoding === undefined ? {} : { "accept-encoding": encoding };
-        const url = new URL(`${root}browser/device.js`, address).href;
         const response = await page.fetch(new Request(url, { headers }));
         const coding = response.headers.get("content-encoding");
-        const body = present(response.body, "the module's body");
+        const body = present(response.body, "the entry's body");
         const decoded =
             coding === "gzip" ? Pipe.through(body, compression.decompress("gzip")) : body;
 
@@ -2117,8 +2222,12 @@ test("serve a view's modules and assets", async () => {
     const refused = await coded("gzip;q=0");
     const plain = await coded(undefined);
 
-    // expect module URLs and no import map
-    const widget = present(preloads[1], "the library's module");
+    // revalidate the entry by its tag
+    const tag = present(plain.etag, "the entry's tag");
+    const revalidated = await page.fetch(new Request(url, { headers: { "if-none-match": tag } }));
+    await revalidated.body?.cancel();
+
+    // expect chunks only
     expect({
         served,
         missing,
@@ -2126,17 +2235,16 @@ test("serve a view's modules and assets", async () => {
         entry,
         chunk,
         isMapped: document.includes("importmap"),
-        isRootLocated: MODULE_PREFIX.test(root),
-        isWidgetLocated: MODULE_PREFIX.test(widget) && widget.endsWith("/browser/index.js"),
-        preloads,
-        module,
-        catalogued: catalogued.slice(0, 2),
-        stale: stale[0],
+        chunks: [located, ...preloads].map((path) => CHUNK_PATH.test(path)),
+        script,
+        map: map.slice(0, 2),
+        absent: absent[0],
         codings: [gzipped.coding, refused.coding, plain.coding],
         varies: [gzipped.vary, plain.vary],
         isTagged:
             gzipped.etag === `${plain.etag?.slice(0, -1)}-gzip"` && refused.etag === plain.etag,
         texts: [gzipped.text, refused.text],
+        revalidated: revalidated.status,
     }).toEqual({
         served: [
             [GREETING.id, "Willkommen zurück"],
@@ -2147,20 +2255,19 @@ test("serve a view's modules and assets", async () => {
         entry: [200, "no-cache"],
         chunk: [200, "public, max-age=31536000, immutable"],
         isMapped: false,
-        isRootLocated: true,
-        isWidgetLocated: true,
-        preloads: [`${root}browser/device.js`, widget, `${root}browser/chunk/shared.js`],
-        module: [
+        chunks: [true],
+        script: [
             200,
             "public, max-age=31536000, immutable",
-            `import { close } from "${widget}";\nimport "./chunk/shared.js";\n`,
+            "globalThis.close=()=>{};\n//# sourceMappingURL=5de7a7474ca07b3d5da02ae559a508a8c45c85ed55f29a93724dbbbf8fee277e.js.map\n",
         ],
-        catalogued: [200, "public, max-age=31536000, immutable"],
-        stale: 404,
+        map: [200, "public, max-age=31536000, immutable"],
+        absent: 404,
         codings: ["gzip", null, null],
         varies: ["accept-encoding", "accept-encoding"],
         isTagged: true,
         texts: [plain.text, plain.text],
+        revalidated: 304,
     });
 });
 
@@ -2182,7 +2289,10 @@ test("serve development previews", async () => {
                 render: { mode: "client", module: "browser/greeting-module.js" },
             },
         },
-        { preview: { entrypoint: "browser/preview.js", stylesheets: ["browser/preview.css"] } },
+        {
+            files: new Map([["browser/preview.css", new TextEncoder().encode(".preview {}\n")]]),
+            preview: { entrypoint: "browser/preview.js", stylesheets: ["browser/preview.css"] },
+        },
         crypto,
     );
     const opened = await openHome();
@@ -2237,7 +2347,11 @@ test("serve development previews", async () => {
             "frame-ancestors 'self' http://<notes>",
             "frame-ancestors 'self'",
         ],
-        loaded: ["data:,", "/browser/preview.css", "/.destack/module/<build>/browser/preview.js"],
+        loaded: [
+            "data:,",
+            "/.destack/chunk/asset/48178619ddfecfa4ad67b41f65738d540c44d0c177f89cd132c830fbbe2be245/browser/preview.css",
+            "/.destack/chunk/9452eb1c6d4e44aa2cc11d8c52b79c3311b4096897e2c20319404fd647e9daab.js",
+        ],
         refused: answered(
             "NOT_FOUND",
             "VIEW_NOT_FOUND",
@@ -2249,6 +2363,9 @@ test("serve development previews", async () => {
 
 /** The prefix of a module URL. */
 const MODULE_PREFIX = /^\/\.destack\/module\/[0-9a-f]{64}\.[0-9a-f]{16}\//u;
+
+/** The path of a bundle's chunk at an origin. */
+const CHUNK_PATH = /^\/\.destack\/chunk\/[0-9a-f]{64}\.js$/u;
 
 /** The resolver the universe reads DNS over HTTPS from, Cloudflare's. */
 const RESOLVER = "cloudflare-dns.com";

@@ -1,7 +1,13 @@
 import { join } from "node:path";
 import type { Table, SelectRecord } from "@destack/db";
 import { pathToFileURL } from "node:url";
-import { AccessContext, Caller, principal, Authorization } from "@destack/access";
+import {
+    AccessContext,
+    Caller,
+    principal,
+    Authorization,
+    type PermissionReference,
+} from "@destack/access";
 import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
 import {
     Account,
@@ -37,6 +43,7 @@ import type { EventStore } from "@destack/event/store";
 import type { Keychain } from "@destack/identity";
 import {
     type Address,
+    type Location,
     call,
     device,
     type ObjectType,
@@ -54,17 +61,31 @@ import {
     type PackageImplementation,
     type PackageServer,
 } from "@destack/object/server";
-import { ObjectRemote, Bookmark, ObjectCollection } from "@destack/object/client";
+import {
+    ObjectRemote,
+    Bookmark,
+    ObjectCollection,
+    type ObjectConnection,
+    ObjectStoreDescription,
+} from "@destack/object/client";
+import { InstallationError } from "@destack/installation/error";
+import { InstallationView } from "@destack/installation/object";
+import { type ViewCategory, ViewPath } from "@destack/package/manifest";
+import {
+    TOKEN_PARAMETER,
+    VIEW_KIND,
+    ViewAddress,
+    type ViewAddressParts,
+} from "@destack/view/declare";
 import { DeviceReplica } from "@destack/object/device";
 import { PackageVersion, PackageId } from "@destack/package";
-import { Identifier, nth, present, schema } from "@destack/schema";
+import { Identifier, nth, Ordinal, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import type { Setting } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import settingPackage from "@destack/setting/package";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
-import { Launcher } from "@destack/installation/client";
 import installationPackage from "@destack/installation/package";
 import { LoopbackCredential } from "./credential.ts";
 import { computer, signIn, type SignInMethod, type SignInState } from "./object/index.ts";
@@ -763,19 +784,180 @@ export class Device<
         );
     }
 
-    /** Address the page of an address. */
-    async launch(
+    /** Resolve an address to its page's URL at its origin. */
+    async url(
         session: Session<UserIdentity>,
         address: Address,
     ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
+        // resolve the address to its location and view
         const location = await session.resolve(address, undefined, (space) => this.locate(space));
+        const place = await this.locate(Device.#scope(location));
+        const view = await this.#view(session, location, place);
+        const origin = await Device.#origin(session, view, place);
 
-        return await this.launcher(session).url(location);
+        return { url: ViewAddress.url(view, origin), space: place.placement.space };
     }
 
-    /** Launch a person's pages from this device, finding spaces through its machine. */
-    launcher(session: Session<UserIdentity>): Launcher {
-        return new Launcher(session, (space) => this.locate(space));
+    /** Launch a location's view as a person. */
+    async launch(
+        session: Session<UserIdentity>,
+        location: Location,
+        further: readonly PermissionReference[] = [],
+    ): Promise<{
+        readonly url: string;
+        readonly target: Identifier<"installation">;
+        readonly space: Identifier<"space">;
+    }> {
+        // find the location's view and its installation
+        const place = await this.locate(Device.#scope(location));
+        const spaceId = place.placement.space;
+        const view = await this.#view(session, location, place);
+        const stack = session.client(installationPackage, PlacementEndpoint.host(place));
+        const [found] = await stack.installation.findMany({
+            scope: spaceId,
+            where: { name: view.installation },
+        });
+        if (found === undefined) {
+            throw InstallationError.of(
+                "INSTALLATION_NOT_FOUND",
+                `installation '${view.installation}' of '${view.space}' not found`,
+            );
+        }
+
+        // open the view
+        const opened = InstallationView.parse(
+            await stack.installation.open({
+                scope: spaceId,
+                id: found.id,
+                view: view.view,
+                path: view.path,
+                requested: [...further],
+            }),
+        );
+
+        // exchange the person's token
+        const delegate = principal.installation.reference(spaceId, found.id);
+        const token = await session.credential.token(PackageId.parse(found.packageId), {
+            partition: spaceId,
+            requested: {
+                delegate,
+                installation: view.installation,
+                package: opened.package,
+                space: view.space,
+                permissions: opened.permissions,
+            },
+        });
+        const origin = await Device.#origin(session, view, place);
+        const url = new URL(ViewAddress.url(view, origin));
+        url.searchParams.set(TOKEN_PARAMETER, token);
+
+        return { url: url.href, target: found.id, space: spaceId };
+    }
+
+    /** Find a space's first view of a category. */
+    async view(
+        session: Session<UserIdentity>,
+        address: SpaceAddress,
+        category: ViewCategory,
+        path = "/",
+    ): Promise<Address> {
+        // list the space's views
+        const place = await this.locate(address);
+        const connection = session.connection(objectPackage, place.placement.space, async () =>
+            PlacementEndpoint.host(place),
+        );
+        const views = await Device.#views(connection.store).finally(() => connection.close());
+
+        // take the first of the category
+        const [found] = views
+            .filter(({ description }) => description.categories.includes(category))
+            .toSorted(
+                (left, right) =>
+                    Ordinal.compare(left.installation, right.installation) ||
+                    Ordinal.compare(left.name, right.name),
+            );
+        if (found === undefined) {
+            throw InstallationError.of(
+                "VIEW_NOT_FOUND",
+                `'${category}' view of '${address}' not found`,
+            );
+        }
+
+        return ViewAddress.of({
+            space: address,
+            installation: found.installation,
+            view: found.name,
+            path: ViewPath.parse(path),
+        });
+    }
+
+    /** Find the page a location opens. */
+    async #view(
+        session: Session<UserIdentity>,
+        location: Location,
+        place: PlacementEndpoint,
+    ): Promise<Required<ViewAddressParts>> {
+        // ask the space for the page
+        const spaceId = place.placement.space;
+        const connection = session.connection(objectPackage, spaceId, async () =>
+            PlacementEndpoint.host(place),
+        );
+        const page = await connection.store
+            .page({ scope: spaceId, location })
+            .finally(() => connection.close());
+
+        // address the page
+        const query = new URLSearchParams(location.state).toString();
+        const address = await session.spaceAddress(spaceId, (space) => this.locate(space));
+
+        return {
+            space: address,
+            installation: page.installation,
+            view: page.view,
+            path: ViewPath.parse(query === "" ? page.path : `${page.path}?${query}`),
+        };
+    }
+
+    /** Write a view's origin. */
+    static async #origin(
+        session: Session<UserIdentity>,
+        view: ViewAddressParts,
+        place: PlacementEndpoint,
+    ): Promise<string> {
+        const universe = await session.credential.issuer.universe();
+
+        return universe.installation(
+            { ...SpaceAddress.origin(view.space), name: view.installation },
+            place.url,
+        );
+    }
+
+    /** List the installations' views. */
+    static async #views(store: ObjectConnection["store"]) {
+        // read each installation's views
+        const description = await ObjectStoreDescription.read(store);
+        const installed = description.packages.flatMap((served) =>
+            served.installation === null ? [] : [{ served, name: served.installation.name }],
+        );
+        const listed = await Promise.all(
+            installed.map(async ({ served, name }) =>
+                (await description.declarations(served, VIEW_KIND)).map((declared) => ({
+                    installation: name,
+                    ...declared,
+                })),
+            ),
+        );
+
+        return listed.flat();
+    }
+
+    /** Read the space a location opens in. */
+    static #scope(location: Location): Identifier<"space"> {
+        const { object } = location;
+
+        return schema
+            .identifier("space")
+            .parse(principal.space.is(object) ? object.id : object.scope);
     }
 
     /** Read the host of a location: the universe for a scope, else its space or installation. */

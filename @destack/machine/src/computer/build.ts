@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
     type CompilerPool,
     type DevelopmentServer,
+    Linker,
     outputsOf,
     Workspace,
     type WorkspacePackage,
@@ -14,6 +15,7 @@ import type { PackageVersion } from "@destack/package";
 import type { BuildImage } from "@destack/package/manifest";
 import { Digest, type Identifier } from "@destack/schema";
 import installationPackage, { PUSH_PATH } from "@destack/installation/package";
+import { Bundle } from "@destack/build/bundle";
 import { RemoteBuildStore } from "@destack/build/store";
 import { build, type CompileOutput } from "@destack/installation/object";
 import { MethodContext } from "@destack/object";
@@ -89,11 +91,17 @@ export class Builder {
         });
         const root = await compiled.digest();
 
-        // make and link its image, released at the same version
-        const built = await workspacePackage.image(root, stamping);
-        const image = await workspacePackage.link(built, await workspacePackage.hosted());
+        // make its image
+        const image = await workspacePackage.image(root, stamping);
 
-        // push the image and its graphs to the space
+        // link the app's bundle
+        const { store } = this.#compilers;
+        if (Bundle.isApp(await store.get(root))) {
+            const platform = await Bundle.platform(this.#machine.builds);
+            await new Linker(store).link([image], [platform]);
+        }
+
+        // push it to the space
         const endpoint = await this.#machine.options(installationPackage, input.scope);
         const pushing = new RemoteBuildStore(`${endpoint.url}${PUSH_PATH}/`, endpoint.fetch);
         await pushing.push(this.#compilers.store, [image], signal);

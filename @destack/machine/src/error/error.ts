@@ -53,6 +53,7 @@ const machineError = defineErrorFamily({
         // unauthenticated
         CONNECTION_UNAUTHENTICATED: {},
         COPY_CREDENTIAL_UNAUTHENTICATED: {},
+        FRAME_UNAUTHENTICATED: {},
         INSTANCE_SECRET_UNAUTHENTICATED: {},
         ORIGIN_UNAUTHENTICATED: {},
         PROOF_UNAUTHENTICATED: {},

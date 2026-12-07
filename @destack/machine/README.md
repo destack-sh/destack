@@ -94,8 +94,8 @@ export async function startMachine(entry: string) {
 
 #### Device
 
-A `Device` is this computer's people and their views, and `Device.launch` opens a view at its installation's origin.
-`Device.signIn` signs a person in through the machine.
+A `Device` is this computer's people, signed in through the machine with `Device.signIn`.
+`Device.url` addresses a view at its installation's origin, and `Device.launch` opens it there under the person's grant.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -107,7 +107,7 @@ export async function openNotes(loginId: Identifier<"login">) {
     // call as the person, and open the view at its origin
     const device = await Device.current(BunEnvironment.system);
     const session = await device.session(loginId);
-    const { url } = await device.launch(session, "@example/home/notes/home");
+    const { url } = await device.url(session, "@example/home/notes/home");
 
     return url;
 }
