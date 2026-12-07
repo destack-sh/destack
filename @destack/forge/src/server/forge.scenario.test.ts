@@ -295,7 +295,9 @@ test("serve npm units", async () => {
         outputs: {
             bun: {
                 ...output,
-                exports: { ".": { path: "bun/index.js", imports: ["tiny"] } },
+                exports: {
+                    ".": { path: "bun/index.js", imports: ["tiny"], stylesheets: [], assets: [] },
+                },
                 peers: {},
             },
         },
