@@ -1,33 +1,24 @@
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { color } from "@destack/theme/tokens.stylex";
 import type { JSX } from "@destack/view";
 
 import { chrome } from "./chrome.stylex";
-import { app } from "../../theme";
 
-/** Set a figure's window floating over the page, drawn in the app theme like Home. */
+/** Set a figure's window floating over the page, drawn in the page's theme. */
 export function Cast(properties: { children: JSX.Element; xstyle?: style.Styles }) {
-    return (
-        <div {...style.attrs(cast.window, properties.xstyle)}>
-            {/* draw the window in the app's colours, its halo in the page's */}
-            <div style={app} {...style.attrs(cast.app)}>
-                {properties.children}
-            </div>
-        </div>
-    );
+    return <div {...style.attrs(cast.window, properties.xstyle)}>{properties.children}</div>;
 }
 
-/** The soft shadow of a figure's window, and the clear halo of page around it. */
+/** The hairline and soft shadow of a figure's window over the glass. */
 export const cast = style.create({
-    app: {
-        display: "contents",
-    },
     window: {
-        borderRadius: chrome.radius,
+        // square the window on phones, where it runs edge to edge
+        borderRadius: { default: chrome.radius, [media.maxMd]: 0 },
+        // lift the window off the glass as a solid sheet: a hairline, then a soft drop
         boxShadow: [
-            `0 0 0 4px ${color.background}`,
-            `0 1px 2px color-mix(in srgb, ${color.foreground} 8%, transparent)`,
-            `0 12px 32px -8px color-mix(in srgb, ${color.foreground} 18%, transparent)`,
+            `0 0 0 1px color-mix(in oklab, ${color.foreground} 10%, transparent)`,
+            `0 1px 3px color-mix(in oklab, ${color.foreground} 8%, transparent)`,
         ].join(", "),
         display: "grid",
         gridTemplateColumns: "minmax(0, 1fr)",

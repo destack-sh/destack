@@ -30,8 +30,8 @@ export const siteFooter = defineScenario({
     parameters: {},
     when: [
         {
-            focus: { role: "link", name: "Terms" },
-            then: [{ count: { role: "navigation", name: "Legal" }, is: 1 }],
+            focus: { role: "link", name: "terms" },
+            then: [{ count: { role: "navigation", name: "legal" }, is: 1 }],
         },
         { press: "End" },
     ],
@@ -49,23 +49,22 @@ export const siteSearch = defineScenario({
             press: "ControlOrMeta+k",
             then: [
                 { visible: { role: "dialog" }, is: true },
-                { visible: { role: "option", name: "Copy install command" }, is: true },
-                { visible: { role: "option", name: "Change Appearance" }, is: true },
+                { visible: { role: "option", name: "copy install command" }, is: true },
             ],
         },
         { press: "Escape", then: [{ visible: { role: "dialog" }, is: false }] },
         { press: "/", then: [{ visible: { role: "dialog" }, is: true }] },
         {
-            click: { role: "option", name: "Go to" },
-            then: [{ visible: { role: "option", name: "Pricing" }, is: true }],
+            click: { role: "option", name: "go to" },
+            then: [{ visible: { role: "option", name: "pricing" }, is: true }],
         },
         { press: "Escape", then: [{ visible: { role: "dialog" }, is: false }] },
         { press: "/", then: [{ visible: { role: "dialog" }, is: true }] },
         {
-            click: { role: "option", name: "Copy install command" },
+            click: { role: "option", name: "copy install command" },
             then: [
                 { visible: { role: "dialog" }, is: false },
-                { visible: { text: "Copied the install command" }, is: true },
+                { visible: { text: "copied the install command" }, is: true },
             ],
         },
         { press: "Alt+p", then: [{ visible: { text: "personal plans" }, is: true }] },

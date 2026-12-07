@@ -24,21 +24,21 @@ type Row = {
 
 /** The support each level gives, as the comparison lists it. */
 const supportNames: Readonly<Record<Plan["support"], string>> = {
-    email: "Email",
-    priority: "Priority",
+    email: "email",
+    priority: "priority",
     sla: "SLA",
 };
 
 /** The groups of the comparison, each a heading over its rows. */
 const groups: readonly { name: string; rows: readonly Row[] }[] = [
     {
-        name: "Usage",
+        name: "usage",
         rows: [
             {
                 feature: features.included,
                 cell: (plan, currency) =>
                     plan.fees.USD === 0
-                        ? "Limited"
+                        ? "limited"
                         : plan.isContract
                           ? `From ${money(plan.fees[currency], currency)}`
                           : money(plan.fees[currency], currency),
@@ -46,7 +46,7 @@ const groups: readonly { name: string; rows: readonly Row[] }[] = [
             { feature: features.uncapped, cell: (plan) => plan.isUncapped },
             {
                 feature: features.retention,
-                cell: (plan) => (plan.isCustomRetention ? "Custom" : "Default"),
+                cell: (plan) => (plan.isCustomRetention ? "custom" : "default"),
             },
             {
                 feature: features.pooled,
@@ -55,7 +55,7 @@ const groups: readonly { name: string; rows: readonly Row[] }[] = [
         ],
     },
     {
-        name: "Software",
+        name: "software",
         rows: [
             { feature: features.apps, cell: () => true },
             { feature: features.members, cell: () => true },
@@ -70,7 +70,7 @@ const groups: readonly { name: string; rows: readonly Row[] }[] = [
         ],
     },
     {
-        name: "Hosting",
+        name: "hosting",
         rows: [
             { feature: features.selfHosting, cell: () => true },
             { feature: features.cloudHosting, cell: () => true },
@@ -89,7 +89,7 @@ const groups: readonly { name: string; rows: readonly Row[] }[] = [
         ],
     },
     {
-        name: "Support",
+        name: "support",
         rows: [
             { feature: features.support, cell: (plan) => supportNames[plan.support] },
             { feature: features.engineer, cell: (plan) => plan.isContract },
@@ -101,66 +101,66 @@ const groups: readonly { name: string; rows: readonly Row[] }[] = [
 
 /** Label the comparison as the second figure. */
 export function ComparisonLabel() {
-    return (
-        <FigureLabel number={2} isOpen={false} stacked="compare plans" destacked="compare plans" />
-    );
+    return <FigureLabel isOpen={false} stacked="compare plans" destacked="compare plans" />;
 }
 
 /** Compare the plans group by group, the same rows and columns for people and organisations. */
 export function Comparison(properties: { audience: Audience; currency: Currency }) {
     return (
-        <div {...style.attrs(lattice.cell, styles.frame)}>
-            <table {...style.attrs(styles.table)}>
-                {/* one column per plan, pinned while the rows scroll past */}
-                <thead {...style.attrs(styles.section, paper.patch, styles.sticky)}>
-                    <tr {...style.attrs(styles.row)}>
-                        <th {...style.attrs(styles.name, styles.corner)}>
-                            <span {...style.attrs(styles.hidden)}>Feature</span>
-                        </th>
-                        {plans.map((plan) => (
-                            <th {...style.attrs(styles.plan, styles.head)}>{plan.name}</th>
-                        ))}
-                    </tr>
-                </thead>
-
-                {/* each group under its heading, a row's name above its cells on phones */}
-                {groups.map((group) => (
-                    <tbody {...style.attrs(styles.section)}>
-                        <tr>
-                            <th scope="rowgroup" {...style.attrs(styles.group)}>
-                                {group.name}
+        <div {...style.attrs(styles.frame)}>
+            <div {...style.attrs(lattice.card, styles.card)}>
+                <table {...style.attrs(styles.table)}>
+                    {/* one column per plan, pinned while the rows scroll past */}
+                    <thead {...style.attrs(styles.section, paper.patch, styles.sticky)}>
+                        <tr {...style.attrs(styles.row)}>
+                            <th {...style.attrs(styles.name, styles.corner)}>
+                                <span {...style.attrs(styles.hidden)}>Feature</span>
                             </th>
+                            {plans.map((plan) => (
+                                <th {...style.attrs(styles.plan, styles.head)}>{plan.name}</th>
+                            ))}
                         </tr>
-                        {group.rows.map((row) => (
-                            <tr {...style.attrs(styles.row)}>
-                                <th scope="row" {...style.attrs(styles.name)}>
-                                    <span {...style.attrs(styles.feature)}>
-                                        <span aria-hidden="true" {...style.attrs(styles.icon)}>
-                                            <Glyph
-                                                name={row.feature.icon}
-                                                size={16}
-                                                weight={1.75}
-                                            />
-                                        </span>
-                                        <FeatureHint feature={row.feature} />
-                                    </span>
+                    </thead>
+
+                    {/* each group under its heading, a row's name above its cells on phones */}
+                    {groups.map((group) => (
+                        <tbody {...style.attrs(styles.section)}>
+                            <tr>
+                                <th scope="rowgroup" {...style.attrs(styles.group)}>
+                                    {group.name}
                                 </th>
-                                {plans.map((plan) => (
-                                    <td {...style.attrs(styles.plan)}>
-                                        <CellValue
-                                            cell={row.cell(
-                                                plan,
-                                                properties.currency,
-                                                properties.audience,
-                                            )}
-                                        />
-                                    </td>
-                                ))}
                             </tr>
-                        ))}
-                    </tbody>
-                ))}
-            </table>
+                            {group.rows.map((row) => (
+                                <tr {...style.attrs(styles.row)}>
+                                    <th scope="row" {...style.attrs(styles.name)}>
+                                        <span {...style.attrs(styles.feature)}>
+                                            <span aria-hidden="true" {...style.attrs(styles.icon)}>
+                                                <Glyph
+                                                    name={row.feature.icon}
+                                                    size={16}
+                                                    weight={1.75}
+                                                />
+                                            </span>
+                                            <FeatureHint feature={row.feature} />
+                                        </span>
+                                    </th>
+                                    {plans.map((plan) => (
+                                        <td {...style.attrs(styles.plan)}>
+                                            <CellValue
+                                                cell={row.cell(
+                                                    plan,
+                                                    properties.currency,
+                                                    properties.audience,
+                                                )}
+                                            />
+                                        </td>
+                                    ))}
+                                </tr>
+                            ))}
+                        </tbody>
+                    ))}
+                </table>
+            </div>
         </div>
     );
 }
@@ -189,9 +189,13 @@ function CellValue(properties: { cell: Cell }) {
 const styles = style.create({
     frame: {
         gridColumn: "1 / -1",
-        paddingBlockEnd: "2rem",
-        paddingBlockStart: "0.5rem",
+        paddingBlockEnd: measure.inset,
         paddingInline: measure.inset,
+    },
+    card: {
+        paddingBlockEnd: "1.5rem",
+        paddingBlockStart: "0.5rem",
+        paddingInline: "1.5rem",
     },
     table: {
         display: "block",

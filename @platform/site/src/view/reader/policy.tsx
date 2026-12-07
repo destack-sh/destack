@@ -6,7 +6,6 @@ import Outline from "../islands/outline";
 import type { Policy, RenderedContent } from "../content/collection";
 import { Breadcrumbs } from "./breadcrumbs";
 import { publicationStyles } from "./publication.stylex";
-import { lattice } from "../layout/lattice.stylex";
 import { blocks } from "./blocks";
 import { Reader } from "./reader";
 import { PageHeader } from "./header";
@@ -26,8 +25,8 @@ export function PolicyArticle(properties: {
             location={() => <Breadcrumbs items={[]} />}
             navigation={() => (
                 <div>
-                    <div {...style.attrs(lattice.ruleBottom, publicationStyles.context)}>
-                        <span {...style.attrs(publicationStyles.contextTitle)}>Legal</span>
+                    <div {...style.attrs(publicationStyles.context)}>
+                        <span {...style.attrs(publicationStyles.contextTitle)}>legal</span>
                     </div>
                     <div {...style.attrs(publicationStyles.collectionList)}>
                         <Outline
@@ -39,7 +38,6 @@ export function PolicyArticle(properties: {
             )}
             publication="journal"
             source={properties.page}
-            tokenCount={properties.page.tokens}
         >
             <PageHeader
                 title={properties.page.title}

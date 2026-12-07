@@ -1,21 +1,15 @@
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
-import { createSignal, onCleanup, onSettled, useActions, useEnvironment } from "@destack/view";
+import { createSignal, onSettled, useEnvironment } from "@destack/view";
 import { Metadata } from "@destack/view/document";
 
 import { Entry, type Form } from "../home/entry/entry";
-import { Tally } from "../home/participle/tally";
-import { firstPicks } from "../home/participle/wall";
-import type { Tool } from "../home/tool/tool";
-import { switchStack } from "../layout/action";
+import { Tally } from "../pricing/tally";
 import { Interval } from "../layout/sheet";
 import { lattice } from "../layout/lattice.stylex";
 import { type Currency, currencyOf } from "../pricing/money";
 import { Comparison, ComparisonLabel } from "../pricing/comparison";
 import { type Audience, Plans, PlansLabel } from "../pricing/plan";
-import { Gauge } from "../pricing/gauge";
-import { Hosts } from "../pricing/hosts";
-import { Silos } from "../pricing/silos";
 import { Rates } from "../pricing/rate";
 import "../home/figure/figure.css";
 
@@ -27,7 +21,7 @@ const pricing: Form = {
     sense: {
         definition: "own the software, rent the hardware",
         highlight: ["own", "rent"],
-        sentence: "The software is included and yours to keep. Run it on our hardware or your own.",
+        sentence: "the software is included and yours to keep, run it on our hardware or your own",
     },
 };
 
@@ -40,7 +34,7 @@ const rate: Form = {
         definition: "a boring price for everything",
         highlight: ["boring price"],
         sentence:
-            "Compute, storage and requests are billed as your apps run. Data in and out is free.",
+            "compute, storage and requests are billed as your apps run, data in and out is free",
     },
 };
 
@@ -52,7 +46,7 @@ const bill: Form = {
     sense: {
         definition: "the price of silos",
         highlight: ["silos"],
-        sentence: "Each silo sends its own bill. None of them connect.",
+        sentence: "each silo sends its own bill, none of them connect",
     },
 };
 
@@ -68,21 +62,6 @@ export function Pricing() {
         setCurrency(currencyOf(timeZone, locale));
     });
 
-    // keep whether the tools run destacked, flipped by the figure's switch
-    const [isOpen, setIsOpen] = createSignal(false);
-    onCleanup(
-        useActions().handle(switchStack, { run: () => void setIsOpen((current) => !current) }),
-    );
-
-    // keep the tools the reader uses, each pick adding or removing one
-    const [picks, setPicks] = createSignal<readonly Tool[]>(firstPicks);
-    const pick = (tool: Tool) =>
-        setPicks((current) =>
-            current.includes(tool)
-                ? current.filter((picked) => picked !== tool)
-                : [...current, tool],
-        );
-
     return (
         <>
             <Metadata
@@ -92,9 +71,8 @@ export function Pricing() {
             />
 
             {/* the plans */}
-            <section {...style.attrs(lattice.frame, lattice.ruled, styles.plans, styles.drawn)}>
+            <section {...style.attrs(lattice.span, lattice.ruled, styles.plans, styles.drawn)}>
                 <Entry form={pricing} isTitle anchor="pricing" />
-                <Hosts />
                 <PlansLabel
                     audience={audience()}
                     currency={currency()}
@@ -103,43 +81,26 @@ export function Pricing() {
                 />
                 <Plans audience={audience()} currency={currency()} />
             </section>
-            <Interval section={2} />
+            <Interval />
 
             {/* the plans compared */}
-            <section {...style.attrs(lattice.frame, lattice.ruled)}>
+            <section {...style.attrs(lattice.span, lattice.ruled)}>
                 <ComparisonLabel />
                 <Comparison audience={audience()} currency={currency()} />
             </section>
-            <Interval section={3} />
+            <Interval />
 
             {/* the rate card */}
-            <section {...style.attrs(lattice.frame, lattice.ruled, styles.drawn)}>
+            <section {...style.attrs(lattice.span, lattice.ruled, styles.drawn)}>
                 <Entry form={rate} anchor="rate" />
-                <Gauge />
                 <Rates currency={currency()} />
             </section>
-            <Interval section={4} />
+            <Interval />
 
             {/* the bill: your tools at seat prices, or your apps at usage prices */}
-            <section
-                {...style.attrs(
-                    lattice.frame,
-                    lattice.ruled,
-                    lattice.section,
-                    styles.figure,
-                    styles.drawn,
-                )}
-            >
+            <section {...style.attrs(lattice.span, lattice.ruled, styles.drawn)}>
                 <Entry form={bill} anchor="bill" />
-                <Silos isOpen={isOpen()} />
-                <Tally
-                    number={4}
-                    stacked="your tools at seat prices"
-                    destacked="your apps at usage prices"
-                    isOpen={isOpen()}
-                    picks={picks()}
-                    onPick={pick}
-                />
+                <Tally currency={currency()} />
             </section>
             <Interval />
         </>
@@ -152,14 +113,10 @@ const styles = style.create({
     drawn: {
         position: "relative",
     },
-    // the entry, the figure's label, then the figure taking the rest
-    figure: {
-        gridTemplateRows: { default: "auto auto minmax(0, 1fr)", [media.maxLg]: "auto" },
-    },
     // the entry, the label, then the plan rows
     plans: {
         gridTemplateRows: {
-            default: "auto auto repeat(4, auto) minmax(auto, 1fr)",
+            default: "auto auto auto",
             [media.maxLg]: "auto",
         },
     },

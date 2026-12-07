@@ -76,17 +76,17 @@ const rates = {
 // price each unit as the page lists it, in US dollars
 /** Each unit by resource: what it is, per what, and its price. */
 const units = [
-    unitOf("Compute", "Memory", "GB-hour", computeUsageUnit, SECONDS_PER_HOUR),
-    unitOf("Compute", "CPU time", "CPU-hour", computeTimeUnit, CPU_HOUR_MILLISECONDS),
-    unitOf("Compute", "Requests", "million", computeOperationUnit, MILLION),
-    unitOf("Database", "Storage", "GB-month", databaseUsageUnit, GIGABYTE),
-    unitOf("Database", "Writes", "million rows", databaseWriteUnit, MILLION),
-    unitOf("Database", "Reads", "billion rows", databaseReadUnit, BILLION),
-    unitOf("Files", "Storage", "GB-month", bucketUsageUnit, GIGABYTE),
-    unitOf("Files", "Writes", "million", bucketWriteUnit, MILLION),
-    unitOf("Files", "Reads", "million", bucketReadUnit, MILLION),
-    unitOf("Network", "Ingress", "GB", networkIngressUnit, GIGABYTE),
-    unitOf("Network", "Egress", "GB", networkEgressUnit, GIGABYTE),
+    unitOf("compute", "memory", "GB-hour", computeUsageUnit, SECONDS_PER_HOUR),
+    unitOf("compute", "CPU time", "CPU-hour", computeTimeUnit, CPU_HOUR_MILLISECONDS),
+    unitOf("compute", "requests", "million", computeOperationUnit, MILLION),
+    unitOf("database", "storage", "GB-month", databaseUsageUnit, GIGABYTE),
+    unitOf("database", "writes", "million rows", databaseWriteUnit, MILLION),
+    unitOf("database", "reads", "billion rows", databaseReadUnit, BILLION),
+    unitOf("files", "storage", "GB-month", bucketUsageUnit, GIGABYTE),
+    unitOf("files", "writes", "million", bucketWriteUnit, MILLION),
+    unitOf("files", "reads", "million", bucketReadUnit, MILLION),
+    unitOf("network", "ingress", "GB", networkIngressUnit, GIGABYTE),
+    unitOf("network", "egress", "GB", networkEgressUnit, GIGABYTE),
 ];
 
 // read each plan's name, fee in each currency, support and gates

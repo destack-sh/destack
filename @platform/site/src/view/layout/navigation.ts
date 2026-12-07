@@ -23,13 +23,13 @@ export interface Destination {
 
 /** The site's menu in order. */
 export const menu: readonly Destination[] = [
-    { href: "/pricing/", label: "Pricing", keybinding: "alt+p", icon: tag },
-    { href: "/docs/", label: "Docs", keybinding: "alt+d", icon: bookOpen },
-    { href: "/blog/", label: "Blog", keybinding: "alt+b", icon: megaphone },
+    { href: "/docs/", label: "docs", keybinding: "alt+d", icon: bookOpen },
+    { href: "/blog/", label: "blog", keybinding: "alt+b", icon: megaphone },
+    { href: "/pricing/", label: "pricing", keybinding: "alt+p", icon: tag },
 ];
 
 /** The home page, which the brand links to. */
-export const home: Destination = { href: "/", label: "Home", keybinding: "alt+h", icon: house };
+export const home: Destination = { href: "/", label: "home", keybinding: "alt+h", icon: house };
 
 /** Destack's repository on GitHub. */
 export const github: Destination = {
@@ -62,8 +62,8 @@ export const socialDestinations: readonly Destination[] = [
 
 /** The legal pages, which the footer links. */
 export const legalDestinations: readonly Pick<Destination, "href" | "label">[] = [
-    { href: "/legal/privacy/", label: "Privacy" },
-    { href: "/legal/terms/", label: "Terms" },
+    { href: "/legal/privacy/", label: "privacy" },
+    { href: "/legal/terms/", label: "terms" },
 ];
 
 /** Every site destination with a key combination. */

@@ -1,12 +1,12 @@
 import * as style from "@destack/style";
 
-/** The site's font sizes, from figure labels up to the closing definition. */
+/** The site's font sizes, from figure labels up to the definitions. */
 export const typeScale = style.defineConsts({
     /** The size of small labels, such as figure numbers and column heads. */
-    label: "0.75rem",
+    label: "0.8125rem",
 
     /** The size of figure contents, notes and menus. */
-    small: "0.8125rem",
+    small: "0.875rem",
 
     /** The size of running text, captions and navigation. */
     body: "0.9375rem",
@@ -22,13 +22,10 @@ export const typeScale = style.defineConsts({
 
     /** The size of prices and the phone menu's links, a step under the definitions. */
     title: "clamp(1.75rem, 3vw, 2.375rem)",
-
-    /** The size of the footer's closing definition, on a row of its own above the headword. */
-    closing: "clamp(2.5rem, 5.8vw, 5rem)",
 });
 
 /** The site's letter spacings. */
 export const tracking = style.defineConsts({
     /** The spacing of display text. */
-    display: "-0.02em",
+    display: "-0.01em",
 });

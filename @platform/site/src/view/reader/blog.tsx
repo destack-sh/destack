@@ -10,7 +10,6 @@ import * as style from "@destack/style";
 import type { Post, RenderedContent } from "../content/collection";
 import { Breadcrumbs } from "./breadcrumbs";
 import { publicationStyles } from "./publication.stylex";
-import { lattice } from "../layout/lattice.stylex";
 import { blocks } from "./blocks";
 import { Reader } from "./reader";
 import { PageHeader } from "./header";
@@ -40,7 +39,6 @@ export function BlogArticle(properties: BlogArticleProperties) {
             pagination={() => <PostNavigation post={properties.post} posts={properties.posts} />}
             publication="journal"
             source={properties.post}
-            tokenCount={properties.post.tokens}
         >
             <BlogArticleHeader post={properties.post} />
             <Prose xstyle={[publicationStyles.reading, publicationStyles.prose]}>
@@ -54,8 +52,8 @@ export function BlogArticle(properties: BlogArticleProperties) {
 function BlogNavigation(properties: { contents: readonly Heading[] }) {
     return (
         <div>
-            <div {...style.attrs(lattice.ruleBottom, publicationStyles.context)}>
-                <span {...style.attrs(publicationStyles.contextTitle)}>Contents</span>
+            <div {...style.attrs(publicationStyles.context)}>
+                <span {...style.attrs(publicationStyles.contextTitle)}>contents</span>
             </div>
             <div {...style.attrs(publicationStyles.collectionList)}>
                 <Outline headings={properties.contents} offset={HEADER_OFFSET} />

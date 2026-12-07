@@ -3,12 +3,13 @@ import { media } from "@destack/style/media.stylex";
 import { frame } from "@destack/style/frame.stylex";
 import { DEFAULT_DISPLAY } from "@destack/theme";
 import type { ParentProps } from "@destack/view";
-import { AppearanceScript, destackFonts, Font, Viewport } from "@destack/view/document";
+import { destackFonts, Font, Viewport } from "@destack/view/document";
 import { HydrationScript } from "@destack/view/static";
 import { Sky } from "@destack/ui/sky";
 import { destackTheme } from "@destack/theme/declare";
+import { LOOK_SCRIPT } from "./layout/look";
 
-/** The theme root's custom properties, following the system appearance until one is picked. */
+/** The theme root's custom properties, in the colour scheme the sky sets. */
 const themeStyle = destackTheme.variables(DEFAULT_DISPLAY);
 
 /** The site's frame: four columns on phones, twelve from tablets, ruled cells without gutters. */
@@ -30,11 +31,11 @@ const styles = style.create({
 /** Render the shared HTML document. */
 export default function Document(properties: ParentProps) {
     return (
-        <html lang="en" {...style.attributes([styles.page, siteFrame], themeStyle)}>
+        <html lang="en" data-sky-scheme {...style.attributes([styles.page, siteFrame], themeStyle)}>
             <head>
                 <meta charset="utf-8" />
                 <Viewport colorScheme="light dark" />
-                <AppearanceScript />
+                <script innerHTML={LOOK_SCRIPT} />
                 <script innerHTML={Sky.zurich.script()} />
                 {destackFonts.map((font) => (
                     <Font font={font} />

@@ -207,7 +207,7 @@ function Figure(properties: ContentElementProperties) {
                         href={source}
                         aria-label={`Open ${title}${embed === undefined ? "" : " on YouTube"}`}
                     >
-                        {embed === undefined ? "Open video" : "YouTube"} ↗
+                        {embed === undefined ? "open video" : "YouTube"} ↗
                     </a>
                 </figcaption>
             </figure>
@@ -245,7 +245,7 @@ function Aside(properties: ContentElementProperties) {
 
     return (
         <aside aria-label="Abstract" {...style.attrs(styles.abstract)}>
-            <span {...style.attrs(styles.abstractLabel)}>Abstract</span>
+            <span {...style.attrs(styles.abstractLabel)}>abstract</span>
             <div {...style.attrs(styles.abstractBody)}>{properties.children}</div>
             {to === undefined ? undefined : (
                 <a href={to} {...style.attrs(styles.skip)}>
@@ -344,15 +344,14 @@ const styles = style.create({
         padding: space[6],
     },
     abstract: {
-        borderBlockColor: color.border,
-        borderBlockStyle: "solid",
-        borderBlockWidth: stroke.border,
-        borderInlineWidth: 0,
+        borderInlineStartColor: swatch.accentSolid,
+        borderInlineStartStyle: "solid",
+        borderInlineStartWidth: "2px",
         display: "grid",
         justifyItems: "start",
         marginBlockEnd: space[6],
         marginBlockStart: 0,
-        paddingBlock: space[6],
+        paddingInlineStart: space[6],
         rowGap: space[3],
     },
     abstractLabel: {

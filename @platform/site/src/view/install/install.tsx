@@ -10,6 +10,7 @@ import { createDownloads } from "./download";
 import { Glyph } from "../home/figure/glyph";
 import { createCopy } from "../layout/copy";
 import { typeScale } from "../layout/type.stylex";
+import { typography } from "../layout/type";
 import { brand } from "../brand";
 
 /** The detected system and published build the download field shows. */
@@ -45,7 +46,7 @@ function DownloadField(properties: { system: System | undefined; download: Downl
                     {...style.attrs(press.key, styles.field, styles.unavailable)}
                 >
                     <Product />
-                    <span {...style.attrs(styles.soon)}>
+                    <span {...style.attrs(typography.control, styles.soon)}>
                         {properties.system === undefined ? "Desktop" : "Soon"}
                     </span>
                 </span>
@@ -80,7 +81,7 @@ function megabytesOf(bytes: number): string {
 /** Draw the desktop app's icon and name. */
 function Product() {
     return (
-        <span {...style.attrs(styles.product)}>
+        <span {...style.attrs(typography.control, styles.product)}>
             <img alt="" src={brand.iconRounded} {...style.attrs(styles.icon)} />
             Destack Desktop
         </span>
@@ -136,19 +137,19 @@ function TerminalField() {
 function waysOf(prompt: string, desktop: Desktop): readonly Way[] {
     return [
         {
-            name: () => "Ask your agent",
+            name: () => "ask your agent",
             field: () => <AgentField prompt={prompt} />,
         },
         {
             name: () => {
                 const system = desktop.system();
 
-                return system === undefined ? "Download Desktop" : `Download for ${system}`;
+                return system === undefined ? "download desktop" : `download for ${system}`;
             },
             field: () => <DownloadField system={desktop.system()} download={desktop.selected()} />,
         },
         {
-            name: () => "Install via Terminal",
+            name: () => "install via terminal",
             field: () => <TerminalField />,
         },
     ];
@@ -163,7 +164,7 @@ export function InstallList(properties: { prompt: string; xstyle?: style.Styles 
         <ul {...style.attrs(styles.list, properties.xstyle)}>
             {waysOf(properties.prompt, desktop).map((way) => (
                 <li {...style.attrs(styles.item)}>
-                    <span {...style.attrs(styles.title)}>{way.name()}</span>
+                    <span {...style.attrs(typography.label, styles.title)}>{way.name()}</span>
                     {way.field()}
                 </li>
             ))}
@@ -175,9 +176,8 @@ export function InstallList(properties: { prompt: string; xstyle?: style.Styles 
 const styles = style.create({
     title: {
         alignItems: "baseline",
+        color: `color-mix(in srgb, ${color.foreground} 55%, transparent)`,
         display: "flex",
-        fontSize: typeScale.body,
-        fontWeight: 600,
     },
     field: {
         alignItems: "center",
@@ -222,16 +222,12 @@ const styles = style.create({
         transform: "none",
     },
     soon: {
-        fontSize: typeScale.label,
-        fontWeight: 600,
         paddingInline: "0.625rem",
     },
     product: {
         alignItems: "center",
         display: "flex",
         flexGrow: 1,
-        fontSize: typeScale.small,
-        fontWeight: 600,
         gap: "0.625rem",
         minWidth: 0,
         whiteSpace: "nowrap",
@@ -250,7 +246,7 @@ const styles = style.create({
     text: {
         flexGrow: 1,
         fontFamily: font.code,
-        fontSize: { default: typeScale.small, [media.maxSm]: typeScale.label },
+        fontSize: typeScale.small,
         minWidth: 0,
         overflow: "hidden",
         textOverflow: "ellipsis",

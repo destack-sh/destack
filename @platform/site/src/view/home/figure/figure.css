@@ -1,10 +1,3 @@
-/* fade the tile and words of a shared item the scene does not use */
-[data-item]:not([data-live]) > * {
-    filter: grayscale(1);
-    opacity: 0.45;
-    transition: opacity var(--destack-motion-duration-long) var(--destack-motion-easing-standard);
-}
-
 /* hold every animation of a figure that has scrolled off screen, and change it without transitions */
 [data-asleep],
 [data-asleep] *,
@@ -12,66 +5,4 @@
 [data-asleep] *::after {
     animation-play-state: paused !important;
     transition: none !important;
-}
-
-/* rise each small rebuilt part of a figure in once the stack has switched */
-@keyframes rise-in {
-    from {
-        opacity: 0;
-        translate: 0 6px;
-    }
-}
-
-/* fade each large rebuilt part in */
-@keyframes settle-in {
-    from {
-        opacity: 0.35;
-    }
-}
-
-:root[data-switched] [data-fade="small"] {
-    animation: rise-in var(--destack-motion-duration-medium) var(--destack-motion-easing-emphasised)
-        both;
-}
-
-[data-turn],
-:root[data-switched] [data-fade="large"] {
-    animation: settle-in var(--destack-motion-duration-medium)
-        var(--destack-motion-easing-emphasised) both;
-}
-
-/* bring in a part built while its figure slept off screen at once, so it never fades in on arrival */
-:root[data-switched] [data-fade][data-still] {
-    animation: none;
-}
-
-/* drop the first switch's hint once the reader has switched */
-:root[data-switched] [data-hint] {
-    display: none;
-}
-
-/* move a part both states share from its old place into its new one, as the switch sets it */
-@keyframes flip-move {
-    from {
-        transform: var(--flip-from);
-    }
-}
-
-/* slide a part in from the left as the switch brings it */
-@keyframes flip-enter {
-    from {
-        opacity: 0;
-        transform: translateX(-100%);
-    }
-}
-
-[data-flipping="move"] {
-    animation: flip-move var(--destack-motion-duration-medium)
-        var(--destack-motion-easing-emphasised);
-    transform-origin: top left;
-}
-
-[data-flipping="enter"] {
-    animation: flip-enter var(--destack-motion-duration-medium)
-        var(--destack-motion-easing-emphasised) both;
 }

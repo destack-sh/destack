@@ -1,10 +1,8 @@
-import * as style from "@destack/style";
 import { Metadata } from "@destack/view/document";
 
 import { blogIndex, posts } from "../content/collection";
 import Archive from "../islands/archive";
 import Directory from "../islands/directory";
-import { publicationStyles } from "../reader/publication.stylex";
 import { Reader } from "../reader/reader";
 
 /** Browse articles with the shared collection layout. */
@@ -31,11 +29,6 @@ export default function Blog() {
                 location={() => null}
                 navigation={() => (
                     <nav aria-label="Blog archive">
-                        <div {...style.attrs(publicationStyles.context)}>
-                            <a href="/blog/" {...style.attrs(publicationStyles.contextTitle)}>
-                                Blog
-                            </a>
-                        </div>
                         <Archive entries={entries} />
                     </nav>
                 )}

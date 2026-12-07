@@ -1,6 +1,7 @@
 import { Icon } from "@destack/ui/icon";
 import { Button } from "@destack/ui/button";
 import caretDown from "@destack/icon/phosphor/caret-down";
+import copy from "@destack/icon/phosphor/copy";
 import { ButtonGroup } from "@destack/ui/button-group";
 import {
     DropdownMenu,
@@ -13,10 +14,10 @@ import { useActions } from "@destack/view";
 
 import { copyPage } from "../layout/action";
 import { origin } from "../content/site";
-import type { PageSource } from "../content/source";
+import type { PageFormats } from "../content/source";
 
 /** Offer the page as Markdown: copy it, view it, or open it in an assistant. */
-export function SourceActions(properties: { readonly source: PageSource }) {
+export function SourceActions(properties: { readonly source: PageFormats }) {
     // ask an assistant to read the page's Markdown
     const actions = useActions();
     const prompt = () => {
@@ -28,16 +29,19 @@ export function SourceActions(properties: { readonly source: PageSource }) {
     return (
         <ButtonGroup aria-label="Page formats">
             <Button
-                variant="outline"
+                variant="ghost"
+                isIconOnly
+                aria-label="copy page"
+                title="Copy page as Markdown"
                 onClick={(event) =>
                     actions.start(copyPage, event.currentTarget, { format: "markdown" })
                 }
             >
-                Copy page
+                <Icon icon={copy} />
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger
-                    render={(attributes) => <Button isIconOnly {...attributes} variant="outline" />}
+                    render={(attributes) => <Button isIconOnly {...attributes} variant="ghost" />}
                     aria-label="More page formats"
                 >
                     <Icon icon={caretDown} />

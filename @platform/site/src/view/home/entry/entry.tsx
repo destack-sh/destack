@@ -1,13 +1,14 @@
 import { measure } from "../../layout/measure.stylex";
-import { color, font, motion, swatch } from "@destack/theme/tokens.stylex";
+import { motion, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 import { Crossfade } from "../figure/crossfade";
 import { createSignal, type JSX, onSettled } from "@destack/view";
 import { makeIntersectionObserver } from "@destack/view/primitives/intersection-observer";
 
-import { lattice } from "../../layout/lattice.stylex";
+import { ink, lattice } from "../../layout/lattice.stylex";
 import { media } from "@destack/style/media.stylex";
-import { typeScale, tracking } from "../../layout/type.stylex";
+import { typeScale } from "../../layout/type.stylex";
+import { typography } from "../../layout/type";
 
 /** How far beyond the screen a figure starts rendering: one screen, a quick flick's travel. */
 const NEAR_MARGIN = "100% 0px";
@@ -41,7 +42,7 @@ export type Form = {
 };
 
 /** Set a headword's syllables with the dictionary dot between them. */
-export function Syllables(properties: { syllables: readonly string[] }) {
+function Syllables(properties: { syllables: readonly string[] }) {
     return (
         <>
             {properties.syllables.map((syllable, index) => (
@@ -86,14 +87,11 @@ export function Entry(properties: { form: Form; isTitle?: boolean; anchor?: stri
                     : (properties.anchor ?? undefined)
             }
             data-part-of-speech={properties.form.partOfSpeech}
-            {...style.attrs(lattice.cell, styles.entry)}
+            {...style.attrs(lattice.cell, lattice.divided, styles.entry)}
         >
-            {/* the rule between the word and its meaning, from the section's top to its bottom */}
-            <span aria-hidden="true" {...style.attrs(styles.rule)} />
-
             {/* the word: its headword at the definition's size, its pronunciation under it */}
             <p {...style.attrs(styles.word)}>
-                <b {...style.attrs(styles.headword)}>
+                <b {...style.attrs(typography.display, styles.headword)}>
                     <Syllables syllables={properties.form.syllables} />
                 </b>
                 <span {...style.attrs(styles.meta)}>{properties.form.pronunciation}</span>
@@ -101,27 +99,28 @@ export function Entry(properties: { form: Form; isTitle?: boolean; anchor?: stri
 
             {/* the meaning: its definition and the sentence under it */}
             {properties.isTitle === true ? (
-                <h1 {...style.attrs(styles.definition)}>
+                <h1 {...style.attrs(typography.display, styles.definition)}>
                     <Definition sense={properties.form.sense} isDrawn={isSeen()} />
                 </h1>
             ) : (
-                <h2 {...style.attrs(styles.definition)}>
+                <h2 {...style.attrs(typography.display, styles.definition)}>
                     <Definition sense={properties.form.sense} isDrawn={isSeen()} />
                 </h2>
             )}
-            <p {...style.attrs(styles.sentence)}>{properties.form.sense.sentence}</p>
+            <p {...style.attrs(typography.lead, styles.sentence)}>
+                {properties.form.sense.sentence}
+            </p>
         </header>
     );
 }
 
 /** Return the anchor of a form's section: its part of speech, such as verb or past-participle. */
-export function anchorOf(form: Form): string {
+function anchorOf(form: Form): string {
     return form.partOfSpeech.replaceAll(" ", "-");
 }
 
-/** Label the figure under an entry with its number and a usage example, as a dictionary does. */
+/** Label the figure under an entry with a usage example, as a dictionary does. */
 export function FigureLabel(properties: {
-    number: number;
     isOpen: boolean;
     stacked: string;
     destacked: string;
@@ -157,20 +156,12 @@ export function FigureLabel(properties: {
 
     return (
         <div ref={label} data-figure-label {...style.attrs(lattice.cell, styles.label)}>
-            <span {...style.attrs(styles.caption)}>
-                {/* number the figure in a balloon, its leader running to the title */}
-                <span {...style.attrs(styles.balloon)}>
-                    <span {...style.attrs(styles.hidden)}>Fig. </span>
-                    {properties.number}
-                </span>
-                <span aria-hidden="true" {...style.attrs(styles.leader)} />
-                <span {...style.attrs(styles.title)}>
-                    <Crossfade
-                        isOpen={properties.isOpen}
-                        stacked={properties.stacked}
-                        destacked={properties.destacked}
-                    />
-                </span>
+            <span {...style.attrs(styles.title)}>
+                <Crossfade
+                    isOpen={properties.isOpen}
+                    stacked={properties.stacked}
+                    destacked={properties.destacked}
+                />
             </span>
             <span {...style.attrs(styles.labelControl)}>{properties.children}</span>
         </div>
@@ -225,11 +216,11 @@ const styles = style.create({
         display: "grid",
         alignContent: "start",
         gridColumn: "1 / -1",
-        minHeight: { default: measure.entry, [media.maxLg]: "auto" },
-        paddingBlockStart: { default: "2.75rem", [media.maxMd]: "2.25rem" },
-        paddingBlockEnd: { default: "1.75rem", [media.maxMd]: "1.5rem" },
+        boxSizing: "border-box",
+        // give the head a little more air than the cells' inset
+        paddingBlockEnd: `calc(${measure.inset} + 0.5rem)`,
+        paddingBlockStart: { default: "1.5rem", [media.maxLg]: `calc(${measure.inset} + 0.5rem)` },
         paddingInline: measure.inset,
-        position: "relative",
         alignItems: "baseline",
         columnGap: { default: "2rem", [media.maxLg]: "0.75rem" },
         gridTemplateAreas: {
@@ -246,10 +237,6 @@ const styles = style.create({
     title: {
         display: "inline-block",
     },
-    caption: {
-        alignItems: "center",
-        display: "flex",
-    },
     label: {
         alignItems: "baseline",
         display: "flex",
@@ -265,47 +252,6 @@ const styles = style.create({
     labelControl: {
         marginLeft: "auto",
     },
-    balloon: {
-        alignItems: "center",
-        borderColor: swatch.accentSolid,
-        borderRadius: "50%",
-        borderStyle: "solid",
-        borderWidth: "1.5px",
-        color: swatch.accentSolid,
-        display: "inline-flex",
-        flexShrink: 0,
-        fontFamily: font.code,
-        fontSize: typeScale.label,
-        fontWeight: 600,
-        height: "1.5rem",
-        justifyContent: "center",
-        width: "1.5rem",
-    },
-    leader: {
-        backgroundColor: swatch.accentSolid,
-        flexShrink: 0,
-        height: "1px",
-        marginInlineEnd: "0.75rem",
-        marginInlineStart: "0.375rem",
-        width: "1.25rem",
-    },
-    hidden: {
-        clipPath: "inset(50%)",
-        height: "1px",
-        overflow: "hidden",
-        position: "absolute",
-        whiteSpace: "nowrap",
-        width: "1px",
-    },
-    rule: {
-        backgroundColor: color.border,
-        bottom: 0,
-        display: { default: "block", [media.maxLg]: "none" },
-        insetInlineStart: `calc(${measure.inset} + ${measure.word} + 1rem)`,
-        position: "absolute",
-        top: 0,
-        width: "1px",
-    },
     word: {
         alignItems: "baseline",
         columnGap: "0.75rem",
@@ -319,7 +265,7 @@ const styles = style.create({
         textAlign: { default: "end", [media.maxLg]: "start" },
     },
     meta: {
-        color: color.mutedForeground,
+        color: ink.quiet,
         fontSize: { default: typeScale.lead, [media.maxLg]: typeScale.body },
         gridArea: { default: "pronunciation", [media.maxLg]: "auto" },
         justifySelf: { default: "end", [media.maxLg]: "auto" },
@@ -330,25 +276,16 @@ const styles = style.create({
         gridArea: { default: "headword", [media.maxLg]: "auto" },
         justifySelf: { default: "end", [media.maxLg]: "auto" },
         fontSize: { default: typeScale.display, [media.maxLg]: typeScale.headword },
-        fontWeight: { default: 500, [media.maxLg]: 600 },
-        letterSpacing: tracking.display,
-        lineHeight: 1.15,
         whiteSpace: "nowrap",
     },
     definition: {
-        fontSize: typeScale.display,
-        fontWeight: 500,
-        letterSpacing: tracking.display,
         gridArea: "title",
-        lineHeight: 1.15,
         margin: 0,
         textWrap: "balance",
     },
     sentence: {
-        color: color.mutedForeground,
-        fontSize: typeScale.lead,
+        color: ink.quiet,
         gridArea: "sentence",
-        lineHeight: 1.45,
         margin: 0,
         maxWidth: "64rem",
         textWrap: "pretty",

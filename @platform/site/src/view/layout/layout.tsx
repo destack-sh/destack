@@ -9,9 +9,10 @@ import Actions from "../islands/actions";
 import TopBarIsland from "../islands/topbar";
 import { site } from "../view";
 import { Footer } from "./footer";
+import { Interval } from "./sheet";
 import { measure } from "./measure.stylex";
-import { Zones } from "./sheet";
-import { paper } from "./lattice.stylex";
+import { Canvas } from "@destack/ui/canvas";
+import { Sky } from "@destack/ui/sky";
 
 /** The metadata every page starts from: the site's name, origin, preview and icons. */
 const metadata = defineMetadata({
@@ -31,22 +32,23 @@ const metadata = defineMetadata({
     manifest: "/manifest.webmanifest",
 });
 
-/** Lay out every page in the site frame, between the sky bands of its top bar and footer. */
+/** Lay out every page in the site frame over the sky as it stands now, which fills the screen. */
 export function Layout(properties: { readonly children: JSX.Element }) {
     // follow the path the page renders at
     const [location] = useLocation(site);
 
     return (
         <Metadata {...metadata}>
-            <div {...style.attrs(paper.ground, styles.root)}>
+            <div {...style.attrs(styles.root)}>
+                {/* paint the sky behind the whole page, the same sky the visitor's clock shows */}
+                <Canvas painter={Sky.zurich.plate} xstyle={[Sky.ground, styles.sky]} />
                 <Actions />
                 <TopBarIsland path={location().path} />
+                {/* lay the page's sections on the sky, then the footer's */}
                 <main {...style.attrs(styles.main)}>
-                    {/* number the sheet's columns under its top edge and over its bottom one */}
-                    <Zones />
                     <Loading>{properties.children}</Loading>
-                    <Zones isBottom />
                 </main>
+                <Interval />
                 <Footer />
             </div>
         </Metadata>
@@ -64,6 +66,15 @@ const styles = style.create({
         minHeight: "100svh",
         overflow: "clip",
         position: "relative",
+    },
+    sky: {
+        // fade the sky toward the page when the visitor holds the page against it
+        opacity: { default: 1, ":is([data-sky-against] *)": 0.12 },
+        height: "100lvh",
+        inset: 0,
+        position: "fixed",
+        width: "100vw",
+        zIndex: -1,
     },
     main: {
         display: "flex",

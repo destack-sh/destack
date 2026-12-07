@@ -1,7 +1,7 @@
 import { measure } from "../layout/measure.stylex";
 import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
-import { color, font, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
+import { color, weight, swatch } from "@destack/theme/tokens.stylex";
 
 import { httpStatus, useLocale } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
@@ -9,7 +9,9 @@ import * as style from "@destack/style";
 import { Metadata } from "@destack/view/document";
 
 import { lattice } from "../layout/lattice.stylex";
-import { typeScale, tracking } from "../layout/type.stylex";
+import { TrafficLights } from "../layout/window";
+import { typography } from "../layout/type";
+import { typeScale } from "../layout/type.stylex";
 
 /** Properties for a missing page notice. */
 type MissingPageProperties = {
@@ -37,13 +39,23 @@ export function MissingPage(properties: MissingPageProperties) {
         <>
             <Metadata title="404" description={properties.description} robots={{ index: false }} />
 
-            <section {...style.attrs(lattice.frame, lattice.ruleBottom, styles.page)}>
-                <p {...style.attrs(lattice.ruleRight, styles.label)}>{properties.label}</p>
-                <div {...style.attrs(styles.message)}>
-                    <h1 {...style.attrs(styles.title)}>{properties.title}</h1>
-                    <a {...style.attrs(text.sm, styles.action)} href={properties.backHref}>
-                        ← {properties.backLabel}
-                    </a>
+            <section {...style.attrs(lattice.span, styles.page)}>
+                <div {...style.attrs(lattice.card, styles.window)}>
+                    {/* the window's bar, titled with what is missing */}
+                    <div {...style.attrs(styles.bar)}>
+                        <TrafficLights />
+                        <p {...style.attrs(styles.label)}>{properties.label}</p>
+                    </div>
+
+                    {/* the notice and the way back */}
+                    <div {...style.attrs(styles.message)}>
+                        <h1 {...style.attrs(typography.display, styles.title)}>
+                            {properties.title}
+                        </h1>
+                        <a {...style.attrs(text.sm, styles.action)} href={properties.backHref}>
+                            ← {properties.backLabel}
+                        </a>
+                    </div>
                 </div>
             </section>
         </>
@@ -69,31 +81,35 @@ export default function Missing() {
 /** The missing page styles. */
 const styles = style.create({
     page: {
+        alignContent: "start",
         flexGrow: 1,
-        gridTemplateRows: "1fr",
+        paddingBlockEnd: measure.inset,
+    },
+    window: {
+        display: "grid",
+        gridColumn: { default: "3 / span 8", [media.maxLg]: "1 / -1" },
+        gridTemplateRows: "auto 1fr",
         minHeight: `calc(${measure.column} * 3)`,
+    },
+    bar: {
+        alignItems: "center",
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
+        height: measure.bar,
+        paddingInline: "1rem",
     },
     label: {
         color: color.mutedForeground,
-        fontSize: typeScale.label,
-        gridColumn: { default: "1 / span 3", [media.maxMd]: "1 / -1" },
+        fontSize: typeScale.small,
         margin: 0,
-        padding: measure.inset,
-        borderRightWidth: { default: stroke.border, [media.maxMd]: 0 },
     },
     message: {
         alignContent: "end",
         display: "grid",
         gap: "1.25rem",
-        gridColumn: { default: "4 / span 9", [media.maxMd]: "1 / -1" },
         padding: measure.inset,
     },
     title: {
-        fontFamily: font.text,
-        fontSize: typeScale.display,
-        fontWeight: weight.medium,
-        letterSpacing: tracking.display,
-        lineHeight: 1.08,
         margin: 0,
     },
     action: {

@@ -4,14 +4,13 @@ import * as style from "@destack/style";
 import { present } from "@destack/schema";
 import { Button } from "@destack/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@destack/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
 import { For } from "@destack/view";
 
 import { allowance, currencies, plans } from "../content/generated/pricing";
 import { product } from "../content/site";
 import { FigureLabel } from "../home/entry/entry";
-import { Toggle } from "../home/entry/switch";
 import { Glyph } from "../home/figure/glyph";
-import { measure } from "../layout/measure.stylex";
 import { lattice } from "../layout/lattice.stylex";
 import { type Feature, features } from "./feature";
 import { FeatureHint, Hint } from "./hint";
@@ -21,6 +20,9 @@ import { press } from "../layout/press";
 
 /** Where organisations write to ask for the enterprise contract. */
 const CONTACT = "mailto:florian@symbol.industries?subject=Destack%20Enterprise";
+
+/** The audiences the plans are shown for, in the order the switch shows them. */
+const AUDIENCES = ["personal", "organisation"] as const;
 
 /** The names of the currencies, as the currency picker lists them. */
 const currencyNames: Readonly<Record<Currency, string>> = {
@@ -56,7 +58,7 @@ const taxNotes: Readonly<Record<Audience, Readonly<Record<Currency, string>>>> =
 export type Plan = (typeof plans)[number];
 
 /** Who a plan is shown to: a person, or an organisation. */
-export type Audience = "personal" | "organisation";
+export type Audience = (typeof AUDIENCES)[number];
 
 /** What a card can list, in the order it lists it: the software, then what plans add. */
 const TOPICS = [
@@ -85,11 +87,11 @@ type Topic = (typeof TOPICS)[number];
 
 /** Each plan's tagline, the same for people and organisations. */
 const taglines: Readonly<Record<Plan["key"], string>> = {
-    free: "For your first apps",
-    go: "For your everyday software",
-    plus: "For your daily work",
-    pro: "For your critical software",
-    enterprise: "For your whole organisation",
+    free: "for your first apps",
+    go: "for your everyday software",
+    plus: "for your daily work",
+    pro: "for your critical software",
+    enterprise: "for your whole organisation",
 };
 
 /** The key features Enterprise adds past Pro, the rest left to the comparison. */
@@ -111,7 +113,6 @@ export function PlansLabel(properties: {
 }) {
     return (
         <FigureLabel
-            number={1}
             isOpen={properties.audience === "organisation"}
             stacked="personal plans"
             destacked="organisation plans"
@@ -119,9 +120,9 @@ export function PlansLabel(properties: {
             <span {...style.attrs(styles.controls)}>
                 {/* the currency the prices show in, guessed from the reader's region, and its tax */}
                 <span {...style.attrs(styles.currency)}>
-                    In
+                    in
                     <Select
-                        aria-label="Currency"
+                        aria-label="currency"
                         title={`Prices in ${currencyNames[properties.currency]}`}
                         value={properties.currency}
                         onValueChange={(value) => properties.onCurrency(currencyIn(value))}
@@ -137,22 +138,17 @@ export function PlansLabel(properties: {
                     </Select>
                     {taxNotes[properties.audience][properties.currency]}
                 </span>
-                <Toggle
-                    isOn={properties.audience === "organisation"}
-                    off={["personal"]}
-                    on={["organisation"]}
-                    label="Plans for organisations"
-                    title={
-                        properties.audience === "organisation"
-                            ? "Show personal plans"
-                            : "Show organisation plans"
-                    }
-                    onToggle={() =>
-                        properties.onAudience(
-                            properties.audience === "organisation" ? "personal" : "organisation",
-                        )
-                    }
-                />
+                <ToggleGroup
+                    variant="segmented"
+                    aria-label="plans for"
+                    value={properties.audience}
+                    disallowEmptySelection
+                    onValueChange={(value) => properties.onAudience(audienceOf(value))}
+                >
+                    {AUDIENCES.map((audience) => (
+                        <ToggleGroupItem value={audience}>{audience}</ToggleGroupItem>
+                    ))}
+                </ToggleGroup>
             </span>
         </FigureLabel>
     );
@@ -164,7 +160,7 @@ export function Plans(properties: { audience: Audience; currency: Currency }) {
     const shown = plans.filter((plan) => !plan.isContract);
 
     return (
-        <>
+        <div {...style.attrs(lattice.cards, styles.cards)}>
             <For each={shown}>
                 {(plan, index) => (
                     <PlanCard
@@ -177,7 +173,7 @@ export function Plans(properties: { audience: Audience; currency: Currency }) {
                     />
                 )}
             </For>
-        </>
+        </div>
     );
 }
 
@@ -207,7 +203,7 @@ function PlanCard(properties: {
     return (
         <article
             {...style.attrs(
-                lattice.cell,
+                lattice.card,
                 styles.card,
                 properties.count === 3 ? styles.third : styles.quarter,
                 isPicked() && styles.picked,
@@ -237,21 +233,21 @@ function PlanCard(properties: {
 
             {/* start for free, subscribe, or write to us */}
             <a
-                href={isFree() ? "/#present-participle" : product}
+                href={isFree() ? "/" : product}
                 {...style.attrs(
                     Button.styles({ variant: isPicked() ? "default" : "outline", size: "lg" }),
                     press.key,
                     styles.action,
                 )}
             >
-                {isFree() ? "Start for free" : `Get ${properties.plan.name}`}
+                {isFree() ? "start for free" : `get ${properties.plan.name}`}
             </a>
 
             {/* what the plan adds over the plan below it */}
             <p {...style.attrs(styles.lead)}>
                 {properties.below === undefined
-                    ? "All of Destack:"
-                    : `Everything in ${properties.below.name}, plus:`}
+                    ? "all of destack:"
+                    : `everything in ${properties.below.name}, plus:`}
             </p>
             <div {...style.attrs(styles.extras)}>
                 {added().map((feature) => (
@@ -304,7 +300,7 @@ function Usage(properties: { plan: Plan; fee: number; currency: Currency; isPool
     const isFree = () => properties.fee === 0;
     const included = () =>
         isFree()
-            ? "Limited usage included"
+            ? "limited usage included"
             : `${money(properties.fee, properties.currency)} of ${properties.isPooled ? "pooled " : ""}usage included`;
 
     // explain the pool for an organisation, then what happens past the included usage
@@ -397,8 +393,21 @@ function currencyIn(value: string): Currency {
     return currency;
 }
 
+/** Read an audience from a switch's value. */
+function audienceOf(value: string): Audience {
+    const audience = AUDIENCES.find((each) => each === value);
+    if (audience === undefined) {
+        throw new TypeError(`audience '${value}' is not supported`);
+    }
+
+    return audience;
+}
+
 /** The plan styles. */
 const styles = style.create({
+    cards: {
+        gridTemplateRows: { default: `repeat(${CARD_ROWS}, auto)`, [media.maxLg]: "auto" },
+    },
     controls: {
         alignItems: "center",
         columnGap: "1.25rem",
@@ -418,7 +427,8 @@ const styles = style.create({
         display: "grid",
         gridRow: `span ${CARD_ROWS}`,
         gridTemplateRows: "subgrid",
-        padding: `2rem ${measure.inset} 2rem`,
+        paddingBlock: "1.75rem",
+        paddingInline: "1.5rem",
         rowGap: "0.875rem",
     },
     quarter: {
@@ -428,7 +438,8 @@ const styles = style.create({
         gridColumn: { default: "span 4", [media.maxLg]: "span 6", [media.maxMd]: "1 / -1" },
     },
     picked: {
-        backgroundColor: `color-mix(in srgb, ${swatch.accentSolid} 5%, ${color.background})`,
+        borderColor: swatch.accentSolid,
+        boxShadow: `0 0 0 1px ${swatch.accentSolid}, 0 12px 32px color-mix(in oklab, ${swatch.accentSolid} 18%, transparent)`,
     },
     head: {
         alignContent: "start",

@@ -1,7 +1,7 @@
 import { color } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 import { type JSX, Show } from "@destack/view";
-import { typeScale, tracking } from "../layout/type.stylex";
+import { typography } from "../layout/type";
 
 /** Render a page title, its optional description, and any metadata below it. */
 export function PageHeader(properties: {
@@ -16,9 +16,11 @@ export function PageHeader(properties: {
 }) {
     return (
         <header {...style.attrs(styles.header, properties.variant === "article" && styles.article)}>
-            <h1 {...style.attrs(styles.title)}>{properties.title}</h1>
+            <h1 {...style.attrs(typography.display, styles.title)}>{properties.title}</h1>
             <Show when={properties.description}>
-                <p {...style.attrs(styles.description)}>{properties.description}</p>
+                <p {...style.attrs(typography.lead, styles.description)}>
+                    {properties.description}
+                </p>
             </Show>
             {properties.children}
         </header>
@@ -38,18 +40,12 @@ const styles = style.create({
     },
     title: {
         color: color.foreground,
-        fontSize: typeScale.display,
-        fontWeight: 500,
-        letterSpacing: tracking.display,
-        lineHeight: 1.08,
         margin: 0,
         overflowWrap: "anywhere",
         textWrap: "balance",
     },
     description: {
         color: color.mutedForeground,
-        fontSize: typeScale.lead,
-        lineHeight: 1.5,
         margin: 0,
         maxWidth: "38rem",
     },

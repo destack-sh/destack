@@ -61,8 +61,3 @@ function protect(source: string, code: string[]) {
 
     return `\u0000${index}\u0000`;
 }
-
-/** Estimate language-model tokens from plain-text length. */
-export function tokenEstimateFor(text: string) {
-    return Math.ceil(text.length / 4);
-}

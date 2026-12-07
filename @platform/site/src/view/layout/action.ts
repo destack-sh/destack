@@ -11,7 +11,7 @@ export type PageFormat = schema.Infer<typeof PageFormat>;
 /** Go to a place: a section of the page, a page of the site, or a place off it. */
 export const go = defineAction({
     name: "go",
-    title: t.context("action")`Go to`,
+    title: t.context("action")`go to`,
     input: { href: schema.string() },
     keybinding: destinations.map(({ keybinding, href }) => ({ keys: keybinding, input: { href } })),
 });
@@ -19,43 +19,37 @@ export const go = defineAction({
 /** Copy the command that installs Destack. */
 export const copyInstall = defineAction({
     name: "install.copy",
-    title: t.context("action")`Copy install command`,
+    title: t.context("action")`copy install command`,
 });
 
 /** Copy the prompt that sets Destack up with an agent. */
 export const copyPrompt = defineAction({
     name: "prompt.copy",
-    title: t.context("action")`Copy agent prompt`,
+    title: t.context("action")`copy agent prompt`,
 });
 
 /** Download Destack for the visitor's machine. */
 export const download = defineAction({
     name: "download",
-    title: t.context("action")`Download Destack`,
-});
-
-/** Switch the page's figures between stacked and destacked. */
-export const switchStack = defineAction({
-    name: "stack.switch",
-    title: t.context("action")`Switch stacked and destacked`,
+    title: t.context("action")`download Destack`,
 });
 
 /** Copy the page's source. */
 export const copyPage = defineAction({
     name: "page.copy",
-    title: t.context("action")`Copy page`,
+    title: t.context("action")`copy page`,
     input: { format: PageFormat },
 });
 
 /** View the page's source. */
 export const viewPage = defineAction({
     name: "page.view",
-    title: t.context("action")`View page source`,
+    title: t.context("action")`view page source`,
     input: { format: PageFormat },
 });
 
 /** Open the site's menu. */
 export const openMenu = defineAction({
     name: "menu.open",
-    title: t.context("action")`Open menu`,
+    title: t.context("action")`open menu`,
 });

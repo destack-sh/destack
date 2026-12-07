@@ -6,8 +6,7 @@ import { color, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import { machines, units } from "../content/generated/pricing";
 import { FigureLabel } from "../home/entry/entry";
 import { Glyph, type GlyphName } from "../home/figure/glyph";
-import { measure } from "../layout/measure.stylex";
-import { lattice } from "../layout/lattice.stylex";
+import { ink, lattice } from "../layout/lattice.stylex";
 import { typeScale, tracking } from "../layout/type.stylex";
 import { FairUseHint } from "./hint";
 import { convert, type Currency, money } from "./money";
@@ -17,18 +16,18 @@ type Unit = (typeof units)[number];
 
 /** The resources the cards list, one a column, each with its icon. */
 const RESOURCES: readonly { name: Unit["resource"]; icon: GlyphName }[] = [
-    { name: "Compute", icon: "chip" },
-    { name: "Database", icon: "database" },
-    { name: "Files", icon: "folder" },
-    { name: "Network", icon: "transfer" },
+    { name: "compute", icon: "chip" },
+    { name: "database", icon: "database" },
+    { name: "files", icon: "folder" },
+    { name: "network", icon: "transfer" },
 ];
 
 /** The name each machine size is shown under. */
 const sizeNames: Readonly<Record<(typeof machines)[number]["size"], string>> = {
-    small: "Small",
-    medium: "Medium",
-    large: "Large",
-    xlarge: "Extra large",
+    small: "small",
+    medium: "medium",
+    large: "large",
+    xlarge: "extra large",
 };
 
 /** Show the rates: a card per resource, then the dedicated machines across the frame. */
@@ -36,77 +35,79 @@ export function Rates(properties: { currency: Currency }) {
     // price an amount in US dollars in the reader's currency as a rate
     const rate = (dollars: number) =>
         dollars === 0
-            ? "Free"
+            ? "free"
             : money(convert(dollars, properties.currency), properties.currency, true);
 
     return (
         <>
-            <FigureLabel number={3} isOpen={false} stacked="unit prices" destacked="unit prices">
+            <FigureLabel isOpen={false} stacked="unit prices" destacked="unit prices">
                 <span {...style.attrs(styles.caption)}>
-                    Cost-based, no credits, same on every plan
+                    cost-based, no credits, same on every plan
                 </span>
             </FigureLabel>
 
-            {/* a card per resource */}
-            {RESOURCES.map((resource) => (
-                <ResourceCard resource={resource} rate={rate} />
-            ))}
+            <div {...style.attrs(lattice.cards)}>
+                {/* a card per resource */}
+                {RESOURCES.map((resource) => (
+                    <ResourceCard resource={resource} rate={rate} />
+                ))}
 
-            {/* the dedicated machines */}
-            <section {...style.attrs(lattice.cell, styles.band)}>
-                <div {...style.attrs(styles.intro)}>
-                    <h3 {...style.attrs(styles.title)}>
-                        <span aria-hidden="true" {...style.attrs(styles.icon)}>
-                            <Glyph name="server" size={18} weight={1.75} />
-                        </span>
-                        Dedicated machines
-                    </h3>
-                    <p {...style.attrs(styles.lede)}>
-                        A machine of your own on Pro and Enterprise, billed by the second it is
-                        awake. Its local disk is working space, and stored data is billed as
-                        Database and Files.
-                    </p>
-                </div>
-                <table {...style.attrs(styles.table)}>
-                    <thead>
-                        <tr>
-                            <th {...style.attrs(styles.head)}>Machine</th>
-                            <th {...style.attrs(styles.head, styles.end)}>vCPU</th>
-                            <th {...style.attrs(styles.head, styles.end)}>Memory</th>
-                            <th {...style.attrs(styles.head, styles.end)}>Local disk</th>
-                            <th {...style.attrs(styles.head, styles.end)}>Per hour</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {machines.map((machine) => (
+                {/* the dedicated machines */}
+                <section {...style.attrs(lattice.card, styles.band)}>
+                    <div {...style.attrs(styles.intro)}>
+                        <h3 {...style.attrs(styles.title)}>
+                            <span aria-hidden="true" {...style.attrs(styles.icon)}>
+                                <Glyph name="server" size={18} weight={1.75} />
+                            </span>
+                            dedicated machines
+                        </h3>
+                        <p {...style.attrs(styles.lede)}>
+                            your own machine on Pro and Enterprise, billed by the second it runs
+                        </p>
+                    </div>
+                    <table {...style.attrs(styles.table)}>
+                        <thead>
                             <tr>
-                                <td {...style.attrs(styles.cell)}>{sizeNames[machine.size]}</td>
+                                <th {...style.attrs(styles.head)}>machine</th>
+                                <th {...style.attrs(styles.head, styles.end)}>vCPU</th>
+                                <th {...style.attrs(styles.head, styles.end)}>memory</th>
+                                <th {...style.attrs(styles.head, styles.end)}>local disk</th>
+                                <th {...style.attrs(styles.head, styles.end)}>per hour</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {machines.map((machine) => (
+                                <tr>
+                                    <td {...style.attrs(styles.cell)}>{sizeNames[machine.size]}</td>
+                                    <td {...style.attrs(styles.cell, styles.end, styles.figure)}>
+                                        {machine.vcpus}
+                                    </td>
+                                    <td {...style.attrs(styles.cell, styles.end, styles.figure)}>
+                                        {machine.memory} GB
+                                    </td>
+                                    <td {...style.attrs(styles.cell, styles.end, styles.figure)}>
+                                        {machine.disk} GB
+                                    </td>
+                                    <td {...style.attrs(styles.cell, styles.end, styles.figure)}>
+                                        {rate(machine.hourly)}
+                                    </td>
+                                </tr>
+                            ))}
+
+                            {/* your own machine, on any plan */}
+                            <tr>
+                                <td {...style.attrs(styles.cell)}>your own machine</td>
+                                <td {...style.attrs(styles.cell, styles.end, styles.muted)}>any</td>
+                                <td {...style.attrs(styles.cell, styles.end, styles.muted)}>any</td>
+                                <td {...style.attrs(styles.cell, styles.end, styles.muted)}>any</td>
                                 <td {...style.attrs(styles.cell, styles.end, styles.figure)}>
-                                    {machine.vcpus}
-                                </td>
-                                <td {...style.attrs(styles.cell, styles.end, styles.figure)}>
-                                    {machine.memory} GB
-                                </td>
-                                <td {...style.attrs(styles.cell, styles.end, styles.figure)}>
-                                    {machine.disk} GB
-                                </td>
-                                <td {...style.attrs(styles.cell, styles.end, styles.figure)}>
-                                    {rate(machine.hourly)}
+                                    free
                                 </td>
                             </tr>
-                        ))}
-
-                        {/* your own machine, on any plan */}
-                        <tr>
-                            <td {...style.attrs(styles.cell)}>Your own machine</td>
-                            <td {...style.attrs(styles.cell, styles.end, styles.muted)}>Any</td>
-                            <td {...style.attrs(styles.cell, styles.end, styles.muted)}>Any</td>
-                            <td {...style.attrs(styles.cell, styles.end, styles.muted)}>Any</td>
-                            <td {...style.attrs(styles.cell, styles.end, styles.figure)}>Free</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </section>
+                        </tbody>
+                    </table>
+                </section>
+            </div>
         </>
     );
 }
@@ -125,7 +126,7 @@ function ResourceCard(properties: {
     const rest = isFree ? listed : listed.slice(1);
 
     return (
-        <section {...style.attrs(lattice.cell, styles.card)}>
+        <section {...style.attrs(lattice.card, styles.card)}>
             <h3 {...style.attrs(styles.title)}>
                 <span aria-hidden="true" {...style.attrs(styles.icon)}>
                     <Glyph name={properties.resource.icon} size={18} weight={1.75} />
@@ -137,9 +138,9 @@ function ResourceCard(properties: {
             {isFree ? (
                 <div {...style.attrs(styles.lead)}>
                     <p {...style.attrs(styles.fee)}>
-                        <span {...style.attrs(styles.amount)}>Free</span>
+                        <span {...style.attrs(styles.amount)}>free</span>
                     </p>
-                    <p {...style.attrs(styles.per)}>Any amount</p>
+                    <p {...style.attrs(styles.per)}>any amount</p>
                 </div>
             ) : (
                 <div {...style.attrs(styles.lead)}>
@@ -170,10 +171,7 @@ function UnitName(properties: { unit: Unit }) {
     return (
         <>
             {properties.unit.price === 0 ? (
-                <FairUseHint
-                    text={properties.unit.name}
-                    detail={`${properties.unit.name} costs nothing, any amount.`}
-                />
+                <FairUseHint text={properties.unit.name} detail="Free at any amount." />
             ) : (
                 properties.unit.name
             )}
@@ -184,7 +182,7 @@ function UnitName(properties: { unit: Unit }) {
 /** The usage pricing styles. */
 const styles = style.create({
     caption: {
-        color: color.mutedForeground,
+        color: ink.quiet,
         fontSize: typeScale.label,
         whiteSpace: "nowrap",
     },
@@ -192,7 +190,8 @@ const styles = style.create({
         alignContent: "start",
         display: "grid",
         gridColumn: { default: "span 3", [media.maxLg]: "span 6", [media.maxMd]: "1 / -1" },
-        padding: `2rem ${measure.inset}`,
+        paddingBlock: "1.75rem",
+        paddingInline: "1.5rem",
         rowGap: "0.25rem",
     },
     title: {
@@ -253,18 +252,20 @@ const styles = style.create({
         margin: 0,
     },
     band: {
-        columnGap: { default: stroke.border, [media.maxLg]: 0 },
+        columnGap: "2rem",
         display: "grid",
         gridColumn: "1 / -1",
-        gridTemplateColumns: { default: "subgrid", [media.maxLg]: "minmax(0, 1fr)" },
-        paddingBlock: "2rem",
+        gridTemplateColumns: {
+            default: "minmax(0, 1fr) minmax(0, 3fr)",
+            [media.maxLg]: "minmax(0, 1fr)",
+        },
+        paddingBlock: "1.75rem",
+        paddingInline: "1.5rem",
         rowGap: "1.5rem",
     },
     intro: {
         alignContent: "start",
         display: "grid",
-        gridColumn: { default: "span 3", [media.maxLg]: "1 / -1" },
-        paddingInline: measure.inset,
         rowGap: "0.5rem",
     },
     lede: {
@@ -276,9 +277,7 @@ const styles = style.create({
     table: {
         borderCollapse: "collapse",
         fontSize: typeScale.body,
-        gridColumn: { default: "span 9", [media.maxLg]: "1 / -1" },
-        marginInline: measure.inset,
-        width: `calc(100% - 2 * ${measure.inset})`,
+        width: "100%",
     },
     head: {
         borderBottomColor: color.border,

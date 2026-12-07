@@ -1,4 +1,4 @@
-import type { Story } from "../verb/story";
+import type { Story } from "../stack/story";
 import { present } from "@destack/schema";
 
 /** The milliseconds a beat of the task takes. */
@@ -36,12 +36,10 @@ export type Item =
     | { kind: "ask"; text: string }
     | {
           kind: "call";
-          server: string;
           running: string;
           title: string;
           request: string;
           response: string;
-          isFailed: boolean;
           isExpanded: boolean;
       }
     | { kind: "reply"; text: string }
@@ -52,7 +50,6 @@ export type Item =
           badge: string;
           rows: (story: Story) => readonly Lead[];
           note: string;
-          isLive: boolean;
       };
 
 /** How long an approval holds: for this one call, or for the rest of the chat. */

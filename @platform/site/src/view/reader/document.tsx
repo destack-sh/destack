@@ -9,7 +9,6 @@ import * as style from "@destack/style";
 import { type Document, type DocumentContent } from "../content/document";
 import { Breadcrumbs } from "./breadcrumbs";
 import { publicationStyles } from "./publication.stylex";
-import { lattice } from "../layout/lattice.stylex";
 import { blocks } from "./blocks";
 import { Reader } from "./reader";
 import { PageHeader } from "./header";
@@ -26,10 +25,6 @@ type DocumentArticleProperties = {
 
 /** Render a document with its collection navigation. */
 export function DocumentArticle(properties: DocumentArticleProperties) {
-    // count the tokens of a chapter
-    const tokenCount =
-        properties.document.kind === "chapter" ? properties.document.tokens : undefined;
-
     return (
         <Reader
             location={() => <DocumentLocation document={properties.document} />}
@@ -37,7 +32,6 @@ export function DocumentArticle(properties: DocumentArticleProperties) {
             pagination={() => <DocumentPagination current={properties.document} />}
             publication="manual"
             source={properties.document}
-            tokenCount={tokenCount}
         >
             <Switch>
                 <Match when={properties.document.entries}>
@@ -104,7 +98,7 @@ function DocumentNavigation(properties: DocumentNavigationProperties) {
 
     return (
         <nav aria-label="Manual contents">
-            <div {...style.attrs(lattice.ruleBottom, publicationStyles.context)}>
+            <div {...style.attrs(publicationStyles.context)}>
                 <a href={navigation().root.route} {...style.attrs(publicationStyles.contextTitle)}>
                     {navigation().root.title}
                 </a>

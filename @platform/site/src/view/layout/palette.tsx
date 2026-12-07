@@ -52,7 +52,7 @@ export function SitePalette() {
     // go to each entry of this page, and each page and section of the site
     const sections: PaletteGroup = {
         id: "sections",
-        title: "On this page",
+        title: "on this page",
         items: () =>
             readSections().map(({ id, heading, partOfSpeech }) =>
                 place(`#${id}`, heading, partOfSpeech, hash, actions),
@@ -60,7 +60,7 @@ export function SitePalette() {
     };
     const pages: PaletteGroup = {
         id: "pages",
-        title: "Pages",
+        title: "pages",
         items: () =>
             entries().map((entry) => ({
                 ...place(

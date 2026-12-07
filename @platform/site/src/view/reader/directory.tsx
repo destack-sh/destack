@@ -13,7 +13,6 @@ import {
     ItemDescription,
     ItemGroup,
     ItemHeader,
-    ItemSeparator,
     ItemTitle,
 } from "@destack/ui/item";
 import { Select, SelectItem, SelectTrigger, SelectValue } from "@destack/ui/select";
@@ -146,7 +145,7 @@ export function DirectoryContent(properties: {
                     <SelectTrigger>
                         <SelectValue />
                     </SelectTrigger>
-                    <SelectItem value={ALL_YEARS}>All time</SelectItem>
+                    <SelectItem value={ALL_YEARS}>all time</SelectItem>
                     <For each={properties.directory.years()}>
                         {(year) => <SelectItem value={optionOf(year)}>{year}</SelectItem>}
                     </For>
@@ -157,7 +156,7 @@ export function DirectoryContent(properties: {
             <Show when={properties.directory.filtered().length === 0}>
                 <Empty>
                     <EmptyHeader>
-                        <EmptyTitle>No matching entries</EmptyTitle>
+                        <EmptyTitle>no matching entries</EmptyTitle>
                     </EmptyHeader>
                     <EmptyContent>
                         <Button variant="link" onClick={() => properties.directory.setYear(null)}>
@@ -170,16 +169,13 @@ export function DirectoryContent(properties: {
     );
 }
 
-/** Render a collection's entries as links between rules, each with cover, summary and date. */
+/** Render a collection's entries as links, each with cover, summary and date. */
 function DirectoryList(properties: { label: string; entries: readonly ContentEntry[] }) {
     return (
         <ItemGroup aria-label={properties.label} xstyle={styles.list}>
             <For each={properties.entries}>
-                {(entry, index) => (
+                {(entry) => (
                     <>
-                        <Show when={index() > 0}>
-                            <ItemSeparator />
-                        </Show>
                         <a
                             href={entry.href}
                             role="listitem"
@@ -278,9 +274,7 @@ const styles = style.create({
         display: { default: "inline-flex", [media.lg]: "none" },
     },
     list: {
-        borderBlockWidth: stroke.border,
-        borderBlockStyle: "solid",
-        borderBlockColor: color.border,
+        rowGap: "0.5rem",
     },
     entry: {
         alignItems: "flex-start",

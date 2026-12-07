@@ -1,7 +1,6 @@
 import { media } from "@destack/style/media.stylex";
 import { measure } from "../layout/measure.stylex";
 import { color, font } from "@destack/theme/tokens.stylex";
-import { formatReadTime } from "../content/presentation";
 import { text } from "@destack/theme/text";
 import type { JSX } from "@destack/view";
 import Contents from "../islands/contents";
@@ -10,7 +9,8 @@ import Source from "../islands/source";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import * as style from "@destack/style";
 
-import type { PageSource } from "../content/source";
+import type { PageFormats } from "../content/source";
+import { TrafficLights } from "../layout/window";
 import { lattice } from "../layout/lattice.stylex";
 import { publicationStyles } from "./publication.stylex";
 import { requestFrame } from "@destack/view/primitives/raf";
@@ -30,10 +30,7 @@ type ReaderProperties = {
     location: () => JSX.Element;
 
     /** The portable source files for the current page. */
-    source: PageSource;
-
-    /** The approximate token count shown for authored pages. */
-    tokenCount?: number | undefined;
+    source: PageFormats;
 
     /** The adjacent page links shown below the article. */
     pagination?: () => JSX.Element;
@@ -48,28 +45,25 @@ type ReaderToolbarProperties = {
     navigation: () => JSX.Element;
 
     /** The portable source files for the current page. */
-    source: PageSource;
-
-    /** The approximate token count shown for authored pages. */
-    tokenCount?: number | undefined;
+    source: PageFormats;
 };
 
 /** Render the common blog and documentation reading frame. */
 export function Reader(properties: ReaderProperties) {
     return (
         <div
-            {...style.attrs(lattice.frame, lattice.ruleBottom, publicationStyles.layout)}
+            {...style.attrs(lattice.span, publicationStyles.layout)}
             data-publication={properties.publication}
         >
             <ReaderBehavior />
-            <aside {...style.attrs(text.sm, lattice.ruleRight, publicationStyles.sidebar)}>
+            <aside {...style.attrs(text.sm, publicationStyles.sidebar)}>
                 <div {...style.attrs(publicationStyles.sidebarContent)}>
                     {properties.navigation()}
                 </div>
             </aside>
 
             <article
-                {...style.attrs(publicationStyles.article)}
+                {...style.attrs(lattice.card, publicationStyles.article)}
                 data-markdown-route={properties.source.markdownRoute}
                 data-page-source
                 data-text-route={properties.source.textRoute}
@@ -78,7 +72,6 @@ export function Reader(properties: ReaderProperties) {
                     location={properties.location}
                     navigation={properties.navigation}
                     source={properties.source}
-                    tokenCount={properties.tokenCount}
                 />
 
                 <div {...style.attrs(publicationStyles.body)}>{properties.children}</div>
@@ -91,24 +84,20 @@ export function Reader(properties: ReaderProperties) {
 /** Render one toolbar at its responsive DOM position. */
 function ReaderToolbar(properties: ReaderToolbarProperties) {
     return (
-        <header {...style.attrs(text.sm, lattice.ruleBottom, styles.toolbar)}>
-            <Contents>{properties.navigation()}</Contents>
+        <header {...style.attrs(text.sm, styles.toolbar)}>
+            {/* the window's lights, and the contents on narrow screens */}
+            <div {...style.attrs(styles.start)}>
+                <span {...style.attrs(styles.lights)}>
+                    <TrafficLights />
+                </span>
+                <Contents>{properties.navigation()}</Contents>
+            </div>
 
+            {/* the page's place, as the window's title */}
             <div {...style.attrs(styles.location)}>{properties.location()}</div>
-            <div {...style.attrs(styles.toolbarTools)}>
-                {properties.tokenCount !== undefined && (
-                    <>
-                        <span
-                            {...style.attrs(styles.statistic, styles.readTime)}
-                            title="Estimated reading time"
-                        >
-                            {formatReadTime(properties.tokenCount)}
-                        </span>
-                        <span {...style.attrs(styles.statistic, styles.tokenCount)}>
-                            {formatTokenCount(properties.tokenCount)}
-                        </span>
-                    </>
-                )}
+
+            {/* the page's sources */}
+            <div {...style.attrs(styles.tools)}>
                 <Source source={properties.source} />
             </div>
         </header>
@@ -133,64 +122,35 @@ function scrollToHeading(navigation: BrowserEnvironment["navigation"]) {
     document.getElementById(identifier)?.scrollIntoView({ block: "start" });
 }
 
-/** Format an approximate token count for the compact article toolbar. */
-function formatTokenCount(tokenCount: number) {
-    // keep exact counts legible for short pages
-    if (tokenCount < 1_000) {
-        return `${tokenCount} tokens`;
-    }
-
-    // retain one useful decimal without trailing zeroes
-    const thousands = Math.round(tokenCount / 100) / 10;
-
-    return `${thousands}k tokens`;
-}
-
-/** The media query for compact screens that hide the toolbar labels. */
-const compact = "@media (width < 52rem)";
-/** The media query for the smallest phones, which keep only the location and the source actions. */
-const tiny = "@media (width < 24rem)";
-
 /** Shared reader styles. */
 const styles = style.create({
-    location: {
-        minWidth: 0,
-        overflow: "hidden",
-    },
     toolbar: {
         alignItems: "center",
         color: color.foreground,
+        columnGap: "0.75rem",
         display: "grid",
         fontFamily: font.text,
-        gap: "0.75rem",
-        gridTemplateColumns: {
-            default: "minmax(0, 1fr) auto",
-            [media.maxLg]: "auto minmax(0, 1fr) auto",
-        },
+        gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
         height: measure.bar,
-        paddingInline: measure.inset,
-        position: "relative",
+        paddingInline: "1rem",
     },
-    toolbarTools: {
-        gridColumn: "-2 / -1",
-        gridRow: 1,
+    start: {
         alignItems: "center",
+        alignSelf: "stretch",
         display: "flex",
         gap: "0.75rem",
+    },
+    lights: {
+        alignSelf: "stretch",
+        display: { default: "flex", [media.maxMd]: "none" },
+    },
+    location: {
+        color: color.mutedForeground,
         minWidth: 0,
+        overflow: "hidden",
     },
-    statistic: {
-        color: color.foreground,
-        whiteSpace: "nowrap",
-    },
-    tokenCount: {
-        "::before": {
-            content: "·",
-            marginInlineEnd: "0.75rem",
-        },
-        display: { default: null, [compact]: "none" },
-    },
-    readTime: {
-        display: { default: null, [tiny]: "none" },
+    tools: {
+        display: "flex",
+        justifyContent: "end",
     },
 });

@@ -1,69 +1,54 @@
 import { measure } from "./measure.stylex";
 import { media } from "@destack/style/media.stylex";
-import { color, font, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
+import { color, motion, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { typeScale } from "./type.stylex";
 import * as style from "@destack/style";
+import { useEnvironment } from "@destack/view";
 
-import { brand } from "@destack/theme/brand.stylex";
-import { Canvas } from "@destack/ui/canvas";
-import { Sky } from "@destack/ui/sky";
-import { clearCells } from "../effect/sky";
-import { tagline } from "../content/site";
-import { Entry, type Form } from "../home/entry/entry";
-import { lattice, rule } from "./lattice.stylex";
-import InstallIsland from "../islands/install";
+import { ink, lattice } from "./lattice.stylex";
 import {
     type Destination,
+    home,
     isExternal,
     legalDestinations,
     menu,
     socialDestinations,
 } from "./navigation";
-import { typeScale } from "./type.stylex";
+import { typography } from "./type";
 
-/** The verb the footer closes on, in the sense of the whole universe. */
-const closing: Form = {
-    syllables: ["de", "stack"],
-    pronunciation: "dee-stack",
-    partOfSpeech: "verb",
-    sense: { definition: "to program the universe", highlight: [], sentence: tagline },
-};
-
-/** Close every page with a colophon on the night, ending on the sky over Zurich. */
+/** End every page with its last entry: the word beside the closing line, then the links. */
 export function Footer() {
-    return (
-        <footer data-component="SiteFooter" {...style.attrs(styles.root, clearCells)}>
-            {/* mark the rails where the footer's top edge meets them */}
-            <span aria-hidden="true" {...style.attrs(lattice.crossings, lattice.crossingsTop)} />
-            <div {...style.attrs(styles.band)}>
-                <div {...style.attrs(lattice.frame, styles.colophon)}>
-                    {/* the verb's dictionary entry, as each section heads with one */}
-                    <Entry form={closing} anchor={null} />
+    // read the year the colophon names
+    const environment = useEnvironment();
+    const year = new Date(environment.clock.now()).getUTCFullYear();
 
-                    {/* the link columns and the ways to install */}
-                    {columns.map(([title, destinations], index) => (
-                        <nav
-                            aria-label={title}
-                            {...style.attrs(
-                                styles.cell,
-                                styles.column,
-                                index === 0 && styles.firstColumn,
-                                index === columns.length - 1 && styles.lastColumn,
-                            )}
-                        >
+    return (
+        <footer data-component="SiteFooter" {...style.attrs(lattice.span, styles.root)}>
+            <div {...style.attrs(styles.grid)}>
+                {/* the word and the closing line */}
+                <div {...style.attrs(styles.sign)}>
+                    <a href={home.href} {...style.attrs(typography.display, styles.word)}>
+                        destack
+                    </a>
+                    <p {...style.attrs(styles.closing)}>to program the universe</p>
+                </div>
+
+                {/* the site's links */}
+                <div {...style.attrs(styles.columns)}>
+                    {columns.map(([title, destinations]) => (
+                        <nav aria-label={title} {...style.attrs(styles.column)}>
                             <h2 {...style.attrs(styles.heading)}>{title}</h2>
                             {destinations.map((destination) => (
                                 <FooterLink destination={destination} />
                             ))}
                         </nav>
                     ))}
-                    <div {...style.attrs(styles.cell, styles.column, styles.install)}>
-                        <h2 {...style.attrs(styles.heading)}>Install</h2>
-                        <InstallIsland />
-                    </div>
-
-                    {/* close on the sky as it stands now */}
-                    <Canvas painter={Sky.zurich.plate} xstyle={[Sky.ground, styles.sky]} />
                 </div>
+
+                {/* the maker and the licence, under a rule */}
+                <p {...style.attrs(styles.colophon)}>
+                    © {year} Symbol Industries · open source under Apache 2.0
+                </p>
             </div>
         </footer>
     );
@@ -74,9 +59,9 @@ const columns: readonly (readonly [
     title: string,
     destinations: readonly Pick<Destination, "href" | "label">[],
 ])[] = [
-    ["Site", menu],
-    ["Community", socialDestinations],
-    ["Legal", legalDestinations],
+    ["site", menu],
+    ["community", socialDestinations],
+    ["legal", legalDestinations],
 ];
 
 /** Draw one footer destination: a link on or off the site. */
@@ -99,70 +84,81 @@ function FooterLink(properties: { destination: Pick<Destination, "href" | "label
 /** The footer styles. */
 const styles = style.create({
     root: {
-        position: "relative",
-        width: "100%",
-        zIndex: 1,
-        backgroundColor: brand.space,
-        colorScheme: "dark",
+        marginBlockEnd: measure.gap,
     },
-    band: {
-        minHeight: measure.bar,
+    grid: {
+        boxSizing: "border-box",
+        columnGap: "4rem",
+        display: "grid",
+        gridColumn: "1 / -1",
+        gridTemplateAreas: {
+            default: `"sign links" "colophon colophon"`,
+            [media.maxLg]: `"sign" "links" "colophon"`,
+        },
+        gridTemplateColumns: {
+            default: "minmax(0, 1fr) auto",
+            [media.maxLg]: "minmax(0, 1fr)",
+        },
+        paddingBlock: { default: "4rem 2rem", [media.maxLg]: "2.5rem 1.5rem" },
+        paddingInline: { default: "4rem", [media.maxLg]: measure.inset },
+        rowGap: { default: "4rem", [media.maxLg]: "2.5rem" },
     },
-    colophon: {
-        color: color.foreground,
-        containerType: "inline-size",
-        fontFamily: font.text,
-        paddingBlockStart: "2.5rem",
-    },
-    cell: {
+    sign: {
         alignContent: "start",
         display: "grid",
-        minWidth: 0,
-        paddingBlock: { default: "3rem", [media.maxMd]: "2rem" },
-        paddingInline: measure.inset,
-        rowGap: "0.75rem",
+        gridArea: "sign",
+        rowGap: "0.5rem",
+    },
+    word: {
+        color: swatch.accentSolid,
+        fontSize: { default: typeScale.display, [media.maxLg]: typeScale.headword },
+        lineHeight: 1,
+        textDecorationLine: "none",
+    },
+    closing: {
+        color: ink.quiet,
+        fontSize: typeScale.body,
+        margin: 0,
+    },
+    columns: {
+        columnGap: "4rem",
+        display: "grid",
+        gridArea: "links",
+        gridTemplateColumns: "repeat(3, auto)",
+        rowGap: "2rem",
     },
     column: {
-        // band the column's top, and rule its left where a column stands beside it
-        backgroundImage: rule.band,
-        backgroundPosition: "left top",
-        backgroundRepeat: "no-repeat",
-        backgroundSize: `100% ${rule.bandHeight}`,
-        borderLeftColor: rule.color,
-        borderLeftStyle: "solid",
-        borderLeftWidth: stroke.border,
-        gridColumn: "span 2",
+        alignContent: "start",
+        display: "grid",
         justifyItems: "start",
-        paddingBlock: { default: "2.5rem 3.5rem", [media.maxMd]: "2rem" },
-    },
-    firstColumn: {
-        borderLeftWidth: 0,
-    },
-    lastColumn: {
-        borderLeftWidth: { default: stroke.border, [media.maxMd]: 0 },
-        gridColumn: { default: "span 2", [media.maxMd]: "1 / -1" },
-    },
-    install: {
-        gridColumn: { default: "span 6", [media.maxMd]: "1 / -1" },
-        justifyItems: "stretch",
+        rowGap: "0.75rem",
     },
     heading: {
-        color: `color-mix(in srgb, ${color.foreground} 55%, transparent)`,
-        fontSize: typeScale.label,
-        fontWeight: weight.regular,
+        color: color.foreground,
+        fontSize: typeScale.small,
+        fontWeight: 600,
         margin: 0,
         marginBlockEnd: "0.25rem",
     },
+    colophon: {
+        borderBlockStartColor: color.border,
+        borderBlockStartStyle: "solid",
+        borderBlockStartWidth: stroke.border,
+        color: ink.quiet,
+        fontSize: typeScale.small,
+        gridArea: "colophon",
+        margin: 0,
+        paddingBlockStart: "1.5rem",
+    },
     link: {
         color: {
-            default: color.foreground,
-            ":hover": { default: null, [media.hover]: swatch.accentSolid },
+            default: ink.quiet,
+            ":hover": { default: null, [media.hover]: color.foreground },
         },
         fontSize: typeScale.body,
         textDecorationLine: "none",
-    },
-    sky: {
-        gridColumn: "1 / -1",
-        blockSize: { default: "18rem", [media.maxMd]: "12rem" },
+        transitionDuration: motion.durationShort,
+        transitionProperty: "color",
+        transitionTimingFunction: motion.easingStandard,
     },
 });

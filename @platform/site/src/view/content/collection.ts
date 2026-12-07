@@ -11,7 +11,7 @@ import {
     requireString,
     searchSectionsFor,
 } from "./markdown/markdown.ts";
-import { plainTextFor, searchTextFor, tokenEstimateFor } from "./markdown/text.ts";
+import { searchTextFor } from "./markdown/text.ts";
 import type { ContentEntry } from "./presentation.ts";
 import type { SearchEntry } from "./search.ts";
 
@@ -65,8 +65,6 @@ export type Post = {
     textRoute: string;
     /** The post title. */
     title: string;
-    /** The approximate token count. */
-    tokens: number;
 };
 
 /** One of the site's policies, such as the privacy policy. */
@@ -85,8 +83,6 @@ export type Policy = {
     textRoute: string;
     /** The title. */
     title: string;
-    /** The approximate token count. */
-    tokens: number;
 };
 
 /** A page's portable sources: its Markdown and its plain text, by route. */
@@ -121,8 +117,6 @@ type RenderedPage = {
     textRoute: string;
     /** The assets its body embeds. */
     assets: ContentAsset[];
-    /** The approximate token count. */
-    tokens: number;
     /** The headings. */
     headings: ReturnType<typeof headingsFor>;
     /** The sections search indexes. */
@@ -178,7 +172,6 @@ export const documents: readonly {
         tableOfContents: page.tableOfContents,
         textRoute: page.textRoute,
         title: page.title,
-        tokens: page.tokens,
     },
     content: { tree: publish(page) },
 }));
@@ -195,7 +188,6 @@ export const posts: readonly Post[] = postPages.map((page) => ({
     tableOfContents: page.tableOfContents,
     textRoute: page.textRoute,
     title: page.title,
-    tokens: page.tokens,
 }));
 
 /** The blog posts' rendered bodies, by slug. */
@@ -212,7 +204,6 @@ export const policies: readonly Policy[] = policyPages.map((page) => ({
     tableOfContents: page.tableOfContents,
     textRoute: page.textRoute,
     title: page.title,
-    tokens: page.tokens,
 }));
 
 /** The policies' rendered bodies, by slug. */
@@ -220,11 +211,10 @@ export const policyContent: ReadonlyMap<string, RenderedContent> = new Map(
     policyPages.map((page) => [page.slug, { tree: publish(page) }]),
 );
 
-/** The blog directory's portable sources and size. */
+/** The blog directory's portable sources. */
 export const blogIndex = {
     markdownRoute: blogPage.markdownRoute,
     textRoute: blogPage.textRoute,
-    tokens: blogPage.tokens,
 };
 
 /** The Markdown and text sources of every page. */
@@ -407,7 +397,6 @@ function readDocumentSources() {
                         route: documentRoute(path),
                         textRoute: `/docs/${path.replace(/\.md$/u, ".txt")}`,
                         title: metadata.title,
-                        tokens: tokenEstimateFor(plainTextFor(markdown)),
                     };
                 });
             }),
@@ -585,7 +574,6 @@ function readPostSources() {
                 subtitle: metadata.subtitle,
                 textRoute: `/blog/${slug}.txt`,
                 title: metadata.title,
-                tokens: tokenEstimateFor(plainTextFor(markdown)),
             };
         })
         .toSorted(
@@ -623,7 +611,6 @@ function readPolicySources() {
             slug,
             textRoute: `/legal/${slug}.txt`,
             title: metadata.title,
-            tokens: tokenEstimateFor(plainTextFor(markdown)),
         };
     });
 }
@@ -736,7 +723,6 @@ function renderBlogIndex(pages: readonly PostPage[]): RenderedPage {
         textRoute: "/blog/index.txt",
         tree: renderMarkdown(markdown, { assets: [], route: "/blog/", kind: "blog" }),
         assets: [],
-        tokens: tokenEstimateFor(plainTextFor(markdown)),
         headings: headingsFor(markdown),
         searchSections: searchSectionsFor(markdown),
         searchText: searchTextFor(markdown),
@@ -771,12 +757,11 @@ function appendChapterContents(pages: DocumentationPage[]): void {
             };
         });
 
-        // present the index as a catalog, its search text and size following the published body
+        // present the index as a catalog, its search text following the published body
         chapter.kind = "catalog";
         delete chapter.lead;
         chapter.searchSections = searchSectionsFor(chapter.markdown);
         chapter.searchText = searchTextFor(chapter.markdown);
-        chapter.tokens = tokenEstimateFor(plainTextFor(chapter.markdown));
     }
 }
 

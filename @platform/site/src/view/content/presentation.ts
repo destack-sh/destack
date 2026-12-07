@@ -26,10 +26,3 @@ export function formatDate(date: string): string {
         timeZone: "UTC",
     }).format(new Date(date));
 }
-
-/** Estimate reading time at roughly 300 tokens (200 words) per minute. */
-export function formatReadTime(tokenCount: number) {
-    const minutes = Math.max(1, Math.ceil(tokenCount / 300));
-
-    return `${minutes} min`;
-}

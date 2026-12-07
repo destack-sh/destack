@@ -58,8 +58,6 @@ export const Document = schema.object({
     textRoute: schema.string(),
     /** The chapter title. */
     title: schema.string(),
-    /** The approximate token count. */
-    tokens: schema.number(),
 });
 /** One published documentation page. */
 export type Document = schema.Infer<typeof Document>;

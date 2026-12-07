@@ -13,17 +13,17 @@ export const rates = {
 
 /** Each unit by resource, with its price in US dollars. */
 export const units = [
-    { resource: "Compute", name: "Memory", per: "GB-hour", price: 0.09 },
-    { resource: "Compute", name: "CPU time", per: "CPU-hour", price: 0.144 },
-    { resource: "Compute", name: "Requests", per: "million", price: 0.9 },
-    { resource: "Database", name: "Storage", per: "GB-month", price: 0.4 },
-    { resource: "Database", name: "Writes", per: "million rows", price: 2 },
-    { resource: "Database", name: "Reads", per: "billion rows", price: 2 },
-    { resource: "Files", name: "Storage", per: "GB-month", price: 0.03 },
-    { resource: "Files", name: "Writes", per: "million", price: 9 },
-    { resource: "Files", name: "Reads", per: "million", price: 0.72 },
-    { resource: "Network", name: "Ingress", per: "GB", price: 0 },
-    { resource: "Network", name: "Egress", per: "GB", price: 0 },
+    { resource: "compute", name: "memory", per: "GB-hour", price: 0.09 },
+    { resource: "compute", name: "CPU time", per: "CPU-hour", price: 0.144 },
+    { resource: "compute", name: "requests", per: "million", price: 0.9 },
+    { resource: "database", name: "storage", per: "GB-month", price: 0.4 },
+    { resource: "database", name: "writes", per: "million rows", price: 2 },
+    { resource: "database", name: "reads", per: "billion rows", price: 2 },
+    { resource: "files", name: "storage", per: "GB-month", price: 0.03 },
+    { resource: "files", name: "writes", per: "million", price: 9 },
+    { resource: "files", name: "reads", per: "million", price: 0.72 },
+    { resource: "network", name: "ingress", per: "GB", price: 0 },
+    { resource: "network", name: "egress", per: "GB", price: 0 },
 ] as const;
 
 /** The currencies Destack bills in. */

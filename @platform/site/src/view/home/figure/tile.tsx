@@ -2,7 +2,6 @@ import * as style from "@destack/style";
 
 import { palette } from "../../palette.stylex";
 import { AgentAvatar, isAgent } from "./agent";
-import { paperGlyphOf } from "./planet";
 
 /** Draw a Destack app, service or resource as an app icon: its white glyph on the sky. */
 export function Tile(properties: { icon: string; size: "small" | "large" }) {
@@ -35,27 +34,6 @@ export function Tile(properties: { icon: string; size: "small" | "large" }) {
     );
 }
 
-/** Draw a Destack app or service inside a page: its glyph alone, in its colour. */
-export function ServiceGlyph(properties: { icon: string }) {
-    return (
-        <>
-            {/* show your agent as its avatar, every other app or service as its glyph */}
-            {isAgent(properties.icon) ? (
-                <AgentAvatar size="glyph" />
-            ) : (
-                <span
-                    aria-hidden="true"
-                    style={{
-                        "mask-image": `url(/diagram/${properties.icon}.svg)`,
-                        "background-color": paperGlyphOf(properties.icon),
-                    }}
-                    {...style.attrs(styles.glyph, styles.serviceGlyph)}
-                />
-            )}
-        </>
-    );
-}
-
 /** The tile styles. */
 const styles = style.create({
     tile: {
@@ -83,12 +61,6 @@ const styles = style.create({
         maskPosition: "center",
         maskRepeat: "no-repeat",
         maskSize: "contain",
-    },
-    serviceGlyph: {
-        display: "inline-block",
-        flexShrink: 0,
-        height: "1rem",
-        width: "1rem",
     },
     glyphLarge: {
         height: "1.1875rem",

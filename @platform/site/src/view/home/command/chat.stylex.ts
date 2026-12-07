@@ -122,24 +122,22 @@ export const claude = style.defineConsts({
     lift: "0 1px 6px rgba(0, 0, 0, 0.04)",
 });
 
-/** Amp's colours: its khaki paper by day and its night green, as its app ships. */
-export const amp = style.defineConsts({
+/** Muse's palette, Meta's blue on a plain ground. */
+export const muse = style.defineConsts({
     /** The window's background. */
-    canvas: "light-dark(#ededdd, #0f1512)",
+    canvas: "light-dark(#ffffff, #1c1e21)",
     /** The text. */
-    ink: "light-dark(#1d2118, #e3e3cf)",
-    /** Secondary text, and the agent's tool lines. */
-    muted: "light-dark(#6d6f5e, #8f9480)",
+    ink: "light-dark(#1c2b33, #e4e6eb)",
+    /** Secondary text. */
+    muted: "light-dark(#65676b, #b0b3b8)",
     /** Rules and frames. */
-    border: "light-dark(#dcdac8, #263029)",
-    /** A tool's opened output, and the composer. */
-    field: "light-dark(#f5f5ea, #17201b)",
+    border: "light-dark(#e4e6eb, #3e4042)",
+    /** A tool's opened request and response. */
+    field: "light-dark(#f5f6f7, #242526)",
     /** Your message's bubble. */
-    bubble: "light-dark(#d1dddf, #1f2b23)",
+    bubble: "light-dark(#f0f2f5, #3a3b3c)",
     /** The send button. */
-    send: "light-dark(#0b0d0b, #dfdfc1)",
+    send: "#0064e0",
     /** The send button's arrow. */
-    sendInk: "light-dark(#ffffff, #0f1512)",
-    /** Your account's avatar. */
-    avatar: "#5a7a3a",
+    sendInk: "#ffffff",
 });

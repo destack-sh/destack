@@ -59,13 +59,13 @@ function Handlers() {
         actions.handle(copyInstall, {
             run: async () => {
                 await writeClipboard(installCommand);
-                toast.success("Copied the install command");
+                toast.success("copied the install command");
             },
         }),
         actions.handle(copyPrompt, {
             run: async () => {
                 await writeClipboard(agentPrompt);
-                toast.success("Copied the agent prompt");
+                toast.success("copied the agent prompt");
             },
         }),
 
@@ -90,7 +90,7 @@ function Handlers() {
         const copying = actions.handle(copyPage, {
             run: async ({ values: { format } }) => {
                 await copySource(routeOf(format), environment.network);
-                toast.success("Copied the page");
+                toast.success("copied the page");
             },
         });
         const viewing = actions.handle(viewPage, {

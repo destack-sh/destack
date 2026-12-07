@@ -1,17 +1,31 @@
-import { color, font, motion } from "@destack/theme/tokens.stylex";
 import { media } from "@destack/style/media.stylex";
+import { color, font, motion } from "@destack/theme/tokens.stylex";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { createEffect, createMemo, createSignal, For, type JSX, Show } from "@destack/view";
+import {
+    createEffect,
+    createMemo,
+    createSignal,
+    For,
+    type JSX,
+    Show,
+    useContext,
+} from "@destack/view";
 import { createTimer } from "@destack/view/primitives/timer";
 
 import { browserStyles } from "../figure/browser";
+import { TrafficLights } from "../../layout/window";
 import { Favicon, Glyph } from "../figure/glyph";
-import { Mark, type Option, type OptionMark } from "../figure/picker";
-import { tools } from "../tool/tool";
-import { vendors } from "../noun/service";
-import { amp, assistant, chat, chatgpt, claude, gemini, grok } from "./chat.stylex";
+import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
+import { assistant, chat, chatgpt, claude, gemini, grok, muse } from "./chat.stylex";
 import { brand } from "../../brand";
+import {
+    type Assistant,
+    AssistantContext,
+    AssistantMark,
+    assistants,
+    groundOf,
+} from "../figure/agent";
 import {
     BEAT,
     CHARACTERS_PER_BEAT,
@@ -22,31 +36,10 @@ import {
     WORDS_PER_BEAT,
 } from "./scene";
 import { Cast } from "../figure/cast";
-import { useStory } from "../verb/story";
+import { useStory } from "../stack/story";
 
 /** The sans the assistants' chrome and your messages set in. */
 const SANS = 'ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif';
-
-/** The server of a call a coding agent runs on your own computer: a file it writes or a command. */
-export const SHELL = "shell";
-
-/** The connector logos the composer shows before its count, as many as fit a narrow chat. */
-const SHOWN_CONNECTORS = 3;
-
-/** The assistants the chat takes the look of, in turn. */
-export const assistants = ["Claude", "ChatGPT", "Gemini", "Grok", "Amp"] as const;
-
-/** Each assistant as the picker offers it, by its mark and colour. */
-export const assistantOptions: readonly Option[] = [
-    { name: "Claude", mark: { icon: "claude", tint: "#c96442" } },
-    { name: "ChatGPT", mark: { icon: "openai", tint: "#000000" } },
-    { name: "Gemini", mark: { icon: "gemini", tint: "#4285f4" } },
-    { name: "Grok", mark: { icon: "grok", tint: "#000000" } },
-    { name: "Amp", mark: { icon: "amp", tint: "#13261c" } },
-];
-
-/** One assistant the chat can look like. */
-export type Assistant = (typeof assistants)[number];
 
 /** Count a chat's beats while it runs, carried through the steps two scenes share on a switch. */
 export function createBeat(isRunning: () => boolean, scene: () => Scene) {
@@ -72,12 +65,7 @@ export function createBeat(isRunning: () => boolean, scene: () => Scene) {
 }
 
 /** Return the assistant a chat looks like: the reader's choice, or the next one each run. */
-export function createAssistantTurn(
-    first: Assistant,
-    beat: () => number,
-    length: () => number,
-    isReduced: () => boolean,
-) {
+export function createAssistantTurn(first: Assistant, beat: () => number, length: () => number) {
     // take the assistant the reader chose, or else the next one's look each time the task runs again
     const [chosen, setChosen] = createSignal<Assistant | undefined>(undefined);
     const start = assistants.indexOf(first);
@@ -88,9 +76,7 @@ export function createAssistantTurn(
         );
     const look = () => chosen() ?? turned();
 
-    // show how far the run has come until the reader chooses
-    const progress = () =>
-        chosen() === undefined && !isReduced() ? (beat() % length()) / length() : undefined;
+    // keep the assistant the reader chooses
     const choose = (name: string) =>
         setChosen(
             present(
@@ -99,22 +85,19 @@ export function createAssistantTurn(
             ),
         );
 
-    return { look, progress, choose };
+    return { look, choose };
 }
 
-/** Draw an assistant's desktop app a turn at a time: through connectors, or with your space. */
-export function AgentChat(properties: {
-    title: string;
-    isOpen: boolean;
-    moment: Moment;
-    assistant: Assistant;
-    connectors: readonly Connector[];
-}) {
+/** Draw an assistant's desktop app a turn at a time, with your space connected. */
+export function AgentChat(properties: { title: string; moment: Moment }) {
+    // read the assistant the chat looks like
+    const look = useContext(AssistantContext);
+
     // tell each look's chrome apart, so the shown one fades in over the rest
-    const isShown = (candidate: Assistant) => properties.assistant === candidate;
+    const isShown = (candidate: Assistant) => look() === candidate;
 
     // settle the conversation into the new look's type each time the look's name changes
-    const name = createMemo(() => properties.assistant);
+    const name = createMemo(() => look());
     const [settles, setSettles] = createSignal(0);
     createEffect(name, () => {
         setSettles((count) => count + 1);
@@ -135,14 +118,14 @@ export function AgentChat(properties: {
         <Cast>
             <div
                 data-component="AgentChat"
-                data-assistant={properties.assistant}
-                {...style.attrs(browserStyles.browser, styles.window, themes[properties.assistant])}
+                data-assistant={look()}
+                {...style.attrs(browserStyles.browser, styles.window, themes[look()])}
             >
                 {/* title bar, one per assistant */}
                 <div {...style.attrs(styles.stack)}>
                     <Layer isShown={isShown("Claude")}>
                         <span {...style.attrs(styles.bar)}>
-                            <span aria-hidden="true" {...style.attrs(browserStyles.lights)} />
+                            <TrafficLights />
                             <Glyph name="sidebar" size={15} />
                             <span {...style.attrs(styles.conversation)}>
                                 {properties.title}
@@ -155,7 +138,7 @@ export function AgentChat(properties: {
                     </Layer>
                     <Layer isShown={isShown("ChatGPT")}>
                         <span {...style.attrs(styles.bar)}>
-                            <span aria-hidden="true" {...style.attrs(browserStyles.lights)} />
+                            <TrafficLights />
                             <Glyph name="sidebar" size={15} />
                             <Glyph name="compose" size={15} />
                             <span {...style.attrs(styles.barEnd)}>
@@ -169,7 +152,7 @@ export function AgentChat(properties: {
                     </Layer>
                     <Layer isShown={isShown("Grok")}>
                         <span {...style.attrs(styles.bar)}>
-                            <span aria-hidden="true" {...style.attrs(browserStyles.lights)} />
+                            <TrafficLights />
                             <Glyph name="sidebar" size={15} />
                             <span {...style.attrs(styles.conversation)}>{properties.title}</span>
                             <span {...style.attrs(styles.barEnd)}>
@@ -178,23 +161,19 @@ export function AgentChat(properties: {
                             </span>
                         </span>
                     </Layer>
-                    <Layer isShown={isShown("Amp")}>
+                    <Layer isShown={isShown("Muse")}>
                         <span {...style.attrs(styles.bar)}>
-                            <span aria-hidden="true" {...style.attrs(browserStyles.lights)} />
+                            <TrafficLights />
                             <Glyph name="sidebar" size={15} />
-                            <span {...style.attrs(styles.conversation)}>
-                                {properties.title}
-                                <Glyph name="more" size={13} />
-                            </span>
+                            <span {...style.attrs(styles.conversation)}>{properties.title}</span>
                             <span {...style.attrs(styles.barEnd)}>
-                                <span {...style.attrs(styles.avatar, styles.ampAvatar)}>F</span>
                                 <span {...style.attrs(styles.share)}>Share</span>
                             </span>
                         </span>
                     </Layer>
                     <Layer isShown={isShown("Gemini")}>
                         <span {...style.attrs(styles.bar)}>
-                            <span aria-hidden="true" {...style.attrs(browserStyles.lights)} />
+                            <TrafficLights />
                             <Glyph name="hamburger" size={16} />
                             <span {...style.attrs(styles.barEnd)}>
                                 <Glyph name="grid" size={15} />
@@ -215,7 +194,7 @@ export function AgentChat(properties: {
                         {(item) => (
                             <ItemView
                                 item={item}
-                                assistant={properties.assistant}
+                                assistant={look()}
                                 isRunning={item === properties.moment.running}
                                 isDeciding={item === properties.moment.deciding}
                                 isPressed={item === properties.moment.pressed}
@@ -268,10 +247,20 @@ export function AgentChat(properties: {
                                 </span>
                             ) : undefined}
                         </Layer>
-                        <Layer isShown={isShown("Amp")}>
+                        <Layer isShown={isShown("Muse")}>
                             {properties.moment.isWorking ? (
                                 <span {...style.attrs(styles.spinning)}>
-                                    <Favicon icon="amp" tint={amp.ink} size={18} />
+                                    <img
+                                        alt=""
+                                        src="/diagram/muse.svg"
+                                        {...style.attrs(styles.museMark)}
+                                    />
+                                </span>
+                            ) : isReplied() ? (
+                                <span {...style.attrs(styles.actions)}>
+                                    <Glyph name="copy" size={14} />
+                                    <Glyph name="like" size={14} />
+                                    <Glyph name="dislike" size={14} />
                                 </span>
                             ) : undefined}
                         </Layer>
@@ -304,10 +293,7 @@ export function AgentChat(properties: {
                                 <span {...style.attrs(styles.claudePlus)}>
                                     <Glyph name="sliders" size={14} />
                                 </span>
-                                <Connectors
-                                    isOpen={properties.isOpen}
-                                    connectors={properties.connectors}
-                                />
+                                <Connectors />
                                 <span {...style.attrs(styles.hint, styles.end)}>
                                     Opus 5.5
                                     <Glyph name="caret" size={10} />
@@ -321,10 +307,7 @@ export function AgentChat(properties: {
                             <Typed text={properties.moment.typing} placeholder="Ask anything" />
                             <span {...style.attrs(styles.composerRow)}>
                                 <Glyph name="plus" size={18} />
-                                <Connectors
-                                    isOpen={properties.isOpen}
-                                    connectors={properties.connectors}
-                                />
+                                <Connectors />
                                 <span {...style.attrs(styles.end)}>
                                     <Glyph name="microphone" size={16} />
                                 </span>
@@ -347,10 +330,7 @@ export function AgentChat(properties: {
                                     <Glyph name="sliders" size={14} />
                                     Tools
                                 </span>
-                                <Connectors
-                                    isOpen={properties.isOpen}
-                                    connectors={properties.connectors}
-                                />
+                                <Connectors />
                                 <span {...style.attrs(styles.end)}>
                                     {send() === "idle" ? (
                                         <Glyph name="microphone" size={18} />
@@ -363,21 +343,13 @@ export function AgentChat(properties: {
                             </span>
                         </span>
                     </Layer>
-                    <Layer isShown={isShown("Amp")}>
-                        <span {...style.attrs(styles.composer, styles.ampComposer)}>
-                            <Typed text={properties.moment.typing} placeholder="Message Amp" />
+                    <Layer isShown={isShown("Muse")}>
+                        <span {...style.attrs(styles.composer, styles.museComposer)}>
+                            <Typed text={properties.moment.typing} placeholder="Ask Muse" />
                             <span {...style.attrs(styles.composerRow)}>
                                 <Glyph name="plus" size={16} />
-                                <Connectors
-                                    isOpen={properties.isOpen}
-                                    connectors={properties.connectors}
-                                />
-                                <span {...style.attrs(styles.hint, styles.end)}>
-                                    smart
-                                    <Glyph name="caret" size={10} />
-                                </span>
-                                <Glyph name="microphone" size={15} />
-                                <span {...style.attrs(styles.ampSend)}>
+                                <Connectors />
+                                <span {...style.attrs(styles.museSend, styles.end)}>
                                     <SendMark send={send()} />
                                 </span>
                             </span>
@@ -391,10 +363,7 @@ export function AgentChat(properties: {
                             />
                             <span {...style.attrs(styles.composerRow)}>
                                 <Glyph name="plus" size={18} />
-                                <Connectors
-                                    isOpen={properties.isOpen}
-                                    connectors={properties.connectors}
-                                />
+                                <Connectors />
                                 <span {...style.attrs(styles.hint, styles.end)}>
                                     Fast
                                     <Glyph name="caret" size={10} />
@@ -415,32 +384,87 @@ export function AgentChat(properties: {
     );
 }
 
-/** A connector the assistant reaches an app through: its mark and colour. */
-export type Connector = readonly [icon: string, tint: string];
+/** Draw the connector the composer has on: your space. */
+function Connectors() {
+    return (
+        <span {...style.attrs(styles.connectors)}>
+            <span {...style.attrs(styles.logos)}>
+                <span {...style.attrs(styles.logo)}>
+                    <img alt="" src={brand.favicon} {...style.attrs(styles.server)} />
+                </span>
+            </span>
+            Destack
+        </span>
+    );
+}
 
-/** Draw the connectors the composer has on: one per vendor, or your space alone. */
-function Connectors(properties: { isOpen: boolean; connectors: readonly Connector[] }) {
+/** Draw a dock: Destack always open, then the items the reader switches between. */
+export function Dock(properties: {
+    open: string;
+    onChoose: (name: string) => void;
+    children: JSX.Element;
+}) {
+    return (
+        <div data-component="Dock" {...style.attrs(styles.dock)}>
+            {/* Destack, always open */}
+            <span title="Destack" {...style.attrs(styles.dockItem, styles.dockItemOpen)}>
+                <img alt="Destack" src={brand.favicon} {...style.attrs(styles.dockIcon)} />
+            </span>
+            <DockDivider />
+
+            {/* the items, one open at a time */}
+            <ToggleGroup
+                aria-label="Open"
+                value={properties.open}
+                disallowEmptySelection
+                onValueChange={properties.onChoose}
+                xstyle={styles.dockGroup}
+            >
+                {properties.children}
+            </ToggleGroup>
+        </div>
+    );
+}
+
+/** Draw one item of a dock: its icon on its ground, with a dot under it while open. */
+export function DockItem(properties: {
+    name: string;
+    ground: string;
+    isOpen: boolean;
+    children: JSX.Element;
+}) {
+    return (
+        <ToggleGroupItem
+            value={properties.name}
+            aria-label={properties.name}
+            title={properties.name}
+            xstyle={[styles.dockItem, properties.isOpen && styles.dockItemOpen]}
+        >
+            <span
+                {...style.attributes([styles.dockIcon], {
+                    "background-color": properties.ground,
+                })}
+            >
+                {properties.children}
+            </span>
+        </ToggleGroupItem>
+    );
+}
+
+/** Draw the line between groups of a dock. */
+export function DockDivider() {
+    return <span aria-hidden="true" {...style.attrs(styles.dockDivider)} />;
+}
+
+/** Draw each assistant as an item of a dock, the open one marked. */
+export function AssistantItems(properties: { open: string }) {
     return (
         <>
-            {/* show nothing for a chat with no connectors on */}
-            {!properties.isOpen && properties.connectors.length === 0 ? undefined : (
-                <span {...style.attrs(styles.connectors)}>
-                    <span {...style.attrs(styles.logos)}>
-                        {properties.isOpen ? (
-                            <span {...style.attrs(styles.logo)}>
-                                <img alt="" src={brand.favicon} {...style.attrs(styles.server)} />
-                            </span>
-                        ) : (
-                            properties.connectors.slice(0, SHOWN_CONNECTORS).map(([icon, tint]) => (
-                                <span {...style.attrs(styles.logo)}>
-                                    <Favicon icon={icon} tint={tint} size={13} />
-                                </span>
-                            ))
-                        )}
-                    </span>
-                    {properties.isOpen ? "Destack" : `${properties.connectors.length} connectors`}
-                </span>
-            )}
+            {assistants.map((name) => (
+                <DockItem name={name} ground={groundOf(name)} isOpen={properties.open === name}>
+                    <AssistantMark assistant={name} />
+                </DockItem>
+            ))}
         </>
     );
 }
@@ -558,11 +582,7 @@ function ItemView(properties: {
                     isRunning={properties.isRunning}
                 />
             ) : properties.item.kind === "app" ? (
-                <AppView
-                    item={properties.item}
-                    assistant={properties.assistant}
-                    isBuilding={properties.isBuilding}
-                />
+                <AppCard item={properties.item} isBuilding={properties.isBuilding} />
             ) : properties.item.kind === "approval" ? (
                 <ApprovalView
                     item={properties.item}
@@ -574,27 +594,6 @@ function ItemView(properties: {
                 <span {...style.attrs(styles.reply)}>
                     <Streamed text={properties.item.text} words={properties.words} />
                 </span>
-            )}
-        </>
-    );
-}
-
-/** Draw an app the agent made: live in your space, or as an artifact, canvas or version. */
-function AppView(properties: {
-    item: Extract<Item, { kind: "app" }>;
-    assistant: Assistant;
-    isBuilding: boolean;
-}) {
-    return (
-        <>
-            {properties.item.isLive ? (
-                <AppCard item={properties.item} isBuilding={properties.isBuilding} />
-            ) : (
-                <ArtifactCard
-                    item={properties.item}
-                    kind={kindOf(properties.assistant)}
-                    isBuilding={properties.isBuilding}
-                />
             )}
         </>
     );
@@ -644,10 +643,9 @@ function ToolCall(properties: {
     assistant: Assistant;
     isRunning: boolean;
 }) {
-    // open the call as its step says, and mark it failed once it has run
+    // open the call as its step says
     const [isOpen, setIsOpen] = createSignal(properties.item.isExpanded);
     const item = () => properties.item;
-    const isFailed = () => !properties.isRunning && properties.item.isFailed;
 
     // set each app's step: Gemini's chip, a quiet line in ChatGPT and Grok, Claude's titled row
     const isChip = () => properties.assistant === "Gemini";
@@ -656,103 +654,52 @@ function ToolCall(properties: {
 
     return (
         <>
-            {/* Amp's one quiet line per step, or a chat's tool summary that opens */}
-            {properties.assistant === "Amp" ? (
-                <span
-                    {...style.attrs(
-                        styles.ampStep,
-                        properties.isRunning && styles.shimmer,
-                        isFailed() && styles.ampFailed,
-                    )}
+            {/* a tool summary that opens */}
+            <span {...style.attrs(styles.tool)}>
+                <button
+                    type="button"
+                    aria-expanded={isOpen() ? "true" : "false"}
+                    title="Destack"
+                    onClick={() => setIsOpen(!isOpen())}
+                    {...style.attrs(styles.toolHead, isChip() && styles.chip)}
                 >
-                    <ServerMark server={item().server} />
-                    {properties.isRunning ? item().running : item().title}
-                </span>
-            ) : (
-                <span {...style.attrs(styles.tool)}>
-                    <button
-                        type="button"
-                        aria-expanded={isOpen() ? "true" : "false"}
-                        title={serverNameOf(item().server)}
-                        onClick={() => setIsOpen(!isOpen())}
-                        {...style.attrs(styles.toolHead, isChip() && styles.chip)}
-                    >
-                        <ServerMark server={item().server} />
-                        {properties.isRunning ? (
-                            <span {...style.attrs(styles.toolTitle, styles.shimmer)}>
-                                {item().running}
+                    <img alt="" src={brand.favicon} {...style.attrs(styles.server)} />
+                    {properties.isRunning ? (
+                        <span {...style.attrs(styles.toolTitle, styles.shimmer)}>
+                            {item().running}
+                        </span>
+                    ) : (
+                        <>
+                            <span {...style.attrs(styles.toolTitle, isQuiet() && styles.quiet)}>
+                                {item().title}
                             </span>
-                        ) : (
-                            <>
-                                <span {...style.attrs(styles.toolTitle, isQuiet() && styles.quiet)}>
-                                    {item().title}
-                                </span>
-                                {item().isFailed ? (
-                                    <span {...style.attrs(styles.failed)}>failed</span>
-                                ) : undefined}
-                                <span
-                                    {...style.attrs(
-                                        styles.chevron,
-                                        isOpen() && styles.chevronOpen,
-                                        isSideways() && styles.chevronSideways,
-                                    )}
-                                >
-                                    <Glyph name="caret" size={10} />
-                                </span>
-                            </>
-                        )}
-                    </button>
-                    {isOpen() && !properties.isRunning ? (
-                        <span {...style.attrs(styles.toolBody)}>
-                            <span {...style.attrs(styles.fieldLabel)}>Request</span>
-                            <code {...style.attrs(styles.code)}>{item().request}</code>
-                            <span {...style.attrs(styles.fieldLabel)}>Response</span>
-                            <code
+                            <span
                                 {...style.attrs(
-                                    styles.code,
-                                    item().isFailed ? styles.failed : styles.passed,
+                                    styles.chevron,
+                                    isOpen() && styles.chevronOpen,
+                                    isSideways() && styles.chevronSideways,
                                 )}
                             >
-                                {item().response}
-                            </code>
-                        </span>
-                    ) : undefined}
-                </span>
-            )}
+                                <Glyph name="caret" size={10} />
+                            </span>
+                        </>
+                    )}
+                </button>
+                {isOpen() && !properties.isRunning ? (
+                    <span {...style.attrs(styles.toolBody)}>
+                        <span {...style.attrs(styles.fieldLabel)}>Request</span>
+                        <code {...style.attrs(styles.code)}>{item().request}</code>
+                        <span {...style.attrs(styles.fieldLabel)}>Response</span>
+                        <code {...style.attrs(styles.code, styles.passed)}>{item().response}</code>
+                    </span>
+                ) : undefined}
+            </span>
         </>
     );
-}
-
-/** Draw a call's server: Destack's mark, a file for the shell, or the app's or service's mark. */
-function ServerMark(properties: { server: string }) {
-    return (
-        <>
-            {properties.server === "destack" ? (
-                <img alt="" src={brand.favicon} {...style.attrs(styles.server)} />
-            ) : properties.server === SHELL ? (
-                <Glyph name="file" size={13} />
-            ) : (
-                <Mark mark={serverOf(properties.server).mark} size={13} />
-            )}
-        </>
-    );
-}
-
-/** Return the name and mark of a call's server: one of your apps, or a service an app rents. */
-function serverOf(server: string): { readonly name: string; readonly mark: OptionMark } {
-    // find an app by its mark, or else a service by its lowercase name
-    const tool = tools.find((each) => each.icon === server);
-
-    return tool === undefined
-        ? present(
-              vendors.find((each) => each.name.toLowerCase() === server),
-              `server with the mark ${server}`,
-          )
-        : { name: tool.name, mark: { icon: tool.icon, tint: tool.tint } };
 }
 
 /**
- * Draw an app the assistant made inside the chat: a board, live in your space or an artifact.
+ * Draw an app the assistant made inside the chat, live in your space.
  *
  * Its note lands once it is built: who it is shared with, and as whom it acts.
  */
@@ -764,8 +711,8 @@ function AppCard(properties: { item: Extract<Item, { kind: "app" }>; isBuilding:
         <span data-component="AppCard" {...style.attrs(styles.app)}>
             <span {...style.attrs(styles.appHead)}>
                 <b>{properties.item.title}</b>
-                <span {...style.attrs(styles.appBadge, properties.item.isLive && styles.appLive)}>
-                    {properties.item.isLive ? <span {...style.attrs(styles.appDot)} /> : undefined}
+                <span {...style.attrs(styles.appBadge, styles.appLive)}>
+                    <span {...style.attrs(styles.appDot)} />
                     {properties.item.badge}
                 </span>
             </span>
@@ -777,80 +724,12 @@ function AppCard(properties: { item: Extract<Item, { kind: "app" }>; isBuilding:
                 </span>
             ))}
             {properties.isBuilding ? undefined : (
-                <span {...style.attrs(styles.appFoot, properties.item.isLive && styles.appShared)}>
+                <span {...style.attrs(styles.appFoot, styles.appShared)}>
                     {properties.item.note}
                 </span>
             )}
         </span>
     );
-}
-
-/** Draw an app the assistant made as its artifact: a sandboxed preview it keeps in the chat. */
-function ArtifactCard(properties: {
-    item: Extract<Item, { kind: "app" }>;
-    kind: string;
-    isBuilding: boolean;
-}) {
-    // read the story the page tells
-    const story = useStory();
-
-    return (
-        <span data-component="ArtifactCard" {...style.attrs(styles.app)}>
-            {/* the artifact's bar: its mark, title and kind, its tabs, and publishing */}
-            <span {...style.attrs(styles.artifactBar)}>
-                <span aria-hidden="true" {...style.attrs(styles.artifactMark)}>
-                    {"</>"}
-                </span>
-                <span {...style.attrs(styles.artifactName)}>
-                    <b {...style.attrs(styles.appTitle)}>{properties.item.title}</b>
-                    <span {...style.attrs(styles.appMeta)}>
-                        {properties.kind} · {properties.item.badge}
-                    </span>
-                </span>
-                <span {...style.attrs(styles.artifactTabs)}>
-                    <span {...style.attrs(styles.artifactTab, styles.artifactTabOn)}>Preview</span>
-                    <span {...style.attrs(styles.artifactTab)}>Code</span>
-                </span>
-                <span {...style.attrs(styles.artifactPublish)}>Publish</span>
-            </span>
-
-            {/* the preview */}
-            {properties.item.rows(story()).map(([name, asked, state]) => (
-                <span {...style.attrs(styles.appRow)}>
-                    <span {...style.attrs(styles.appTitle)}>{name}</span>
-                    <span {...style.attrs(styles.appMeta, styles.appAsked)}>{asked}</span>
-                    <span {...style.attrs(styles.appState)}>{state}</span>
-                </span>
-            ))}
-
-            {/* where it runs and as whom, once it is built */}
-            {properties.isBuilding ? undefined : (
-                <span {...style.attrs(styles.appFoot)}>{properties.item.note}</span>
-            )}
-        </span>
-    );
-}
-
-/** Return the name a tool call's server goes by in its tooltip. */
-function serverNameOf(server: string): string {
-    if (server === "destack") {
-        return "Destack";
-    } else if (server === SHELL) {
-        return "Shell";
-    }
-
-    return serverOf(server).name;
-}
-
-/** Return what an assistant calls an app it makes: an artifact, a canvas, or a portal. */
-function kindOf(shown: Assistant): string {
-    if (shown === "Amp") {
-        return "Portal";
-    } else if (shown === "ChatGPT" || shown === "Gemini") {
-        return "Canvas";
-    }
-
-    return "Artifact";
 }
 
 /** Return an approval's allow label, by how long it holds and whose chrome shows it. */
@@ -938,6 +817,19 @@ export const themes = style.create({
         [chat.replySize]: "0.9375rem",
         [chat.replyLine]: "1.65",
     },
+    Muse: {
+        [chat.canvas]: muse.canvas,
+        [chat.ink]: muse.ink,
+        [chat.muted]: muse.muted,
+        [chat.border]: muse.border,
+        [chat.field]: muse.field,
+        [chat.bubble]: muse.bubble,
+        [chat.bubbleRadius]: "20px",
+        [chat.bubbleCorner]: "20px",
+        [chat.replyFont]: SANS,
+        [chat.replySize]: "0.9375rem",
+        [chat.replyLine]: "1.6",
+    },
     Gemini: {
         [chat.canvas]: gemini.canvas,
         [chat.ink]: gemini.ink,
@@ -951,23 +843,80 @@ export const themes = style.create({
         [chat.replySize]: "0.9375rem",
         [chat.replyLine]: "1.65",
     },
-    Amp: {
-        [chat.canvas]: amp.canvas,
-        [chat.ink]: amp.ink,
-        [chat.muted]: amp.muted,
-        [chat.border]: amp.border,
-        [chat.field]: amp.field,
-        [chat.bubble]: amp.bubble,
-        [chat.bubbleRadius]: "10px",
-        [chat.bubbleCorner]: "10px",
-        [chat.replyFont]: SANS,
-        [chat.replySize]: "0.875rem",
-        [chat.replyLine]: "1.6",
-    },
 });
 
 /** The assistant styles. */
 const styles = style.create({
+    // dock
+    dock: {
+        alignItems: "center",
+        backdropFilter: "blur(30px) saturate(1.8)",
+        backgroundColor: `light-dark(color-mix(in oklab, white 40%, transparent), color-mix(in oklab, white 8%, transparent))`,
+        borderColor: `light-dark(color-mix(in oklab, white 60%, transparent), color-mix(in oklab, white 14%, transparent))`,
+        borderRadius: "1.125rem",
+        borderStyle: "solid",
+        borderWidth: "1px",
+        boxShadow: `0 8px 32px color-mix(in oklab, black 18%, transparent)`,
+        display: "flex",
+        gap: "0.25rem",
+        padding: "0.3125rem",
+    },
+    dockGroup: {
+        display: "flex",
+        gap: "0.25rem",
+    },
+    dockDivider: {
+        alignSelf: "stretch",
+        backgroundColor: `color-mix(in oklab, ${color.foreground} 20%, transparent)`,
+        marginBlock: "0.375rem",
+        marginInline: "0.25rem",
+        width: "1px",
+    },
+    dockItem: {
+        backgroundColor: "transparent",
+        borderRadius: 0,
+        display: "flex",
+        flexShrink: 0,
+        height: "auto",
+        minWidth: 0,
+        paddingBlock: 0,
+        paddingInline: 0,
+        position: "relative",
+        transform: {
+            default: "none",
+            ":hover": { default: null, [media.hover]: "translateY(-4px)" },
+        },
+        transitionDuration: motion.durationShort,
+        transitionProperty: "transform",
+        transitionTimingFunction: motion.easingStandard,
+        width: "auto",
+        // mark an open app with a dot under its icon
+        "::after": {
+            backgroundColor: "transparent",
+            borderRadius: "999px",
+            bottom: "-0.25rem",
+            content: '""',
+            height: "3px",
+            left: "calc(50% - 1.5px)",
+            position: "absolute",
+            width: "3px",
+        },
+    },
+    dockItemOpen: {
+        "::after": {
+            backgroundColor: color.foreground,
+        },
+    },
+    dockIcon: {
+        alignItems: "center",
+        borderRadius: "22.5%",
+        boxShadow: `inset 0 0 0 1px color-mix(in oklab, black 8%, transparent), 0 1px 2px color-mix(in oklab, black 20%, transparent)`,
+        display: "flex",
+        flexShrink: 0,
+        height: "3rem",
+        justifyContent: "center",
+        width: "3rem",
+    },
     window: {
         backgroundColor: chat.canvas,
         boxShadow: "none",
@@ -1518,6 +1467,32 @@ const styles = style.create({
         paddingBlock: "0.875rem",
         paddingInline: "1rem",
     },
+    museComposer: {
+        backgroundColor: muse.canvas,
+        borderColor: muse.border,
+        borderRadius: "22px",
+        borderStyle: "solid",
+        borderWidth: "1px",
+        color: chat.ink,
+        display: "grid",
+        paddingBlock: "0.875rem",
+        paddingInline: "1rem",
+    },
+    museSend: {
+        alignItems: "center",
+        backgroundColor: muse.send,
+        borderRadius: "50%",
+        color: muse.sendInk,
+        display: "inline-flex",
+        height: "2rem",
+        justifyContent: "center",
+        width: "2rem",
+    },
+    museMark: {
+        display: "block",
+        height: "18px",
+        width: "18px",
+    },
     grokComposer: {
         backgroundColor: grok.composer,
         borderColor: grok.border,
@@ -1631,38 +1606,6 @@ const styles = style.create({
         height: "2rem",
         justifyContent: "center",
         width: "2rem",
-    },
-    ampStep: {
-        alignItems: "center",
-        color: chat.muted,
-        columnGap: "0.5rem",
-        display: "flex",
-        fontSize: "0.8125rem",
-        minWidth: 0,
-    },
-    ampFailed: {
-        color: assistant.failed,
-    },
-    ampComposer: {
-        backgroundColor: amp.field,
-        borderColor: chat.border,
-        borderRadius: "12px",
-        borderStyle: "solid",
-        borderWidth: "1px",
-        display: "grid",
-    },
-    ampSend: {
-        alignItems: "center",
-        backgroundColor: amp.send,
-        borderRadius: "50%",
-        color: amp.sendInk,
-        display: "inline-flex",
-        height: "1.75rem",
-        justifyContent: "center",
-        width: "1.75rem",
-    },
-    ampAvatar: {
-        backgroundColor: amp.avatar,
     },
     geminiTools: {
         alignItems: "center",

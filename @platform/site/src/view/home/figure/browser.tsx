@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, motion, stroke } from "@destack/theme/tokens.stylex";
+import { color, stroke } from "@destack/theme/tokens.stylex";
 
 import { chrome } from "./chrome.stylex";
 import { palette } from "../../palette.stylex";
@@ -8,125 +8,25 @@ import { palette } from "../../palette.stylex";
 /** A mock narrower than a phone screen, which then takes its phone layout. */
 const NARROW = "@container (max-width: 479px)";
 
-/** The chrome of a drawn browser: its frame, tab strip, toolbar, address bar and viewport. */
+/** The chrome of a drawn browser: its frame, toolbar, address bar and viewport. */
 export const browserStyles = style.create({
     browser: {
         // paint the page area in the page colour, as a browser shows the site's background
         backgroundColor: color.background,
+        borderBlockWidth: stroke.border,
         borderColor: color.border,
-        borderRadius: chrome.radius,
+        // square the window on phones, where it runs edge to edge
+        borderInlineWidth: { default: stroke.border, [media.maxMd]: 0 },
+        borderRadius: { default: chrome.radius, [media.maxMd]: 0 },
         borderStyle: "solid",
-        borderWidth: stroke.border,
         color: color.foreground,
         display: "grid",
         fontSize: "0.8125rem",
         gridTemplateColumns: "minmax(0, 1fr)",
-        gridTemplateRows: { default: "auto auto minmax(0, 1fr)", [NARROW]: "auto minmax(0, 1fr)" },
+        gridTemplateRows: "auto minmax(0, 1fr)",
         height: "100%",
         minHeight: 0,
         overflow: "hidden",
-    },
-    strip: {
-        alignItems: "stretch",
-        backgroundColor: color.muted,
-        display: { default: "flex", [NARROW]: "none" },
-        gap: "0.125rem",
-        height: chrome.strip,
-        minWidth: 0,
-        paddingInlineStart: "0.875rem",
-        paddingInlineEnd: "0.625rem",
-        paddingTop: "0.375rem",
-    },
-    lights: {
-        alignSelf: "stretch",
-        backgroundImage: `radial-gradient(circle at 6px 50%, ${palette.windowClose} 5.5px, transparent 6px), radial-gradient(circle at 26px 50%, ${palette.windowMinimize} 5.5px, transparent 6px), radial-gradient(circle at 46px 50%, ${palette.windowZoom} 5.5px, transparent 6px)`,
-        backgroundRepeat: "no-repeat",
-        flexShrink: 0,
-        marginRight: "0.875rem",
-        width: "52px",
-    },
-    tabIcon: {
-        display: "inline-flex",
-        flexShrink: 0,
-    },
-    tab: {
-        cursor: "pointer",
-        alignItems: "center",
-        borderStartStartRadius: "8px",
-        borderStartEndRadius: "8px",
-        borderEndEndRadius: "0",
-        borderEndStartRadius: "0",
-        color: color.mutedForeground,
-        display: "flex",
-        flexShrink: 0,
-        fontSize: "0.72rem",
-        gap: "0.5rem",
-        justifyContent: "center",
-        minWidth: 0,
-        paddingInline: "0.75rem",
-        position: "relative",
-    },
-    tabEven: {
-        backgroundColor: {
-            default: null,
-            ":hover": {
-                default: null,
-                [media.hover]: `color-mix(in srgb, ${color.card} 55%, ${color.muted})`,
-            },
-        },
-        color: { default: null, ":hover": { default: null, [media.hover]: color.foreground } },
-        flexBasis: 0,
-        flexGrow: 1,
-        flexShrink: 1,
-        justifyContent: "flex-start",
-        maxWidth: "12rem",
-        transition: `flex-grow ${motion.durationMedium} ${motion.easingStandard}`,
-    },
-    tabOn: {
-        flexGrow: 5,
-        backgroundColor: color.card,
-        color: color.foreground,
-        "::before": {
-            backgroundImage: `radial-gradient(circle at 0 0, transparent 8px, ${color.card} 8.5px)`,
-            bottom: 0,
-            content: "''",
-            height: "8px",
-            left: "-8px",
-            position: "absolute",
-            width: "8px",
-        },
-        "::after": {
-            backgroundImage: `radial-gradient(circle at 100% 0, transparent 8px, ${color.card} 8.5px)`,
-            bottom: 0,
-            content: "''",
-            height: "8px",
-            position: "absolute",
-            right: "-8px",
-            width: "8px",
-        },
-    },
-    tabTitleHidden: {
-        opacity: 0,
-        transition: `opacity ${motion.durationShort} ${motion.easingStandard}`,
-    },
-    tabSteady: {
-        flexGrow: 1,
-        transition: "none",
-    },
-    tabTitle: {
-        flexGrow: 1,
-        transition: `opacity ${motion.durationShort} ${motion.easingStandard} ${motion.durationShort}`,
-        minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-    },
-    newTab: {
-        alignItems: "center",
-        color: color.mutedForeground,
-        display: "flex",
-        flexShrink: 0,
-        paddingInline: "0.5rem",
     },
     toolbar: {
         alignItems: "center",
@@ -144,30 +44,6 @@ export const browserStyles = style.create({
     },
     path: {
         display: { default: "inline", [NARROW]: "none" },
-    },
-    tabCount: {
-        alignItems: "center",
-        backgroundColor: {
-            default: "transparent",
-            ":hover": {
-                default: null,
-                [media.hover]: `color-mix(in srgb, ${color.card} 55%, ${color.muted})`,
-            },
-        },
-        borderColor: "currentColor",
-        cursor: "pointer",
-        padding: 0,
-        borderRadius: "5px",
-        borderStyle: "solid",
-        borderWidth: "1.5px",
-        color: color.mutedForeground,
-        display: { default: "none", [NARROW]: "inline-flex" },
-        flexShrink: 0,
-        fontSize: "0.6875rem",
-        fontWeight: 700,
-        height: "1.25rem",
-        justifyContent: "center",
-        minWidth: "1.25rem",
     },
     tools: {
         alignItems: "center",
@@ -213,7 +89,7 @@ export const browserStyles = style.create({
     },
     viewport: {
         gridColumn: "1 / -1",
-        gridRow: { default: "3", [NARROW]: "2" },
+        gridRow: "2",
         maskImage: "linear-gradient(to bottom, black calc(100% - 1rem), transparent)",
         minHeight: 0,
         overflow: "clip",

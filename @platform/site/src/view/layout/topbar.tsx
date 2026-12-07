@@ -11,31 +11,24 @@ import { Button } from "@destack/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@destack/ui/popover";
 import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@destack/ui/sheet";
 import { createEffect, createMemo, createSignal, onCleanup, useActions } from "@destack/view";
-import { createAppearance } from "@destack/view/document";
 
 import { agentPrompt, product } from "../content/site";
 import { InstallList } from "../install/install";
 import { SitePalette } from "./palette";
 import { measure } from "./measure.stylex";
-import { Canvas } from "@destack/ui/canvas";
-import { Sky } from "@destack/ui/sky";
 import { Mark } from "@destack/ui/mark";
-import { clearCells } from "../effect/sky";
 import { lattice } from "./lattice.stylex";
-import { press } from "./press";
+import { surface } from "@destack/theme/surface";
 import { type Destination, discord, github, home, menu } from "./navigation";
-import { AppearanceToggle } from "./appearance";
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { openMenu } from "./action";
-import { typeScale } from "./type.stylex";
+import { typography } from "./type";
+import { LookMenu } from "./look";
 
 /** Render the global site navigation. */
 export function TopBar(properties: { readonly path: string }) {
     // track the phone menu
     const [isMenuOpen, setIsMenuOpen] = createSignal(false);
-
-    // track the visitor's appearance, which the toggle and the command palette both set
-    const appearance = createAppearance();
 
     // dismiss the phone menu when the desktop navigation becomes available
     const isDesktop = createMediaQuery("(width >= 64rem)");
@@ -45,7 +38,7 @@ export function TopBar(properties: { readonly path: string }) {
         }
     });
 
-    // open the phone menu by its action, as the page's bottom bar does
+    // open the phone menu by its action
     onCleanup(useActions().handle(openMenu, { run: () => void setIsMenuOpen(true) }));
 
     // select the most specific destination for the current route
@@ -59,17 +52,24 @@ export function TopBar(properties: { readonly path: string }) {
     return (
         <header {...style.attrs(styles.root)}>
             <Sheet open={isMenuOpen()} onOpenChange={setIsMenuOpen}>
-                <Canvas painter={Sky.zurich.strip} xstyle={[Sky.ground, clearCells, styles.band]}>
-                    <div {...style.attrs(lattice.frame, styles.bar)}>
-                        {/* run the head as a dictionary page does: the headword, its guide words, then the controls */}
-                        <div {...style.attrs(styles.content)}>
-                            <a href={home.href} {...style.attrs(styles.brand)}>
-                                <Mark />
-                                <span {...style.attrs(styles.headword)}>Destack</span>
-                            </a>
+                <div {...style.attrs(styles.band)}>
+                    <div {...style.attrs(lattice.span, styles.bar)}>
+                        {/* run the bar: the mark, the pages, then the tools */}
+                        <div {...style.attrs(surface.glass, styles.content)}>
+                            {/* the mark home */}
+                            <span {...style.attrs(styles.brand)}>
+                                <a
+                                    href={home.href}
+                                    aria-label="Destack home"
+                                    {...style.attrs(styles.home)}
+                                >
+                                    <Mark xstyle={styles.mark} />
+                                </a>
+                                <LookMenu />
+                            </span>
                             <nav
                                 aria-label="Primary navigation"
-                                {...style.attrs(styles.navigation)}
+                                {...style.attrs(typography.control, styles.navigation)}
                             >
                                 {menu.map((destination) => (
                                     <MenuLink
@@ -79,31 +79,28 @@ export function TopBar(properties: { readonly path: string }) {
                                 ))}
                             </nav>
 
-                            {/* keep search, the repository and community, appearance, the product and the install at the row's end */}
+                            {/* keep search, the repository and community, the product and the install at the row's end */}
                             <div {...style.attrs(styles.tools)}>
                                 <SitePalette />
                                 <SocialLink destination={github} />
                                 <SocialLink destination={discord} />
-                                <AppearanceToggle appearance={appearance} />
-                                <a
-                                    href={product}
+                                <Button
+                                    variant="ghost"
                                     aria-label="Open Destack"
-                                    {...style.attrs(styles.link, styles.product)}
+                                    xstyle={styles.product}
+                                    render={(attributes) => <a {...attributes} href={product} />}
                                 >
-                                    Open
+                                    open
                                     <Icon icon={arrowUpRight} />
-                                </a>
+                                </Button>
                                 <Popover>
                                     <PopoverTrigger
                                         render={(attributes) => (
-                                            <Button
-                                                {...attributes}
-                                                xstyle={[press.key, styles.install]}
-                                            />
+                                            <Button {...attributes} xstyle={styles.install} />
                                         )}
                                         aria-label="Install Destack"
                                     >
-                                        Install
+                                        install
                                         <Icon icon={arrowDown} />
                                     </PopoverTrigger>
                                     <PopoverContent
@@ -131,7 +128,7 @@ export function TopBar(properties: { readonly path: string }) {
                             </div>
                         </div>
                     </div>
-                </Canvas>
+                </div>
                 <SheetContent
                     side="right"
                     aria-label="Site navigation"
@@ -169,6 +166,7 @@ export function TopBar(properties: { readonly path: string }) {
                             <a
                                 href={destination.href}
                                 {...style.attrs(
+                                    typography.title,
                                     styles.menuLink,
                                     active()?.href === destination.href && styles.menuActive,
                                 )}
@@ -184,7 +182,7 @@ export function TopBar(properties: { readonly path: string }) {
                                 href={destination.href}
                                 rel="external noopener noreferrer"
                                 target="_blank"
-                                {...style.attrs(styles.menuLink)}
+                                {...style.attrs(typography.title, styles.menuLink)}
                             >
                                 {destination.label}
                                 <Icon icon={arrowUpRight} />
@@ -192,16 +190,13 @@ export function TopBar(properties: { readonly path: string }) {
                         ))}
 
                         {/* open the product here on phones, where the bar gives its cell to the menu */}
-                        <a href={product} {...style.attrs(styles.menuLink)}>
-                            Open
+                        <a href={product} {...style.attrs(typography.title, styles.menuLink)}>
+                            open
                             <Icon icon={arrowUpRight} />
                         </a>
                     </nav>
                 </SheetContent>
             </Sheet>
-
-            {/* mark the rails where the bar's bottom edge meets them */}
-            <span aria-hidden="true" {...style.attrs(lattice.crossings, lattice.crossingsBottom)} />
         </header>
     );
 }
@@ -240,32 +235,35 @@ function MenuLink(properties: { destination: Destination; isActive: boolean }) {
 const styles = style.create({
     root: {
         color: color.foreground,
-        position: "relative",
+        insetBlockStart: 0,
+        position: "sticky",
         width: "100%",
-        zIndex: 1,
+        zIndex: 10,
     },
     band: {
         minHeight: measure.bar,
+        paddingBlock: measure.gap,
     },
     bar: {
         fontFamily: font.text,
         height: measure.bar,
     },
+    // pad the bare mark by a button's inset, so it sits as far from its buttons as they sit apart
+    home: {
+        display: "flex",
+        marginInlineEnd: "0.5rem",
+    },
+    mark: {
+        blockSize: "1.5rem",
+        inlineSize: "1.5rem",
+    },
     brand: {
         alignItems: "center",
         color: color.foreground,
-        columnGap: "0.5rem",
+        // space the mark and its buttons as the tools at the row's end
+        columnGap: "0.25rem",
         display: "flex",
         flexShrink: 0,
-        textDecorationLine: "none",
-    },
-    headword: {
-        color: {
-            default: color.foreground,
-            ":hover": { default: null, [media.hover]: swatch.accentSolid },
-        },
-        fontSize: typeScale.body,
-        fontWeight: weight.semibold,
     },
     content: {
         alignItems: "center",
@@ -281,7 +279,6 @@ const styles = style.create({
         color: color.foreground,
         columnGap: "1.75rem",
         display: { default: "flex", [media.maxLg]: "none" },
-        fontSize: typeScale.small,
         insetInlineStart: "50%",
         position: "absolute",
         transform: "translateX(-50%)",
@@ -324,11 +321,6 @@ const styles = style.create({
         marginInlineStart: "auto",
     },
     install: {
-        backgroundColor: {
-            default: color.foreground,
-            ":hover": { default: null, [media.hover]: swatch.accentSolid },
-        },
-        color: color.background,
         marginInlineStart: { default: "0.625rem", [media.maxMd]: "0.25rem" },
         whiteSpace: "nowrap",
     },
@@ -340,10 +332,7 @@ const styles = style.create({
         display: { default: "inline-flex", [media.maxLg]: "none" },
     },
     product: {
-        alignItems: "center",
         display: { default: "inline-flex", [media.maxLg]: "none" },
-        gap: "0.25rem",
-        paddingInline: "0.625rem",
     },
     menuButton: {
         alignItems: "center",
@@ -400,7 +389,6 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: swatch.accentSolid },
         },
         display: "flex",
-        fontSize: typeScale.title,
         gap: "1rem",
         justifyContent: "space-between",
         paddingBlock: "1.25rem",
