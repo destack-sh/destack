@@ -752,14 +752,17 @@ export const CommandDialog = defineComponent({
 /** The properties of a command dialog, its dialog's and its list's included. */
 export type CommandDialogProperties = ComponentProperties<typeof CommandDialog>;
 
-/** Render a line after an option's title, such as where it lives. */
+/** Render a line after an option's title, such as where it lives, which describes the option. */
 export function CommandItemDescription(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderElement("span", "command-item-description", properties, [
-        typography.text.xs,
-        styles.description,
-    ]);
+    return (
+        <ListBoxItemDescription
+            data-slot="command-item-description"
+            {...properties}
+            xstyle={[typography.text.xs, styles.description, properties.xstyle]}
+        />
+    );
 }
 
 /** Render the details at an option's end, such as its space and its shortcut. */

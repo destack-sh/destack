@@ -330,6 +330,10 @@ export function SelectItem(
             ref: (created: HTMLOptionElement) => {
                 option = created;
             },
+            // mark the chosen option in the markup too, so the select shows it before it runs
+            get selected() {
+                return selection?.isSelected(String(properties.value ?? ""));
+            },
         },
     );
 }

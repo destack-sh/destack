@@ -102,7 +102,8 @@ const NARROW_QUERY = "@container event-calendar (max-width: 36rem)";
 /** The styles of a time grid. */
 const styles = style.create({
     grid: {
-        [GUTTER]: { default: "4", [NARROW_QUERY]: "2.75" },
+        // fit the now label of a 12 hour clock, such as "10:36 AM", about 68 pixels wide
+        [GUTTER]: { default: "4.5", [NARROW_QUERY]: "2.75" },
         display: "flex",
         flexDirection: "column",
         minHeight: 0,

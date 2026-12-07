@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import type { ColorScheme } from "@destack/theme";
 import { brand } from "@destack/theme/brand.stylex";
 import { color, shadow } from "@destack/theme/tokens.stylex";
 import { type CanvasSize, fit, type Painter, resolve } from "../canvas/index.ts";
@@ -161,6 +162,9 @@ const LOOK: SkyLook = {
     tintChroma: TINT_CHROMA,
 };
 
+/** The Sun's altitude below which a page that follows the sky turns dark, civil dusk in degrees. */
+const DUSK_ALTITUDE = -6;
+
 /** The milliseconds between a sky's paints, a minute: under a pixel of drift. */
 const SKY_INTERVAL = 60_000;
 
@@ -213,6 +217,11 @@ export class Sky {
         return stateOf(ORBITS, this.observer.longitude, time);
     }
 
+    /** Read the scheme a page following the sky shows at a time: light by day, dark by night. */
+    scheme(time: number): ColorScheme {
+        return altitudeOf(this.at(time), this.observer.latitude) > DUSK_ALTITUDE ? "light" : "dark";
+    }
+
     /** Make the painter of a view of the sky, tinted toward the theme's muted text. */
     #painter(view: SkyView): Painter<"tint"> {
         return {
@@ -227,12 +236,19 @@ export class Sky {
         };
     }
 
-    /** Write the script a static page runs to paint its sky canvases, then once each minute. */
+    /**
+     * Write the script a static page runs to paint its sky canvases, then once each minute.
+     *
+     * A page whose root has `data-sky-scheme` turns light by day and dark by night.
+     * A page held in the other scheme than the sky's gets `data-sky-against` on its root.
+     */
     script(): string {
         const arguments_ = [
             fit.toString(),
             resolve.toString(),
             stateOf.toString(),
+            altitudeOf.toString(),
+            DUSK_ALTITUDE,
             paintSky.toString(),
             JSON.stringify(chart),
             JSON.stringify(LOOK),
@@ -244,6 +260,23 @@ export class Sky {
 
         return `(${runScript.toString()})(${arguments_.join(", ")}, { now: () => Date.now(), setInterval: (handler, delay) => setInterval(handler, delay) })`;
     }
+}
+
+/**
+ * Read the Sun's altitude in degrees in a sky over a latitude.
+ *
+ * A static page inlines it in its head, so it reads nothing but its arguments.
+ */
+function altitudeOf(sky: SkyState, latitude: number): number {
+    // solve the spherical triangle of the pole, the zenith and the Sun
+    const radians = Math.PI / 180;
+    const hourAngle = sky.bodies.sun.x * 360 * radians;
+    const declination = (90 - sky.bodies.sun.y * 180) * radians;
+    const sine =
+        Math.sin(latitude * radians) * Math.sin(declination) +
+        Math.cos(latitude * radians) * Math.cos(declination) * Math.cos(hourAngle);
+
+    return Math.asin(sine) / radians;
 }
 
 /**
@@ -664,6 +697,8 @@ function runScript(
     fitCanvas: typeof fit,
     resolveColors: typeof resolve,
     state: typeof stateOf,
+    altitude: typeof altitudeOf,
+    dusk: number,
     paint: typeof paintSky,
     sky: SkyChart,
     look: SkyLook,
@@ -675,7 +710,23 @@ function runScript(
 ): void {
     // fit each canvas a sky painter marked, then paint it in the painter's view
     const tick = () => {
+        // read the sky now
         const now = state(orbits, observer.longitude, clock.now());
+
+        // turn a page that follows the sky light by day and dark by night, once it changes
+        const root = document.documentElement;
+        const scheme = altitude(now, observer.latitude) > dusk ? "light" : "dark";
+        if (root.dataset["skyScheme"] !== undefined && root.style.colorScheme !== scheme) {
+            root.style.colorScheme = scheme;
+        }
+
+        // mark a page held light or dark against the sky, so it can fade the sky behind its text
+        const isAgainst = root.style.colorScheme !== "" && root.style.colorScheme !== scheme;
+        if (root.hasAttribute("data-sky-against") !== isAgainst) {
+            root.toggleAttribute("data-sky-against", isAgainst);
+        }
+
+        // paint each sky canvas
         const found = 'canvas[data-painter="sky-plate"], canvas[data-painter="sky-strip"]';
         for (const canvas of document.querySelectorAll<HTMLCanvasElement>(found)) {
             const fitted = fitCanvas(canvas);

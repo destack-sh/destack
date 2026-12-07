@@ -108,6 +108,13 @@ const styles = style.create({
     start: { gridArea: "start" },
     end: { gridArea: "end" },
     submit: {
+        // quiet a send with nothing to send to a neutral fill, instead of a faded accent
+        backgroundColor: {
+            default: null,
+            ":disabled": `color-mix(in oklab, ${color.foreground} 10%, transparent)`,
+        },
+        color: { default: null, ":disabled": color.mutedForeground },
+        opacity: { default: null, ":disabled": 1 },
         marginInlineStart: "auto",
         transitionProperty: "opacity, background-color, transform",
         transitionDuration: motion.durationShort,

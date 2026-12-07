@@ -20,6 +20,10 @@ const styles = style.create({
         inlineSize: "1.75rem",
         blockSize: "1.75rem",
     },
+    // draw the ring in deep space on a light ground, and in cream on a dark one
+    ring: {
+        stroke: `light-dark(${brand.space}, ${brand.cream})`,
+    },
 });
 
 /** Render Destack's mark, its planet without the tile, on the space a caller draws. */
@@ -61,8 +65,8 @@ export function Mark(properties: { readonly xstyle?: style.Styles }): JSX.Elemen
             <ellipse
                 {...RING}
                 fill="none"
-                stroke={brand.cream}
                 stroke-width={String(planet.ringBand)}
+                {...style.attrs(styles.ring)}
             />
             <g mask={`url(#${gap})`}>
                 <circle
@@ -85,8 +89,8 @@ export function Mark(properties: { readonly xstyle?: style.Styles }): JSX.Elemen
                 <ellipse
                     {...RING}
                     fill="none"
-                    stroke={brand.cream}
                     stroke-width={String(planet.ringBand)}
+                    {...style.attrs(styles.ring)}
                 />
             </g>
         </svg>

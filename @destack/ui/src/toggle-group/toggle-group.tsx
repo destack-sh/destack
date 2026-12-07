@@ -29,7 +29,8 @@ const variants = style.create({
         gap: 0,
         padding: stroke.ring,
         borderRadius: radius[3],
-        backgroundColor: color.muted,
+        // recess the track into whatever it lies on, a card, a page or glass
+        backgroundColor: `color-mix(in oklab, ${color.foreground} 7%, transparent)`,
     },
 });
 

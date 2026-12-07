@@ -69,9 +69,9 @@ const styles = style.create({
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
-    // mute an outlined one that is off, which its fill alone hardly tells
+    // mute one that is off, see-through so it reads on any ground: a card, a page or glass
     off: {
-        color: color.mutedForeground,
+        color: `color-mix(in oklab, ${color.foreground} 68%, transparent)`,
     },
     // raise a pressed segment off its track, as a card
     raised: {
