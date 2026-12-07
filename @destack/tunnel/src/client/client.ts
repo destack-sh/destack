@@ -161,10 +161,9 @@ export class TunnelClient {
                 failures = 1;
             } else if (!this.#stopping.signal.aborted) {
                 failures += 1;
-                this.#instruments.captureMessage(
-                    `tunnel to ${ended.url ?? "its relay"} did not open: ${ended.reason}`,
-                    { level: "warn" },
-                );
+                this.#instruments.captureMessage(`tunnel did not open: ${ended.reason}`, {
+                    level: "warn",
+                });
             }
 
             // wait out the backoff, jittered by the machine and the failure count
@@ -189,11 +188,7 @@ export class TunnelClient {
         try {
             url = await this.#options.url();
         } catch (error) {
-            return {
-                url: undefined,
-                isOpened: false,
-                reason: `reading its URL failed: ${String(error)}`,
-            };
+            return { isOpened: false, reason: `reading the relay's URL failed: ${String(error)}` };
         }
 
         // connect with the machine's token for the resource the relay names
@@ -204,7 +199,7 @@ export class TunnelClient {
             socket = await this.#connect(url, audience);
         } catch (error) {
             // end a dial that failed to connect, which the backoff retries
-            return { url, isOpened: false, reason: `dialing failed: ${String(error)}` };
+            return { isOpened: false, reason: `to ${url}: dialing failed: ${String(error)}` };
         }
 
         // follow the socket and the client's close until the dial ends
@@ -353,9 +348,8 @@ export class TunnelClient {
         // end the session's streams, and tell an opened tunnel dialing again unless the client closed
         session?.terminate();
         dial.ended.resolve({
-            url: dial.url,
             isOpened,
-            reason: `closed with ${String(closed.code)} '${closed.reason}'`,
+            reason: `to ${dial.url}: closed with ${String(closed.code)} '${closed.reason}'`,
         });
         if (isOpened && !this.#stopping.signal.aborted) {
             this.#options.changed("dialing");
@@ -523,8 +517,6 @@ interface Dial {
 
 /** How a dial ended: whether its tunnel opened, and why it ended. */
 interface DialEnd {
-    /** The relay's tunnel URL, absent when reading it failed. */
-    readonly url: string | undefined;
     /** Whether the tunnel opened before the dial ended. */
     readonly isOpened: boolean;
     /** Why the dial ended: its failure, or the socket's close code and reason. */

@@ -186,7 +186,7 @@ test("redial without tokens", async () => {
     await client.close();
     const failed = [
         warning(
-            `tunnel to ${relay.url} did not open: dialing failed: TypeError: the issuer is unreachable`,
+            `tunnel did not open: to ${relay.url}: dialing failed: TypeError: the issuer is unreachable`,
         ),
     ];
     expect([telemetry.records(), statuses, audiences]).toEqual([
@@ -228,10 +228,10 @@ test("redial without a URL", async () => {
     await client.close();
     expect(telemetry.records()).toEqual([
         warning(
-            "tunnel to its relay did not open: reading its URL failed: TypeError: the universe is unreachable",
+            "tunnel did not open: reading the relay's URL failed: TypeError: the universe is unreachable",
         ),
         warning(
-            `tunnel to ${relay.url} did not open: dialing failed: TypeError: the issuer is unreachable`,
+            `tunnel did not open: to ${relay.url}: dialing failed: TypeError: the issuer is unreachable`,
         ),
     ]);
 });
@@ -277,7 +277,7 @@ test("drop silent relays", async () => {
         ],
         [
             warning(
-                `tunnel to ${relay.url} did not open: closed with 1000 'the relay did not answer a probe'`,
+                `tunnel did not open: to ${relay.url}: closed with 1000 'the relay did not answer a probe'`,
             ),
         ],
         [],
