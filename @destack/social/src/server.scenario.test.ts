@@ -1,5 +1,5 @@
 import { nth, present, schema } from "@destack/schema";
-import { activity, subscription } from "@destack/notification/object";
+import { notice, subscription } from "@destack/notification/object";
 import { expect, test } from "@destack/test";
 import { TextSpan } from "@destack/object";
 import { comment } from "./object/index.ts";
@@ -8,8 +8,8 @@ import { type Actor, article, type Mentioned, TestSocial } from "./test/index.ts
 test("notify mentions and replies", async () => {
     await using fixture = await TestSocial.open();
     const { scope, actors } = fixture;
-    const activities = async (actor: Actor) =>
-        (await fixture.list(actor, activity)).map((row) => [row.name, row.parent.type, row.reason]);
+    const notices = async (actor: Actor) =>
+        (await fixture.list(actor, notice)).map((row) => [row.name, row.parent.type, row.reason]);
 
     // share an article with two commenters and a viewer subscribing to it
     const draft = await fixture.call(
@@ -59,10 +59,10 @@ test("notify mentions and replies", async () => {
     );
     await fixture.simulation.idle();
     expect([
-        await activities("alice"),
-        await activities("bob"),
-        await activities("carol"),
-        await activities("dave"),
+        await notices("alice"),
+        await notices("bob"),
+        await notices("carol"),
+        await notices("dave"),
     ]).toEqual([
         [["thread", "article", "author"]],
         [],
@@ -71,7 +71,7 @@ test("notify mentions and replies", async () => {
     ]);
 
     // carry who mentioned carol and the start of the comment's text
-    const mentioned = nth(await fixture.list("carol", activity), 0);
+    const mentioned = nth(await fixture.list("carol", notice), 0);
     expect([mentioned.payload, mentioned.thread]).toEqual([
         { author: actors.bob, text: "\uFFFC, tighten the intro" },
         draft.id,
@@ -93,10 +93,10 @@ test("notify mentions and replies", async () => {
     );
     await fixture.simulation.idle();
     expect([
-        await activities("alice"),
-        await activities("bob"),
-        await activities("carol"),
-        await activities("dave"),
+        await notices("alice"),
+        await notices("bob"),
+        await notices("carol"),
+        await notices("dave"),
     ]).toEqual([
         [["thread", "article", "author"]],
         [
@@ -110,14 +110,14 @@ test("notify mentions and replies", async () => {
         [["thread", "article", "subscribed"]],
     ]);
 
-    // answer the reply from bob's activity, replying in its thread
+    // answer the reply from bob's notice, replying in its thread
     const bobReply = present(
-        (await fixture.list("bob", activity)).find((row) => row.name === "reply"),
+        (await fixture.list("bob", notice)).find((row) => row.name === "reply"),
         "bob's reply notice",
     );
     await fixture.call(
         "bob",
-        activity.call("act", {
+        notice.call("act", {
             ...scope,
             id: bobReply.id,
             action: "comment.reply",
@@ -170,14 +170,14 @@ test("notify duplicate mentions once", async () => {
     );
     await fixture.simulation.idle();
 
-    // give bob one mention activity
-    const activities = (await fixture.list("bob", activity)).map((row) => [
+    // give bob one mention notice
+    const notices = (await fixture.list("bob", notice)).map((row) => [
         row.name,
         row.parent.type,
         row.reason,
         row.payload,
     ]);
-    expect(activities).toEqual([
+    expect(notices).toEqual([
         [
             "mentioned",
             "article",

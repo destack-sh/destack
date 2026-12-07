@@ -1,6 +1,6 @@
 import { testIdentity } from "@destack/object/test";
 import { space } from "@destack/account/object";
-import { activity, announcement, Subscription, subscription } from "@destack/notification/object";
+import { notice, announcement, Subscription, subscription } from "@destack/notification/object";
 import { defineObject, definePackage, field, RICH_TEXT } from "@destack/object";
 import { implementPackage } from "@destack/object/server";
 import { PackageVersion } from "@destack/package";
@@ -36,7 +36,7 @@ export const article = defineObject(
         attachments: [
             comment.attach({ by: "comment" }),
             reaction.attach({ by: "comment" }),
-            activity.attach({ by: "read" }),
+            notice.attach({ by: "read" }),
             announcement.attach({ by: "read" }),
             subscription.attach({ by: "read" }),
             presence.attach({ by: "read" }),

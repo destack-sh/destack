@@ -7,7 +7,7 @@ import { principal } from "@destack/access";
 import { Subject } from "@destack/sync";
 import { Comment, comment } from "./object/comment.ts";
 import { mentioned, mentioning, PASSAGE_LENGTH } from "./object/mention.ts";
-import { favourite, LOCATION_BYTES, presence, receipt } from "./object/index.ts";
+import { favourite, LOCATION_BYTES, presence } from "./object/index.ts";
 import socialPackage from "./package.ts";
 import { SocialError } from "./error/index.ts";
 
@@ -134,24 +134,6 @@ export default implementPackage(socialPackage, {
                     await context.mutate(context.caller, new Comment(row).announce(body));
 
                     return row;
-                },
-            },
-        }),
-        receipt.implement({
-            methods: {
-                create: async (context, next) => {
-                    // move an existing mark to now, or mark the object read
-                    const [existing] = await context
-                        .read(receipt)
-                        .findMany({ where: owned(context, context.input.object) });
-                    if (existing === undefined) {
-                        return next();
-                    }
-                    const [moved] = await context.mutate(context.caller, [
-                        receipt.call("update", receipt.target(existing)),
-                    ]);
-
-                    return moved;
                 },
             },
         }),

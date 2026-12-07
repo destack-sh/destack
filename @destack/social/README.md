@@ -1,14 +1,14 @@
 # @destack/social
 
-Attach comments, reactions, receipts, favourites, reviews and presence to any object, notifying mentioned and participating principals.
+Attach comments, reactions, favourites, reviews and presence to any object, notifying mentioned and participating principals.
 
 ## Overview
 
-`@destack/social` is Liveblocks' comments and presence as objects: comments, reactions, receipts, favourites, reviews and presence for any object type.
+`@destack/social` is Liveblocks' comments and presence as objects: comments, reactions, favourites, reviews and presence for any object type.
 
 1. **Attachments**: attach social types to an object type, each allowed by one of its permissions.
 2. **Comments**: start threads with mentions, reply, resolve, and react with emoji.
-3. **Receipts**: mark an object read, and star it as a favourite.
+3. **Favourites**: star an object for a person's quick access.
 4. **Presence**: show what someone is doing on an object now, such as typing.
 5. **Reviews**: rate any object from one to five stars.
 
@@ -19,7 +19,7 @@ import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, shareable } from "@destack/object";
 import { schema } from "@destack/schema";
-import { comment, favourite, presence, reaction, receipt } from "@destack/social/object";
+import { comment, favourite, presence, reaction } from "@destack/social/object";
 
 // attach comments and reactions for commenters, the rest for readers
 export const article = defineObject(
@@ -35,7 +35,6 @@ export const article = defineObject(
         attachments: [
             comment.attach({ by: "comment" }),
             reaction.attach({ by: "comment" }),
-            receipt.attach({ by: "read" }),
             favourite.attach({ by: "read" }),
             presence.attach({ by: "read" }),
         ],
@@ -64,7 +63,6 @@ A host's `commentCount` field counts its comments, and a comment's `reactionCoun
 | ----------- | ------------------------------------------------------------------------------------------------------ |
 | `comment`   | the host's readers read threads, holders of `by` comment, authors edit, and the host's writers resolve |
 | `reaction`  | the host's readers read reactions, and holders of `by` react, one of each emoji each                   |
-| `receipt`   | holders of `by` mark the host read, each seeing only their own                                         |
 | `favourite` | holders of `by` star the host, each seeing only their own                                              |
 | `presence`  | holders of `by` see and write presence, kept in memory                                                 |
 
@@ -121,23 +119,23 @@ export async function thumbsUp(
 }
 ```
 
-### Receipts
+### Favourites
 
-A `receipt` is when a principal last read a host, and a `favourite` its star, one of each per object and private to them.
+A `favourite` is a principal's star on a host, one per object, in their own order.
+Notification's `receipt` marks what a person read.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type socialPackage from "@destack/social/package";
-import type { ObjectReference, Subject } from "@destack/sync";
+import type { ObjectReference } from "@destack/sync";
 
-/** Mark an article read, and star it. */
-export async function readAndStar(
+/** Star an article. */
+export async function star(
     client: ObjectClient<ObjectsOf<typeof socialPackage>>,
     spaceId: Identifier<"space">,
     article: ObjectReference,
 ) {
-    await client.receipt.create({ spaceId, object: article });
     await client.favourite.create({ spaceId, object: article });
 }
 ```
@@ -208,4 +206,4 @@ Social rows are objects in the space's database, with their host's access.
 | `addReaction`                   | `reaction.create`            | The same, one row per emoji and principal.                          |
 | inbox notifications             | `mention`, `thread`, `reply` | Delivered by `@destack/notification`, under each person's settings. |
 | `useMyPresence`, `useOthers`    | `presence`                   | An in-memory object, read by the host's readers.                    |
-| none                            | `receipt`, `favourite`       | A principal's own read mark and star, after Matrix's `m.read`.      |
+| none                            | `favourite`                  | A principal's own star, in their own order.                         |

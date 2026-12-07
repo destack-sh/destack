@@ -3,7 +3,7 @@ import { intersection, permission, relation, through, union } from "@destack/acc
 import { argument, plural, t } from "@destack/locale";
 import { ObjectReference, Subject } from "@destack/sync";
 import { type SelectRecord } from "@destack/db";
-import { activity, announcement, Subscription, subscription } from "@destack/notification/object";
+import { notice, announcement, Subscription, subscription } from "@destack/notification/object";
 import { defineNotification } from "@destack/notification/declare";
 import {
     MethodContext,
@@ -61,7 +61,7 @@ export const comment = defineObject(
         attachments: [
             reaction.attach({ by: "comment" }),
             subscription.attach({ by: "read" }),
-            activity.attach({ by: "read" }),
+            notice.attach({ by: "read" }),
             announcement.attach({ by: "read" }),
         ],
         constraints: {
