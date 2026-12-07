@@ -103,6 +103,11 @@ async function describeRecords(
 
 /** The objects transfers send: listing them and their tarball paths. */
 export const BuildObject = {
+    /** Report whether an object can have attachments: a build or an image. */
+    isSubject(object: Pick<BuildObject, "kind">): boolean {
+        return object.kind === "manifest" || object.kind === "image";
+    },
+
     /** The shape of an object a store is asked about: its kind and digest. */
     reference: schema.object({ kind: schema.enum(["file", "manifest", "image"]), digest: Digest }),
 
@@ -734,18 +739,20 @@ export class BuildStore<
                 gathered.filter((object) => object.kind === "manifest" || object.kind === "image"),
                 buffers,
             );
-            for (const object of gathered.filter((each) => each.kind === "manifest")) {
+            for (const object of gathered.filter(
+                (each) => each.kind === "manifest" || each.kind === "image",
+            )) {
                 recorded.add(object.digest);
             }
 
-            // attach each build's referred files together, refusing a build another write recorded
+            // attach each subject's files
             const attached = new Map<Digest, PackageFile[]>();
             for (const object of attachments) {
                 const { subject, file } = BuildAttachment.parse(BuildStore.#json(object.bytes));
                 if (!recorded.has(subject)) {
                     throw BuildError.of(
                         "OBJECT_INVALID",
-                        `attachment '${file.path}' of build '${subject}' is invalid: must arrive with its build`,
+                        `attachment '${file.path}' of '${subject}' is invalid: must arrive with its build or image`,
                     );
                 }
                 attached.set(subject, [...(attached.get(subject) ?? []), file]);
@@ -829,13 +836,34 @@ export class BuildStore<
         }
     }
 
-    /** Pull an image's or build's objects for some runtimes from another store, per round. */
+    /** Pull a root's objects and attachments from another store. */
     pull(
-        source: Pick<BuildStore, "read">,
+        source: Pick<BuildStore, "read" | "attachments">,
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
     ): Promise<void> {
-        return this.scope.span("destack.build.pull", {}, () => this.#pull(source, root, runtimes));
+        return this.scope.span("destack.build.pull", {}, async () => {
+            // pull the objects and attachments
+            await this.#pull(source, root, runtimes);
+            if (this.layer.head(root.digest) === undefined) {
+                await this.#pullAttachments(source, root.digest);
+            }
+        });
+    }
+
+    /** Pull a root's attachments. */
+    async #pullAttachments(
+        source: Pick<BuildStore, "read" | "attachments">,
+        subject: Digest,
+    ): Promise<void> {
+        // read the missing files, then attach
+        const files = await source.attachments(subject);
+        const stored = await this.has(files.map((file) => file.digest));
+        const lacking = files
+            .filter((_file, index) => stored[index] !== true)
+            .map((file) => ({ kind: "file", digest: file.digest }) as const);
+        await this.write(source.read(lacking));
+        await this.attach(subject, files);
     }
 
     /** Read the image, the builds and their lists a round each, then write what runtimes need. */
@@ -1148,9 +1176,14 @@ export class BuildStore<
         await this.#recordObjects([...builds, { kind: "image", digest }], new Map());
     }
 
-    /** Attach stored blobs to a stored build as attachments, refusing another file at a path. */
+    /** Attach stored blobs to a build or image. */
     async attach(subject: Digest, files: readonly PackageFile[]): Promise<void> {
-        // require the build and the blobs
+        // skip an empty list
+        if (files.length === 0) {
+            return;
+        }
+
+        // require the subject and blobs
         await this.head(subject);
         await this.#requireStored(subject, files);
 
@@ -1289,7 +1322,7 @@ export class BuildStore<
         );
     }
 
-    /** List a manifest's attachments, else its keeping source's, as OCI's referrers API does. */
+    /** List a subject's attachments, as OCI's referrers API does. */
     async attachments(subject: Digest): Promise<PackageFile[]> {
         // read the attachments attached here
         const rows = await this.database
@@ -1302,8 +1335,11 @@ export class BuildStore<
             .from(buildAttachment)
             .where(eq(buildAttachment.subject, subject));
 
-        // read the attachments the keeping source attached, for a build this store lacks
-        if (rows.length === 0 && !(await this.contains(subject))) {
+        // read the layer's, else a source's
+        const shipped = this.layer.attachments(subject);
+        if (rows.length === 0 && shipped.length > 0) {
+            return [...shipped];
+        } else if (rows.length === 0 && !(await this.contains(subject))) {
             const source = await this.#sourceOf(subject);
 
             return (await source?.attachments(subject)) ?? rows;
@@ -1312,8 +1348,9 @@ export class BuildStore<
         return rows.toSorted((left, right) => comparePath(left, right));
     }
 
-    /** Read the file attached to a manifest at a path, absent for a manifest without one. */
+    /** Read a subject's attachment at a path, absent for none. */
     async attachment(subject: Digest, path: string): Promise<PackageFile | undefined> {
+        // read the subject's own attachment
         const [row] = await this.database
             .select({
                 path: buildAttachment.path,
@@ -1324,8 +1361,11 @@ export class BuildStore<
             .from(buildAttachment)
             .where(and(eq(buildAttachment.subject, subject), eq(buildAttachment.path, path)));
 
-        // read the attachment the keeping source attached, for a build this store lacks
-        if (row === undefined && !(await this.contains(subject))) {
+        // read the layer's, else a source's
+        const shipped = this.layer.attachments(subject).find((file) => file.path === path);
+        if (row === undefined && shipped !== undefined) {
+            return shipped;
+        } else if (row === undefined && !(await this.contains(subject))) {
             const source = await this.#sourceOf(subject);
 
             return await source?.attachment(subject, path);
@@ -1686,6 +1726,11 @@ export class BuildStore<
     ): Promise<void> {
         const layered = present(this.layer.file(file.digest), `the layered file ${file.path}`);
         await files.copyFile(layered, destination);
+    }
+
+    /** Read a blob's bytes. */
+    async bytes(digest: Digest): Promise<Uint8Array<ArrayBuffer>> {
+        return await (this.layer.read(digest) ?? this.blobs.bytes(digest));
     }
 
     /** Read one complete file and verify its exact bytes. */

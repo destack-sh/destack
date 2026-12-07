@@ -11,6 +11,7 @@
         "./template": "./src/template/index.ts",
         ".": "./src/index.ts",
         "./error": "./src/error/index.ts",
+        "./bundle": "./src/bundle/bundle.ts",
         "./store": "./src/store/index.ts",
         "./table": "./src/store/table.ts",
         "./test": "./src/test/index.ts"

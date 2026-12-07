@@ -5,8 +5,8 @@ import { MANIFEST_PATH } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import { BuildObject, BuildStore } from "./store.ts";
 
-/** The path a build lies below, as `BuildObject.path` addresses a manifest. */
-const MANIFEST_PREFIX = "manifest/";
+/** The path prefix of a build or image. */
+const SUBJECT_PREFIX = /^(?:manifest|image)\//u;
 
 /** How a store endpoint authorizes pulls, and pushes where it takes them, as OCI actions. */
 export interface PackageAccess {
@@ -115,8 +115,8 @@ async function read(
     } else if (request.method !== "GET" && request.method !== "HEAD") {
         return new Response(null, { status: 405, headers: { allow: "GET, HEAD, POST" } });
     }
-    // read a build's path below its digest, or below its manifest's path as a read addresses it
-    const addressed = path.startsWith(MANIFEST_PREFIX) ? path.slice(MANIFEST_PREFIX.length) : path;
+    // split off the build's digest
+    const addressed = path.replace(SUBJECT_PREFIX, "");
     const separator = addressed.indexOf("/");
     const parsed = Digest.safeParse(addressed.slice(0, separator));
     if (separator < 0 || !parsed.success) {
@@ -243,10 +243,10 @@ async function objects(
     root: Pick<BuildObject, "kind" | "digest">,
     request: Request,
 ): Promise<Response> {
-    // read the asked objects, requiring each among the root's or a root build's attachments
+    // read the asked objects of the root
     const asked = schema.array(BuildObject.reference).parse(await request.json());
     const listed = await BuildObject.of(store, [root]);
-    const attached = root.kind === "manifest" ? await store.attachments(root.digest) : [];
+    const attached = await store.attachments(root.digest);
     const owned = new Set([...listed, ...attached].map((object) => object.digest));
     const outside = asked.find((object) => !owned.has(object.digest));
     if (outside !== undefined) {

@@ -35,6 +35,7 @@ export const BuildError = defineErrorFamily({
         ENTRY_INVALID: {},
         EXTENSION_INVALID: {},
         INSPECTION_INVALID: {},
+        LINK_INVALID: {},
         LOCKFILE_INVALID: {},
         MANIFEST_BLOB_INVALID: {},
         MANIFEST_INVALID: {},

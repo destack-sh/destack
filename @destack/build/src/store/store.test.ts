@@ -818,6 +818,40 @@ test("serve attachments", async () => {
     ]);
 });
 
+test("push and serve an image's attachments", async () => {
+    // store an image with an attachment
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await temporary(environment.files);
+    await using live = await openStore(join(directory, "live"), environment);
+    await using received = await openStore(join(directory, "received"), environment);
+    const source = live.store;
+    const target = received.store;
+    const image = await source.putImage(
+        BuildImage.of(await source.put(await written(SOURCES, environment.crypto))),
+    );
+    const bytes = new TextEncoder().encode("{}");
+    const file = await PackageFile.describe(
+        "bundle/form.json",
+        "application/json",
+        bytes,
+        environment.crypto,
+    );
+    await source.write(BuildObject.files([{ digest: file.digest, bytes }]));
+    await source.attach(image, [file]);
+
+    // push it, then read the attachment back
+    const accepting = (request: Request) => target.fetch(request, MOUNT, PUSHING);
+    await new RemoteBuildStore(MOUNT.href, accepting).push(source, [image]);
+    const root = BuildObject.path({ kind: "image", digest: image });
+    const remote = new RemoteBuildStore(`${MOUNT.href}${root}/`, accepting);
+    const entries = await Array.fromAsync(remote.read([{ kind: "file", digest: file.digest }]));
+    expect([await remote.attachments(), entries.map((entry) => entry.path)]).toEqual([
+        [file],
+        [BuildObject.path({ kind: "file", digest: file.digest })],
+    ]);
+});
+
 test("refuse mismatched images", async () => {
     // serve a stored image, answering a read of another image with its bytes, as a mixed up server does
     await using simulation = testSimulation();
@@ -870,7 +904,7 @@ test("pull in one read per round", async () => {
         return source.fetch(request, MOUNT, { pull: async () => {} });
     });
 
-    // pull the build, then pull it again, which reads nothing once the store has it
+    // pull the build twice
     const before = await target.contains(digest);
     await target.pull(client, root, "all");
     const first = paths.splice(0);
@@ -885,8 +919,8 @@ test("pull in one read per round", async () => {
         before: false,
         after: true,
         manifest: build.manifest,
-        first: ["read", "read", "read"],
-        second: [],
+        first: ["read", "read", "read", "attachments/"],
+        second: ["attachments/"],
     });
 });
 
@@ -1371,7 +1405,7 @@ test("pull one output", async () => {
         ],
         arrived: files.filter((_, index) => stored[index] === true).map((file) => file.path),
     }).toEqual({
-        requested: ["read", "read", "read"],
+        requested: ["read", "read", "read", "attachments/", "attachments/"],
         isComplete: false,
         hasOutput: true,
         isPulled: [true, false],

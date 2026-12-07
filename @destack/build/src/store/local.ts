@@ -5,6 +5,7 @@ import { BlobStore } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import { type PackageFile, PackagePath } from "@destack/package/file";
+import { Bundle } from "../bundle/bundle.ts";
 import { BATCH_ROWS, BuildObject, BuildStore } from "./store.ts";
 import { CACHE_MILLISECONDS, USE_MILLISECONDS } from "../cache/cache.ts";
 import { COMPILER_VERSION } from "../cache/fingerprint.ts";
@@ -403,15 +404,16 @@ export class LocalBuildStore
         return join(this.directory, LAYERED_DIRECTORY, String(LAYER_FORMAT));
     }
 
-    /** Write release images to a layer: whole builds for a computer, run files for the cloud. */
+    /** Write images, their bundles and their attachments to a layer. */
     writeLayer(
         images: readonly Digest[],
+        bundles: readonly Digest[],
         runtimes: readonly Runtime[],
         directory: string,
         layout: LayerLayout,
     ): Promise<void> {
         return this.scope.span("destack.build.write_layer", {}, () =>
-            this.#writeLayer(images, runtimes, directory, layout),
+            this.#writeLayer(images, bundles, runtimes, directory, layout),
         );
     }
 
@@ -430,9 +432,10 @@ export class LocalBuildStore
         await files.symlink(target, path);
     }
 
-    /** Write the images' builds in a layout: packs of files, or whole builds and run trees. */
+    /** Write the builds, bundle and attachment blobs in a layout. */
     async #writeLayer(
         images: readonly Digest[],
+        bundles: readonly Digest[],
         runtimes: readonly Runtime[],
         directory: string,
         layout: LayerLayout,
@@ -448,9 +451,25 @@ export class LocalBuildStore
             }
         }
 
+        // read each bundle's files
+        const { crypto } = this.environment;
+        const blobs = new Map<Digest, Uint8Array<ArrayBuffer>>();
+        for (const digest of bundles) {
+            for (const { file, bytes } of await (await Bundle.read(digest, this)).files(crypto)) {
+                blobs.set(file.digest, bytes);
+            }
+        }
+
+        // read each image's attachments, except bundle files
+        const attachments = await this.#attachments(images);
+        for (const file of [...attachments.values()].flat()) {
+            blobs.set(file.digest, blobs.get(file.digest) ?? (await this.bytes(file.digest)));
+        }
+        const attached = [...blobs].map(([digest, bytes]) => ({ digest, bytes }));
+
         // write a packed layer's files alone, what the runtimes run, as the cloud only runs
         if (layout === "packed") {
-            await this.#writePacked(shipped, runtimes, directory);
+            await this.#writePacked(shipped, bundles, attachments, attached, runtimes, directory);
 
             return;
         }
@@ -475,6 +494,7 @@ export class LocalBuildStore
             (entry) =>
                 (entry.kind === "directory" || entry.kind === "symlink") &&
                 entry.name !== LAYER_TREES &&
+                entry.name !== LAYER_BLOBS &&
                 !kept.has(entry.name),
         );
         for (const entry of stale) {
@@ -497,9 +517,22 @@ export class LocalBuildStore
             }
         });
 
+        // write the attachments' blobs
+        const placed = new Map<Digest, BuildLayerFile>();
+        await files.mkdir(join(directory, LAYER_BLOBS), { recursive: true });
+        for (const blob of attached) {
+            const path = join(LAYER_BLOBS, blob.digest);
+            await files.writeFile(join(directory, path), blob.bytes);
+            placed.set(blob.digest, {
+                digest: blob.digest,
+                size: blob.bytes.byteLength,
+                addressing: "path",
+                path,
+            });
+        }
+
         // index each build's manifest and files last
         const sizes: BuildLayerIndex["builds"] = {};
-        const placed = new Map<Digest, BuildLayerFile>();
         const listed = new Map<Digest, PackageFile[]>();
         await this.scope.span("destack.build.write_layer.index", {}, async () => {
             for (const [digest, reader] of readers) {
@@ -521,6 +554,8 @@ export class LocalBuildStore
             await BuildLayer.writeIndex(
                 directory,
                 shipped,
+                bundles,
+                attachments,
                 sizes,
                 listed,
                 "path",
@@ -531,14 +566,19 @@ export class LocalBuildStore
         });
     }
 
-    /** Write a linked layer of release images once, keyed with the runtimes. */
+    /** Write a linked layer once. */
     async writeLinkedLayer(
         images: readonly Digest[],
+        bundles: readonly Digest[],
         runtimes: readonly Runtime[],
     ): Promise<string> {
-        // leave a layer written before in this format
+        // reuse an existing layer
         const { files, crypto } = this.environment;
-        const key = await Digest.json({ format: LAYER_FORMAT, releases: images, runtimes }, crypto);
+        const attachments = [...(await this.#attachments(images))];
+        const key = await Digest.json(
+            { format: LAYER_FORMAT, releases: images, bundles, attachments, runtimes },
+            crypto,
+        );
         const directory = join(this.directory, LAYERS_DIRECTORY, key);
         if (await files.exists(directory)) {
             return directory;
@@ -547,7 +587,7 @@ export class LocalBuildStore
         // write it in this process's temporary directory, then move it in, leaving one another process moved in first
         const written = await this.makeTemporaryDirectory("layer-");
         await files.mkdir(dirname(directory), { recursive: true });
-        await this.writeLayer(images, runtimes, written, "linked");
+        await this.writeLayer(images, bundles, runtimes, written, "linked");
         await files.rename(written, directory).catch(async (error: unknown) => {
             if (!FileSystemError.is(error, "FILE_EXISTS")) {
                 throw error;
@@ -558,9 +598,27 @@ export class LocalBuildStore
         return directory;
     }
 
+    /** List each image's own attachments, leaving out bundle files. */
+    async #attachments(images: readonly Digest[]): Promise<Map<Digest, PackageFile[]>> {
+        // read each image's attachments outside its bundles
+        const attachments = new Map<Digest, PackageFile[]>();
+        for (const image of images) {
+            const attached = await this.attachments(image);
+            attachments.set(
+                image,
+                attached.filter((file) => !Bundle.isPath(file.path)),
+            );
+        }
+
+        return attachments;
+    }
+
     /** Write what the images' runtimes run as packs of each build's files, the index last. */
     async #writePacked(
         images: ReadonlyMap<Digest, BuildImage>,
+        bundles: readonly Digest[],
+        attachments: ReadonlyMap<Digest, readonly PackageFile[]>,
+        attached: readonly { readonly digest: Digest; readonly bytes: Uint8Array<ArrayBuffer> }[],
         runtimes: readonly Runtime[],
         directory: string,
     ): Promise<void> {
@@ -609,7 +667,7 @@ export class LocalBuildStore
 
         // write each build's manifest at its digest, and list its wanted files that run
         const sizes: BuildLayerIndex["builds"] = {};
-        const sources = new Map<Digest, { readonly reader: BuildReader; readonly path: string }>();
+        const sources = new Map<Digest, () => Promise<Uint8Array<ArrayBuffer>>>();
         const groups: Pick<BuildLayerFile, "digest" | "size">[][] = [];
         const listed = new Map<Digest, PackageFile[]>();
         for (const { digest } of objects.filter((object) => object.kind === "manifest")) {
@@ -627,10 +685,17 @@ export class LocalBuildStore
                 .filter((file) => !sources.has(file.digest));
             const group = [...new Map(added.map((file) => [file.digest, file])).values()];
             for (const file of group) {
-                sources.set(file.digest, { reader, path: file.path });
+                sources.set(file.digest, () => reader.load(file.path));
             }
             groups.push(group);
         }
+
+        // group the unlisted blobs
+        const unlisted = attached.filter((blob) => !sources.has(blob.digest));
+        for (const blob of unlisted) {
+            sources.set(blob.digest, async () => blob.bytes);
+        }
+        groups.push(unlisted.map((blob) => ({ digest: blob.digest, size: blob.bytes.byteLength })));
 
         // write each pack: its files' bytes end to end
         const packs = BuildLayer.pack(groups, PACK_BYTES);
@@ -642,7 +707,7 @@ export class LocalBuildStore
                     sources.get(entry.digest),
                     `the packed file ${entry.digest}`,
                 );
-                loaded.push(await source.reader.load(source.path));
+                loaded.push(await source());
             }
             const bytes = new Uint8Array(await new Blob(loaded).arrayBuffer());
             await files.writeFile(join(directory, LAYER_PACKS, String(number)), bytes);
@@ -654,6 +719,8 @@ export class LocalBuildStore
         await BuildLayer.writeIndex(
             directory,
             images,
+            bundles,
+            attachments,
             sizes,
             listed,
             "pack",

@@ -215,6 +215,7 @@ test("place stored and layered files", async () => {
     await using distributor = await LocalBuildStore.temporary(environment);
     await distributor.writeLayer(
         [await imageAlone(distributor, await distributor.put(build))],
+        [],
         ["bun"],
         join(directory, "distribution"),
         "linked",
@@ -263,7 +264,7 @@ test("keep copied-up images", async () => {
     const release = await distributor.put(await written("export const answer = 42;", crypto));
     const image = await imageAlone(distributor, release);
     const distribution = join(directory, "distribution");
-    await distributor.writeLayer([image], ["bun"], distribution, "linked");
+    await distributor.writeLayer([image], [], ["bun"], distribution, "linked");
 
     // copy it up with its build in a store over the layer
     const path = join(directory, "copied");
@@ -306,7 +307,7 @@ test("keep images of owned builds once their layer is gone", async () => {
     const release = await distributor.put(await written("export const answer = 42;", crypto));
     const image = await imageAlone(distributor, release);
     const distribution = join(directory, "distribution");
-    await distributor.writeLayer([image], ["bun"], distribution, "linked");
+    await distributor.writeLayer([image], [], ["bun"], distribution, "linked");
 
     // copy up the build, then the image, in a store over the layer
     const path = join(directory, "copied");
@@ -344,7 +345,7 @@ test("keep overlay images while mounted", async () => {
     const release = await distributor.put(await written("export const answer = 42;", crypto));
     const image = await imageAlone(distributor, release);
     const distribution = join(directory, "distribution");
-    await distributor.writeLayer([image], ["bun"], distribution, "linked");
+    await distributor.writeLayer([image], [], ["bun"], distribution, "linked");
     let isKept: boolean;
     {
         await using layered = await LocalBuildStore.of({
@@ -386,7 +387,7 @@ test("pull the outputs a runtime loads once a layer is gone", async () => {
     });
     const image = await distributor.putImage(linked);
     const distribution = join(directory, "distribution");
-    await distributor.writeLayer([image], ["bun"], distribution, "linked");
+    await distributor.writeLayer([image], [], ["bun"], distribution, "linked");
     {
         await using layered = await LocalBuildStore.of({
             blobs: store.blobs,
@@ -425,12 +426,12 @@ test("relink old layer formats", async () => {
     const release = await store.put(await written("export const answer = 42;", crypto));
     const image = await imageAlone(store, release);
     const distribution = await files.makeTemporaryDirectory("test-distribution-");
-    await store.writeLayer([image], ["bun"], distribution, "linked");
+    await store.writeLayer([image], [], ["bun"], distribution, "linked");
     await files.remove(join(distribution, release));
     await files.symlink(join(distribution, "layered-4", release), join(distribution, release));
 
     // write the layer again and read the build's module through it
-    await store.writeLayer([image], ["bun"], distribution, "linked");
+    await store.writeLayer([image], [], ["bun"], distribution, "linked");
     const layeredDirectory = await files.makeTemporaryDirectory("test-layered-");
     await using layered = await LocalBuildStore.of({
         blobs: store.blobs,
@@ -464,7 +465,7 @@ test("ship builds with maps", async () => {
     );
     const release = await store.put(build);
     const distribution = join(directory, "distribution");
-    await store.writeLayer([await imageAlone(store, release)], ["bun"], distribution, "linked");
+    await store.writeLayer([await imageAlone(store, release)], [], ["bun"], distribution, "linked");
     await using layered = await LocalBuildStore.of({
         blobs: store.blobs,
         directory: join(directory, "layered"),
@@ -502,7 +503,7 @@ test("pull partial layers whole", async () => {
     const release = await distributor.put(build);
     const image = await imageAlone(distributor, release);
     const distribution = join(directory, "distribution");
-    await distributor.writeLayer([image], ["workerd"], distribution, "packed");
+    await distributor.writeLayer([image], [], ["workerd"], distribution, "packed");
     const fetch = async (input: string) => {
         const file = join(distribution, new URL(input).pathname);
 
@@ -544,7 +545,7 @@ test("read packed layers by digest", async () => {
     const release = await store.put(await written("export const answer = 42;", crypto));
     const image = await imageAlone(store, release);
     const distribution = join(directory, "distribution");
-    await store.writeLayer([image], ["workerd"], distribution, "packed");
+    await store.writeLayer([image], [], ["workerd"], distribution, "packed");
 
     // open it through assets answering the layer's files by path, as a Worker's binding does
     const fetch = async (input: string) => {
@@ -796,7 +797,7 @@ test("clone layered outputs whole into run trees", async () => {
     const root = await store.put(build);
     const image = BuildImage.of(root, { [root]: {} });
     const distribution = join(directory, "distribution");
-    await store.writeLayer([await store.putImage(image)], ["bun"], distribution, "linked");
+    await store.writeLayer([await store.putImage(image)], [], ["bun"], distribution, "linked");
     await using layered = await LocalBuildStore.of({
         blobs: store.blobs,
         directory: join(directory, "layered"),
@@ -1041,7 +1042,7 @@ test("collect layered copies", async () => {
 
             return {
                 build,
-                layer: await store.writeLinkedLayer([await imageAlone(store, build)], []),
+                layer: await store.writeLinkedLayer([await imageAlone(store, build)], [], []),
             };
         };
         rooted = await put("export const answer = 42;\n");

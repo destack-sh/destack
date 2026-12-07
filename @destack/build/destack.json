@@ -25,6 +25,10 @@
             "runtimes": ["browser"],
             "internal": true
         },
+        "./bundle": {
+            "runtimes": ["bun", "workerd"],
+            "internal": true
+        },
         "./store": {
             "runtimes": ["bun", "workerd"],
             "internal": true

@@ -1,7 +1,6 @@
 import { Digest, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Program } from "@destack/package/bun";
-import { FileSystemError } from "@destack/environment";
 import { dirname, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
@@ -420,20 +419,16 @@ async function installedDirectories(project: Project): Promise<string[]> {
             continue;
         }
         for (let directory = project.directory; ; directory = dirname(directory)) {
+            // take the nearest copy, if it is a Destack package
             const installed = join(directory, "node_modules", name);
-            const isInstalled = await files.stat(join(installed, "destack.json")).then(
-                () => true,
-                (error: unknown) => {
-                    if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-                        return false;
-                    }
-                    throw error;
-                },
-            );
-            if (isInstalled) {
-                directories.push(await files.realPath(installed));
+            if (await files.exists(installed)) {
+                if (await files.exists(join(installed, "destack.json"))) {
+                    directories.push(await files.realPath(installed));
+                }
                 break;
-            } else if (dirname(directory) === directory) {
+            }
+            // stop at the file system's root
+            else if (dirname(directory) === directory) {
                 break;
             }
         }

@@ -32,7 +32,6 @@ import {
 import { BuildStore } from "../store/index.ts";
 import type { BuildCacheOutcome } from "../cache/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
-import { BuildLink } from "../compile/link.ts";
 import { type DependencyBuild, NODE_MODULES } from "./tree.ts";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
@@ -920,18 +919,7 @@ export class WorkspacePackage {
         return await this.#image(this.root, root, members, shared);
     }
 
-    /** Link an app's image with its builtins inlined, leaving other roles' images as they are. */
-    async link(image: Digest, builtins: ReadonlyMap<string, BuildImage>): Promise<Digest> {
-        // leave builtins and libraries unlinked
-        const { role } = await this.workspace.manifest((await this.#store.image(image)).root);
-        if (role !== "app") {
-            return image;
-        }
-
-        return await BuildLink.link(image, this.#store, builtins);
-    }
-
-    /** Build an image of every member by name, linking apps. */
+    /** Build an image of every member by name. */
     async images(
         shared: WorkspaceMemberOptions,
     ): Promise<ReadonlyMap<string, { readonly build: DependencyBuild; readonly image: Digest }>> {
@@ -963,46 +951,8 @@ export class WorkspacePackage {
         // settle every build before refusing a failure
         const images = settleAll(imaged);
         await settleAll<unknown>([images, installed]);
-        const made = new Map(await images);
 
-        // link each app with its closure's builtins and the host's
-        const hosted = await this.hosted();
-        const linked = await Promise.all(
-            this.members.map(async (member) => {
-                // leave a builtin's and a library's image as it is
-                const { build, image } = found(made, member.name);
-                if ((await this.workspace.manifest(build.manifest)).role !== "app") {
-                    return [member.name, { build, image }] as const;
-                }
-
-                // collect the builtin images the app runs with
-                const builtins = new Map(hosted);
-                for (const each of this.#closureOf(member)) {
-                    const required = found(made, each.name);
-                    if (
-                        (await this.workspace.manifest(required.build.manifest)).role === "builtin"
-                    ) {
-                        builtins.set(each.name, await this.#store.image(required.image));
-                    }
-                }
-
-                return [member.name, { build, image: await this.link(image, builtins) }] as const;
-            }),
-        );
-
-        return new Map(linked);
-    }
-
-    /** Read the host's builtin images by package name. */
-    async hosted(): Promise<Map<string, BuildImage>> {
-        return new Map(
-            await Promise.all(
-                this.workspace.host.map(
-                    async (each) =>
-                        [(await this.workspace.manifest(each.root)).package.name, each] as const,
-                ),
-            ),
-        );
+        return new Map(await images);
     }
 
     /** Store every npm package the members install once, in the mode of the workspace's version. */

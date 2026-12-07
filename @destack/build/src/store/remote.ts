@@ -128,7 +128,7 @@ export class RemoteBuildStore {
         await response.body?.cancel();
     }
 
-    /** Push images' objects and their builds' attached files, writing what the server lacks. */
+    /** Push images with their attachments. */
     async push(
         store: Pick<
             BuildStore,
@@ -137,13 +137,13 @@ export class RemoteBuildStore {
         images: readonly Digest[],
         signal?: AbortSignal,
     ): Promise<void> {
-        // list every image's objects, files first, and the files each build attached
+        // list the objects and attachments
         const roots = images.map((digest) => ({ kind: "image", digest }) as const);
         const objects = await BuildObject.of(store, roots);
-        const manifests = objects.filter((object) => object.kind === "manifest");
+        const subjects = objects.filter((object) => BuildObject.isSubject(object));
         const attachments = new Map(
             await Promise.all(
-                manifests.map(
+                subjects.map(
                     async ({ digest }) => [digest, await store.attachments(digest)] as const,
                 ),
             ),
@@ -163,10 +163,11 @@ export class RemoteBuildStore {
         objects: readonly BuildObject[],
         attachments: ReadonlyMap<Digest, readonly PackageFile[]>,
     ): BuildObject[][] {
-        // count each object's length in the tarball, with the records of a manifest's attachments
+        // count each object's length
         const length = (object: BuildObject) => {
-            const carried =
-                object.kind === "manifest" ? (attachments.get(object.digest) ?? []) : [];
+            const carried = BuildObject.isSubject(object)
+                ? (attachments.get(object.digest) ?? [])
+                : [];
             const records = carried.map((file) => {
                 const record = BuildAttachment.bytes({ subject: object.digest, file });
 
@@ -199,12 +200,12 @@ export class RemoteBuildStore {
         attachments: ReadonlyMap<Digest, readonly PackageFile[]>,
         signal: AbortSignal | undefined,
     ): Promise<void> {
-        // ask which objects the server has, sending each build with attachments, which a layer may hold alone
+        // send what the server lacks
         const stored = await this.complete(objects);
         const lacking = objects.filter(
             (object, index) =>
                 stored[index] !== true ||
-                (object.kind === "manifest" && found(attachments, object.digest).length > 0),
+                (BuildObject.isSubject(object) && found(attachments, object.digest).length > 0),
         );
 
         // send each file past a pack in parts first, so every build's files arrive before it
@@ -216,10 +217,10 @@ export class RemoteBuildStore {
         // write the others in order, in uploads of at most the write limit
         const whole = lacking.filter((object) => !RemoteBuildStore.#isParted(object));
         for (const batch of RemoteBuildStore.batches(whole, attachments)) {
-            // send each build's attachments after the objects that record it
+            // send attachments after their subjects
             signal?.throwIfAborted();
             const carried = batch.flatMap((object) =>
-                object.kind === "manifest"
+                BuildObject.isSubject(object)
                     ? found(attachments, object.digest).map((file) => ({
                           subject: object.digest,
                           file,
