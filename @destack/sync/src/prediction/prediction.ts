@@ -637,14 +637,14 @@ export class Prediction {
         return counts;
     }
 
-    /** Follow how many mutations are pending, recounting after commits that may change it. */
+    /** Follow how many mutations are pending. */
     async *waiting(database: DatabaseConnection, signal: AbortSignal): AsyncGenerator<number> {
-        // recount after commits writing the mutations or the replicas' positions
+        // recount after writes to these tables
         const read = [mutation, replicaPosition].map((table) => table[TABLE].sqlName);
         const isWritten = async (tables: ReadonlySet<string>) =>
             read.some((table) => tables.has(table));
 
-        // count the pending mutations as a push reads them
+        // count the pending mutations
         while (!signal.aborted) {
             const { generation } = database.state.commits;
             const [counted] = await database
@@ -656,10 +656,11 @@ export class Prediction {
             // wait for the next such commit
             await database.log.waitUntil(isWritten, signal, generation);
         }
+        signal.throwIfAborted();
     }
 
-    /** Wait until a committed mutation is pending, returning false once the signal aborts. */
-    wait(database: DatabaseConnection, signal: AbortSignal): Promise<boolean> {
+    /** Wait until a committed mutation is pending. */
+    wait(database: DatabaseConnection, signal: AbortSignal): Promise<void> {
         return database.log.waitUntil(
             async () => (await this.pending(database, { limit: 1 })).length > 0,
             signal,

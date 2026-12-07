@@ -320,7 +320,7 @@ export async function openReplica(options: {
     readonly simulation: Simulation;
     /** The tables, the project's by default. */
     readonly tables?: Database | readonly Table[];
-}): Promise<DatabaseConnection> {
+}): Promise<TestDatabase["database"]> {
     // create it in the test's world, closing it after the test
     const { simulation, tables = TABLES } = options;
     const environment = simulation.environment(DATABASE_NODE);

@@ -466,7 +466,7 @@ test("follow pending mutations", async () => {
     await pushed(client, prediction, 2);
     await settled(1);
     stopping.abort();
-    await following;
+    await expect(following).rejects.toBe(stopping.signal.reason);
 
     // count after each commit: three added, then the acknowledgement and the rejection one by one
     expect(counts).toEqual([0, 1, 2, 3, 2, 1]);

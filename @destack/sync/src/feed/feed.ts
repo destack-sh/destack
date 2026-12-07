@@ -33,7 +33,7 @@ import { Dataflow, type DataflowInspection } from "../dataflow/dataflow.ts";
 import { PAGE_SIZE } from "../dataflow/selection.ts";
 import { Run } from "../dataflow/run.ts";
 import { Memo, type Cache, type Window } from "../dataflow/cache.ts";
-import { Clock, type Scheduler, Telemetry, untilAborted } from "@destack/environment";
+import { Clock, Notify, type Scheduler, Telemetry, abortable } from "@destack/environment";
 
 /** The default count of recent changes a feed stores in memory. */
 const FEED_CHANGES = 10_000;
@@ -83,10 +83,8 @@ export class Feed implements Cache {
     readonly heartbeat: number;
     /** What a replica knows of its source. */
     readonly upstream: Upstream | undefined;
-    /** The signal ending every caught-up stream's wait for its next heartbeat at once. */
-    #beating = new AbortController();
-    /** The beats so far, which streams compare to repeat a beat they missed. */
-    #beats = 0;
+    /** The beats of the caught-up streams. */
+    readonly beats = new Notify();
     /** The recent changes in commit order. */
     #changes: Change[];
     /** The sequence before the oldest stored change. */
@@ -169,19 +167,9 @@ export class Feed implements Cache {
         this.heartbeat = options.heartbeat ?? HEARTBEAT_MILLISECONDS;
     }
 
-    /** The signal ending caught-up streams' current wait for their heartbeat. */
-    get beating(): AbortSignal {
-        return this.#beating.signal;
-    }
-
     /** The logged tables subscribers may read. */
     get tables(): readonly Table[] {
         return this.#tables;
-    }
-
-    /** The beats so far. */
-    get beats(): number {
-        return this.#beats;
     }
 
     /** The database's clock, which the feed's streams and decisions run at. */
@@ -197,31 +185,15 @@ export class Feed implements Cache {
     /** Beat at each heartbeat of the feed's clock until the reading stops. */
     async #beat(signal: AbortSignal): Promise<void> {
         for (;;) {
-            // wait a heartbeat, ending with the reading
-            const isBeating = await this.clock.sleep(this.heartbeat, signal).then(
-                () => true,
-                (error: unknown) => {
-                    if (!signal.aborted) {
-                        throw error;
-                    }
-
-                    return false;
-                },
-            );
-            if (!isBeating) {
-                return;
-            }
+            await this.clock.sleep(this.heartbeat, signal);
             this.beat();
         }
     }
 
     /** Make every caught-up stream publish its position now, as each heartbeat does. */
     beat(): void {
-        // count the beat, and end the caught-up streams' wait with a fresh signal for the next
-        const beating = this.#beating;
-        this.#beats++;
-        this.#beating = new AbortController();
-        beating.abort();
+        // notify the caught-up streams
+        this.beats.notify();
     }
 
     /** Describe the feed. */
@@ -411,11 +383,13 @@ export class Feed implements Cache {
             () => undefined,
         );
         this.#uses.set(key, settled);
-        void settled.then(() => {
-            if (this.#uses.get(key) === settled) {
-                this.#uses.delete(key);
-            }
-        });
+        settled
+            .then(() => {
+                if (this.#uses.get(key) === settled) {
+                    this.#uses.delete(key);
+                }
+            })
+            .catch(reportError);
 
         return running;
     }
@@ -596,6 +570,7 @@ export class Feed implements Cache {
                 // wait for a change of the rows it reads or the rows deciding them
                 await this.next(read.sequence, signal, read.routes);
             }
+            signal.throwIfAborted();
         } finally {
             this.#leave();
         }
@@ -771,11 +746,12 @@ export class Feed implements Cache {
         followed.handlers.add(apply);
         try {
             // read the row now, then hand changes until aborted, watching anew once a watch ends
-            void this.#watch();
+            let watching = this.#watch();
             const [row] = await Subscription.requests(this.database, [key]);
             apply(row);
-            while (!signal.aborted) {
-                await untilAborted(this.#watch(), signal);
+            for (;;) {
+                await abortable(watching, signal);
+                watching = this.#watch();
             }
         } finally {
             // stop the watch once its last follower leaves
@@ -809,7 +785,7 @@ export class Feed implements Cache {
         this.#requesting = requesting;
         const table = subscriptionTable[TABLE].sqlName;
         try {
-            await this.database.log.waitUntil(async (committed) => {
+            const watching = this.database.log.waitUntil(async (committed) => {
                 // read every followed request at once and hand each row to its followers
                 if (committed.has(table) && this.#requests.size > 0) {
                     const keys = [...this.#requests.values()].map((followed) => followed.key);
@@ -824,6 +800,13 @@ export class Feed implements Cache {
 
                 return this.#requests.size === 0;
             }, requesting.signal);
+
+            // end once stopped
+            await watching.catch((error: unknown) => {
+                if (error !== requesting.signal.reason) {
+                    throw error;
+                }
+            });
         } finally {
             // forget this watch unless a later one replaced it
             if (this.#requesting === requesting) {
@@ -935,7 +918,7 @@ export class Feed implements Cache {
         this.#failure = undefined;
         const fail = (error: unknown) => {
             // report the failure to this reading's subscribers
-            if (this.#reading === reading) {
+            if (this.#reading === reading && error !== reading.signal.reason) {
                 this.#failure =
                     error instanceof Error
                         ? error

@@ -264,7 +264,11 @@ export class Run {
                 return byKey;
             });
             for (const [key] of batch) {
-                void this.#cache.rows.share(sequence, key, async () => found(await grouped, key));
+                // handle each shared failure
+                const shared = this.#cache.rows.share(sequence, key, async () =>
+                    found(await grouped, key),
+                );
+                shared.catch(() => undefined);
             }
         }
 
@@ -394,14 +398,20 @@ export class Run {
 
             // share each partition's window
             for (const [index, segment] of batch.entries()) {
-                void this.#cache.windows.share(this.position.sequence, read(segment), async () => {
-                    const window = (await windows)[index];
-                    if (window === undefined) {
-                        throw new RangeError("a ranked read is missing one of its windows");
-                    }
+                // handle each shared failure
+                const shared = this.#cache.windows.share(
+                    this.position.sequence,
+                    read(segment),
+                    async () => {
+                        const window = (await windows)[index];
+                        if (window === undefined) {
+                            throw new RangeError("a ranked read is missing one of its windows");
+                        }
 
-                    return { rows: window, until: await this.#audience.until() };
-                });
+                        return { rows: window, until: await this.#audience.until() };
+                    },
+                );
+                shared.catch(() => undefined);
             }
         }
     }

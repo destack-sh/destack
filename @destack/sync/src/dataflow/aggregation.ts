@@ -403,11 +403,13 @@ export class Aggregation extends Pipeline {
         reading: TallyReading,
         only?: Readonly<Record<string, Scalar>>,
     ): Promise<Map<string, Tally>> {
-        // read the node's and the audience's changes up to the head
+        // take the known head, else the run's position
         const node = this.node;
         const audience = this.context.audience;
         const position = run.position.sequence;
-        const head = (await run.database.log.position()).sequence;
+        const head = ((await run.database.log.known()) ?? run.position).sequence;
+
+        // read the node's and the audience's changes up to the head
         const counted = [{ table: node.table, scopes: node.scopes }];
         const changes = await this.context.changesThrough(
             [...counted, ...audience.watches],

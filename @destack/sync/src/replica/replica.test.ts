@@ -102,7 +102,7 @@ test("follow and promote a scope", async () => {
     // follow until the replica has the renamed note, confirming each awaited position
     const controller = new AbortController();
     const { following, confirmed } = followConfirmed(notes, local, source, feed, controller.signal);
-    expect(await confirmed()).toBe(true);
+    await confirmed();
 
     // record the replica synced, storing the scope's notes and no other table, for no reader without a subscription
     expect([
@@ -121,7 +121,7 @@ test("follow and promote a scope", async () => {
     await source.transaction(
         async (transaction) => await transaction.delete(note).where(eq(note.id, "b")),
     );
-    expect(await confirmed()).toBe(true);
+    await confirmed();
     controller.abort();
     await simulation.wait(following);
 
@@ -155,26 +155,21 @@ test("record the watermarks of replicated writes", async () => {
     const watermark = { scope: "universe", log: LOG, epoch: "epoch", sequence: 4 };
     const controller = new AbortController();
     const { following, confirmed } = followConfirmed(notes, local, source, feed, controller.signal);
-    expect(await confirmed()).toBe(true);
+    await confirmed();
     await source.transaction(async (transaction) => {
         await transaction.insert(note).values(first);
         transaction.log.attribute({ subject: "ada" }, [watermark]);
     });
-    expect(await confirmed()).toBe(true);
+    await confirmed();
     controller.abort();
     await simulation.wait(following);
 
     // record the watermark on the replica's write
-    const reading = new AbortController();
-    const [page] = await Array.fromAsync(
-        local.log.follow({ tables: [note], after: 0 }, reading.signal),
-        (read) => {
-            reading.abort();
-
-            return read;
-        },
+    const pages = local.log.follow({ tables: [note], after: 0 }, new AbortController().signal);
+    const page = await pages.next();
+    const transactions = (page.done === true ? [] : page.value.changes).flatMap(
+        (change) => change.transaction ?? [],
     );
-    const transactions = (page?.changes ?? []).flatMap((change) => change.transaction ?? []);
     expect(await local.log.after(transactions)).toEqual([watermark]);
 });
 
@@ -204,9 +199,7 @@ test("delete unreplicated rows", async () => {
             { synced: () => {} },
         );
         const signal = AbortSignal.timeout(5000);
-        expect(await new ReplicaSet(local).wait("inbox", await source.log.position(), signal)).toBe(
-            true,
-        );
+        await new ReplicaSet(local).wait("inbox", await source.log.position(), signal);
         controller.abort();
         await simulation.wait(following);
 
@@ -313,7 +306,7 @@ test("refuse publishing back", async () => {
         { synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
-    expect(await new ReplicaSet(other).wait("inbox", await home.log.position(), signal)).toBe(true);
+    await new ReplicaSet(other).wait("inbox", await home.log.position(), signal);
     controller.abort();
     await simulation.wait(following);
 
@@ -396,10 +389,8 @@ test("replicate several scopes", async () => {
     );
     const head = await source.log.position();
     const signal = AbortSignal.timeout(5000);
-    const arrived = [
-        await new ReplicaSet(local).wait("inbox", head, signal),
-        await new ReplicaSet(local).wait("archive", head, signal),
-    ];
+    await new ReplicaSet(local).wait("inbox", head, signal);
+    await new ReplicaSet(local).wait("archive", head, signal);
     controller.abort();
     await simulation.wait(following);
 
@@ -414,11 +405,10 @@ test("replicate several scopes", async () => {
     new ReplicaSet(local).mark(merged, head);
     const live = await new ReplicaSet(local).stale("notes", scopes, LAG);
     expect([
-        arrived,
         (await local.select({ id: note.id }).from(note).orderBy(asc(note.id))).map((row) => row.id),
         silent,
         live,
-    ]).toEqual([[true, true], ["a", "b"], ["inbox", "archive", undefined, "universe"], undefined]);
+    ]).toEqual([["a", "b"], ["inbox", "archive", undefined, "universe"], undefined]);
 });
 
 test("promote replicated scope rows", async () => {
@@ -527,9 +517,7 @@ test("replicate a whole database", async () => {
         { synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
-    expect(await new ReplicaSet(target).wait("database", await source.log.position(), signal)).toBe(
-        true,
-    );
+    await new ReplicaSet(target).wait("database", await source.log.position(), signal);
     await source.transaction(
         async (transaction) =>
             await transaction
@@ -545,9 +533,7 @@ test("replicate a whole database", async () => {
                 .insert(machineKey)
                 .values({ id: "k", scope: "inbox", wrapped: "source:k" }),
     );
-    expect(await new ReplicaSet(target).wait("database", await source.log.position(), signal)).toBe(
-        true,
-    );
+    await new ReplicaSet(target).wait("database", await source.log.position(), signal);
     controller.abort();
     await simulation.wait(following);
 
@@ -603,9 +589,7 @@ test("follow in fixed statements", async () => {
                 await transaction.insert(note).values({ ...first, id: `followed-${index}` }),
         );
         const committed = await source.log.position();
-        expect(
-            await new ReplicaSet(local).wait(notes.scope, committed, AbortSignal.timeout(5000)),
-        ).toBe(true);
+        await new ReplicaSet(local).wait(notes.scope, committed, AbortSignal.timeout(5000));
         costs.push(
             (await Recording.read(simulation.telemetry))
                 .since(before)
@@ -725,9 +709,7 @@ test("keep unchanged positions", async () => {
         { synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
-    expect(await new ReplicaSet(local).wait("inbox", await source.log.position(), signal)).toBe(
-        true,
-    );
+    await new ReplicaSet(local).wait("inbox", await source.log.position(), signal);
     controller.abort();
     await simulation.wait(following);
     const work = new Replica({ name: "work", scope: "inbox", tables: [project, task] });
@@ -963,17 +945,13 @@ test("arrive through a replica", async () => {
         );
 
     // read no position of an unreplicated scope
-    expect([await ReplicaSet.isReplicated(local.snapshot(), "inbox"), await confirm()]).toEqual([
-        false,
-        false,
-    ]);
+    expect(await ReplicaSet.isReplicated(local.snapshot(), "inbox")).toBe(false);
+    await expect(confirm()).rejects.toHaveProperty("name", "TimeoutError");
 
     // wait until a complete page arrives at the position
     await notes.register(local);
-    expect([await ReplicaSet.isReplicated(local.snapshot(), "inbox"), await confirm()]).toEqual([
-        true,
-        false,
-    ]);
+    expect(await ReplicaSet.isReplicated(local.snapshot(), "inbox")).toBe(true);
+    await expect(confirm()).rejects.toHaveProperty("name", "TimeoutError");
     await replicate(notes, local, [
         {
             reset: true,
@@ -982,7 +960,7 @@ test("arrive through a replica", async () => {
             position: { log: LOG, epoch, sequence: 5 },
         },
     ]);
-    expect(await confirm()).toBe(true);
+    await confirm();
 
     // refuse an older epoch
     await replicate(notes, local, [
@@ -1212,13 +1190,11 @@ test("nest retained measures", async () => {
         controller.signal,
         { synced: () => {} },
     );
-    expect(
-        await new ReplicaSet(local).wait(
-            "inbox",
-            await source.log.position(),
-            AbortSignal.timeout(5000),
-        ),
-    ).toBe(true);
+    await new ReplicaSet(local).wait(
+        "inbox",
+        await source.log.position(),
+        AbortSignal.timeout(5000),
+    );
     controller.abort();
     await simulation.wait(following);
 
@@ -1269,9 +1245,7 @@ test("replicate binary columns", async () => {
         { synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
-    expect(await new ReplicaSet(local).wait("inbox", await source.log.position(), signal)).toBe(
-        true,
-    );
+    await new ReplicaSet(local).wait("inbox", await source.log.position(), signal);
     controller.abort();
     await simulation.wait(following);
 
@@ -1329,9 +1303,7 @@ test("resume an ended stream", async () => {
             await transaction.update(note).set({ title: "Renamed" }).where(eq(note.id, "a")),
     );
     const signal = AbortSignal.timeout(5000);
-    expect(await new ReplicaSet(local).wait("inbox", await source.log.position(), signal)).toBe(
-        true,
-    );
+    await new ReplicaSet(local).wait("inbox", await source.log.position(), signal);
     controller.abort();
     await simulation.wait(following);
 
@@ -1940,9 +1912,7 @@ test("replicate nested scopes", async () => {
     );
     const signal = AbortSignal.timeout(5000);
     const tags = async () => {
-        expect(await new ReplicaSet(local).wait("inbox", await source.log.position(), signal)).toBe(
-            true,
-        );
+        await new ReplicaSet(local).wait("inbox", await source.log.position(), signal);
 
         return (await local.select().from(tag).orderBy(asc(tag.id))).map((row) => [
             row.id,
@@ -2365,6 +2335,7 @@ async function waitsLeftAfter(end: "stop" | "failure") {
         controller.abort();
     }
     const outcome = await simulation.wait(following);
+    await local.close();
 
     return { outcome, waits: simulation.clock.fail(new Error("the test ended")) };
 }
@@ -2575,14 +2546,13 @@ async function syncLabels(
         controller.signal,
         { synced: () => {} },
     );
-    const isSynced = await new ReplicaSet(local).wait(
+    await new ReplicaSet(local).wait(
         labels.scope,
         await source.log.position(),
         AbortSignal.timeout(5000),
     );
     controller.abort();
     await following;
-    expect(isSynced).toBe(true);
 }
 
 /** Units with a predefined row every database stores. */

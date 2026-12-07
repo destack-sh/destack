@@ -55,7 +55,7 @@ import { Filter } from "../dataflow/filter.ts";
 import { Run } from "../dataflow/run.ts";
 import { Trace, type Group, type Upstream } from "../dataflow/upstream.ts";
 import { scopeTable } from "../scope/table.ts";
-import { exceptionAttributes, RetryPolicy, Telemetry } from "@destack/environment";
+import { exceptionAttributes, Backoff, RetryPolicy, Telemetry } from "@destack/environment";
 import {
     replica,
     replicaScope,
@@ -371,13 +371,13 @@ export class Replica {
         };
     }
 
-    /** Wait until the replica reflects its home up to a position, or the signal aborts. */
+    /** Wait until the replica reflects its home up to a position. */
     async wait(
         database: DatabaseConnection,
         position: LogPosition,
         signal: AbortSignal,
-    ): Promise<boolean> {
-        return await new ReplicaSet(database).waitAt([this], position, signal);
+    ): Promise<void> {
+        await new ReplicaSet(database).waitAt([this], position, signal);
     }
 
     /** Report whether the database stores the replica's record. */
@@ -1081,9 +1081,16 @@ export class Replica {
                 ),
         );
         let isSynced = false;
-        let lapses = 0;
-        let refusals = 0;
-        let losses = 0;
+        const { clock } = database.state;
+        const lapses = new Backoff(LAPSE_RETRY, clock, (failures) =>
+            RetryPolicy.draw(`${this.name} ${this.scope} ${failures}`),
+        );
+        const refusals = new Backoff(REFUSAL_RETRY, clock, (failures) =>
+            RetryPolicy.draw(`${this.name} ${this.scope} refused ${failures}`),
+        );
+        const losses = new Backoff(LOSS_RETRY, clock, (failures) =>
+            RetryPolicy.draw(`${this.name} ${this.scope} lost ${failures}`),
+        );
         let changes = 0;
         try {
             while (!signal.aborted) {
@@ -1162,32 +1169,26 @@ export class Replica {
 
                 // back off before following again as a follower its issuer refuses, logging the first refusal
                 if (isRefused) {
-                    refusals += 1;
-                    if (refusals === 1) {
+                    refusals.fail();
+                    if (refusals.failures === 1) {
                         this.#scope(database).log.warn("destack.replica.refused", {
                             "destack.replica.name": this.name,
                             "destack.replica.scope": this.scope,
                         });
                     }
-                    const { clock } = database.state;
-                    const drawn = RetryPolicy.draw(
-                        `${this.name} ${this.scope} refused ${refusals}`,
-                    );
-                    await RetryPolicy.pause(REFUSAL_RETRY, refusals, clock, signal, () => drawn);
+                    await refusals.wait(signal);
                 }
                 // back off before resuming a source lost before any page, logging the first loss
                 else if (!isReceived && isLost) {
-                    losses += 1;
-                    if (losses === 1) {
+                    losses.fail();
+                    if (losses.failures === 1) {
                         this.#scope(database).log.warn("destack.replica.lost", {
                             "destack.replica.name": this.name,
                             "destack.replica.scope": this.scope,
                             "error.message": lost,
                         });
                     }
-                    const { clock } = database.state;
-                    const drawn = RetryPolicy.draw(`${this.name} ${this.scope} lost ${losses}`);
-                    await RetryPolicy.pause(LOSS_RETRY, losses, clock, signal, () => drawn);
+                    await losses.wait(signal);
                 }
                 // reject a stream that ends without a page, other than one whose credential lapsed
                 else if (!isReceived && !isLapsed && !signal.aborted) {
@@ -1196,35 +1197,30 @@ export class Replica {
                         `could not read a page from the source of '${this.scope}' before the stream ended`,
                     );
                 }
-                // fail once the source lapses every fresh credential
-                else if (
-                    !isReceived &&
-                    isLapsed &&
-                    !RetryPolicy.isRetried(LAPSE_RETRY, lapses + 1)
-                ) {
-                    throw SyncError.of(
-                        "CREDENTIAL_UNAUTHENTICATED",
-                        `authentication required: the source of '${this.scope}' lapsed fresh credentials before any page after ${lapses + 1} attempts`,
-                    );
-                }
                 // back off before resuming a stream whose fresh credential lapsed before any page
                 else if (!isReceived && isLapsed) {
-                    lapses += 1;
-                    const { clock } = database.state;
-                    const drawn = RetryPolicy.draw(`${this.name} ${this.scope} ${lapses}`);
-                    await RetryPolicy.pause(LAPSE_RETRY, lapses, clock, signal, () => drawn);
+                    const isRetried = lapses.fail();
+
+                    // fail once every fresh credential lapses
+                    if (!isRetried) {
+                        throw SyncError.of(
+                            "CREDENTIAL_UNAUTHENTICATED",
+                            `authentication required: the source of '${this.scope}' lapsed fresh credentials before any page after ${lapses.failures} attempts`,
+                        );
+                    }
+                    await lapses.wait(signal);
                 }
                 // resume at once after a stream that delivered pages, logging a follower restored
                 else {
-                    if (refusals > 0 || losses > 0) {
+                    if (refusals.failures > 0 || losses.failures > 0) {
                         this.#scope(database).log.info("destack.replica.restored", {
                             "destack.replica.name": this.name,
                             "destack.replica.scope": this.scope,
                         });
                     }
-                    lapses = 0;
-                    refusals = 0;
-                    losses = 0;
+                    lapses.reset();
+                    refusals.reset();
+                    losses.reset();
                 }
             }
         } catch (error) {

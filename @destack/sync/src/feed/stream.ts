@@ -6,7 +6,7 @@ import { Node } from "../query/node.ts";
 import type { Audience } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
 import type { Feed, FeedOptions } from "./feed.ts";
-import type { Clock } from "@destack/environment";
+import { type Clock, Notify } from "@destack/environment";
 import { SyncError } from "../error/error.ts";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
@@ -34,8 +34,8 @@ export class Stream {
     #evaluation: Evaluation;
     /** The shortest time between two pages at the head. */
     readonly #every: number | undefined;
-    /** Wakes the stream's wait once a subscriber moves it to other queries or beats it. */
-    #waking = new AbortController();
+    /** The moves of the stream to other queries, and its beats. */
+    readonly #moves = new Notify();
     /** The last advance the stream took, with the evaluation that decided it. */
     #taken: { readonly evaluation: Evaluation; readonly index: number } | undefined;
     /** The feed's beats when the stream last published, a later one making it publish again. */
@@ -63,27 +63,20 @@ export class Stream {
         this.#queries = queries;
         this.#audience = audience;
         this.#evaluation = new Evaluation(feed, queries, audience);
-        this.#lastBeat = feed.beats;
+        this.#lastBeat = feed.beats.rounds;
     }
 
     /** Move the stream to other queries at its next position, waking its wait. */
     reshape(queries: Readonly<Record<string, Query>>, parameters?: JsonObject): void {
         // record the queries, then wake the wait
         this.#requested = { queries, ...(parameters === undefined ? {} : { parameters }) };
-        this.#wake();
+        this.#moves.notify();
     }
 
     /** Make the stream publish its position at its next decision, as a feed's heartbeat does. */
     beat(): void {
         this.#isBeaten = true;
-        this.#wake();
-    }
-
-    /** Wake the stream's wait with a fresh signal for the next. */
-    #wake(): void {
-        const waking = this.#waking;
-        this.#waking = new AbortController();
-        waking.abort();
+        this.#moves.notify();
     }
 
     /** Key the tables some queries read, in order. */
@@ -325,7 +318,7 @@ export class Stream {
 
             // join the shared evaluation, taking its advances from the position afresh once it is another
             this.#evaluation = this.#feed.join(this.#evaluation, position);
-            const beats = this.#feed.beats;
+            const beats = this.#feed.beats.rounds;
             const isBeaten = this.#isBeaten;
             this.#isBeaten = false;
             const taken = this.#taken?.evaluation === this.#evaluation ? this.#taken.index : 0;
@@ -365,13 +358,13 @@ export class Stream {
                 else if (
                     sequence === position.sequence &&
                     this.#requested === undefined &&
-                    this.#feed.beats === this.#lastBeat &&
+                    this.#feed.beats.rounds === this.#lastBeat &&
                     !this.#isBeaten
                 ) {
                     const woken = AbortSignal.any([
                         waking,
-                        this.#feed.beating,
-                        this.#waking.signal,
+                        this.#feed.beats.signal,
+                        this.#moves.signal,
                     ]);
                     await this.#evaluation.wait(sequence, woken, this.#scopes);
                     hasWaited = true;

@@ -27,7 +27,7 @@ import { schema, canonicalize, found } from "@destack/schema";
 import { PublicationAudience, type SubscriptionRecord } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
 import { scopeTable } from "../scope/table.ts";
-import { untilAborted } from "@destack/environment";
+import { abortable, abortTrace } from "@destack/environment";
 import {
     replica,
     replicaScope,
@@ -411,11 +411,10 @@ export class ReplicaSet {
     }
 
     /** Wait until the replicas including a scope reflect its home up to a position. */
-    async wait(scope: string, position: LogPosition, signal: AbortSignal): Promise<boolean> {
-        // read the replicas including the scope, again at each mark while none does
+    async wait(scope: string, position: LogPosition, signal: AbortSignal): Promise<void> {
+        // read the replicas of the scope
         let replicas = await this.including(scope);
-
-        return await this.waitMarked(async () => {
+        await this.waitMarked(async () => {
             if (replicas.length === 0) {
                 replicas = await this.including(scope);
             }
@@ -426,19 +425,21 @@ export class ReplicaSet {
 
     /** Wait until the replicas reach each watermark of their scopes. */
     async waitAfter(watermarks: readonly Watermark[], signal: AbortSignal): Promise<void> {
+        const site = abortTrace.begin();
         const { clock } = this.database.state.environment;
         for (const watermark of watermarks) {
-            // wait for the scope's replicas, refusing one still behind
+            // wait for the scope's replicas
             const replicas = await this.including(watermark.scope);
             const bounded = AbortSignal.any([signal, clock.timeout(AFTER_TIMEOUT_MILLISECONDS)]);
-            const isBehind =
-                replicas.length > 0 && !(await this.waitAt(replicas, watermark, bounded));
-            signal.throwIfAborted();
-            if (isBehind) {
-                throw SyncError.of(
-                    "REPLICA_UNAVAILABLE",
-                    `replica of '${watermark.scope}' is unavailable: behind sequence ${watermark.sequence}`,
-                );
+            if (replicas.length > 0) {
+                await this.waitAt(replicas, watermark, bounded).catch((error: unknown) => {
+                    abortTrace.throwIfAborted(signal, site);
+                    throw SyncError.of(
+                        "REPLICA_UNAVAILABLE",
+                        `replica of '${watermark.scope}' is unavailable: behind sequence ${watermark.sequence}`,
+                        { cause: error },
+                    );
+                });
             }
         }
     }
@@ -448,28 +449,29 @@ export class ReplicaSet {
         replicas: readonly { readonly name: string; readonly scope: string }[],
         position: LogPosition,
         signal: AbortSignal,
-    ): Promise<boolean> {
-        return await this.waitMarked(() => this.isAt(replicas, position), signal);
+    ): Promise<void> {
+        await this.waitMarked(() => this.isAt(replicas, position), signal);
     }
 
-    /** Check now and at each mark change, until the check passes or the signal aborts. */
-    async waitMarked(check: () => Promise<boolean>, signal: AbortSignal): Promise<boolean> {
+    /** Wait until a check passes, checking at each mark change. */
+    async waitMarked(check: () => Promise<boolean>, signal: AbortSignal): Promise<void> {
+        // record where the wait begins
+        const site = abortTrace.begin();
         const { database } = this;
         while (!signal.aborted) {
-            // watch the marks from before the check, so no change passes unseen
+            // watch the marks before the check
             const changed = Promise.withResolvers<void>();
             const unwatch = database.tracker.watchMarked(() => changed.resolve());
             try {
                 if (await check()) {
-                    return true;
+                    return;
                 }
-                await untilAborted(changed.promise, signal);
+                await abortable(changed.promise, signal);
             } finally {
                 unwatch();
             }
         }
-
-        return false;
+        abortTrace.throwIfAborted(signal, site);
     }
 
     /** Report whether some replicas arrived at a position, skipping those of other logs. */
@@ -477,7 +479,7 @@ export class ReplicaSet {
         replicas: readonly { readonly name: string; readonly scope: string }[],
         position: LogPosition,
     ): Promise<boolean> {
-        // require each replica following the position's log to have reached it, and one at least
+        // require each replica of the position's log to reach it
         const homes = await this.homes(replicas);
         const following = homes.filter(
             ({ home }) => home === undefined || home.log === position.log,
@@ -636,19 +638,25 @@ export class ReplicaSet {
         }
     }
 
-    /** Wait until a publication's replicas of some scopes are live, answering one still stale. */
+    /** Wait until a publication's replicas are live. */
     async waitLive(
         publication: string,
         scopes: readonly string[],
         lag: number,
         signal: AbortSignal,
     ): Promise<string | undefined> {
+        // check the scopes
         let stale: string | undefined;
-        await this.waitMarked(async () => {
+        const waiting = this.waitMarked(async () => {
             stale = await this.stale(publication, scopes, lag);
 
             return stale === undefined;
         }, signal);
+        await waiting.catch((error: unknown) => {
+            if (error !== signal.reason) {
+                throw error;
+            }
+        });
 
         return stale;
     }
