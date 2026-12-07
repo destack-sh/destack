@@ -269,22 +269,14 @@ export const Position = {
             return () => undefined;
         }
 
-        // open after the point in the writing direction and below it, else before and above it
-        const width = content.offsetWidth;
-        const height = content.offsetHeight;
-        const isRightToLeft = getComputedStyle(content).direction === "rtl";
-        const isBefore = isRightToLeft
-            ? point.x - width >= EDGE
-            : point.x + width > view.clientWidth - EDGE;
-        const isAbove = point.y + height > view.clientHeight - EDGE;
-        const left = isBefore ? point.x - width : point.x;
-        const top = isAbove ? point.y - height : point.y;
-
-        // write the position over the point's, away from the screen's edges
-        content.style.left = `${String(clamp(left, EDGE, view.clientWidth - width - EDGE))}px`;
-        content.style.top = `${String(clamp(top, EDGE, view.clientHeight - height - EDGE))}px`;
+        // fit it now, and anew as its content renders or changes its size
+        const fitting = () => fitAt(content, point, view);
+        fitting();
+        const observer = new ResizeObserver(fitting);
+        observer.observe(content);
 
         return () => {
+            observer.disconnect();
             content.style.removeProperty("left");
             content.style.removeProperty("top");
         };
@@ -497,4 +489,22 @@ function usesOf(rule: HTMLStyleElement): number {
     }
 
     return Number(uses);
+}
+
+/** Place an overlay after a point and below it, else before and above it, inside the viewport. */
+function fitAt(content: HTMLElement, point: Point, view: HTMLElement): void {
+    // open after the point in the writing direction and below it, else before and above it
+    const width = content.offsetWidth;
+    const height = content.offsetHeight;
+    const isRightToLeft = getComputedStyle(content).direction === "rtl";
+    const isBefore = isRightToLeft
+        ? point.x - width >= EDGE
+        : point.x + width > view.clientWidth - EDGE;
+    const isAbove = point.y + height > view.clientHeight - EDGE;
+    const left = isBefore ? point.x - width : point.x;
+    const top = isAbove ? point.y - height : point.y;
+
+    // write the position over the point's, away from the screen's edges
+    content.style.left = `${String(clamp(left, EDGE, view.clientWidth - width - EDGE))}px`;
+    content.style.top = `${String(clamp(top, EDGE, view.clientHeight - height - EDGE))}px`;
 }
