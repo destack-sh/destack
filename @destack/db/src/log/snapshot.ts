@@ -12,7 +12,14 @@ import { Order, type OrderBy } from "../query/order.ts";
 import { Namespace, type Extras } from "../query/namespace.ts";
 import { Expression, type RelationReader } from "../expression/expression.ts";
 import { TABLE, Table, type RowImage } from "../table/table.ts";
-import { headFields, latestOf, LogColumn, selectHead, type LogPosition } from "./position.ts";
+import {
+    latestOf,
+    LogColumn,
+    selectBesideHead,
+    selectHead,
+    splitHead,
+    type LogPosition,
+} from "./position.ts";
 import type { Row } from "../table/row.ts";
 import type { ReadSet } from "./commit.ts";
 import type { QueryOptions } from "../query/option.ts";
@@ -42,16 +49,6 @@ export interface WindowRead<Read = Row> extends QueryOptions<Read> {
     readonly namespace?: Namespace;
     /** How the read follows the table's relations in memory. */
     readonly relations?: RelationView;
-}
-
-/** The log's head as one statement saw it: epoch, newest sequence and highest compacted one. */
-interface Head {
-    /** The log's epoch. */
-    readonly epoch: string;
-    /** The newest logged sequence, null before any. */
-    readonly logged: number | null;
-    /** The highest compacted sequence. */
-    readonly logStart: number;
 }
 
 /** The partitions of a windowed read: the rows whose column has each of some values. */
@@ -448,12 +445,12 @@ export class Snapshot {
 
             // take the rows as they are when live
             const position = this.position;
-            if (position === undefined || seen === undefined) {
+            const sequence = read.sequence;
+            if (position === undefined || seen === undefined || sequence === undefined) {
                 break;
             }
 
             // extend the images past the earlier read
-            const sequence = read.sequence ?? (await this.#latest());
             unsettled = await this.#extendImages(
                 table,
                 images,
@@ -680,8 +677,15 @@ export class Snapshot {
             .where(selection);
         const ordered =
             order === undefined ? query : query.orderBy(...Order.render(order, table, namespace));
+        const limited = limit === undefined ? ordered : ordered.limit(limit);
 
-        return this.#take(await (limit === undefined ? ordered : ordered.limit(limit)));
+        // read live rows alone, else beside the head
+        if (this.position === undefined) {
+            return { rows: await limited, sequence: undefined };
+        }
+        const read = await this.database.log.rows(limited);
+
+        return { rows: read.rows, sequence: this.#require(read.epoch, read.sequence) };
     }
 
     /** Read the visible rows matching a predicate with the log's head, prepared once per shape. */
@@ -736,8 +740,12 @@ export class Snapshot {
         // select the logged columns, beside the head at a position, rendered once
         const fields = this.#fields(table, { extras: {} });
         const query = this.database.select(fields).from(table).where(where);
+        const statement =
+            this.position === undefined
+                ? query
+                : selectBesideHead(query.numbered(), this.database.dialect);
 
-        return PreparedQuery.of(query, fields, slots, this.database);
+        return PreparedQuery.of(statement, fields, slots, this.database);
     }
 
     /** Run a prepared query with its literals, decoding its rows and the head's sequence. */
@@ -745,12 +753,13 @@ export class Snapshot {
         prepared: PreparedQuery,
         literals: readonly ColumnValue[],
     ): Promise<{ readonly rows: Row[]; readonly sequence: number | undefined }> {
-        return this.#take(
-            await prepared.rows<{ readonly head?: Head; readonly row: Row }>(
-                this.database,
-                literals,
-            ),
+        // run the prepared statement with the literals bound
+        const { dialect, state } = this.database;
+        const read = await this.database.driver.values(
+            prepared.bind(literals, dialect, state.cipher),
         );
+
+        return this.#decode(read, prepared.projection);
     }
 
     /** Name what a read selects beside the rows: the head at a position, nothing when live. */
@@ -775,21 +784,51 @@ export class Snapshot {
             Order.render(order, table, namespace),
             sql`, `,
         )})`;
-        const ranked = sql`SELECT ${projection.sql()}, ${rank} AS ${sql.identifier(RANK)} FROM ${table}
-            WHERE ${and(inArray(column, partition.values), selection)}`;
+        const ordinal = sql`ROW_NUMBER() OVER (ORDER BY ${sql.join(
+            [column, ...Order.render(order, table, namespace)],
+            sql`, `,
+        )})`;
+        const ranked = sql`SELECT ${projection.sql()}, ${rank} AS ${sql.identifier(RANK)}, ${ordinal} AS ordinal
+            FROM ${table} WHERE ${and(inArray(column, partition.values), selection)}`;
 
-        // take each partition's first rows
-        const statement =
-            limit === undefined
-                ? ranked
-                : sql`SELECT * FROM (${ranked}) AS ${sql.identifier("ranked")}
-                    WHERE ${sql.identifier("ranked")}.${sql.identifier(RANK)} <= ${limit}`;
-        const read = await this.database.values(statement);
+        // take each partition's first rows in order
+        const named = sql.identifier("ranked");
+        const first =
+            limit === undefined ? sql`` : sql` WHERE ${named}.${sql.identifier(RANK)} <= ${limit}`;
+        const statement = sql`SELECT * FROM (${ranked}) AS ${named}${first} ORDER BY ${named}.ordinal`;
 
-        return this.#take(projection.decode(read, dialect, new Set(), this.database.state.cipher));
+        // read them beside the head at a position
+        const read = await this.database.values(
+            this.position === undefined ? statement : selectBesideHead(statement, dialect),
+        );
+
+        return this.#decode(read, projection);
     }
 
-    /** Select a table's logged columns and computed values beside the log's head. */
+    /** Decode a read's rows through a projection, with the head's sequence at a position. */
+    #decode(
+        read: unknown[][],
+        projection: Projection,
+    ): { readonly rows: Row[]; readonly sequence: number | undefined } {
+        // decode live rows alone
+        const { dialect, state } = this.database;
+        if (this.position === undefined) {
+            return {
+                rows: projection.decode(read, dialect, new Set(), state.cipher),
+                sequence: undefined,
+            };
+        }
+
+        // split the head from the rows beside it
+        const { epoch, sequence, rows } = splitHead(read);
+
+        return {
+            rows: projection.decode(rows, dialect, new Set(), state.cipher),
+            sequence: this.#require(epoch, sequence),
+        };
+    }
+
+    /** Select a table's logged columns and computed values. */
     #fields(table: Table, namespace: Namespace) {
         const extras = Object.fromEntries(
             Object.entries(namespace.extras).map(([name, expression]) => [
@@ -798,35 +837,7 @@ export class Snapshot {
             ]),
         );
 
-        // select the log's head beside the rows only at a position, which a live read never checks
-        const row = { ...table[TABLE].logged, ...extras };
-
-        return this.position === undefined
-            ? { row }
-            : { head: headFields(this.database.dialect), row };
-    }
-
-    /** Take the rows of a read and its head's sequence, absent when live or without rows. */
-    #take(read: readonly { readonly head?: Head; readonly row: Row }[]): {
-        readonly rows: Row[];
-        readonly sequence: number | undefined;
-    } {
-        // take the sequence of the first row's head, which only a positioned read selects
-        const [first] = read;
-        const head = first?.head;
-        const sequence =
-            head === undefined
-                ? undefined
-                : this.#require(head.epoch, latestOf(head.logged, head.logStart));
-
-        return { rows: read.map((entry) => entry.row), sequence };
-    }
-
-    /** Read the log's latest sequence within the position's epoch. */
-    async #latest(): Promise<number> {
-        const latest = await this.database.log.position();
-
-        return this.#require(latest.epoch, latest.sequence);
+        return { ...table[TABLE].logged, ...extras };
     }
 
     /** Read the rows' images at the position under the overlay, none when live without one. */
@@ -847,11 +858,13 @@ export class Snapshot {
             return new Map();
         }
 
-        // take the sequence of the read
-        const sequence = read ?? (await this.#latest());
+        // refuse a positioned read without the head's sequence
+        if (read === undefined) {
+            throw new TypeError("a positioned read has no head");
+        }
 
         // undo the committed changes after the position
-        const images = await this.#rewind(table, this.position.sequence, sequence);
+        const images = await this.#rewind(table, this.position.sequence, read);
         if (!this.database.driver.transaction) {
             return images;
         }
