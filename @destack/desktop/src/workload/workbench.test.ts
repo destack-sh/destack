@@ -6,7 +6,7 @@ import { Scope } from "@destack/sync";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { computer } from "@destack/machine/device";
 import { message } from "@destack/message/object";
-import { activity, notification } from "@destack/notification/object";
+import { notice, notification } from "@destack/notification/object";
 import { Bookmark } from "@destack/object/client";
 import { testSimulation } from "@destack/object/test";
 import { Identifier, present, schema } from "@destack/schema";
@@ -132,7 +132,7 @@ async function signedIn(
         {
             session: signedInLogin.session,
             login: signedInLogin,
-            inbox: await localObjects({ notification, activity, message }, environment),
+            inbox: await localObjects({ notification, notice, message }, environment),
             account: await localObjects({ machine, placement, space }, environment),
             settings: await localObjects({ setting }, environment),
             telemetry: await startSilentTelemetry(

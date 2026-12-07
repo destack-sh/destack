@@ -1,7 +1,7 @@
 import { testSimulation } from "@destack/object/test";
 import type { Message } from "@destack/message/object";
-import { type Activity, Inbox, Notification } from "@destack/notification/client";
-import { activity, notification } from "@destack/notification/object";
+import { type Notice, Inbox, Notification } from "@destack/notification/client";
+import { notice, notification } from "@destack/notification/object";
 import { Identifier, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Banner, BannerCapabilities } from "./banner.ts";
@@ -32,10 +32,10 @@ const CLIENT = schema.identifier("client").parse("client-019f5530-8000-7000-8000
 /** When the mentions occurred: 2026-01-01 in epoch milliseconds. */
 const OCCURRED_AT = 1_767_225_600_000;
 
-/** A mention's activity as a banner shows it. */
-function occurrence(id: string, body: string): Banner["activity"] {
+/** A mention's notice as a banner shows it. */
+function occurrence(id: string, body: string): Banner["notice"] {
     return {
-        id: schema.identifier("activity").parse(id),
+        id: schema.identifier("notice").parse(id),
         scope: SPACE,
         packageId: PACKAGE,
         content: { title: "Bob mentioned you", body },
@@ -51,7 +51,7 @@ function mention(id: string, body: string, isDelivered = false): Banner {
     return new Banner({
         id,
         isDelivered,
-        activity: occurrence("activity-019f5530-8000-7000-8000-000000000001", body),
+        notice: occurrence("notice-019f5530-8000-7000-8000-000000000001", body),
     });
 }
 
@@ -70,8 +70,8 @@ const AUDIT = {
     detachedFields: [],
 };
 
-/** A mention's activity as the home's replica stores it, for the person and from Bob. */
-function stored(occurred: Banner["activity"]): Activity {
+/** A mention's notice as the home's replica stores it, for the person and from Bob. */
+function stored(occurred: Banner["notice"]): Notice {
     return {
         ...AUDIT,
         ...occurred,
@@ -107,16 +107,16 @@ function stored(occurred: Banner["activity"]): Activity {
     };
 }
 
-/** The notification of an activity in this test's home. */
-function notificationOf(activityId: string): Identifier<"notification"> {
+/** The notification of a notice in this test's home. */
+function notificationOf(noticeId: string): Identifier<"notification"> {
     return schema
         .identifier("notification")
-        .parse(activityId.replace("activity-", "notification-"));
+        .parse(noticeId.replace("notice-", "notification-"));
 }
 
-/** A person's state of an activity: when they read and archived it. */
+/** A person's state of a notice: when they read and archived it. */
 function inboxState(
-    occurred: Banner["activity"],
+    occurred: Banner["notice"],
     readAt: number | null,
     archivedAt: number | null,
 ): Notification {
@@ -124,7 +124,7 @@ function inboxState(
         ...AUDIT,
         id: notificationOf(occurred.id),
         scope: HOME,
-        activity: activity.reference(HOME, occurred.id),
+        notice: notice.reference(HOME, occurred.id),
         readAt,
         archivedAt,
         snoozedUntil: null,
@@ -201,10 +201,10 @@ test("show banners without actions", () => {
     ]);
 });
 
-/** A message of an activity's notification to a destination. */
+/** A message of a notice's notification to a destination. */
 function sentMessage(
     id: string,
-    occurred: Banner["activity"],
+    occurred: Banner["notice"],
     to: Message["to"],
     status: Message["status"] = "sent",
 ): Pick<Message, "id" | "to" | "source" | "status"> {
@@ -220,14 +220,14 @@ test("select unread messages", () => {
     // run in a separate world
     const world = testSimulation().environment("test");
 
-    // store three activities and their notifications: unread, read, and archived
-    const unread = occurrence("activity-019f5530-8000-7000-8000-000000000001", "the intro?");
-    const read = occurrence("activity-019f5530-8000-7000-8000-000000000002", "the outro?");
-    const archived = occurrence("activity-019f5530-8000-7000-8000-000000000003", "the title?");
+    // store three notices and their notifications: unread, read, and archived
+    const unread = occurrence("notice-019f5530-8000-7000-8000-000000000001", "the intro?");
+    const read = occurrence("notice-019f5530-8000-7000-8000-000000000002", "the outro?");
+    const archived = occurrence("notice-019f5530-8000-7000-8000-000000000003", "the title?");
     const rows = [
-        { ...inboxState(unread, null, null), activity: stored(unread) },
-        { ...inboxState(read, OCCURRED_AT + 1, null), activity: stored(read) },
-        { ...inboxState(archived, null, OCCURRED_AT + 1), activity: stored(archived) },
+        { ...inboxState(unread, null, null), notice: stored(unread) },
+        { ...inboxState(read, OCCURRED_AT + 1, null), notice: stored(read) },
+        { ...inboxState(archived, null, OCCURRED_AT + 1), notice: stored(archived) },
     ];
 
     // send a message of each to this desktop, one to another desktop, and one by email
@@ -249,7 +249,7 @@ test("select unread messages", () => {
         new Banner({
             id: "message-019f5530-8000-7000-8000-000000000011",
             isDelivered: true,
-            activity: stored(unread),
+            notice: stored(unread),
         }),
     ]);
 });

@@ -1,5 +1,5 @@
 import {
-    type activity,
+    type notice,
     Inbox,
     type InboxRow,
     type notification,
@@ -27,14 +27,14 @@ export class Badge {
     async follow(
         inbox: DeviceReplica<{
             readonly notification: typeof notification;
-            readonly activity: typeof activity;
+            readonly notice: typeof notice;
             readonly message: typeof message;
         }>,
         signal: AbortSignal,
     ): Promise<void> {
         // show each new count of unread notifications
         const { clock } = inbox.$environment;
-        const rows = inbox.notification.findMany({ with: { activity: true } }).watch(signal);
+        const rows = inbox.notification.findMany({ with: { notice: true } }).watch(signal);
         let shown: number | undefined;
         for await (const read of rows) {
             const count = Badge.count(read, clock.now());

@@ -10,7 +10,7 @@ import { ViewAddress } from "@destack/view/declare";
 import type { DeviceReplica } from "@destack/object/device";
 import { setting } from "@destack/setting/object";
 import { message } from "@destack/message/client";
-import { activity, Inbox, type InboxRow, notification } from "@destack/notification/client";
+import { notice, Inbox, type InboxRow, notification } from "@destack/notification/client";
 import { OBSERVABILITY_PACKAGE } from "@destack/observability/client";
 import type {} from "@destack/package/import-meta";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -87,7 +87,7 @@ export class Workbench {
     /** The person's inbox replicated from their home, which the banners and the badge follow. */
     readonly inbox: DeviceReplica<{
         readonly notification: typeof notification;
-        readonly activity: typeof activity;
+        readonly notice: typeof notice;
         readonly message: typeof message;
     }>;
     /** This computer's machine and the account's spaces, replicated for the tray. */
@@ -229,7 +229,7 @@ export class Workbench {
         const inbox = await desktop.device.open(
             session,
             home,
-            { notification, activity, message },
+            { notification, notice, message },
             opened,
         );
         const account = await desktop.device.open(

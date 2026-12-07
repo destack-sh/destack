@@ -4,7 +4,7 @@ import type { Workbench } from "../workload/workbench.ts";
 import { Subscription } from "@destack/object/client";
 import { type DeviceReplica } from "@destack/object/device";
 import { type Message, message } from "@destack/message/client";
-import { activity, type Activity, Inbox, notification } from "@destack/notification/client";
+import { notice, type Notice, Inbox, notification } from "@destack/notification/client";
 import { type Identifier, present } from "@destack/schema";
 import type { BannerAction, Command } from "../shell/index.ts";
 import { DesktopError } from "../error/index.ts";
@@ -33,30 +33,30 @@ export class BannerCapabilities {
     }
 }
 
-/** One system banner: a desktop message to this client, telling of an unread activity. */
+/** One system banner: a desktop message to this client, telling of an unread notice. */
 export class Banner {
     /** The message. */
     readonly id: string;
     /** Whether its message was delivered on this desktop already. */
     readonly isDelivered: boolean;
-    /** The activity the banner tells of. */
-    readonly activity: Pick<
-        Activity,
+    /** The notice the banner tells of. */
+    readonly notice: Pick<
+        Notice,
         "id" | "scope" | "packageId" | "content" | "actions" | "interruption"
     >;
 
     /** Take a message as its banner. */
-    constructor(fields: Pick<Banner, "id" | "isDelivered" | "activity">) {
+    constructor(fields: Pick<Banner, "id" | "isDelivered" | "notice">) {
         this.id = fields.id;
         this.isDelivered = fields.isDelivered;
-        this.activity = fields.activity;
+        this.notice = fields.notice;
     }
 
     /** Follow the messages a desktop shows and the inbox they tell of, read together. */
     static follow(
         inbox: DeviceReplica<{
             readonly notification: typeof notification;
-            readonly activity: typeof activity;
+            readonly notice: typeof notice;
             readonly message: typeof message;
         }>,
         signal: AbortSignal,
@@ -64,7 +64,7 @@ export class Banner {
         return Subscription.latest(
             {
                 messages: inbox.message.findMany({ where: { status: { in: FOLLOWED_STATUSES } } }),
-                notifications: inbox.notification.findMany({ with: { activity: true } }),
+                notifications: inbox.notification.findMany({ with: { notice: true } }),
             },
             signal,
         );
@@ -93,7 +93,7 @@ export class Banner {
                       new Banner({
                           id: row.id,
                           isDelivered: row.status === "delivered",
-                          activity: entry.activity,
+                          notice: entry.notice,
                       }),
                   ]
                 : [];
@@ -119,7 +119,7 @@ export class Banner {
             if (shown.has(banner.id) || banner.isDelivered) {
                 return [];
             }
-            const { title, subtitle, body } = banner.activity.content;
+            const { title, subtitle, body } = banner.notice.content;
 
             return [
                 {
@@ -128,9 +128,9 @@ export class Banner {
                     title,
                     ...(subtitle === undefined ? {} : { subtitle }),
                     body,
-                    interruption: banner.activity.interruption,
+                    interruption: banner.notice.interruption,
                     actions: capabilities.isActionable
-                        ? Banner.#actions(banner.activity.actions)
+                        ? Banner.#actions(banner.notice.actions)
                         : [],
                 },
             ];
@@ -139,15 +139,15 @@ export class Banner {
         return [...withdrawn, ...shows];
     }
 
-    /** Answer the banner's action as the person on the activity it tells of. */
+    /** Answer the banner's action as the person on the notice it tells of. */
     async act(
         person: Pick<Workbench, "session" | "spaceAddress">,
         device: Pick<Device, "open">,
         name: string,
         text?: string,
     ): Promise<void> {
-        // find the installation declaring the notification in the activity's space
-        const shown = this.activity;
+        // find the installation declaring the notification in the notice's space
+        const shown = this.notice;
         const address = await person.spaceAddress(shown.scope);
         await using stack = new AsyncDisposableStack();
         const installations = await device.open(
@@ -167,16 +167,16 @@ export class Banner {
         }
 
         // run the action there as the person
-        const activities = await device.open(
+        const notices = await device.open(
             person.session,
             {
                 space: address,
                 installation: present(declaring.name, `the name of installation ${declaring.id}`),
             },
-            { activity },
+            { notice },
             stack,
         );
-        const submission = activities.activity.act({
+        const submission = notices.notice.act({
             id: shown.id,
             action: name,
             ...(text === undefined ? {} : { text }),
@@ -184,8 +184,8 @@ export class Banner {
         await submission;
     }
 
-    /** List an activity's actions as a banner offers them. */
-    static #actions(actions: Activity["actions"]): BannerAction[] {
+    /** List a notice's actions as a banner offers them. */
+    static #actions(actions: Notice["actions"]): BannerAction[] {
         return actions.map((action) => ({
             name: action.name,
             title: action.title,
