@@ -4,7 +4,7 @@ import { Duration, type Identifier } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import type { RecipientDestination } from "../message/index.ts";
 import type { NotificationContent } from "../notification/content.ts";
-import type { Activity } from "../object/activity.ts";
+import type { Notice } from "../object/notice.ts";
 import { Notification } from "../object/notification.ts";
 import type { InterruptionLevel } from "../preference/preference.ts";
 import type { NotificationServer } from "./server.ts";
@@ -17,12 +17,12 @@ const URGENCY = {
     critical: "high",
 } as const satisfies Record<InterruptionLevel, string>;
 
-/** The notification a push shows, with its activity. */
-export interface PushNotice {
+/** The notification a push shows, with its notice. */
+export interface Push {
     /** The notification. */
     readonly notification: Notification["id"];
-    /** Its activity's last occurrence. */
-    readonly occurrence: Activity;
+    /** Its notice as of its last occurrence. */
+    readonly notice: Notice;
 }
 
 /** Read the key the home's message content is sealed to. */
@@ -61,7 +61,7 @@ export function compose(
     server: NotificationServer,
     to: RecipientDestination,
     content: NotificationContent,
-    notice: PushNotice | undefined,
+    push: Push | undefined,
     home: string,
 ): Content | undefined {
     // show a desktop message without content
@@ -75,29 +75,29 @@ export function compose(
         return { channel: "email", subject: content.title, text: text.join("\n\n") };
     }
 
-    // push a summary, or one notification with its activity and actions
+    // push a summary, or one notification with its notice and actions
     const data =
-        notice === undefined
+        push === undefined
             ? { scope: home, content, actions: [] }
             : {
-                  notification: notice.notification,
+                  notification: push.notification,
                   scope: home,
                   content,
-                  activity: { scope: notice.occurrence.scope, id: notice.occurrence.id },
-                  actions: notice.occurrence.actions.map((action) => ({
+                  notice: { scope: push.notice.scope, id: push.notice.id },
+                  actions: push.notice.actions.map((action) => ({
                       name: action.name,
                       title: action.title,
                       isDestructive: action.isDestructive === true,
                       hasText: action.text !== undefined,
                   })),
               };
-    const level = notice === undefined ? "passive" : notice.occurrence.interruption;
+    const level = push === undefined ? "passive" : push.notice.interruption;
 
     return {
         channel: "push",
         data,
         urgency: URGENCY[level],
         ttl: Duration.seconds(server.pushTtl),
-        ...(notice === undefined ? {} : { topic: Notification.topic(notice.notification) }),
+        ...(push === undefined ? {} : { topic: Notification.topic(push.notification) }),
     };
 }

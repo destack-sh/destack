@@ -1,7 +1,7 @@
+import type { MethodContext } from "@destack/object";
 import { present } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { NotificationError } from "../error/error.ts";
-import type { MethodContext } from "@destack/object";
 import { type Subscription, subscription } from "../object/subscription.ts";
 
 /** Implement subscriptions: one per principal and object, paged by object. */
@@ -28,8 +28,26 @@ export function implementSubscription(): typeof subscription {
                 return (await find(call, owner)) ?? next();
             },
             create: async (call, next) => {
-                // answer the caller's subscription to the parent, or subscribe it
-                return (await find(call, call.caller.subject)) ?? next();
+                // read the caller's subscription to the parent and the state asked for
+                const existing = await find(call, call.caller.subject);
+                const state = call.input.state ?? "subscribed";
+
+                // subscribe the caller
+                if (existing === undefined) {
+                    return next();
+                }
+                // answer a subscription in the state already
+                else if (existing.state === state) {
+                    return existing;
+                }
+                // else move it to the state
+                else {
+                    const [moved] = await call.mutate(call.caller, [
+                        subscription.call("update", { ...subscription.target(existing), state }),
+                    ]);
+
+                    return moved;
+                }
             },
         },
     });

@@ -17,7 +17,7 @@
         "1r9aqm7nxl3cz": {
             "source": "Act",
             "context": "action",
-            "locations": ["src/object/activity.ts"],
+            "locations": ["src/object/notice.ts"],
             "translation": "Uitvoeren"
         },
         "1t9fvaex8qwc2": {
@@ -58,6 +58,11 @@
             "context": "action",
             "locations": ["src/object/summary.ts"],
             "translation": "Verzenden"
+        },
+        "27vh4jzs5u65k": {
+            "source": "Changes to things you subscribe to.",
+            "locations": ["src/object/change.ts"],
+            "translation": "Wijzigingen in dingen waarop je geabonneerd bent."
         },
         "2cm4swco3c572": {
             "source": "Deliver your notifications by email, push and on your desktops",
@@ -119,8 +124,34 @@
         "3dejkkn31m3pg": {
             "source": "Notify",
             "context": "action",
-            "locations": ["src/object/activity.ts"],
+            "locations": ["src/object/notice.ts"],
             "translation": "Melden"
+        },
+        "3f3097skvq0xl": {
+            "source": "{$title}",
+            "locations": ["src/object/change.ts"],
+            "translation": "{$title}"
+        },
+        "3issgvxg15f3o": {
+            "source": "Changes",
+            "context": "title",
+            "locations": ["src/object/change.ts"],
+            "translation": "Wijzigingen"
+        },
+        "3kmvo17a2jm26": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Notice}}",
+                "* {{Notices}}"
+            ],
+            "locations": ["src/object/notice.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Bericht}}",
+                "* {{Berichten}}"
+            ]
         },
         "3o6n579nusnzb": {
             "source": "Snooze",
@@ -133,21 +164,6 @@
             "context": "action",
             "locations": ["src/object/notification.ts"],
             "translation": "Bezorgen"
-        },
-        "5e9yby7z9xs7": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Activity}}",
-                "* {{Activities}}"
-            ],
-            "locations": ["src/object/activity.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Activiteit}}",
-                "* {{Activiteiten}}"
-            ]
         },
         "98jouda88jdp": {
             "source": "Archive",
@@ -169,6 +185,42 @@
                 "one {{Abonnement}}",
                 "* {{Abonnementen}}"
             ]
+        },
+        "gqe7kkv266me": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} change}}",
+                "* {{{$count} changes}}"
+            ],
+            "locations": ["src/object/change.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} wijziging}}",
+                "* {{{$count} wijzigingen}}"
+            ]
+        },
+        "jlisee2edn1u": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Receipt}}",
+                "* {{Receipts}}"
+            ],
+            "locations": ["src/object/receipt.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Leesbevestiging}}",
+                "* {{Leesbevestigingen}}"
+            ]
+        },
+        "n35jeeszqwuw": {
+            "source": "Changed",
+            "context": "option",
+            "locations": ["src/object/change.ts"],
+            "translation": "Gewijzigd"
         },
         "p4h3s0bcztkd": {
             "source": "Read",

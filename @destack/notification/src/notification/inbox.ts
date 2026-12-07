@@ -1,31 +1,31 @@
 import type { MethodContext } from "@destack/object";
 import type { Subject } from "@destack/sync";
-import { Activity, activity } from "../object/activity.ts";
+import { Notice, notice } from "../object/notice.ts";
 import type { Notification } from "../object/notification.ts";
 
-/** A notification as an inbox reads it, with its activity included. */
-export type InboxRow = Omit<Notification, "activity"> & { readonly activity: Activity | null };
+/** A notification as an inbox reads it, with its notice included. */
+export type InboxRow = Omit<Notification, "notice"> & { readonly notice: Notice | null };
 
-/** One notification in a person's inbox, with its activity and the state the two derive. */
+/** One notification in a person's inbox, with its notice and the state the two derive. */
 export class InboxEntry {
-    /** The person's state of the activity. */
-    readonly notification: Omit<Notification, "activity">;
+    /** The person's state of the notice. */
+    readonly notification: Omit<Notification, "notice">;
     /** What happened, as the home's replica stores it. */
-    readonly activity: Activity;
+    readonly notice: Notice;
     /** Whether the person has not read its last occurrence. */
     readonly isUnread: boolean;
     /** Whether the person archived it since its last occurrence. */
     readonly isArchived: boolean;
     /** Whether it is snoozed now. */
     readonly isSnoozed: boolean;
-    /** Whether the delivery of the activity's last occurrence started. */
+    /** Whether the delivery of the notice's last occurrence started. */
     readonly isPlanned: boolean;
 
-    /** Join a notification with its activity, deriving the person's state of it now. */
-    constructor(notification: Omit<Notification, "activity">, occurrence: Activity, now: number) {
+    /** Join a notification with its notice, deriving the person's state of it now. */
+    constructor(notification: Omit<Notification, "notice">, occurrence: Notice, now: number) {
         // join the two
         this.notification = notification;
-        this.activity = occurrence;
+        this.notice = occurrence;
 
         // derive the read, archived and snoozed state against the last occurrence
         this.isUnread = notification.readAt === null || notification.readAt < occurrence.occurredAt;
@@ -35,14 +35,14 @@ export class InboxEntry {
         this.isPlanned = notification.plannedAt >= occurrence.occurredAt;
     }
 
-    /** Read a notification's entry with its activity, absent while the home lacks the activity. */
+    /** Read a notification's entry with its notice, absent while the home lacks the notice. */
     static async read(
         context: Pick<MethodContext, "read" | "now">,
         notification: Notification,
     ): Promise<InboxEntry | undefined> {
         const occurrence = await context
-            .read(activity)
-            .findFirst({ where: { id: notification.activity.id } });
+            .read(notice)
+            .findFirst({ where: { id: notification.notice.id } });
 
         return occurrence === undefined
             ? undefined
@@ -51,25 +51,25 @@ export class InboxEntry {
 
     /** The person the notification is for. */
     get person(): Subject {
-        return this.activity.recipient;
+        return this.notice.recipient;
     }
 }
 
-/** A person's inbox: their notifications joined with their activities, latest occurrence first. */
+/** A person's inbox: their notifications joined with their notices, latest occurrence first. */
 export class Inbox {
     /** The entries, latest occurrence first. */
     readonly entries: readonly InboxEntry[];
 
-    /** Take notifications read with their activity, leaving out those whose activity left. */
+    /** Take notifications read with their notice, leaving out those whose notice left. */
     constructor(notifications: readonly InboxRow[], now: number) {
-        // derive each notification's state against its activity
-        const entries = notifications.flatMap(({ activity: occurrence, ...notification }) =>
+        // derive each notification's state against its notice
+        const entries = notifications.flatMap(({ notice: occurrence, ...notification }) =>
             occurrence === null ? [] : [new InboxEntry(notification, occurrence, now)],
         );
 
         // order the latest occurrence first
         this.entries = entries.toSorted(
-            (left, right) => right.activity.occurredAt - left.activity.occurredAt,
+            (left, right) => right.notice.occurredAt - left.notice.occurredAt,
         );
     }
 
@@ -83,8 +83,8 @@ export class Inbox {
         return this.active().filter(
             (entry) =>
                 entry.isUnread &&
-                (filter.space === undefined || entry.activity.scope === filter.space) &&
-                (filter.packageId === undefined || entry.activity.packageId === filter.packageId),
+                (filter.space === undefined || entry.notice.scope === filter.space) &&
+                (filter.packageId === undefined || entry.notice.packageId === filter.packageId),
         ).length;
     }
 }

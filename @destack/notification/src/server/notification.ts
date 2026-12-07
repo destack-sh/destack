@@ -6,7 +6,7 @@ import type { MethodContextOf, ObjectReconciliation, ResultOf } from "@destack/o
 import { Duration, type Identifier, nth, present, schema } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
 import { InboxEntry } from "../notification/inbox.ts";
-import { activity } from "../object/activity.ts";
+import { notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
 import { summary } from "../object/summary.ts";
 import { compose, createMessage, readMessageKey } from "./message.ts";
@@ -19,11 +19,11 @@ export function implementNotification(server: NotificationServer): typeof notifi
         controllers: [
             {
                 name: "plan",
-                // plan a home's notification of an activity as the activity changes, and again once it is stale or missing
-                reads: [{ table: activity.table, fields: ["occurredAt"] }],
-                for: { table: activity.table, column: "id" },
+                // plan a home's notification of a notice as the notice changes, and again once it is stale or missing
+                reads: [{ table: notice.table, fields: ["occurredAt"] }],
+                for: { table: notice.table, column: "id" },
                 reconcile: (reconciliation) =>
-                    plan(schema.identifier("activity").parse(reconciliation.key), reconciliation),
+                    plan(schema.identifier("notice").parse(reconciliation.key), reconciliation),
             },
             // deliver a home's due notifications in one mutation, one home at a time
             { when: { deliveryAt: { lte: now } }, by: ["scope"], call: "deliver" },
@@ -31,19 +31,19 @@ export function implementNotification(server: NotificationServer): typeof notifi
     });
 }
 
-/** Plan the delivery of an activity's notification once it occurs again, creating it first. */
+/** Plan the delivery of a notice's notification once it occurs again, creating it first. */
 async function plan(
-    activityId: Identifier<"activity">,
+    noticeId: Identifier<"notice">,
     reconciliation: ObjectReconciliation<typeof notification>,
 ): Promise<void> {
-    // read the activity, none once it left the home
+    // read the notice, none once it left the home
     const view = reconciliation.database.snapshot();
-    const occurred = await view.read(activity.table).findFirst({ where: { id: activityId } });
+    const occurred = await view.read(notice.table).findFirst({ where: { id: noticeId } });
     if (occurred === undefined) {
         return;
     }
 
-    // plan only the activities of the person whose home the store serves
+    // plan only the notices of the person whose home the store serves
     const home = present(reconciliation.store.space, "the served space");
     const person = await Account.homeOwner(view, home);
     if (person === undefined || !Subject.same(occurred.recipient, person)) {
@@ -57,7 +57,7 @@ async function plan(
         await reconciliation.mutate([
             notification.call("create", {
                 ...notification.in(home),
-                activity: activity.reference(occurred.scope, occurred.id),
+                notice: notice.reference(occurred.scope, occurred.id),
                 ...planned,
             }),
         ]);
@@ -77,7 +77,7 @@ async function deliver(
     context: MethodContextOf<typeof notification, "deliver">,
     server: NotificationServer,
 ): Promise<ResultOf<typeof notification, "deliver">> {
-    // finish a delivery whose activity the home lost, as after a revoked share
+    // finish a delivery whose notice the home lost, as after a revoked share
     const row = context.target;
     const entry = await InboxEntry.read(context, row);
     if (entry === undefined) {
@@ -90,7 +90,7 @@ async function deliver(
 
     // decide each destination the occurrence has not reached, under the person's settings
     const recipient = await Recipient.read(context, entry.person);
-    const settings = nth(await Settings.read(context, entry.person, [entry.activity]), 0);
+    const settings = nth(await Settings.read(context, entry.person, [entry.notice]), 0);
     const emailDelay = Duration.milliseconds(server.emailDelay);
     const routing = new Routing(entry, recipient, settings, { emailDelay }, context.now);
     const decided = recipient
@@ -101,10 +101,10 @@ async function deliver(
     // send what goes out now, sealed to the home's key
     const sends = decided.filter(({ decision }) => decision.action === "send");
     const key = sends.length === 0 ? undefined : await readMessageKey(context);
-    const notice = { notification: row.id, occurrence: entry.activity };
+    const push = { notification: row.id, notice: entry.notice };
     const source = notification.reference(context.scope, row.id);
     for (const { to } of sends) {
-        const content = compose(server, to, entry.activity.content, notice, context.scope);
+        const content = compose(server, to, entry.notice.content, push, context.scope);
         await createMessage(context, present(key, "the home's message key"), to, content, source);
     }
 

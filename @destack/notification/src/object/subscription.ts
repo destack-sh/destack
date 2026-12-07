@@ -12,6 +12,9 @@ export const REASONS = ["author", "mention", "assigned", "participating", "subsc
 /** Why a principal hears about an object. */
 export type Reason = (typeof REASONS)[number];
 
+/** Whether a principal hears about an object, where ignored blocks automatic subscriptions. */
+export const SUBSCRIPTION_STATES = ["subscribed", "ignored"] as const;
+
 /** A principal's subscription to an object's notifications. */
 export const subscription = defineObject(
     {
@@ -24,6 +27,8 @@ export const subscription = defineObject(
             owner: field.subject().caller(),
             /** Why the principal is subscribed. */
             reason: field.enum(REASONS).default("subscribed" satisfies Reason),
+            /** Whether the principal hears about the object. */
+            state: field.enum(SUBSCRIPTION_STATES).default("subscribed"),
         },
         constraints: {
             owner: { kind: "unique", on: ["parent", "owner"] },
@@ -38,8 +43,10 @@ export const subscription = defineObject(
         traits: [nested({ in: "any", add: "subscribe" })],
     },
     (method) => ({
-        /** Subscribe the caller to the parent, once. */
-        create: method.create("own", { fields: [] }),
+        /** Subscribe the caller to the parent, or ignore it, once. */
+        create: method.create("own", { fields: ["state"] }),
+        /** Move the caller's subscription to another state. */
+        update: method.update("own", { visibility: "package", fields: ["state"] }),
         /** Find a principal's subscription to the parent, or subscribe it. */
         findOrCreate: method.create("subscribe", { visibility: "installation" }),
         list: method.list(),

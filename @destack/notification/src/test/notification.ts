@@ -24,7 +24,15 @@ import { testHost } from "@destack/test/host";
 import germanCatalog from "../../locale/de.json" with { type: "json" };
 import { PUSH_CAPABILITY } from "../message/recipient.ts";
 import { Inbox } from "../notification/inbox.ts";
-import { activity, Notification, notification, summary } from "../object/index.ts";
+import {
+    changed,
+    notice,
+    Notification,
+    notification,
+    receipt,
+    subscription,
+    summary,
+} from "../object/index.ts";
 import notificationPackage from "../package.ts";
 import { NotificationServer } from "../server/server.ts";
 import { focus, preferences, summarySchedule } from "../setting/setting.ts";
@@ -49,7 +57,12 @@ const GONE = 410;
 const CATCH_UP_MILLISECONDS = 20_000;
 
 /** The types a person's home serves, which calls address in the home. */
-const HOME_TYPES: ReadonlySet<string> = new Set([notification.name, summary.name, message.name]);
+const HOME_TYPES: ReadonlySet<string> = new Set([
+    notification.name,
+    summary.name,
+    receipt.name,
+    message.name,
+]);
 
 /** The people the tests act as and notify, each signed in under their name. */
 export const PEOPLE = ["alice", "bob", "carol", "dave", "erin"] as const;
@@ -241,12 +254,20 @@ export class TestNotification implements AsyncDisposable {
     /** Write the notification build: its package, its settings and German catalog. */
     static build(crypto: Crypto): Promise<BuildReader> {
         return testBuild(notificationPackage, crypto, {
-            declared: [focus, preferences, summarySchedule].map((declared) => ({
-                kind: "setting",
-                kindPackageId: settingPackage.id,
-                name: declared.name,
-                description: describeSetting(declared),
-            })),
+            declared: [
+                ...[focus, preferences, summarySchedule].map((declared) => ({
+                    kind: "setting",
+                    kindPackageId: settingPackage.id,
+                    name: declared.name,
+                    description: describeSetting(declared),
+                })),
+                {
+                    kind: "notification",
+                    kindPackageId: notificationPackage.id,
+                    name: changed.name,
+                    description: changed.describe(),
+                },
+            ],
             files: new Map([
                 [
                     "locale/de.json",
@@ -495,9 +516,22 @@ export class TestNotification implements AsyncDisposable {
         });
     }
 
-    /** Read the space's activities, by recipient and creation order. */
-    async activities() {
-        const { table } = activity;
+    /** Read the space's subscriptions, by creation order. */
+    async subscriptions() {
+        const { table } = subscription;
+
+        const rows = await this.space.database
+            .select()
+            .from(table)
+            .where(eq(table.scope, this.scope.spaceId))
+            .orderBy(asc(table.createdAt), asc(table.id));
+
+        return rows.map((row) => Table.record(table, row));
+    }
+
+    /** Read the space's notices, by recipient and creation order. */
+    async notices() {
+        const { table } = notice;
 
         const rows = await this.space.database
             .select()
@@ -508,14 +542,14 @@ export class TestNotification implements AsyncDisposable {
         return rows.map((row) => Table.record(table, row));
     }
 
-    /** Read a person's inbox: their home's notifications with their activity replicas. */
+    /** Read a person's inbox: their home's notifications with their notice replicas. */
     async inbox(person: Person): Promise<Inbox> {
         // read the home's notifications through its store's relations
         const { space } = await this.home(person);
         const { database } = space;
         const store = await space.store();
         const rows = await ViewSource.collections(
-            { notification, activity },
+            { notification, notice },
             store.relations,
             (table) => database.snapshot().read(table),
             () => ({
@@ -523,7 +557,7 @@ export class TestNotification implements AsyncDisposable {
                 scope: space.id,
                 moment: { now: this.clock.now(), timeZone: "UTC" },
             }),
-        ).notification.findMany({ with: { activity: true } });
+        ).notification.findMany({ with: { notice: true } });
 
         return new Inbox(rows, this.clock.now());
     }

@@ -5,7 +5,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { Duration, JsonValue, present, schema, toJsonSchema, zip } from "@destack/schema";
 import { NotificationError } from "../error/error.ts";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
-import { Activity, activity, NotificationName } from "../object/activity.ts";
+import { Notice, notice, NotificationName } from "../object/notice.ts";
 import { announcement, type Announcement } from "../object/announcement.ts";
 import {
     INTERRUPTION_LEVELS,
@@ -17,7 +17,7 @@ import {
     type NotificationActionDefinition,
     NotificationContentDefinition,
 } from "./content.ts";
-import type { Notice } from "./notice.ts";
+import type { Post } from "./post.ts";
 
 /** The largest payload as JSON, in bytes. */
 const PAYLOAD_BYTES = 2048;
@@ -123,29 +123,29 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
     }
 
     /** Report whether a row belongs to this declaration. */
-    is(row: Pick<Activity, "packageId" | "name">): boolean {
+    is(row: Pick<Notice, "packageId" | "name">): boolean {
         return row.packageId === this.reference.packageId && row.name === this.name;
     }
 
-    /** Build the call notifying a notice's named recipients or its audience. */
-    call(notice: Notice<schema.Infer<Payload>>) {
+    /** Build the call notifying a post's named recipients or its audience. */
+    call(post: Post<schema.Infer<Payload>>) {
         // call in the source's scope, with the source as the parent, the declaration and the payload
-        const { source, key, thread } = notice;
+        const { source, key, thread } = post;
         const fields = {
             parent: source,
             packageId: this.reference.packageId,
             name: this.name,
-            payload: this.payload(notice.payload),
+            payload: this.payload(post.payload),
             ...(key === undefined ? {} : { key }),
             ...(thread === undefined ? {} : { thread }),
         };
 
-        // record an activity for each named recipient
-        if ("recipients" in notice) {
-            const { recipients, reason } = notice;
+        // record a notice for each named recipient
+        if ("recipients" in post) {
+            const { recipients, reason } = post;
 
-            return activity.call("notify", {
-                ...activity.in(source.scope),
+            return notice.call("notify", {
+                ...notice.in(source.scope),
                 ...fields,
                 recipients: [...recipients],
                 reason,
@@ -153,7 +153,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         }
         // announce to an audience
         else {
-            const { audience, excluded } = notice;
+            const { audience, excluded } = post;
 
             return announcement.call("announce", {
                 ...announcement.in(source.scope),
@@ -191,7 +191,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         return { [name]: { payload: JsonValue.object(toJsonSchema(payload)) } };
     }
 
-    /** Render an activity's fields in its recipient's locale, counting its occurrences. */
+    /** Render a notice's fields in its recipient's locale, counting its occurrences. */
     render(payload: JsonValue, count: number, locale: Localization) {
         // fill the messages' arguments from the payload, and the summary's from the count
         const { definition } = this;
@@ -227,42 +227,42 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         return payload;
     }
 
-    /** Record an activity for each named recipient, replacing or joining their existing one. */
+    /** Record a notice for each named recipient, replacing or joining their existing one. */
     async notify(
         localize: (recipient: Subject) => Promise<Localization>,
         context: MethodContext,
-        notice: NotifyInput,
+        post: NotifyInput,
         at: { readonly occurredAt: number; readonly actor: Subject },
-    ): Promise<ResultOf<typeof activity, "notify">> {
+    ): Promise<ResultOf<typeof notice, "notify">> {
         // require a small payload and recipients other than the caller, each listed once
-        const payload = this.payload(notice.payload);
-        const recipients = NotificationType.#recipients(context, notice.recipients);
+        const payload = this.payload(post.payload);
+        const recipients = NotificationType.#recipients(context, post.recipients);
         if (recipients.length === 0) {
             return {};
         }
 
-        // read the existing activities and each recipient's localization
+        // read the existing notices and each recipient's localization
         const { occurredAt, actor } = at;
-        const thread = notice.thread ?? notice.parent.id;
-        const existing = await this.#existing(context, notice, recipients, { thread, occurredAt });
+        const thread = post.thread ?? post.parent.id;
+        const existing = await this.#existing(context, post, recipients, { thread, occurredAt });
         const locales = await Promise.all(recipients.map((recipient) => localize(recipient)));
 
-        // replace or join each existing activity, and post the others in one mutation
+        // replace or join each existing notice, and post the others in one mutation
         const calls = zip(recipients, locales).map(([recipient, locale]) => {
             const known = existing.get(Subject.key(recipient));
 
             const occurrence = { payload, locale, thread, occurredAt, actor };
 
             return known === undefined
-                ? this.#post(notice, recipient, occurrence)
-                : this.#occur(notice, known, occurrence);
+                ? this.#post(post, recipient, occurrence)
+                : this.#occur(post, known, occurrence);
         });
         await context.mutate(context.caller, calls);
 
         return {};
     }
 
-    /** Post or replace the announcement of a notice to an audience. */
+    /** Post or replace the announcement of a post to an audience. */
     async announce(
         context: MethodContextOf<typeof announcement, "announce">,
     ): Promise<ResultOf<typeof announcement, "announce">> {
@@ -307,12 +307,12 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         return {};
     }
 
-    /** Answer an activity with an action, sending its call for the recipient after the commit. */
+    /** Answer a notice with an action, sending its call for the recipient after the commit. */
     async act(
         name: string,
         text: string | undefined,
-        context: MethodContextOf<typeof activity, "act">,
-    ): Promise<ResultOf<typeof activity, "act">> {
+        context: MethodContextOf<typeof notice, "act">,
+    ): Promise<ResultOf<typeof notice, "act">> {
         // require a declared action
         const declared = this.actions.find((action) => action.name === name);
         if (declared === undefined) {
@@ -366,8 +366,8 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         return row;
     }
 
-    /** Read the identifier of an action's target: a payload field, else the activity's source. */
-    static #target(row: Activity, action: NotificationActionDescription): string {
+    /** Read the identifier of an action's target: a payload field, else the notice's source. */
+    static #target(row: Notice, action: NotificationActionDescription): string {
         // read the target the payload identifies
         if (action.target !== undefined) {
             const payload = schema.jsonObject().parse(row.payload);
@@ -399,15 +399,15 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         ];
     }
 
-    /** Read the activities a notice replaces by its key, or joins in its thread, by recipient. */
+    /** Read the notices a post replaces by its key, or joins in its thread, by recipient. */
     async #existing(
         context: MethodContext,
-        notice: NotifyInput,
+        post: NotifyInput,
         recipients: readonly Subject[],
         occurrence: { readonly thread: string; readonly occurredAt: number },
-    ): Promise<ReadonlyMap<string, Activity>> {
-        // match the source's keyed activity, or the thread's bursts started within the window
-        const { parent, key } = notice;
+    ): Promise<ReadonlyMap<string, Notice>> {
+        // match the source's keyed notice, or the thread's bursts started within the window
+        const { parent, key } = post;
         const { thread, occurredAt } = occurrence;
         const since = occurredAt - Duration.milliseconds(this.definition.collapse ?? COLLAPSE);
         const matched =
@@ -419,7 +419,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
                   };
 
         // read them
-        const current = await context.read(activity).findMany({
+        const current = await context.read(notice).findMany({
             where: {
                 scope: schema.identifier("space").parse(context.scope),
                 recipient: { id: { in: recipients.map((recipient) => recipient.id) } },
@@ -435,11 +435,11 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         return new Map(ordered.map((row) => [Subject.key(row.recipient), row]));
     }
 
-    /** Build the call posting a recipient's first activity of a notice, by its actor. */
-    #post(notice: NotifyInput, recipient: Subject, occurrence: Occurrence) {
-        const { parent, key, reason } = notice;
+    /** Build the call posting a recipient's first notice of a post, by its actor. */
+    #post(post: NotifyInput, recipient: Subject, occurrence: Occurrence) {
+        const { parent, key, reason } = post;
 
-        return activity.call("post", {
+        return notice.call("post", {
             parent,
             recipient: Subject.object(recipient),
             actor: Subject.object(occurrence.actor),
@@ -455,16 +455,16 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         });
     }
 
-    /** Build the call replacing or joining an existing activity, counting the occurrence. */
-    #occur(notice: NotifyInput, known: Activity, occurrence: Occurrence) {
-        // replace a keyed activity as a fresh occurrence, or join the thread's burst
-        const isReplaced = notice.key !== undefined;
+    /** Build the call replacing or joining an existing notice, counting the occurrence. */
+    #occur(post: NotifyInput, known: Notice, occurrence: Occurrence) {
+        // replace a keyed notice as a fresh occurrence, or join the thread's burst
+        const isReplaced = post.key !== undefined;
         const count = isReplaced ? 1 : known.count + 1;
 
-        return activity.call("occur", {
+        return notice.call("occur", {
             id: known.id,
             actor: Subject.object(occurrence.actor),
-            reason: notice.reason,
+            reason: post.reason,
             payload: occurrence.payload,
             thread: occurrence.thread,
             count,
@@ -493,7 +493,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
     }
 }
 
-/** One occurrence of a notice for one recipient. */
+/** One occurrence of a post for one recipient. */
 interface Occurrence {
     /** The parsed payload. */
     readonly payload: JsonValue;
@@ -507,5 +507,5 @@ interface Occurrence {
     readonly actor: Subject;
 }
 
-/** The notify method's input: a notice's source, recipients, reason and payload. */
-export type NotifyInput = MethodContextOf<typeof activity, "notify">["input"];
+/** The notify method's input: a post's source, recipients, reason and payload. */
+export type NotifyInput = MethodContextOf<typeof notice, "notify">["input"];

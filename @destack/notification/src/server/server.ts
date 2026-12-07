@@ -2,7 +2,7 @@ import { type MethodContext, relationship, type RowShape, Shape } from "@destack
 import type { Snapshot } from "@destack/db/database";
 import { principal } from "@destack/access";
 import { Account, space } from "@destack/account/object";
-import { activity } from "../object/activity.ts";
+import { notice } from "../object/notice.ts";
 import type { ImplementationInput } from "@destack/object/server";
 import type { PackageId } from "@destack/package";
 import { NotificationError } from "../error/error.ts";
@@ -16,12 +16,13 @@ import {
 import { Recipient } from "../message/recipient.ts";
 import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import type notificationPackage from "../package.ts";
-import { implementActivity } from "./activity.ts";
+import { implementNotice } from "./notice.ts";
 import { implementAnnouncement } from "./announcement.ts";
 import { implementNotification } from "./notification.ts";
 import { implementSummary } from "./summary.ts";
 import type { NotificationOptions } from "./options.ts";
 import { implementSubscription } from "./subscription.ts";
+import { implementReceipt } from "./receipt.ts";
 import type {} from "@destack/package/import-meta";
 
 /** How long a push service stores a message for an offline browser by default: one day. */
@@ -85,15 +86,15 @@ export class NotificationServer {
     /** Notify a notice's recipients of an occurrence, rendered in each person's locale. */
     async notify(
         context: MethodContext,
-        notice: NotifyInput,
+        input: NotifyInput,
         at: { readonly occurredAt: number; readonly actor: Subject },
     ): Promise<void> {
         // render with the declaring release's catalogs in each recipient's locale
-        const { packageId, name } = notice;
+        const { packageId, name } = input;
         const declared = await this.notification(context, packageId, name);
         const localize = async (person: Subject) =>
             this.localization(context, packageId, await Recipient.locale(context, person));
-        await declared.notify(localize, context, notice, at);
+        await declared.notify(localize, context, input, at);
     }
 
     /** Bind a locale to the translations of the release a call's space installs. */
@@ -109,18 +110,19 @@ export class NotificationServer {
     definition(): ImplementationInput<typeof notificationPackage> {
         return {
             objects: [
-                implementActivity(this),
+                implementNotice(this),
                 implementAnnouncement(this),
                 implementSubscription(),
+                implementReceipt(),
                 implementNotification(this),
                 implementSummary(this),
             ],
-            follows: [relationship, space, activity],
+            follows: [relationship, space, notice],
             shapes: NotificationServer.#homeShapes(),
         };
     }
 
-    /** Follow a home's person's relationships and activities in related spaces, on their behalf. */
+    /** Follow a home's person's relationships and notices in related spaces, on their behalf. */
     static #homeShapes(): readonly RowShape[] {
         return [
             // follow the person's relationships where the store's own space is their home
@@ -145,7 +147,7 @@ export class NotificationServer {
                           };
                 },
             }),
-            // follow the person's activities in each space a relationship relates them to
+            // follow the person's notices in each space a relationship relates them to
             Shape.per(relationship, {
                 shape: async (row, view, home) => {
                     // read the home's person
@@ -157,7 +159,7 @@ export class NotificationServer {
                         related !== undefined &&
                         related !== home;
 
-                    return isOther ? NotificationServer.#activities(related, person) : undefined;
+                    return isOther ? NotificationServer.#notices(related, person) : undefined;
                 },
             }),
             // follow the spaces of an account the person relates to, decided for the person
@@ -180,7 +182,7 @@ export class NotificationServer {
                         : undefined;
                 },
             }),
-            // follow the person's activities in a space of an account they relate to
+            // follow the person's notices in a space of an account they relate to
             Shape.per(space, {
                 shape: async (row, view, home) => {
                     // read the home's person
@@ -194,7 +196,7 @@ export class NotificationServer {
 
                     return related.length === 0
                         ? undefined
-                        : NotificationServer.#activities(row.id, person);
+                        : NotificationServer.#notices(row.id, person);
                 },
             }),
         ];
@@ -208,11 +210,11 @@ export class NotificationServer {
         return home === undefined ? undefined : await Account.homeOwner(view, home);
     }
 
-    /** Follow a person's activities in a space, decided for the person. */
-    static #activities(scope: string, person: Subject): Shape {
+    /** Follow a person's notices in a space, decided for the person. */
+    static #notices(scope: string, person: Subject): Shape {
         return {
             scope,
-            queries: [activity.query({ where: { recipient: { id: person.id } } })],
+            queries: [notice.query({ where: { recipient: { id: person.id } } })],
             subject: person,
         };
     }

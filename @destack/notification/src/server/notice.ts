@@ -1,11 +1,11 @@
 import { present } from "@destack/schema";
-import { activity } from "../object/activity.ts";
+import { notice } from "../object/notice.ts";
 import { Subscription } from "../object/subscription.ts";
 import type { NotificationServer } from "./server.ts";
 
-/** Implement activities: notify their recipients and answer their actions. */
-export function implementActivity(server: NotificationServer): typeof activity {
-    return activity.implement({
+/** Implement notices: notify their recipients and answer their actions. */
+export function implementNotice(server: NotificationServer): typeof notice {
+    return notice.implement({
         methods: {
             act: async (call) => {
                 // answer as the declaration of the release the space installs

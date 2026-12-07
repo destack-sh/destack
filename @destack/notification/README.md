@@ -7,8 +7,8 @@ Declare notifications, notify recipients, watch objects and deliver them as mess
 `@destack/notification` is Apple's User Notifications for packages: declared notifications, per-person inboxes, and focus and summary settings.
 
 1. **Notifications**: declare a kind of notification with `defineNotification`, with its content and actions.
-2. **Notices**: send a notice about a source object to recipients or an audience, kept as `activity` and `announcement` rows.
-3. **Inboxes**: read a person's `notification`s in an `Inbox`, alerting by their `focus`, `preferences` and `summary`.
+2. **Notices**: send a notice about a source object to recipients or an audience, stored as `notice` and `announcement` rows.
+3. **Inboxes**: read a person's `notification`s in an `Inbox`, alerting by their `focus`, `preferences` and `summary`, and mark objects read with `receipt`.
 4. **Testing**: serve a space and its people's homes with `TestNotification`.
 
 For example, this is how you declare a notification, then notify the people a comment mentions.
@@ -170,7 +170,7 @@ export async function assignAndAnnounce(
 }
 ```
 
-Each recipient gets one `activity`, and an audience one `announcement`.
+Each recipient gets one `notice`, and an audience one `announcement`.
 
 | Field                  | What it is                                                                                                                |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -189,10 +189,36 @@ An `audience` is one of three, and `Subscription.subscribe(source, owner, reason
 | `{ kind: "members", reason }`                | every member of the space                        |
 | `{ kind: "permission", permission, reason }` | the users with a permission on the source        |
 
+A subscription is `subscribed` or `ignored`, and the caller sets their own with `subscription.create({ parent, state })`.
+
+| State        | What it does                                                                     |
+| ------------ | -------------------------------------------------------------------------------- |
+| `subscribed` | the owner hears of the source's announcements                                    |
+| `ignored`    | the owner hears nothing, and authoring or participating does not subscribe again |
+
+`changed` tells an object's subscribers of each session of changes to it, and subscribes the editor.
+A type takes it with the `tracked` trait and the notification attachments.
+
+```ts
+import { activity, defineObject, field, tracked } from "@destack/object";
+import { announcement, notice, subscription } from "@destack/notification/object";
+
+export const draft = defineObject({
+    name: "draft",
+    // ...
+    attachments: [
+        notice.attach({ by: "read" }),
+        announcement.attach({ by: "read" }),
+        subscription.attach({ by: "read" }),
+    ],
+    traits: [tracked({ by: "edit", activity, session: { minutes: 1 } })],
+});
+```
+
 ### Inboxes
 
 `new Inbox(rows, now)` orders notifications latest first, and `Inbox.unread({ space, packageId })` counts unread ones.
-A `notification` is a person's state of one activity: read, snoozed or archived.
+A `notification` is a person's state of one notice: read, snoozed or archived.
 
 ```ts
 import type { Inbox } from "@destack/notification/client";
@@ -200,6 +226,23 @@ import type { Inbox } from "@destack/notification/client";
 /** List the entries neither archived nor snoozed. */
 export function active(inbox: Inbox) {
     return inbox.active();
+}
+```
+
+A `receipt` marks an object read for a person, in their home, and reads its notifications.
+Creating it again moves the mark to now.
+
+```ts
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type notificationPackage from "@destack/notification/package";
+import type { ObjectReference } from "@destack/sync";
+
+/** Mark a task read in the person's home. */
+export async function read(
+    home: ObjectClient<ObjectsOf<typeof notificationPackage>>,
+    task: ObjectReference,
+) {
+    await home.receipt.create({ object: task });
 }
 ```
 

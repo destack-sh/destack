@@ -1,7 +1,15 @@
 import { space, user } from "@destack/account/object";
 import { principal, relation, union } from "@destack/access";
 import { argument, type Catalog, plural, t } from "@destack/locale";
-import { defineAction, defineObject, definePackage, field, selected } from "@destack/object";
+import {
+    activity,
+    defineAction,
+    defineObject,
+    definePackage,
+    field,
+    selected,
+    tracked,
+} from "@destack/object";
 import { implementPackage } from "@destack/object/server";
 import { testBuild, testIdentity } from "@destack/object/test";
 import type { Crypto } from "@destack/environment";
@@ -10,7 +18,7 @@ import type { BuildReader } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { defineNotification } from "../declare/index.ts";
-import { activity, announcement, subscription } from "../object/index.ts";
+import { notice, announcement, subscription } from "../object/index.ts";
 import notificationPackage from "../package.ts";
 import { shareable } from "@destack/object";
 
@@ -29,7 +37,7 @@ const Remark = schema.object({
     mentions: schema.array(Subject),
 });
 
-/** Documents their owner shares with editors and viewers, taking activities. */
+/** Documents their owner shares with editors and viewers, taking notices. */
 export const document = defineObject(
     {
         name: "document",
@@ -45,7 +53,7 @@ export const document = defineObject(
             approvedBy: field.subject().optional(),
         },
         attachments: [
-            activity.attach({ by: "read" }),
+            notice.attach({ by: "read" }),
             announcement.attach({ by: "read" }),
             subscription.attach({ by: "read" }),
         ],
@@ -94,6 +102,44 @@ export const document = defineObject(
                 excluded: schema.array(Subject).exactOptional(),
             }),
         }),
+    }),
+    { package: NOTES },
+);
+
+/** Drafts that record their editors' sessions of changes. */
+export const draft = defineObject(
+    {
+        name: "draft",
+        plural: "drafts",
+        title: t`${plural(argument("count"), { one: "Draft", other: "Drafts" })}`,
+        scope: space,
+        fields: {
+            /** The principal who created the draft. */
+            owner: field.subject().caller(),
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+        },
+        attachments: [
+            notice.attach({ by: "read" }),
+            announcement.attach({ by: "read" }),
+            subscription.attach({ by: "read" }),
+        ],
+        access: {
+            relations: { editor: { subjects: [principal.user] } },
+            permissions: {
+                read: union(relation("owner"), relation("editor")),
+                edit: union(relation("owner"), relation("editor")),
+                manage: relation("owner"),
+            },
+        },
+        traits: [
+            shareable({ by: "manage" }),
+            tracked({ by: "edit", activity, session: { minutes: 1 } }),
+        ],
+    },
+    (method) => ({
+        create: method.create("manage", { fields: ["title"] }),
+        update: method.update("edit", { fields: ["title"] }),
     }),
     { package: NOTES },
 );
@@ -231,7 +277,7 @@ export const approve = defineAction(
     { package: NOTES },
 );
 
-/** Someone mentions the recipient in a remark to answer from the activity. */
+/** Someone mentions the recipient in a remark to answer from the notice. */
 export const mention = defineNotification(
     {
         name: "mention",
@@ -312,7 +358,7 @@ const NOTES_CATALOG: Catalog = {
 
 /** The documents package's handle. */
 export const notesPackage = definePackage(
-    { ...testIdentity, objects: [document] },
+    { ...testIdentity, objects: [document, draft] },
     { package: NOTES },
 );
 

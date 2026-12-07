@@ -4,7 +4,7 @@ import { Instant, schema, TimeZone } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import type { Subject } from "@destack/sync";
 import type { InboxEntry } from "../notification/inbox.ts";
-import type { Activity } from "../object/activity.ts";
+import type { Notice } from "../object/notice.ts";
 import { Preference } from "../preference/preference.ts";
 import { Window } from "../preference/window.ts";
 import {
@@ -27,7 +27,7 @@ export type RoutingEntry = Pick<InboxEntry, "isUnread"> & {
     /** The person's snooze of it. */
     readonly notification: Pick<InboxEntry["notification"], "snoozedUntil">;
     /** Who declared it, when it last occurred, and how it interrupts. */
-    readonly activity: Pick<Activity, "packageId" | "occurredAt" | "interruption">;
+    readonly notice: Pick<Notice, "packageId" | "occurredAt" | "interruption">;
 };
 
 /** What a destination does with a notification's occurrence now. */
@@ -75,11 +75,11 @@ export class Settings {
         this.summarySchedule = fields.summarySchedule;
     }
 
-    /** Resolve a person's settings for each activity's package and space, in one read. */
+    /** Resolve a person's settings for each notice's package and space, in one read. */
     static async read(
         context: MethodContext,
         person: Subject,
-        occurrences: readonly Activity[],
+        occurrences: readonly Notice[],
     ): Promise<readonly Settings[]> {
         // read the person's placed values of the settings routing resolves
         const references = [preferences, focus, summarySchedule].map(({ reference }) => ({
@@ -90,7 +90,7 @@ export class Settings {
             where: { AND: [{ scope: person.id }, { OR: references }] },
         });
 
-        // resolve each for its activity's space over only the person's own values, its preference else the declared one
+        // resolve each for its notice's space over only the person's own values, its preference else the declared one
         return occurrences.map((occurrence) => {
             const selection = { scope: person.id, space: occurrence.scope };
             const chosen = preferences.resolve(selection, placed, []).value;
@@ -144,7 +144,7 @@ export class Routing {
     /** Settle read, unaddressed, snoozed, critical and turned-off notifications. */
     #screen(to: Destination): Decision | undefined {
         // skip a notification read since it last occurred
-        const { notification, activity } = this.entry;
+        const { notification, notice } = this.entry;
         if (!this.entry.isUnread) {
             return { action: "skip", reason: "read" };
         }
@@ -157,7 +157,7 @@ export class Routing {
             return { action: "defer", until: notification.snoozedUntil };
         }
         // send critical notifications at once
-        else if (activity.interruption === "critical") {
+        else if (notice.interruption === "critical") {
             return { action: "send" };
         }
         // skip channels the person turned off
@@ -171,7 +171,7 @@ export class Routing {
     /** Send passive notifications and summarized preferences in the summary, absent otherwise. */
     #summarize(to: Destination): Decision | undefined {
         // summarize passive notifications and summarized preferences
-        const { interruption } = this.entry.activity;
+        const { interruption } = this.entry.notice;
         const { preference, summarySchedule: scheduled } = this.settings;
         const isSummarized =
             interruption === "passive" ||
@@ -202,7 +202,7 @@ export class Routing {
     /** Wait out a focus and the email delay, or send. */
     #interrupt(to: Destination): Decision {
         // read the focus and whether the notification breaks through it
-        const occurrence = this.entry.activity;
+        const occurrence = this.entry.notice;
         const quiet = this.settings.focus;
         const end = this.#focusEnd();
         const isAllowed =

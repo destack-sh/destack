@@ -6,7 +6,7 @@ import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { space } from "@destack/account/object";
 
-import { NOTIFY_RECIPIENTS, NotificationKey, NotificationName } from "./activity.ts";
+import { NOTIFY_RECIPIENTS, NotificationKey, NotificationName } from "./notice.ts";
 import { REASONS } from "./subscription.ts";
 import { expiring, nested } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
@@ -35,7 +35,7 @@ export const Audience = schema.discriminatedUnion("kind", [
 /** The principals an announcement notifies. */
 export type Audience = schema.Infer<typeof Audience>;
 
-/** One notification to an audience, expanded into its recipients' activities in batches. */
+/** One notification to an audience, expanded into its recipients' notices in batches. */
 export const announcement = defineObject(
     {
         name: "announcement",
@@ -58,11 +58,11 @@ export const announcement = defineObject(
             name: field.string(NotificationName),
             /** The identity a later announcement with the same key replaces. */
             key: field.string(NotificationKey).optional(),
-            /** The thread its activities group in. */
+            /** The thread its notices group in. */
             thread: field.string(NotificationKey),
             /** The values its content renders. */
             payload: field.json(schema.json()),
-            /** When it was posted or last replaced, the occurrence its activities record. */
+            /** When it was posted or last replaced, the occurrence its notices record. */
             postedAt: field.time(),
 
             /** The last audience entry expanded, absent before the first batch. */

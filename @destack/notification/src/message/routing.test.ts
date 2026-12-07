@@ -31,7 +31,7 @@ test("route by the first rule", () => {
     const entry: RoutingEntry = {
         isUnread: true,
         notification: { snoozedUntil: null },
-        activity: { packageId: NOTES.id, occurredAt: SATURDAY, interruption: "active" },
+        notice: { packageId: NOTES.id, occurredAt: SATURDAY, interruption: "active" },
     };
     const recipient: accountObject.Recipient = {
         desktops: [LAPTOP],
@@ -59,7 +59,7 @@ test("route by the first rule", () => {
         [
             "critical in a focus, turned off",
             {
-                activity: { interruption: "critical" },
+                notice: { interruption: "critical" },
                 settings: { focus: focused, preference: { channels: [], delivery: "immediate" } },
             },
         ],
@@ -67,7 +67,7 @@ test("route by the first rule", () => {
             "turned off",
             { settings: { preference: { channels: ["desktop"], delivery: "immediate" } } },
         ],
-        ["passive", { activity: { interruption: "passive" } }],
+        ["passive", { notice: { interruption: "passive" } }],
         ["summarized", { settings: summarized }],
         ["summarized in the summary going out", { settings: summarized, summaryAt: SATURDAY }],
         [
@@ -80,7 +80,7 @@ test("route by the first rule", () => {
         [
             "time-sensitive, summarized",
             {
-                activity: { interruption: "timeSensitive" },
+                notice: { interruption: "timeSensitive" },
                 settings: { preference: { channels: ["push"], delivery: "summary" } },
             },
         ],
@@ -91,12 +91,12 @@ test("route by the first rule", () => {
         ],
         [
             "time-sensitive in a focus",
-            { activity: { interruption: "timeSensitive" }, settings: { focus: focused } },
+            { notice: { interruption: "timeSensitive" }, settings: { focus: focused } },
         ],
         [
             "time-sensitive in a strict focus",
             {
-                activity: { interruption: "timeSensitive" },
+                notice: { interruption: "timeSensitive" },
                 settings: { focus: { ...focused, isTimeSensitiveAllowed: false } },
             },
         ],
@@ -108,7 +108,7 @@ test("route by the first rule", () => {
     const decided = cases.map(([name, changes]) => [
         name,
         new Routing(
-            { ...entry, ...changes.entry, activity: { ...entry.activity, ...changes.activity } },
+            { ...entry, ...changes.entry, notice: { ...entry.notice, ...changes.notice } },
             new Recipient({ ...recipient, ...changes.recipient }, PERSON),
             new Settings({ ...settings, ...changes.settings }),
             {
@@ -143,9 +143,9 @@ interface Changes {
     /** The destination, the phone by default. */
     readonly to?: Destination;
     /** The entry's changed state. */
-    readonly entry?: Partial<Omit<RoutingEntry, "activity">>;
-    /** The activity's changed fields. */
-    readonly activity?: Partial<RoutingEntry["activity"]>;
+    readonly entry?: Partial<Omit<RoutingEntry, "notice">>;
+    /** The notice's changed fields. */
+    readonly notice?: Partial<RoutingEntry["notice"]>;
     /** The recipient's changed fields. */
     readonly recipient?: Partial<accountObject.Recipient>;
     /** The changed settings. */

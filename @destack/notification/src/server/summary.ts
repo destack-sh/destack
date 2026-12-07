@@ -5,7 +5,7 @@ import { Duration, nth, TimeZone } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
 import type { NotificationContent } from "../notification/content.ts";
 import { Inbox } from "../notification/inbox.ts";
-import { Activity, activity } from "../object/activity.ts";
+import { Notice, notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
 import { summary } from "../object/summary.ts";
 import { compose, createMessage, readMessageKey } from "./message.ts";
@@ -37,11 +37,11 @@ async function send(
     context: MethodContextOf<typeof summary, "send">,
     server: NotificationServer,
 ): Promise<ResultOf<typeof summary, "send">> {
-    // read the notifications waiting for the summary, with their activities
+    // read the notifications waiting for the summary, with their notices
     const { at } = context.target;
     const rows = await context
-        .read({ notification, activity })
-        .notification.findMany({ where: { summaryAt: at }, with: { activity: true } });
+        .read({ notification, notice })
+        .notification.findMany({ where: { summaryAt: at }, with: { notice: true } });
     const { entries } = new Inbox(rows, context.now);
     const [lead] = entries;
     if (lead === undefined) {
@@ -56,7 +56,7 @@ async function send(
     const settings = await Settings.read(
         context,
         person,
-        entries.map((entry) => entry.activity),
+        entries.map((entry) => entry.notice),
     );
 
     // send each destination the entries it takes in the summary, in the person's language
@@ -81,7 +81,7 @@ async function send(
         if (latest !== undefined) {
             const content: NotificationContent = {
                 title: locale.render(t.context("title")`Scheduled summary`),
-                body: Activity.summarize(included.map((entry) => entry.activity)).join("\n"),
+                body: Notice.summarize(included.map((entry) => entry.notice)).join("\n"),
             };
             const composed = compose(server, to, content, undefined, context.scope);
             const source = notification.reference(context.scope, latest.notification.id);

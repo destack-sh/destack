@@ -1,11 +1,12 @@
 import { principal } from "@destack/access";
-import type { MethodContext, MethodContextOf, ResultOf } from "@destack/object";
+import { activity, type MethodContext, type MethodContextOf, type ResultOf } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { Ordinal, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { announcement } from "../object/announcement.ts";
 import { type Reason, subscription } from "../object/subscription.ts";
 import type { NotificationServer } from "./server.ts";
+import { announceChange } from "./change.ts";
 
 /** One addressee of an announcement's batch, with the reason it is notified. */
 interface Addressee {
@@ -25,7 +26,7 @@ interface Page {
     readonly limit: number;
 }
 
-/** Implement announcements: post or replace them, and expand them into activities. */
+/** Implement announcements: post or replace them, and expand them into notices. */
 export function implementAnnouncement(server: NotificationServer): typeof announcement {
     return announcement.implement({
         methods: {
@@ -51,11 +52,19 @@ export function implementAnnouncement(server: NotificationServer): typeof announ
                     );
                 },
             },
+            {
+                name: "announceChange",
+                // announce each session of changes to an object's subscribers, once
+                reads: [{ table: activity.table, fields: ["startedAt"] }],
+                by: ["key"],
+                for: { table: activity.table, column: "id" },
+                reconcile: announceChange,
+            },
         ],
     });
 }
 
-/** Expand an announcement's next batch into its recipients' activities. */
+/** Expand an announcement's next batch into its recipients' notices. */
 async function expand(
     context: MethodContextOf<typeof announcement, "expand">,
     server: NotificationServer,
@@ -110,6 +119,7 @@ async function readAudience(
         const rows = await context.read(subscription).findMany({
             where: {
                 parent: { packageId: source.packageId, type: source.type, id: source.id },
+                state: "subscribed",
                 ...(page.after === undefined
                     ? {}
                     : { id: { gt: schema.identifier("subscription").parse(page.after) } }),

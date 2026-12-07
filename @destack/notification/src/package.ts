@@ -4,10 +4,11 @@ import { message, messageAttempt } from "@destack/message/object";
 import { build, catalog, declaration } from "@destack/installation/object";
 import { definePackage } from "@destack/object";
 import { NotificationError } from "./error/error.ts";
-import { activity } from "./object/activity.ts";
+import { notice } from "./object/notice.ts";
 import { announcement } from "./object/announcement.ts";
 import { notification } from "./object/notification.ts";
 import { summary } from "./object/summary.ts";
+import { receipt } from "./object/receipt.ts";
 import { subscription } from "./object/subscription.ts";
 import { t } from "@destack/locale";
 
@@ -17,7 +18,7 @@ export default definePackage({
     description: t`Declare notifications, notify recipients, watch objects and deliver them as messages.`,
     icon: "bell",
     color: "purple",
-    objects: [activity, announcement, subscription, notification, summary],
+    objects: [notice, announcement, subscription, notification, summary, receipt],
     access: {
         permissions: {
             space: {

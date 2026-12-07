@@ -1,16 +1,14 @@
 import { intersection, relation, through } from "@destack/access";
+import { space } from "@destack/account/object";
 import { type SelectRecord } from "@destack/db";
-import { defineObject, field } from "@destack/object";
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, expiring, field, nested } from "@destack/object";
 import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
-import { space } from "@destack/account/object";
-
 import { NotificationAction, NotificationContent } from "../notification/content.ts";
 import { INTERRUPTION_LEVELS, Preference } from "../preference/preference.ts";
 import { REASONS } from "./subscription.ts";
-import { expiring, nested } from "@destack/object";
-import { argument, plural, t } from "@destack/locale";
 
 /** The most recipients one notify call lists: 100 inserts of about 0.3 ms. */
 export const NOTIFY_RECIPIENTS = 100;
@@ -25,11 +23,11 @@ export const NotificationName = schema.string().regex(/^[a-z][a-zA-Z0-9]*$/u);
 export const NotificationKey = schema.string().min(1).max(KEY_LENGTH);
 
 /** What happened to an object, for one person. */
-export const activity = defineObject(
+export const notice = defineObject(
     {
-        name: "activity",
-        plural: "activities",
-        title: t`${plural(argument("count"), { one: "Activity", other: "Activities" })}`,
+        name: "notice",
+        plural: "notices",
+        title: t`${plural(argument("count"), { one: "Notice", other: "Notices" })}`,
         scope: space,
         fields: {
             /** The person it is for. */
@@ -128,14 +126,14 @@ export const activity = defineObject(
     }),
 );
 
-/** An activity as its table stores it. */
-export type Activity = SelectRecord<typeof activity.table>;
+/** A notice as its table stores it. */
+export type Notice = SelectRecord<typeof notice.table>;
 
-/** The activities a person is notified of. */
-export const Activity = {
-    /** Summarize activities, one line per declaration and thread: its latest summary line. */
-    summarize(occurrences: readonly Activity[]): readonly string[] {
-        const groups = new Map<string, Activity>();
+/** The notices a person is notified of. */
+export const Notice = {
+    /** Summarize notices, one line per declaration and thread: its latest summary line. */
+    summarize(occurrences: readonly Notice[]): readonly string[] {
+        const groups = new Map<string, Notice>();
         for (const occurrence of occurrences) {
             const group = `${occurrence.packageId} ${occurrence.name} ${occurrence.thread}`;
             const known = groups.get(group);

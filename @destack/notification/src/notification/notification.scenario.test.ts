@@ -1,6 +1,6 @@
 import { nth, present, schema, found } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
-import { notification, subscription, activity, Notification } from "../object/index.ts";
+import { notification, subscription, notice, Notification } from "../object/index.ts";
 import { document, documentParent, review, change } from "../test/notes.ts";
 import { TestNotification, type Person } from "../test/notification.ts";
 import { eq, Table } from "@destack/db";
@@ -71,10 +71,10 @@ test("coalesce notifications", async () => {
     expect([
         replaced.notification.id === status.notification.id,
         [
-            replaced.activity.payload,
-            replaced.activity.count,
+            replaced.notice.payload,
+            replaced.notice.count,
             replaced.isUnread,
-            replaced.activity.occurredAt === fixture.clock.now(),
+            replaced.notice.occurredAt === fixture.clock.now(),
         ],
         (await fixture.messages("alice", replaced.notification.id)).map((row) => [
             row.to.channel,
@@ -106,7 +106,7 @@ test("coalesce notifications", async () => {
     await fixture.simulation.idle();
     expect([
         (await fixture.inbox("alice")).unread(),
-        (await fixture.activities()).map((row) => [
+        (await fixture.notices()).map((row) => [
             row.name,
             row.payload,
             row.count,
@@ -150,8 +150,8 @@ test("plan notifications", async () => {
         }),
     );
     await fixture.simulation.idle();
-    const [mentioned] = await home.database.select().from(activity.table);
-    const { id, occurredAt } = present(mentioned, "bob's activity");
+    const [mentioned] = await home.database.select().from(notice.table);
+    const { id, occurredAt } = present(mentioned, "bob's notice");
     const table = notification.table;
     const planned = async () =>
         (await home.database.select({ plannedAt: table.plannedAt }).from(table)).map(
@@ -161,9 +161,9 @@ test("plan notifications", async () => {
         await home.database.transaction(
             async (transaction) =>
                 await transaction
-                    .update(activity.table)
+                    .update(notice.table)
                     .set({ occurredAt: at })
-                    .where(eq(activity.table.id, id)),
+                    .where(eq(notice.table.id, id)),
         );
         await fixture.simulation.idle();
     };
@@ -190,7 +190,7 @@ test("expand announcements", async () => {
     const { scope } = fixture;
     const states = async () =>
         byRecipient(
-            (await fixture.activities()).map((row) => [
+            (await fixture.notices()).map((row) => [
                 Subject.key(row.recipient),
                 row.reason,
                 row.count,
@@ -337,7 +337,7 @@ test("notify by subscription reason", async () => {
         }),
     );
     await fixture.simulation.idle();
-    const announced = (await fixture.activities()).filter((row) => row.name === "change");
+    const announced = (await fixture.notices()).filter((row) => row.name === "change");
     expect(byRecipient(announced.map((row) => [Subject.key(row.recipient), row.reason]))).toEqual(
         byRecipient([
             [Subject.key(fixture.subject("bob")), "mention"],
@@ -532,8 +532,8 @@ test("push review requests", async () => {
     await fixture.simulation.idle();
     const inbox = await fixture.inbox("bob");
     const { entries } = inbox;
-    const request = entries.find((entry) => review.is(entry.activity));
-    const changeEntry = entries.find((entry) => !review.is(entry.activity));
+    const request = entries.find((entry) => review.is(entry.notice));
+    const changeEntry = entries.find((entry) => !review.is(entry.notice));
     if (request === undefined || changeEntry === undefined) {
         throw new TypeError("bob lacks the review request or the change");
     }
@@ -549,13 +549,13 @@ test("push review requests", async () => {
         await sent(),
     ]).toEqual([2, [["high", topic]], []]);
 
-    // approve on the activity in the document's space, then read the notification in the home
+    // approve on the notice in the document's space, then read the notification in the home
     const refused = await refusal(
         fixture.call(
             "bob",
-            activity.call("act", {
+            notice.call("act", {
                 ...fixture.scope,
-                id: request.activity.id,
+                id: request.notice.id,
                 action: "document.approve",
                 text: "looks good",
             }),
@@ -568,9 +568,9 @@ test("push review requests", async () => {
     ]);
     await fixture.call(
         "bob",
-        activity.call("act", {
+        notice.call("act", {
             ...fixture.scope,
-            id: request.activity.id,
+            id: request.notice.id,
             action: "document.approve",
         }),
     );
@@ -673,7 +673,7 @@ test("follow access changes", async () => {
         ]);
     expect(await read()).toEqual([]);
 
-    // revoke carol's access, which drops the activity from her home and empties her inbox
+    // revoke carol's access, which drops the notice from her home and empties her inbox
     await fixture.call(
         "alice",
         document.call("revoke", {
@@ -685,7 +685,7 @@ test("follow access changes", async () => {
     await fixture.simulation.idle();
     const revoked = (await fixture.inbox("carol")).entries;
 
-    // send nothing once the quiet hours end, the delivery ending without the activity her home no longer has
+    // send nothing once the quiet hours end, the delivery ending without the notice her home no longer has
     await fixture.reach(end);
     expect([
         revoked,
@@ -695,7 +695,7 @@ test("follow access changes", async () => {
         await read(),
     ]).toEqual([[], end, 0, 0, []]);
 
-    // replicate the kept activity back once carol regains her share, unread, alerting nothing again
+    // replicate the kept notice back once carol regains her share, unread, alerting nothing again
     await fixture.call(
         "alice",
         document.call("grant", {
@@ -746,18 +746,18 @@ test("record and replicate mentions", async () => {
     await remark("bob", "@alice, a question", ["alice", "bob"]);
     await remark("alice", "@bob @dave, a question", ["bob", "dave"]);
 
-    // read the first page of alice's activities as alice, then as bob
+    // read the first page of alice's notices as alice, then as bob
     const first = async (person: Subject) => {
         const recipient = fixture.subject("alice").id;
         const feed = Shape.subscription(
             [
                 {
                     scope: fixture.scope.spaceId,
-                    queries: [activity.query({ where: { recipient: { id: recipient } } })],
+                    queries: [notice.query({ where: { recipient: { id: recipient } } })],
                     subject: person,
                 },
             ],
-            [activity],
+            [notice],
             { target: "space-019f5530-8000-7000-8000-0000000000aa" },
         );
         const { environment } = fixture;
@@ -778,7 +778,7 @@ test("record and replicate mentions", async () => {
     };
 
     expect({
-        activities: (await fixture.activities()).map((row) => [
+        notices: (await fixture.notices()).map((row) => [
             row.recipient,
             row.actor,
             row.name,
@@ -788,8 +788,8 @@ test("record and replicate mentions", async () => {
         ]),
         replicated: [await first(fixture.subject("alice")), await first(fixture.subject("bob"))],
     }).toEqual({
-        // record one activity per mentioned reader, none for the author nor for dave
-        activities: [
+        // record one notice per mentioned reader, none for the author nor for dave
+        notices: [
             [
                 fixture.subject("alice"),
                 fixture.subject("bob"),
@@ -807,7 +807,7 @@ test("record and replicate mentions", async () => {
                 1,
             ],
         ],
-        // replicate alice's activities to alice alone
+        // replicate alice's notices to alice alone
         replicated: [[["insert", fixture.subject("alice").id]], []],
     });
 });
@@ -860,7 +860,7 @@ test("encrypt emailed content", async () => {
 });
 
 test("follow owned spaces", async () => {
-    // list alice's home's follows of the fixture account's spaces and their activities, decided for her
+    // list alice's home's follows of the fixture account's spaces and their notices, decided for her
     await using fixture = await TestNotification.open();
     const { space: home } = await fixture.home("alice");
     const recipientId = fixture.subject("alice").id;
@@ -880,7 +880,7 @@ test("follow owned spaces", async () => {
             )
             .flatMap((page) =>
                 Object.values(QueriesParameters.parse(page.parameters).queries ?? {})
-                    .filter((query) => query.object === "space" || query.object === "activity")
+                    .filter((query) => query.object === "space" || query.object === "notice")
                     .map((query) => [page.scope, query]),
             );
 
@@ -898,23 +898,23 @@ test("follow owned spaces", async () => {
     });
     const owner = await follows();
 
-    // follow the space and her personal account's spaces as its guest, then the account's spaces and their activities as their owner
-    const activities = (spaceId: string) => [
+    // follow the space and her personal account's spaces as its guest, then the account's spaces and their notices as their owner
+    const notices = (spaceId: string) => [
         spaceId,
         {
-            object: "activity",
-            package: activity.package.id,
+            object: "notice",
+            package: notice.package.id,
             where: { recipient: { id: recipientId } },
         },
     ];
     const personal = Account.personal(recipientId);
     expect({ guest, owner }).toEqual({
-        guest: sorted([accountSpaces(personal), activities(fixture.scope.spaceId)]),
+        guest: sorted([accountSpaces(personal), notices(fixture.scope.spaceId)]),
         owner: sorted([
             accountSpaces(personal),
             accountSpaces(fixture.space.account),
-            activities(Account.home(fixture.space.account)),
-            activities(fixture.scope.spaceId),
+            notices(Account.home(fixture.space.account)),
+            notices(fixture.scope.spaceId),
         ]),
     });
 });
@@ -1010,7 +1010,7 @@ test("deliver mentions", async () => {
                 title: "⁨alice⁩ mentioned you",
                 body: "⁨@bob, tighten the intro⁩",
             },
-            activity: { scope: fixture.scope.spaceId, id: first.activity.id },
+            notice: { scope: fixture.scope.spaceId, id: first.notice.id },
             actions: [
                 { name: "document.reply", title: "Reply", isDestructive: false, hasText: true },
             ],
@@ -1168,7 +1168,7 @@ test("collect summaries", async () => {
     await fixture.simulation.idle();
     const threads = new Map(
         (await fixture.inbox("erin")).entries.map((entry) => [
-            entry.activity.thread,
+            entry.notice.thread,
             entry.notification.id,
         ]),
     );

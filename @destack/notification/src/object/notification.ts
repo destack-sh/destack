@@ -5,28 +5,28 @@ import type { Message } from "@destack/message/object";
 import { defineObject, field } from "@destack/object";
 import { Identifier, Instant, schema } from "@destack/schema";
 import { NotificationError } from "../error/error.ts";
-import { activity } from "./activity.ts";
+import { notice } from "./notice.ts";
 import { expiring } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
-/** A person's state of one activity in their home, beside the activity's replica. */
+/** A person's state of one notice in their home, beside the notice's replica. */
 export const notification = defineObject(
     {
         name: "notification",
         plural: "notifications",
         title: t`${plural(argument("count"), { one: "Notification", other: "Notifications" })}`,
         scope: space,
-        key: "activity",
+        key: "notice",
         fields: {
-            /** The activity whose state it stores, its replica leaving with a revoked share. */
-            activity: field.reference(activity, { delete: "keep" }).local().immutable(),
-            /** When the person last read it, unread while before the activity's last occurrence. */
+            /** The notice whose state it stores, its replica leaving with a revoked share. */
+            notice: field.reference(notice, { delete: "keep" }).local().immutable(),
+            /** When the person last read it, unread while before the notice's last occurrence. */
             readAt: field.time().optional(),
             /** When its snooze ends. */
             snoozedUntil: field.time().optional(),
-            /** When the person last archived it, back in the inbox once the activity recurs. */
+            /** When the person last archived it, back in the inbox once the notice recurs. */
             archivedAt: field.time().optional(),
-            /** The occurrence whose delivery it planned last, as its activity's occurrence time. */
+            /** The occurrence whose delivery it planned last, as its notice's occurrence time. */
             plannedAt: field.time(),
             /** When its delivery decides again, absent once every destination has it. */
             deliveryAt: field.time().optional(),
@@ -45,10 +45,10 @@ export const notification = defineObject(
         traits: [expiring([{ after: { days: 180 }, from: "plannedAt" }])],
     },
     (method) => ({
-        /** Create the notification of an activity replica. */
+        /** Create the notification of a notice replica. */
         create: method.create("plan", {
             visibility: "package",
-            fields: ["activity", "plannedAt", "deliveryAt"],
+            fields: ["notice", "plannedAt", "deliveryAt"],
         }),
         /** Plan its delivery and the summary it waits for, as its controllers do. */
         update: method.update("plan", {
@@ -93,7 +93,7 @@ export const notification = defineObject(
             }),
         }),
 
-        /** Move it out of the inbox until the activity occurs again. */
+        /** Move it out of the inbox until the notice occurs again. */
         archive: method.mutation({
             title: t.context("action")`Archive`,
             permission: "read",
@@ -140,7 +140,7 @@ export const notification = defineObject(
 /** A notification as its table stores it. */
 export type Notification = SelectRecord<typeof notification.table>;
 
-/** The notification of an activity, and the person's state it derives against the activity. */
+/** The notification of a notice, and the person's state it derives against the notice. */
 export const Notification = {
     /** Take the notification a message was sent for, absent for another source. */
     from(sent: Pick<Message, "source">): Identifier<"notification"> | undefined {
