@@ -196,6 +196,7 @@ export const ImportMap = Object.assign(importMap, {
     ): Promise<Map<string, string>> {
         // start at the entries, and follow what each module imports
         const read = new Map<string, string>();
+        const readers = new Map<Digest, ModuleReader>();
         const listed = new Map<Digest, ReadonlySet<string>>();
         const pending = [...entries];
         for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
@@ -204,12 +205,15 @@ export const ImportMap = Object.assign(importMap, {
                 continue;
             }
 
-            // leave a path that is no module of its build on the runtime
+            // open each build once, as a reader locates all its files on its first read
             const [digest = "", ...path] = name.split("/");
             const build = Digest.parse(digest);
-            const reader = await contents(build);
+            const reader = readers.get(build) ?? (await contents(build));
+            readers.set(build, reader);
             const names = listed.get(build) ?? (await reader.modules(runtime));
             listed.set(build, names);
+
+            // leave a path that is no module of its build on the runtime
             if (!names.has(name)) {
                 continue;
             }
