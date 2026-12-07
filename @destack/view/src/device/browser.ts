@@ -7,13 +7,9 @@ import { DeviceReplica } from "@destack/object/device";
 import type { ObjectType } from "@destack/object";
 import { OriginPath, type PackageVersion } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
-import {
-    type CaptureScope,
-    reportToDevtools,
-    startWorkerTelemetry,
-} from "@destack/telemetry/browser";
+import { reportToDevtools, startWorkerTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
-import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
+import { type CaptureScope, TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import type {} from "@destack/package/import-meta";
 import { ScopePath } from "../declare/context.ts";
 import { DeviceRequest, DeviceRole } from "../browser/request.ts";

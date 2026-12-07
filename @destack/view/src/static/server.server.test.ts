@@ -22,6 +22,7 @@ import { createComponent, httpStatus } from "../solid/component.ts";
 import { Site } from "../declare/site.ts";
 import { siteEndpoints } from "./metadata/index.ts";
 import { ViewServer } from "./server.ts";
+import { ViewError } from "../error/error.ts";
 
 /** The package of the served view. */
 const tasks = PackageVersion.parse({
@@ -188,6 +189,25 @@ test("fail on refused scopes", async () => {
 
     // expect the page ended and the refusal reported
     expect([html.endsWith("</html>"), reported]).toEqual([true, [refused]]);
+});
+
+test("show a declared refusal as its state", async () => {
+    // render cards of a scope that refuses a visitor
+    const reported = captureReports();
+    const refused = ViewError.of(
+        "SCOPE_UNAUTHENTICATED",
+        "authentication required: a visitor cannot open 'space'",
+    );
+    const failing: Promise<never> = Promise.reject(refused);
+    failing.catch(() => undefined);
+    const response = await renderTasks(Cards, testHost(), () => failing);
+    const html = await response.text();
+
+    // expect the page to ask the visitor to sign in, and the refusal reported
+    expect([/<h1[^>]*>([^<]*)<\/h1>/u.exec(html)?.[1], reported]).toEqual([
+        "Sign in to continue",
+        [refused],
+    ]);
 });
 
 test("fail at the render deadline", async () => {
