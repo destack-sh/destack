@@ -107,7 +107,7 @@ export const InstallationView = schema.object({
     path: ViewPath,
     /** The opening person's home space, where the view's home types open. */
     home: schema.identifier("space"),
-    /** What the opening person lends the installation on use, each as they read it. */
+    /** The permissions the person lends. */
     permissions: schema.array(RequestedPermission),
 });
 /** A view of an installation's revision, as a client opens it. */
@@ -427,23 +427,14 @@ export const installation = defineObject(
             permission: "open",
             isAudited: true,
             input: schema.object({
-                /** The view the revision declares. */
-                view: DeclarationName,
+                /** The view the revision declares, absent for its main view. */
+                view: DeclarationName.exactOptional(),
                 /** The location within the view. */
                 path: ViewPath,
+                /** The permissions the page's calls request. */
+                requested: schema.array(PermissionReference),
             }),
             output: InstallationView,
-        }),
-
-        /** Describe a permission the installation may ask a person for, as they read it. */
-        request: method.query({
-            title: t.context("action")`Request`,
-            permission: "open",
-            input: schema.object({
-                /** The permission a call of the installation needs. */
-                permission: PermissionReference,
-            }),
-            output: schema.array(RequestedPermission),
         }),
     }),
 );

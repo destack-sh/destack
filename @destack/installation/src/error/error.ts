@@ -1,4 +1,3 @@
-import { GrantRequest } from "@destack/account/authentication";
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { RetryAfter, ScopeMove } from "@destack/object";
 import type {} from "@destack/package/import-meta";
@@ -50,7 +49,6 @@ export const InstallationError = defineErrorFamily({
 
         // denied
         DATABASE_DENIED: {},
-        GRANT_DENIED: { data: GrantRequest },
         HOOKS_DENIED: {},
         KEY_DENIED: {},
         NETWORK_DENIED: {},
