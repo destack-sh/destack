@@ -11,7 +11,7 @@ import { UniverseOrigin } from "@destack/account/address";
 import { ProviderClients } from "@destack/account/better-auth";
 import { type DurableObjectState, DurableObjectWorkload } from "@destack/object/cloudflare";
 import type { Alarm } from "@destack/db/database";
-import { CallKey } from "@destack/object";
+import { CallKey, refusal } from "@destack/object";
 import { TelemetryScope } from "@destack/telemetry";
 import { DistributionManifest, PackageVersion } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
@@ -153,11 +153,13 @@ export class DurableObjectUniverse extends DurableObjectWorkload {
 /** The universe Worker's handler, handing every request to the one object running the universe. */
 export default {
     /** Answer a request in the universe's object, started near its database. */
-    fetch(request: Request, bindings: UniverseBindings): Promise<Response> {
+    async fetch(request: Request, bindings: UniverseBindings): Promise<Response> {
+        // answer in the one object, a thrown failure as a refusal
         const id = bindings.INSTANCE.idFromName(OBJECT_NAME);
+        const object = bindings.INSTANCE.get(id, { locationHint: bindings.DESTACK_LOCATION });
 
-        return bindings.INSTANCE.get(id, {
-            locationHint: bindings.DESTACK_LOCATION,
-        }).fetch(request);
+        return await object
+            .fetch(request)
+            .catch((error: unknown) => refusal(error, WorkerdEnvironment.system.telemetry));
     },
 };
