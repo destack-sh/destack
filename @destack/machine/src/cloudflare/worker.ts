@@ -615,8 +615,10 @@ export class MachineWorker {
 
     /** Serve a request in the object of its space, stating a refused upgrade on a socket. */
     async fetch(given: Request, bindings: MachineBindings): Promise<Response> {
-        // serve the request, passing on anything but a refused upgrade
-        const response = await this.#serve(given, bindings);
+        // serve the request, recording an escaped failure, and pass on all but a refused upgrade
+        const response = await this.#serve(given, bindings).catch((error: unknown) =>
+            refusal(error, WorkerdEnvironment.system.telemetry),
+        );
         const refused = await SocketRefusal.of(given, response);
         if (refused === undefined) {
             return response;
@@ -672,7 +674,7 @@ export class MachineWorker {
 
                       return Route.locate(claims, host, path, serves);
                   },
-              }).catch((error: unknown) => refusal(error, WorkerdEnvironment.system.telemetry));
+              });
         if (routed instanceof Response) {
             return routed;
         }
