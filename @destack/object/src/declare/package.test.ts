@@ -6,6 +6,8 @@ import { Procedure } from "../procedure/index.ts";
 import { defineMount, definePackage, type ObjectDeclaration } from "./package.ts";
 import { defineInstallationBinding } from "./binding.ts";
 import { Capability } from "./description.ts";
+import { objectView } from "../presentation/stored.ts";
+import { property } from "../property/property.ts";
 import { t } from "@destack/locale";
 
 /** A procedure of the note type. */
@@ -184,5 +186,10 @@ test("grant view users their types", () => {
     const viewed = definePackage({ ...testIdentity, objects: [readable], views: [view] });
     const unviewed = definePackage({ ...testIdentity, objects: [readable] });
 
-    expect([viewed.permissions, unviewed.permissions]).toEqual([{ user: { space: [read] } }, {}]);
+    // grant the viewed package's people its notes, and the saved views and properties of lists
+    const presented = [objectView, property].flatMap((type) => type.permissionSet.space ?? []);
+    expect([viewed.permissions, unviewed.permissions]).toEqual([
+        { user: { space: [read, ...presented] } },
+        {},
+    ]);
 });
