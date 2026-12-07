@@ -26,14 +26,14 @@ const NAME = /^[a-z][a-z0-9_]*$/u;
 /** The ports between two local universes' universe ports: their five ports, rounded up. */
 const PORT_BLOCK = 10;
 
-/** The file in a local universe's directory with the universe port it took at its first open. */
-const PORTS_FILE = "ports.json";
+/** The suffix of the file beside the local profile's directory with each stage's universe port. */
+const STAGES_SUFFIX = "-stages.json";
 
 /** The file with a served stage's variables for `just local cli`. */
 const VARIABLES_FILE = "variables.env";
 
-/** The ports file: the universe's port, which its other services follow. */
-const Ports = schema.object({ universe: schema.number().int().positive() });
+/** Each stage's universe port by its stored name, which its other services follow. */
+const Stages = schema.record(schema.string(), schema.number().int().positive());
 
 /** The runtimes of a local universe's managed machines: Bun, or workerd as production. */
 const LOCAL_RUNTIMES = ["bun", "workerd"] as const;
@@ -149,7 +149,7 @@ export class LocalStage {
         }
 
         // lay it out from its universe's port
-        const port = await LocalStage.#port(name, runtime, environment);
+        const port = await LocalStage.#port(LocalStage.#stored(name, runtime), environment);
         const stage = new LocalStage(name, runtime, LocalPorts.at(port), environment.host.home);
 
         return { stage, rest: arguments_.slice(index) };
@@ -190,63 +190,40 @@ export class LocalStage {
         await environment.files.writeTextFile(join(this.directory, VARIABLES_FILE), lines.join(""));
     }
 
-    /** Read the universe port a stage took at its first open, else take its block. */
-    static async #port(
-        name: string,
-        runtime: LocalRuntime,
-        environment: Environment<HostCapability>,
-    ): Promise<number> {
-        // read the port the universe took before
+    /** Read the universe port a stage took on this computer, else take its block. */
+    static async #port(stored: string, environment: Environment<HostCapability>): Promise<number> {
+        // read the ports every stage of this computer took, as its databases and devices are this computer's
         const { files } = environment;
-        const target = resolve(CHECKOUT, "target");
-        const directory = resolve(target, LocalStage.#stored(name, runtime));
-        const recorded = await LocalStage.#recorded(directory, environment);
+        const path = join(
+            environment.host.home,
+            `${new Profile("local").directory}${STAGES_SUFFIX}`,
+        );
+        const text = await files.readTextFile(path).catch((error: unknown) => {
+            if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
+                return undefined;
+            }
+            throw error;
+        });
+        const stages = text === undefined ? {} : Stages.parse(JSON.parse(text));
+        const recorded = stages[stored];
         if (recorded !== undefined) {
             return recorded;
         }
 
         // take the default port for the default universe, else the first block no other holds
-        await files.mkdir(target, { recursive: true });
-        const taken = new Set<number>();
-        for (const entry of await files.readDirectory(target)) {
-            const other = await LocalStage.#recorded(resolve(target, entry.name), environment);
-            if (other !== undefined) {
-                taken.add(other);
-            }
-        }
+        const taken = new Set(Object.values(stages));
         let port = UNIVERSE_PORT;
-        if (name !== DEFAULT_NAME) {
+        if (stored !== DEFAULT_NAME) {
             port += PORT_BLOCK;
             while (taken.has(port)) {
                 port += PORT_BLOCK;
             }
         }
 
-        // record it for the universe's later opens
-        await files.mkdir(directory, { recursive: true });
-        await files.writeTextFile(
-            resolve(directory, PORTS_FILE),
-            JSON.stringify({ universe: port }),
-        );
+        // record it for the stage's later opens from any checkout
+        await files.writeTextFile(path, JSON.stringify({ ...stages, [stored]: port }));
 
         return port;
-    }
-
-    /** Read the universe port a stage recorded, absent before its first open. */
-    static async #recorded(
-        directory: string,
-        environment: Environment<HostCapability>,
-    ): Promise<number | undefined> {
-        const text = await environment.files
-            .readTextFile(resolve(directory, PORTS_FILE))
-            .catch((error: unknown) => {
-                if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-                    return undefined;
-                }
-                throw error;
-            });
-
-        return text === undefined ? undefined : Ports.parse(JSON.parse(text)).universe;
     }
 
     /** Join a stage's directory and database suffix: its name, and its runtime unless Bun. */
