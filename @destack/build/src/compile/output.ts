@@ -116,26 +116,22 @@ export interface OutputBuild {
     npm: Set<string>;
     /** The chunks holding a module that runs code on import, by path below the output. */
     effectful: Set<string>;
+    /** The module starting each entry's chunk, by entrypoint. */
+    facades: Map<string, string>;
 }
 
-/** An output's warm bundle and the state its plugins keep across its rebuilds. */
-interface Session {
+/** An output's warm bundle with what its plugins record across its rebuilds. */
+interface BuildOutputWatch {
     /** The warm bundle. */
     readonly watch: BuildWatch;
     /** The build the plugins record loaded files, captured assets and the inspection into. */
-    readonly state: OutputBuild;
-    /** The module starting each entry's chunk. */
-    readonly facades: Map<string, string>;
+    readonly recorded: OutputBuild;
     /** The bytes of each module the bundle loaded, by package path. */
     readonly sources: Map<string, Uint8Array<ArrayBuffer>>;
     /** The source file of each asset the bundle copies, by package path. */
     readonly assets: Map<string, string>;
     /** The directory the bundle names as its output, which it never writes. */
     readonly directory: string;
-    /** The recorder of a browser bundle's stylesheets, absent for a server bundle. */
-    readonly recorder: BundleRecorder | undefined;
-    /** The output of the build that started the session, taken by the first rebuild. */
-    first: BuildWatchOutput | undefined;
 }
 
 /** The resolved dependencies, sources, destination and entries one compilation reads. */
@@ -179,7 +175,7 @@ export class ModuleOutput implements Compilation {
     /** The host modules the runtime supplies, and those importers replace with nothing. */
     readonly #hosts: HostModuleResolver;
     /** The output's warm bundle in development, once its first build starts it. */
-    #session: Session | undefined;
+    #watch: BuildOutputWatch | undefined;
     /** The spans and records of the output's bundles. */
     readonly #scope: TelemetryScope;
 
@@ -289,7 +285,7 @@ export class ModuleOutput implements Compilation {
         const compiled = this.#createBuild();
         const entries = await this.#readEntries(compiled);
         if (entries === undefined) {
-            this.#recordExports(compiled, new Map());
+            this.#recordExports(compiled);
 
             return compiled;
         }
@@ -308,17 +304,16 @@ export class ModuleOutput implements Compilation {
         entries: readonly string[],
     ): Promise<OutputBuild> {
         // bundle the entries with the extensions' plugins, which emit this bundle's entries anew
-        const facades = new Map<string, string>();
         const plugins = this.plugins();
         const recorder = new BundleRecorder(this.directory, this.project.environment.files);
         const destinationRoot = files.directory;
         const input = { dependencies, sources: files, destinationRoot, entries, recorder };
         const generated =
             this.runtime === "browser"
-                ? await runVite(this.#configuration(compiled, facades, plugins, input))
-                : await runRolldown(await this.#serverOptions(compiled, facades, plugins, input));
+                ? await runVite(this.#configuration(compiled, plugins, input))
+                : await runRolldown(await this.#serverOptions(compiled, plugins, input));
 
-        return this.#finish(generated, compiled, facades, importedStylesheets(generated));
+        return this.#finish(generated, compiled, importedStylesheets(generated));
     }
 
     /** Take the newest output of the warm bundle, started once, into a build directory. */
@@ -329,16 +324,16 @@ export class ModuleOutput implements Compilation {
         entries: readonly string[],
     ): Promise<OutputBuild> {
         // take the newest output of the warm bundle
-        const [session, { generated, modules, stylesheets }] = await this.#latest(
+        const [watch, { generated, modules, stylesheets }] = await this.#latest(
             dependencies,
             entries,
         );
 
         // keep the files of the modules still in the graph, the sources retained and the assets copied
-        const { state, sources } = session;
+        const { recorded, sources } = watch;
         const live = new Set(modules.map((id) => relativePath(this.directory, modulePath(id))));
         const isLive = (path: string) => !MODULE.test(path) || live.has(path);
-        for (const [path, bytes] of state.files) {
+        for (const [path, bytes] of recorded.files) {
             if (isLive(path)) {
                 compiled.files.set(path, bytes);
             }
@@ -348,38 +343,38 @@ export class ModuleOutput implements Compilation {
                 files.retain(path, bytes);
             }
         }
-        for (const [path, source] of session.assets) {
+        for (const [path, source] of watch.assets) {
             if (live.has(path)) {
                 await files.copy(path, source);
             }
         }
-        compiled.inspection = { ...state.inspection };
-        compiled.destack = new Set(state.destack);
-        compiled.npm = new Set(state.npm);
+        compiled.inspection = { ...recorded.inspection };
+        compiled.destack = new Set(recorded.destack);
+        compiled.npm = new Set(recorded.npm);
+        compiled.facades = new Map(recorded.facades);
 
-        return this.#finish(generated, compiled, session.facades, stylesheets);
+        return this.#finish(generated, compiled, stylesheets);
     }
 
     /** Take the warm bundle's newest output, starting a bundle when none runs or one restyled. */
     async #latest(
         dependencies: Readonly<Record<string, DependencyRelease>>,
         entries: readonly string[],
-    ): Promise<[Session, BuildWatchOutput]> {
+    ): Promise<[BuildOutputWatch, BuildWatchOutput]> {
         // take the running bundle's output, started once
         const start = () =>
-            this.#scope.span("destack.bundle.start", {}, () =>
-                this.#startSession(dependencies, entries),
-            );
-        this.#session ??= await start();
-        const running = this.#session;
-        const isFirst = running.first !== undefined;
+            this.#scope.span("destack.bundle.start", {}, () => this.#start(dependencies, entries));
+        const isStarted = this.#watch === undefined;
+        this.#watch ??= await start();
+        const running = this.#watch;
         const taken = await this.#output(running);
 
-        // start a new bundle when a rebuild left the running one stale, taking its full first build
-        if (!isFirst && (await running.recorder?.isStale()) === true) {
+        // start a new browser bundle when a rebuild left it stale, taking its full first build
+        const isBrowser = this.runtime === "browser";
+        if (!isStarted && isBrowser && (await running.watch.isStale())) {
             await this[Symbol.asyncDispose]();
-            this.#session = await start();
-            const started = this.#session;
+            this.#watch = await start();
+            const started = this.#watch;
 
             return [started, await this.#output(started)];
         }
@@ -387,20 +382,17 @@ export class ModuleOutput implements Compilation {
         return [running, taken];
     }
 
-    /** Take a session's first output, else its bundle's newest, stopping a broken bundle. */
-    async #output(session: Session): Promise<BuildWatchOutput> {
+    /** Take a bundle's newest output, stopping a broken bundle. */
+    async #output(running: BuildOutputWatch): Promise<BuildWatchOutput> {
         try {
-            const output = await this.#scope.span("destack.bundle.latest", {}, async (span) => {
+            return await this.#scope.span("destack.bundle.latest", {}, async (span) => {
                 // take the output, recording how many builds it took
-                const before = session.watch.builds;
-                const taken = session.first ?? (await session.watch.latest());
-                span.setAttribute("destack.bundle.builds", session.watch.builds - before);
+                const before = running.watch.builds;
+                const taken = await running.watch.latest();
+                span.setAttribute("destack.bundle.builds", running.watch.builds - before);
 
                 return taken;
             });
-            session.first = undefined;
-
-            return output;
         } catch (error) {
             // stop a broken bundle, so the next compile starts it again
             if (BuildError.is(error, "BUNDLE_BROKEN")) {
@@ -412,24 +404,23 @@ export class ModuleOutput implements Compilation {
 
     /** Stop the output's warm bundle and remove its output directory. */
     async [Symbol.asyncDispose](): Promise<void> {
-        const session = this.#session;
-        this.#session = undefined;
-        if (session !== undefined) {
-            await session.watch[Symbol.asyncDispose]();
-            await this.project.environment.files.remove(session.directory, { recursive: true });
+        const running = this.#watch;
+        this.#watch = undefined;
+        if (running !== undefined) {
+            await running.watch[Symbol.asyncDispose]();
+            await this.project.environment.files.remove(running.directory, { recursive: true });
         }
     }
 
     /** Start the output's warm bundle on the options a release build uses. */
-    async #startSession(
+    async #start(
         dependencies: Readonly<Record<string, DependencyRelease>>,
         entries: readonly string[],
-    ): Promise<Session> {
+    ): Promise<BuildOutputWatch> {
         // record the loaded modules across rebuilds, reading each module anew in each rebuild
         const { files } = this.project.environment;
         const directory = await files.makeTemporaryDirectory("destack-develop-");
-        const state = this.#createBuild();
-        const facades = new Map<string, string>();
+        const recorded = this.#createBuild();
         const sources = new Map<string, Uint8Array<ArrayBuffer>>();
         const retained = new Map<string, Uint8Array<ArrayBuffer>>();
         const assets = new Map<string, string>();
@@ -461,20 +452,18 @@ export class ModuleOutput implements Compilation {
 
         // start a server output's bundle on its options, its first output from the bundle
         if (this.runtime !== "browser") {
-            const options = await this.#serverOptions(state, facades, plugins, input);
+            const options = await this.#serverOptions(recorded, plugins, input);
             const { output, ...rest } = options;
-            const watch = await BuildWatch.start(rest, output, this.directory, files, recorder);
+            const watch = await BuildWatch.start(
+                rest,
+                output,
+                this.directory,
+                files,
+                recorder,
+                undefined,
+            );
 
-            return {
-                watch,
-                state,
-                facades,
-                sources,
-                assets,
-                directory,
-                recorder: undefined,
-                first: undefined,
-            };
+            return { watch, recorded, sources, assets, directory };
         }
 
         // build a browser output with Vite once, capturing its final options for the bundle
@@ -497,17 +486,24 @@ export class ModuleOutput implements Compilation {
             },
         };
         const recording = [...plugins, capturing, recorder.vitePlugin()];
-        const configuration = this.#configuration(state, facades, recording, input);
+        const configuration = this.#configuration(recorded, recording, input);
         const generated = await runVite(configuration);
         const { input: options, output, modules } = captured;
         if (options === undefined || output === undefined || modules === undefined) {
             throw BuildError.of("INVARIANT_BROKEN", "vite built without its bundler options");
         }
         recorder.clear();
-        const watch = await BuildWatch.start(options, output, this.directory, files, recorder);
         const first = { generated, modules, stylesheets: importedStylesheets(generated) };
+        const watch = await BuildWatch.start(
+            options,
+            output,
+            this.directory,
+            files,
+            recorder,
+            first,
+        );
 
-        return { watch, state, facades, sources, assets, directory, recorder, first };
+        return { watch, recorded, sources, assets, directory };
     }
 
     /** Read the output's stylesheets and pages, returning its module entries if it has any. */
@@ -546,16 +542,15 @@ export class ModuleOutput implements Compilation {
     #finish(
         generated: readonly (OutputChunk | OutputAsset)[],
         compiled: OutputBuild,
-        facades: Map<string, string>,
         stylesheets: ReadonlyMap<string, readonly string[]>,
     ): OutputBuild {
         // map authored and emitted entries to generated files
-        this.#collect(generated, compiled, facades);
-        this.#exportEntries(generated, compiled.exported, facades);
+        this.#collect(generated, compiled);
+        this.#exportEntries(generated, compiled.exported, compiled.facades);
 
         // let each extension describe the compiled output's workloads and views, then record the exports' imports
-        this.#describeOutput(generated, compiled, facades, stylesheets);
-        this.#recordExports(compiled, facades);
+        this.#describeOutput(generated, compiled, stylesheets);
+        this.#recordExports(compiled);
 
         return compiled;
     }
@@ -582,6 +577,7 @@ export class ModuleOutput implements Compilation {
             destack: new Set(),
             npm: new Set(),
             effectful: new Set(),
+            facades: new Map(),
         };
     }
 
@@ -589,13 +585,12 @@ export class ModuleOutput implements Compilation {
     #describeOutput(
         generated: readonly (OutputChunk | OutputAsset)[],
         compiled: OutputBuild,
-        facades: ReadonlyMap<string, string>,
         stylesheets: ReadonlyMap<string, readonly string[]>,
     ): void {
         // expose the exports, and the declarations and stylesheets of each entrypoint
         const bundle: Bundle = {
             exports: compiled.exported,
-            declarations: (entrypoint) => this.#declarationsOf(entrypoint, compiled, facades),
+            declarations: (entrypoint) => this.#declarationsOf(entrypoint, compiled),
             stylesheets: (entrypoint) =>
                 this.#stylesheetsOf(entrypoint, generated, compiled, stylesheets),
         };
@@ -607,10 +602,10 @@ export class ModuleOutput implements Compilation {
     }
 
     /** Record each export's emitted file with the dependency specifiers its chunks import. */
-    #recordExports(compiled: OutputBuild, facades: ReadonlyMap<string, string>): void {
+    #recordExports(compiled: OutputBuild): void {
         // walk a module entry's chunks, and record no imports of a stylesheet or a page
         for (const [name, path] of Object.entries(compiled.exported)) {
-            const imports = facades.has(name) ? this.#importsOf(name, path, compiled) : [];
+            const imports = compiled.facades.has(name) ? this.#importsOf(name, path, compiled) : [];
             compiled.output.exports[name] = { path, imports };
         }
 
@@ -660,7 +655,6 @@ export class ModuleOutput implements Compilation {
     /** Configure Vite to compile the output's entries into the build directory. */
     #configuration(
         compiled: OutputBuild,
-        facades: Map<string, string>,
         plugins: readonly PluginOption[],
         input: CompileInput,
     ): InlineConfig {
@@ -697,7 +691,7 @@ export class ModuleOutput implements Compilation {
                           publicPlugin(project.directory, project.environment.files),
                       ]
                     : []),
-                ...this.#packagePlugins(compiled, facades, input, locations),
+                ...this.#packagePlugins(compiled, input, locations),
                 ...plugins,
                 modulePlugin(this.#transformer, "release"),
             ],
@@ -734,7 +728,6 @@ export class ModuleOutput implements Compilation {
     /** Configure Rolldown to compile a server output's modules into the build. */
     async #serverOptions(
         compiled: OutputBuild,
-        facades: Map<string, string>,
         plugins: readonly PluginOption[],
         input: CompileInput,
     ): Promise<RolldownOptions & { readonly output: OutputOptions }> {
@@ -746,7 +739,7 @@ export class ModuleOutput implements Compilation {
             serverStylePlugin(),
             rawPlugin(project.environment.files),
             assetPlugin(project.environment.files, input.recorder),
-            ...this.#packagePlugins(compiled, facades, input, locations),
+            ...this.#packagePlugins(compiled, input, locations),
             ...(await flattenPlugins(plugins)),
             modulePlugin(this.#transformer, "release"),
         ];
@@ -778,7 +771,6 @@ export class ModuleOutput implements Compilation {
     /** Create the plugins for the package's directories, sources, dependencies and entries. */
     #packagePlugins(
         compiled: OutputBuild,
-        facades: Map<string, string>,
         input: CompileInput,
         locations: Map<string, ModuleSource>,
     ): Plugin[] {
@@ -813,7 +805,7 @@ export class ModuleOutput implements Compilation {
                 locations,
                 assets,
             ),
-            this.#entryPlugin(facades),
+            this.#entryPlugin(compiled.facades),
             this.#hosts.plugin(),
         ];
     }
@@ -872,11 +864,7 @@ export class ModuleOutput implements Compilation {
     }
 
     /** Retain generated paths and source maps, and map the package's exports to generated files. */
-    #collect(
-        generated: readonly (OutputChunk | OutputAsset)[],
-        compiled: OutputBuild,
-        facades: Map<string, string>,
-    ): void {
+    #collect(generated: readonly (OutputChunk | OutputAsset)[], compiled: OutputBuild): void {
         // find the source maps to skip
         const { project } = this;
         const directory = compiled.output.directory;
@@ -908,7 +896,7 @@ export class ModuleOutput implements Compilation {
             for (const [name, source] of Object.entries(project.exports)) {
                 if (entry.type === "chunk" && entry.facadeModuleId === source) {
                     compiled.exported[name] = path;
-                    facades.set(name, source);
+                    compiled.facades.set(name, source);
                 }
                 if (
                     entry.type === "asset" &&
@@ -1130,15 +1118,11 @@ export class ModuleOutput implements Compilation {
     }
 
     /** Select an entrypoint's module declarations, including ones shaken out of its chunks. */
-    #declarationsOf(
-        entrypoint: string,
-        compiled: OutputBuild,
-        facades: ReadonlyMap<string, string>,
-    ): DeclarationDescription[] {
+    #declarationsOf(entrypoint: string, compiled: OutputBuild): DeclarationDescription[] {
         // require an emitted entrypoint, whose chunks' imports recording its export checked
         const { inspection } = compiled;
         const emitted = compiled.exported[entrypoint];
-        const facade = facades.get(entrypoint);
+        const facade = compiled.facades.get(entrypoint);
         if (emitted === undefined || facade === undefined) {
             throw BuildError.of("INVARIANT_BROKEN", `no emitted entrypoint: '${entrypoint}'`);
         }

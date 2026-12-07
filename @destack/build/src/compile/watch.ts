@@ -49,23 +49,27 @@ export class BuildWatch implements AsyncDisposable {
     readonly #assets = new Map<string, OutputAsset>();
     /** The number of outputs the engine produced, a full build or a rebuild each. */
     #builds = 0;
+    /** The output a bundle built before its engine started, taken by its first read. */
+    #first: BuildWatchOutput | undefined;
     /** The newest output or failure. */
     #output: EngineOutput | undefined;
     /** The wait for the next output. */
     #next = Promise.withResolvers<void>();
 
-    /** Wrap a started engine, the bytes it read and a Vite bundle's recorder. */
+    /** Wrap a started engine, the bytes it read, a Vite bundle's recorder and its first output. */
     private constructor(
         engine: DevEngine,
         files: FileSystem,
         read: ReadonlyMap<string, Uint8Array>,
         recorder: BundleRecorder | undefined,
+        first: BuildWatchOutput | undefined,
     ) {
-        // wrap the engine, its files, the bytes it read and the recorder
+        // wrap the engine, its files, the bytes it read, the recorder and the first output
         this.#engine = engine;
         this.#files = files;
         this.#read = read;
         this.#recorder = recorder;
+        this.#first = first;
     }
 
     /** Start a warm bundle reading each file it loads, with the recorder in its Vite options. */
@@ -75,6 +79,7 @@ export class BuildWatch implements AsyncDisposable {
         directory: string,
         files: FileSystem,
         recorder: BundleRecorder | undefined,
+        first: BuildWatchOutput | undefined,
     ): Promise<BuildWatch> {
         // read and watch each package file the bundle loads, leaving the load to the other plugins
         const read = new Map<string, Uint8Array>();
@@ -106,7 +111,7 @@ export class BuildWatch implements AsyncDisposable {
                 watch: { skipWrite: true },
             },
         );
-        const watch = new BuildWatch(engine, files, read, recorder);
+        const watch = new BuildWatch(engine, files, read, recorder, first);
         received.take = (result) => watch.#take(result);
         await engine.run();
 
@@ -120,6 +125,14 @@ export class BuildWatch implements AsyncDisposable {
 
     /** Take the newest output once it reflects the files on disk, unless a rebuild restyled it. */
     async latest(): Promise<BuildWatchOutput> {
+        // take the first output once
+        const first = this.#first;
+        if (first !== undefined) {
+            this.#first = undefined;
+
+            return first;
+        }
+
         // wait for the newest output
         await this.#settle();
 
@@ -135,6 +148,11 @@ export class BuildWatch implements AsyncDisposable {
         const stylesheets = imports?.stylesheets ?? new Map<string, readonly string[]>();
 
         return { generated: this.#complete(result.output, imports), modules, stylesheets };
+    }
+
+    /** Report whether a rebuild restyled the bundle, which only a new bundle builds right. */
+    async isStale(): Promise<boolean> {
+        return (await this.#recorder?.isStale()) === true;
     }
 
     /** Stop the engine and its watcher. */
