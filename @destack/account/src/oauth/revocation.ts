@@ -1,5 +1,6 @@
 import type { UniverseOrigin } from "../address/address.ts";
 import type { DatabaseConnection } from "@destack/db/database";
+import { AccessToken } from "@destack/access/token";
 import { schema } from "@destack/schema";
 import type { Environment } from "@destack/environment";
 import type { ObjectStore } from "@destack/object/server";
@@ -105,7 +106,7 @@ export class IntrospectionEndpoint {
 
             // describe the asking client's own token alone, while what it rests on stands (RFC 7662 2.2, 4)
             const isOwn = claims !== undefined && claims["client_id"] === party.clientId;
-            const isActive = isOwn && (await this.#isStanding(claims));
+            const isActive = isOwn && (await this.#isActive(claims));
 
             return Response.json(
                 isActive
@@ -132,11 +133,17 @@ export class IntrospectionEndpoint {
         );
     }
 
-    /** Report whether a token's session, else its user and device client, still stand. */
-    async #isStanding(claims: Readonly<Record<string, unknown>>): Promise<boolean> {
+    /** Report whether a token's session, else its user and device client, are still active. */
+    async #isActive(claims: Readonly<Record<string, unknown>>): Promise<boolean> {
         // read the session a session-bound token rests on, refusing one that ended
         const { database, environment } = this.#options;
-        const { sub, sid, client_id: clientId } = StandingClaims.parse(claims);
+        const {
+            sub,
+            sid,
+            client_id: clientId,
+        } = AccessToken.pick({ sub: true, sid: true })
+            .extend({ client_id: schema.string() })
+            .parse(claims);
         if (sid !== undefined) {
             return ActiveSession.read(sid, database, environment.clock.now()).then(
                 () => true,
@@ -152,7 +159,7 @@ export class IntrospectionEndpoint {
 
         // read the user a client-bound token acts for, and its device client, unrevoked
         const mayUserSignIn = !user.identifies(sub) || (await User.maySignIn(database, sub));
-        const isClientStanding =
+        const isClientActive =
             !client.identifies(clientId) ||
             (await database
                 .snapshot()
@@ -161,19 +168,9 @@ export class IntrospectionEndpoint {
                     where: { id: client.identifier(clientId), revokedAt: { isNull: true } },
                 })) !== undefined;
 
-        return mayUserSignIn && isClientStanding;
+        return mayUserSignIn && isClientActive;
     }
 }
-
-/** The claims of an access token introspection reads its standing from. */
-const StandingClaims = schema.looseObject({
-    /** The person or caller. */
-    sub: schema.string(),
-    /** The session the token was issued in, absent for one resting on its client. */
-    sid: schema.string().exactOptional(),
-    /** The client the token was issued to. */
-    client_id: schema.string(),
-});
 
 /** Read a client's unexpired refresh token, none for another client's or an unknown one. */
 async function readRefreshToken(

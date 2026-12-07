@@ -236,7 +236,7 @@ export const Identity = {
 
         // verify the token, and the key of a machine's token
         const authentication = await verifier.verify(token, verification);
-        await Key.requireStanding(snapshot, authentication.credential, verification.now);
+        await Key.requireActive(snapshot, authentication.credential, verification.now);
 
         return authentication;
     },

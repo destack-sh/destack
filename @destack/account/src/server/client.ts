@@ -150,7 +150,7 @@ async function requireProof(
         where: {
             parent: { packageId: client.typeReference.packageId, type: client.name, id: target.id },
             thumbprint: proof.thumbprint,
-            ...Key.standing(context.now),
+            ...Key.active(context.now),
         },
     });
     if (found === undefined) {

@@ -142,32 +142,32 @@ export const Key = {
         });
     },
 
-    /** Match the keys standing at a time: unrevoked and unexpired. */
-    standing(now: number): Condition {
+    /** Match the keys active at a time: unrevoked and unexpired. */
+    active(now: number): Condition {
         return { revokedAt: { isNull: true }, expiresAt: { gt: now } };
     },
 
-    /** Match the keys that authenticate at a time: standing and unsuspended. */
+    /** Match the keys that authenticate at a time: active and unsuspended. */
     authenticates(now: number): Condition {
-        return { AND: [Key.standing(now), { suspendedAt: { isNull: true } }] };
+        return { AND: [Key.active(now), { suspendedAt: { isNull: true } }] };
     },
 
     /** Refuse a machine's token whose key no longer authenticates at a time. */
-    async requireStanding(
+    async requireActive(
         reader: Pick<Snapshot, "read">,
         credential: Credential,
         now: number,
     ): Promise<void> {
-        // pass other credentials, and assertions, whose verifier read the standing key
+        // pass other credentials, and assertions, whose verifier read the active key
         if (credential.kind !== MACHINE_KEY || credential.tokenId === undefined) {
             return;
         }
 
         // require the thumbprint's key to authenticate now: unrevoked, unexpired and unsuspended
-        const standing = await reader.read(key.table).findMany({
+        const active = await reader.read(key.table).findMany({
             where: { AND: [{ thumbprint: credential.id }, Key.authenticates(now)] },
         });
-        if (standing.length === 0) {
+        if (active.length === 0) {
             throw AccountError.of(
                 "KEY_UNAUTHENTICATED",
                 "authentication required: machine token key revoked",
