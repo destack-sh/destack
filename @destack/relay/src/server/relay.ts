@@ -191,6 +191,14 @@ export class Relay {
         await this.#synced();
         const { machineId, lapsesAt, kid } = await this.#tokens.verify(token, this.#clock.now());
 
+        // refuse a machine this replica lacks as unavailable until it replicates
+        if (!(await this.#isReplicated(machineId))) {
+            throw RelayError.of(
+                "MACHINE_UNAVAILABLE",
+                `the machine is unavailable: '${machineId}' is not replicated here yet`,
+            );
+        }
+
         // require the machine to stand with a standing key
         const standing = await this.standing(machineId);
         if ("reason" in standing) {
@@ -488,6 +496,18 @@ export class Relay {
         return replicated === undefined
             ? undefined
             : { name: MachineOrigin.format(machineId, this.universe.domains.machine) };
+    }
+
+    /** Report whether the replica has a machine and a key of it, standing or not. */
+    async #isReplicated(machineId: Identifier<"machine">): Promise<boolean> {
+        const replicated = await this.#view
+            .read(machine.table)
+            .findFirst({ where: { id: machineId } });
+        const keyed = await this.#view
+            .read(key.table)
+            .findFirst({ where: { parent: { type: machine.name, id: machineId } } });
+
+        return replicated !== undefined && keyed !== undefined;
     }
 
     /** Report whether a machine has a standing key, unrevoked, unsuspended and unexpired. */

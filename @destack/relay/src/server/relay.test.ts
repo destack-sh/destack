@@ -16,6 +16,9 @@ import {
 } from "@destack/tunnel";
 import { TestTunnelMachine } from "../test/index.ts";
 
+/** The origin a second machine enrolls with, where nothing listens. */
+const NEWCOMER_ORIGIN = "https://newcomer.example.test";
+
 /** Describe the refusal of a name that resolves to nothing. */
 function unresolved(name: string) {
     return ["NOT_FOUND", "NAME_NOT_FOUND", `name '${name}' not found`];
@@ -219,7 +222,7 @@ test("refuse invalid handshakes", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     const host = await computer.host("eu");
-    const handshakes = new Relay({
+    const options = {
         origin: relay.origin,
         universe: host.universe,
         itself: { url: relay.origin, fetch: async () => new Response(null) },
@@ -228,7 +231,8 @@ test("refuse invalid handshakes", async () => {
         synced: async () => {},
         environment: computer.environment,
         region: "eu",
-    });
+    };
+    const handshakes = new Relay(options);
     const offer = (token: string) =>
         WebSocketUpgrade.to(relay.url, TunnelProtocol.offer(token)).request;
     const shake = (token: string) => refusal(handshakes.handshake(offer(token)));
@@ -248,6 +252,20 @@ test("refuse invalid handshakes", async () => {
         });
     }
     const keyless = await shake(machine);
+
+    // refuse a machine as unavailable at a relay whose replica has not received it yet
+    const { database } = computer.universe.storage;
+    const before = await database.log.position();
+    const newcomer = await computer.universe.enroll(
+        computer.owner,
+        computer.accountId,
+        NEWCOMER_ORIGIN,
+    );
+    const lagging = await refusal(
+        new Relay({ ...options, view: database.log.at(before) }).handshake(
+            offer(await newcomer.token(relayPackage.id)),
+        ),
+    );
 
     // skip the earlier records, then log a handshake the relay refuses
     computer.telemetry.records();
@@ -275,8 +293,13 @@ test("refuse invalid handshakes", async () => {
             },
         ],
     ]);
-    expect([await shake(person.accessToken), keyless, await shake(machine)]).toEqual([
+    expect([await shake(person.accessToken), lagging, keyless, await shake(machine)]).toEqual([
         ["FORBIDDEN", "MACHINE_DENIED", "tunnel is forbidden: only machines can open tunnels"],
+        [
+            "SERVICE_UNAVAILABLE",
+            "MACHINE_UNAVAILABLE",
+            `the machine is unavailable: '${newcomer.id}' is not replicated here yet`,
+        ],
         ["UNAUTHORIZED", "MACHINE_UNAUTHENTICATED", `machine ${computer.machine.id} has no key`],
         [
             "UNAUTHORIZED",
