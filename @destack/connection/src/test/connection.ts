@@ -66,7 +66,7 @@ import connectionPackage, { CONNECTION_INSTALLATION } from "../package.ts";
 import { ConnectionRequest } from "../credential/request.ts";
 import type { ServerContext } from "@destack/object/workload";
 import { integrationTables, connectionTables } from "../stack/index.ts";
-import { type Environment, WebSocketUpgrade } from "@destack/environment";
+import { type Environment, WebSocketUpgrade, TaskGroup } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import objectPackage from "@destack/object/package";
 import { argument, plural, t } from "@destack/locale";
@@ -1072,12 +1072,11 @@ export class TestConnection {
         }
 
         // run the package's controllers until they idle
-        const stopping = new AbortController();
         const loop = new ControlLoop(database, this.objects.control());
-        const running = loop.run(stopping.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
         await loop.idle();
-        stopping.abort();
-        await running;
+        await tasks.close();
 
         // read each connection's next due time, none for a removed one
         const after = await database.select().from(connection.table);
@@ -1088,12 +1087,11 @@ export class TestConnection {
     /** Follow the store's replicas in a control loop until the test ends. */
     follow(): void {
         // run the store's replica syncing
-        const controller = new AbortController();
         const loop = new ControlLoop(this.database, [this.objects.syncing()]);
-        const running = loop.run(controller.signal);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
         onTestFinished(async () => {
-            controller.abort();
-            await running;
+            await tasks.close();
         });
     }
 
