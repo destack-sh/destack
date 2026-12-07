@@ -1,5 +1,5 @@
 import { TelemetryScope } from "@destack/telemetry";
-import { RetryPolicy } from "@destack/environment";
+import { Backoff, RetryPolicy, TaskGroup } from "@destack/environment";
 import {
     PING_MESSAGE,
     PONG_MESSAGE,
@@ -92,14 +92,12 @@ export class TunnelClient {
     readonly #retry: RetryPolicy;
     /** How often to probe the tunnel's liveness, in milliseconds. */
     readonly #heartbeat: number;
-    /** Stops the dialing loop. */
-    readonly #stopping = new AbortController();
+    /** The dial loop. */
+    readonly #tasks = new TaskGroup();
     /** The session over the open tunnel, absent while dialing. */
     #session: Session | undefined;
     /** The callers waiting for the tunnel to open, absent while none wait. */
     #waiting: PromiseWithResolvers<void> | undefined;
-    /** The dialing loop. */
-    #running: Promise<void> | undefined;
 
     /** Create a tunnel as the options describe. */
     private constructor(options: TunnelClientOptions) {
@@ -116,7 +114,7 @@ export class TunnelClient {
     /** Dial a relay, dialing again after each end until closed. */
     static open(options: TunnelClientOptions): TunnelClient {
         const client = new TunnelClient(options);
-        client.#running = client.#run();
+        client.#tasks.run((signal) => client.#run(signal));
 
         return client;
     }
@@ -126,7 +124,7 @@ export class TunnelClient {
         // answer at once while open or closed
         if (this.#session !== undefined) {
             return Promise.resolve();
-        } else if (this.#stopping.signal.aborted) {
+        } else if (this.#tasks.signal.aborted) {
             return Promise.reject(
                 TunnelError.of("CLIENT_UNAVAILABLE", "tunnel client is unavailable: closed"),
             );
@@ -141,37 +139,32 @@ export class TunnelClient {
     /** End the tunnel and stop dialing. */
     async close(): Promise<void> {
         // stop dialing, and refuse the callers still waiting
-        this.#stopping.abort();
+        const closing = this.#tasks.close();
         this.#waiting?.reject(
             TunnelError.of("CLIENT_UNAVAILABLE", "tunnel client is unavailable: closed"),
         );
         this.#waiting = undefined;
 
         // wait for the loop to end
-        await this.#running;
+        await closing;
     }
 
     /** Dial until closed, waiting a jittered delay after each ended tunnel. */
-    async #run(): Promise<void> {
-        let failures = 0;
-        while (!this.#stopping.signal.aborted) {
+    async #run(signal: AbortSignal): Promise<void> {
+        const backoff = new Backoff(this.#retry, this.#options.environment.clock, (failures) =>
+            RetryPolicy.draw(`${this.#options.machineId} ${failures}`),
+        );
+        while (!signal.aborted) {
             // dial, counting failures from the first again after a tunnel that opened
-            const isOpened = await this.#dial();
-            failures = isOpened ? 1 : failures + 1;
+            if (await this.#dial()) {
+                backoff.reset();
+            }
+            backoff.fail();
 
             // wait out the backoff, jittered by the machine and the failure count
-            const drawn = RetryPolicy.draw(`${this.#options.machineId} ${failures}`);
-            const isWaited = await RetryPolicy.pause(
-                this.#retry,
-                failures,
-                this.#options.environment.clock,
-                this.#stopping.signal,
-                () => drawn,
-            );
-            if (!isWaited) {
-                return;
-            }
+            await backoff.wait(signal);
         }
+        signal.throwIfAborted();
     }
 
     /** Dial the relay once and resolve whether the tunnel opened after it ends. */
@@ -204,7 +197,7 @@ export class TunnelClient {
             url,
             socket,
             audience,
-            following: new AbortController(),
+            tasks: new TaskGroup(),
             ended: Promise.withResolvers<boolean>(),
             session: undefined,
             renewal: undefined,
@@ -249,11 +242,11 @@ export class TunnelClient {
     #follow(dial: Dial): void {
         // drop the socket when the client closes
         const drop = () => this.#drop(dial, "the client closed");
-        this.#stopping.signal.addEventListener("abort", drop, {
+        this.#tasks.signal.addEventListener("abort", drop, {
             once: true,
-            signal: dial.following.signal,
+            signal: dial.tasks.signal,
         });
-        if (this.#stopping.signal.aborted) {
+        if (this.#tasks.signal.aborted) {
             drop();
         }
 
@@ -276,12 +269,12 @@ export class TunnelClient {
         dial.session = session;
 
         // probe liveness each heartbeat
-        void this.#beat(dial);
+        dial.tasks.run((signal) => this.#beat(dial, signal));
 
         // open the tunnel once the relay answers its first ping, unless the dial ended meanwhile
         session.ping().then(
             () => {
-                if (!dial.following.signal.aborted) {
+                if (!dial.tasks.signal.aborted) {
                     this.#release(dial, session);
                 }
             },
@@ -298,7 +291,7 @@ export class TunnelClient {
         this.#options.changed("open");
 
         // learn the machine's name and its token's lifetime
-        void this.#schedule(dial, session, 0);
+        dial.tasks.run((signal) => this.#schedule(dial, session, 0, signal));
     }
 
     /** Pass a binary frame to the session, and take a liveness answer. */
@@ -329,7 +322,7 @@ export class TunnelClient {
 
     /** End the dial once with its close. */
     #end(dial: Dial, closed: Pick<CloseEvent, "code" | "reason">): void {
-        if (dial.following.signal.aborted) {
+        if (dial.tasks.signal.aborted) {
             return;
         }
 
@@ -339,13 +332,13 @@ export class TunnelClient {
         this.#session = undefined;
 
         // stop following the client's close, probing and renewing
-        dial.following.abort();
+        dial.tasks.close().catch((error: unknown) => this.#instruments.captureException(error));
         dial.renewal?.abort();
 
         // end the session's streams, and tell an opened tunnel dialing again unless the client closed
         session?.terminate();
         dial.ended.resolve(isOpened);
-        if (isOpened && !this.#stopping.signal.aborted) {
+        if (isOpened && !this.#tasks.signal.aborted) {
             this.#options.changed("dialing");
         }
         // warn of a socket that closed before its tunnel opened
@@ -356,15 +349,15 @@ export class TunnelClient {
 
     /** Warn that the tunnel did not open, unless the client closed. */
     #warn(reason: string): void {
-        if (!this.#stopping.signal.aborted) {
+        if (!this.#tasks.signal.aborted) {
             this.#instruments.captureMessage(`tunnel did not open: ${reason}`, { level: "warn" });
         }
     }
 
     /** Probe the tunnel's liveness each heartbeat until the dial ends. */
-    async #beat(dial: Dial): Promise<void> {
-        const { signal } = dial.following;
-        while (await this.#sleep(this.#heartbeat, signal)) {
+    async #beat(dial: Dial, signal: AbortSignal): Promise<void> {
+        for (;;) {
+            await this.#options.environment.clock.sleep(this.#heartbeat, signal);
             // drop a socket whose last probe the relay did not answer
             if (!dial.isAlive) {
                 this.#drop(dial, "the relay did not answer a probe");
@@ -379,35 +372,41 @@ export class TunnelClient {
     }
 
     /** Renew the tunnel's token after a delay, replacing a scheduled renewal. */
-    async #schedule(dial: Dial, session: Session, delay: number): Promise<void> {
-        // replace the scheduled renewal, ending with the dial
+    async #schedule(
+        dial: Dial,
+        session: Session,
+        delay: number,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // replace the scheduled renewal
         dial.renewal?.abort();
         const renewal = new AbortController();
         dial.renewal = renewal;
-        const signal = AbortSignal.any([renewal.signal, dial.following.signal]);
-        if (!(await this.#sleep(delay, signal))) {
-            return;
+
+        // wait the delay
+        try {
+            await this.#options.environment.clock.sleep(
+                delay,
+                AbortSignal.any([renewal.signal, signal]),
+            );
+        } catch (error) {
+            if (error === renewal.signal.reason) {
+                return;
+            }
+            throw error;
         }
 
         // renew again near the renewed token's lapse, or after a heartbeat once it fails
         try {
             const renewed = await this.#renew(dial, session);
             const lifetime = renewed.lapsesAt - this.#options.environment.clock.now();
-            void this.#schedule(dial, session, lifetime * RENEWAL_SHARE);
+            dial.tasks.run((next) => this.#schedule(dial, session, lifetime * RENEWAL_SHARE, next));
         } catch (error) {
             if (!session.isClosed) {
                 this.#instruments.captureException(error);
-                void this.#schedule(dial, session, this.#heartbeat);
+                dial.tasks.run((next) => this.#schedule(dial, session, this.#heartbeat, next));
             }
         }
-    }
-
-    /** Wait some milliseconds of the clock, answering false once the signal aborts. */
-    async #sleep(milliseconds: number, signal: AbortSignal): Promise<boolean> {
-        return this.#options.environment.clock.sleep(milliseconds, signal).then(
-            () => true,
-            () => false,
-        );
     }
 
     /** Renew the tunnel's token through a stream to the relay, learning the machine's name. */
@@ -508,8 +507,8 @@ interface Dial {
     readonly socket: ClientSocket;
     /** The package the relay names as its resource, the audience of the machine's tokens. */
     readonly audience: PackageId;
-    /** Stops following the client's close once the dial ends. */
-    readonly following: AbortController;
+    /** The dial's probes and renewals. */
+    readonly tasks: TaskGroup;
     /** Resolves whether the tunnel opened once the dial ends. */
     readonly ended: PromiseWithResolvers<boolean>;
     /** The session over the socket, absent until the socket opens. */
