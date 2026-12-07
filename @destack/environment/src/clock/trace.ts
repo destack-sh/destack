@@ -4,21 +4,29 @@ const SITE_LINES = 6;
 /** The stack lines above a site: the error's message and the frame of `begin`. */
 const SKIPPED_LINES = 2;
 
+/** A reason's stack as first read, and the sites shown below it by heading, in marking order. */
+interface AbortStack {
+    /** The reason's own stack. */
+    readonly stack: string;
+    /** The sites under each heading. */
+    readonly sections: Map<string, Error[]>;
+}
+
 /** The sites of the waits each abort reason ended, recorded once enabled, as tests do. */
 export class AbortTrace {
-    /** The recorded sites by reason, absent until enabled. */
-    #sites: WeakMap<object, string[]> | undefined;
+    /** The stacks of the reasons marked so far, absent until enabled. */
+    #stacks: WeakMap<object, AbortStack> | undefined;
 
     /** Record the sites of the waits each abort ends, and of each abort, from now on. */
     enable(): void {
         // record once
-        if (this.#sites !== undefined) {
+        if (this.#stacks !== undefined) {
             return;
         }
-        this.#sites = new WeakMap();
+        this.#stacks = new WeakMap();
 
         // show where each abort happened in its reason's stack
-        const mark = (reason: unknown) => this.#mark(reason, "aborted at", this.begin());
+        const mark = (reason: unknown) => this.#mark(reason, "aborted at", this.begin(), false);
         const { prototype } = AbortController;
         // oxlint-disable-next-line typescript/unbound-method -- the wrapper calls it on each controller
         const { abort } = prototype;
@@ -33,17 +41,32 @@ export class AbortTrace {
         // show where an abort reason is reported as a failure
         const report = globalThis.reportError;
         globalThis.reportError = (error: unknown) => {
-            this.#mark(error, "reported at", this.begin());
+            this.#mark(error, "reported at", this.begin(), false);
             report(error);
         };
     }
 
-    /** Read where a wait begins, absent while disabled. */
-    begin(): string | undefined {
-        if (this.#sites === undefined) {
-            return undefined;
+    /** Capture where a wait begins, its stack formatted only once shown, absent while disabled. */
+    begin(): Error | undefined {
+        return this.#stacks === undefined ? undefined : new Error("wait");
+    }
+
+    /** Record a wait's site under the reason that ended it. */
+    end(reason: unknown, site: Error | undefined): void {
+        this.#mark(reason, "ended waits begun at", site, true);
+    }
+
+    /** Throw an aborted signal's reason, recording the wait's site under it. */
+    throwIfAborted(signal: AbortSignal, site: Error | undefined): void {
+        if (signal.aborted) {
+            this.end(signal.reason, site);
         }
-        const lines = new Error("wait").stack?.split("\n") ?? [];
+        signal.throwIfAborted();
+    }
+
+    /** Format a site as the stack lines below the wait itself. */
+    static format(site: Error): string {
+        const lines = site.stack?.split("\n") ?? [];
 
         return lines
             .slice(SKIPPED_LINES, SKIPPED_LINES + SITE_LINES)
@@ -51,42 +74,54 @@ export class AbortTrace {
             .join("\n");
     }
 
-    /** Record a wait's site under the reason that ended it. */
-    end(reason: unknown, site: string | undefined): void {
-        if (this.#sites === undefined || site === undefined) {
+    /** Show a site under a heading of a reason's stack, added to its sites or replacing them. */
+    #mark(reason: unknown, heading: string, site: Error | undefined, isAdded: boolean): void {
+        // skip while disabled, and reasons without a stack
+        if (this.#stacks === undefined || site === undefined) {
             return;
         }
         if (typeof reason !== "object" || reason === null) {
             return;
         }
-        const sites = this.#sites.get(reason) ?? [];
+
+        // read the reason's stack once
+        const marked = this.#stacks.get(reason) ?? AbortTrace.#open(reason);
+        this.#stacks.set(reason, marked);
+
+        // add the site to its section, or replace the section's sites
+        const sites = isAdded ? (marked.sections.get(heading) ?? []) : [];
         sites.push(site);
-        this.#sites.set(reason, sites);
-
-        // show the sites in the reason's stack
-        this.#mark(reason, "ended waits begun at", sites.join("\n--\n"));
+        marked.sections.set(heading, sites);
     }
 
-    /** Replace a section of a reason's stack under a heading. */
-    #mark(reason: unknown, heading: string, section: string | undefined): void {
-        if (typeof reason !== "object" || reason === null || section === undefined) {
-            return;
-        }
+    /** Read a reason's own stack, and show its sections below it whenever its stack is read. */
+    static #open(reason: object): AbortStack {
+        // read the stack the reason has
         const stack = "stack" in reason && typeof reason.stack === "string" ? reason.stack : "";
-        const [kept = ""] = stack.split(`\n${heading}:\n`);
-        Object.defineProperty(reason, "stack", {
-            value: `${kept}\n${heading}:\n${section}`,
-            configurable: true,
-            writable: true,
-        });
-    }
+        const marked: AbortStack = { stack, sections: new Map() };
 
-    /** Throw an aborted signal's reason, recording the wait's site under it. */
-    throwIfAborted(signal: AbortSignal, site: string | undefined): void {
-        if (signal.aborted) {
-            this.end(signal.reason, site);
-        }
-        signal.throwIfAborted();
+        // format the sections on read, replace the stack on write
+        Object.defineProperty(reason, "stack", {
+            get: () => {
+                const sections = [...marked.sections].map(([heading, sites]) => {
+                    const formatted = sites.map((site) => AbortTrace.format(site));
+
+                    return `\n${heading}:\n${formatted.join("\n--\n")}`;
+                });
+
+                return marked.stack + sections.join("");
+            },
+            set: (value: unknown) => {
+                Object.defineProperty(reason, "stack", {
+                    value,
+                    configurable: true,
+                    writable: true,
+                });
+            },
+            configurable: true,
+        });
+
+        return marked;
     }
 }
 
