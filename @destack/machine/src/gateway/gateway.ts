@@ -351,10 +351,10 @@ export class Gateway {
                   })
                 : error;
 
-            // answer a refused navigation with its state's page
+            // answer a refused page load with its state's page
             const refused = refusal(failure, this.#space.machine.environment.telemetry);
 
-            return ViewState.isNavigation(request) ? await ViewState.document(refused) : refused;
+            return ViewState.isPageLoad(request) ? await ViewState.document(refused) : refused;
         }
     }
 

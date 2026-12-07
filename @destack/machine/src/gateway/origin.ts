@@ -256,7 +256,7 @@ export class InstallationOriginServer {
                 }
             }
 
-            return ViewState.isNavigation(given) ? await ViewState.document(refused) : refused;
+            return ViewState.isPageLoad(given) ? await ViewState.document(refused) : refused;
         }
     }
 
@@ -802,11 +802,11 @@ export class InstallationOriginServer {
         const isOutdated = session !== undefined && session.revision !== revision;
 
         // load a page or a frame with an expired or foreign session as a visitor, who signs in again
-        if (isForeign && ViewState.isNavigation(request)) {
+        if (isForeign && ViewState.isPageLoad(request)) {
             return ANONYMOUS_VISITOR;
         }
         // load a page or a frame launched under an earlier revision as a visitor, who signs in again
-        else if (isOutdated && ViewState.isNavigation(request)) {
+        else if (isOutdated && ViewState.isPageLoad(request)) {
             return ANONYMOUS_VISITOR;
         }
         // refuse any other request with it

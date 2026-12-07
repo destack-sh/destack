@@ -980,7 +980,7 @@ test("serve notes' origin by session", async () => {
         }),
     );
 
-    // load a frame with that cookie as an anonymous visitor, whom the hosting page launches
+    // load a frame with that cookie, which signs in again as a page does
     const framed = await listener.fetch(
         new Request(`${origin}/home`, {
             headers: {
@@ -1032,10 +1032,7 @@ test("serve notes' origin by session", async () => {
         forgedToken: forgedToken.status,
         forgedSession: [...(await summary(forgedSession)), ...forgedSession.headers.getSetCookie()],
         foreign: [foreign.status, new URL(header(foreign, "location")).pathname],
-        framed: [
-            framed.status,
-            schema.looseObject({ user: schema.unknown() }).parse(await contextOf(framed)).user,
-        ],
+        framed: [framed.status, new URL(header(framed, "location")).pathname],
         loaded: loaded.status,
         client: [
             authorize.origin + authorize.pathname,
@@ -1082,7 +1079,7 @@ test("serve notes' origin by session", async () => {
             `${SESSION_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
         ],
         foreign: [302, "/oauth/oauth2/authorize"],
-        framed: [200, ANONYMOUS],
+        framed: [302, "/oauth/oauth2/authorize"],
         loaded: 302,
         client: [
             `${computer.world.universe.origin}/oauth/oauth2/authorize`,
