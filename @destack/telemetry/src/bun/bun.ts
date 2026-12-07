@@ -74,7 +74,7 @@ export function observeProcess(
     });
 }
 
-/** Settle once an export settles or its deadline passes, the export reporting its own failure. */
+/** Settle once an export settles or its deadline passes. */
 async function within(
     operation: Promise<void>,
     milliseconds: number,

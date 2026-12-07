@@ -238,12 +238,15 @@ function instrument(
                 return;
             }
             markCaptured(error);
+            const isTransient = Failure.isDeclared(error) && Failure.isTransient(Failure.of(error));
             const attributes = {
                 ...exceptionAttributes(error, capture?.isEscaped === true),
                 // record where it was captured, which a thrown error's stack does not show
                 "code.stacktrace": new Error("captured").stack ?? "",
             };
-            emitException(logger, attributes, telemetry, capture);
+            // record a declared transient failure as a warning
+            const level = capture?.level ?? (isTransient ? "warn" : "error");
+            emitException(logger, attributes, telemetry, { ...capture, level });
         },
         captureMessage: (message, capture) =>
             emitException(

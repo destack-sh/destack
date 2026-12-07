@@ -1,3 +1,4 @@
+import { type ExportResult, ExportResultCode } from "@opentelemetry/core";
 import { testSimulation } from "@destack/test/world";
 import { SPAN_ELAPSED_ATTRIBUTE } from "@destack/environment";
 import { TelemetryScope } from "../scope/index.ts";
@@ -230,15 +231,16 @@ test("time out exports", async () => {
         (error) => reported.push(error.name),
         { timeout: 10 },
     );
-    const outcome = await new Promise<number>((resolve) => {
-        exporter.logs.export([], (result) => resolve(result.code));
+    const result = await new Promise<ExportResult>((resolve) => {
+        exporter.logs.export([], resolve);
     });
     await exporter.logs.forceFlush();
 
-    // fail the export, report the timeout and abort the delivery
-    expect({ outcome, reported, isAborted }).toEqual({
-        outcome: 1,
-        reported: ["TimeoutError"],
+    // fail the export with the timeout and abort the delivery
+    expect({ code: result.code, error: result.error?.name, reported, isAborted }).toEqual({
+        code: ExportResultCode.FAILED,
+        error: "TimeoutError",
+        reported: [],
         isAborted: true,
     });
 });

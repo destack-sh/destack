@@ -3,13 +3,15 @@ import {
     type ContextManager,
     type Counter,
     createNoopMeter,
+    diag,
+    DiagLogLevel,
     type Logger,
     type MeterProvider,
     SeverityNumber,
     type TextMapPropagator,
     ValueType,
 } from "@opentelemetry/api";
-import {} from "@opentelemetry/core";
+import { loggingErrorHandler, setGlobalErrorHandler } from "@opentelemetry/core";
 import { type Resource, resourceFromAttributes } from "@opentelemetry/resources";
 import { LoggerProvider, type LoggerProviderOptions } from "@opentelemetry/sdk-logs";
 import {
@@ -27,7 +29,6 @@ import {
 } from "@destack/environment";
 import { emitException, exceptionAttributes } from "../scope/index.ts";
 import type { OtlpSignal } from "../otlp/index.ts";
-import { Diagnostics } from "./diagnostic.ts";
 import {
     SESSION_EVENTS,
     SESSION_STATUS_ATTRIBUTE,
@@ -81,11 +82,32 @@ export interface TelemetrySetup {
     readonly logs: Omit<LoggerProviderOptions, "resource">;
 }
 
+/** The global scope whose uncaught failures its telemetry captures: a window's or a worker's. */
+export interface CaptureScope {
+    /** Listen to the scope's uncaught errors and unhandled rejections until a signal aborts. */
+    readonly addEventListener: {
+        (
+            type: "error",
+            listener: (event: { readonly error: unknown; readonly message: string }) => void,
+            options: { readonly signal: AbortSignal },
+        ): void;
+        (
+            type: "unhandledrejection",
+            listener: (event: { readonly reason: unknown }) => void,
+            options: { readonly signal: AbortSignal },
+        ): void;
+    };
+}
+
 /** Install a realm's capture of uncaught failures into running telemetry. */
 export type Capture = (telemetry: Telemetry) => () => void;
 
 /** One application's trace, metric and log providers, exporting through its options. */
 export class Telemetry {
+    // NOTE #Architecture: OpenTelemetry's SDK warns through one process-wide logger and error handler
+    /** The running telemetries, which the SDK's one logger and error handler warn. */
+    static readonly #running = new Set<Telemetry>();
+
     /** The HTTP trace context and baggage propagator. */
     readonly propagator: TextMapPropagator;
     /** Report a failure of the SDK or of an export, as the options report it. */
@@ -185,6 +207,29 @@ export class Telemetry {
         emitException(this.#logger, exceptionAttributes(error, true), this);
     }
 
+    /** Record a scope's uncaught errors and unhandled rejections, exporting each at once. */
+    captureFailures(scope: CaptureScope): () => void {
+        // record each failure and export it
+        const onError = (event: { readonly error: unknown; readonly message: string }) => {
+            const error: unknown = event.error;
+            this.capture(error ?? event.message);
+            void this.flush().catch(this.report);
+        };
+        const onRejection = (event: { readonly reason: unknown }) => {
+            const reason: unknown = event.reason;
+            this.capture(reason);
+            void this.flush().catch(this.report);
+        };
+
+        // listen for failures until the telemetry shuts down
+        const listening = new AbortController();
+        const { signal } = listening;
+        scope.addEventListener("error", onError, { signal });
+        scope.addEventListener("unhandledrejection", onRejection, { signal });
+
+        return () => listening.abort();
+    }
+
     /** Start a session of a person using the application, ending the running one. */
     startSession(): Session {
         // end the running session and start the next one
@@ -233,17 +278,9 @@ export class Telemetry {
     ): Promise<Telemetry> {
         const telemetry = new Telemetry(options, context.enable(), attributes, environment);
 
-        // report the SDK's warnings, which reach OpenTelemetry's one diagnostic logger, then capture failures
+        // pass the SDK's warnings to the telemetry, then capture failures
         try {
-            const report = (message: string, ...details: unknown[]) => {
-                // keep an error the SDK passes as the cause, so its stack reaches the report
-                const cause = details.find((detail) => detail instanceof Error);
-                const text = details.filter((detail) => detail !== cause).map(String);
-                options.report(
-                    new Error([message, ...text].join(" "), cause === undefined ? {} : { cause }),
-                );
-            };
-            telemetry.#unregister.push(Diagnostics.register(report));
+            telemetry.#unregister.push(Telemetry.#listen(telemetry));
             if (capture !== undefined) {
                 telemetry.#unregister.push(capture(telemetry));
             }
@@ -261,6 +298,40 @@ export class Telemetry {
         }
 
         return telemetry;
+    }
+
+    /** Pass the SDK's warnings to a telemetry until the returned removal. */
+    static #listen(telemetry: Telemetry): () => void {
+        // install the logger and the error handler with the first telemetry
+        if (Telemetry.#running.size === 0) {
+            const warn = (message: string, ...details: unknown[]) => {
+                for (const running of Telemetry.#running) {
+                    running.#warn(message, details);
+                }
+            };
+            diag.setLogger(
+                { error: warn, warn, info: ignore, debug: ignore, verbose: ignore },
+                DiagLogLevel.WARN,
+            );
+            setGlobalErrorHandler((error) => warn("telemetry failed", error));
+        }
+        Telemetry.#running.add(telemetry);
+
+        // remove the telemetry, and the logger with the last one
+        return () => {
+            Telemetry.#running.delete(telemetry);
+            if (Telemetry.#running.size === 0) {
+                diag.disable();
+                setGlobalErrorHandler(loggingErrorHandler());
+            }
+        };
+    }
+
+    /** Report an SDK warning, with an error among its details as the cause. */
+    #warn(message: string, details: readonly unknown[]): void {
+        const cause = details.find((detail) => detail instanceof Error);
+        const text = details.filter((detail) => detail !== cause).map(String);
+        this.report(new Error([message, ...text].join(" "), cause === undefined ? {} : { cause }));
     }
 
     /** Export buffered signals, every one by default, after the flush in progress. */
@@ -292,24 +363,26 @@ export class Telemetry {
         return flushing;
     }
 
-    /** Remove the diagnostic logger and the capture, export buffered signals, and stop. */
+    /** Export the buffered signals and stop, then remove the SDK logger and the capture. */
     shutdown(): Promise<void> {
         if (this.#stopped) {
             return this.#stopped;
         }
 
-        // release registrations in reverse order, and stop the context manager
-        for (const unregister of this.#unregister.splice(0).toReversed()) {
-            unregister();
-        }
-        this.context.disable();
-
-        // stop every provider once
-        this.#stopped = complete([
+        // stop every provider, reporting its failures
+        const stopping = complete([
             this.tracers.shutdown(),
             this.meters.shutdown(),
             this.loggers.shutdown(),
         ]);
+
+        // then release the registrations and stop the context manager
+        this.#stopped = stopping.finally(() => {
+            for (const unregister of this.#unregister.splice(0).toReversed()) {
+                unregister();
+            }
+            this.context.disable();
+        });
 
         return this.#stopped;
     }
@@ -325,3 +398,6 @@ async function complete(operations: Promise<void>[]): Promise<void> {
         throw new AggregateError(errors, "telemetry export failed");
     }
 }
+
+/** Drop an SDK message below a warning. */
+function ignore(): void {}

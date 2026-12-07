@@ -15,6 +15,7 @@ import { TailSampler } from "../trace/tail.ts";
 import { StackFrame, type Symbolicator } from "@destack/package/stack";
 import type { LineExporter } from "@destack/environment/line";
 import { type Environment, Random, RetryPolicy } from "@destack/environment";
+import { TelemetryError } from "../error/error.ts";
 
 /** The most bytes a keepalive request carries, as browsers refuse a larger body (Fetch). */
 const KEEPALIVE_BYTES = 65_536;
@@ -123,7 +124,7 @@ export class OtlpExporter {
 
     /** Deliver one request. */
     readonly #send: OtlpSend;
-    /** Report a failed delivery, which the SDK otherwise drops silently. */
+    /** Report an exception whose frames the exporter could not read. */
     readonly #report: (error: Error) => void;
     /** The symbolicator of the build the exceptions ran, absent where none is at hand. */
     readonly #symbolicator: Pick<Symbolicator, "frames"> | undefined;
@@ -153,7 +154,7 @@ export class OtlpExporter {
         forceFlush: () => this.drain(),
     };
 
-    /** Export through a delivery, reporting its failures, symbolicating through a build. */
+    /** Export through a delivery, symbolicating through a build. */
     constructor(send: OtlpSend, report: (error: Error) => void, options: OtlpExporterOptions = {}) {
         // keep the delivery, the report, the symbolicator and the timeout
         this.#send = send;
@@ -311,7 +312,12 @@ export class OtlpExporter {
 
         // refuse a delivery the endpoint refused
         const text = await response.text();
-        if (!response.ok) {
+        if (RETRYABLE_STATUSES.has(response.status)) {
+            throw TelemetryError.of(
+                "RECEIVER_UNAVAILABLE",
+                `otlp '${signal}' receiver is unavailable: answered '${String(response.status)}': '${text}'`,
+            );
+        } else if (!response.ok) {
             throw new Error(`otlp '${signal}' export failed with ${response.status}: '${text}'`);
         }
 
@@ -345,8 +351,14 @@ export class OtlpExporter {
                 // sample a ratio of traces and every failed or slow one, batched by the delay
                 const scheduledDelayMillis = options.delay ?? OtlpExporter.DEFAULT_DELAY;
                 const tail = new TailSampler(
-                    new BatchSpanProcessor({ exporter: this.traces, scheduledDelayMillis }),
-                    new BatchLogRecordProcessor({ exporter: this.logs, scheduledDelayMillis }),
+                    new BatchSpanProcessor({
+                        exporter: this.traces,
+                        scheduledDelayMillis,
+                    }),
+                    new BatchLogRecordProcessor({
+                        exporter: this.logs,
+                        scheduledDelayMillis,
+                    }),
                     meters,
                 );
 
@@ -378,13 +390,12 @@ export class OtlpExporter {
         // fail a request the serializer could not encode
         if (body === undefined) {
             const error = new Error(`otlp '${signal}' request could not be serialized`);
-            this.#report(error);
             done({ code: ExportResultCode.FAILED, error });
 
             return;
         }
 
-        // deliver it within the export timeout, failing one that outlasts it as OTLP exporters do, and report a failure
+        // deliver it within the export timeout, as OTLP exporters do
         const abort = AbortSignal.timeout(this.#timeout);
         const timedOut = new Promise<never>((_resolve, reject) => {
             abort.addEventListener("abort", () => reject(abort.reason), { once: true });
@@ -393,7 +404,6 @@ export class OtlpExporter {
             () => done({ code: ExportResultCode.SUCCESS }),
             (cause: unknown) => {
                 const error = cause instanceof Error ? cause : new Error(String(cause));
-                this.#report(error);
                 done({ code: ExportResultCode.FAILED, error });
             },
         );
