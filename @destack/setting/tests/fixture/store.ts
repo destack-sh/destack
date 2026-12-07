@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import { principal } from "@destack/access";
 import { connectBunSqlite } from "@destack/db/bun";
 import { DeviceReplica } from "@destack/object/device";
@@ -73,10 +74,11 @@ export async function followScope(
         remote: served.as(alice).connect(settingPackage, { scope }),
     });
     const controller = new AbortController();
-    const running = client.$run(controller.signal);
+    const tasks = new TaskGroup(controller.signal);
+    tasks.run((signal) => client.$run(signal));
     served.defer(async () => {
         controller.abort();
-        await running;
+        await tasks.join();
         await client.$close();
     });
 
