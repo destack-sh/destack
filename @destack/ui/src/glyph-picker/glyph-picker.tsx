@@ -14,7 +14,6 @@ import {
     omit,
     Show,
     useContext,
-    useEnvironment,
     useLocale,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -26,7 +25,6 @@ import {
     EmojiPickerContent,
     EmojiPickerSearch,
     EmojiPickerSkinToneSelector,
-    loadEmoji,
 } from "../emoji-picker/index.ts";
 import { FileItem } from "../file-item/index.ts";
 import { Glyph, type GlyphSize, type GlyphValue } from "../glyph/index.ts";
@@ -405,8 +403,7 @@ export function GlyphPickerTabs(): JSX.Element {
     const picker = useGlyphPicker();
     const locale = useLocale();
 
-    // start loading both tabs' glyphs, leaving a failure to each tab's own load, which shows it
-    loadEmoji(locale.tag, useEnvironment().network).catch(() => undefined);
+    // preload the icon set for the icons tab
     loadIcons().catch(() => undefined);
 
     return (

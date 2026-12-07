@@ -624,7 +624,7 @@ function layOutEmoji(
 }
 
 /** Load the emoji people pick, with a locale's labels and words, in the data's order. */
-export async function loadEmoji(
+async function loadEmoji(
     tag: LocaleTag,
     network: Pick<Network, "fetch">,
 ): Promise<readonly PickableEmoji[]> {
