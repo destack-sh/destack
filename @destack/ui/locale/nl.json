@@ -270,6 +270,12 @@
             "locations": ["src/dropzone/dropzone.tsx", "src/tag-field/tag-field.tsx"],
             "translation": "{$p0} verwijderd"
         },
+        "13njy82qvm3z0": {
+            "source": "All tasks",
+            "context": "title",
+            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "translation": "Alle taken"
+        },
         "13oi6yq32mrc3": {
             "source": "A label next to the checkbox it names.",
             "locations": ["src/label/label.scenario.tsx"],
@@ -290,6 +296,11 @@
             "context": "label",
             "locations": ["src/value-field/transform.tsx"],
             "translation": "Rotatie"
+        },
+        "13v0e9cn93329": {
+            "source": "The badge of a guide flagged as outdated, as a row of pages to review shows it.",
+            "locations": ["src/object-verification/object-verification.scenario.tsx"],
+            "translation": "De badge van een als verouderd gemarkeerde handleiding, zoals een rij te controleren pagina's die toont."
         },
         "13wfrp66e1fqg": {
             "source": "A panel of notes, which moves by its header and resizes by its sides.",
@@ -1308,6 +1319,12 @@
             "locations": ["src/data-table/data-table.tsx"],
             "translation": "‘{$p0}’ kan niet in {$p1} worden geplakt"
         },
+        "1gphi71ntugct": {
+            "source": "Number",
+            "context": "option",
+            "locations": ["src/object-properties/actions.ts"],
+            "translation": "Getal"
+        },
         "1gx7pgul8n2t": {
             "source": "Binary file",
             "context": "option",
@@ -1329,6 +1346,12 @@
             "source": "The edge it slides in from, mirrored right to left.",
             "locations": ["src/sheet/sheet.tsx"],
             "translation": "De rand waar het vandaan schuift, gespiegeld van rechts naar links."
+        },
+        "1h24uokidmy25": {
+            "source": "Extra small",
+            "context": "option",
+            "locations": ["src/item/item.tsx"],
+            "translation": "Extra klein"
         },
         "1hd99edyansl9": {
             "source": "Where it stands beside the message, as under a bubble's tail.",
@@ -1648,7 +1671,10 @@
         "1l4qqhxj64bvc": {
             "source": "Reset",
             "context": "action",
-            "locations": ["src/object-display/object-display.scenario.tsx"],
+            "locations": [
+                "src/object-display/object-display.scenario.tsx",
+                "src/object-display/object-display.tsx"
+            ],
             "translation": "Herstellen"
         },
         "1l50fcrh62zzg": {
@@ -1701,6 +1727,7 @@
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx",
+                "src/object-verification/object-verification.scenario.tsx",
                 "src/sort/sort.scenario.tsx"
             ],
             "translation": "Titel"
@@ -1709,6 +1736,12 @@
             "source": "Pane {$p0}",
             "locations": ["src/pane/handle.ts", "src/pane/pane.tsx"],
             "translation": "Deelvenster {$p0}"
+        },
+        "1ltltk35bpihv": {
+            "source": "My tasks",
+            "context": "title",
+            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "translation": "Mijn taken"
         },
         "1ltm4f0t6jvyx": {
             "source": "Shows the text, which a person cannot change.",
@@ -2163,6 +2196,12 @@
             "locations": ["src/action/action.ts", "src/value-field/tags.tsx"],
             "translation": "Toevoegen"
         },
+        "1r978wsmbep9h": {
+            "source": "Active",
+            "context": "title",
+            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "translation": "Actief"
+        },
         "1rb1nyqrn79la": {
             "source": "The density choices of a list.",
             "locations": ["src/radio-group/radio-group.scenario.tsx"],
@@ -2397,6 +2436,11 @@
             "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Open"
         },
+        "1ulfkrfjhzk2l": {
+            "source": "A guide whose verification ran out at the start of 2020.",
+            "locations": ["src/object-verification/object-verification.scenario.tsx"],
+            "translation": "Een handleiding waarvan de verificatie begin 2020 verliep."
+        },
         "1ulolqo36taye": {
             "source": "A person without a picture, by their initials.",
             "locations": ["src/avatar/avatar.scenario.tsx"],
@@ -2546,6 +2590,11 @@
             "source": "Tap the text with a finger and write lines with a phone keyboard that composes each word.",
             "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
             "translation": "Met een vinger op de tekst tikken en regels schrijven met een telefoontoetsenbord dat elk woord samenstelt."
+        },
+        "1wp183s4u3sr6": {
+            "source": [".input {$count :number}", ".match $count", "one {{Guide}}", "* {{Guides}}"],
+            "locations": ["src/object-verification/object-verification.scenario.tsx"],
+            "translation": ".input {$count :number} .match $count one {{Handleiding}} * {{Handleidingen}}"
         },
         "1wr7vvhr1bwt7": {
             "source": "Whiteness",
@@ -2901,6 +2950,12 @@
             "locations": ["src/timeline/drag.ts"],
             "translation": "Onder {$p0}, vóór {$p1}"
         },
+        "20twazgz5hgjn": {
+            "source": "Views",
+            "context": "label",
+            "locations": ["src/object-view/object-view.tsx"],
+            "translation": "Weergaven"
+        },
         "20u51wy3wsh2j": {
             "source": "Trip photos that rotate on their own, with a button that stops them and a dot per photo.",
             "locations": ["src/carousel/carousel.scenario.tsx"],
@@ -2935,6 +2990,12 @@
                 "src/position/position.ts"
             ],
             "translation": "Horizontaal"
+        },
+        "21ekkjpfaqm97": {
+            "source": "Verify for {$days} days",
+            "context": "action",
+            "locations": ["src/object-verification/object-verification.tsx"],
+            "translation": "{$days} dagen verifiëren"
         },
         "21fkvgyqmph9b": {
             "source": "Shows the number, which a person cannot change.",
@@ -3235,6 +3296,12 @@
             "locations": ["src/object-picker/object-picker.tsx"],
             "translation": "Zoeken…"
         },
+        "25255rhd3ci7o": {
+            "source": "Verify for good",
+            "context": "action",
+            "locations": ["src/object-verification/object-verification.tsx"],
+            "translation": "Blijvend verifiëren"
+        },
         "255kut4j67v3e": {
             "source": "Number field",
             "context": "title",
@@ -3446,6 +3513,12 @@
             "locations": ["src/file-item/file-item.tsx", "src/tabs/tabs.tsx"],
             "translation": "Kaart"
         },
+        "27nesd6x3s60v": {
+            "source": "Flagged as outdated",
+            "context": "label",
+            "locations": ["src/object-verification/object-verification.tsx"],
+            "translation": "Gemarkeerd als verouderd"
+        },
         "27nt86f2ogpsy": {
             "source": "A request's spans as the timeline draws them without children.",
             "locations": ["src/timeline/timeline.scenario.tsx"],
@@ -3471,7 +3544,7 @@
         "27whwt0s6c2mz": {
             "source": "Text",
             "context": "option",
-            "locations": ["src/text-editor/block.tsx"],
+            "locations": ["src/object-properties/actions.ts", "src/text-editor/block.tsx"],
             "translation": "Tekst"
         },
         "27wp1l7ib0uf": {
@@ -4241,7 +4314,7 @@
         },
         "2g63ovx8575e1": {
             "source": "A note's fields, each on the select that sets it.",
-            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "locations": [],
             "translation": "De velden van een notitie, elk in de keuzelijst die het instelt."
         },
         "2g7t3g6vmh6hq": {
@@ -4606,6 +4679,12 @@
             "context": "title",
             "locations": ["src/object-header/text.tsx", "src/text-editor/actions.ts"],
             "translation": "Blokken"
+        },
+        "2krip0a0sgw2k": {
+            "source": "Unverified",
+            "context": "label",
+            "locations": ["src/object-verification/object-verification.tsx"],
+            "translation": "Niet geverifieerd"
         },
         "2kw7q5bu5zmh1": {
             "source": "{$p0} dropped at {$p1}.",
@@ -5076,7 +5155,10 @@
         "2rcw0jcncuswv": {
             "source": "Type",
             "context": "label",
-            "locations": ["src/value-field/design.scenario.tsx"],
+            "locations": [
+                "src/object-properties/actions.ts",
+                "src/value-field/design.scenario.tsx"
+            ],
             "translation": "Letter"
         },
         "2rg2py7dmxvve": {
@@ -5479,6 +5561,11 @@
             "context": "option",
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Uur"
+        },
+        "2x9kpm1c3er74": {
+            "source": "A guide a reader flagged as outdated.",
+            "locations": ["src/object-verification/object-verification.scenario.tsx"],
+            "translation": "Een handleiding die een lezer als verouderd heeft gemarkeerd."
         },
         "2xjvva365tre8": {
             "source": "A list narrowed by what a person types.",
@@ -5887,7 +5974,10 @@
         "33lougtg6bc9w": {
             "source": "Use for everyone",
             "context": "action",
-            "locations": ["src/object-display/object-display.scenario.tsx"],
+            "locations": [
+                "src/object-display/object-display.scenario.tsx",
+                "src/object-display/object-display.tsx"
+            ],
             "translation": "Voor iedereen gebruiken"
         },
         "33nnf67k14f0z": {
@@ -6211,6 +6301,12 @@
             "context": "label",
             "locations": ["src/filter/filter.tsx"],
             "translation": "Andere voorwaarde"
+        },
+        "37k6nkcfmafjs": {
+            "source": "Author",
+            "context": "label",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "Auteur"
         },
         "37l0x6x79ru6j": {
             "source": "Open block menu",
@@ -6608,6 +6704,11 @@
             "locations": ["src/event-calendar/control.ts"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} dag}} * {{{$p0} dagen}}"
         },
+        "3ccixbvqlnxyo": {
+            "source": "A page's tags: one in its color, one without, and one the person cannot read.",
+            "locations": ["src/object-tags/object-tags.scenario.tsx"],
+            "translation": "De tags van een pagina: een in zijn kleur, een zonder en een die de persoon niet kan lezen."
+        },
         "3ciyci5wa1wun": {
             "source": "An agent's run, each step's time beside its bar.",
             "locations": ["src/timeline/timeline.scenario.tsx"],
@@ -6849,6 +6950,11 @@
             "source": "Shows each state, which a person cannot change.",
             "locations": ["src/checkbox/group.tsx"],
             "translation": "Toont elke status, die niemand kan veranderen."
+        },
+        "3emwpaye9jf5c": {
+            "source": "A guide verified until the start of 2099.",
+            "locations": ["src/object-verification/object-verification.scenario.tsx"],
+            "translation": "Een handleiding, geverifieerd tot begin 2099."
         },
         "3eompri9hu1b2": {
             "source": "Loading icons…",
@@ -7132,7 +7238,10 @@
         "3iseoa0scosqq": {
             "source": "Properties",
             "context": "title",
-            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "locations": [
+                "src/object-properties/actions.ts",
+                "src/object-properties/object-properties.scenario.tsx"
+            ],
             "translation": "Eigenschappen"
         },
         "3issgvxg15f3o": {
@@ -7275,6 +7384,11 @@
             "context": "action",
             "locations": ["src/object-header/object-header.tsx"],
             "translation": "Pictogram toevoegen"
+        },
+        "3kz5z3zabwcga": {
+            "source": "The views of tasks as tabs, the active ones shown.",
+            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "translation": "De weergaven van taken als tabbladen, met de actieve getoond."
         },
         "3l06sm8wi4n41": {
             "source": "A note search with a leading icon, its shortcut and a clear button.",
@@ -7473,6 +7587,12 @@
             "context": "label",
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "Week"
+        },
+        "3n8gzm9pdiuwl": {
+            "source": "Add property",
+            "context": "action",
+            "locations": ["src/object-properties/actions.ts"],
+            "translation": "Eigenschap toevoegen"
         },
         "3ndralm101ylq": {
             "source": [
@@ -8084,6 +8204,12 @@
             "locations": ["src/relative-time/relative-time.scenario.tsx"],
             "translation": "Momenten dicht bij nu, en één ver weg geschreven als datum."
         },
+        "3vf38yce3tg7l": {
+            "source": "Verification expired",
+            "context": "label",
+            "locations": ["src/object-verification/object-verification.tsx"],
+            "translation": "Verificatie verlopen"
+        },
         "3vfbsint5l4p4": {
             "source": "Help",
             "context": "title",
@@ -8537,6 +8663,12 @@
             "locations": ["src/toast/toast.browser.scenario.tsx"],
             "translation": "Een lid verwijderen in een open dialoog en het ongedaan maken via de melding boven de dialoog."
         },
+        "9xngxifrnxtp": {
+            "source": "Checkbox",
+            "context": "option",
+            "locations": ["src/object-properties/actions.ts"],
+            "translation": "Selectievakje"
+        },
         "a0l4ue52c7rb": {
             "source": "Press Space to pick up an item. Use the arrow keys to move it, Space to drop it and Escape to cancel.",
             "locations": ["src/drag/announcer.tsx"],
@@ -8691,6 +8823,11 @@
             "locations": ["src/button/button.tsx"],
             "translation": "Een actie die verwijdert of niet ongedaan kan worden gemaakt."
         },
+        "cjla15shk8yn": {
+            "source": "The views of tasks as a picker, for a section's heading.",
+            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "translation": "De weergaven van taken als kiezer, voor de kop van een sectie."
+        },
         "cmt8nowvmrfo": {
             "source": "Average {$p0}",
             "locations": ["src/data-table/data-table.tsx"],
@@ -8727,11 +8864,23 @@
             ],
             "translation": "Boven"
         },
+        "czl184lur0y3": {
+            "source": "Verified",
+            "context": "label",
+            "locations": ["src/object-verification/object-verification.tsx"],
+            "translation": "Geverifieerd"
+        },
         "dazx0c779zi7": {
             "source": "Days",
             "context": "option",
             "locations": ["src/value-field/duration.tsx"],
             "translation": "Dagen"
+        },
+        "degkixeupm7s": {
+            "source": "Date",
+            "context": "option",
+            "locations": ["src/object-properties/actions.ts"],
+            "translation": "Datum"
         },
         "di1gt1eolqo6": {
             "source": "Refuses changes where the motion cannot change now.",
@@ -8799,7 +8948,10 @@
         },
         "e0avsfzks9gp": {
             "source": "Changed by you",
-            "locations": ["src/object-display/object-display.scenario.tsx"],
+            "locations": [
+                "src/object-display/object-display.scenario.tsx",
+                "src/object-display/object-display.tsx"
+            ],
             "translation": "Door jou gewijzigd"
         },
         "e1aic4opfvhe": {
@@ -9271,6 +9423,11 @@
             "locations": ["src/toggle/toggle.scenario.tsx"],
             "translation": "Een schakelknop die vette tekst aan- en uitzet."
         },
+        "kbpkfwme5u1e": {
+            "source": "A note's fields, each on the select that sets it, and the one nobody sets as it is.",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "De velden van een notitie, elk in de keuze die het instelt, en het veld dat niemand instelt zoals het is."
+        },
         "kjlcn8aovael": {
             "source": "Slides",
             "context": "title",
@@ -9639,6 +9796,12 @@
             "source": "The files an editor has open, which close, reorder and end in a menu.",
             "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "De bestanden die een editor open heeft, die sluiten, herordenen en eindigen in een menu."
+        },
+        "p1jwa90f4b1p": {
+            "source": "Verified until {$date}",
+            "context": "label",
+            "locations": ["src/object-verification/object-verification.tsx"],
+            "translation": "Geverifieerd tot {$date}"
         },
         "p44u48oe6aeg": {
             "source": "The outline: round for a person, square for a space or organization.",

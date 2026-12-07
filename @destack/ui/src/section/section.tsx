@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { color, size, space, weight } from "@destack/theme/tokens.stylex";
-import type { JSX } from "@destack/view";
+import { createContext, createUniqueId, type JSX, useContext } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a section and its parts. */
@@ -44,9 +44,23 @@ export type SectionElementProperties<Element extends HTMLElement = HTMLElement> 
 > &
     ElementProperties;
 
-/** Render a section of a page: a heading, then its content. */
+/** The identifier of the title the section around is labelled by, none outside a section. */
+const SectionTitleContext = createContext<string | undefined>(undefined);
+
+/** Render a section of a page, labelled by its title: a heading, then its content. */
 export function Section(properties: SectionElementProperties): JSX.Element {
-    return renderElement("section", "section", properties, styles.section);
+    const title = createUniqueId();
+
+    return (
+        <SectionTitleContext value={title}>
+            {renderElement(
+                "section",
+                "section",
+                { "aria-labelledby": title, ...properties },
+                styles.section,
+            )}
+        </SectionTitleContext>
+    );
 }
 
 /** Render a section's heading: its title, count and actions. */
@@ -58,7 +72,9 @@ export function SectionHeader(properties: SectionElementProperties<HTMLDivElemen
 export function SectionTitle(
     properties: SectionElementProperties<HTMLHeadingElement>,
 ): JSX.Element {
-    return renderElement("h2", "section-title", properties, styles.title);
+    const id = useContext(SectionTitleContext);
+
+    return renderElement("h2", "section-title", { id, ...properties }, styles.title);
 }
 
 /** Render how many things a section has, such as `3` or `1/4`. */

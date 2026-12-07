@@ -123,17 +123,19 @@ export function ActionButton<Inputs extends ActionInputs>(
         />
     );
 
-    // say its title and keys in a tooltip, which the button's own label hint leaves to
+    // say its title and keys in a tooltip, chaining the caller's reference and handlers
     return (
         <Tooltip>
             <TooltipTrigger
                 render={(attributes) => (
                     <Button
-                        {...mergeProperties(attributes, {
-                            ref: (element: HTMLElement) => (created = element),
-                        })}
-                        data-slot="action-button"
-                        {...rest}
+                        {...mergeProperties(
+                            mergeProperties(attributes, {
+                                ref: (element: HTMLElement) => (created = element),
+                                "data-slot": "action-button",
+                            }),
+                            rest,
+                        )}
                         {...(properties.href === undefined ? {} : { render: link })}
                         data-action={properties.action.name}
                         aria-label={properties["aria-label"] ?? (isAlone() ? title() : undefined)}

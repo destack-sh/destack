@@ -24,10 +24,12 @@ import { color, radius, size, space, text, weight } from "@destack/theme/tokens.
 import { createContext, For, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Field, FieldLabel, FieldSet } from "../field/index.ts";
+import type { ObjectFieldValueProperties } from "../value-field/index.ts";
 import { Icon } from "../icon/index.ts";
 import { PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
+import { Separator } from "../separator/index.ts";
 import { Switch } from "../switch/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 
@@ -529,9 +531,15 @@ export function ObjectDisplayNested(): JSX.Element {
 export function ObjectDisplayFields(properties: {
     /** The fields a row or a card can show. */
     readonly fields: readonly string[];
+    /** The fields of the active properties people add to the type, by name. */
+    readonly properties: ObjectFieldValueProperties["properties"];
 }): JSX.Element {
+    // offer the fields, then the type's active properties, each by its label
     const locale = useLocale();
     const display = useDisplay();
+    const offered = () => [...properties.fields, ...Object.keys(properties.properties)];
+    const label = (name: string) =>
+        properties.properties[name]?.label ?? display.object.label(name);
 
     return (
         <>
@@ -545,17 +553,15 @@ export function ObjectDisplayFields(properties: {
                 value={[...(display.view.fields ?? [])]}
                 onValueChange={(values) =>
                     display.arrange({
-                        fields: properties.fields.filter((name) => values.includes(name)),
+                        fields: offered().filter((name) => values.includes(name)),
                     })
                 }
                 xstyle={styles.fields}
             >
-                <For each={properties.fields}>
+                <For each={offered()}>
                     {(name) => (
                         <ToggleGroupItem value={name} xstyle={styles.chip}>
-                            {locale.render(
-                                present(display.object.label(name), `the label of '${name}'`),
-                            )}
+                            {locale.render(present(label(name), `the label of '${name}'`))}
                         </ToggleGroupItem>
                     )}
                 </For>
@@ -576,6 +582,36 @@ export function ObjectDisplayNote(
     properties: ObjectDisplayElementProperties<HTMLSpanElement>,
 ): JSX.Element {
     return renderElement("span", "object-display-note", properties, [styles.label, styles.note]);
+}
+
+/** The properties of the note and buttons for a view the person changed. */
+export interface ObjectDisplayChangesProperties {
+    /** Whether the person arranged the view their own way. */
+    readonly isChanged: boolean;
+    /** Drop the person's arrangement, showing the view as the space keeps it. */
+    readonly onReset: () => void;
+    /** Keep the person's arrangement for everyone in the space. */
+    readonly onShare: () => void;
+}
+
+/** Render, for a view the person changed, a note and the buttons to reset or share it. */
+export function ObjectDisplayChanges(properties: ObjectDisplayChangesProperties): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Show when={properties.isChanged}>
+            <Separator />
+            <ObjectDisplayFooter>
+                <ObjectDisplayNote>{locale.render(t`Changed by you`)}</ObjectDisplayNote>
+                <Button variant="ghost" size="sm" onClick={() => properties.onReset()}>
+                    {locale.render(t.context("action")`Reset`)}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => properties.onShare()}>
+                    {locale.render(t.context("action")`Use for everyone`)}
+                </Button>
+            </ObjectDisplayFooter>
+        </Show>
+    );
 }
 
 /** Read the display around a part. */

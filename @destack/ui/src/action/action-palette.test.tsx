@@ -145,12 +145,18 @@ test("find and open objects by search", async () => {
     // open the palette and type
     const opened: string[] = [];
     const actions = new ActionRegistry();
-    actions.attach({
-        open: ActionHost.closed,
-        clients: new Map([[BOARD, client]]),
-        scope: BOARD,
-        person: PERSON,
-    });
+    // stop following the undo with the test
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[BOARD, client]]),
+            scope: BOARD,
+            person: PERSON,
+        },
+        attaching.signal,
+    );
     render(
         () => (
             <ActionPalette

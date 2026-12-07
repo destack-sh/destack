@@ -1,9 +1,16 @@
 import checkIcon from "@destack/icon/phosphor/check";
-import type { Choice, ObjectValue } from "@destack/object";
+import {
+    type Choice,
+    type Field,
+    type ObjectRow,
+    type ObjectType,
+    ObjectValue,
+} from "@destack/object";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import type { Localization } from "@destack/locale";
-import { type JSX, useLocale } from "@destack/view";
+import { type JSX, Show, useLocale } from "@destack/view";
+import { useChoice } from "../avatar/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 
@@ -44,6 +51,56 @@ export function Value(properties: ValueProperties): JSX.Element {
     const locale = useLocale();
 
     return <>{draw(properties.value, properties.related, locale)}</>;
+}
+
+/** The properties of an object's field value. */
+export interface ObjectFieldValueProperties {
+    /** The object's type. */
+    readonly object: ObjectType;
+    /** The object. */
+    readonly row: ObjectRow;
+    /** The field's name, or a property's as `properties.size`. */
+    readonly name: string;
+    /** The fields of the properties people add to the type, by name. */
+    readonly properties: Readonly<Record<string, Field>>;
+}
+
+/** Render an object's field value as it is, another object or a person by its face. */
+export function ObjectFieldValue(properties: ObjectFieldValueProperties): JSX.Element {
+    // read the value by its field, a property's under the object's properties
+    const locale = useLocale();
+    const value = () =>
+        ObjectValue.of(
+            properties.object,
+            properties.name,
+            ObjectValue.at(properties.row, properties.name),
+            locale,
+            properties.properties,
+        );
+
+    return (
+        <Show
+            when={(() => {
+                const shown = value();
+
+                return shown.kind === "reference" || shown.kind === "subject" ? shown : undefined;
+            })()}
+            keyed
+            fallback={<Value value={value()} />}
+        >
+            {(shown) => <RelatedValue value={shown} />}
+        </Show>
+    );
+}
+
+/** Render a value pointing to another object or a person, by the face it follows. */
+function RelatedValue(properties: {
+    /** The value. */
+    readonly value: Extract<ObjectValue, { readonly kind: "reference" | "subject" }>;
+}): JSX.Element {
+    const related = useChoice(properties.value.value);
+
+    return <Value value={properties.value} related={related()} />;
 }
 
 /** Draw a value by its kind, in a reader's locale. */

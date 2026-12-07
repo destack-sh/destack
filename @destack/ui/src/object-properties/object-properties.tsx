@@ -1,12 +1,24 @@
-import type { ObjectType } from "@destack/object";
+import plusIcon from "@destack/icon/phosphor/plus";
+import { type ObjectRow, type ObjectType, Property } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, weight } from "@destack/theme/tokens.stylex";
-import { createContext, createUniqueId, type JSX, useContext, useLocale } from "@destack/view";
-import { ActionSelect } from "../action/index.ts";
+import {
+    createContext,
+    createUniqueId,
+    For,
+    handle,
+    type JSX,
+    ObjectViewCatalog,
+    Show,
+    useContext,
+    useLocale,
+} from "@destack/view";
+import { ActionButton, ActionSelect } from "../action/index.ts";
+import { addProperty } from "./actions.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { ABSENT } from "../value-field/index.ts";
+import { ABSENT, ObjectFieldValue } from "../value-field/index.ts";
 
 /** The least width of the labels, so values line up across groups: 96 pixels, a two-word label. */
 const LABEL_WIDTH = "6rem";
@@ -51,6 +63,17 @@ const styles = style.create({
         fontWeight: weight.regular,
         justifySelf: "start",
     },
+    // set the button under the labels, its text in their column, muted beside the values
+    add: {
+        alignSelf: "flex-start",
+        marginInlineStart: `calc(-1 * ${space[2]})`,
+        color: color.mutedForeground,
+    },
+    // set a value nobody sets in line with the pills' text
+    shown: {
+        minWidth: 0,
+        paddingInlineStart: space[2],
+    },
 });
 
 /** The identifier of the title of the nearest group of properties, which labels the group. */
@@ -94,29 +117,120 @@ export function ObjectPropertiesValues(
 
 /** The properties of an object's property. */
 export interface ObjectPropertyProperties {
-    /** The type whose field it sets, on the object its place gives. */
+    /** The type whose field it shows, set on the object its place gives. */
     readonly object: ObjectType;
+    /** The object. */
+    readonly row: ObjectRow;
     /** The field's name. */
     readonly name: string;
 }
 
-/** Render a field's label, and its value as a pill, the select that shows and sets it. */
+/** Render a field's label and value: the pill that sets it, or the value as it is. */
 export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Element {
+    return (
+        <PropertyRow label={<ObjectFieldLabel object={properties.object} name={properties.name} />}>
+            <Show
+                when={properties.object.isSettable(properties.name)}
+                fallback={
+                    <span {...style.attrs(styles.shown)}>
+                        <ObjectFieldValue
+                            object={properties.object}
+                            row={properties.row}
+                            name={properties.name}
+                            properties={{}}
+                        />
+                    </span>
+                }
+            >
+                <ActionSelect
+                    size="sm"
+                    action={properties.object.setter(properties.name)}
+                    placeholder={ABSENT}
+                    icon={properties.object.fields[properties.name]?.icon}
+                    xstyle={styles.value}
+                />
+            </Show>
+        </PropertyRow>
+    );
+}
+
+/** The properties of an object's custom properties. */
+export interface ObjectCustomPropertiesProperties {
+    /** The type whose properties it shows, set on the object its place gives. */
+    readonly object: ObjectType;
+}
+
+/** Render the properties people add to a type in the space, each label and pill setting it. */
+export function ObjectCustomProperties(properties: ObjectCustomPropertiesProperties): JSX.Element {
+    // follow the type's active properties in the space, by key
+    const locale = useLocale();
+    const catalog = new ObjectViewCatalog(properties.object);
+    const keyed = () =>
+        Object.entries(catalog.active()).map(([name, field]) => ({
+            key: Property.keyOf(name),
+            field,
+        }));
+
+    return (
+        <For each={keyed()} keyed={(each) => each.key}>
+            {(each) => (
+                <PropertyRow
+                    label={locale.render(present(each().field.label, `property '${each().key}'`))}
+                >
+                    <ActionSelect
+                        size="sm"
+                        action={properties.object.propertySetter(each().key, each().field)}
+                        placeholder={ABSENT}
+                        xstyle={styles.value}
+                    />
+                </PropertyRow>
+            )}
+        </For>
+    );
+}
+
+/** The properties of the button adding a property. */
+export interface ObjectPropertyAddProperties {
+    /** The type the property goes on. */
+    readonly object: ObjectType;
+}
+
+/** Render the button adding a property to a type in the space, by the name and type people give. */
+export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.Element {
+    // add the property where the button stands, with the field of its type as one builder call
+    const catalog = new ObjectViewCatalog(properties.object);
+    const adding = handle(addProperty, {
+        run: async ({ values }) => {
+            await catalog.addProperty(values.name, [{ builder: values.type, arguments: [] }]);
+        },
+    });
+
+    return (
+        <ActionButton
+            ref={adding}
+            action={addProperty}
+            icon={plusIcon}
+            variant="ghost"
+            size="sm"
+            xstyle={styles.add}
+        />
+    );
+}
+
+/** Render a property's label beside its value, in the columns of its group. */
+function PropertyRow(properties: {
+    /** The label. */
+    readonly label: JSX.Element;
+    /** The value. */
+    readonly children: JSX.Element;
+}): JSX.Element {
     return (
         <div data-slot="object-property" {...style.attrs(styles.property)}>
             {/* Label */}
-            <span {...style.attrs(styles.label)}>
-                <ObjectFieldLabel object={properties.object} name={properties.name} />
-            </span>
+            <span {...style.attrs(styles.label)}>{properties.label}</span>
 
             {/* Value */}
-            <ActionSelect
-                size="sm"
-                action={properties.object.setter(properties.name)}
-                placeholder={ABSENT}
-                icon={properties.object.fields[properties.name]?.icon}
-                xstyle={styles.value}
-            />
+            {properties.children}
         </div>
     );
 }

@@ -4,7 +4,7 @@ import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { createContext, type JSX, omit, useContext } from "@destack/view";
+import { createContext, type JSX, omit, untrack, useContext } from "@destack/view";
 import {
     type ComponentProperties,
     type DeclaredProperties,
@@ -27,6 +27,7 @@ const ITEM_VARIANTS = {
 const ITEM_SIZES = {
     default: { title: t.context("option")`Default` },
     sm: { title: t.context("option")`Small` },
+    xs: { title: t.context("option")`Extra small` },
 };
 
 /** The frames of an item's media. */
@@ -201,6 +202,8 @@ const links = style.create({
 const sizes = style.create({
     default: { gap: space[4], padding: space[4] },
     sm: { gap: space[3], paddingInline: space[4], paddingBlock: space[3] },
+    // set dense rows as tall as a list's, as rows of objects under a heading
+    xs: { gap: space[2], paddingInline: space[4], paddingBlock: space[2] },
 });
 
 /** The frame of each media variant. */
@@ -271,7 +274,7 @@ export const Item = Object.assign(
         ): JSX.Element {
             // list the item in its group, around an element its caller renders, such as a button
             const isGrouped = useContext(ItemGroupContext);
-            const isRendered = properties.render !== undefined;
+            const isRendered = untrack(() => properties.render) !== undefined;
             const rest = omit(properties, "variant", "size");
             const item = renderElement(
                 "div",

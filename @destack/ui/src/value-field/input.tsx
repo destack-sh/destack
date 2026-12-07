@@ -54,6 +54,7 @@ export function ChoiceInput(
         );
     const isIconic = (): boolean => properties.choices.every((choice) => choice.icon !== undefined);
 
+    // show segments for few choices, else a select with a placeholder until a required choice is set
     return (
         <Show
             when={properties.choices.length <= (isIconic() ? SEGMENTS : WORD_SEGMENTS)}
@@ -65,6 +66,11 @@ export function ChoiceInput(
                     required={properties.required}
                     disabled={properties.disabled}
                     value={keyOf(properties.value)}
+                    placeholder={
+                        properties.required === true
+                            ? locale.render(t.context("option")`Choose…`)
+                            : undefined
+                    }
                     onValueChange={choose}
                 >
                     <SelectTrigger>

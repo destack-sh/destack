@@ -7,7 +7,7 @@ import {
     creating,
     ObjectGroup,
     type ObjectTotals,
-    type ObjectValue,
+    ObjectValue,
     type ObjectRow,
     ObjectTreeLayout,
     type ObjectType,
@@ -42,6 +42,8 @@ import { Button } from "../button/index.ts";
 import { Checkbox } from "../checkbox/index.ts";
 import {
     GridList,
+    GridListCell,
+    type GridListCellFrameProperties,
     GridListControl,
     type GridListCellProperties,
     type GridListMove,
@@ -52,7 +54,7 @@ import {
     GridListViewport,
 } from "../grid-list/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Value } from "../value-field/index.ts";
+import { ObjectFieldValue, type ObjectFieldValueProperties, Value } from "../value-field/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { objectList } from "./object-list.stylex.ts";
 import { bandMarker } from "./marker.stylex.ts";
@@ -60,6 +62,32 @@ import { cellMarker } from "../grid-list/marker.stylex.ts";
 
 /** The styles of a list of objects and its group headings. */
 const styles = style.create({
+    // lay an object's row out as its leading parts, its title, then its trailing values
+    item: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "flex-start",
+        gap: space[2],
+        width: "100%",
+        height: objectList.rowHeight,
+        paddingInline: space[3],
+        cursor: "default",
+    },
+    itemTitle: {
+        flexGrow: 1,
+        flexShrink: 1,
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        unicodeBidi: "plaintext",
+        whiteSpace: "nowrap",
+        fontWeight: weight.medium,
+    },
+    // set the values a step below the title, as dense lists do
+    itemMeta: {
+        flexShrink: 0,
+        color: color.mutedForeground,
+    },
     list: {
         display: "flex",
         flexDirection: "column",
@@ -223,7 +251,8 @@ export class ObjectListControl<Row extends ObjectRow> {
                 ),
         );
 
-        // list each shown group's objects, none for a folded group or one with groups inside
+        // list each shown group's objects, none for a folded group or one with groups inside,
+        //  heading each group only where the view groups
         const groupOf = (key: string) => this.group(key);
         const rowOf = (id: string) => this.row(id);
         const isHidden = (group: ObjectGroup<Row>): boolean =>
@@ -235,13 +264,17 @@ export class ObjectListControl<Row extends ObjectRow> {
                     .filter((group) => !isHidden(group))
                     .map((group) => ({
                         key: group.key,
-                        label: Choice.group(
-                            options.object,
-                            options.view(),
-                            group,
-                            context(),
-                            locale,
-                        ).title,
+                        ...((options.view().groupBy ?? []).length === 0
+                            ? {}
+                            : {
+                                  label: Choice.group(
+                                      options.object,
+                                      options.view(),
+                                      group,
+                                      context(),
+                                      locale,
+                                  ).title,
+                              }),
                         items: this.isCollapsed(group.key)
                             ? []
                             : (nested().get(group.key) ?? []).map((each) => each.row),
@@ -505,6 +538,54 @@ export function ObjectListActionBar<Row extends ObjectRow>(
 
 /** The object around a part of its row, null outside one. */
 const ItemContext = createContext<ObjectListItemProperties<ObjectRow> | null>(null);
+
+/** The properties of an object's row: the cell a list draws it in, and its parts. */
+export type ObjectListItemCellProperties = GridListCellFrameProperties & {
+    /** The row's parts, such as its check, icon, title and values. */
+    readonly children: JSX.Element;
+};
+
+/** Render an object's row: its leading parts, its title, then its values at the end. */
+export function ObjectListItem(properties: ObjectListItemCellProperties): JSX.Element {
+    return (
+        <GridListCell {...omit(properties, "xstyle")} xstyle={[styles.item, properties.xstyle]} />
+    );
+}
+
+/** Render an object's title in its row, taking the room its values leave. */
+export function ObjectListItemTitle(
+    properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
+): JSX.Element {
+    return renderElement("span", "object-list-item-title", properties, styles.itemTitle);
+}
+
+/** Render a value of an object at its row's end, such as a date or a count. */
+export function ObjectListItemMeta(
+    properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
+): JSX.Element {
+    return renderElement("span", "object-list-item-meta", properties, [text.xs, styles.itemMeta]);
+}
+
+/** The properties of a value at a row's end. */
+export type ObjectListItemValueProperties = ObjectFieldValueProperties;
+
+/** Render an object's value for a field or a property at its row's end, nothing while absent. */
+export function ObjectListItemValue(properties: ObjectListItemValueProperties): JSX.Element {
+    // show nothing for a value never set or cleared
+    const isSet = () => {
+        const value = ObjectValue.at(properties.row, properties.name);
+
+        return value !== undefined && value !== null;
+    };
+
+    return (
+        <Show when={isSet()}>
+            <ObjectListItemMeta>
+                <ObjectFieldValue {...properties} />
+            </ObjectListItemMeta>
+        </Show>
+    );
+}
 
 /** Render the checkbox that selects the object of the row around it. */
 export function ObjectListItemCheck(): JSX.Element {

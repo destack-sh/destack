@@ -57,6 +57,11 @@ const note = defineObject(
                 .date()
                 .optional()
                 .labeled(t.context("label")`Due`),
+            /** Who wrote the note, which no update sets. */
+            author: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`Author`),
         },
         access: { permissions: { update: none(), write: none() } },
     },
@@ -65,11 +70,21 @@ const note = defineObject(
     }),
 );
 
-/** A note's fields, each on the select that sets it. */
+/** A draft note due before the year's end. */
+const row = {
+    id: "note-1",
+    scope: Scope.universe.id,
+    title: "Release notes",
+    stage: "draft",
+    dueOn: "2026-12-20",
+    author: "Ada",
+};
+
+/** A note's fields, each on the select that sets it, and the one nobody sets as it is. */
 export const objectPropertiesNote = defineScenario({
     of: ObjectProperties,
     name: "note",
-    description: t`A note's fields, each on the select that sets it.`,
+    description: t`A note's fields, each on the select that sets it, and the one nobody sets as it is.`,
     render: () => {
         const locale = useLocale();
 
@@ -79,8 +94,9 @@ export const objectPropertiesNote = defineScenario({
                     {locale.render(t.context("title")`Properties`)}
                 </ObjectPropertiesTitle>
                 <ObjectPropertiesValues>
-                    <ObjectProperty object={note} name="stage" />
-                    <ObjectProperty object={note} name="dueOn" />
+                    <ObjectProperty object={note} row={row} name="stage" />
+                    <ObjectProperty object={note} row={row} name="dueOn" />
+                    <ObjectProperty object={note} row={row} name="author" />
                 </ObjectPropertiesValues>
             </ObjectProperties>
         );
@@ -108,7 +124,7 @@ export const objectPropertiesLabeled = defineScenario({
                                     <ObjectFieldLabel object={note} name={name} />
                                 </DataListLabel>
                                 <DataListValue>
-                                    <ObjectProperty object={note} name={name} />
+                                    <ObjectProperty object={note} row={row} name={name} />
                                 </DataListValue>
                             </DataListItem>
                         )}

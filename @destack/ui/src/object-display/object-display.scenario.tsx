@@ -93,7 +93,7 @@ export const objectDisplayNotes = defineScenario({
                         </ObjectDisplayGroup>
                         <Separator />
                         <ObjectDisplayGroup>
-                            <ObjectDisplayFields fields={["priority", "dueOn"]} />
+                            <ObjectDisplayFields fields={["priority", "dueOn"]} properties={{}} />
                         </ObjectDisplayGroup>
                         <Show when={view() !== VIEW}>
                             <Separator />

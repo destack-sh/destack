@@ -14,6 +14,12 @@ import { Popover, PopoverAnchor, PopoverContent } from "../popover/index.ts";
 import { useFilter } from "./control.ts";
 import { FilterText, type FilterToken } from "./text.ts";
 
+/** The width of an idle field: its icon, a gap and the placeholder, at the end of a bar. */
+const IDLE_WIDTH = "6.5rem";
+
+/** The width of a field in use, about 30 characters of a filter at the small size. */
+const OPEN_WIDTH = "16rem";
+
 /** The styles of a filter's text field: a ghost control until used, and its words. */
 const styles = style.create({
     // frame the icon and the field as a ghost control, filled under the pointer and framed in use
@@ -23,7 +29,7 @@ const styles = style.create({
         gap: space[2],
         flexGrow: 0,
         flexShrink: 1,
-        flexBasis: "16rem",
+        flexBasis: IDLE_WIDTH,
         minWidth: 0,
         height: size[2],
         paddingInline: space[2],
@@ -37,9 +43,13 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.hover },
             ":focus-within": color.background,
         },
-        transitionProperty: "background-color, border-color",
+        transitionProperty: "background-color, border-color, flex-basis",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
+    },
+    // widen the field while the person writes in it or it holds a filter
+    open: {
+        flexBasis: OPEN_WIDTH,
     },
     // lay the drawn words over the field
     box: {
@@ -137,7 +147,12 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
             <Popover open={isOpen()} onOpenChange={(next) => void setFocused(next)}>
                 <PopoverAnchor
                     data-slot="filter-input"
-                    xstyle={[text.sm, styles.field, properties.xstyle]}
+                    xstyle={[
+                        text.sm,
+                        styles.field,
+                        (isFocused() || written() !== "") && styles.open,
+                        properties.xstyle,
+                    ]}
                 >
                     {/* Icon */}
                     <Icon icon={searchIcon} />

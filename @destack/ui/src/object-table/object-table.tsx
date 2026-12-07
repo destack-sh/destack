@@ -1,11 +1,11 @@
-import { creating, ObjectValue, Place, type ObjectRow, type ObjectType } from "@destack/object";
+import { creating, Place, type ObjectRow, type ObjectType } from "@destack/object";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { type JSX, omit, place, placeOnPage, Show, useAppearance, useLocale } from "@destack/view";
+import { type JSX, omit, place, placeOnPage, Show, useAppearance } from "@destack/view";
 import { ActionSelect } from "../action/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Button } from "../button/index.ts";
-import { ABSENT, Value } from "../value-field/index.ts";
+import { ABSENT, ObjectFieldValue } from "../value-field/index.ts";
 import { Table, type TableElementProperties, TableRow } from "../table/index.ts";
 
 /** The styles of a table of objects: its title buttons and value cells. */
@@ -108,14 +108,17 @@ export interface ObjectTableValueProperties {
 
 /** Render a field's value as the select that sets it, or as it is where people do not set it. */
 export function ObjectTableValue(properties: ObjectTableValueProperties): JSX.Element {
-    const locale = useLocale();
-    const value = () =>
-        ObjectValue.of(properties.object, properties.name, properties.row[properties.name], locale);
-
     return (
         <Show
             when={properties.object.isSettable(properties.name)}
-            fallback={<Value value={value()} />}
+            fallback={
+                <ObjectFieldValue
+                    object={properties.object}
+                    row={properties.row}
+                    name={properties.name}
+                    properties={{}}
+                />
+            }
         >
             <ActionSelect
                 action={properties.object.setter(properties.name)}

@@ -73,16 +73,17 @@ const styles = style.create({
         outlineOffset: `calc(-1 * ${stroke.ring})`,
         outlineColor: color.ring,
     },
+    // set the toggle and the icon as wide as an icon of the text, as a sidebar's entries
     toggle: {
         justifyContent: "center",
-        width: space[4],
+        width: "1em",
     },
     // stack an item's icon and its caret in one cell, as wide as a toggle
     icon: {
         display: "grid",
         placeItems: "center",
         flexShrink: 0,
-        width: space[4],
+        width: "1em",
     },
     glyph: {
         display: "inline-flex",

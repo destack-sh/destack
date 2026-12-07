@@ -199,12 +199,15 @@ test("render every scenario to strings", async () => {
 
             // render the scenario on a page for a person, recording an empty result, an error or a warning
             const actions = new ActionRegistry();
-            actions.attach({
-                clients: new Map(),
-                open: ActionHost.closed,
-                scope: SPACE,
-                person: PERSON,
-            });
+            actions.attach(
+                {
+                    clients: new Map(),
+                    open: ActionHost.closed,
+                    scope: SPACE,
+                    person: PERSON,
+                },
+                new AbortController().signal,
+            );
             const warned = warn.mock.calls.length;
             try {
                 const html = renderToString(() => (

@@ -7,7 +7,7 @@ import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, size, space } from "@destack/theme/tokens.stylex";
 import {
     createSignal,
     type JSX,
@@ -45,8 +45,16 @@ import { Popover, PopoverTrigger } from "../popover/index.ts";
 import { FilesContext, type GlyphInputProperties, useGlyphInput } from "../value-field/index.ts";
 import { headerMarker } from "./marker.stylex.ts";
 
-/** The styles of an object's page header: the button adding an icon, shown on hover. */
+/** The styles of an object's page header: its icon, and the button adding one, shown on hover. */
 const styles = style.create({
+    // set the icon bare on the page, as a document's, its glyph in the title's column
+    icon: {
+        marginInlineStart: `calc((${size[3]} - ${size[4]}) / 2)`,
+        backgroundColor: {
+            default: "transparent",
+            ":hover": { default: null, [media.hover]: color.hover },
+        },
+    },
     add: {
         justifySelf: "start",
         marginInlineStart: `calc(-1 * ${space[2]})`,
@@ -285,7 +293,7 @@ function ObjectIconPicker(properties: GlyphInputProperties): JSX.Element {
                         </PopoverTrigger>
                     }
                 >
-                    <GlyphPickerTrigger size={properties.size} />
+                    <GlyphPickerTrigger size={properties.size} xstyle={styles.icon} />
                 </Show>
                 <GlyphPickerContent>
                     <GlyphPickerTabs />
