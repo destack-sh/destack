@@ -81,6 +81,23 @@ export interface TelemetrySetup {
     readonly logs: Omit<LoggerProviderOptions, "resource">;
 }
 
+/** The global scope whose uncaught failures its telemetry captures: a window's or a worker's. */
+export interface CaptureScope {
+    /** Listen to the scope's uncaught errors and unhandled rejections until a signal aborts. */
+    readonly addEventListener: {
+        (
+            type: "error",
+            listener: (event: { readonly error: unknown; readonly message: string }) => void,
+            options: { readonly signal: AbortSignal },
+        ): void;
+        (
+            type: "unhandledrejection",
+            listener: (event: { readonly reason: unknown }) => void,
+            options: { readonly signal: AbortSignal },
+        ): void;
+    };
+}
+
 /** Install a realm's capture of uncaught failures into running telemetry. */
 export type Capture = (telemetry: Telemetry) => () => void;
 
@@ -183,6 +200,29 @@ export class Telemetry {
     /** Record an uncaught failure as an error log record in the active trace. */
     capture(error: unknown): void {
         emitException(this.#logger, exceptionAttributes(error, true), this);
+    }
+
+    /** Record a scope's uncaught errors and unhandled rejections, exporting each at once. */
+    captureFailures(scope: CaptureScope): () => void {
+        // record each failure and export it, leaving the scope's own reporting as it is
+        const onError = (event: { readonly error: unknown; readonly message: string }) => {
+            const error: unknown = event.error;
+            this.capture(error ?? event.message);
+            void this.flush().catch(this.report);
+        };
+        const onRejection = (event: { readonly reason: unknown }) => {
+            const reason: unknown = event.reason;
+            this.capture(reason);
+            void this.flush().catch(this.report);
+        };
+
+        // listen for failures until the telemetry shuts down
+        const listening = new AbortController();
+        const { signal } = listening;
+        scope.addEventListener("error", onError, { signal });
+        scope.addEventListener("unhandledrejection", onRejection, { signal });
+
+        return () => listening.abort();
     }
 
     /** Start a session of a person using the application, ending the running one. */

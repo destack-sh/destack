@@ -1,23 +1,6 @@
 import type { Environment } from "@destack/environment";
 import { BrowserContext } from "@destack/environment/browser";
-import { Telemetry, type TelemetryOptions } from "../sdk/index.ts";
-
-/** The global scope whose uncaught failures its telemetry captures: a window or a worker's. */
-export interface CaptureScope {
-    /** Listen to the scope's uncaught errors and unhandled rejections until a signal aborts. */
-    readonly addEventListener: {
-        (
-            type: "error",
-            listener: (event: ErrorEvent) => void,
-            options: { readonly signal: AbortSignal },
-        ): void;
-        (
-            type: "unhandledrejection",
-            listener: (event: PromiseRejectionEvent) => void,
-            options: { readonly signal: AbortSignal },
-        ): void;
-    };
-}
+import { type CaptureScope, Telemetry, type TelemetryOptions } from "../sdk/index.ts";
 
 /** The window whose uncaught failures a page captures, and whose hiding exports them. */
 export type CaptureWindow = Pick<Window, "addEventListener"> & {
@@ -43,7 +26,7 @@ export function startWorkerTelemetry(
     target: CaptureScope,
 ): Promise<Telemetry> {
     return Telemetry.start(options, BrowserContext.install(), {}, environment, (telemetry) =>
-        captureFailures(telemetry, target),
+        telemetry.captureFailures(target),
     );
 }
 
@@ -51,7 +34,7 @@ export function startWorkerTelemetry(
 export function captureWindow(telemetry: Telemetry, target: CaptureWindow): () => void {
     // run the page's session from now until it hides, capturing its failures
     telemetry.startSession();
-    const stopFailures = captureFailures(telemetry, target);
+    const stopFailures = telemetry.captureFailures(target);
 
     // end the session as the page goes away, exporting it
     const onHide = () => {
@@ -76,27 +59,4 @@ export function captureWindow(telemetry: Telemetry, target: CaptureWindow): () =
         listening.abort();
         stopFailures();
     };
-}
-
-/** Record a scope's uncaught errors and unhandled rejections, exporting each at once. */
-export function captureFailures(telemetry: Telemetry, target: CaptureScope): () => void {
-    // record each failure and export it, leaving the browser's own reporting as it is
-    const onError = (event: ErrorEvent) => {
-        const error: unknown = event.error;
-        telemetry.capture(error ?? event.message);
-        void telemetry.flush().catch(telemetry.report);
-    };
-    const onRejection = (event: PromiseRejectionEvent) => {
-        const reason: unknown = event.reason;
-        telemetry.capture(reason);
-        void telemetry.flush().catch(telemetry.report);
-    };
-
-    // listen for failures until the telemetry shuts down
-    const listening = new AbortController();
-    const { signal } = listening;
-    target.addEventListener("error", onError, { signal });
-    target.addEventListener("unhandledrejection", onRejection, { signal });
-
-    return () => listening.abort();
 }

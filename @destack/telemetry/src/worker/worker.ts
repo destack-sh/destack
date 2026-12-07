@@ -1,13 +1,16 @@
 import type { Environment } from "@destack/environment";
-import { Telemetry, type TelemetryOptions } from "../sdk/index.ts";
+import { type CaptureScope, Telemetry, type TelemetryOptions } from "../sdk/index.ts";
 import { WorkerContextManager } from "./context.ts";
 
-/** Start telemetry once per worker isolate. */
+/** Start telemetry once per worker isolate, capturing its uncaught failures. */
 export function startTelemetry(
     options: TelemetryOptions,
     environment: Pick<Environment, "clock" | "random">,
+    scope: CaptureScope,
 ): Promise<Telemetry> {
-    return Telemetry.start(options, new WorkerContextManager(), {}, environment);
+    return Telemetry.start(options, new WorkerContextManager(), {}, environment, (telemetry) =>
+        telemetry.captureFailures(scope),
+    );
 }
 
 /** Extend an invocation until its exports finish. */
