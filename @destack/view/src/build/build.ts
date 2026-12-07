@@ -133,7 +133,7 @@ export const viewExtension: BuildExtension = {
         }
 
         // address a server output's assets where an origin publishes them, in a library too
-        const isServer = compilation.runtime === "bun";
+        const isServer = compilation.runtime !== "browser";
 
         return [entryPlugin(views, compilation), ...(isServer ? [assetPlugin()] : [])];
     },
