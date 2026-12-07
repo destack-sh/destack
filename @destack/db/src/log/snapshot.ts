@@ -1,5 +1,5 @@
 import type { Search } from "../search/search.ts";
-import { and, inArray, sql, type SQL } from "../sql/index.ts";
+import { and, inArray, or, sql, type SQL } from "../sql/index.ts";
 import { PreparedQuery } from "../query/prepared.ts";
 import { Projection } from "../query/selection.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
@@ -22,6 +22,7 @@ import {
 } from "./position.ts";
 import type { Row } from "../table/row.ts";
 import type { ReadSet } from "./commit.ts";
+import type { Log } from "./log.ts";
 import type { QueryOptions } from "../query/option.ts";
 import { RelationalQueryBuilder } from "./query.ts";
 import { Column, type ColumnValue } from "../table/column.ts";
@@ -59,13 +60,6 @@ export interface Partition {
     readonly values: readonly ColumnValue[];
 }
 
-/** Read the images a table's rows had before their first change between two sequences, by key. */
-export type Rewind = (
-    table: Table,
-    after: number,
-    upto: number,
-) => Promise<ReadonlyMap<string, Row | null>>;
-
 /** Read a layer's rows over a table's rows by key name: a row, or null for a removed one. */
 export type Overlay = (table: Table) => Promise<ReadonlyMap<string, Row | null>>;
 
@@ -73,6 +67,8 @@ export type Overlay = (table: Table) => Promise<ReadonlyMap<string, Row | null>>
 export interface Visibility {
     /** Match the rows that may be visible, a superset of them, absent to read every row. */
     readonly candidates?: SQL;
+    /** Match the rows whose visibility changed between two sequences, undefined for none. */
+    readonly delta?: (after: number, upto: number) => Promise<SQL | undefined>;
     /** Decide which of some rows are visible, by position. */
     readonly decide: (rows: readonly Row[]) => Promise<ReadonlySet<number>>;
 }
@@ -82,7 +78,7 @@ export interface RelationView {
     /** Decide whether a related row met a condition, as of the position. */
     readonly decide: (via: string, where: Condition, row: Row) => Promise<boolean>;
     /** Read the keys of rows with related rows that changed between two sequences. */
-    readonly touched: (after: number, upto: number) => Promise<readonly Row[]>;
+    readonly delta: (after: number, upto: number) => Promise<readonly Row[]>;
     /** Resolve a row's lookups, as of the position. */
     readonly resolve: (row: Row) => Promise<RelationReader>;
 }
@@ -94,26 +90,26 @@ export class Snapshot {
     /** The position, absent for the live database. */
     readonly position: LogPosition | undefined;
     /** The source of earlier row images. */
-    readonly #rewind: Rewind;
+    readonly #images: Log["images"];
     /** The rows a layer puts over the database's, such as a branch's, absent for none. */
     readonly #overlay: Overlay | undefined;
     /** The record of the snapshot's reads, checked at a mutation's commit, if any. */
     readonly #reads: ReadSet | undefined;
     /** The rows changed related rows touched, read once per relations, table and sequence. */
-    readonly #touched = new WeakMap<RelationView, Map<string, Promise<Map<string, Row | null>>>>();
+    readonly #deltas = new WeakMap<RelationView, Map<string, Promise<Map<string, Row | null>>>>();
 
     /** Show a database as of a position, under an overlay when one is given. */
     constructor(
         database: DatabaseConnection,
         position: LogPosition | undefined,
-        rewind?: Rewind,
+        images?: Log["images"],
         overlay?: Overlay,
         reads?: ReadSet,
     ) {
         // store the database, the position, the earlier and overlaid reads, and the read recorder
         this.database = database;
         this.position = position;
-        this.#rewind = rewind ?? database.log.rewind();
+        this.#images = images ?? database.log.memoize();
         this.#overlay = overlay;
         this.#reads = reads;
     }
@@ -137,7 +133,7 @@ export class Snapshot {
 
     /** Show the same database and position under an overlay. */
     layer(overlay: Overlay): Snapshot {
-        return new Snapshot(this.database, this.position, this.#rewind, overlay, this.#reads);
+        return new Snapshot(this.database, this.position, this.#images, overlay, this.#reads);
     }
 
     /** Show the same view, recording the SQL names of the tables its reads touch. */
@@ -145,7 +141,7 @@ export class Snapshot {
         return new Snapshot(
             this.database.recording(tables),
             this.position,
-            this.#rewind,
+            this.#images,
             this.#overlay,
             this.#reads,
         );
@@ -166,7 +162,7 @@ export class Snapshot {
 
     /** Show the same view, recording each read. */
     recording(reads: ReadSet): Snapshot {
-        return new Snapshot(this.database, this.position, this.#rewind, this.#overlay, reads);
+        return new Snapshot(this.database, this.position, this.#images, this.#overlay, reads);
     }
 
     /** Read a table's logged images as of the position, recording each read. */
@@ -425,11 +421,13 @@ export class Snapshot {
         const images = new Map(overlay);
         let unsettled = new Map(overlay);
         let rows: Row[] = [];
-        while (unsettled.size > changed) {
+        let widened: SQL | undefined;
+        let isWidened = false;
+        while (unsettled.size > changed || isWidened) {
             changed = unsettled.size;
             const read = await this.#readVisible(
                 table,
-                query,
+                Snapshot.#widen(query, widened),
                 partition,
                 order,
                 predicate,
@@ -442,6 +440,14 @@ export class Snapshot {
             const sequence = read.sequence;
             if (position === undefined || seen === undefined || sequence === undefined) {
                 break;
+            }
+
+            // widen the candidates by the changed rows once the head moved
+            const delta = query.visible?.delta;
+            isWidened = delta !== undefined && sequence > seen;
+            if (isWidened) {
+                widened = await delta?.(position.sequence, sequence);
+                isWidened = widened !== undefined;
             }
 
             // extend the images past the earlier read
@@ -465,6 +471,20 @@ export class Snapshot {
         return windows.map((window) =>
             window.toSorted((left, right) => Order.rows(order, left, right)).slice(0, query.limit),
         );
+    }
+
+    /** Widen a read's candidates by the changed rows. */
+    static #widen<Read>(
+        query: WindowRead<Read> & { readonly after?: Row },
+        widened: SQL | undefined,
+    ): WindowRead<Read> & { readonly after?: Row } {
+        // keep a read without candidates or changed rows
+        const { visible } = query;
+        if (visible?.candidates === undefined || widened === undefined) {
+            return query;
+        }
+
+        return { ...query, visible: { ...visible, candidates: or(visible.candidates, widened) } };
     }
 
     /** Read the visible current rows of a windowed read up to a limit per window, in batches. */
@@ -531,7 +551,7 @@ export class Snapshot {
         position: number,
     ): Promise<Map<string, Row | null>> {
         // extend the images past the earlier read
-        for (const [name, image] of await this.#rewind(table, seen, sequence)) {
+        for (const [name, image] of await this.#images(table, seen, sequence)) {
             if (!images.has(name)) {
                 images.set(name, image);
             }
@@ -605,8 +625,8 @@ export class Snapshot {
     ): Promise<Map<string, Row | null>> {
         // share the read of the same table and sequence
         const reads =
-            this.#touched.get(relations) ?? new Map<string, Promise<Map<string, Row | null>>>();
-        this.#touched.set(relations, reads);
+            this.#deltas.get(relations) ?? new Map<string, Promise<Map<string, Row | null>>>();
+        this.#deltas.set(relations, reads);
         const name = `${table[TABLE].sqlName}:${sequence}`;
         const known = reads.get(name);
         if (known !== undefined) {
@@ -614,7 +634,7 @@ export class Snapshot {
         }
 
         // read the touched keys' rows as of the position
-        const read = relations.touched(from, sequence).then((keys) => this.#rowsOf(table, keys));
+        const read = relations.delta(from, sequence).then((keys) => this.#rowsOf(table, keys));
         reads.set(name, read);
 
         return read;
@@ -836,7 +856,7 @@ export class Snapshot {
         }
 
         // undo the committed changes after the position
-        const images = await this.#rewind(table, this.position.sequence, read);
+        const images = await this.#images(table, this.position.sequence, read);
         if (!this.database.driver.transaction) {
             return images;
         }

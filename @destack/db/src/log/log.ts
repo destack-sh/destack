@@ -31,7 +31,7 @@ import {
     type LogReplay,
     Watermark,
 } from "./position.ts";
-import { Snapshot, type Rewind } from "./snapshot.ts";
+import { Snapshot } from "./snapshot.ts";
 import type { Row } from "../table/row.ts";
 import { Key } from "../query/key.ts";
 import {
@@ -132,12 +132,16 @@ export class Log {
     }
 
     /** Read a table's row images before their first change between two sequences, by key. */
-    async images(table: Table, after: number, upto: number): Promise<Map<string, Row | null>> {
+    async images(
+        table: Table,
+        after: number,
+        upto: number,
+    ): Promise<ReadonlyMap<string, Row | null>> {
         return imagesOf(table, await this.range({ tables: [table], after }, upto));
     }
 
-    /** Read images through one shared memory of each table's changes. */
-    rewind(): Rewind {
+    /** Memoize images through one shared memory of each table's changes. */
+    memoize(): Log["images"] {
         const known = new Map<Table, { after: number; upto: number; changes: Change[] }>();
 
         return async (table, after, upto) => {
@@ -218,8 +222,8 @@ export class Log {
     }
 
     /** Show the database's logged columns as they were at a position. */
-    at(position: LogPosition, rewind?: Rewind): Snapshot {
-        return new Snapshot(this.database, position, rewind);
+    at(position: LogPosition, images?: Log["images"]): Snapshot {
+        return new Snapshot(this.database, position, images);
     }
 
     /** Read the latest commit's position: the watch's while it knows it, else the log's head. */
