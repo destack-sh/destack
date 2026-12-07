@@ -36,7 +36,13 @@ import { prerender } from "./prerender/index.ts";
 import { pagesPlugin } from "./pages.ts";
 import { VIEW_PACKAGE, viewPlugins } from "./plugin.ts";
 import { ViewError } from "../error/error.ts";
-import { VIEW_EXPORT, VIEW_KIND, VIEW_WORKLOAD, ViewEntry } from "../declare/view.ts";
+import {
+    VIEW_EXPORT,
+    VIEW_KIND,
+    VIEW_WORKLOAD,
+    ViewDeclaration,
+    ViewEntry,
+} from "../declare/view.ts";
 
 /** The prefix of the modules the view build generates. */
 const GENERATED = "virtual:@destack/view/";
@@ -365,6 +371,8 @@ export interface LocatedView extends DeclarationModule {
     readonly audience: ViewDescription["audience"];
     /** The packages the view calls. */
     readonly packages: ViewDescription["packages"];
+    /** The keys the view binds to actions, by the action's declaration key. */
+    readonly keys: ViewDeclaration["keys"];
     /** How the view renders. */
     readonly render: DeclaredRender;
 }
@@ -397,6 +405,7 @@ export function locate(compilation: ViewPackage): LocatedView[] {
             categories: ViewDescription.shape.categories.parse(description["categories"]),
             audience: ViewDescription.shape.audience.parse(description["audience"]),
             packages: ViewDescription.shape.packages.parse(description["packages"]),
+            keys: ViewDeclaration.shape.keys.parse(description["keys"]),
             render,
         });
     }
@@ -795,7 +804,7 @@ function entryModule(
     }
     // hydrate only the components of the package's islands directories, as Fresh does, loading no view code
     else {
-        const page = `{ name: ${JSON.stringify(view.name)}, package: ${PackageModule.binding} }`;
+        const page = `{ name: ${JSON.stringify(view.name)}, package: ${PackageModule.binding}, keys: ${JSON.stringify(view.keys)} }`;
 
         return [
             baseline,

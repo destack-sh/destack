@@ -570,6 +570,7 @@ The file name sets where a scenario plays.
 ### Prerender a static site
 
 A static view prerenders its pages, and only its islands hydrate.
+The view's keybindings run on its islands too, since its build writes them into each page.
 
 ```tsx
 import { t } from "@destack/locale";

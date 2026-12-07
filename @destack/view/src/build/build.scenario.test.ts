@@ -234,6 +234,7 @@ test("generate a view's mount", async () => {
             categories: ["home"],
             audience: "person",
             packages: [],
+            keys: {},
             render: { mode: "client" },
         },
     };

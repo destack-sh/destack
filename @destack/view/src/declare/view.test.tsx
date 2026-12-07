@@ -131,6 +131,7 @@ test("describe a view without loading it", () => {
             categories: ["home"],
             audience: "person",
             packages: [notes.id],
+            keys: {},
             render: { mode: "client" },
         },
     ]);

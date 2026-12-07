@@ -2,6 +2,8 @@ import { Environment } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import type { JsonObject } from "@destack/schema";
+import type { Keybinding } from "@destack/object";
+import type { DeclarationKey } from "@destack/package/declare";
 import { TelemetryScope } from "@destack/telemetry";
 import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
@@ -49,7 +51,11 @@ export async function hydrateStatic(
 
 /** Hydrate each island of a static view's page from its module, leaving the rest as HTML. */
 export async function hydrateIslands(
-    view: { readonly name: string; readonly package: PackageVersion },
+    view: {
+        readonly name: string;
+        readonly package: PackageVersion;
+        readonly keys: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
+    },
     declared: PageDeclarations,
     islands: IslandModules,
     environment: Environment<"workers" | BrowserCapability>,
@@ -63,9 +69,9 @@ export async function hydrateIslands(
     const roots = [...document.querySelectorAll<HTMLElement>("[data-island]")];
     const loaded = await Promise.all(roots.map((root) => loadIsland(root, islands)));
 
-    // run the keys of the actions its islands share
+    // run the keys of the actions its islands share, the view's over each action's own
     const closing = new AbortController();
-    const actions = new ActionRegistry();
+    const actions = new ActionRegistry({ keys: view.keys });
     actions.listen(closing.signal);
 
     // hydrate each root in document order by the id the server rendered it under, its children kept in its slot

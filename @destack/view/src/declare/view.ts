@@ -2,7 +2,7 @@ import { GrantDeclaration } from "@destack/access";
 import { account, space, user } from "@destack/account/object";
 import { setting } from "@destack/setting/object";
 import { DeclarationName, defineKind, ModuleMetadata, type PackageVersion } from "@destack/package";
-import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
+import { DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { type ScenarioLayout } from "@destack/scenario";
 import {
     type ViewAudience,
@@ -52,6 +52,8 @@ const PAGE_PERMISSIONS: GrantDeclaration = {
 export const ViewDeclaration = ViewDescription.declaration.extend({
     /** The view's title, as people read it in a sidebar or an editor. */
     title: Message,
+    /** The keys the view binds to actions, by the action's declaration key. */
+    keys: schema.record(DeclarationKey, schema.array(Keybinding).readonly()).readonly(),
 });
 /** A view as builds index its declaration. */
 export type ViewDeclaration = schema.Infer<typeof ViewDeclaration>;
