@@ -554,16 +554,21 @@ class WorkloadStart {
     /** Close every server and resource, reporting all failures. */
     async #close(): Promise<void> {
         // stop the store's loop, then drain each server and the replaced ones still draining
+        const instruments = this.#instruments;
         await this.stopControllers();
         const servers = [...this.#packages.values()].map((served) => served.server);
-        const results = await Promise.allSettled(servers.map((server) => server.close()));
+        const results = await instruments.span("destack.workload.close.drain", {}, () =>
+            Promise.allSettled(servers.map((server) => server.close())),
+        );
         await Promise.all(this.#draining);
         const errors = results.flatMap((result): unknown[] =>
             result.status === "rejected" ? [result.reason] : [],
         );
 
         // wait for the servers to stop
-        await Promise.all(servers.map((server) => server.stopped));
+        await instruments.span("destack.workload.close.stopped", {}, () =>
+            Promise.all(servers.map((server) => server.stopped)),
+        );
 
         // release the resources
         try {
