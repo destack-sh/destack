@@ -322,20 +322,22 @@ export const Shortcut = Object.assign(
 export type Shortcut = schema.Infer<typeof Shortcut>;
 
 /** A key press as a keyboard event reports it. */
-export interface KeyPress {
+export const KeyPress = schema.object({
     /** The key's value. */
-    readonly key: string;
+    key: schema.string(),
     /** The physical key, such as `KeyD`, which Option leaves unchanged on Command platforms. */
-    readonly code: string;
+    code: schema.string(),
     /** Whether Alt or Option was held. */
-    readonly altKey: boolean;
+    altKey: schema.boolean(),
     /** Whether Control was held. */
-    readonly ctrlKey: boolean;
+    ctrlKey: schema.boolean(),
     /** Whether Command or the system key was held. */
-    readonly metaKey: boolean;
+    metaKey: schema.boolean(),
     /** Whether Shift was held. */
-    readonly shiftKey: boolean;
-}
+    shiftKey: schema.boolean(),
+});
+/** A key press as a keyboard event reports it. */
+export type KeyPress = Readonly<schema.Infer<typeof KeyPress>>;
 
 /** Name the character a press typed as shortcuts do, with named keys spelled out. */
 function typedName(press: KeyPress): string {
