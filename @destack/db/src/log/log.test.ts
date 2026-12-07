@@ -411,6 +411,33 @@ test("compact past the window", async () => {
     });
 });
 
+test("compact a table past its own shorter window", async () => {
+    const { database, clock } = await open();
+    const window = 60_000;
+    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
+    await database.transaction((transaction) =>
+        transaction.insert(reading).values({ id: "r", scope: "inbox", value: 1 }).execute(),
+    );
+    const logged = clock.now();
+
+    // compact past the reading's window: its change goes, the note's stays and expires next
+    const next = await database.log.compactIfDue(window, 0, logged + 10_001);
+    const notes = await database.log.read({ tables: [note], after: 0 });
+    expect({
+        next,
+        notes: notes.changes.map((change) => change.key),
+        readings: await refusal(database.log.read({ tables: [reading], after: 0 })),
+    }).toEqual({
+        next: logged + window,
+        notes: [{ id: "a" }],
+        readings: [
+            "NOT_FOUND",
+            "CHANGES_NOT_FOUND",
+            "changes after '0' not found: they were compacted, so list the tables again",
+        ],
+    });
+});
+
 test("read scope changes with images", async () => {
     const { database } = await open();
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
