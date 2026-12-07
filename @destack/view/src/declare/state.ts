@@ -38,9 +38,13 @@ export const ViewState = {
     /** Report whether a request loads a page, as browsers mark a document navigation. */
     isPageLoad(request: Request): boolean {
         return (
-            request.headers.get("sec-fetch-mode") === "navigate" &&
-            request.headers.get("sec-fetch-dest") === "document"
+            ViewState.isNavigation(request) && request.headers.get("sec-fetch-dest") === "document"
         );
+    },
+
+    /** Report whether a request navigates a page or a frame, which shows its answer. */
+    isNavigation(request: Request): boolean {
+        return request.headers.get("sec-fetch-mode") === "navigate";
     },
 
     /** Read the state a failure leaves a page in, by its call error code. */

@@ -116,11 +116,18 @@ test("answer refused loads with a page", async () => {
     `);
 });
 
-test("detect document navigations", () => {
+test("detect page loads and navigations", () => {
     // load a page, fetch from one, and load a frame
+    const requests = [
+        requested("navigate", "document"),
+        requested("cors", "empty"),
+        requested("navigate", "iframe"),
+    ];
     expect([
-        ViewState.isPageLoad(requested("navigate", "document")),
-        ViewState.isPageLoad(requested("cors", "empty")),
-        ViewState.isPageLoad(requested("navigate", "iframe")),
-    ]).toEqual([true, false, false]);
+        requests.map((request) => ViewState.isPageLoad(request)),
+        requests.map((request) => ViewState.isNavigation(request)),
+    ]).toEqual([
+        [true, false, false],
+        [true, false, true],
+    ]);
 });
