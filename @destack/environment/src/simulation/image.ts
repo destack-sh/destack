@@ -1,5 +1,6 @@
 import { schema } from "@destack/schema";
 import type { FileSystem } from "../file/file.ts";
+import { FileSystemError } from "../file/error.ts";
 
 /** The characters a key keeps in its entry's name, every other one written as `_`. */
 const ENTRY_CHARACTERS = /[^a-zA-Z0-9._-]/gu;
@@ -89,8 +90,9 @@ async function readOrBuild(
 
     // fail at once with a build's failure earlier in this opening, as its inputs are the same
     const failure = `${entry}.failed`;
-    if (await files.exists(failure)) {
-        const failed = Failure.parse(JSON.parse(await files.readTextFile(failure)));
+    const text = await files.readTextFile(failure).catch(FileSystemError.absent);
+    if (text !== undefined) {
+        const failed = Failure.parse(JSON.parse(text));
         if (failed.openedAt === openedAt) {
             throw new Error(`building image '${key}' failed: ${failed.message}`);
         }
