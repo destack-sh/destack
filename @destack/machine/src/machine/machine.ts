@@ -77,6 +77,7 @@ import {
     type Server,
     Health,
     type HealthState,
+    type ObjectStore,
     type Voucher,
 } from "@destack/object/server";
 import { Distribution, PackageId, PackageName, PackageRelease } from "@destack/package";
@@ -94,6 +95,7 @@ import {
     ReplicaSet,
     Scope,
     type Publisher,
+    type Subject,
 } from "@destack/sync";
 import {
     type EphemeralHost,
@@ -825,6 +827,42 @@ export class Machine {
         }
 
         return enrollment;
+    }
+
+    /** Refuse work for a non-operator of this machine, in a space the machine does not serve. */
+    async consent(
+        subject: Subject,
+        spaceId: Identifier<"space">,
+        store: Pick<ObjectStore, "authorizer" | "database">,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // wait until the machine is up
+        await this.health.waitUp(signal);
+
+        // consent to any work in a space this machine serves
+        const served = await this.directory.snapshot
+            .read(placement.table)
+            .findFirst({ where: { space: { id: spaceId }, machine: { id: this.id } } });
+        if (served !== undefined) {
+            return;
+        }
+
+        // refuse a subject who does not operate this machine
+        const { accountId } = await this.enrolled("running work");
+        const { machine } = accountObject;
+        const isOperator = await store.authorizer.permits(
+            store.database.snapshot(),
+            subject,
+            machine.permission("operate"),
+            machine.reference(accountId, this.id),
+            this.clock.now(),
+        );
+        if (!isOperator) {
+            throw MachineError.of(
+                "RUNNER_DENIED",
+                `work in space '${spaceId}' is forbidden: ${subject.type} '${subject.scope}/${subject.id}' cannot operate machine '${this.id}'`,
+            );
+        }
     }
 
     /** Read the registry this machine's builds resolve Destack packages from: its universe's. */

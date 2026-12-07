@@ -6,6 +6,7 @@ import { type Controller, Reconciliation } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { CallError, ObjectRemote, type RowShape, Shape } from "@destack/object";
+import type { ObjectStore } from "@destack/object/server";
 import { type Identifier, type JsonValue, present, schema } from "@destack/schema";
 import { ReplicaSet, Scope, Subject } from "@destack/sync";
 import type * as sync from "@destack/sync";
@@ -31,6 +32,8 @@ export interface RunnerContext {
     readonly environment: LocalGitEnvironment & Pick<Machine["environment"], "scheduler">;
     /** Make one call as the run's actor, through the run's space. */
     readonly call: (call: sync.Call) => Promise<JsonValue>;
+    /** Refuse the step's work for a subject who does not operate the machine. */
+    readonly consent: (subject: Subject) => Promise<void>;
     /** The signal stopping the function once its step ended elsewhere. */
     readonly signal: AbortSignal;
 }
@@ -109,8 +112,8 @@ export class Runner {
         return this.workflows.map((workflow) => workflow.step);
     }
 
-    /** Build a controller per workflow running its open placed steps, two at once. */
-    controllers(): Controller[] {
+    /** Build a controller per workflow running its open placed steps in a store, two at once. */
+    controllers(store: Pick<ObjectStore, "authorizer" | "database">): Controller[] {
         return this.workflows.map((workflow) => ({
             name: `destack.runner.${workflow.name}`,
             table: workflow.step.table,
@@ -119,7 +122,7 @@ export class Runner {
             reconcile: (
                 rows: readonly Select<Workflow["step"]["table"]>[],
                 reconciliation: Reconciliation,
-            ) => this.reconcile(workflow, rows, reconciliation),
+            ) => this.reconcile(workflow, rows, reconciliation, store),
         }));
     }
 
@@ -128,6 +131,7 @@ export class Runner {
         workflow: RunnerFunction["workflow"],
         rows: readonly Select<Workflow["step"]["table"]>[],
         reconciliation: Reconciliation,
+        store: Pick<ObjectStore, "authorizer" | "database">,
     ): Promise<void> {
         // take the reconciled step
         const [row] = rows;
@@ -186,6 +190,7 @@ export class Runner {
                     directory,
                     signal,
                     call: (call) => run("forward", { call: schema.jsonObject().parse(call) }),
+                    consent: (subject) => this.#machine.consent(subject, spaceId, store, signal),
                 };
                 // run the step's function, refusing one this workflow lacks
                 try {

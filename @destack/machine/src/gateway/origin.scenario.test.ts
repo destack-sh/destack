@@ -2349,7 +2349,7 @@ test("serve development previews", async () => {
         ],
         loaded: [
             "data:,",
-            "/.destack/chunk/asset/48178619ddfecfa4ad67b41f65738d540c44d0c177f89cd132c830fbbe2be245/browser/preview.css",
+            "/.destack/chunk/asset/2e5da3094ab88307a6c95cd8a0662a5830d4647e9a9eeae38400c4083a1846eb/browser/preview.css",
             "/.destack/chunk/9452eb1c6d4e44aa2cc11d8c52b79c3311b4096897e2c20319404fd647e9daab.js",
         ],
         refused: answered(

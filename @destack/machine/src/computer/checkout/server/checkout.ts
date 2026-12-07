@@ -9,7 +9,7 @@ import type { Controller } from "@destack/db/database";
 import { assignment, placement } from "@destack/account/object";
 import installationPackage from "@destack/installation/package";
 import { RequestId } from "@destack/sync";
-import { type Installation, installation } from "@destack/installation/object";
+import { Installation, installation } from "@destack/installation/object";
 import type { Builder } from "../../build.ts";
 import { type AccessContext, principal } from "@destack/access";
 import type { CommandHost } from "../../process/command.ts";
@@ -257,25 +257,58 @@ export class CheckoutServer {
         store: ObjectStore,
         signal: AbortSignal,
     ): Promise<void> {
-        // read the selected checkout of this machine, and its package's directory
+        // develop only a checkout of this machine
         const { source } = installed;
         if (source.kind !== "checkout" || source.machine !== this.machine.id) {
             return;
         }
+
+        // read the selected checkout for a consenter who operates this machine
+        let row: Checkout;
+        try {
+            row = await this.#checkout(installed, source.checkout, store, signal);
+        } catch (error) {
+            // pass on a failure a new selection cannot fix
+            const failure = Failure.of(error);
+            if (!Failure.isDeclared(error) || Failure.isTransient(failure)) {
+                throw error;
+            }
+
+            // record it on the installation until it selects another source
+            await this.#declare(installed, { outcome: "failed", failure });
+
+            return;
+        }
+
+        // follow its package's directory live
+        const directory = await new Git(this.host).member(row.directory, installed.packageId);
+        await this.#follow(row, installed, directory, store, signal);
+    }
+
+    /** Read an installation's checkout, refusing a consenter who does not operate this machine. */
+    async #checkout(
+        installed: Installation,
+        id: Checkout["id"],
+        store: ObjectStore,
+        signal: AbortSignal,
+    ): Promise<Checkout> {
+        // refuse a consenter who does not operate this machine
+        const space = schema.identifier("space").parse(installed.scope);
+        await this.machine.consent(Installation.consenter(installed), space, store, signal);
+
+        // read the checkout
         const row = await this.machine.database
             .snapshot()
             .read(checkout.table)
-            .findFirst({ where: { id: source.checkout } });
+            .findFirst({ where: { id } });
         if (row === undefined) {
             throw MachineError.of(
                 "CHECKOUT_NOT_FOUND",
-                `checkout '${source.checkout}' not found: installation '${installed.id}' selects it`,
+                `checkout '${id}' not found: installation '${installed.id}' selects it`,
             );
         }
-        const directory = await new Git(this.host).member(row.directory, installed.packageId);
 
-        // follow it live
-        await this.#follow(row, installed, directory, store, signal);
+        return row;
     }
 
     /** Serve one installation of a checkout live until stopped. */

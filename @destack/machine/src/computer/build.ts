@@ -13,11 +13,17 @@ import {
 } from "@destack/build";
 import type { PackageVersion } from "@destack/package";
 import type { BuildImage } from "@destack/package/manifest";
-import { Digest, type Identifier } from "@destack/schema";
+import { Digest, type Identifier, present } from "@destack/schema";
+import type { Subject } from "@destack/sync";
 import installationPackage, { PUSH_PATH } from "@destack/installation/package";
 import { Bundle } from "@destack/build/bundle";
 import { RemoteBuildStore } from "@destack/build/store";
-import { build, type CompileOutput } from "@destack/installation/object";
+import {
+    build,
+    type CompileOutput,
+    Installation,
+    installation,
+} from "@destack/installation/object";
 import { MethodContext } from "@destack/object";
 import type { CommitSource } from "../installation/build.ts";
 import type { RunnerContext } from "./runner.ts";
@@ -65,12 +71,17 @@ export class Builder {
     /** Compile a build and push it to its space, answering its image. */
     async build(
         id: Identifier<"build">,
-        context: Pick<RunnerContext, "scope" | "call" | "signal">,
+        context: Pick<RunnerContext, "scope" | "call" | "consent" | "signal">,
     ): Promise<CompileOutput> {
         // read the build as the run's actor
         const { scope, signal } = context;
         const read = build.call("get", build.target({ scope, id }));
         const [input] = MethodContext.results([build], [read], [await context.call(read)]);
+
+        // compile only for subjects who operate this machine
+        for (const subject of await this.#consenters(input)) {
+            await context.consent(subject);
+        }
 
         // open the source and its workspace
         await using opened = await this.#open(input, signal);
@@ -166,6 +177,44 @@ export class Builder {
         await this.#machine.pull(dependency.id, { kind: "image", digest }, "all");
 
         return digest;
+    }
+
+    /** List who a build compiles for: its creator, or its checkout's installations' consenters. */
+    async #consenters(input: BuildRow): Promise<Subject[]> {
+        const { source } = input;
+
+        // compile a commit for its build's creator
+        if (source.kind === "commit") {
+            return [present(input.createdBy, `the creator of build '${input.id}'`)];
+        }
+        // compile a checkout for the installations here selecting it, refusing one none selects
+        else if (source.kind === "checkout") {
+            const rows = await this.#machine.database
+                .snapshot()
+                .read(installation.table)
+                .findMany({
+                    where: {
+                        scope: input.scope,
+                        machine: { id: this.#machine.id },
+                        deletedAt: { isNull: true },
+                    },
+                });
+            const selecting = rows.filter(
+                (row) => row.source.kind === "checkout" && row.source.checkout === source.checkout,
+            );
+            if (selecting.length === 0) {
+                throw MachineError.of(
+                    "RUNNER_DENIED",
+                    `build '${input.id}' is forbidden: no installation selects checkout '${source.checkout}'`,
+                );
+            }
+
+            return selecting.map((row) => Installation.consenter(row));
+        }
+        // leave a release, which needs no compile
+        else {
+            return [];
+        }
     }
 
     /** Open a build's source in a checkout's mirror, else fetch the commit. */

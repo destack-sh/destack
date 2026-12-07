@@ -240,7 +240,7 @@ export class ComputerServer {
             {
                 controllers: [
                     ScopeReceiver.controller(store, machine),
-                    ...this.runner.controllers(),
+                    ...this.runner.controllers(store),
                     checkouts.controller(store),
                     this.build.compilers.store.cache.controller(),
                 ],

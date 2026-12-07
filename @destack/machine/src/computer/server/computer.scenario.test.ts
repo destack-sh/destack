@@ -643,6 +643,38 @@ test("decide checkout permissions", async () => {
     ]);
 });
 
+test("consent to work for the machine's operators", async () => {
+    // enroll a computer as the owner, and serve a space of theirs on it
+    const opened = await TestComputer.open();
+    const { machine, world } = opened;
+    const login = await opened.signIn(OWNER_EMAIL);
+    await opened.enroll(login, world.owner.account);
+    const served = await opened.space(login.id, world.owner.account, "work");
+
+    // consent to a person's work in a space elsewhere or in the served one
+    const partition = opened.computer.machineObjects();
+    const owner = principal.user.reference(Scope.universe.id, world.owner.id);
+    const stranger = principal.user.reference(
+        Scope.universe.id,
+        Identifier.create("user", opened.environment),
+    );
+    const elsewhere = Identifier.create("space", opened.environment);
+    const consent = (subject: Subject, spaceId: Identifier<"space">) =>
+        outcome(machine.consent(subject, spaceId, partition, new AbortController().signal));
+    expect({
+        owner: await consent(owner, elsewhere),
+        stranger: await consent(stranger, elsewhere),
+        served: await consent(stranger, served),
+        captured: opened.captured(),
+    }).toEqual({
+        // run the owner's work for any space, a stranger's only in a space this machine serves
+        owner: "allowed",
+        stranger: `work in space '${elsewhere}' is forbidden: user '${stranger.scope}/${stranger.id}' cannot operate machine '${machine.id}'`,
+        served: "allowed",
+        captured: [],
+    });
+});
+
 /** The node of the repository origin that finds nothing. */
 const REFUSING_NODE = "refusing";
 

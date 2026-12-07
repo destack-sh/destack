@@ -71,6 +71,7 @@ const machineError = defineErrorFamily({
         OWNER_DENIED: {},
         PARTITION_TOKEN_DENIED: {},
         PERSON_DENIED: {},
+        RUNNER_DENIED: {},
         SIGN_IN_DENIED: {},
         SUBJECT_DENIED: {},
         VIEW_GRANT_DENIED: {},
