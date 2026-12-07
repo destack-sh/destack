@@ -634,9 +634,9 @@ test("revoke sign-in grants at sign-out", async () => {
 test("refuse a mismatched grant", async () => {
     // sign notes' origin's request for a grant naming tasks
     await using fixture = await TestAccount.open();
-    const { consent } = await askGrant(fixture, "tasks");
+    const { consent } = await askGrant(fixture, { named: "tasks" });
 
-    // send the browser to the sign-in page with the refusal, no consent shown
+    // refuse at the sign-in page
     expect([
         consent.pathname,
         consent.searchParams.get("error"),
@@ -648,8 +648,34 @@ test("refuse a mismatched grant", async () => {
     ]);
 });
 
-/** Ask the owner for notes' grant as its origin does: unsigned, then signed by its space. */
-async function askGrant(fixture: TestAccount, named = "notes") {
+test("refuse a grant to another delegate", async () => {
+    // sign tasks' origin's request for notes' grant
+    await using fixture = await TestAccount.open();
+    const { consent } = await askGrant(fixture, { asker: "tasks" });
+
+    // refuse at the sign-in page
+    expect([
+        consent.pathname,
+        consent.searchParams.get("error"),
+        consent.searchParams.get("error_description"),
+    ]).toEqual([
+        "/sign-in",
+        "invalid_request_object",
+        "request object is invalid: a space signs grants for its own installation",
+    ]);
+});
+
+/** Ask the owner for a grant as an origin. */
+async function askGrant(
+    fixture: TestAccount,
+    options: {
+        /** The installation whose origin asks. */
+        readonly asker?: string;
+        /** The installation the grant names. */
+        readonly named?: string;
+    } = {},
+) {
+    const { asker = "notes", named = "notes" } = options;
     // sign the owner in, and start an identity for their home, where notes is installed
     const { person: owner, browser } = await fixture.signInBrowser("ada@example.com");
     const { spaceId, machine } = await fixture.personalHome(owner);
@@ -658,9 +684,16 @@ async function askGrant(fixture: TestAccount, named = "notes") {
         spaceId,
         Identifier.create("installation", fixture.environment),
     );
+    const signer =
+        asker === "notes"
+            ? notes
+            : principal.installation.reference(
+                  spaceId,
+                  Identifier.create("installation", fixture.environment),
+              );
     const origin = UNIVERSE.url(
         InstallationOrigin.format(
-            { name: "notes", space: HOME_SPACE, handle: owner.handle },
+            { name: asker, space: HOME_SPACE, handle: owner.handle },
             DOMAINS.space,
         ),
     );
@@ -687,8 +720,8 @@ async function askGrant(fixture: TestAccount, named = "notes") {
             await browser.fetch(`/oauth2/authorize?${new URLSearchParams(parameters)}`),
         ),
     );
-    const ask = async (asker: TestBrowser) => {
-        const signed = await fixture.identityOf(notes).request(ISSUER, {
+    const ask = async (asking: TestBrowser) => {
+        const signed = await fixture.identityOf(signer).request(ISSUER, {
             ...parameters,
             authorization_details: [
                 {
@@ -703,7 +736,7 @@ async function askGrant(fixture: TestAccount, named = "notes") {
         });
         const query = new URLSearchParams({ client_id: origin, request: signed });
 
-        return new URL(TestBrowser.location(await asker.fetch(`/oauth2/authorize?${query}`)));
+        return new URL(TestBrowser.location(await asking.fetch(`/oauth2/authorize?${query}`)));
     };
     const consent = await ask(browser);
 
