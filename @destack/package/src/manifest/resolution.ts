@@ -63,6 +63,8 @@ export class ModuleResolution {
     readonly #builds: ReadonlyMap<Digest, ResolvedBuild>;
     /** Each build by its segment, `<digest>.<resolution>`. */
     readonly #segments: ReadonlyMap<string, ResolvedBuild>;
+    /** Each module's imports, parsed once, absent for a module outside the image. */
+    readonly #imports = new Map<string, Promise<ModuleImports | undefined>>();
 
     /** Hold an image's resolved builds. */
     private constructor(
@@ -258,15 +260,13 @@ export class ModuleResolution {
         entry: string,
         load: (url: string) => Promise<string | undefined>,
     ): Promise<PageLinks> {
-        // read each module of the image the entry imports once, statically or on demand
+        // reach each module of the image the entry imports, statically or on demand
         const reached = new Map<string, ModuleImports>();
         const pending = [entry];
-        for (let url = pending.shift(); url !== undefined; url = pending.shift()) {
-            const loaded =
-                reached.has(url) || this.locate(url) === undefined ? undefined : await load(url);
-            if (loaded !== undefined) {
-                const code = await this.rewrite(loaded, url);
-                const imported = await ImportMap.imports({ imports: {}, scopes: {} }, code, url);
+        for (let index = 0; index < pending.length; index += 1) {
+            const url = present(pending[index], `module ${index}`);
+            const imported = reached.has(url) ? undefined : await this.#parse(url, load);
+            if (imported !== undefined) {
                 reached.set(url, imported);
                 pending.push(...imported.statics, ...imported.dynamics);
             }
@@ -298,5 +298,31 @@ export class ModuleResolution {
         }
 
         return { preloads, stylesheets: [...stylesheets], assets: [...assets] };
+    }
+
+    /** Parse a module's imports once, absent for a module outside the image or without code. */
+    #parse(
+        url: string,
+        load: (url: string) => Promise<string | undefined>,
+    ): Promise<ModuleImports | undefined> {
+        // parse each URL once, as its code never changes
+        const known = this.#imports.get(url);
+        if (known !== undefined) {
+            return known;
+        }
+        const parsing = (async () => {
+            const loaded = this.locate(url) === undefined ? undefined : await load(url);
+
+            return loaded === undefined
+                ? undefined
+                : await ImportMap.imports(
+                      { imports: {}, scopes: {} },
+                      await this.rewrite(loaded, url),
+                      url,
+                  );
+        })();
+        this.#imports.set(url, parsing);
+
+        return parsing;
     }
 }
