@@ -1,7 +1,7 @@
 import { ActionMenu } from "../action/index.ts";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { Shortcut } from "@destack/locale";
+import { Keyboard } from "@destack/locale";
 import { createSignal, Errored, flush, For, Show } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { Draggable, DragProvider, useDragManager } from "../drag/index.ts";
@@ -300,7 +300,7 @@ test("select cards by keys", () => {
     steps.push(selected());
 
     // select every card with the platform's mod key and A
-    const isCommand = Shortcut.isCommand(navigator.userAgent);
+    const { isCommand } = Keyboard.of(navigator.userAgent);
     container.ownerDocument.activeElement?.dispatchEvent(
         new KeyboardEvent("keydown", {
             key: "a",
@@ -1109,7 +1109,7 @@ test("select all and delete shown cards", () => {
     chord(
         board.container,
         "a",
-        Shortcut.isCommand(navigator.userAgent) ? { metaKey: true } : { ctrlKey: true },
+        Keyboard.of(navigator.userAgent).isCommand ? { metaKey: true } : { ctrlKey: true },
     );
     press(board.container, "Delete");
 

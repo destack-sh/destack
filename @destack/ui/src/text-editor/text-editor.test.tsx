@@ -1,4 +1,4 @@
-import { Localization, Shortcut } from "@destack/locale";
+import { Keyboard, Localization } from "@destack/locale";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { ActionRegistry, flush } from "@destack/view";
@@ -117,7 +117,7 @@ test("turn a line by the keys of its kind", () => {
     content.focus();
     document.getSelection()?.collapse(content, 0);
     input(content, "insertText", "G");
-    const isCommand = Shortcut.isCommand(navigator.userAgent);
+    const { isCommand } = Keyboard.of(navigator.userAgent);
     content.dispatchEvent(
         new KeyboardEvent("keydown", {
             key: "2",

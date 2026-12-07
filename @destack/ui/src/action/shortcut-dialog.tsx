@@ -4,9 +4,9 @@ import { text } from "@destack/theme/text";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { createSignal, For, handleOnPage, type JSX, useActions, useLocale } from "@destack/view";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../dialog/index.ts";
-import { KbdShortcut, useCommandPlatform } from "../kbd/index.ts";
+import { KbdShortcut } from "../kbd/index.ts";
 import { SearchField } from "../search-field/index.ts";
-import { Keybinding } from "@destack/view/palette";
+import { Keybinding } from "@destack/object";
 import { showShortcuts } from "./action.ts";
 
 /** The styles of a dialog of shortcuts. */
@@ -47,7 +47,6 @@ export function ShortcutDialog(): JSX.Element {
     // open over where the person is
     const actions = useActions();
     const locale = useLocale();
-    const isCommand = useCommandPlatform();
     const [place, setPlace] = createSignal<Element | null>(null, { ownedWrite: true });
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
     const [words, setWords] = createSignal("", { ownedWrite: true });
@@ -66,16 +65,19 @@ export function ShortcutDialog(): JSX.Element {
         const rows = (isOpen() ? actions.actions(place()) : []).flatMap((action) => {
             // take the first keys of each binding's input values, titled by what they run
             const category = locale.render(action.category ?? t.context("title")`Other`);
-            const bindings = actions.keybindings(action, isCommand());
+            const bindings = actions.keybindings(action);
             const firsts = bindings.filter(
                 (binding, index) =>
                     bindings.findIndex((other) => Keybinding.isFor(other, binding.input)) === index,
             );
 
-            return firsts.flatMap(({ key, input }) => {
-                const title = actions.sentence(action, place(), locale, input);
+            return firsts.flatMap((binding) => {
+                // title the first keys on the person's keyboard by what they run
+                const title = actions.sentence(action, place(), locale, binding.input);
+                const [keys] = Keybinding.on(binding, actions.keyboard());
+                const isSought = keys !== undefined && title.toLowerCase().includes(sought);
 
-                return title.toLowerCase().includes(sought) ? [{ title, keys: key, category }] : [];
+                return isSought ? [{ title, keys, category }] : [];
             });
         });
 

@@ -1,5 +1,5 @@
 import * as style from "@destack/style";
-import { Shortcut, t } from "@destack/locale";
+import { Keyboard, t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { color, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import type { IconDrawing } from "@destack/icon";
@@ -53,7 +53,7 @@ export const commandDialogNoteActions = defineScenario({
             <div
                 onKeyDown={(event) => {
                     // open the palette on ⌘K, or Ctrl+K off Command platforms
-                    if (Shortcut.matches("mod+k", event, Shortcut.isCommand(navigator.userAgent))) {
+                    if (Keyboard.of(navigator.userAgent).matches("mod+k", event)) {
                         setOpen(true);
                     }
                 }}

@@ -59,7 +59,6 @@ import {
 import { Icon } from "../icon/index.ts";
 import { Collection, CollectionBuilder } from "../collection/index.ts";
 import { Focus, type KeyboardDelegate } from "../focus/index.ts";
-import { useCommandPlatform } from "../kbd/index.ts";
 import { Press, type InteractionEvent } from "../interaction/index.ts";
 import { MenuAction } from "../menu/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
@@ -1063,7 +1062,7 @@ export class BoardControl {
     }
 
     /** Take a key on the board: select every shown card, clear, or move the focus. */
-    keyDown(event: KeyboardEvent, direction: Direction, isCommand: boolean): void {
+    keyDown(event: KeyboardEvent, direction: Direction): void {
         // leave keys from outside the cards, such as a menu's, and keys a card, drag or field took
         const focused = this.focus.current();
         const isFromCard =
@@ -1073,7 +1072,7 @@ export class BoardControl {
             !isFromCard ||
             event.defaultPrevented ||
             isTextField(event.target) ||
-            this.#actions.press(event, isCommand, this.root())
+            this.#actions.press(event, this.root())
         ) {
             return;
         }
@@ -1594,7 +1593,6 @@ export function Board(properties: BoardProperties): JSX.Element {
     const locale = useLocale();
     const control = new BoardControl(properties, locale, useActions());
     const handlers = control.handleActions(() => locale.direction);
-    const isCommand = useCommandPlatform();
 
     // refuse a second hidden list once one replacing another has settled
     createEffect(
@@ -1618,7 +1616,7 @@ export function Board(properties: BoardProperties): JSX.Element {
         },
     );
     const keys = {
-        onKeyDown: (event: KeyboardEvent) => control.keyDown(event, locale.direction, isCommand()),
+        onKeyDown: (event: KeyboardEvent) => control.keyDown(event, locale.direction),
         onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
             control.focus.focusOut(event),
         onFocusIn: (event: FocusEvent) => {

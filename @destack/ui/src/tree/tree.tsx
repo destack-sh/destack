@@ -22,7 +22,6 @@ import {
 } from "@destack/view";
 import type { Direction } from "@destack/locale";
 import { placeItems } from "../action/index.ts";
-import { useCommandPlatform } from "../kbd/index.ts";
 import { Collection, CollectionBuilder } from "../collection/index.ts";
 import { DisclosureCaret, indent, indicator } from "../disclosure/index.ts";
 import { Focus, ListDelegate } from "../focus/index.ts";
@@ -309,7 +308,6 @@ export function Tree(properties: TreeProperties): JSX.Element {
     const control = new TreeControl(properties);
     const locale = useLocale();
     const actions = useActions();
-    const isCommand = useCommandPlatform();
     const rest = omit(properties, "value", "defaultValue", "onValueChange", "reference");
 
     return (
@@ -320,8 +318,7 @@ export function Tree(properties: TreeProperties): JSX.Element {
                     targets: (element) => control.targets(element),
                     reference: (value) => properties.reference?.(value),
                 }),
-                onKeyDown: (event) =>
-                    navigate(event, control, locale.direction, actions, isCommand()),
+                onKeyDown: (event) => navigate(event, control, locale.direction, actions),
                 onFocusOut: (event) => control.focus.focusOut(event),
             })}
         </TreeContext>
@@ -668,7 +665,6 @@ function navigate(
     control: TreeControl,
     direction: Direction,
     actions: ActionRegistry,
-    isCommand: boolean,
 ): void {
     // read the focused item and the key that closes toward its parent
     const active = control.focus.current();
@@ -684,7 +680,7 @@ function navigate(
     } else if (event.key === closes && node?.parent !== undefined && node.parent !== null) {
         event.preventDefault();
         control.focus.focus(node.parent);
-    } else if (!actions.press(event, isCommand)) {
+    } else if (!actions.press(event)) {
         control.focus.move(event, direction);
     }
 }

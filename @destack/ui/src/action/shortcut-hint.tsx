@@ -1,4 +1,5 @@
 import { Shortcut } from "@destack/locale";
+import { Keybinding } from "@destack/object";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { text } from "@destack/theme/text";
@@ -42,10 +43,10 @@ export function ShortcutHint(): JSX.Element {
     const actions = useActions();
     const locale = useLocale();
     const { clock } = useEnvironment();
-    const { progress } = actions.sequence;
-    createEffect(progress, (typed) => {
+    const { typed, next: following } = actions.sequence;
+    createEffect(typed, (strokes) => {
         // wait for the next stroke
-        if (typed === undefined) {
+        if (strokes === undefined) {
             return undefined;
         }
         const timer = clock.setTimeout(() => actions.sequence.cancel(), STROKE_TIME);
@@ -55,16 +56,22 @@ export function ShortcutHint(): JSX.Element {
 
     // list the strokes that follow, with what each runs
     const next = () => {
-        const typed = progress();
-        const count = Shortcut.strokes(typed?.typed ?? "").length;
+        const strokes = typed() ?? "";
+        const count = Shortcut.strokes(strokes).length;
 
-        return (typed?.next ?? []).flatMap(({ key, target }) => {
-            const action = actions.find(target.action);
-            const keys = Shortcut.strokes(key).slice(count).join(" ");
+        return following().flatMap((binding) => {
+            // take the binding's key that goes on from the strokes typed
+            const action = actions.find(binding.action);
+            const key = Keybinding.on(binding, actions.keyboard()).find((each) =>
+                each.startsWith(`${strokes} `),
+            );
+            const keys = Shortcut.strokes(key ?? "")
+                .slice(count)
+                .join(" ");
 
-            return action === undefined
+            return action === undefined || key === undefined
                 ? []
-                : [{ keys, title: actions.sentence(action, null, locale, target.input) }];
+                : [{ keys, title: actions.sentence(action, null, locale, binding.input) }];
         });
     };
 

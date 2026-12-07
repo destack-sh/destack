@@ -1,11 +1,20 @@
 import { field } from "@destack/object";
 import arrowUpIcon from "@destack/icon/phosphor/arrow-up";
 import stopIcon from "@destack/icon/phosphor/stop";
-import { type Direction, Shortcut, t } from "@destack/locale";
+import { type Direction, type Keyboard, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, motion, radius, shadow, size, space, stroke } from "@destack/theme/tokens.stylex";
-import { createContext, type JSX, omit, onCleanup, useContext, useLocale } from "@destack/view";
+import {
+    type Accessor,
+    createContext,
+    type JSX,
+    omit,
+    onCleanup,
+    useActions,
+    useContext,
+    useLocale,
+} from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
@@ -151,11 +160,17 @@ export class ComposerControl {
         | undefined;
     /** The composer's properties. */
     readonly #properties: RenderProperties<ComposerAttributes, typeof COMPOSER_PROPERTIES>;
+    /** The person's keyboard, which sends by the command key and Enter. */
+    readonly #keyboard: Accessor<Keyboard>;
 
-    /** Follow a composer's properties. */
-    constructor(properties: RenderProperties<ComposerAttributes, typeof COMPOSER_PROPERTIES>) {
+    /** Follow a composer's properties on the person's keyboard. */
+    constructor(
+        properties: RenderProperties<ComposerAttributes, typeof COMPOSER_PROPERTIES>,
+        keyboard: Accessor<Keyboard>,
+    ) {
         // start without its form, its text or a mention list, which mount after it
         this.#properties = properties;
+        this.#keyboard = keyboard;
         this.form = undefined;
         this.input = undefined;
         this.#mention = undefined;
@@ -221,8 +236,7 @@ export class ComposerControl {
         const isTouch = event.view?.matchMedia("(pointer: coarse)").matches === true;
         const isHeld = event.shiftKey || event.altKey || event.metaKey || event.ctrlKey;
         const isEnter = event.key === "Enter" && !event.isComposing && !event.defaultPrevented;
-        const isCommand = Shortcut.isCommand(navigator.userAgent);
-        const isSubmit = Shortcut.matches("mod+enter", event, isCommand);
+        const isSubmit = this.#keyboard().matches("mod+enter", event);
         const mode = this.submitMode();
         const isSent = (mode === "enter" && !isHeld && !isTouch) || (mode !== "none" && isSubmit);
 
@@ -283,7 +297,7 @@ export const Composer = defineComponent({
         properties: RenderProperties<ComposerAttributes, typeof COMPOSER_PROPERTIES>,
     ): JSX.Element {
         // send by the form, so its fields, drafts and errors work as any other's
-        const control = new ComposerControl(properties);
+        const control = new ComposerControl(properties, useActions().keyboard);
         const rest = omit(properties, "onSubmit", "submitMode", "busy", "onStop", "disabled");
 
         return (

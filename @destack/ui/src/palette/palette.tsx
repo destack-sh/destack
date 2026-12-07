@@ -1,7 +1,7 @@
 import type { PaletteUse } from "@destack/view/setting";
 import { Search } from "@destack/db";
 import caretRight from "@destack/icon/phosphor/caret-right";
-import { Shortcut, t } from "@destack/locale";
+import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, radius, shadow, space, stroke, swatch, width } from "@destack/theme/tokens.stylex";
 import {
@@ -13,6 +13,7 @@ import {
     Show,
     untrack,
     useContext,
+    useActions,
     useLocale,
 } from "@destack/view";
 import {
@@ -128,6 +129,7 @@ function PaletteContent(properties: {
 }): JSX.Element {
     // fill the command's search and pages with the palette's entries
     const locale = useLocale();
+    const actions = useActions();
     const command = useCommand();
     const list = useListBox();
     let search: HTMLInputElement | undefined;
@@ -159,22 +161,20 @@ function PaletteContent(properties: {
     const keys = (event: KeyboardEvent) => {
         // read the highlighted entry, its second action and the action whose keys were pressed
         const item = highlighted();
-        const isCommand = Shortcut.isCommand(navigator.userAgent);
+        const keyboard = actions.keyboard();
         const second = item?.actions[1];
         const shortcut = item?.actions.find(
-            (action) =>
-                action.shortcut !== undefined &&
-                Shortcut.matches(action.shortcut, event, isCommand),
+            (action) => action.shortcut !== undefined && keyboard.matches(action.shortcut, event),
         );
         if (control.acting() !== undefined && event.key === "Escape") {
             event.preventDefault();
             control.act(undefined);
         } else if (item === undefined) {
             return;
-        } else if (Shortcut.matches("mod+k", event, isCommand)) {
+        } else if (keyboard.matches("mod+k", event)) {
             event.preventDefault();
             control.act(control.acting() === undefined ? item : undefined);
-        } else if (second !== undefined && Shortcut.matches("mod+enter", event, isCommand)) {
+        } else if (second !== undefined && keyboard.matches("mod+enter", event)) {
             event.preventDefault();
             void control.run(item, second);
         } else if (event.key === "Tab" && !event.shiftKey && item.page !== undefined) {
@@ -354,6 +354,7 @@ function ActionsPanel(properties: {
 }): JSX.Element {
     // take the focus into the panel's search once it shows
     const locale = useLocale();
+    const actions = useActions();
     let search: HTMLInputElement | undefined;
     onSettled(() => search?.focus());
 
@@ -365,8 +366,8 @@ function ActionsPanel(properties: {
                     placeholder={locale.render(t.context("label")`Search actions`)}
                     onKeyDown={(event) => {
                         // close the panel on Escape or Command K, leaving the palette open
-                        const isCommand = Shortcut.isCommand(navigator.userAgent);
-                        if (event.key === "Escape" || Shortcut.matches("mod+k", event, isCommand)) {
+                        const isClosing = actions.keyboard().matches("mod+k", event);
+                        if (event.key === "Escape" || isClosing) {
                             event.preventDefault();
                             properties.onClose();
                         }

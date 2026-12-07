@@ -42,7 +42,7 @@ import {
     renderElement,
     mergeProperties,
 } from "../render/index.ts";
-import { type Direction, Shortcut, t } from "@destack/locale";
+import { type Direction, t } from "@destack/locale";
 import {
     type Action,
     type ActionInput,
@@ -62,7 +62,6 @@ import { Calendar } from "../calendar/index.ts";
 import { Input } from "../input/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import type { IconDrawing } from "@destack/icon";
-import { useCommandPlatform } from "../kbd/index.ts";
 import { ListState, tabbablesIn } from "../focus/index.ts";
 import {
     type Anchor,
@@ -1232,9 +1231,9 @@ export function MenuEmpty(properties: MenuElementProperties<HTMLDivElement>): JS
 export function MenuShortcut(properties: MenuShortcutProperties): JSX.Element {
     // name the keys on the item around it, and show them for sight alone
     const item = useContext(MenuItemContext);
-    const isCommand = useCommandPlatform();
+    const actions = useActions();
     createEffect(
-        () => Shortcut.aria(properties.keys, isCommand()),
+        () => actions.keyboard().aria(properties.keys),
         (keys) => {
             item?.showKeys(keys);
         },
@@ -1248,7 +1247,7 @@ export function MenuShortcut(properties: MenuShortcutProperties): JSX.Element {
         {
             "aria-hidden": "true",
             get children() {
-                return Shortcut.format(properties.keys, isCommand());
+                return actions.keyboard().format(properties.keys);
             },
         },
     );
@@ -1432,11 +1431,10 @@ export function MenuAction<Inputs extends ActionInputs>(
     // run it where the menu opened, by the keys the person has for it
     const actions = useActions();
     const locale = useLocale();
-    const isCommand = useCommandPlatform();
     const control = useMenu();
     const element = () =>
         properties.element === undefined ? control.origin() : properties.element;
-    const keys = () => actions.shortcut(properties.action, isCommand(), properties.given);
+    const keys = () => actions.shortcut(properties.action, properties.given);
     const own = useAction(() => ({
         action: properties.action,
         element: element(),
@@ -1671,12 +1669,11 @@ function MenuChoices(properties: {
 
     // show the keys a person has for each choice
     const actions = useActions();
-    const isCommand = useCommandPlatform();
     const shortcut = (choice: Choice) => {
         // read the keys bound to the choice's value
         const name = own.input()?.name;
         const given = name === undefined ? undefined : { [name]: choice.value };
-        const keys = given && actions.shortcut(properties.action, isCommand(), given);
+        const keys = given && actions.shortcut(properties.action, given);
 
         return <Show when={keys}>{(pressed) => <MenuShortcut keys={pressed()} />}</Show>;
     };

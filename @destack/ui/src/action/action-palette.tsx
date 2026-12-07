@@ -23,7 +23,6 @@ import {
     toggleSelection,
 } from "./action.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { useCommandPlatform } from "../kbd/index.ts";
 import type { PaletteGroup, PaletteItem, PalettePage } from "../palette/index.ts";
 import { CommandPalette } from "../palette/index.ts";
 
@@ -69,7 +68,6 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
     // open over where the person is
     const actions = useActions();
     const locale = useLocale();
-    const isCommand = useCommandPlatform();
     const [place, setPlace] = createSignal<Element | null>(null, { ownedWrite: true });
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
     const [listed, setListed] = createSignal<readonly Action[]>([], { ownedWrite: true });
@@ -91,7 +89,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
 
     // list each with its keys, running it where the person was
     const itemOf = (action: Action): PaletteItem => {
-        const shortcut = actions.shortcut(action, isCommand());
+        const shortcut = actions.shortcut(action);
         const title = locale.render(action.title);
 
         return {

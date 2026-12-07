@@ -53,7 +53,6 @@ import {
 } from "../collection/index.ts";
 import { Focus, GridDelegate, type GridLine, type GridRow } from "../focus/index.ts";
 import type { RowLayout } from "../gallery/layout.ts";
-import { useCommandPlatform } from "../kbd/index.ts";
 import { Selection, type SelectionProperties } from "../selection/index.ts";
 import {
     dropStyle,
@@ -394,12 +393,7 @@ export class GridListControl<Item> {
     }
 
     /** Take a key: run an action on the items, toggle with Space, open with Enter, or move. */
-    keyDown(
-        event: KeyboardEvent,
-        direction: Direction,
-        actions: ActionRegistry,
-        isCommand: boolean,
-    ): void {
+    keyDown(event: KeyboardEvent, direction: Direction, actions: ActionRegistry): void {
         // leave keys an item or a field in it took, and keys bound to actions on the items
         const focused = this.focus.current();
         const isRoving = this.focus.mode === "roving";
@@ -407,11 +401,11 @@ export class GridListControl<Item> {
         const isTaken = event.defaultPrevented || (isRoving && isTextField(event.target));
         const isOnItem =
             event.target instanceof Element && event.target === this.#elementOf(focused);
-        if (isTaken || (isRoving && actions.press(event, isCommand, this.#root))) {
+        if (isTaken || (isRoving && actions.press(event, this.#root))) {
             return;
         }
         // leave Space to an action something around the grid list binds it to
-        else if (isRoving && event.key === " " && actions.press(event, isCommand)) {
+        else if (isRoving && event.key === " " && actions.press(event)) {
             return;
         }
         // toggle the focused item's selection with Space
@@ -1069,7 +1063,6 @@ export function GridList<Item>(properties: GridListProperties<Item>): JSX.Elemen
     const control = properties.control;
     const locale = useLocale();
     const actions = useActions();
-    const isCommand = useCommandPlatform();
     const isVirtual = control.focus.mode === "virtual";
     const rest = omit(properties, "control", "label", "groupHeader", "children");
     const attributes = {
@@ -1091,8 +1084,7 @@ export function GridList<Item>(properties: GridListProperties<Item>): JSX.Elemen
             return control.selection?.isMultiple() === true ? ("true" as const) : undefined;
         },
         ref: [(element: HTMLElement) => control.attach(element), ...control.handlers()],
-        onKeyDown: (event: KeyboardEvent) =>
-            control.keyDown(event, locale.direction, actions, isCommand()),
+        onKeyDown: (event: KeyboardEvent) => control.keyDown(event, locale.direction, actions),
         onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
             control.focus.focusOut(event),
     };

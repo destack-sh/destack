@@ -21,7 +21,6 @@ import {
 } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { HoverCard } from "../hover-card/index.ts";
-import { useCommandPlatform } from "../kbd/index.ts";
 import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { DragAnnouncer, useDragManager } from "../drag/index.ts";
 import {
@@ -112,7 +111,6 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
     );
     // handle the calendar's actions, running their keys before those of the page
     const actions = useActions();
-    const isCommand = useCommandPlatform();
     let root: HTMLElement | undefined;
     const handlers = control.handleActions();
     const keys = {
@@ -122,7 +120,7 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
         },
         onKeyDown: (event: KeyboardEvent) => {
             if (!event.defaultPrevented) {
-                actions.press(event, isCommand(), root);
+                actions.press(event, root);
             }
         },
     };

@@ -1,7 +1,7 @@
-import { Shortcut } from "@destack/locale";
+import type { Keyboard } from "@destack/locale";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { type JSX, merge, omit } from "@destack/view";
+import { type JSX, merge, omit, useActions } from "@destack/view";
 import { readText, takeText, useFieldControl, useFieldValue } from "../field/control.ts";
 import { Input, inputStyle } from "../input/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -50,6 +50,7 @@ export const Textarea = defineComponent({
 
         // take the id, descriptions and state of the nearest field
         const fieldControl = useFieldControl();
+        const actions = useActions();
         const isInvalid = (): boolean =>
             fieldControl?.isInvalid() === true || properties["aria-invalid"] === "true";
 
@@ -62,7 +63,11 @@ export const Textarea = defineComponent({
                 styles.textarea,
                 properties.variant === "plain" && styles.plain,
             ],
-            merge(fieldControl?.attributes() ?? {}, { onKeyDown: submit }),
+            merge(fieldControl?.attributes() ?? {}, {
+                onKeyDown: (
+                    event: KeyboardEvent & { readonly currentTarget: HTMLTextAreaElement },
+                ) => submit(event, actions.keyboard()),
+            }),
         );
     },
 });
@@ -71,11 +76,13 @@ export const Textarea = defineComponent({
 export type TextareaProperties = ComponentProperties<typeof Textarea>;
 
 /** Submit a text area's form by the command key and Enter, which alone starts a line. */
-function submit(event: KeyboardEvent & { readonly currentTarget: HTMLTextAreaElement }): void {
+function submit(
+    event: KeyboardEvent & { readonly currentTarget: HTMLTextAreaElement },
+    keyboard: Keyboard,
+): void {
     // leave Enter while a character is composed
-    const isCommand = Shortcut.isCommand(navigator.userAgent);
     const isTaken = event.isComposing || event.defaultPrevented;
-    if (Shortcut.matches("mod+enter", event, isCommand) && !isTaken) {
+    if (keyboard.matches("mod+enter", event) && !isTaken) {
         event.preventDefault();
         event.currentTarget.form?.requestSubmit();
     }

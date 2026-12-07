@@ -3,16 +3,7 @@ import * as style from "@destack/style";
 import { color, font, radius, space, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { Shortcut, t } from "@destack/locale";
-import {
-    type Accessor,
-    createSignal,
-    For,
-    type JSX,
-    omit,
-    onSettled,
-    Show,
-    useLocale,
-} from "@destack/view";
+import { For, type JSX, omit, Show, useActions, useLocale } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of keys and key groups. */
@@ -58,17 +49,6 @@ export function KbdGroup(properties: KbdProperties): JSX.Element {
     return renderElement("kbd", "kbd-group", properties, styles.group);
 }
 
-/** Read whether the viewer's platform labels `mod` as Command, false until the page settles. */
-export function useCommandPlatform(): Accessor<boolean> {
-    // read the user agent once mounted, so the server and the first render agree
-    const [isCommand, setCommand] = createSignal(false, { ownedWrite: true });
-    onSettled(() => {
-        setCommand(Shortcut.isCommand(navigator.userAgent));
-    });
-
-    return isCommand;
-}
-
 /** The properties of a key combination, the native element's attributes included. */
 export type KbdShortcutProperties = KbdProperties & {
     /** The key combination in the keybinding syntax, such as `mod+k`. */
@@ -77,8 +57,8 @@ export type KbdShortcutProperties = KbdProperties & {
 
 /** Render the keys of a shortcut such as `mod+k` or `g m`, as the viewer's platform labels them. */
 export function KbdShortcut(properties: KbdShortcutProperties): JSX.Element {
-    // label the keys of each stroke for the viewer's platform
-    const isCommand = useCommandPlatform();
+    // label the keys of each stroke for the person's keyboard
+    const actions = useActions();
     const locale = useLocale();
     const rest = omit(properties, "keys");
 
@@ -92,7 +72,7 @@ export function KbdShortcut(properties: KbdShortcutProperties): JSX.Element {
                                 {locale.render(t.context("label")`then`)}
                             </span>
                         </Show>
-                        <For each={Shortcut.labels(stroke, isCommand())}>
+                        <For each={actions.keyboard().labels(stroke)}>
                             {(label) => <Kbd>{label}</Kbd>}
                         </For>
                     </>

@@ -3,7 +3,6 @@ import { space } from "@destack/theme/tokens.stylex";
 import { type Action, type ActionInputs, type ValuesOf } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
 import type { IconDrawing, IconWeight } from "@destack/icon";
-import { Shortcut } from "@destack/locale";
 import {
     createSignal,
     type JSX,
@@ -17,7 +16,6 @@ import {
 import { contentOr, mergeProperties, type RenderAttributes } from "../render/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { useCommandPlatform } from "../kbd/index.ts";
 
 /** The style of the keys in a button's tooltip. */
 const styles = style.create({
@@ -57,7 +55,6 @@ export function ActionButton<Inputs extends ActionInputs>(
     // read the action's title and the keys that run it
     const actions = useActions();
     const locale = useLocale();
-    const isCommand = useCommandPlatform();
     const rest = omit(
         properties,
         "action",
@@ -72,7 +69,7 @@ export function ActionButton<Inputs extends ActionInputs>(
         "isIconOnly",
     );
     const title = () => locale.render(properties.action.title);
-    const keys = () => actions.shortcut(properties.action, isCommand(), properties.given);
+    const keys = () => actions.shortcut(properties.action, properties.given);
     const isAlone = () => properties.isIconOnly === true;
     const [button, setButton] = createSignal<Element | undefined>(undefined, { ownedWrite: true });
     const place = () => {
@@ -145,9 +142,7 @@ export function ActionButton<Inputs extends ActionInputs>(
                             own.isOn() === true ? "secondary" : (properties.variant ?? "default")
                         }
                         aria-keyshortcuts={
-                            keys() === undefined
-                                ? undefined
-                                : Shortcut.aria(keys() ?? "", isCommand())
+                            keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
                         }
                         aria-disabled={isDisabled() ? "true" : undefined}
                         onClick={run}
@@ -166,7 +161,7 @@ export function ActionButton<Inputs extends ActionInputs>(
                 <Show when={keys()}>
                     {(shortcut) => (
                         <span {...style.attrs(styles.keys)}>
-                            {Shortcut.format(shortcut(), isCommand())}
+                            {actions.keyboard().format(shortcut())}
                         </span>
                     )}
                 </Show>

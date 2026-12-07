@@ -1,5 +1,6 @@
 import { nth, present, Uuid } from "@destack/schema";
 import {
+    Keybinding,
     type TextBlock,
     type TextBuffer,
     type TextLine,
@@ -24,7 +25,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { type Localization, Shortcut, t } from "@destack/locale";
+import { type Localization, t } from "@destack/locale";
 import { contentMarker } from "./marker.stylex.ts";
 import { Text, type TextEditing, type TextProperties } from "../text/index.ts";
 import {
@@ -373,18 +374,20 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     // undo and redo through the page, since browsers take these keys in fields
     //  else leave the key to the editor
     const press = (event: KeyboardEvent) => {
-        const isCommand = Shortcut.isCommand(navigator.userAgent);
+        const keyboard = actions.keyboard();
         const history = [undo, redo].find((action) =>
             actions
-                .keybindings(action, isCommand)
-                .some(({ key }) => Shortcut.matches(key, event, isCommand)),
+                .keybindings(action)
+                .some((binding) =>
+                    Keybinding.on(binding, keyboard).some((key) => keyboard.matches(key, event)),
+                ),
         );
         if (history !== undefined) {
             event.preventDefault();
             actions.start(history, untrack(control.content) ?? null);
         }
         // select the line's text, then every line
-        else if (Shortcut.matches("mod+a", event, isCommand)) {
+        else if (keyboard.matches("mod+a", event)) {
             event.preventDefault();
             control.state.selectAll();
         }

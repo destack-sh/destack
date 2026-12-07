@@ -3,7 +3,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { plural, Shortcut, t } from "@destack/locale";
+import { plural, t } from "@destack/locale";
 import type { ActionInput, Choice, Presentation } from "@destack/object";
 import { present, schema, type JsonObject, type JsonValue } from "@destack/schema";
 import { Hue } from "@destack/style";
@@ -576,6 +576,7 @@ function ActionForm(properties: {
 }): JSX.Element {
     // start from the values the place gives, with required switches off
     const locale = useLocale();
+    const actions = useActions();
     const { question, answer } = properties.asking;
     const { action } = question;
     const isCreation = action.call?.isCreation === true;
@@ -635,8 +636,7 @@ function ActionForm(properties: {
                     xstyle={styles.form}
                     onKeyDown={(event) => {
                         // answer by the command key and Enter, from any field
-                        const isCommand = Shortcut.isCommand(navigator.userAgent);
-                        if (Shortcut.matches("mod+enter", event, isCommand) && !event.isComposing) {
+                        if (actions.keyboard().matches("mod+enter", event) && !event.isComposing) {
                             event.preventDefault();
                             submit();
                         }
