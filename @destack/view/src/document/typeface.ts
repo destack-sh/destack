@@ -16,6 +16,8 @@ import geistUpright from "@fontsource-variable/geist/files/geist-latin-wght-norm
 import geistUprightExtended from "@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2?font";
 import atkinsonUpright from "@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2?font";
 import atkinsonUprightExtended from "@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2?font";
+import frauncesUpright from "../vendor/fraunces/fraunces-latin.woff2?font";
+import frauncesUprightExtended from "../vendor/fraunces/fraunces-latin-ext.woff2?font";
 import newsreaderUpright from "@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2?font";
 import newsreaderUprightExtended from "@fontsource-variable/newsreader/files/newsreader-latin-ext-wght-normal.woff2?font";
 
@@ -48,6 +50,17 @@ export const sansItalics = defineFont({
     family: "IBM Plex Sans",
     preload: false,
     fallback: ["Helvetica", "Arial", "sans-serif"],
+    adjustFontFallback: false,
+});
+
+/** Destack's heading face, Fraunces 5.3.1 set soft and wonky, from weight 400 to 700. */
+export const fraunces = defineFont({
+    src: [
+        { path: frauncesUpright, weight: "400 700" },
+        { path: frauncesUprightExtended, weight: "400 700", unicodeRange: LATIN_EXTENDED },
+    ],
+    family: "Fraunces",
+    fallback: ["Georgia", "serif"],
     adjustFontFallback: false,
 });
 
@@ -116,4 +129,13 @@ export const newsreader = defineFont({
 });
 
 /** Destack's fonts: its faces preloaded, the faces a person may choose declared for later. */
-export const destackFonts = [sans, sansItalics, mono, inter, geist, atkinson, newsreader] as const;
+export const destackFonts = [
+    sans,
+    sansItalics,
+    fraunces,
+    mono,
+    inter,
+    geist,
+    atkinson,
+    newsreader,
+] as const;
