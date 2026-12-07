@@ -112,6 +112,8 @@ export const AccessToken = schema
         ]),
         /** The granted scopes, space separated. */
         scope: schema.string().exactOptional(),
+        /** The session the token was issued in, absent for one resting on its client (OIDC sid). */
+        sid: schema.string().exactOptional(),
         /** The token's unique identifier. */
         jti: schema.string().min(1),
         /** The issue time, in UTC epoch seconds. */
