@@ -12,8 +12,54 @@ const ROOT = "package";
 /** The file npm clients read a release's name, version and dependencies from. */
 const PACKAGE_FILE = "package.json";
 
+/** The path of an image's npm tarball among its attachments. */
+const TARBALL_PATH = "npm/package.tgz";
+
+/** The path of an image's npm listing among its attachments. */
+const LISTING_PATH = "npm/listing.json";
+
 /** A release as npm clients install it: its sources below package/, at released versions. */
 export const NpmTarball = {
+    /** Pack an image's tarball and attach it with its listing, once. */
+    async attach(
+        store: Pick<BuildStore, "image" | "get" | "contents" | "attachment" | "attachBytes">,
+        image: Digest,
+        environment: Pick<Environment, "crypto" | "compression">,
+    ): Promise<void> {
+        // keep a tarball attached already
+        if ((await store.attachment(image, TARBALL_PATH)) !== undefined) {
+            return;
+        }
+
+        // pack it, then attach it with its listing
+        const packed = await NpmTarball.pack(store, image, environment);
+        const listed = new TextEncoder().encode(JSON.stringify(packed.listed));
+        await store.attachBytes(image, [
+            { path: TARBALL_PATH, bytes: packed.bytes, mediaType: "application/gzip" },
+            { path: LISTING_PATH, bytes: listed, mediaType: "application/json" },
+        ]);
+    },
+
+    /** Read an image's attached tarball and listing. */
+    async read(
+        store: Pick<BuildStore, "attachment" | "file">,
+        image: Digest,
+    ): Promise<
+        { readonly bytes: Uint8Array<ArrayBuffer>; readonly listed: NpmRelease } | undefined
+    > {
+        // read both attachments
+        const [tarball, listing] = await Promise.all([
+            store.attachment(image, TARBALL_PATH),
+            store.attachment(image, LISTING_PATH),
+        ]);
+        if (tarball === undefined || listing === undefined) {
+            return undefined;
+        }
+        const [bytes, listed] = await Promise.all([store.file(tarball), store.file(listing)]);
+
+        return { bytes, listed: NpmRelease.parse(JSON.parse(new TextDecoder().decode(listed))) };
+    },
+
     /** Archive an image's root build at the versions the image links, with what a listing says. */
     async pack(
         store: Pick<BuildStore, "image" | "get" | "contents">,
