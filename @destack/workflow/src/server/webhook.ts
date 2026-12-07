@@ -1,4 +1,4 @@
-import { refusal } from "@destack/object";
+import { CallError } from "@destack/object";
 import type { MountFetch } from "@destack/object/server";
 import type { ServerContext } from "@destack/object/workload";
 import { SecretReading } from "@destack/resource";
@@ -52,7 +52,7 @@ export class WebhookServer {
 
             return new Response(null, { status: ACCEPTED });
         } catch (error) {
-            return refusal(error, store.environment.telemetry);
+            return CallError.response(error, store.environment.telemetry);
         }
     };
 
