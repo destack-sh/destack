@@ -337,7 +337,7 @@ export class AlertRule {
         return {
             name: EVENTS_CURSOR,
             tables,
-            batch: EVALUATION_MILLISECONDS,
+            batch: { age: EVALUATION_MILLISECONDS },
             take: async () => {
                 // read the scopes appended in past the cursor through the log's head
                 const { database } = store;
