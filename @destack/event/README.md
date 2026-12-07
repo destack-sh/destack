@@ -1,6 +1,6 @@
 # @destack/event
 
-Keep the append-only events of scopes, hot in their database and sealed into their blobs, and query, fold and follow them.
+Store the append-only events of scopes, hot in their database and sealed into their blobs, and query, fold and follow them.
 
 ## Overview
 
