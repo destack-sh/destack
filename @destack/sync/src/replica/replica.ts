@@ -1149,7 +1149,7 @@ export class Replica {
                     }
                 }
 
-                // resume a stream ended for its silence like one that delivered pages, warning of it
+                // warn of a stream ended for its silence, which backs off like a lost one
                 const isSilenced = silent.signal.aborted && !signal.aborted;
                 if (isSilenced) {
                     this.#scope(database).log.warn("destack.replica.silenced", {
@@ -1158,7 +1158,6 @@ export class Replica {
                         "destack.replica.received": isReceived,
                     });
                 }
-                isReceived ||= isSilenced;
 
                 // back off before following again as a follower its issuer refuses, logging the first refusal
                 if (isRefused) {
@@ -1175,10 +1174,10 @@ export class Replica {
                     );
                     await RetryPolicy.pause(REFUSAL_RETRY, refusals, clock, signal, () => drawn);
                 }
-                // back off before resuming a source lost before any page, logging the first loss
-                else if (!isReceived && isLost) {
+                // back off before resuming a silent source or one lost before any page, logging the first loss
+                else if (isSilenced || (!isReceived && isLost)) {
                     losses += 1;
-                    if (losses === 1) {
+                    if (losses === 1 && !isSilenced) {
                         this.#scope(database).log.warn("destack.replica.lost", {
                             "destack.replica.name": this.name,
                             "destack.replica.scope": this.scope,
