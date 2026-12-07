@@ -4261,11 +4261,6 @@
             "locations": ["src/action/action-palette.browser.scenario.tsx"],
             "translation": "Exécuter une action par sa touche, comme un navigateur l’appuie."
         },
-        "2gh0d0os7vs6t": {
-            "source": "Add a line below another from the handle, and choose its block from the menu that opens.",
-            "locations": [],
-            "translation": "Ajouter une ligne sous une autre depuis la poignée et choisir son bloc dans le menu qui s'ouvre."
-        },
         "2gig2qk6se76k": {
             "source": "Refuses the number and the unit, so the length cannot change now.",
             "locations": ["src/dimension-field/dimension-field.tsx"],
