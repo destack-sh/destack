@@ -921,7 +921,6 @@ export class LocalUniverse {
                     ...this.stage.variables,
                     DESTACK_DIRECTORY: home.directory,
                     DESTACK_PORT: String(this.stage.ports.machine),
-                    DESTACK_VERSION: import.meta.destack.package.version,
                 },
                 print: (name, line) => this.print(name, line),
             },

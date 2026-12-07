@@ -173,9 +173,10 @@ export class LocalStage {
         return join(this.directory, "mail.txt");
     }
 
-    /** The variables that put the desktop app and the cli on the universe's device and origin. */
+    /** The variables that run the desktop app and the cli on the stage's device and version. */
     get variables(): Record<string, string> {
         return {
+            DESTACK_VERSION: import.meta.destack.package.version,
             DESTACK_PROFILE: this.home.profile.name,
             DESTACK_UNIVERSE_ORIGIN: this.home.universe,
             ...(this.home.isCustom ? { DESTACK_DIRECTORY: this.home.directory } : {}),
