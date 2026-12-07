@@ -3351,17 +3351,11 @@ export class Space {
         await gateway.telemetry(spec, signal, body);
     }
 
-    /** Forward a telemetry export to each installation taking it, as the space itself. */
+    /** Forward a telemetry export to each installation that receives it. */
     async observe(signal: OtlpSignal, body: unknown): Promise<void> {
-        // refuse an export without a receiving installation
+        // read the installations taking exports
         const self = principal.space.reference(Scope.universe.id, this.id);
         const receivers = this.#current().mounts.filter((each) => each.name === OTLP_MOUNT);
-        if (receivers.length === 0) {
-            throw MachineError.of(
-                "TELEMETRY_UNAVAILABLE",
-                `the telemetry receiver is unavailable: space '${this.id}' installs none`,
-            );
-        }
         for (const receiver of receivers) {
             // post the export below the receiver's mount, refusing a failed answer
             const url = new URL(`${receiver.path}/${signal}`, this.machine.origin);
