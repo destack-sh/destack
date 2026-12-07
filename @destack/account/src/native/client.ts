@@ -2,7 +2,7 @@ import { principal, type StepUp } from "@destack/access";
 import type { DeviceReplica } from "@destack/object/device";
 import { Identifier, schema, Uuid } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { untilAborted } from "@destack/environment";
+import { abortable } from "@destack/environment";
 import { client, type ClientRegistration } from "../object/client.ts";
 import {
     DEVICE_SCOPES,
@@ -482,7 +482,7 @@ class LoopbackRedirect implements AsyncDisposable {
             signal.throwIfAborted();
             const next = Promise.withResolvers<void>();
             this.#wake = next.resolve;
-            await untilAborted(next.promise, signal);
+            await abortable(next.promise, signal);
         }
     }
 

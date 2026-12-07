@@ -1,4 +1,4 @@
-import type { Clock, Environment } from "@destack/environment";
+import { TaskGroup, type Clock, type Environment } from "@destack/environment";
 import { TABLE } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import {
@@ -234,6 +234,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         // connect to the space's object package where the directory places it, closing the connection to where it was
         const spaceId = schema.identifier("space").parse(scope);
         let current: ObjectConnection | undefined;
+        const tasks = new TaskGroup();
         let following = new AbortController();
         const connection = new Observable<ObjectConnectionState>("connecting");
         const connect = async (located: PlacementEndpoint) => {
@@ -243,9 +244,9 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             if (current?.url !== url) {
                 current?.close();
                 following.abort();
-                following = new AbortController();
-                current = ObjectConnection.open({ scope, url, authorize, environment });
-                void connection.follow(current.connection, following.signal);
+                const opened = ObjectConnection.open({ scope, url, authorize, environment });
+                following = tasks.run((signal) => connection.follow(opened.connection, signal));
+                current = opened;
             }
 
             return current;
@@ -277,7 +278,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                 (await connect(await located())).broadcast(at, object, event, signer),
             // close the connection to where the space is
             [Symbol.dispose]: () => {
-                following.abort();
+                tasks.close().catch(reportError);
                 current?.close();
             },
         };
@@ -300,9 +301,6 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
 
             return located !== undefined;
         }, signal);
-
-        // refuse an aborted wait
-        signal.throwIfAborted();
 
         return present(located, `the placement of ${spaceId}`);
     }
