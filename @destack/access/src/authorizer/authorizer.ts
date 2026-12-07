@@ -287,6 +287,21 @@ export class Authorizer {
         return this.resolve(snapshot, scope, AccessContext.of(Caller.of(subject), now), known);
     }
 
+    /** Decide whether a subject has a permission on one object now. */
+    async permits(
+        snapshot: Snapshot,
+        subject: Subject,
+        permission: PermissionReference,
+        target: ObjectReference,
+        now: number,
+    ): Promise<boolean> {
+        // resolve the subject in the object's governing scope, then decide on the object
+        const scope = this.chain.governingScope(target);
+        const access = await this.resolveAssured(snapshot, scope, subject, now);
+
+        return (await this.check(snapshot, permission, target, access)).isAllowed;
+    }
+
     /** Resolve a caller in a scope inside its transaction: subject sets, scope chain and roles. */
     async resolve(
         snapshot: Snapshot,
