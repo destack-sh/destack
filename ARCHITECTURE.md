@@ -76,7 +76,7 @@ What apps model, share and sync, and the accounts people sign in with.
 | [`@destack/object`](@destack/object) | Declare object types with access, methods and sync, and call them from anywhere. | Convex, oRPC, OpenAPI |
 | [`@destack/sync`](@destack/sync) | Synchronize database rows to subscribers and local replicas on each commit. | PostgreSQL logical replication, Replicache |
 | [`@destack/access`](@destack/access) | Decide who may do what to each object, and share, delegate and revoke that access. | Zanzibar, SpiceDB |
-| [`@destack/event`](@destack/event) | Keep the append-only events of scopes, hot in their database and sealed into their bucket, and query, fold and follow them. | ClickHouse |
+| [`@destack/event`](@destack/event) | Store the append-only events of scopes, hot in their database and sealed into their blobs, and query, fold and follow them. | ClickHouse |
 | [`@destack/setting`](@destack/setting) | Declare, place and resolve scoped settings. | — |
 | [`@destack/account`](@destack/account) | Sign people and machines in, and manage their accounts, organizations and spaces. | Better Auth |
 
