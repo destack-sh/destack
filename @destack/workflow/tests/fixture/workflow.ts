@@ -297,9 +297,7 @@ export async function openServed<Input, Output>(
         const signal = clock.timeout(REPLICA_MILLISECONDS);
         const isFollowed = async () =>
             (await Grant.read(served.database.snapshot(), created.id)) !== undefined;
-        if (!(await served.database.log.waitUntil(isFollowed, signal))) {
-            throw new Error(`the space did not follow grant '${created.id}'`);
-        }
+        await served.database.log.waitUntil(isFollowed, signal);
 
         return created.id;
     };

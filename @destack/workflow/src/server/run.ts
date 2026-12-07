@@ -68,9 +68,6 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
             return ended !== undefined;
         }, signal);
 
-        // refuse a wait the signal aborted first
-        signal.throwIfAborted();
-
         return present(ended, `the end of run ${this.row.id}`);
     }
 
@@ -588,19 +585,14 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
         // renew until the advance ends, stopping at the first failure
         const clock = reconciliation.store.clock;
         try {
-            while (
-                await clock.sleep(LEASE_MILLISECONDS / 3, signal).then(
-                    () => true,
-                    () => false,
-                )
-            ) {
+            for (;;) {
+                await clock.sleep(LEASE_MILLISECONDS / 3, signal);
                 await this.#takeSlot(reconciliation.database, clock.now());
             }
         } catch (error) {
-            return Failure.error(Failure.of(error));
+            // end on the advance
+            return error === signal.reason ? undefined : Failure.error(Failure.of(error));
         }
-
-        return undefined;
     }
 
     /** Release the run's concurrency slot. */
