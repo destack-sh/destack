@@ -2,6 +2,8 @@ import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { type PackageJson, PackageName } from "@destack/package";
 import { type Identifier, present, Version } from "@destack/schema";
+import { principal } from "@destack/access";
+import { Scope } from "@destack/sync";
 import * as stackObject from "@destack/installation/object";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
@@ -262,7 +264,7 @@ async function build(
     const implied = outputsOf(read);
     const outputs = named?.split(",") ?? Object.keys(implied);
 
-    // create the build of the pushed commit, which the space's runner compiles
+    // create the build of the pushed commit, which the computer holding the checkout compiles
     const created = await stack.build.create({
         spaceId: space,
         source: {
@@ -272,6 +274,7 @@ async function build(
             directory: checkout.path,
         },
         outputs,
+        runner: principal.machine.reference(Scope.universe.id, checkout.machine),
         ...(version === "release"
             ? { version: await nextRelease(context, read.package.name) }
             : {}),
