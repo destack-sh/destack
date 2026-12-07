@@ -1,8 +1,10 @@
 import { ObjectReference } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
-import { Place } from "@destack/object";
+import { t } from "@destack/locale";
+import { expect, onTestFinished, test, vi } from "@destack/test";
+import { defineAction, Place } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
 import { ActionRegistry } from "../page/action.ts";
+import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import type { FrameTarget } from "./method.ts";
 import { peek, Shell } from "./shell.tsx";
@@ -21,6 +23,17 @@ const NOTE = ObjectReference.parse({
     type: "note",
     id: "note-01996ab0-0000-7000-8000-000000000003",
 });
+
+/** Bind a shortcut to an action of the shell. */
+function shellKey(key: string, name: string): Keybinding {
+    return {
+        action: { packageId: TASK.packageId, name },
+        key: [key],
+        mac: [key],
+        input: {},
+        focus: "page",
+    };
+}
 
 /** Ignore a call the test does not follow. */
 function ignore(): undefined {
@@ -45,8 +58,9 @@ async function connect(actions: ActionRegistry) {
     };
     const shell = new Shell("https://home.example.test", actions, signal);
 
-    // answer as the shell, following the objects the app opens
+    // answer as the shell, following the objects the app opens and the keybindings it runs there
     const opened: { readonly object: ObjectReference; readonly target: FrameTarget }[] = [];
+    const ran: Keybinding[] = [];
     const isOpened = Promise.withResolvers<void>();
     const channel = new FrameChannel<"shell">(
         await connected.promise,
@@ -58,7 +72,7 @@ async function connect(actions: ActionRegistry) {
                 isOpened.resolve();
             },
             "actions.set": ignore,
-            "key.press": ignore,
+            "keybinding.run": (keybinding) => void ran.push(keybinding),
             "focus.leave": ignore,
             "size.set": ignore,
             "status.show": ignore,
@@ -68,7 +82,7 @@ async function connect(actions: ActionRegistry) {
         signal,
     );
 
-    return { shell, channel, opened, isOpened: isOpened.promise };
+    return { shell, channel, opened, ran, isOpened: isOpened.promise };
 }
 
 test("move the app once its outlet routes, waiting for it before", async () => {
@@ -106,5 +120,33 @@ test("peek the one object the person is on", async () => {
     expect({ refused, opened }).toEqual({
         refused: `TypeError: the page runs no action '${DeclarationReference.key(peek.reference)}' now`,
         opened: [{ object: TASK, target: "peek" }],
+    });
+});
+
+test("run the shell's keys in the shell after the app's own", async () => {
+    // bind mod+k in the app, and mod+k and g i in the shell
+    const mark = defineAction({ name: "mark", title: t`Mark`, keybinding: "mod+k" });
+    const marked: string[] = [];
+    const actions = new ActionRegistry();
+    actions.handle(mark, { run: () => void marked.push("mark") });
+    const { shell, channel, ran } = await connect(actions);
+    const inbox = shellKey("g i", "inbox");
+    channel.notify("keybindings.forward", { keybindings: [shellKey("mod+k", "palette"), inbox] });
+    await vi.waitFor(() => expect(shell.keybindings()).toHaveLength(2));
+
+    // press mod+k, then g and i
+    const keyboard = actions.keyboard();
+    const taken = ["mod+k", "g", "i"].map((stroke) =>
+        actions.press(
+            new KeyboardEvent("keydown", { ...keyboard.press(stroke), cancelable: true }),
+        ),
+    );
+    await vi.waitFor(() => expect(ran).toHaveLength(1));
+
+    // expect the app's own mod+k, and the shell's g i run in the shell
+    expect({ taken, marked, ran }).toEqual({
+        taken: [true, true, true],
+        marked: ["mark"],
+        ran: [inbox],
     });
 });

@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { none } from "@destack/access";
 import {
-    ActionKeybinding,
+    Keybinding,
     defineAction,
     defineObject,
     field,
@@ -181,8 +181,8 @@ test("bind keys to actions", () => {
         offered: view.offered().map((action) => action.name),
     }).toEqual({
         keys: {
-            [`${notes.id}/note.pin`]: ActionKeybinding.of("s"),
-            [`${notes.id}/note.open`]: ActionKeybinding.of(["t", "shift+t"]),
+            [`${notes.id}/note.pin`]: Keybinding.of(pin.reference, pin.focus, "s"),
+            [`${notes.id}/note.open`]: Keybinding.of(open.reference, open.focus, ["t", "shift+t"]),
         },
         offered: ["note.pin", "note.open"],
     });

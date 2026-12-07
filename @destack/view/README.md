@@ -459,33 +459,33 @@ A status shows these fields.
 Home and an app talk over a `MessageChannel` of their own.
 The app's `Shell` opens it with `frame.connect` at Home's origin, and Home's `Frame` takes a port only from its frame's window and first origin.
 
-| Noun           | Side | What it is                                                                     |
-| -------------- | ---- | ------------------------------------------------------------------------------ |
-| `Shell`        | app  | Home as the app sees it: what the app tells Home and asks of it                |
-| `ShellRoot`    | app  | the component connecting a page to its `Shell`, which `MountRoot` adds in Home |
-| `Frame`        | Home | an app as Home sees it: where it is, what it shows, runs and says              |
-| `FrameElement` | Home | the iframe opening an app's view, which its `Frame` attaches to                |
-| `peek`         | app  | the action opening the one object the person is on in Home's peek              |
+| Noun           | Side | What it is                                                                   |
+| -------------- | ---- | ---------------------------------------------------------------------------- |
+| `Shell`        | app  | Home as the app sees it: what the app tells Home and asks of it              |
+| `ShellRoot`    | app  | the component connecting a page to its `Shell`, which each view's mount adds |
+| `Frame`        | Home | an app as Home sees it: where it is, what it shows, runs and says            |
+| `FrameElement` | Home | the iframe opening an app's view, which its `Frame` attaches to              |
+| `peek`         | app  | the action opening the one object the person is on in Home's peek            |
 
 `FRAME_METHODS` lists each method by noun and verb, with its side, its parameters and its answer.
 
-| Method              | From  | Parameters                | Answer |
-| ------------------- | ----- | ------------------------- | ------ |
-| `keys.set`          | shell | `{ keys }`                | none   |
-| `location.navigate` | shell | `{ object }`              | `null` |
-| `action.run`        | shell | `{ action }`              | `null` |
-| `focus.enter`       | shell | `{ edge }`                | none   |
-| `lifecycle.set`     | shell | `{ state }`               | none   |
-| `location.set`      | frame | `{ path, object }`        | none   |
-| `document.set`      | frame | `{ title, icon }`         | none   |
-| `object.open`       | frame | `{ object, target }`      | none   |
-| `actions.set`       | frame | `{ actions }`             | none   |
-| `key.press`         | frame | a `KeyPress`              | none   |
-| `focus.leave`       | frame | `{ direction }`           | none   |
-| `size.set`          | frame | `{ height }`              | none   |
-| `status.show`       | frame | a `StatusItem`            | none   |
-| `status.hide`       | frame | `{ status }`              | none   |
-| `sync.set`          | frame | `{ connection, waiting }` | none   |
+| Method                | From  | Parameters                | Answer |
+| --------------------- | ----- | ------------------------- | ------ |
+| `keybindings.forward` | shell | `{ keybindings }`         | none   |
+| `location.navigate`   | shell | `{ object }`              | `null` |
+| `action.run`          | shell | `{ action }`              | `null` |
+| `focus.enter`         | shell | `{ edge }`                | none   |
+| `lifecycle.set`       | shell | `{ state }`               | none   |
+| `location.set`        | frame | `{ path, object }`        | none   |
+| `document.set`        | frame | `{ title, icon }`         | none   |
+| `object.open`         | frame | `{ object, target }`      | none   |
+| `actions.set`         | frame | `{ actions }`             | none   |
+| `keybinding.run`      | frame | a `Keybinding`            | none   |
+| `focus.leave`         | frame | `{ direction }`           | none   |
+| `size.set`            | frame | `{ height }`              | none   |
+| `status.show`         | frame | a `StatusItem`            | none   |
+| `status.hide`         | frame | `{ status }`              | none   |
+| `sync.set`            | frame | `{ connection, waiting }` | none   |
 
 ### Scenarios
 

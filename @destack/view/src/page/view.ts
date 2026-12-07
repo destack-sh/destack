@@ -10,7 +10,7 @@ import {
 import type { ThemeDescription } from "@destack/theme";
 import type { IconDescription } from "@destack/icon/declare";
 import { ScopePath } from "../declare/context.ts";
-import type { ActionDeclaration } from "../palette/keybinding.ts";
+import type { ActionDeclaration } from "../palette/declaration.ts";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount } from "./context.ts";
 import { type Accessor, createMemo } from "../solid/reactive.ts";

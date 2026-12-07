@@ -1,6 +1,6 @@
 import { IconName } from "@destack/icon";
-import { KeyPress, Shortcut } from "@destack/locale";
-import { Icon, ObjectConnectionState } from "@destack/object";
+import { Shortcut } from "@destack/locale";
+import { Icon, Keybinding, ObjectConnectionState } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { schema } from "@destack/schema";
@@ -113,10 +113,10 @@ export const FRAME_METHODS = {
     // Shell to frame
     // ================================================================================
 
-    /** Set the key combinations the shell handles, which the app passes on. */
-    "keys.set": FrameMethod.define({
+    /** Forward the shell's keybindings, which the app runs after its own. */
+    "keybindings.forward": FrameMethod.define({
         from: "shell",
-        parameters: schema.object({ keys: schema.array(Shortcut) }),
+        parameters: schema.object({ keybindings: schema.array(Keybinding) }),
     }),
     /** Move the app to its screen showing an object. */
     "location.navigate": FrameMethod.define({
@@ -162,8 +162,8 @@ export const FRAME_METHODS = {
         from: "frame",
         parameters: schema.object({ actions: schema.array(FrameAction) }),
     }),
-    /** Pass on a key press of a combination the shell handles. */
-    "key.press": FrameMethod.define({ from: "frame", parameters: KeyPress }),
+    /** Run a keybinding the shell forwarded, which the person pressed in the app. */
+    "keybinding.run": FrameMethod.define({ from: "frame", parameters: Keybinding }),
     /** Move focus out of the app, past its last or before its first element. */
     "focus.leave": FrameMethod.define({
         from: "frame",

@@ -15,11 +15,11 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
 import { type ActionStep, Globals, Observation, Step } from "../scenario/index.ts";
 import { palette } from "../page/action.ts";
-import { Keyboard } from "./keyboard.ts";
+import { KeyboardDriver } from "./keyboard.ts";
 import { type Action } from "@destack/object";
 import { Shortcut } from "@destack/locale";
 import { SCREEN, Screen } from "./screen.ts";
-import { Pointer } from "./pointer.ts";
+import { PointerDriver } from "./pointer.ts";
 import { type Frame, renderScenario } from "./frame.ts";
 import type { PageDeclarations } from "../page/view.ts";
 import { Matrix } from "./matrix.ts";
@@ -54,9 +54,9 @@ export class Stage {
     /** The unmounting of the declaration. */
     readonly #mounted: DisposableStack;
     /** The pointer the steps point with. */
-    readonly #pointer: Pointer;
+    readonly #pointer: PointerDriver;
     /** The keyboard the steps type with. */
-    readonly #keyboard: Keyboard;
+    readonly #keyboard: KeyboardDriver;
     /** The frame the declaration renders in, with its page's actions. */
     readonly #frame: Frame;
     /** How action steps run. */
@@ -71,7 +71,7 @@ export class Stage {
         mounted: DisposableStack,
         frame: Frame,
         mode: ActionMode,
-        pointer: Pointer,
+        pointer: PointerDriver,
         tasks: ReadonlySet<Promise<unknown>>,
         scheduler: Scheduler,
         clock: Clock,
@@ -83,7 +83,7 @@ export class Stage {
         this.#frame = frame;
         this.#mode = mode;
         this.#pointer = pointer;
-        this.#keyboard = new Keyboard(container.ownerDocument);
+        this.#keyboard = new KeyboardDriver(container.ownerDocument);
         this.#sleep = async (milliseconds) => wait(clock.sleep(milliseconds));
 
         // settle the screen once the world has no task in flight, including those the finished ones started
@@ -188,7 +188,7 @@ export class Stage {
             mounted,
             frame,
             globals?.action ?? "control",
-            new Pointer(globals?.pointer ?? "mouse"),
+            new PointerDriver(globals?.pointer ?? "mouse"),
             tasks,
             environment.scheduler,
             environment.clock,
@@ -383,14 +383,13 @@ export class Stage {
 
     /** List the input steps that run an action: its key, its control or the palette. */
     async steps(step: ActionStep): Promise<Step[]> {
-        // read the action, and the platform its keys are pressed on
+        // read the action
         const { action } = await this.#find(step);
-        const isCommand = Shortcut.isCommand(navigator.userAgent);
         const at = step.target === undefined ? {} : { target: step.target };
 
         // press each stroke of its key at the target
         if (this.#mode === "key") {
-            return this.#presses(action, isCommand).map((press, index) =>
+            return this.#presses(action).map((press, index) =>
                 index === 0 ? { ...press, ...at } : press,
             );
         }
@@ -407,7 +406,7 @@ export class Stage {
         }
         // open the palette at the target, type the action's title, and run the first found
         else if (this.#mode === "palette") {
-            const [opening, ...rest] = this.#presses(palette, isCommand);
+            const [opening, ...rest] = this.#presses(palette);
             const title = this.#frame.localization.render(action.title);
 
             return [
@@ -446,15 +445,16 @@ export class Stage {
     }
 
     /** List the key presses of an action's first keybinding, one per stroke. */
-    #presses(action: Action, isCommand: boolean): Extract<Step, { readonly press: string }>[] {
+    #presses(action: Action): Extract<Step, { readonly press: string }>[] {
         // take the first keybinding the page binds the action to
-        const shortcut = this.#frame.actions.shortcut(action, isCommand);
+        const { actions } = this.#frame;
+        const shortcut = actions.shortcut(action);
         if (shortcut === undefined) {
             throw new TypeError(`the page binds no key to action '${action.name}'`);
         }
 
         return Shortcut.strokes(shortcut).map((stroke) => ({
-            press: Keyboard.text(Shortcut.press(stroke, isCommand)),
+            press: KeyboardDriver.text(actions.keyboard().press(stroke)),
         }));
     }
 

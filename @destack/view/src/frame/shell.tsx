@@ -1,4 +1,4 @@
-import { type KeyPress, Shortcut, t } from "@destack/locale";
+import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { present } from "@destack/schema";
@@ -10,6 +10,7 @@ import { createComponent, type JSX } from "../solid/component.ts";
 import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
 import { StatusContext, type StatusItem } from "../status/status.ts";
+import { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import type {
     FrameAction,
@@ -44,8 +45,8 @@ export const peek = defineAction({
 export class Shell {
     /** The shell's origin, which serves the space's Home at its root. */
     readonly origin: string;
-    /** The key combinations the shell handles, which the app passes on. */
-    readonly keys: Accessor<readonly Shortcut[]>;
+    /** The shell's key combinations, whose presses the app passes on. */
+    readonly keybindings: Accessor<readonly Keybinding[]>;
     /** How present the shell shows the app. */
     readonly lifecycle: Accessor<FrameLifecycle>;
     /** The channel to the shell. */
@@ -55,20 +56,23 @@ export class Shell {
 
     /** Open the channel to the shell at its origin until the signal aborts. */
     constructor(origin: string, actions: ActionRegistry, signal: AbortSignal) {
-        // follow the shell's keys and lifecycle
+        // follow the shell's keybindings and lifecycle
         this.origin = origin;
-        const [keys, setKeys] = createSignal<readonly Shortcut[]>([], { ownedWrite: true });
+        const [keybindings, setKeybindings] = createSignal<readonly Keybinding[]>([], {
+            ownedWrite: true,
+        });
         const [lifecycle, setLifecycle] = createSignal<FrameLifecycle>("active", {
             ownedWrite: true,
         });
-        this.keys = keys;
+        this.keybindings = keybindings;
         this.lifecycle = lifecycle;
 
-        // answer the shell's calls: move, run actions, take focus, and follow its keys and lifecycle
+        // answer the shell's calls: move, run actions, take focus, and follow its keybindings and lifecycle
         this.#channel = FrameChannel.open(
             origin,
             {
-                "keys.set": ({ keys: handled }) => void setKeys(handled),
+                "keybindings.forward": ({ keybindings: forwarded }) =>
+                    void setKeybindings(forwarded),
                 "location.navigate": async ({ object }) => {
                     // move through the outlet showing the app's screens, once it shows
                     const navigate = await this.#navigate.promise;
@@ -104,6 +108,9 @@ export class Shell {
             },
         });
         signal.addEventListener("abort", stop, { once: true });
+
+        // run the shell's keybindings in the shell, after the app's own
+        actions.forward(keybindings, (keybinding) => this.run(keybinding), signal);
     }
 
     /** Move the app for the shell, as the outlet showing its screens does, until stopped. */
@@ -140,9 +147,9 @@ export class Shell {
         this.#channel.notify("actions.set", { actions: [...actions] });
     }
 
-    /** Pass a key press on to the shell. */
-    press(press: KeyPress): void {
-        this.#channel.notify("key.press", press);
+    /** Run a keybinding the shell forwarded, in the shell. */
+    run(keybinding: Keybinding): void {
+        this.#channel.notify("keybinding.run", keybinding);
     }
 
     /** Move focus out of the app into the shell. */
@@ -210,7 +217,6 @@ export function ShellRoot(properties: {
     const sync = useSync();
     const actions = useActions();
     const localization = useLocale();
-    const isCommand = Shortcut.isCommand(navigator.userAgent);
 
     // open the channel until the app goes
     const closing = new AbortController();
@@ -256,34 +262,18 @@ export function ShellRoot(properties: {
                 action: action.reference,
                 title: localization.render(action.title),
                 icon: action.icon ?? null,
-                shortcut: actions.shortcut(action, isCommand) ?? null,
+                shortcut: actions.shortcut(action) ?? null,
             })),
         (listed) => shell.list(listed),
     );
 
-    // pass on the shell's keys, and move focus out past the page's edges
+    // move focus to the shell when Tab leaves the last element, or Shift+Tab the first
     document.addEventListener(
         "keydown",
         (event) => {
-            // read whether the shell handles the press and the app binds it nowhere
-            const isMatch = (key: Shortcut) => Shortcut.matches(key, event, isCommand);
-            const isOwn = actions
-                .actions(actions.last())
-                .some((action) =>
-                    actions.keybindings(action, isCommand).some(({ key }) => isMatch(key)),
-                );
             const tabbable = event.key === "Tab" ? Shell.tabbable() : [];
             const edge = event.shiftKey ? tabbable.at(0) : tabbable.at(-1);
-
-            // pass the press on to the shell
-            if (!isOwn && shell.keys().some(isMatch)) {
-                event.preventDefault();
-                event.stopPropagation();
-                const { key, code, altKey, ctrlKey, metaKey, shiftKey } = event;
-                shell.press({ key, code, altKey, ctrlKey, metaKey, shiftKey });
-            }
-            // move focus to the shell when Tab leaves the last element, or Shift+Tab the first
-            else if (edge !== undefined && document.activeElement === edge) {
+            if (edge !== undefined && document.activeElement === edge) {
                 event.preventDefault();
                 shell.blur(event.shiftKey ? "backward" : "forward");
             }

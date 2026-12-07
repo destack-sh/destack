@@ -257,7 +257,17 @@ test("generate a view's mount", async () => {
         title: { package: declaring.id, id: name, source: name, values: {} },
         ...(keybinding === undefined
             ? {}
-            : { keybindings: [{ key: [keybinding], mac: [keybinding], input: {} }] }),
+            : {
+                  keybindings: [
+                      {
+                          action: { packageId: declaring.id, name },
+                          key: [keybinding],
+                          mac: [keybinding],
+                          input: {},
+                          focus: "page",
+                      },
+                  ],
+              }),
         focus: "page",
         ...(isCall
             ? { call: { packageId: owner.id, type: "note", method: name, input: {}, inputs: [] } }

@@ -1,4 +1,4 @@
-import { Localization, Shortcut, SOURCE_LOCALE, t } from "@destack/locale";
+import { Keyboard, Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -62,7 +62,7 @@ function palette(overrides: Readonly<Record<string, string | null>> = {}) {
     actions.place(() => Place.selected([NOTE]));
     const overlay = new PaletteOverlay({
         actions,
-        declared: [{ packageId: NOTES, name: "archive", description: archive.describe() }],
+        declared: [{ ...archive.reference, description: archive.describe() }],
         navigation: {
             currentEntry: {
                 url: "http://notes--personal--florian.localhost:7470/home",
@@ -206,7 +206,7 @@ test("run where the palette opened", () => {
 
 test("run keys and open actions", () => {
     // press keys on a target as the platform's mod key
-    const isCommand = Shortcut.isCommand(navigator.userAgent);
+    const { isCommand } = Keyboard.of(navigator.userAgent);
     const press = (key: string, target: EventTarget = window) =>
         target.dispatchEvent(
             new KeyboardEvent("keydown", {
@@ -245,7 +245,7 @@ test("run keys and open actions", () => {
     expect({ first: ranBefore, rebound: rebound.ran, action }).toEqual({
         first: ["copy", "send"],
         rebound: ["copy"],
-        action: `${NOTES}/archive`,
+        action: DeclarationReference.key(archive.reference),
     });
 });
 

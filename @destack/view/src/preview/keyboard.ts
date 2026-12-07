@@ -10,7 +10,7 @@ const MODIFIERS = new Map<string, "ctrlKey" | "metaKey" | "altKey" | "shiftKey">
 ]);
 
 /** A keyboard that presses keys and fills fields on a document as a person's does. */
-export class Keyboard {
+export class KeyboardDriver {
     /** The document it types into. */
     readonly document: Document;
 

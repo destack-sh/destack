@@ -1,9 +1,10 @@
-import { type KeyPress, t } from "@destack/locale";
+import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
 import { ObjectReference } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { flush } from "../solid/reactive.ts";
 import { defineStatus } from "../status/status.ts";
+import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import { Frame } from "./frame.ts";
 import {
@@ -16,18 +17,17 @@ import {
 /** The status the framed app shows. */
 const cursor = defineStatus({ name: "cursor", title: t`Cursor`, priority: 100 });
 
-/** The key press of the shell's combination the app passes on. */
-const PRESS: KeyPress = {
-    key: "k",
-    code: "KeyK",
-    altKey: false,
-    ctrlKey: false,
-    metaKey: true,
-    shiftKey: false,
-};
-
 /** The origin the framed app connects from. */
 const APP_ORIGIN = "https://tasks.example.test";
+
+/** The shell's keybinding opening its palette. */
+const PALETTE: Keybinding = {
+    action: { packageId: cursor.package.id, name: "palette" },
+    key: ["mod+k"],
+    mac: ["mod+k"],
+    input: {},
+    focus: "any",
+};
 
 /** The task the app shows. */
 const TASK = ObjectReference.parse({
@@ -47,15 +47,15 @@ function frameApp() {
         element.remove();
     });
     const opened: { object: ObjectReference; target: FrameTarget }[] = [];
-    const pressed: KeyPress[] = [];
+    const ran: Keybinding[] = [];
     const blurred: FrameDirection[] = [];
-    const shell = { opened, pressed, blurred };
+    const shell = { opened, ran, blurred };
     const frame = new Frame({
         open: (object, target) => void shell.opened.push({ object, target }),
-        press: (press) => void shell.pressed.push(press),
+        run: (keybinding) => void shell.ran.push(keybinding),
         blur: (direction) => void shell.blurred.push(direction),
     });
-    frame.setKeys(["mod+k"]);
+    frame.forward([PALETTE]);
     frame.attach(element, closing.signal);
 
     return { element, frame, shell, closing };
@@ -73,7 +73,8 @@ function connect(source: Window | null, origin: string, signal: AbortSignal) {
     const channel = new FrameChannel<"frame">(
         port1,
         {
-            "keys.set": (set) => void keys.push([...set.keys]),
+            "keybindings.forward": (set) =>
+                void keys.push(set.keybindings.flatMap(({ key }) => key)),
             "location.navigate": ({ object }) => {
                 called.navigated.push(object);
 
@@ -115,11 +116,11 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("sync.set", { connection: "offline", waiting: 2 });
     app.channel.notify("size.set", { height: 480 });
     app.channel.notify("object.open", { object: TASK, target: "peek" });
-    app.channel.notify("key.press", PRESS);
+    app.channel.notify("keybinding.run", PALETTE);
     app.channel.notify("focus.leave", { direction: "forward" });
     other.channel.notify("sync.set", { connection: "online", waiting: 0 });
 
-    // follow only the frame's own app, and tell it the shell's keys and its lifecycle
+    // follow only the frame's own app, and tell it the shell's keybindings and its lifecycle
     await expect
         .poll(() => {
             flush();
@@ -144,7 +145,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             size: 480,
             shell: {
                 opened: [{ object: TASK, target: "peek" }],
-                pressed: [PRESS],
+                ran: [PALETTE],
                 blurred: ["forward"],
             },
             called: { keys: [["mod+k"]], lifecycles: ["active"], navigated: [] },

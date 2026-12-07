@@ -3,7 +3,7 @@ import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
 import { createMemo, createSignal, flush } from "solid-js";
 import {
     type Action,
-    ActionKeybinding,
+    Keybinding,
     defineAction,
     defineVariable,
     ObjectError,
@@ -255,8 +255,8 @@ test("run by the person's keys", async () => {
     expect({
         pressed,
         ran,
-        keys: [actions.keybindings(plan, false), actions.keybindings(pick, true)].map((bindings) =>
-            bindings.map(({ key }) => key),
+        keys: [actions.keybindings(plan), actions.keybindings(pick)].map((bindings) =>
+            bindings.flatMap(({ key }) => key),
         ),
     }).toEqual({
         pressed: [true, true, false, true, true, true, false],
@@ -272,9 +272,15 @@ test("override view keys", () => {
     const [keys, setKeys] = createSignal<Readonly<Record<string, string | null>>>({});
     const actions = new ActionRegistry({
         keybindings: keys,
-        keys: { [DeclarationReference.key(pick.reference)]: ActionKeybinding.of("v") },
+        keys: {
+            [DeclarationReference.key(pick.reference)]: Keybinding.of(
+                pick.reference,
+                pick.focus,
+                "v",
+            ),
+        },
     });
-    const keysOf = (action: Action) => actions.keybindings(action, false).map(({ key }) => key);
+    const keysOf = (action: Action) => actions.keybindings(action).flatMap(({ key }) => key);
     const viewed = [keysOf(pick), keysOf(other)];
     setKeys({ [DeclarationReference.key(pick.reference)]: "w" });
     flush();

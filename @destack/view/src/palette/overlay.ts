@@ -1,13 +1,14 @@
 import { OriginPath } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { present } from "@destack/schema";
-import { type ActionDeclaration, Keybinding } from "./keybinding.ts";
+import { Keybinding } from "@destack/object";
+import type { ActionDeclaration } from "./declaration.ts";
 import type { ActionEntry } from "./entry.ts";
 import { PaletteMessage } from "./message.ts";
 import { type ActionRegistry, redo, undo } from "../page/action.ts";
 import type { Presentation } from "../browser/presentation.ts";
 import { ACTION_PARAMETER, FOCUS_PARAMETER } from "../declare/context.ts";
-import { type Localization, Shortcut, t } from "@destack/locale";
+import { Keyboard, type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, radius, shadow, stroke } from "@destack/theme/tokens.stylex";
 import type { Navigation } from "@destack/environment/browser";
@@ -78,16 +79,16 @@ export class PaletteOverlay {
 
     /** Run what the person's keys bind until aborted: a handled action, else the palette at it. */
     listen(signal: AbortSignal): void {
-        // run each press the person's key combinations bind
-        const isCommand = Shortcut.isCommand(navigator.userAgent);
+        // read the person's keyboard, and run each press their key combinations bind
+        this.#actions.setKeyboard(Keyboard.of(navigator.userAgent));
         const listener = (event: KeyboardEvent) => {
             // run a handled action where the keys were pressed, else open the palette at the action
             const focus = event.target instanceof Element ? event.target : null;
             const isField = PaletteOverlay.#isField(event.target);
-            const bindings = this.keybindings(focus, isCommand)
-                .filter(({ focus: allowed }) => allowed === "any" || !isField)
-                .map((each) => ({ key: each.key, target: each }));
-            this.#actions.type(event, bindings, { isCommand }, (binding) => {
+            const bindings = this.keybindings(focus).filter(
+                ({ focus: allowed }) => allowed === "any" || !isField,
+            );
+            this.#actions.type(event, bindings, undefined, (binding) => {
                 const bound = this.#actions.find(binding.action);
                 if (bound !== undefined && this.#actions.has(bound, focus)) {
                     this.#actions.start(bound, focus, binding.input);
@@ -123,22 +124,21 @@ export class PaletteOverlay {
     }
 
     /** List the key combinations at a focus: its handled actions', then the package's offered. */
-    keybindings(focus: Element | null, isCommand: boolean): Keybinding[] {
+    keybindings(focus: Element | null): Keybinding[] {
         // bind each handled action, and each declared one while the person offers them
         const { keybindings: overrides, isOffered } = this.#presentation();
         const actions = this.#actions
             .actions(focus)
-            .flatMap((action) => Keybinding.of(action.reference, action, overrides, isCommand));
+            .flatMap((action) =>
+                Keybinding.choose(action.reference, action.focus, action.keybindings, overrides),
+            );
         const declared = isOffered
             ? this.#declared.flatMap((action) => {
+                  // bind them outside fields alone, since they open the palette
                   const { keybindings = [] } = action.description;
+                  const outside = keybindings.map((each) => ({ ...each, focus: "page" as const }));
 
-                  return Keybinding.of(
-                      action,
-                      { keybindings, focus: "page" },
-                      overrides,
-                      isCommand,
-                  );
+                  return Keybinding.choose(action, "page", outside, overrides);
               })
             : [];
 
@@ -251,15 +251,18 @@ export class PaletteOverlay {
     #entries(focus: Element | null): ActionEntry[] {
         // find the keys there
         const localization = this.#localization();
-        const isCommand = Shortcut.isCommand(navigator.userAgent);
-        const bindings = this.keybindings(focus, isCommand);
+        const bindings = this.keybindings(focus);
+        const keyboard = this.#actions.keyboard();
 
         // offer each by the first of its keys without input values
         const bound = new Map(
             bindings
                 .filter((each) => Keybinding.isFor(each, {}))
                 .toReversed()
-                .map(({ action, key }) => [DeclarationReference.key(action), key]),
+                .map((each) => [
+                    DeclarationReference.key(each.action),
+                    Keybinding.on(each, keyboard)[0],
+                ]),
         );
 
         return this.#actions.actions(focus).map((action) => ({

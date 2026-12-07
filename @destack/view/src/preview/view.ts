@@ -40,7 +40,7 @@ import { ViewRoot } from "../page/mount.ts";
 import { ComponentDefaultsContext } from "../declare/component.ts";
 import { IconLibraryContext } from "../declare/icon.ts";
 import { type ActionRegistry, useActions } from "../page/action.ts";
-import type { ActionDeclaration } from "../palette/keybinding.ts";
+import type { ActionDeclaration } from "../palette/declaration.ts";
 
 /** The space a previewed view opens in. */
 export const PREVIEW_SPACE = "space-01996ab0-0000-7000-8000-00000000e001";

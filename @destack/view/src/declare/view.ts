@@ -11,10 +11,10 @@ import {
     ViewScreen,
     type ViewScreenPriority,
 } from "@destack/package/manifest";
-import { Action, ActionKeybinding, ObjectType } from "@destack/object";
+import { Action, Keybinding, ObjectType } from "@destack/object";
 import { draft, type Package, RelationGraph } from "@destack/object";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
-import type { ActionDeclaration } from "../palette/keybinding.ts";
+import type { ActionDeclaration } from "../palette/declaration.ts";
 import type { JSX } from "@solidjs/web";
 import { type Component, createContext } from "solid-js";
 import { Failure } from "@destack/error";
@@ -452,7 +452,7 @@ export class View<State extends schema.Object = schema.Object> {
     /** The actions the view binds keys to. */
     readonly #keyed: readonly Action[];
     /** The keys the view binds to actions, by the action's declaration key. */
-    readonly keys: Readonly<Record<DeclarationKey, readonly ActionKeybinding[]>>;
+    readonly keys: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** Who the view serves. */
     readonly audience: ViewAudience;
     /** The packages the view calls as its user. */
@@ -719,7 +719,7 @@ function fail(error: unknown): Failure {
 /** Read a view's keys by action: each action's bindings, in the order the view lists them. */
 function keysOf(
     keybindings: readonly ViewKeybinding[],
-): Record<DeclarationKey, readonly ActionKeybinding[]> {
+): Record<DeclarationKey, readonly Keybinding[]> {
     // bind each key an action takes, refusing one the syntax lacks
     const bound = Map.groupBy(keybindings, ({ action }) =>
         DeclarationReference.key(action.reference),
@@ -734,7 +734,10 @@ function keysOf(
                 input: keys[0]?.input ?? {},
             }));
 
-            return [reference, ActionKeybinding.of(bindings)];
+            // bind them to the action, where its focus lets them run
+            const { action } = present(each[0], "a keybinding of the action");
+
+            return [reference, Keybinding.of(action.reference, action.focus, bindings)];
         }),
     );
 }

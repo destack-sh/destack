@@ -1,91 +1,79 @@
-import { type KeyPress, Shortcut } from "@destack/locale";
+import { type Keyboard, KeyPress, Shortcut } from "@destack/locale";
+import { Keybinding } from "@destack/object";
 import { isServer } from "@solidjs/web";
 import { type Accessor, createSignal, type Setter } from "solid-js";
 
 /** The time a person has for the next stroke, in milliseconds, half of VS Code's. */
 export const STROKE_TIME = 2500;
 
-/** The keys that only hold a stroke's modifiers. */
-const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph"]);
-
-/** What a shortcut runs. */
-export interface ShortcutBinding<Target> {
-    /** The shortcut. */
-    readonly key: Shortcut;
-    /** What it runs. */
-    readonly target: Target;
-}
-
-/** The strokes a person typed of longer shortcuts, and what those run. */
-export interface ShortcutProgress<Target = unknown> {
-    /** The strokes typed, as the shortcuts write them. */
-    readonly typed: string;
-    /** The time of the last, as events tell it. */
-    readonly at: number;
-    /** The shortcuts that go on from them. */
-    readonly next: readonly ShortcutBinding<Target>[];
-}
-
 /** The strokes a person presses after one another, matched against the shortcuts where they are. */
-export class ShortcutSequence<Target> {
-    /** What is typed of longer shortcuts, undefined between them. */
-    readonly progress: Accessor<ShortcutProgress<Target> | undefined>;
-    /** Replace what is typed. */
-    readonly #setProgress: Setter<ShortcutProgress<Target> | undefined>;
-    /** What is typed, ahead of the signal's next flush. */
-    #current: ShortcutProgress<Target> | undefined;
+export class ShortcutSequence {
+    /** The strokes typed of longer shortcuts, as they write them, undefined between them. */
+    readonly typed: Accessor<string | undefined>;
+    /** The keybindings that go on from the strokes typed. */
+    readonly next: Accessor<readonly Keybinding[]>;
+    /** Replace the strokes typed. */
+    readonly #setTyped: Setter<string | undefined>;
+    /** Replace the keybindings that go on. */
+    readonly #setNext: Setter<readonly Keybinding[]>;
+    /** The strokes typed, ahead of the signal's next flush. */
+    #typed: string | undefined;
+    /** The time of the last stroke typed, as events tell it. */
+    #at: number;
 
     /** Start without strokes. */
     constructor() {
-        // follow what is typed
-        const [progress, setProgress] = createSignal<ShortcutProgress<Target> | undefined>(
-            undefined,
-            { ownedWrite: true },
-        );
-        this.progress = progress;
-        this.#setProgress = setProgress;
+        // follow the strokes typed and what goes on from them
+        const [typed, setTyped] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+        const [next, setNext] = createSignal<readonly Keybinding[]>([], { ownedWrite: true });
+        this.typed = typed;
+        this.next = next;
+        this.#setTyped = setTyped;
+        this.#setNext = setNext;
+        this.#typed = undefined;
+        this.#at = 0;
     }
 
     /** Read a press: what it runs, and whether it is a stroke of some shortcut. */
     press(
         event: KeyPress & Pick<KeyboardEvent, "timeStamp">,
-        bindings: readonly ShortcutBinding<Target>[],
-        isCommand: boolean,
-    ): { readonly target?: Target; readonly isTaken: boolean } {
+        bindings: readonly Keybinding[],
+        keyboard: Keyboard,
+    ): { readonly binding?: Keybinding; readonly isTaken: boolean } {
         // wait while a modifier alone is down, and forget strokes typed too long ago
-        if (isModifier(event)) {
+        if (KeyPress.isModifier(event)) {
             return { isTaken: false };
         }
-        const current = this.#current;
-        if (current !== undefined && event.timeStamp - current.at > STROKE_TIME) {
+        if (this.#typed !== undefined && event.timeStamp - this.#at > STROKE_TIME) {
             this.cancel();
         }
 
         // find the shortcuts that go on from what is typed with this stroke
-        const typed = this.#current?.typed;
+        const typed = this.#typed;
         const prefix = typed === undefined ? [] : Shortcut.strokes(typed);
-        const matches = bindings.flatMap((binding) => {
-            // compare the strokes typed, then this one
-            const strokes = Shortcut.strokes(binding.key);
-            const stroke = strokes[prefix.length];
-            const isNext =
-                stroke !== undefined &&
-                prefix.every((each, index) => each === strokes[index]) &&
-                Shortcut.matches(stroke, event, isCommand);
+        const matches = bindings.flatMap((binding) =>
+            Keybinding.on(binding, keyboard).flatMap((key) => {
+                // compare the strokes typed, then this one
+                const strokes = Shortcut.strokes(key);
+                const stroke = strokes[prefix.length];
+                const isNext =
+                    stroke !== undefined &&
+                    prefix.every((each, index) => each === strokes[index]) &&
+                    keyboard.matches(stroke, event);
 
-            return isNext ? [{ binding, strokes }] : [];
-        });
+                return isNext ? [{ binding, strokes }] : [];
+            }),
+        );
         const longer = matches.filter(({ strokes }) => strokes.length > prefix.length + 1);
         const exact = matches.find(({ strokes }) => strokes.length === prefix.length + 1);
         const [first] = longer;
 
         // wait for the next stroke of a longer one
         if (first !== undefined) {
-            this.#show({
-                typed: first.strokes.slice(0, prefix.length + 1).join(" "),
-                at: event.timeStamp,
-                next: longer.map(({ binding }) => binding),
-            });
+            this.#at = event.timeStamp;
+            this.#show(first.strokes.slice(0, prefix.length + 1).join(" "), [
+                ...new Set(longer.map(({ binding }) => binding)),
+            ]);
 
             return { isTaken: true };
         }
@@ -93,7 +81,7 @@ export class ShortcutSequence<Target> {
         else if (exact !== undefined) {
             this.cancel();
 
-            return { target: exact.binding.target, isTaken: true };
+            return { binding: exact.binding, isTaken: true };
         }
 
         return { isTaken: false };
@@ -101,24 +89,20 @@ export class ShortcutSequence<Target> {
 
     /** Report whether strokes of a longer shortcut are typed. */
     isTyping(): boolean {
-        return this.#current !== undefined;
+        return this.#typed !== undefined;
     }
 
     /** Forget the strokes typed. */
     cancel(): void {
-        this.#show(undefined);
+        this.#show(undefined, []);
     }
 
-    /** Take what is typed, writing no signal on a server. */
-    #show(progress: ShortcutProgress<Target> | undefined): void {
-        this.#current = progress;
+    /** Take the strokes typed and what goes on from them, writing no signal on a server. */
+    #show(typed: string | undefined, next: readonly Keybinding[]): void {
+        this.#typed = typed;
         if (!isServer) {
-            this.#setProgress(() => progress);
+            this.#setTyped(typed);
+            this.#setNext(next);
         }
     }
-}
-
-/** Report whether a press only holds a modifier. */
-export function isModifier(event: KeyPress): boolean {
-    return MODIFIERS.has(event.key);
 }

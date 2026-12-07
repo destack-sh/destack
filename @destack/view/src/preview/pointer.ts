@@ -4,7 +4,7 @@ import { present } from "@destack/schema";
 const POINTER_ID = 1;
 
 /** A pointer that moves, presses and turns its wheel on elements as a person's does. */
-export class Pointer {
+export class PointerDriver {
     /** What points: a mouse, a pen or a finger. */
     readonly kind: "mouse" | "pen" | "touch";
     /** The element under it, absent before its first move. */
@@ -17,7 +17,7 @@ export class Pointer {
     pressed: { readonly element: HTMLElement; readonly button: number } | undefined;
 
     /** Create a pointer of a kind that has not moved yet. */
-    constructor(kind: Pointer["kind"]) {
+    constructor(kind: PointerDriver["kind"]) {
         // start off every element with no button down
         this.kind = kind;
         this.element = undefined;

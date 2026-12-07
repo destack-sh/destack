@@ -33,10 +33,5 @@ export {
     undo,
     useActions,
 } from "./action.ts";
-export {
-    type ShortcutBinding,
-    type ShortcutProgress,
-    ShortcutSequence,
-    STROKE_TIME,
-} from "./sequence.ts";
+export { ShortcutSequence, STROKE_TIME } from "./sequence.ts";
 export * from "./message.ts";

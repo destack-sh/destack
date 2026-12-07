@@ -27,7 +27,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "document.set": ignore,
             "object.open": ignore,
             "actions.set": ignore,
-            "key.press": ignore,
+            "keybinding.run": ignore,
             "focus.leave": ignore,
             "size.set": ignore,
             "status.show": ignore,
@@ -39,7 +39,7 @@ function openPair(run: (action: DeclarationReference) => void) {
     const frame = new FrameChannel<"frame">(
         port2,
         {
-            "keys.set": ignore,
+            "keybindings.forward": ignore,
             "location.navigate": () => null,
             "action.run": ({ action }) => {
                 run(action);

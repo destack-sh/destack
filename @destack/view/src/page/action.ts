@@ -13,13 +13,20 @@ import {
     useContext,
 } from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
-import { type Localization, type Message, Shortcut, t } from "@destack/locale";
+import {
+    Keyboard,
+    KeyPress,
+    type Localization,
+    type Message,
+    type Shortcut,
+    t,
+} from "@destack/locale";
 import {
     type Action,
     type ActionCall,
     type ActionContext,
     ActionInput,
-    type ActionKeybinding,
+    Keybinding,
     type KeybindingKey,
     type ActionInputs,
     type ActionResolution,
@@ -47,8 +54,7 @@ import {
 } from "@destack/schema";
 import { type JsonCondition, Moment, Search } from "@destack/db";
 import { ActionRegistryContext, HostWait } from "./context.ts";
-import { Keybinding } from "../palette/keybinding.ts";
-import { isModifier, type ShortcutBinding, ShortcutSequence } from "./sequence.ts";
+import { ShortcutSequence } from "./sequence.ts";
 
 /** The roles of widgets whose keys type text, after ARIA. */
 const FIELD_ROLES: ReadonlySet<string> = new Set(["textbox", "searchbox", "combobox"]);
@@ -229,7 +235,7 @@ export interface ActionRegistryOptions {
     /** The person's key combinations by binding, null for an unbound one. */
     readonly keybindings?: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
     /** The keys the view binds to actions, by declaration key. */
-    readonly keys?: Readonly<Record<DeclarationKey, readonly ActionKeybinding[]>>;
+    readonly keys?: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** The page's environment, whose display paints each run's result, absent off a page. */
     readonly environment?: BrowserEnvironment;
     /** The render's wait for a host. */
@@ -271,13 +277,24 @@ export class ActionRegistry {
     /** Read the person's key combinations by binding, null for an unbound one. */
     readonly #keybindings: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
     /** The keys the view binds to actions, by action name, over the actions' own. */
-    readonly #keys: Readonly<Record<DeclarationKey, readonly ActionKeybinding[]>>;
+    readonly #keys: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** The page's environment, which spans each run, absent off a page. */
     readonly #environment: BrowserEnvironment | undefined;
     /** The wait for a host before one attaches, ending with the render's lifetime. */
     readonly #hostless: HostWait;
     /** The strokes a person types of shortcuts pressed after one another. */
-    readonly sequence = new ShortcutSequence<Keybinding>();
+    readonly sequence = new ShortcutSequence();
+    /** Another page's keybindings, which this page runs there after its own. */
+    #forwarded:
+        | {
+              readonly keybindings: Accessor<readonly Keybinding[]>;
+              readonly run: (keybinding: Keybinding) => void;
+          }
+        | undefined;
+    /** The person's keyboard, Control's until keys are listened to, so a server's render agrees. */
+    readonly keyboard: Accessor<Keyboard>;
+    /** Replace the person's keyboard. */
+    readonly #setKeyboard: Setter<Keyboard>;
     /** Count the changes to the handlers, which readers of the actions follow. */
     readonly #revision: Accessor<number>;
     /** Replace the count of changes. */
@@ -304,6 +321,13 @@ export class ActionRegistry {
         const [last, setLast] = createSignal<Element | null>(null, { ownedWrite: true });
         this.last = last;
         this.#setLast = setLast;
+
+        // label and match keys as Control's keyboard does until the page reads the person's
+        const [keyboard, setKeyboard] = createSignal(new Keyboard({ isCommand: false }), {
+            ownedWrite: true,
+        });
+        this.keyboard = keyboard;
+        this.#setKeyboard = setKeyboard;
     }
 
     /** Handle an action in an element, else the whole page, and return what stops handling it. */
@@ -1286,27 +1310,26 @@ export class ActionRegistry {
     }
 
     /** List the key combinations that run an action: the person's, else the view's or its own. */
-    keybindings(action: Action, isCommand: boolean): Keybinding[] {
+    keybindings(action: Action): Keybinding[] {
         const viewed = this.#keys[DeclarationReference.key(action.reference)];
-        const declared = { keybindings: viewed ?? action.keybindings, focus: action.focus };
+        const declared = viewed ?? action.keybindings;
 
-        return Keybinding.of(action.reference, declared, this.#keybindings(), isCommand);
+        return Keybinding.choose(action.reference, action.focus, declared, this.#keybindings());
     }
 
     /** Read the key combination menus show for an action with some input values. */
     shortcut<Inputs extends ActionInputs>(
         action: Action<Inputs>,
-        isCommand: boolean,
         given: Partial<ValuesOf<Inputs>> = {},
     ): Shortcut | undefined {
         const input = JsonValue.object(given);
+        const found = this.keybindings(action).find((each) => Keybinding.isFor(each, input));
 
-        return this.keybindings(action, isCommand).find((each) => Keybinding.isFor(each, input))
-            ?.key;
+        return found === undefined ? undefined : Keybinding.on(found, this.keyboard())[0];
     }
 
     /** Run the innermost action a key press binds, of a part where one asks. */
-    press(event: KeyboardEvent, isCommand: boolean, part?: Element): boolean {
+    press(event: KeyboardEvent, part?: Element): boolean {
         // bind the actions here, what the pointer rests on where nothing has the focus,
         //  but none that destroys something only pointed at
         const { target } = event;
@@ -1327,14 +1350,23 @@ export class ActionRegistry {
 
             return !isBound
                 ? []
-                : this.keybindings(action, isCommand)
-                      .filter((each) => this.accepts(action, focus, each.input))
-                      .map((each) => ({ key: each.key, target: each }));
+                : this.keybindings(action).filter((each) =>
+                      this.accepts(action, focus, each.input),
+                  );
         });
 
-        return this.type(event, bindings, { isCommand, part }, (binding) => {
+        // bind the forwarded keybindings after them, where focus allows
+        const forwarded = this.#forwarded;
+        const forwarding = (forwarded?.keybindings() ?? []).filter(
+            ({ focus: allowed }) => part === undefined && (allowed === "any" || !isField),
+        );
+
+        // run what the press completes: an own action, else a forwarded one on its page
+        return this.type(event, [...bindings, ...forwarding], part, (binding) => {
             const action = this.find(binding.action);
-            if (action !== undefined) {
+            if (forwarding.includes(binding)) {
+                forwarded?.run(binding);
+            } else if (action !== undefined) {
                 this.start(action, focus, binding.input);
             }
         });
@@ -1343,8 +1375,8 @@ export class ActionRegistry {
     /** Take a press for the shortcuts of some bindings, running what it completes. */
     type(
         event: KeyboardEvent,
-        bindings: readonly ShortcutBinding<Keybinding>[],
-        { isCommand, part }: { readonly isCommand: boolean; readonly part?: Element | undefined },
+        bindings: readonly Keybinding[],
+        part: Element | undefined,
         run: (binding: Keybinding) => void,
     ): boolean {
         // leave what something took, and a button's own
@@ -1354,34 +1386,62 @@ export class ActionRegistry {
 
         // forget the strokes another key breaks off, which Escape does alone
         const isTyping = this.sequence.isTyping();
-        const pressed = this.sequence.press(event, bindings, isCommand);
-        const isBroken = isTyping && !pressed.isTaken && part === undefined && !isModifier(event);
+        const pressed = this.sequence.press(event, bindings, this.keyboard());
+        const isBroken =
+            isTyping && !pressed.isTaken && part === undefined && !KeyPress.isModifier(event);
         if (isBroken) {
             this.sequence.cancel();
         }
 
         // read any other key that breaks them off anew
         const isEscaped = isBroken && event.key === "Escape";
-        const { target, isTaken } =
-            isBroken && !isEscaped ? this.sequence.press(event, bindings, isCommand) : pressed;
+        const { binding, isTaken } =
+            isBroken && !isEscaped
+                ? this.sequence.press(event, bindings, this.keyboard())
+                : pressed;
         if (!isTaken && !isEscaped) {
             return false;
         }
 
         // take the press, and run what it completes
         event.preventDefault();
-        if (target !== undefined) {
-            run(target);
+        if (binding !== undefined) {
+            run(binding);
         }
 
         return true;
     }
 
+    /** Run another page's keybindings on that page, after this page's own, until aborted. */
+    forward(
+        keybindings: Accessor<readonly Keybinding[]>,
+        run: (keybinding: Keybinding) => void,
+        signal: AbortSignal,
+    ): void {
+        // forward them until aborted, unless another page's took their place
+        const forwarded = { keybindings, run };
+        this.#forwarded = forwarded;
+        signal.addEventListener(
+            "abort",
+            () => {
+                if (this.#forwarded === forwarded) {
+                    this.#forwarded = undefined;
+                }
+            },
+            { once: true },
+        );
+    }
+
+    /** Replace the person's keyboard, once the page can read it. */
+    setKeyboard(keyboard: Keyboard): void {
+        this.#setKeyboard(keyboard);
+    }
+
     /** Run the actions key presses bind anywhere on the page until aborted. */
     listen(signal: AbortSignal): void {
-        // run what each key press binds
-        const isCommand = Shortcut.isCommand(navigator.userAgent);
-        window.addEventListener("keydown", (event) => this.press(event, isCommand), { signal });
+        // read the person's keyboard, and run what each key press binds
+        this.setKeyboard(Keyboard.of(navigator.userAgent));
+        window.addEventListener("keydown", (event) => this.press(event), { signal });
 
         // remember what the pointer rests on, until it leaves the page
         window.addEventListener(

@@ -1,8 +1,8 @@
-import type { KeyPress, Shortcut } from "@destack/locale";
 import type { DeclarationReference } from "@destack/package/declare";
 import type { ObjectReference } from "@destack/sync";
 import { type Accessor, createSignal } from "../solid/reactive.ts";
 import { StatusRegistry, type StatusItem } from "../status/status.ts";
+import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import type {
     FrameAction,
@@ -19,8 +19,8 @@ import type {
 export interface FrameShell {
     /** Open an object the app does not show, in its own app. */
     readonly open: (object: ObjectReference, target: FrameTarget) => void;
-    /** Handle a key press the app passed on, of a combination the shell handles. */
-    readonly press: (press: KeyPress) => void;
+    /** Run a keybinding the shell forwarded, which the person pressed in the app. */
+    readonly run: (keybinding: Keybinding) => void;
     /** Take focus as it leaves the app. */
     readonly blur: (direction: FrameDirection) => void;
 }
@@ -51,8 +51,8 @@ export class Frame {
     };
     /** How present the shell shows the app, which a new channel learns. */
     #lifecycle: FrameLifecycle = "active";
-    /** The key combinations the shell handles, which a new channel learns. */
-    #keys: readonly Shortcut[] = [];
+    /** The shell's keybindings, which a new channel learns. */
+    #keybindings: readonly Keybinding[] = [];
     /** The element framing the app, none before it attaches. */
     #element: HTMLIFrameElement | undefined;
     /** The channel the app opened last, which requests wait for. */
@@ -101,7 +101,7 @@ export class Frame {
                 readonly object: ObjectReference;
                 readonly target: FrameTarget;
             }) => this.#shell.open(opened.object, opened.target),
-            "key.press": (press: KeyPress) => this.#shell.press(press),
+            "keybinding.run": (keybinding: Keybinding) => this.#shell.run(keybinding),
             "focus.leave": ({ direction }: { readonly direction: FrameDirection }) =>
                 this.#shell.blur(direction),
             "size.set": ({ height }: { readonly height: number }) => this.#set.size(height),
@@ -111,10 +111,10 @@ export class Frame {
             "sync.set": (sync: FrameSync) => this.#set.sync(sync),
         };
         FrameChannel.accept(element, handlers, signal, (channel) => {
-            // forget what the app said before, and tell it the shell's keys and its lifecycle
+            // forget what the app said before, and forward the shell's keybindings and lifecycle
             this.statuses.clear();
             this.#set.actions([]);
-            channel.notify("keys.set", { keys: [...this.#keys] });
+            channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });
             channel.notify("lifecycle.set", { state: this.#lifecycle });
 
             // answer the requests waiting for the first channel, and later ones on this one
@@ -150,12 +150,12 @@ export class Frame {
         }
     }
 
-    /** Set the key combinations the shell handles, telling the app once it opened a channel. */
-    setKeys(keys: readonly Shortcut[]): void {
-        this.#keys = keys;
+    /** Forward the shell's keybindings to the app, once it opened a channel. */
+    forward(keybindings: readonly Keybinding[]): void {
+        this.#keybindings = keybindings;
         if (this.#isOpen) {
             void this.#channel.promise.then((channel) =>
-                channel.notify("keys.set", { keys: [...keys] }),
+                channel.notify("keybindings.forward", { keybindings: [...keybindings] }),
             );
         }
     }
