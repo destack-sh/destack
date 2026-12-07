@@ -3,7 +3,8 @@ import type { Controller } from "@destack/db/database";
 import { type Digest, nth } from "@destack/schema";
 import type { TransformCache } from "@destack/package/build";
 import { PackageFile } from "@destack/package/file";
-import { BuildObject, BuildStore } from "../store/store.ts";
+import { BuildStore } from "../store/store.ts";
+import { BuildObject } from "../store/object.ts";
 import { buildCache, buildRoot } from "../store/table.ts";
 import { BuildCacheEntry } from "./entry.ts";
 

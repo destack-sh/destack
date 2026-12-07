@@ -3,7 +3,8 @@ import { Digest, schema } from "@destack/schema";
 import { type PackageFile, PackagePath } from "@destack/package/file";
 import { MANIFEST_PATH } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
-import { BuildObject, BuildStore } from "./store.ts";
+import { BuildStore } from "./store.ts";
+import { BuildObject } from "./object.ts";
 
 /** The path prefix of a build or image. */
 const SUBJECT_PREFIX = /^(?:manifest|image)\//u;

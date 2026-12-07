@@ -25,10 +25,12 @@ import {
 } from "@destack/package/manifest";
 import type { Runtime } from "@destack/package/runtime";
 import { BuildError } from "../error/index.ts";
+import { Bundle, BUNDLE_RUNTIMES, type BundleRuntime } from "../bundle/bundle.ts";
 import { TarballEntry } from "@destack/package/archive";
 import { comparePath } from "../build/serialization.ts";
 import { BuildCache, CACHE_ROOT_PREFIX } from "../cache/cache.ts";
 import { type PackageAccess, serveStore } from "./http.ts";
+import { BuildAttachment, BuildObject } from "./object.ts";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import {
@@ -65,183 +67,6 @@ export const PACK_BYTES = 8 * 1024 * 1024;
 export type BlobLocation =
     | { readonly kind: "layered"; readonly size: number }
     | ({ readonly kind: "packed" } & Awaited<ReturnType<BlobStore["placements"]>>[number]);
-
-/** A blob a transfer sends: a file, a build's manifest, or an image. */
-export interface BuildObject {
-    /** What the blob is: a build's file, manifest, image or attachment, or a file's parts. */
-    readonly kind: "file" | "manifest" | "image" | "attachment" | "parts";
-    /** The blob's digest. */
-    readonly digest: Digest;
-    /** The blob's size in bytes. */
-    readonly size: number;
-}
-
-/** List the manifests of some builds, then the images among their roots. */
-async function describeRecords(
-    store: Pick<BuildStore, "head">,
-    roots: readonly Pick<BuildObject, "kind" | "digest">[],
-    builds: ReadonlySet<Digest>,
-): Promise<BuildObject[]> {
-    const manifests = await Promise.all([...builds].map((build) => store.head(build)));
-    const images = await Promise.all(
-        roots.filter((root) => root.kind === "image").map((root) => store.head(root.digest)),
-    );
-
-    return [
-        ...manifests.map((file): BuildObject => ({
-            kind: "manifest",
-            digest: file.digest,
-            size: file.size,
-        })),
-        ...images.map((file): BuildObject => ({
-            kind: "image",
-            digest: file.digest,
-            size: file.size,
-        })),
-    ];
-}
-
-/** The objects transfers send: listing them and their tarball paths. */
-export const BuildObject = {
-    /** Report whether an object can have attachments: a build or an image. */
-    isSubject(object: Pick<BuildObject, "kind">): boolean {
-        return object.kind === "manifest" || object.kind === "image";
-    },
-
-    /** The shape of an object a store is asked about: its kind and digest. */
-    reference: schema.object({ kind: schema.enum(["file", "manifest", "image"]), digest: Digest }),
-
-    /** List every object of images and builds from their indexes: files, manifests, then images. */
-    async of(
-        store: Pick<BuildStore, "head" | "image" | "references">,
-        roots: readonly Pick<BuildObject, "kind" | "digest">[],
-    ): Promise<BuildObject[]> {
-        // take every root's builds once
-        const builds = new Set<Digest>();
-        for (const root of roots) {
-            const image = root.kind === "image" ? await store.image(root.digest) : undefined;
-            for (const build of image === undefined ? [root.digest] : BuildImage.builds(image)) {
-                builds.add(build);
-            }
-        }
-
-        // take every file each build references, from its index, read at once
-        const references = await Promise.all([...builds].map((build) => store.references(build)));
-        const files = new Map<Digest, BuildObject>();
-        for (const file of references.flat()) {
-            files.set(file.digest, file);
-        }
-
-        return [...files.values(), ...(await describeRecords(store, roots, builds))];
-    },
-
-    /** List the objects some runtimes run of images and builds: files, manifests, then images. */
-    async runtime(
-        store: Pick<BuildStore, "get" | "contents" | "head" | "image">,
-        roots: readonly Pick<BuildObject, "kind" | "digest">[],
-        runtimes: readonly Runtime[],
-    ): Promise<BuildObject[]> {
-        // take every root's builds once, and the builds each runtime imports
-        const builds = new Set<Digest>();
-        const imported = new Map<Digest, Set<Runtime>>();
-        for (const root of roots) {
-            const image = root.kind === "image" ? await store.image(root.digest) : undefined;
-            for (const build of image === undefined ? [root.digest] : BuildImage.builds(image)) {
-                builds.add(build);
-            }
-            for (const runtime of runtimes) {
-                const reached =
-                    image === undefined
-                        ? [root.digest]
-                        : await BuildImage.loads(
-                              image,
-                              runtime,
-                              (build) => store.get(build),
-                              "export",
-                          );
-                for (const build of reached) {
-                    imported.set(build, (imported.get(build) ?? new Set()).add(runtime));
-                }
-            }
-        }
-
-        // take what the runtimes importing each build run of it, from its manifest
-        const files = new Map<Digest, BuildObject>();
-        for (const build of builds) {
-            const reader = await store.contents(build);
-            for (const file of await reader.runFiles([...(imported.get(build) ?? [])])) {
-                files.set(file.digest, { kind: "file", digest: file.digest, size: file.size });
-            }
-        }
-
-        return [...files.values(), ...(await describeRecords(store, roots, builds))];
-    },
-
-    /** Give files attached to builds as attachment entries for a write, after the files. */
-    async *attachments(
-        attachments: readonly BuildAttachment[],
-        crypto: DigestCrypto,
-    ): AsyncIterable<TarballEntry> {
-        for (const attachment of attachments) {
-            const bytes = BuildAttachment.bytes(attachment);
-            const digest = await Digest.of(bytes, crypto);
-            yield TarballEntry.of(BuildObject.path({ kind: "attachment", digest }), bytes);
-        }
-    },
-
-    /** Give blobs as file entries for a write. */
-    async *files(
-        blobs: readonly { readonly digest: Digest; readonly bytes: Uint8Array<ArrayBuffer> }[],
-    ): AsyncIterable<TarballEntry> {
-        for (const { digest, bytes } of blobs) {
-            yield TarballEntry.of(BuildObject.path({ kind: "file", digest }), bytes);
-        }
-    },
-
-    /** Build an object's tarball entry path from its kind and digest. */
-    path(object: Pick<BuildObject, "kind" | "digest">): string {
-        return `${object.kind}/${object.digest}`;
-    },
-
-    /** Read an object's kind and digest from its tarball entry's path. */
-    parse(path: string): Pick<BuildObject, "kind" | "digest"> {
-        // read the kind and the digest, refusing anything else
-        const [kind, named] = path.split("/");
-        const digest = Digest.safeParse(named);
-        const isKind =
-            kind === "file" ||
-            kind === "manifest" ||
-            kind === "image" ||
-            kind === "attachment" ||
-            kind === "parts";
-        if (!isKind || !digest.success) {
-            throw BuildError.of(
-                "OBJECT_INVALID",
-                `object '${path}' is invalid: must be a kind and a digest`,
-            );
-        }
-
-        return { kind, digest: digest.data };
-    },
-};
-
-/** A file attached to a build, as a transfer sends it: the build it describes and the file. */
-export const BuildAttachment = Object.assign(
-    schema.object({
-        /** The build's manifest digest. */
-        subject: Digest,
-        /** The attached file, stored before its attachment. */
-        file: PackageFile,
-    }),
-    {
-        /** Encode an attachment as the record bytes a transfer sends. */
-        bytes(attachment: BuildAttachment): Uint8Array<ArrayBuffer> {
-            return new TextEncoder().encode(JSON.stringify(BuildAttachment.parse(attachment)));
-        },
-    },
-);
-/** A file attached to a build. */
-export type BuildAttachment = schema.Infer<typeof BuildAttachment>;
 
 /** A file sent in parts, as a transfer sends it: its size and its parts' digests in order. */
 export const FileParts = Object.assign(
@@ -320,6 +145,8 @@ export class BuildStore<
     readonly #located = new Map<Digest, BuildStore>();
     /** The images read so far, by digest, as images never change. */
     readonly #images = new Map<Digest, Promise<BuildImage>>();
+    /** The bundles read so far, by image or platform and runtime, as bundles never change. */
+    readonly #bundles = new Map<string, Promise<Bundle>>();
     /** The content of each build digested so far, by digest, as builds never change. */
     readonly #contents = new Map<Digest, Promise<Digest>>();
     /** What the builds of the images read so far require, by image, as images never change. */
@@ -1121,6 +948,91 @@ export class BuildStore<
         reading.catch(() => this.#contents.delete(build));
 
         return reading;
+    }
+
+    /** Read the platform's bundle for a runtime once. */
+    platform(runtime: BundleRuntime): Promise<Bundle> {
+        return this.#bundle(runtime, async () => await Bundle.platform(runtime, this));
+    }
+
+    /** Read an image's bundle for a runtime once: an app's own, else the platform's. */
+    bundle(image: Digest, runtime: BundleRuntime): Promise<Bundle> {
+        return this.#bundle(`${image} ${runtime}`, async () => {
+            // take the platform's bundle for a builtin or library
+            const platform = await this.platform(runtime);
+            const root = await this.get((await this.image(image)).root);
+            if (!Bundle.isApp(root, runtime)) {
+                return platform;
+            }
+
+            // read the app's bundle over it
+            const below = [platform.digest];
+            const bundle = await Bundle.find({ runtime, images: [image], below }, this);
+            if (bundle === undefined) {
+                throw BuildError.of(
+                    "BUNDLE_NOT_FOUND",
+                    `bundle of image '${image}' for '${runtime}' not found`,
+                );
+            }
+
+            return bundle;
+        });
+    }
+
+    /** Read a bundle once. */
+    #bundle(key: string, read: () => Promise<Bundle>): Promise<Bundle> {
+        // reuse a read, forgetting a failed one
+        const known = this.#bundles.get(key);
+        if (known !== undefined) {
+            return known;
+        }
+        const reading = read();
+        this.#bundles.set(key, reading);
+        reading.catch(() => this.#bundles.delete(key));
+
+        return reading;
+    }
+
+    /** Relink an app's published bundles over this store's platform, and attach them. */
+    async relink(image: Digest, source: BuildStore): Promise<void> {
+        // read the published bundles and the app's root
+        const attached = await Bundle.attached(image, source);
+        const root = await this.get((await this.image(image)).root);
+        for (const runtime of BUNDLE_RUNTIMES.filter((each) => Bundle.isApp(root, each))) {
+            await this.#relink(image, runtime, attached);
+        }
+    }
+
+    /** Relink an app's published bundle for a runtime, unless one over this platform exists. */
+    async #relink(
+        image: Digest,
+        runtime: BundleRuntime,
+        attached: readonly Bundle[],
+    ): Promise<void> {
+        // keep an app bundled over this platform already
+        const platform = await this.platform(runtime);
+        const below = [platform.digest];
+        if ((await Bundle.find({ runtime, images: [image], below }, this)) !== undefined) {
+            return;
+        }
+
+        // refuse an app its publisher bundled without this runtime
+        const published = attached.find((bundle) => bundle.runtime === runtime);
+        if (published === undefined) {
+            throw BuildError.of(
+                "BUNDLE_NOT_FOUND",
+                `bundle of image '${image}' for '${runtime}' not found: its publisher attached none`,
+            );
+        }
+        // attach the published bundle over this platform
+        else if (published.below.join() === platform.digest) {
+            await published.attach(this);
+        }
+        // relink it over this platform
+        else {
+            const relinked = await published.relink([platform], this.environment.crypto);
+            await relinked.attach(this);
+        }
     }
 
     /** Read a stored image's blob once, as images never change, recorded or not. */

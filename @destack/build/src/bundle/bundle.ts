@@ -2,19 +2,26 @@ import { MediaType, PackageFile } from "@destack/package/file";
 import { BuildManifest, parseImports } from "@destack/package/manifest";
 import { canonicalize, Digest, type DigestCrypto, present, schema } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
-import { BuildObject, type BuildStore } from "../store/store.ts";
+import { BuildObject } from "../store/object.ts";
+import type { BuildStore } from "../store/store.ts";
 
 /** The file name of a chunk or its source map. */
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 
 /** The bundle format, bumped when linking or Rolldown changes. */
-export const BUNDLE_FORMAT = 4;
+export const BUNDLE_FORMAT = 5;
+
+/** The runtimes whose code links into bundles. */
+export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
 
 /** The name of a whole-module import. */
 export const WHOLE_MODULE = "*";
 
-/** The directory of the bundles attached to an image. */
-const BUNDLE_DIRECTORY = "bundle/";
+/** The directory of attached bundles. */
+const BUNDLES_DIRECTORY = "bundle/";
+
+/** The directory of this format's attached bundles. */
+const BUNDLE_DIRECTORY = `${BUNDLES_DIRECTORY}${String(BUNDLE_FORMAT)}/`;
 
 /** The form's file name in a bundle directory. */
 const FORM_FILE = "bundle.json";
@@ -23,7 +30,7 @@ const FORM_FILE = "bundle.json";
 const CHUNK_BASE = "file:///";
 
 /** The path of an attached bundle's form. */
-const ATTACHED_FORM = /^bundle\/[0-9a-f]{64}\/bundle\.json$/u;
+const ATTACHED_FORM = new RegExp(`^${BUNDLE_DIRECTORY}[0-9a-f]{64}/bundle\\.json$`, "u");
 
 /** The placeholder for an own-chunk import while digesting. */
 const CHUNK_PLACEHOLDER = '"\0chunk"';
@@ -41,6 +48,8 @@ const entry = schema.object({
 
 /** A bundle's stored form. */
 const form = schema.object({
+    /** The runtime of its code. */
+    runtime: schema.enum(BUNDLE_RUNTIMES),
     /** The images it links. */
     images: schema.array(Digest).min(1),
     /** The bundles below. */
@@ -61,13 +70,18 @@ const form = schema.object({
 /** A bundle's stored form. */
 type BundleForm = schema.Infer<typeof form>;
 
-/** The fields of a bundle its digest covers. */
-type BundleField = "images" | "below" | "chunks" | "exports" | "imports" | "assets";
+/** A runtime whose code links into bundles. */
+export type BundleRuntime = (typeof BUNDLE_RUNTIMES)[number];
 
-/** The linked browser code of some images. */
+/** The fields of a bundle its digest covers. */
+type BundleField = "runtime" | "images" | "below" | "chunks" | "exports" | "imports" | "assets";
+
+/** The linked code of some images for one runtime. */
 export class Bundle {
     /** The digest of the stored form. */
     readonly digest: Digest;
+    /** The runtime of its code. */
+    readonly runtime: BundleRuntime;
     /** The images it links. */
     readonly images: readonly Digest[];
     /** The bundles its imports resolve to. */
@@ -98,6 +112,7 @@ export class Bundle {
     private constructor(digest: Digest, fields: Pick<Bundle, BundleField>) {
         // keep the fields
         this.digest = digest;
+        this.runtime = fields.runtime;
         this.images = fields.images;
         this.below = fields.below;
         this.chunks = fields.chunks;
@@ -115,23 +130,23 @@ export class Bundle {
 
     /** Read a bundle's attachment directory. */
     static async directory(
-        images: readonly Digest[],
-        below: readonly Digest[],
+        fields: Pick<Bundle, "runtime" | "images" | "below">,
         crypto: DigestCrypto,
     ): Promise<string> {
-        const digest = await Digest.json({ format: BUNDLE_FORMAT, images, below }, crypto);
+        const { runtime, images, below } = fields;
+        const digest = await Digest.json({ format: BUNDLE_FORMAT, runtime, images, below }, crypto);
 
         return `${BUNDLE_DIRECTORY}${digest}/`;
     }
 
-    /** Report whether an image is an app with browser code. */
-    static isApp(root: BuildManifest): boolean {
-        return root.role === "app" && BuildManifest.outputs(root, "browser").length > 0;
+    /** Report whether an image is an app with code for a runtime. */
+    static isApp(root: BuildManifest, runtime: BundleRuntime): boolean {
+        return root.role === "app" && BuildManifest.outputs(root, runtime).length > 0;
     }
 
     /** Report whether an attachment path lies in a bundle. */
     static isPath(path: string): boolean {
-        return path.startsWith(BUNDLE_DIRECTORY);
+        return path.startsWith(BUNDLES_DIRECTORY);
     }
 
     /** Report whether an image belongs to the platform bundle: every builtin and library. */
@@ -139,19 +154,31 @@ export class Bundle {
         return root.role !== "app";
     }
 
+    /** Count the bytes of some code in UTF-8. */
+    static bytes(code: Iterable<string>): number {
+        const encoder = new TextEncoder();
+
+        return [...code].reduce((total, each) => total + encoder.encode(each).byteLength, 0);
+    }
+
+    /** Read the specifier of a package's export. */
+    static specifier(name: string, subpath: string): string {
+        return subpath === "." ? name : `${name}${subpath.slice(1)}`;
+    }
+
     /** Read the export key of a package file. */
     static path(name: string, path: string): string {
         return `${name}/${path}`;
     }
 
-    /** Find the bundle of some images. */
+    /** Find the bundle of some images for a runtime. */
     static async find(
-        images: readonly Digest[],
-        below: readonly Digest[],
+        fields: Pick<Bundle, "runtime" | "images" | "below">,
         store: BuildStore,
     ): Promise<Bundle | undefined> {
         // read the first image's bundle
-        const directory = await Bundle.directory(images, below, store.environment.crypto);
+        const { runtime, images, below } = fields;
+        const directory = await Bundle.directory(fields, store.environment.crypto);
         const [first] = images;
         const attached = await store.attachment(
             present(first, "an image"),
@@ -170,6 +197,7 @@ export class Bundle {
         );
         const shipped = forms.find(
             (each) =>
+                each.form.runtime === runtime &&
                 each.form.images.join() === images.join() &&
                 each.form.below.join() === below.join(),
         );
@@ -195,10 +223,13 @@ export class Bundle {
         }
 
         // bind its content to the images
-        const { below, chunks, exports, imports, assets } = await Bundle.read(stored.form, store);
+        const { runtime, below, chunks, exports, imports, assets } = await Bundle.read(
+            stored.form,
+            store,
+        );
 
         return await Bundle.of(
-            { images, below, chunks, exports, imports, assets },
+            { runtime, images, below, chunks, exports, imports, assets },
             store.environment.crypto,
         );
     }
@@ -211,8 +242,8 @@ export class Bundle {
         return await Promise.all(forms.map((file) => Bundle.read(file.digest, store)));
     }
 
-    /** Read the platform's bundle. */
-    static async platform(store: BuildStore): Promise<Bundle> {
+    /** Read the platform's bundle for a runtime. */
+    static async platform(runtime: BundleRuntime, store: BuildStore): Promise<Bundle> {
         // find the layer's base bundle
         const forms = await Promise.all(
             store.layer.bundles.map(async (digest) => ({
@@ -220,12 +251,14 @@ export class Bundle {
                 form: await Bundle.#stored(digest, store),
             })),
         );
-        const platforms = forms.filter((each) => each.form.below.length === 0);
+        const platforms = forms.filter(
+            (each) => each.form.runtime === runtime && each.form.below.length === 0,
+        );
         const [platform] = platforms;
         if (platform === undefined || platforms.length > 1) {
             throw BuildError.of(
                 "LINK_INVALID",
-                `layer is invalid: it ships '${String(platforms.length)}' platform bundles, not one`,
+                `layer is invalid: it ships '${String(platforms.length)}' platform bundles for '${runtime}', not one`,
             );
         }
 
@@ -263,6 +296,7 @@ export class Bundle {
         // refuse a mismatched digest
         const bundle = await Bundle.of(
             {
+                runtime: stored.runtime,
                 images: stored.images,
                 below: stored.below,
                 chunks,
@@ -315,34 +349,53 @@ export class Bundle {
             );
         }
         const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
+        const reached = await this.#reach(exported.chunk, below, "static");
 
-        // follow static imports
+        return {
+            script: exported.chunk,
+            preloads: [...reached.keys()].filter((digest) => digest !== exported.chunk),
+            stylesheets: exported.stylesheets,
+        };
+    }
+
+    /** Read an export's chunks by file name. */
+    async modules(key: string, below: readonly Bundle[]): Promise<Map<string, string>> {
+        const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
+        const reached = await this.#reach(exported.chunk, below, "all");
+
+        return new Map([...reached].map(([digest, code]) => [`${digest}.js`, code]));
+    }
+
+    /** Read a chunk and the chunks it imports. */
+    async #reach(
+        chunk: Digest,
+        below: readonly Bundle[],
+        imports: "static" | "all",
+    ): Promise<Map<Digest, string>> {
+        // read a chunk's code in this bundle or one below
         const bundles = [this, ...below];
         const code = (digest: Digest) =>
             present(
                 bundles
                     .map((bundle) => bundle.chunks.get(digest))
-                    .find((chunk) => chunk !== undefined),
+                    .find((each) => each !== undefined),
                 `chunk '${digest}'`,
             ).code;
-        const reached = new Set([exported.chunk]);
-        for (const digest of reached) {
-            const [imports] = await parseImports(code(digest));
-            for (const imported of imports) {
-                const { specifier, type } = imported;
-                const isStatic = type === "static" || type === "reexport-star";
-                const chunk = typeof specifier === "string" ? chunkOf(specifier) : undefined;
-                if (isStatic && chunk !== undefined) {
-                    reached.add(chunk);
+
+        // follow the imports once per chunk
+        const reached = new Map([[chunk, code(chunk)]]);
+        for (const [, text] of reached) {
+            const [parsed] = await parseImports(text);
+            for (const { specifier, type } of parsed) {
+                const isTaken = imports === "all" || type === "static" || type === "reexport-star";
+                const target = typeof specifier === "string" ? chunkOf(specifier) : undefined;
+                if (isTaken && target !== undefined && !reached.has(target)) {
+                    reached.set(target, code(target));
                 }
             }
         }
 
-        return {
-            script: exported.chunk,
-            preloads: [...reached].filter((digest) => digest !== exported.chunk),
-            stylesheets: exported.stylesheets,
-        };
+        return reached;
     }
 
     /** Link the chunks over other lower bundles. */
@@ -390,6 +443,7 @@ export class Bundle {
 
         return await Bundle.of(
             {
+                runtime: this.runtime,
                 images: this.images,
                 below: below.map((each) => each.digest),
                 chunks: Bundle.chunked(digested),
@@ -422,7 +476,7 @@ export class Bundle {
         await store.write(BuildObject.files([...blobs.values()]));
 
         // attach them to the first image
-        const directory = await Bundle.directory(this.images, this.below, crypto);
+        const directory = await Bundle.directory(this, crypto);
         const attached = files.map(({ file }) => ({ ...file, path: `${directory}${file.path}` }));
         await store.attach(present(this.images[0], "an image"), attached);
     }
@@ -655,6 +709,7 @@ export class Bundle {
         );
 
         return {
+            runtime: bundle.runtime,
             images: [...bundle.images],
             below: [...bundle.below],
             chunks: Object.fromEntries(chunks),

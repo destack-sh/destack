@@ -1,0 +1,184 @@
+import { Digest, type DigestCrypto, schema } from "@destack/schema";
+import { BuildImage } from "@destack/package/manifest";
+import { PackageFile } from "@destack/package/file";
+import type { Runtime } from "@destack/package/runtime";
+import { TarballEntry } from "@destack/package/archive";
+import { BuildError } from "../error/index.ts";
+import type { BuildStore } from "./store.ts";
+
+/** A file attached to a build, as a transfer sends it: the build it describes and the file. */
+export const BuildAttachment = Object.assign(
+    schema.object({
+        /** The build's manifest digest. */
+        subject: Digest,
+        /** The attached file, stored before its attachment. */
+        file: PackageFile,
+    }),
+    {
+        /** Encode an attachment as the record bytes a transfer sends. */
+        bytes(attachment: BuildAttachment): Uint8Array<ArrayBuffer> {
+            return new TextEncoder().encode(JSON.stringify(BuildAttachment.parse(attachment)));
+        },
+    },
+);
+/** A file attached to a build. */
+export type BuildAttachment = schema.Infer<typeof BuildAttachment>;
+
+/** A blob a transfer sends: a file, a build's manifest, or an image. */
+export interface BuildObject {
+    /** What the blob is: a build's file, manifest, image or attachment, or a file's parts. */
+    readonly kind: "file" | "manifest" | "image" | "attachment" | "parts";
+    /** The blob's digest. */
+    readonly digest: Digest;
+    /** The blob's size in bytes. */
+    readonly size: number;
+}
+
+/** List the manifests of some builds, then the images among their roots. */
+async function describeRecords(
+    store: Pick<BuildStore, "head">,
+    roots: readonly Pick<BuildObject, "kind" | "digest">[],
+    builds: ReadonlySet<Digest>,
+): Promise<BuildObject[]> {
+    const manifests = await Promise.all([...builds].map((build) => store.head(build)));
+    const images = await Promise.all(
+        roots.filter((root) => root.kind === "image").map((root) => store.head(root.digest)),
+    );
+
+    return [
+        ...manifests.map((file): BuildObject => ({
+            kind: "manifest",
+            digest: file.digest,
+            size: file.size,
+        })),
+        ...images.map((file): BuildObject => ({
+            kind: "image",
+            digest: file.digest,
+            size: file.size,
+        })),
+    ];
+}
+
+/** The objects transfers send: listing them and their tarball paths. */
+export const BuildObject = {
+    /** Report whether an object can have attachments: a build or an image. */
+    isSubject(object: Pick<BuildObject, "kind">): boolean {
+        return object.kind === "manifest" || object.kind === "image";
+    },
+
+    /** The shape of an object a store is asked about: its kind and digest. */
+    reference: schema.object({ kind: schema.enum(["file", "manifest", "image"]), digest: Digest }),
+
+    /** List every object of images and builds from their indexes: files, manifests, then images. */
+    async of(
+        store: Pick<BuildStore, "head" | "image" | "references">,
+        roots: readonly Pick<BuildObject, "kind" | "digest">[],
+    ): Promise<BuildObject[]> {
+        // take every root's builds once
+        const builds = new Set<Digest>();
+        for (const root of roots) {
+            const image = root.kind === "image" ? await store.image(root.digest) : undefined;
+            for (const build of image === undefined ? [root.digest] : BuildImage.builds(image)) {
+                builds.add(build);
+            }
+        }
+
+        // take every file each build references, from its index, read at once
+        const references = await Promise.all([...builds].map((build) => store.references(build)));
+        const files = new Map<Digest, BuildObject>();
+        for (const file of references.flat()) {
+            files.set(file.digest, file);
+        }
+
+        return [...files.values(), ...(await describeRecords(store, roots, builds))];
+    },
+
+    /** List the objects some runtimes run of images and builds: files, manifests, then images. */
+    async runtime(
+        store: Pick<BuildStore, "get" | "contents" | "head" | "image">,
+        roots: readonly Pick<BuildObject, "kind" | "digest">[],
+        runtimes: readonly Runtime[],
+    ): Promise<BuildObject[]> {
+        // take every root's builds once, and the builds each runtime imports
+        const builds = new Set<Digest>();
+        const imported = new Map<Digest, Set<Runtime>>();
+        for (const root of roots) {
+            const image = root.kind === "image" ? await store.image(root.digest) : undefined;
+            for (const build of image === undefined ? [root.digest] : BuildImage.builds(image)) {
+                builds.add(build);
+            }
+            for (const runtime of runtimes) {
+                const reached =
+                    image === undefined
+                        ? [root.digest]
+                        : await BuildImage.loads(
+                              image,
+                              runtime,
+                              (build) => store.get(build),
+                              "export",
+                          );
+                for (const build of reached) {
+                    imported.set(build, (imported.get(build) ?? new Set()).add(runtime));
+                }
+            }
+        }
+
+        // take what the runtimes importing each build run of it, from its manifest
+        const files = new Map<Digest, BuildObject>();
+        for (const build of builds) {
+            const reader = await store.contents(build);
+            for (const file of await reader.runFiles([...(imported.get(build) ?? [])])) {
+                files.set(file.digest, { kind: "file", digest: file.digest, size: file.size });
+            }
+        }
+
+        return [...files.values(), ...(await describeRecords(store, roots, builds))];
+    },
+
+    /** Give files attached to builds as attachment entries for a write, after the files. */
+    async *attachments(
+        attachments: readonly BuildAttachment[],
+        crypto: DigestCrypto,
+    ): AsyncIterable<TarballEntry> {
+        for (const attachment of attachments) {
+            const bytes = BuildAttachment.bytes(attachment);
+            const digest = await Digest.of(bytes, crypto);
+            yield TarballEntry.of(BuildObject.path({ kind: "attachment", digest }), bytes);
+        }
+    },
+
+    /** Give blobs as file entries for a write. */
+    async *files(
+        blobs: readonly { readonly digest: Digest; readonly bytes: Uint8Array<ArrayBuffer> }[],
+    ): AsyncIterable<TarballEntry> {
+        for (const { digest, bytes } of blobs) {
+            yield TarballEntry.of(BuildObject.path({ kind: "file", digest }), bytes);
+        }
+    },
+
+    /** Build an object's tarball entry path from its kind and digest. */
+    path(object: Pick<BuildObject, "kind" | "digest">): string {
+        return `${object.kind}/${object.digest}`;
+    },
+
+    /** Read an object's kind and digest from its tarball entry's path. */
+    parse(path: string): Pick<BuildObject, "kind" | "digest"> {
+        // read the kind and the digest, refusing anything else
+        const [kind, named] = path.split("/");
+        const digest = Digest.safeParse(named);
+        const isKind =
+            kind === "file" ||
+            kind === "manifest" ||
+            kind === "image" ||
+            kind === "attachment" ||
+            kind === "parts";
+        if (!isKind || !digest.success) {
+            throw BuildError.of(
+                "OBJECT_INVALID",
+                `object '${path}' is invalid: must be a kind and a digest`,
+            );
+        }
+
+        return { kind, digest: digest.data };
+    },
+};

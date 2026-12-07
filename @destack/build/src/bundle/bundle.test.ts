@@ -15,7 +15,7 @@ import { BuildLayer } from "@destack/package/manifest";
 import { LocalBuildStore } from "../store/local.ts";
 import type { BuildStore } from "../store/store.ts";
 import { TestBuildStore, testSimulation } from "../test/index.ts";
-import { Bundle } from "./bundle.ts";
+import { Bundle, type BundleRuntime } from "./bundle.ts";
 import { Linker } from "./link.ts";
 
 /** The app the tests link over a platform. */
@@ -30,6 +30,7 @@ const IDS: ReadonlyMap<string, PackageId> = new Map([
     ["view", PackageId.parse("package-00000000-0000-7000-8000-00000000b002")],
     ["reactive", PackageId.parse("package-00000000-0000-7000-8000-00000000b003")],
     ["cyclic", PackageId.parse("package-00000000-0000-7000-8000-00000000b004")],
+    ["worker", PackageId.parse("package-00000000-0000-7000-8000-00000000b005")],
 ]);
 
 /** A view library's modules, which import a reactive library. */
@@ -78,8 +79,9 @@ async function stored(
     fixture: Fixture,
     role: "app" | "library",
     crypto: Crypto,
+    runtime: BundleRuntime = "browser",
 ): Promise<Digest> {
-    // write the modules, then the manifest with one browser output
+    // write the modules, then the manifest with one output
     const bytes = new Map<string, Uint8Array<ArrayBuffer>>();
     const writer = new BuildWriter(
         { write: async (path, contents) => void bytes.set(path, contents) },
@@ -88,12 +90,21 @@ async function stored(
     for (const [path, code] of Object.entries(fixture.modules)) {
         await writer.write(path, new TextEncoder().encode(code));
     }
+    const workload = {
+        kind: "call" as const,
+        entrypoint: ".",
+        packages: [],
+        resources: [],
+        secrets: [],
+        compute: {},
+        sandbox: {},
+    };
     const output: PackageOutput = {
-        runtime: "browser",
+        runtime,
         emit: true,
-        workloads: {},
+        workloads: runtime === "workerd" ? { main: workload } : {},
         views: {},
-        directory: "browser",
+        directory: runtime,
         exports: Object.fromEntries(
             Object.entries(fixture.exports).map(([subpath, path]) => [
                 subpath,
@@ -117,7 +128,7 @@ async function stored(
                 : IDS.has(fixture.name)
                   ? { id: found(IDS, fixture.name), name: fixture.name, version: fixture.version }
                   : { name: fixture.name, version: fixture.version, integrity: "sha512-test" },
-        outputs: { browser: output },
+        outputs: { [runtime]: output },
         requires: Object.fromEntries(fixture.imports.map((name) => [name, "^1.0.0"])),
     });
 
@@ -243,10 +254,11 @@ test("link an app over the platform", async () => {
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const platformImage = await platform(store, VIEW, crypto);
-    const base = await new Linker(store).link([platformImage], []);
+    const base = await new Linker(store).link("browser", [platformImage], []);
     const code =
         'import { ViewModule } from "view";\nimport { signal } from "reactive";\nexport const app = [ViewModule, signal];\n';
     const linked = await new Linker(store).link(
+        "browser",
         [await app(store, code, platformImage, crypto)],
         [base],
     );
@@ -279,15 +291,19 @@ test("relink an app onto another platform and back", async () => {
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const firstImage = await platform(store, VIEW, crypto);
-    const first = await new Linker(store).link([firstImage], []);
+    const first = await new Linker(store).link("browser", [firstImage], []);
     const changed = {
         ...VIEW,
         "browser/index.js": `${VIEW["browser/index.js"]}export const added = 4;\n`,
     };
-    const second = await new Linker(store).link([await platform(store, changed, crypto)], []);
+    const second = await new Linker(store).link(
+        "browser",
+        [await platform(store, changed, crypto)],
+        [],
+    );
     const code = 'import { ViewModule } from "view";\nexport const app = ViewModule;\n';
     const appImage = await app(store, code, firstImage, crypto);
-    const linked = await new Linker(store).link([appImage], [first]);
+    const linked = await new Linker(store).link("browser", [appImage], [first]);
     const moved = await new Linker(store).relink(linked, [second]);
     const back = await new Linker(store).relink(moved, [first]);
 
@@ -300,7 +316,12 @@ test("relink an app onto another platform and back", async () => {
         isChanged: moved.digest !== linked.digest,
         back: back.digest,
         attached: attached.map((bundle) => bundle.digest).toSorted(),
-        moved: (await Bundle.find([appImage], [second.digest], store))?.digest,
+        moved: (
+            await Bundle.find(
+                { runtime: "browser", images: [appImage], below: [second.digest] },
+                store,
+            )
+        )?.digest,
     }).toEqual({
         imports: { [entry]: [`./${found(second.exports, "view").chunk}.js`] },
         below: [second.digest],
@@ -317,20 +338,26 @@ test("relink a chunk past its external imports", async () => {
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const firstImage = await platform(store, VIEW, crypto);
-    const first = await new Linker(store).link([firstImage], []);
+    const first = await new Linker(store).link("browser", [firstImage], []);
     const changed = {
         ...VIEW,
         "browser/index.js": `${VIEW["browser/index.js"]}export const added = 4;\n`,
     };
-    const second = await new Linker(store).link([await platform(store, changed, crypto)], []);
+    const second = await new Linker(store).link(
+        "browser",
+        [await platform(store, changed, crypto)],
+        [],
+    );
     const code = 'import { ViewModule } from "view";\nexport const app = ViewModule;\n';
     const linked = await new Linker(store).link(
+        "browser",
         [await app(store, code, firstImage, crypto)],
         [first],
     );
     const external = 'import "@example/app/package";\n';
     const extended = await Bundle.of(
         {
+            runtime: linked.runtime,
             images: linked.images,
             below: linked.below,
             exports: linked.exports,
@@ -360,11 +387,16 @@ test("refuse a name the platform lacks", async () => {
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const fullImage = await platform(store, VIEW, crypto);
-    const full = await new Linker(store).link([fullImage], []);
+    const full = await new Linker(store).link("browser", [fullImage], []);
     const dropped = { ...VIEW, "browser/index.js": "export const both = 1;\n" };
-    const lacking = await new Linker(store).link([await platform(store, dropped, crypto)], []);
+    const lacking = await new Linker(store).link(
+        "browser",
+        [await platform(store, dropped, crypto)],
+        [],
+    );
     const code = 'import { ViewModule } from "view";\nexport const app = ViewModule;\n';
     const linked = await new Linker(store).link(
+        "browser",
         [await app(store, code, fullImage, crypto)],
         [full],
     );
@@ -381,12 +413,12 @@ test("refuse a subpath the platform does not export", async () => {
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const platformImage = await platform(store, VIEW, crypto);
-    const base = await new Linker(store).link([platformImage], []);
+    const base = await new Linker(store).link("browser", [platformImage], []);
     const code = 'import { extra } from "view/browser/extra.js";\nexport const app = extra;\n';
     const image = await app(store, code, platformImage, crypto);
 
     // expect the link to refuse the subpath
-    await expect(new Linker(store).link([image], [base])).rejects.toThrow(
+    await expect(new Linker(store).link("browser", [image], [base])).rejects.toThrow(
         "import 'view/browser/extra.js' is invalid: the bundles below do not export it",
     );
 });
@@ -414,8 +446,8 @@ test("digest chunks that import each other", async () => {
         crypto,
     );
     const image = await store.putImage(BuildImage.of(build, { [build]: {} }));
-    const first = await new Linker(store).link([image], []);
-    const second = await new Linker(store).link([image], []);
+    const first = await new Linker(store).link("browser", [image], []);
+    const second = await new Linker(store).link("browser", [image], []);
 
     // expect the chunks to import each other by stable digests
     const left = found(first.exports, "cyclic").chunk;
@@ -432,10 +464,10 @@ test("read a stored bundle back whole", async () => {
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const image = await platform(store, VIEW, crypto);
-    const linked = await new Linker(store).link([image], []);
+    const linked = await new Linker(store).link("browser", [image], []);
     await store.prune();
     const read = await Bundle.read(linked.digest, store);
-    const again = await new Linker(store).link([image], []);
+    const again = await new Linker(store).link("browser", [image], []);
 
     // expect the same bundle with one shared stylesheet
     const view = found(linked.exports, "view");
@@ -462,13 +494,21 @@ test("link again only when browser code changes", async () => {
         simulation.telemetry.spans
             .filter((span) => span.name === "destack.build.link")
             .map((span) => span.attributes["destack.build.link.cache"]);
-    const first = await new Linker(store).link([await platform(store, VIEW, crypto)], []);
+    const first = await new Linker(store).link(
+        "browser",
+        [await platform(store, VIEW, crypto)],
+        [],
+    );
     const server = { ...VIEW, "server/index.js": "export const port = 80;\n" };
     const serverImage = await platform(store, server, crypto);
-    const reused = await new Linker(store).link([serverImage], []);
-    const again = await new Linker(store).link([serverImage], []);
+    const reused = await new Linker(store).link("browser", [serverImage], []);
+    const again = await new Linker(store).link("browser", [serverImage], []);
     const browser = { ...VIEW, "browser/extra.js": "export const extra = 3;\n" };
-    const changed = await new Linker(store).link([await platform(store, browser, crypto)], []);
+    const changed = await new Linker(store).link(
+        "browser",
+        [await platform(store, browser, crypto)],
+        [],
+    );
 
     // expect one link per browser change, the reused bundle bound to its own image
     expect({
@@ -492,10 +532,18 @@ test("keep a cached bundle whole across a prune", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
-    const first = await new Linker(store).link([await platform(store, VIEW, crypto)], []);
+    const first = await new Linker(store).link(
+        "browser",
+        [await platform(store, VIEW, crypto)],
+        [],
+    );
     await store.prune();
     const server = { ...VIEW, "server/index.js": "export const port = 80;\n" };
-    const reused = await new Linker(store).link([await platform(store, server, crypto)], []);
+    const reused = await new Linker(store).link(
+        "browser",
+        [await platform(store, server, crypto)],
+        [],
+    );
 
     // expect the same chunks and assets, read back from the store
     const read = await Bundle.read(reused.digest, store);
@@ -525,7 +573,7 @@ test("share an npm release only at the same version", async () => {
     const platformImage = await store.putImage(
         BuildImage.of(view, { [view]: { signals: second }, [second]: {} }),
     );
-    const base = await new Linker(store).link([platformImage], []);
+    const base = await new Linker(store).link("browser", [platformImage], []);
 
     // link an app over it with each signals release
     const imported = async (release: Digest) => {
@@ -553,7 +601,7 @@ test("share an npm release only at the same version", async () => {
                 [second]: {},
             }),
         );
-        const linked = await new Linker(store).link([image], [base]);
+        const linked = await new Linker(store).link("browser", [image], [base]);
 
         return [...linked.imports.keys()].toSorted();
     };
@@ -618,7 +666,7 @@ test("expose the bare imports of the platform's own packages alone", async () =>
             [ticker]: {},
         }),
     );
-    const base = await new Linker(store).link([image], []);
+    const base = await new Linker(store).link("browser", [image], []);
 
     // expect signals exposed, ticker bundled
     expect([...base.exports.keys()].toSorted()).toEqual(["signals@1.0.0", "view"]);
@@ -632,7 +680,7 @@ test("ship a bundle in each layer layout", async () => {
     const directory = await files.makeTemporaryDirectory("test-bundle-layer-");
     await using distributor = await LocalBuildStore.temporary(environment);
     const image = await platform(distributor, VIEW, crypto);
-    const linked = await new Linker(distributor).link([image], []);
+    const linked = await new Linker(distributor).link("browser", [image], []);
     const read = async (layout: "linked" | "packed") => {
         const shipped = join(directory, layout);
         await distributor.writeLayer([image], [linked.digest], ["browser"], shipped, layout);
@@ -668,9 +716,10 @@ test("serve an app's page over the platform", async () => {
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const platformImage = await platform(store, VIEW, crypto);
-    const base = await new Linker(store).link([platformImage], []);
+    const base = await new Linker(store).link("browser", [platformImage], []);
     const code = 'import { ViewModule } from "view";\nexport const app = [ViewModule];\n';
     const linked = await new Linker(store).link(
+        "browser",
         [await app(store, code, platformImage, crypto)],
         [base],
     );
@@ -705,9 +754,10 @@ test("leave a stylesheet off a page importing an empty module", async () => {
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const platformImage = await platform(store, VIEW, crypto);
-    const base = await new Linker(store).link([platformImage], []);
+    const base = await new Linker(store).link("browser", [platformImage], []);
     const code = 'import "view/types";\nexport const app = 1;\n';
     const linked = await new Linker(store).link(
+        "browser",
         [await app(store, code, platformImage, crypto)],
         [base],
     );
@@ -723,9 +773,10 @@ test("refuse a head over other bundles below", async () => {
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const platformImage = await platform(store, VIEW, crypto);
-    const base = await new Linker(store).link([platformImage], []);
+    const base = await new Linker(store).link("browser", [platformImage], []);
     const code = 'import { ViewModule } from "view";\nexport const app = [ViewModule];\n';
     const linked = await new Linker(store).link(
+        "browser",
         [await app(store, code, platformImage, crypto)],
         [base],
     );
@@ -734,4 +785,44 @@ test("refuse a head over other bundles below", async () => {
     await expect(linked.head("@example/app", [])).rejects.toThrow(
         `head of '${linked.digest}' is invalid: bundled over '${base.digest}', not ''`,
     );
+});
+
+test("link a worker and refuse one over the limit", async () => {
+    // link a small and a 10 MB worker
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const worker = async (code: string) => {
+        const fixture = {
+            name: "worker",
+            version: "1.0.0",
+            modules: { "workerd/index.js": code },
+            exports: { ".": "workerd/index.js" },
+            imports: [],
+            stylesheets: [],
+        };
+        const build = await stored(store, fixture, "library", crypto, "workerd");
+
+        return await store.putImage(BuildImage.of(build, { [build]: {} }));
+    };
+    const small = await new Linker(store).link(
+        "workerd",
+        [await worker("export const answer = 42;\n")],
+        [],
+    );
+    const modules = await small.modules("worker", []);
+    const large = new Linker(store).link(
+        "workerd",
+        [await worker(`export const text = "${"x".repeat(10_000_000)}";\n`)],
+        [],
+    );
+
+    // read the small worker's chunk, and refuse the large one
+    const { chunk } = present(small.exports.get("worker"), "the worker's export");
+    expect(Object.fromEntries(modules)).toEqual({
+        [`${chunk}.js`]: present(small.chunks.get(chunk), "the worker's chunk").code,
+    });
+    await expect(large).rejects.toMatchObject({
+        message: "workload 'worker' is invalid: its code of '10000123' bytes exceeds '10000000'",
+    });
 });

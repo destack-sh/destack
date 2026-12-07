@@ -5,14 +5,8 @@ import type { Environment } from "@destack/environment";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildListCache, BuildReader } from "@destack/package/manifest";
 import { BuildError } from "../error/index.ts";
-import {
-    BuildAttachment,
-    BuildObject,
-    type BuildStore,
-    FileParts,
-    MAX_WRITE_BYTES,
-    PACK_BYTES,
-} from "./store.ts";
+import { type BuildStore, FileParts, MAX_WRITE_BYTES, PACK_BYTES } from "./store.ts";
+import { BuildAttachment, BuildObject } from "./object.ts";
 
 /** A build store another host serves over HTTP: has, read and write below a scope. */
 export class RemoteBuildStore {
