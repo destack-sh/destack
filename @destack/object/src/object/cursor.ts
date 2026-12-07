@@ -1,5 +1,5 @@
 import { TABLE, Change } from "@destack/db";
-import type { Cursor, Reconciliation, Transaction } from "@destack/db/database";
+import type { Cursor, CursorBatch, Reconciliation, Transaction } from "@destack/db/database";
 import type { Event } from "@destack/event";
 import { Duration, schema } from "@destack/schema";
 import type { ObjectType } from "./object.ts";
@@ -48,8 +48,8 @@ export class ObjectCursor implements Cursor {
     readonly name: string;
     /** The type's events table, whose appends the cursor takes. */
     readonly tables: readonly [ObjectType["table"]];
-    /** How long its first untaken event waits before it takes the page, in milliseconds. */
-    readonly batch: number;
+    /** When it takes its untaken events: once the first waited its batch duration. */
+    readonly batch: CursorBatch;
     /** Whether it claims pages, as every host serving the events table reads them. */
     readonly isClaimed = true;
     /** The store serving the events. */
@@ -74,7 +74,9 @@ export class ObjectCursor implements Cursor {
         // name its checkpoint by the type's events table, unique per type, and the cursor
         this.name = `${object.table[TABLE].sqlName}/${name}`;
         this.tables = [object.table];
-        this.batch = options.batch === undefined ? 0 : Duration.milliseconds(options.batch);
+        this.batch = {
+            age: options.batch === undefined ? 0 : Duration.milliseconds(options.batch),
+        };
         this.#store = store;
         this.#object = object;
         this.#read = read;
