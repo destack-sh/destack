@@ -18,6 +18,9 @@ const OUTPUT = dirname(fileURLToPath(import.meta.url));
 /** The directory holding one generated module per icon. */
 const ICONS = join(OUTPUT, "icon");
 
+/** The directory of the icons' SVG files. */
+const DRAWINGS = join(OUTPUT, "drawing");
+
 /** The module with every icon, its categories and its search words. */
 const ICONS_LIST = join(OUTPUT, "icons.ts");
 
@@ -72,13 +75,15 @@ async function generate(files: FileSystem): Promise<void> {
         `/** Every Phosphor icon's name, in name order. */\nexport const ICON_NAMES = [\n${names.map((name) => `    ${JSON.stringify(name)},\n`).join("")}] as const;\n`,
     );
 
-    // replace the icon modules, dropping icons Phosphor removed
-    if (await files.exists(ICONS)) {
-        await files.remove(ICONS, { recursive: true });
+    // replace the modules and SVG files
+    for (const directory of [ICONS, DRAWINGS]) {
+        if (await files.exists(directory)) {
+            await files.remove(directory, { recursive: true });
+        }
+        await files.mkdir(directory);
     }
-    await files.mkdir(ICONS);
 
-    // write each icon's bodies, rejecting an icon a weight misses
+    // write each icon's SVG file, refusing a missing weight
     for (const name of names) {
         const entries = WEIGHTS.map((weight, index) => {
             const body = bodies[index]?.get(name);
@@ -86,9 +91,19 @@ async function generate(files: FileSystem): Promise<void> {
                 throw new Error(`the '${weight}' weight has no '${name}' icon`);
             }
 
-            return `    ${weight}: ${JSON.stringify(body)},\n`;
+            return [weight, body] as const;
         });
-        const source = `import type { IconDrawing } from "../../icon/icon.ts";\n\n/** The SVG body of the ${name} icon in each weight. */\nconst icon: IconDrawing = {\n${entries.join("")}};\n\nexport default icon;\n`;
+        const symbols = entries.map(
+            ([weight, body]) => `<symbol id="${weight}" viewBox="0 0 256 256">${body}</symbol>`,
+        );
+        const drawing = `<svg xmlns="http://www.w3.org/2000/svg">${symbols.join("")}</svg>\n`;
+        await files.writeTextFile(join(DRAWINGS, `${name}.svg`), drawing);
+
+        // write its module
+        const properties = entries.map(
+            ([weight, body]) => `    ${weight}: ${JSON.stringify(body)},\n`,
+        );
+        const source = `import type { IconDrawing } from "../../icon/icon.ts";\n\n/** The SVG body of the ${name} icon in each weight. */\nconst icon: IconDrawing = {\n${properties.join("")}};\n\nexport default icon;\n`;
         await writeModule(files, join(ICONS, `${name}.ts`), source);
     }
 }

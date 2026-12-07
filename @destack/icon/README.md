@@ -8,23 +8,23 @@ Name Phosphor icons and packages' own icons, and store their drawings, each load
 Declarations validate icons against it, and `@destack/ui` draws them.
 
 1. **Names**: validate an icon in a declaration with `IconName`, a Phosphor name or an `IconReference`.
-2. **Drawings**: load a Phosphor icon's `IconDrawing` by name with `IconDrawing.load`.
+2. **Drawings**: import a Phosphor icon's `IconDrawing`, or find its SVG file with `IconDrawing.url`.
 3. **Declared icons**: declare a package's own icon with `defineIcon`, and draw it from an `IconLibrary`.
 4. **Catalog**: list every Phosphor icon with its categories and search words with `ICONS`.
 
-For example, this is how you validate an icon, load its drawing, declare an icon and find the icons about money.
+For example, this is how you validate an icon, declare an icon from a drawing and find the icons about money.
 
 ```ts
-import { IconDrawing, PhosphorIconName } from "@destack/icon";
+import { PhosphorIconName } from "@destack/icon";
 import { defineIcon } from "@destack/icon/declare";
 import { ICONS } from "@destack/icon/icons";
+import bookOpen from "@destack/icon/phosphor/book-open";
 
-// validate the icon a type declares, and load its drawing on first use
-const name = PhosphorIconName.parse("book-open");
-export const drawing = await IconDrawing.load(name);
+// validate the icon a type declares
+export const name = PhosphorIconName.parse("book-open");
 
-// declare the package's own icon from that drawing
-export const book = defineIcon({ name: "book", weights: drawing });
+// declare an icon from a drawing
+export const book = defineIcon({ name: "book", weights: bookOpen });
 
 // find the icons a picker shows for money
 export const money = ICONS.filter((icon) =>
@@ -56,7 +56,7 @@ Each form has its own schema.
 ### Drawings
 
 `IconDrawing` is one icon's SVG body in each `IconWeight`, such as `"bold"`.
-Each Phosphor icon has its own module, `@destack/icon/phosphor/<name>`.
+Each Phosphor icon has a module, `@destack/icon/phosphor/<name>`, and an SVG file at `IconDrawing.url(name)`.
 
 ```ts
 import type { IconDrawing } from "@destack/icon";
@@ -101,8 +101,8 @@ export const found = ICONS.filter((icon) => icon.tags.some((tag) => tag === "sav
 
 Iconify names an icon by a `prefix:name` string and ships each set as one JSON file, while `@destack/icon` names a package's icon by an `IconReference`.
 
-| Iconify              | `@destack/icon`            | Difference                                       |
-| -------------------- | -------------------------- | ------------------------------------------------ |
-| `"mdi:home"`         | `{ package, name }`        | The package is the declaring package, by its id. |
-| one body per icon    | an `IconDrawing` per icon  | Each icon has a body in each of the six weights. |
-| a set loaded at once | a module per Phosphor icon | A page loads only the icons it draws.            |
+| Iconify              | `@destack/icon`           | Difference                                       |
+| -------------------- | ------------------------- | ------------------------------------------------ |
+| `"mdi:home"`         | `{ package, name }`       | The package is the declaring package, by its id. |
+| one body per icon    | an `IconDrawing` per icon | Each icon has a body in each of the six weights. |
+| a set loaded at once | a file per Phosphor icon  | A page loads only the icons it draws.            |

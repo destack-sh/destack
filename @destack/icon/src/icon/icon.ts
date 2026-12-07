@@ -1,13 +1,16 @@
 import { schema } from "@destack/schema";
 import type { PhosphorIconName } from "../name/name.ts";
 
+/** The directory of the Phosphor icons' SVG files. */
+const DRAWINGS = new URL("../phosphor/drawing/", import.meta.url);
+
 /** The stroke weight or style an icon is drawn in. */
 export type IconWeight = "thin" | "light" | "regular" | "bold" | "fill" | "duotone";
 
 /** The SVG body of one icon in each weight. */
 export type IconDrawing = Readonly<Record<IconWeight, string>>;
 
-/** The SVG body of one icon in each weight, and how to load a Phosphor icon's by name. */
+/** The SVG body of one icon in each weight. */
 export const IconDrawing = Object.assign(
     schema.object({
         /** The thinnest strokes. */
@@ -24,25 +27,12 @@ export const IconDrawing = Object.assign(
         duotone: schema.string(),
     }),
     {
-        /** Load a Phosphor icon's drawing from its own module, one chunk per icon. */
-        async load(name: PhosphorIconName): Promise<IconDrawing> {
-            // import the module the name selects and require its drawing
-            const module: unknown = await import(`../phosphor/icon/${name}.ts`);
-            if (!isIconModule(module)) {
-                throw new TypeError(`icon module without a drawing: '${name}'`);
-            }
+        /** Read the URL of a Phosphor icon's SVG file. */
+        url(name: PhosphorIconName): URL {
+            // NOTE #Robustness: Vite drops a directory URL's trailing slash, vitejs/vite#24352
+            const directory = DRAWINGS.href.endsWith("/") ? DRAWINGS.href : `${DRAWINGS.href}/`;
 
-            return module.default;
+            return new URL(`${name}.svg`, directory);
         },
     },
 );
-
-/** Check that a value is a generated icon module, which always exports its drawing by default. */
-function isIconModule(value: unknown): value is { readonly default: IconDrawing } {
-    return (
-        typeof value === "object" &&
-        value !== null &&
-        "default" in value &&
-        typeof value.default === "object"
-    );
-}
