@@ -2047,11 +2047,14 @@ export class ObjectStore {
                 return `the chain of ${this.scope} is pending`;
             }
 
-            // require each gating replica synced, its later subscriptions applying as it catches up
+            // require each gating replica synced at its current subscription
             const replicas = new sync.ReplicaSet(database);
-            for (const { name, scope } of await this.sink.gates()) {
+            for (const subscription of await this.sink.gates()) {
+                const { name, scope } = subscription;
                 if (!(await replicas.isSynced(name, scope))) {
                     return `the replica ${name} of ${scope} has not synced`;
+                } else if (!(await replicas.isCurrent(subscription))) {
+                    return `the replica ${name} of ${scope} is not current`;
                 }
             }
 
