@@ -1308,7 +1308,7 @@ interface EntryShape {
     readonly tables: "listed" | "every";
     /** Whether the read keeps the listed scopes only. */
     readonly isScoped: boolean;
-    /** Whether the read keeps one row's changes. */
+    /** Whether the read selects one row's changes. */
     readonly isKeyed: boolean;
     /** A page up to a limit, or the rest of one transaction. */
     readonly part: "page" | "rest";
@@ -1366,7 +1366,7 @@ function entryRead(shape: EntryShape): Statement {
     );
 }
 
-/** Keep the entries of one row key. */
+/** Match the entries of one row key. */
 function keyed(key: SQLWrapper): SQLWrapper {
     return dialectSQL({
         sqlite: sql`AND key = json(${key})`,
