@@ -145,7 +145,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         simulation: Simulation,
         testContext: TestContext | undefined,
     ): Promise<BrowserViewDriver> {
-        // open a page in the run's Chromium, signed in for a space
+        // open a page in the run's Chromium with clipboard access, signed in for a space
         const { clock } = testHost();
         const opened = clock.now();
         const host = inject("host");
@@ -154,6 +154,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         const context = await browser.newContext({
             viewport: VIEWPORT,
             hasTouch: kind === "touch",
+            permissions: ["clipboard-read", "clipboard-write"],
             ...(host.kind === "space" ? { storageState: host.storage } : {}),
         });
         if (host.kind === "space") {
