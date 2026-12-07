@@ -9,7 +9,7 @@ import { schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users, userName } from "../../tests/fixture/user.ts";
-import { reportError } from "@destack/object";
+import { CallError } from "@destack/object";
 import { testCallKey } from "@destack/object/test";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { createRouterClient } from "@destack/object/server";
@@ -169,7 +169,7 @@ function reported(
 ): Promise<"done" | readonly [string, string, string]> {
     return refusal(
         pending.catch((error: unknown) => {
-            throw reportError(error, world.telemetry);
+            throw CallError.report(error, world.telemetry);
         }),
     );
 }

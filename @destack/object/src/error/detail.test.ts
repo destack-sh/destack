@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { testSimulation } from "../test/index.ts";
 import { RetryAfter } from "./detail.ts";
 import { ObjectError } from "./error.ts";
-import { reportError } from "./report.ts";
+import { CallError } from "./call.ts";
 
 test("roundtrip wait headers", () => {
     // write a wait of one and a half seconds, and data without a wait
@@ -29,7 +29,7 @@ test("roundtrip wait headers", () => {
 test("attach waits to headers", async () => {
     // answer a limited call as a procedure does: its call error as JSON, without the header
     const { telemetry } = testSimulation().environment("test");
-    const limited = reportError(
+    const limited = CallError.report(
         ObjectError.of("RATE_EXHAUSTED", "call rate exceeds its limit", {
             data: { retryAfter: 1500 },
         }),

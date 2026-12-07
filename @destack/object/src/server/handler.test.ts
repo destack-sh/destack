@@ -4,7 +4,7 @@ import { DatabaseError } from "@destack/db";
 import { schema } from "@destack/schema";
 import { expect, single, test, refusal } from "@destack/test";
 import { createClient } from "../client/index.ts";
-import { conceal, CallError } from "../error/index.ts";
+import { CallError } from "../error/index.ts";
 import { Health } from "./health.ts";
 import { Procedure, eventIterator } from "../procedure/index.ts";
 import { fixturePackage } from "../test/fixture.ts";
@@ -14,7 +14,6 @@ import { Simulation } from "@destack/environment/simulation";
 import { FileSystemError } from "@destack/environment";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
-import { reportError } from "../error/report.ts";
 import { testSimulationOptions } from "@destack/test/world";
 
 /** Hide the notes from carol, and refuse everyone else but alice. */
@@ -34,7 +33,7 @@ const authorize: NonNullable<
         permission.type === "notes" &&
         permission.name === "read";
     if (state.caller === "carol") {
-        throw conceal(denial, "no notes");
+        throw CallError.conceal(denial, "no notes");
     } else if (state.caller !== "alice" || access.authentication !== "identity" || !isNotesRead) {
         throw denial;
     }
@@ -584,7 +583,7 @@ test("capture unknown failures once", async ({ onTestFinished }) => {
         () => undefined,
         (error: unknown) => error,
     );
-    const reported = reportError(answered, telemetry);
+    const reported = CallError.report(answered, telemetry);
 
     // capture the failure in the server only
     expect([captured, reported.status, reported.message]).toEqual([

@@ -7,7 +7,7 @@ import { earliest, type Authorizer, type Reader, type Access } from "@destack/ac
 import { and, Key, listed, or, sql, TABLE, type SQL, type Row } from "@destack/db";
 import { Snapshot, type Transaction } from "@destack/db/database";
 import { schema, zip } from "@destack/schema";
-import { conceal, CallError } from "../error/call.ts";
+import { CallError } from "../error/index.ts";
 import type { MethodContext } from "../method/context.ts";
 import { EventLog } from "../query/event.ts";
 import type { StoreExecution } from "../method/execution.ts";
@@ -398,7 +398,7 @@ export class Authorization extends access.Authorization {
             { data: access.PermissionReference.denial(permission, target, context.caller.subject) },
         );
         if (!isReadable) {
-            throw conceal(denial, `${object.name} '${id}' not found`);
+            throw CallError.conceal(denial, `${object.name} '${id}' not found`);
         }
 
         // refuse a reader waiting for approvals, else deny it

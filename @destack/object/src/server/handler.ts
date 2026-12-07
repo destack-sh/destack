@@ -1,6 +1,5 @@
 import type { Environment } from "@destack/environment";
-import { isCallError } from "../error/call.ts";
-import { reportError } from "../error/report.ts";
+import { CallError } from "../error/index.ts";
 import { ObjectError } from "../error/error.ts";
 import { OpenAPIHandler, type OpenAPIHandlerOptions } from "@orpc/openapi/fetch";
 import { StandardRPCHandler } from "@orpc/server/standard";
@@ -161,7 +160,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
                     try {
                         return await call.next();
                     } catch (error) {
-                        throw isCallError(error) ? error : reportError(error, telemetry);
+                        throw CallError.is(error) ? error : CallError.report(error, telemetry);
                     }
                 });
             },

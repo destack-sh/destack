@@ -1,7 +1,7 @@
 import { CALLER_HEADER } from "@destack/access";
 import { ServerPeer } from "@orpc/standard-server-peer";
 import type { StandardRequest, StandardResponse } from "@orpc/standard-server";
-import { reportError } from "../error/report.ts";
+import { CallError } from "../error/index.ts";
 import { BOOKMARK_HEADER } from "../procedure/bookmark.ts";
 import { present, schema } from "@destack/schema";
 import { PackageId } from "@destack/package";
@@ -87,7 +87,7 @@ export class ObjectConnectionServer {
             .catch((error: unknown) => {
                 // report a failed call, but not one still running as the socket closed, which its closing peer rejects
                 if (!this.#closed.signal.aborted) {
-                    reportError(error, this.#telemetry);
+                    CallError.report(error, this.#telemetry);
                 }
             });
         this.#track(handled);

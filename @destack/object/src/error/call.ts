@@ -7,9 +7,13 @@ import {
 } from "@orpc/client";
 import { type MaybeOptionalOptions, resolveMaybeOptionalOptions } from "@orpc/shared";
 
-import { JsonValue, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
+import type { Environment } from "@destack/environment";
+import { recordSpanException, TelemetryScope, trace } from "@destack/telemetry";
+import { ValidationError } from "@orpc/contract";
 import {
     DomainError,
+    FamilyError,
     CALL_ERROR_STATUSES,
     Failure,
     type CallErrorCode,
@@ -18,6 +22,7 @@ import {
 } from "@destack/error";
 import type {} from "@destack/package/import-meta";
 import { PartitionRoute, RetryAfter, ScopeMove } from "./detail.ts";
+import { refuseInput } from "./error.ts";
 
 /** The failures every procedure declares to oRPC, by status alone, keeping a thrown one as is. */
 export const DECLARED_ERRORS = {
@@ -217,7 +222,7 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
         // take a call error as it is, and an oRPC failure as HTTP's with the failure it reports
         if (error instanceof CallError) {
             return error;
-        } else if (isCallError(error)) {
+        } else if (CallError.is(error)) {
             return new CallError(error.code, {
                 reason: error.code,
                 domain: HTTP_DOMAIN,
@@ -242,32 +247,83 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
 
         return undefined;
     }
-}
 
-/** Report whether a value is a call error, of any code and data. */
-export function isCallError(value: unknown): value is ORPCError<string, unknown> {
-    return value instanceof ORPCError;
-}
+    /** Convert a failure to an error safe for clients. */
+    static report(error: unknown, telemetry: Environment["telemetry"]): CallError<string, unknown> {
+        // read the call error
+        const failure = CallError.of(error);
 
-/** Hide a denial from the caller as a missing resource. */
-export function conceal(denial: Error, message: string): CallError<"NOT_FOUND", unknown> {
-    return CallError.http("NOT_FOUND", {
-        message,
-        cause: denial,
-    });
-}
+        // describe invalid input by its issues
+        if (
+            failure !== undefined &&
+            failure.code === "BAD_REQUEST" &&
+            failure.cause instanceof ValidationError
+        ) {
+            return present(
+                CallError.of(refuseInput(failure.cause.data, failure.cause.issues)),
+                "the call error of invalid input",
+            );
+        }
+        // pass on refusals, except a host family's
+        else if (
+            failure !== undefined &&
+            failure.code !== "INTERNAL_SERVER_ERROR" &&
+            !(error instanceof FamilyError && error.audience === "host")
+        ) {
+            return failure;
+        }
 
-/** Read the denial of a failure: itself for a 401 or 403, the cause of a concealed one. */
-export function findDenial(failure: unknown): ORPCError<string, unknown> | undefined {
-    // take a refusal of access, or follow a call error a missing resource conceals to its cause
-    const known = CallError.of(failure);
-    if (known === undefined) {
-        return undefined;
-    } else if (known.status === 401 || known.status === 403) {
-        return known;
-    } else if (known.status === 404 && failure instanceof Error) {
-        return findDenial(failure.cause);
+        // capture and hide unexpected failures
+        const span = trace.getSpan(telemetry.context.active());
+        if (span !== undefined) {
+            recordSpanException(span, error);
+        }
+        TelemetryScope.of(import.meta.destack.package, telemetry).captureException(error, {
+            isEscaped: true,
+        });
+
+        // return the trace for operators
+        const traceId = span?.spanContext().traceId;
+
+        return CallError.http("INTERNAL_SERVER_ERROR", {
+            message: "internal server error",
+            cause: error,
+            ...(traceId === undefined ? {} : { data: { traceId } }),
+        });
     }
 
-    return undefined;
+    /** Answer a failure as a response. */
+    static response(error: unknown, telemetry: Environment["telemetry"]): Response {
+        // answer the reported error with its status
+        const reported = CallError.report(error, telemetry);
+        const response = Response.json(reported.toJSON(), { status: reported.status });
+        RetryAfter.write(response.headers, reported.data);
+
+        return response;
+    }
+
+    /** Hide a denial as a missing resource. */
+    static conceal(denial: Error, message: string): CallError<"NOT_FOUND", unknown> {
+        return CallError.http("NOT_FOUND", { message, cause: denial });
+    }
+
+    /** Find the denial in a failure. */
+    static denial(failure: unknown): ORPCError<string, unknown> | undefined {
+        // take a 401 or 403, or follow a concealed one
+        const known = CallError.of(failure);
+        if (known === undefined) {
+            return undefined;
+        } else if (known.status === 401 || known.status === 403) {
+            return known;
+        } else if (known.status === 404 && failure instanceof Error) {
+            return CallError.denial(failure.cause);
+        }
+
+        return undefined;
+    }
+
+    /** Report whether a value is a call error. */
+    static is(value: unknown): value is ORPCError<string, unknown> {
+        return value instanceof ORPCError;
+    }
 }

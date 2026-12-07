@@ -9,7 +9,7 @@ import { type Authentication, Caller, Credential, LinkSecret } from "@destack/ac
 import type { ResourceContext } from "@destack/resource/context";
 import type { ProcedureRouter } from "../procedure/index.ts";
 
-import { refusal, reportError } from "../error/report.ts";
+import { CallError } from "../error/index.ts";
 import { RetryAfter } from "../error/detail.ts";
 import {
     LINK_SECRET_HEADER,
@@ -120,7 +120,7 @@ export class Server implements AsyncDisposable {
         if (this.#handler.connections === undefined) {
             for (const id of this.#connections.keys()) {
                 this.#end(id).catch((error: unknown) =>
-                    reportError(error, this.#options.environment.telemetry),
+                    CallError.report(error, this.#options.environment.telemetry),
                 );
             }
         }
@@ -155,7 +155,7 @@ export class Server implements AsyncDisposable {
             if (error === server.#starting.signal.reason) {
                 return;
             }
-            reportError(error, options.environment.telemetry);
+            CallError.report(error, options.environment.telemetry);
             if (!server.#starting.signal.aborted) {
                 const message = error instanceof Error ? error.message : String(error);
                 server.health.set("down", `the server failed: ${message}`);
@@ -214,7 +214,7 @@ export class Server implements AsyncDisposable {
         // refuse a request while not serving
         const refused = this.health.refusal();
         if (refused !== undefined) {
-            return this.#headers(refusal(refused, this.#options.environment.telemetry));
+            return this.#headers(CallError.response(refused, this.#options.environment.telemetry));
         }
 
         // pass cancellation across the response
@@ -247,7 +247,7 @@ export class Server implements AsyncDisposable {
             }
 
             // answer the failure as a refusal, with when to retry
-            return this.#headers(refusal(error, this.#options.environment.telemetry));
+            return this.#headers(CallError.response(error, this.#options.environment.telemetry));
         }
     }
 

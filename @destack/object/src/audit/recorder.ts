@@ -16,7 +16,7 @@ import {
 } from "@destack/schema";
 import { Outcome } from "@destack/sync";
 import { Failure } from "@destack/error";
-import { findDenial, CallError } from "../error/call.ts";
+import { CallError } from "../error/index.ts";
 import { AccessContext, Credential } from "@destack/access";
 import type { ProcedureAudit, ProcedureContext } from "../server/procedure.ts";
 import { trace, isSpanContextValid } from "@destack/telemetry";
@@ -193,7 +193,7 @@ export class AuditRecorder {
     static outcome(error: unknown): Exclude<Outcome, { kind: "success" }> {
         // read the call error a failure is or has
         const known = CallError.of(error);
-        const denial = known === undefined ? undefined : findDenial(known);
+        const denial = known === undefined ? undefined : CallError.denial(known);
 
         // report rejected access as a denial
         if (denial !== undefined) {

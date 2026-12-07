@@ -16,7 +16,6 @@ import { TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 
 import type { Fetch } from "../declare/fetch.ts";
-import { reportError } from "../error/report.ts";
 import { REFUSAL_PROTOCOL } from "../replica/connection.ts";
 import { CallFrame } from "../replica/frame.ts";
 import type { Voucher } from "../server/http.ts";
@@ -674,7 +673,7 @@ export class HibernationHost {
         try {
             return CallFrame.forward(message, await vouching.voucher(call));
         } catch (error) {
-            return CallFrame.refuse(message, reportError(error, this.#telemetry));
+            return CallFrame.refuse(message, CallError.report(error, this.#telemetry));
         }
     }
 

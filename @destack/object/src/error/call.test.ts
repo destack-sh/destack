@@ -1,8 +1,9 @@
 import { ORPCError } from "@orpc/client";
 import { expect, test } from "@destack/test";
 import { schema } from "@destack/schema";
-import { CallError, findDenial } from "./call.ts";
+import { CallError } from "./call.ts";
 import { ObjectError } from "./error.ts";
+import { testSimulation } from "../test/index.ts";
 
 /** The machine a misdirected answer moves the scope to. */
 const MOVED = schema.identifier("machine").parse("machine-01996ab0-0000-7000-8000-0000000000e1");
@@ -109,15 +110,39 @@ test("find concealed denials", () => {
     const missing = ObjectError.of("SCOPE_NOT_FOUND", "scope space-2 not found");
 
     // read the concealed refusal as the denial, and nothing for the plain missing scope
-    const found = CallError.of(findDenial(concealed));
+    const found = CallError.of(CallError.denial(concealed));
     expect([
         found === undefined ? undefined : [found.code, found.message],
-        findDenial(missing),
+        CallError.denial(missing),
     ]).toEqual([
         [
             "FORBIDDEN",
             "permission 'node.read' is forbidden: user 'universe/user-1' cannot read node 'space-1/node-1'",
         ],
         undefined,
+    ]);
+});
+
+test("set Retry-After", () => {
+    // answer two refusals
+    const { telemetry } = testSimulation().environment("test");
+    const limited = CallError.response(
+        ObjectError.of("RATE_EXHAUSTED", "call rate exceeds its limit", {
+            data: { retryAfter: 1500 },
+        }),
+        telemetry,
+    );
+    const missing = CallError.response(
+        ObjectError.of("DATABASE_UNAVAILABLE", "database is unavailable: restarting"),
+        telemetry,
+    );
+
+    // round waits up to whole seconds
+    expect([
+        [limited.status, limited.headers.get("retry-after")],
+        [missing.status, missing.headers.get("retry-after")],
+    ]).toEqual([
+        [429, "2"],
+        [503, null],
     ]);
 });

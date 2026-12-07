@@ -15,7 +15,7 @@ import { startTelemetry } from "@destack/telemetry/worker";
 import type {} from "@destack/package/import-meta";
 import type { Alarm } from "@destack/db/database";
 
-import { refusal } from "../error/report.ts";
+import { CallError } from "../error/index.ts";
 import {
     type WorkloadRunnerOptions,
     SOCKET_PATH,
@@ -174,7 +174,7 @@ export class DurableObjectRunner {
 
             return await running.fetch(request);
         } catch (error) {
-            return refusal(error, this.#runner.environment.telemetry);
+            return CallError.response(error, this.#runner.environment.telemetry);
         }
     }
 

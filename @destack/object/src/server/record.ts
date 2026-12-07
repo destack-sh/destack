@@ -22,7 +22,7 @@ import {
     zip,
 } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
-import { conceal, CallError } from "../error/call.ts";
+import { CallError } from "../error/index.ts";
 import { ObjectError } from "../error/error.ts";
 import { MethodContext, RecordedRow } from "../method/context.ts";
 import { TextSpan } from "../sequence/index.ts";
@@ -918,7 +918,7 @@ export const RecordExecution = {
             { data: PermissionReference.denial(permission, target, caller) },
         );
         if (!isReadable) {
-            throw conceal(denial, `${context.object.name} not found`);
+            throw CallError.conceal(denial, `${context.object.name} not found`);
         }
 
         // refuse a reader waiting for the approvals a grant or a role asks, else deny it

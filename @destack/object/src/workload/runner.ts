@@ -18,7 +18,7 @@ import type {} from "@destack/package/import-meta";
 import { BuildLayer, type BuildReader } from "@destack/package/manifest";
 import type { Package } from "../declare/package.ts";
 
-import { refusal } from "../error/report.ts";
+import { CallError } from "../error/index.ts";
 import { Egress } from "../declare/egress.ts";
 import { Exchange } from "@destack/access/token";
 import { ObjectConnection } from "../replica/connection.ts";
@@ -354,7 +354,7 @@ export class WorkloadRunner implements AsyncDisposable {
         // refuse a request without the host's secret before anything serves it
         if (request.headers.get("authorization") !== `Bearer ${this.start.secret}`) {
             return Promise.resolve(
-                refusal(
+                CallError.response(
                     ObjectError.of(
                         "HOST_SECRET_UNAUTHENTICATED",
                         "authentication required: host secret does not match",
@@ -403,7 +403,7 @@ export class WorkloadRunner implements AsyncDisposable {
         }
         // answer a refusal as it is
         catch (error) {
-            return refusal(error, this.#telemetry);
+            return CallError.response(error, this.#telemetry);
         }
     }
 
@@ -433,7 +433,7 @@ export class WorkloadRunner implements AsyncDisposable {
         try {
             return await this.instance.requireHandler(kind).fetch(request);
         } catch (error) {
-            return refusal(error, this.#telemetry);
+            return CallError.response(error, this.#telemetry);
         }
     }
 

@@ -4,8 +4,7 @@ import type { Context } from "@orpc/server";
 import { AsyncIteratorClass } from "@orpc/shared";
 import type { ProcedureAccess } from "../procedure/index.ts";
 import type { HandlerOptions } from "./handler.ts";
-import { findDenial, CallError } from "../error/index.ts";
-import { reportError } from "../error/report.ts";
+import { CallError } from "../error/index.ts";
 
 /** The context of one call of a procedure, as the server runs it. */
 export interface ProcedureContext<State extends Context> {
@@ -46,7 +45,7 @@ export const ProcedureContext = {
                 await options.authorize(context);
             }
         } catch (error) {
-            const failure = reportError(error, options.environment.telemetry);
+            const failure = CallError.report(error, options.environment.telemetry);
             if (audit) {
                 await recordAudit(
                     { context: context, outcome: auditOutcome(failure), error: failure },
@@ -62,7 +61,7 @@ export const ProcedureContext = {
         try {
             result = await next();
         } catch (error) {
-            const failure = reportError(error, options.environment.telemetry);
+            const failure = CallError.report(error, options.environment.telemetry);
             if (audit) {
                 await recordAudit(
                     { context: context, outcome: auditOutcome(failure), error: failure },
@@ -118,7 +117,7 @@ function streamProcedure<State extends Context>(
 
                 return result;
             } catch (error) {
-                const reported = reportError(error, options.environment.telemetry);
+                const reported = CallError.report(error, options.environment.telemetry);
                 failure = reported;
                 outcome = auditOutcome(reported);
                 throw reported;
@@ -133,7 +132,7 @@ function streamProcedure<State extends Context>(
             } catch (error) {
                 outcome = "failure";
                 failure = error;
-                throw reportError(error, options.environment.telemetry);
+                throw CallError.report(error, options.environment.telemetry);
             } finally {
                 if (audit) {
                     await recordAudit(
@@ -162,13 +161,13 @@ async function recordAudit<State extends Context>(
                 ? new AggregateError([event.error, error], "procedure failure audit failed")
                 : error;
 
-        throw reportError(failure, telemetry);
+        throw CallError.report(failure, telemetry);
     }
 }
 
 /** Classify a failure as a denial, concealed or not, or a failure. */
 function auditOutcome(failure: CallError<string, unknown>): "denied" | "failure" {
-    return findDenial(failure) === undefined ? "failure" : "denied";
+    return CallError.denial(failure) === undefined ? "failure" : "denied";
 }
 
 /** Report whether a procedure's result is a stream. */
