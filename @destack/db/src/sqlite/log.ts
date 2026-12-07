@@ -11,7 +11,7 @@ const JSON_PAIR_LIMIT = Math.floor((FUNCTION_ARGUMENT_LIMIT - 1) / 2);
 
 /** The SQLite log: its tables and a table's change triggers. */
 export const sqliteLog: LogDialect = {
-    version: 5,
+    version: 6,
     create: (namespace) => createSQLiteLog(namespace),
     install: (table, description, namespace) =>
         sqliteLogTriggers(table, description, (name) => quote(relation(name, namespace))),
@@ -46,6 +46,7 @@ function createSQLiteLog(namespace?: string): readonly string[] {
             results TEXT
         )`,
         `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_scope`)} ON ${log}(scope, sequence)`,
+        `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_history`)} ON ${log}("table", key, sequence) WHERE kind = 'change' AND retention = 'history'`,
         `CREATE UNIQUE INDEX IF NOT EXISTS ${name(`${LOG}_request`)} ON ${log} (caller, request) WHERE request IS NOT NULL`,
         `CREATE TABLE IF NOT EXISTS ${name(LOG_START)} (
             "table" TEXT PRIMARY KEY,

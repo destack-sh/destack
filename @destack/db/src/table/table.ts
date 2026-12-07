@@ -706,6 +706,15 @@ export class TableDefinition<
                 );
             }
 
+            // find the rows holding a log position by its sequence
+            if (definition.isPosition === true) {
+                constraints.push(
+                    new Index(`${this.name}_${definition.name}_sequence`, false, [
+                        column.sequence(dialect),
+                    ]),
+                );
+            }
+
             // expand references once every table is declared
             const reference = definition.reference;
             if (reference !== undefined) {

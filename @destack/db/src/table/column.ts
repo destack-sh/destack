@@ -1,4 +1,4 @@
-import { SQL, type SQLWrapper } from "../sql/index.ts";
+import { SQL, sql, type SQLWrapper } from "../sql/index.ts";
 import { assertNever } from "../error/error.ts";
 import { Digest, schema, type Identifier, type JsonValue } from "@destack/schema";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -108,6 +108,15 @@ export class Column<
     /** Report whether a column's values are their JSON form and parameter. */
     static isPlain(column: Column): boolean {
         return PLAIN_KINDS.has(column.definition.kind);
+    }
+
+    /** Read the log sequence of a position column's values, as the column's index keys it. */
+    sequence(dialect: Dialect): SQL {
+        const name = sql.identifier(this.definition.name);
+
+        return dialect === "sqlite"
+            ? sql`CAST(json_extract(${name}, '$.sequence') AS INTEGER)`
+            : sql`((${name} ->> 'sequence')::BIGINT)`;
     }
 
     /** List the blobs a column's value references: one, a list or a map, else none. */
@@ -324,6 +333,8 @@ export interface ColumnDefinition<
     };
     /** The value is the digest of a blob in the partition's blob store, or a list of them. */
     readonly blob?: BlobOptions;
+    /** The value is a log position, whose rows the history tables keep while a row has it. */
+    readonly isPosition?: true;
     /** The protection: sensitive values stay in the row and out of the log. */
     readonly classification?: "sensitive";
     /** How a sensitive value is encrypted, absent for an opaque copy of encrypted text. */
@@ -512,6 +523,8 @@ export function boolean(name: string): ColumnBuilder<ColumnDefinitionOf<boolean,
 export interface JsonOptions {
     /** The dotted path to the digests of blobs in an object, which undo can restore. */
     readonly blobs?: string;
+    /** Whether the value is a log position, whose rows the history tables keep. */
+    readonly isPosition?: true;
 }
 
 /** Define JSON validated on write and read back as stored, migrated as its schema changes. */
@@ -524,6 +537,7 @@ export function json<Value extends JsonValue>(
         name,
         kind: "json",
         ...(options.blobs === undefined ? {} : { blob: { path: options.blobs } }),
+        ...(options.isPosition === true ? { isPosition: true as const } : {}),
         types: { sqlite: "text", postgresql: "jsonb" },
         schema: validator,
         json: validator,

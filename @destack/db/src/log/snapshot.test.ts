@@ -5,7 +5,7 @@ import { defineTable, type Select } from "../table/table.ts";
 import type { Row } from "../table/row.ts";
 import { integer, text } from "../table/column.ts";
 import { Order } from "../query/order.ts";
-import type { LogPosition } from "./position.ts";
+import { LogColumn, LogPosition } from "./position.ts";
 import type { Visibility } from "./snapshot.ts";
 import { Key } from "../query/key.ts";
 import { testSimulation } from "@destack/test/world";
@@ -34,7 +34,7 @@ const item = defineTable(
     { log: {} },
 );
 
-/** Revisions whose changes survive compaction. */
+/** Revisions whose changes at bookmarked positions survive compaction. */
 const revision = defineTable(
     "snapshot_revision",
     {
@@ -47,6 +47,14 @@ const revision = defineTable(
     },
     { log: { retention: "history" } },
 );
+
+/** Named positions, whose rows compaction keeps for the history tables. */
+const bookmark = defineTable("snapshot_bookmark", {
+    /** The bookmark's key. */
+    id: text("id").primaryKey(),
+    /** The marked position. */
+    at: LogPosition.column("at").notNull(),
+});
 
 /** Numbered parts of uploads, keyed by text and an integer. */
 const part = defineTable(
@@ -199,11 +207,11 @@ test("read earlier positions", async () => {
     }
 });
 
-test("read history past compaction", async () => {
+test("read history at marks past compaction", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    const storage = await TestDatabase.create([item, revision], {
+    const storage = await TestDatabase.create([item, revision, bookmark], {
         environment: world,
         isMigrated: true,
     });
@@ -211,7 +219,7 @@ test("read history past compaction", async () => {
     const database = storage.database;
     const everything = {};
 
-    // write, take a position, change and compact
+    // write an item and a revision, then bookmark the position
     await database.transaction(
         async (transaction) =>
             await transaction
@@ -222,9 +230,25 @@ test("read history past compaction", async () => {
         transaction.insert(revision).values({ id: "r", scope: "inbox", title: "First" }).execute(),
     );
     const position = await database.log.position();
-    await database.transaction((transaction) =>
-        transaction.update(revision).set({ title: "Second" }).where(eq(revision.id, "r")).execute(),
-    );
+    const mark = (id: string, at: LogPosition) =>
+        database.transaction((transaction) =>
+            transaction.insert(bookmark).values({ id, at }).execute(),
+        );
+    await mark("first", position);
+
+    // rename the revision twice, bookmarking the second position alone
+    const rename = (title: string) =>
+        database.transaction((transaction) =>
+            transaction.update(revision).set({ title }).where(eq(revision.id, "r")).execute(),
+        );
+    await rename("Second");
+    const unmarked = await database.log.position();
+    await rename("Third");
+    const marked = await database.log.position();
+    await mark("third", marked);
+    await rename("Fourth");
+
+    // delete the item and compact
     await database.transaction((transaction) =>
         transaction.delete(item).where(eq(item.id, "a")).execute(),
     );
@@ -232,14 +256,34 @@ test("read history past compaction", async () => {
     await database.log.compact(now + 1, now);
     const snapshot = database.log.at(position);
 
-    // restore the history table and refuse the window table
+    // keep the revision's first change after each bookmarked position
+    const kept = await database.execute(
+        sql`SELECT "row" FROM ${sql.relation("__destack_log")} WHERE kind = 'change' ORDER BY sequence`,
+        schema.object({ row: schema.unknown() }),
+    );
+    expect(kept.map((entry) => LogColumn.object(entry.row, database.dialect)["title"])).toEqual([
+        "Second",
+        "Fourth",
+    ]);
+
+    // restore the history table at each bookmark, and refuse the window table and other positions
     expect(await snapshot.read(revision).findMany({ where: everything })).toEqual([
         { id: "r", scope: "inbox", title: "First" },
+    ]);
+    expect(await database.log.at(marked).read(revision).findMany({ where: everything })).toEqual([
+        { id: "r", scope: "inbox", title: "Third" },
     ]);
     expect(await refusal(snapshot.read(item).findMany({ where: everything }))).toEqual([
         "NOT_FOUND",
         "CHANGES_NOT_FOUND",
         `changes after '${position.sequence}' not found: they were compacted, so list the tables again`,
+    ]);
+    expect(
+        await refusal(database.log.at(unmarked).read(revision).findMany({ where: everything })),
+    ).toEqual([
+        "NOT_FOUND",
+        "CHANGES_NOT_FOUND",
+        `changes after '${unmarked.sequence}' not found: they were compacted, so list the tables again`,
     ]);
 
     // refuse reads after a new epoch

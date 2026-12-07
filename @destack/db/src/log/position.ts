@@ -3,6 +3,7 @@ import { type JsonValue, schema } from "@destack/schema";
 import type { Dialect } from "../dialect/dialect.ts";
 import { DatabaseError } from "../error/error.ts";
 import { LOG, LOG_EPOCH, LOG_START } from "./schema.ts";
+import { json } from "../table/column.ts";
 
 /** The log's columns, read by the driver types they return, since the log writes them all. */
 export const LogColumn = {
@@ -88,6 +89,11 @@ export type LogPosition = schema.Infer<typeof logPositionSchema>;
 
 /** A position in a log: the log, an epoch and a sequence within it. */
 export const LogPosition = Object.assign(logPositionSchema, {
+    /** Define a column of positions, whose rows the history tables keep while a row has one. */
+    column(name: string): ReturnType<typeof json<LogPosition>> {
+        return json(name, LogPosition, { isPosition: true });
+    },
+
     /** Report whether a position is later than another of the same log, refusing another log's. */
     isAfter(position: LogPosition, other: LogPosition): boolean {
         if (position.log !== other.log) {

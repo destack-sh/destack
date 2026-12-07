@@ -20,7 +20,7 @@ const NOTIFICATION_BYTES = 7_800;
 
 /** The PostgreSQL log: its tables, functions and triggers. */
 export const postgresLog: LogDialect = {
-    version: 4,
+    version: 5,
     create: () => createPostgresLog(),
     install: (table, description) => postgresLogTriggers(table, description),
     remove: (table) => [
@@ -64,6 +64,7 @@ function createLogTables(): string[] {
             results JSONB
         )`,
         `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_scope`)} ON ${quote(LOG)}(scope, sequence)`,
+        `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_history`)} ON ${quote(LOG)}("table", key, sequence) WHERE kind = 'change' AND retention = 'history'`,
         `CREATE UNIQUE INDEX IF NOT EXISTS ${quote(`${LOG}_request`)} ON ${quote(LOG)} (caller, request) WHERE request IS NOT NULL`,
         `CREATE SEQUENCE IF NOT EXISTS ${quote(`${LOG}_sequence`)}`,
         `CREATE TABLE IF NOT EXISTS ${quote(LOG_START)} (

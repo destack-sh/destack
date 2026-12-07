@@ -26,7 +26,7 @@ export const note = defineTable(
     { log: {} },
 );
 
-/** Note revisions whose changes the log retains forever. */
+/** Note revisions whose changes the log retains at the positions rows have. */
 export const revision = defineTable(
     "revision",
     {

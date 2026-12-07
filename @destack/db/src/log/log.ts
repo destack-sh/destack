@@ -4,6 +4,7 @@ import { dialectSQL, type SQL, type SQLWrapper } from "../sql/sql.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { ReplicaMark } from "../database/transaction.ts";
 import { TABLE, type RowImage, Table } from "../table/table.ts";
+import type { Column } from "../table/column.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { DatabaseError } from "../error/error.ts";
 import { SpanPath } from "@destack/environment";
@@ -137,7 +138,7 @@ export class Log {
         after: number,
         upto: number,
     ): Promise<ReadonlyMap<string, Row | null>> {
-        return imagesOf(table, await this.range({ tables: [table], after }, upto));
+        return imagesOf(table, await this.#range({ tables: [table], after }, upto, after));
     }
 
     /** Memoize images through one shared memory of each table's changes. */
@@ -148,10 +149,12 @@ export class Log {
             // read the missing changes
             const read = known.get(table) ?? { after, upto: after, changes: [] };
             const earlier =
-                after < read.after ? await this.range({ tables: [table], after }, read.after) : [];
+                after < read.after
+                    ? await this.#range({ tables: [table], after }, read.after, after)
+                    : [];
             const later =
                 upto > read.upto
-                    ? await this.range({ tables: [table], after: read.upto }, upto)
+                    ? await this.#range({ tables: [table], after: read.upto }, upto, read.after)
                     : [];
             const changes = [...earlier, ...read.changes, ...later];
             known.set(table, {
@@ -204,10 +207,24 @@ export class Log {
         selection: Omit<ChangeSelection<Definition>, "limit">,
         through: number,
     ): Promise<Change<Definition>[]> {
+        return await this.#range(selection, through, undefined);
+    }
+
+    /** Read the changes after a sequence through another, from a mark when rewinding to one. */
+    async #range<Definition extends Table>(
+        selection: Omit<ChangeSelection<Definition>, "limit">,
+        through: number,
+        rewound: number | undefined,
+    ): Promise<Change<Definition>[]> {
         const changes: Change<Definition>[] = [];
         for (let reached = selection.after; reached < through;) {
             // read the next page, with its changes through the end
-            const read = await this.read({ ...selection, after: reached });
+            const read = await this.#readTraced(
+                "own",
+                reached,
+                () => this.#read({ ...selection, after: reached }, rewound),
+                (page) => page.changes.length,
+            );
             changes.push(...read.changes.filter((change) => change.sequence <= through));
             if (read.sequence <= reached) {
                 throw DatabaseError.of(
@@ -434,7 +451,7 @@ export class Log {
         return this.#readTraced(
             "own",
             selection.after,
-            () => this.#read(selection),
+            () => this.#read(selection, undefined),
             (page) => page.changes.length,
         );
     }
@@ -442,6 +459,7 @@ export class Log {
     /** Read a page of committed changes and its bounds in one statement. */
     async #read<Definition extends Table>(
         selection: ChangeSelection<Definition>,
+        rewound: number | undefined,
     ): Promise<ChangePage<Definition>> {
         // answer an empty page when no commit since wrote the tables
         const tables = new Map(selection.tables.map((table) => [table[TABLE].sqlName, table]));
@@ -470,11 +488,12 @@ export class Log {
             compacted: LogColumn.integer(rows[0]?.["compacted"]),
         };
         const logStart = bounds.logStart;
-        const isCompacted = selection.tables.some(
-            (table) =>
-                table[TABLE].retention === "window" || table[TABLE].retention === "checkpoint",
-        );
-        if (isCompacted && selection.after < logStart) {
+        const isCompacted = selection.tables.some((table) => table[TABLE].retention !== "none");
+        if (
+            isCompacted &&
+            selection.after < logStart &&
+            !(await this.#isMarked(selection.tables, rewound))
+        ) {
             throw DatabaseError.of(
                 "CHANGES_NOT_FOUND",
                 `changes after '${selection.after}' not found: they were compacted, so list the tables again`,
@@ -1013,6 +1032,37 @@ export class Log {
         );
     }
 
+    /** Check whether a rewind reads history tables alone from a position a row has. */
+    async #isMarked(tables: readonly Table[], rewound: number | undefined): Promise<boolean> {
+        // require history tables alone
+        const isHistory = tables.every((table) => table[TABLE].retention === "history");
+        if (rewound === undefined || !isHistory) {
+            return false;
+        }
+
+        // find a row with the position
+        const dialect = this.database.dialect;
+        const found = this.#positions().map(
+            ({ table, column }) =>
+                sql`SELECT 1 AS marked FROM ${table} WHERE ${column.sequence(dialect)} = ${rewound}`,
+        );
+        if (found.length === 0) {
+            return false;
+        }
+        const rows = await this.database.all(sql`${sql.join(found, sql` UNION ALL `)} LIMIT 1`);
+
+        return rows.length > 0;
+    }
+
+    /** List the columns holding log positions, whose rows the history tables keep. */
+    #positions(): { readonly table: Table; readonly column: Column }[] {
+        return this.database.state.tables.flatMap((table) =>
+            Object.values(table[TABLE].columns)
+                .filter((column) => column.definition.isPosition === true)
+                .map((column) => ({ table, column })),
+        );
+    }
+
     /** Drop a checkpoint and its claim, retaining no more changes for it. */
     async drop(name: string): Promise<void> {
         await this.database.run(
@@ -1020,7 +1070,11 @@ export class Log {
         );
     }
 
-    /** Delete old changes no checkpoint of their table keeps; answer when the next left expires. */
+    /**
+     * Delete old changes no checkpoint of their table keeps; answer when the next left expires.
+     *
+     * History tables keep the changes that rewind their rows to each mark.
+     */
     async compact(before: number, now: number): Promise<number | undefined> {
         // keep each table's changes for the database's window, or for the table's own shorter one
         const window = now - before;
@@ -1029,6 +1083,9 @@ export class Log {
         return await this.database.transaction(async (transaction) => {
             // find the commit of the newest removable change and when the next windowed change expires
             const log = sql.relation(LOG);
+            const starts = sql.relation(LOG_START);
+            const unstarted = (entry: SQL) =>
+                sql`${entry}.sequence > COALESCE((SELECT start.sequence FROM ${starts} AS start WHERE start."table" = ${entry}."table"), 0)`;
             const [newestRow] = await transaction.all(sql`
                 SELECT
                     (SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > removable.sequence) AS sequence,
@@ -1036,8 +1093,8 @@ export class Log {
                 FROM (
                     SELECT max(CASE WHEN changed_at < ${now} - ${windowOf(sql`"table"`)} THEN sequence END) AS sequence,
                         min(changed_at + ${windowOf(sql`"table"`)}) AS "expiresAt"
-                    FROM ${log}
-                    WHERE retention IN ('window', 'checkpoint')
+                    FROM ${log} AS entry
+                    WHERE entry.retention IN ('window', 'checkpoint', 'history') AND ${unstarted(sql`entry`)}
                 ) AS removable
             `);
             const newest = LogColumn.nullableInteger(newestRow?.["sequence"]);
@@ -1048,7 +1105,6 @@ export class Log {
 
             // move each unclaimed checkpoint past removable changes outside its tables, unless it lost changes to compaction
             const checkpoints = sql.relation(LOG_CHECKPOINT);
-            const starts = sql.relation(LOG_START);
             await transaction.run(sql`
                 UPDATE ${checkpoints} SET sequence = ${newest}
                 WHERE claim IS NULL AND sequence < ${newest} AND NOT EXISTS (
@@ -1081,7 +1137,8 @@ export class Log {
             const rows = await transaction.all(sql`
                 SELECT entry."table" AS "table", ${cap} AS cap, ${started} AS "logStart"
                 FROM ${log} AS entry
-                WHERE entry.retention IN ('window', 'checkpoint')
+                WHERE entry.retention IN ('window', 'checkpoint', 'history')
+                    AND ${unstarted(sql`entry`)}
                     AND entry.changed_at < ${now} - ${windowOf(sql`entry."table"`)}
                 GROUP BY entry."table"
             `);
@@ -1106,6 +1163,51 @@ export class Log {
                 DELETE FROM ${log}
                 WHERE retention IN ('window', 'checkpoint') AND sequence <= (SELECT cap FROM caps WHERE caps."table" = ${log}."table")
             `);
+
+            // keep each history row's first change after each mark: its image rewinds the row to the mark
+            const histories = new Set(
+                this.database.state.tables
+                    .filter((table) => table[TABLE].retention === "history")
+                    .map((table) => table[TABLE].sqlName),
+            );
+            const dialect = this.database.dialect;
+            const positions = this.#positions().map(
+                ({ table, column }) =>
+                    sql`SELECT ${column.sequence(dialect)} AS sequence FROM ${table} WHERE ${column} IS NOT NULL`,
+            );
+            const marks =
+                positions.length === 0
+                    ? sql`(SELECT CAST(NULL AS BIGINT) AS sequence WHERE 1 = 0)`
+                    : sql`(${sql.join(positions, sql` UNION ALL `)})`;
+            const kept = sql`(
+                SELECT max(sequence) FROM ${log} AS kept
+                WHERE kept.kind = 'change' AND kept.retention = 'history'
+                    AND kept."table" = entry."table" AND kept.key = entry.key AND kept.sequence <= start.sequence
+            )`;
+            const earlier = sql`COALESCE(entry.earlier, ${kept}, -1)`;
+            const isThinned = caps.some(({ table }) => histories.has(table));
+            if (isThinned) {
+                await transaction.run(sql`
+                ${capped}
+                DELETE FROM ${log}
+                WHERE sequence IN (
+                    SELECT entry.sequence FROM (
+                        SELECT changed.sequence, changed."table", changed.key,
+                            LAG(changed.sequence) OVER (PARTITION BY changed."table", changed.key ORDER BY changed.sequence) AS earlier
+                        FROM ${log} AS changed
+                        JOIN caps ON caps."table" = changed."table"
+                        LEFT JOIN ${starts} AS start ON start."table" = changed."table"
+                        WHERE changed.kind = 'change' AND changed.retention = 'history'
+                            AND changed.sequence > COALESCE(start.sequence, 0) AND changed.sequence <= caps.cap
+                    ) AS entry
+                    LEFT JOIN ${starts} AS start ON start."table" = entry."table"
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM ${marks} AS mark
+                        WHERE mark.sequence >= ${earlier} AND mark.sequence < entry.sequence
+                    )
+                )
+            `);
+            }
 
             // remove the begin and commit entries of empty transactions
             await transaction.run(sql`
@@ -1137,9 +1239,9 @@ export class Log {
 
             // read when the next windowed change left expires
             const [nextRow] = await transaction.all(sql`
-                SELECT min(changed_at + ${windowOf(sql`"table"`)}) AS "expiresAt"
-                FROM ${log}
-                WHERE retention = 'window'
+                SELECT min(entry.changed_at + ${windowOf(sql`entry."table"`)}) AS "expiresAt"
+                FROM ${log} AS entry
+                WHERE entry.retention IN ('window', 'history') AND ${unstarted(sql`entry`)}
             `);
 
             return LogColumn.nullableInteger(nextRow?.["expiresAt"]) ?? undefined;

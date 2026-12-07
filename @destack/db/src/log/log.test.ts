@@ -187,7 +187,7 @@ test("log in commit order", async () => {
     expect(filtered.changes).toEqual([]);
     expect(filtered.sequence).toBe((await database.log.position()).sequence);
 
-    // compact windowed changes, retain history, and fail stale readers
+    // compact windowed changes, thin unmarked history, and fail stale readers
     const now = clock.now();
     await database.log.compact(now + 1, now);
     expect(await refusal(database.log.read({ tables, after: 0 }))).toEqual([
@@ -199,10 +199,7 @@ test("log in commit order", async () => {
         sql`SELECT "table" FROM ${sql.relation("__destack_log")} WHERE kind = 'change' ORDER BY sequence`,
         schema.object({ table: schema.string() }),
     );
-    expect(history.map((entry) => entry.table)).toEqual([
-        "destack__db__revision",
-        "destack__db__revision",
-    ]);
+    expect(history.map((entry) => entry.table)).toEqual([]);
 
     // follow from the latest sequence
     const controller = new AbortController();
