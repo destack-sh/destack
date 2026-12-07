@@ -218,10 +218,8 @@ export class MemoryFileSystem implements FileSystem {
     }
 
     /** Release the locks this view took, as the operating system does once a process ends. */
-    release(): void {
-        for (const lock of this.#locks) {
-            void lock.close();
-        }
+    async release(): Promise<void> {
+        await Promise.all([...this.#locks].map((lock) => lock.close()));
     }
 
     /** Read a file's bytes. */

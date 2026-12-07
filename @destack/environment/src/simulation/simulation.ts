@@ -515,7 +515,7 @@ export class Simulation {
         return this.#disposed;
     }
 
-    /** Stop the world's loop, remove the nodes' files, and stop the telemetry's context. */
+    /** Release the nodes' locks, stop the world's loop, remove its files and stop its telemetry. */
     async #dispose(): Promise<void> {
         // record the waits and work it stops mid-way, which a test that timed out abandoned
         const waits = this.waiting().map((site) => `wait ${site}`);
@@ -531,6 +531,9 @@ export class Simulation {
         // report what the world spent and stop the loop, then remove the files however it stopped
         try {
             await this.#options.report?.(this.telemetry);
+
+            // release the locks each node's process still has, as the operating system does at its end
+            await Promise.all([...this.#files.values()].map((files) => files.release()));
             this.#isRunning = false;
             this.#wake?.();
             await this.#moving;
@@ -718,7 +721,7 @@ export class Simulation {
     #release(node: string): void {
         // release its sockets, listeners, locks and workers, then tell the listeners
         this.network.release(node);
-        this.#files.get(node)?.release();
+        void this.#files.get(node)?.release();
         this.workers.release(node);
         for (const listener of this.#crashListeners) {
             listener(node);
