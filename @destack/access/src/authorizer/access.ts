@@ -208,7 +208,7 @@ export class Access {
         // read the subject sets of the caller with their containing scopes, beside the chain's roles
         const [, represented, chained] = await Promise.all([
             snapshot.position === undefined
-                ? Access.requireLive(snapshot.database, chain, authorizer.schema.lag)
+                ? authorizer.requireLive(snapshot.database, chain, context.subject)
                 : undefined,
             Access.#represented(snapshot, context, scopes, authorizer).then((sets) =>
                 Access.expand(snapshot, sets, context, authorizer.schema, scopes),
@@ -306,7 +306,7 @@ export class Access {
                 ids.map((id) => [id]),
             ),
             snapshot.position === undefined
-                ? Access.requireLive(snapshot.database, ids, this.#authorizer.schema.lag)
+                ? this.#authorizer.requireLive(snapshot.database, ids, this.context.subject)
                 : undefined,
         ]);
         const defined = new Set(defining.map((row) => row.scope));
@@ -823,34 +823,6 @@ export class Access {
             this.moved ?? null,
             this.partition ?? null,
         ]);
-    }
-
-    /** Refuse a chain whose access replica stays stale for a lag, waiting for its next page. */
-    static async requireLive(
-        database: DatabaseConnection,
-        chain: readonly string[],
-        lag: number,
-    ): Promise<void> {
-        // decide at once on a live chain
-        const before = await Access.stale(database, chain, lag);
-        if (before === undefined) {
-            return;
-        }
-
-        // wait a lag for a stale replica's next page, then refuse it
-        const deadline = database.state.clock.timeout(lag);
-        const stale = await new ReplicaSet(database).waitLive(
-            CHAIN_PUBLICATION,
-            chain,
-            lag,
-            deadline,
-        );
-        if (stale !== undefined) {
-            throw AccessError.of(
-                "REPLICA_UNAVAILABLE",
-                `access replica of '${stale}' is unavailable: no page within ${lag} ms`,
-            );
-        }
     }
 
     /** Find the first scope of a chain whose access replica is not live within a lag. */
