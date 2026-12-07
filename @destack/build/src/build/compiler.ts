@@ -361,7 +361,8 @@ export class Compiler implements AsyncDisposable {
 
         // time the compiler's load
         const started = Promise.withResolvers<void>();
-        void closed.then(() => started.reject(this.#failure));
+        const refuse = () => started.reject(this.#failure);
+        closed.then(refuse, refuse);
         void this.#scope
             .span("destack.compiler.load", {}, () => started.promise)
             .catch(() => undefined);

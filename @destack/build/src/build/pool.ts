@@ -253,7 +253,7 @@ export class CompilerPool implements AsyncDisposable {
                 this.#count("idle", 1);
                 this.#idle(warm);
             } else {
-                void this.#dispose(warm);
+                this.#dispose(warm).catch(reportError);
             }
             this.#leased.delete(leased.promise);
             leased.resolve();
@@ -314,7 +314,7 @@ export class CompilerPool implements AsyncDisposable {
         }
         // close another workspace's oldest idle compiler, starting this one once it stopped
         else if (other !== undefined) {
-            void this.#close([other]);
+            this.#close([other]).catch(reportError);
 
             return undefined;
         }
