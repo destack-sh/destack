@@ -175,7 +175,7 @@ test("color by first condition", () => {
 });
 
 test("title every type", () => {
-    // declare types titled by name, by a message, by a prefixed or plain number, or by none
+    // declare types titled by name, by a message, by a key, by a prefixed or plain number, or by none
     const base = {
         scope: space,
         access: {
@@ -195,6 +195,14 @@ test("title every type", () => {
         plural: "plans",
         title: t`Plans`,
         fields: { name: field.message() },
+    });
+    const keyed = defineObject({
+        ...base,
+        name: "mount",
+        plural: "mounts",
+        title: t`Mounts`,
+        key: "handle",
+        fields: { handle: field.string() },
     });
     const bare = defineObject({
         ...base,
@@ -231,6 +239,7 @@ test("title every type", () => {
             SOURCE,
             undefined,
         ).title,
+        keyed: ObjectAppearance.title(keyed, { ...row, handle: "tasks" }, SOURCE, undefined),
         bare: ObjectAppearance.of(bare, { ...row, at: 1 }, CONTEXT, SOURCE, undefined).title,
         counted: ObjectAppearance.title(counted, { ...row, at: 1, number: 7 }, SOURCE, undefined),
         cycled: ObjectAppearance.title(cycled, { ...row, at: 1, number: 3 }, SOURCE, undefined),
@@ -239,6 +248,7 @@ test("title every type", () => {
     }).toEqual({
         named: { title: "Archive", icon: undefined, color: undefined, card: [] },
         labelled: "Pro",
+        keyed: "tasks",
         bare: "x1",
         counted: "INV-7",
         cycled: "Cycle 3",

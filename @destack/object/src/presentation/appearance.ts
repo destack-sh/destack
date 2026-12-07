@@ -102,18 +102,25 @@ export const ObjectAppearance = {
             : field.choice(chosen.parse(value), localization);
     },
 
-    /** Read an object's title, else its type and number, such as Cycle 3, else its identifier. */
+    /** Read an object's title, else its key, else its type and number, else its identifier. */
     title(
         type: ObjectType,
         row: JsonObject,
         localization: Localization,
         key: string | undefined,
     ): string {
-        // read the title it has
+        // read the title, the key and the number it has
         const title = Presentation.title(type.presentation, row, localization);
+        const keyed = type.readKey(row);
         const number = row["number"];
+
+        // read the title it has
         if (title !== undefined) {
             return title;
+        }
+        // read the key people gave it, such as an installation's name
+        else if (keyed !== undefined) {
+            return keyed;
         }
         // read a plain number, without a prefix or a key, after its type's name
         else if (
