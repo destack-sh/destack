@@ -11,7 +11,7 @@ const VIEW: ViewDescription = {
     categories: [],
     audience: "person",
     packages: [],
-    render: { mode: "client" },
+    render: { mode: "client", module: "home-module.js" },
 };
 
 test("list compiled views", async () => {

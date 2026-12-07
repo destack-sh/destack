@@ -173,7 +173,7 @@ function browserOutputs(
                       categories: [],
                       audience: "person" as const,
                       packages: [],
-                      render: { mode: "client" as const },
+                      render: { mode: "client" as const, module: browserPath(`${view}-module`) },
                   },
               };
 

@@ -150,6 +150,8 @@ const viewRender = schema.discriminatedUnion("mode", [
     schema.object({
         /** Rendered by the browser from the view's mount module. */
         mode: schema.literal("client"),
+        /** The emitted chunk exporting the view's module. */
+        module: PackagePath,
     }),
     schema.object({
         /** Prerendered at build into its pages directory, its pages hydrating in the browser. */
