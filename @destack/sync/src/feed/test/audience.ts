@@ -94,6 +94,9 @@ export class ConditionAudience implements Audience {
         return false;
     }
 
+    /** Replicate no scopes again. */
+    async relay(_change: Change): Promise<void> {}
+
     /** Reach no rows beyond the changed ones. */
     async rows(_change: Change): Promise<undefined> {
         return undefined;

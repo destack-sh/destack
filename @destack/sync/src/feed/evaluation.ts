@@ -788,8 +788,12 @@ export class Evaluation {
         };
     }
 
-    /** Report whether some changes alter the audience's own decisions. */
+    /** Relay some changes, then report whether they alter the audience's decisions. */
     async #redecides(changes: readonly Change[]): Promise<boolean> {
+        // replicate again the scopes the changes decide through
+        await Promise.all(changes.map((change) => this.#audience.relay(change)));
+
+        // report a changed decision
         const redecided = await Promise.all(
             changes.map((change) => this.#audience.redecides(change)),
         );

@@ -23,6 +23,7 @@ export const EVERYONE: Audience = {
     concealable: () => [],
     conceals: async (_table, rows) => rows.map(() => []),
     redecides: async () => false,
+    relay: async () => {},
     rows: async () => undefined,
     until: async () => undefined,
     refresh: async () => {},
@@ -61,6 +62,8 @@ export interface Audience {
     readonly refresh: () => Promise<void>;
     /** Report whether a change alters the audience's own decisions, deciding every row again. */
     readonly redecides: (change: Change) => Promise<boolean>;
+    /** Replicate again the scopes the audience decides through after a change they read. */
+    readonly relay: (change: Change) => Promise<void>;
     /** Find the other rows whose visibility a change may alter, read at some positions. */
     readonly rows: (
         change: Change,

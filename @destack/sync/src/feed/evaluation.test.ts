@@ -77,6 +77,9 @@ class SwitchingAudience implements Audience {
         return false;
     }
 
+    /** Replicate no scopes again. */
+    async relay(_change: Change): Promise<void> {}
+
     /** Reach no rows beyond the changed ones. */
     async rows(_change: Change): Promise<undefined> {
         return undefined;
@@ -151,6 +154,9 @@ class TimedAudience implements Audience {
     async redecides(_change: Change): Promise<boolean> {
         return false;
     }
+
+    /** Replicate no scopes again. */
+    async relay(_change: Change): Promise<void> {}
 
     /** Reach no rows beyond the changed ones. */
     async rows(_change: Change): Promise<undefined> {
