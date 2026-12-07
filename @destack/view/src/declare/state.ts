@@ -35,15 +35,8 @@ const STATES: Readonly<
 
 /** The pages of the states the platform answers page loads in. */
 export const ViewState = {
-    /** Report whether a request loads a page, as browsers mark a document navigation. */
+    /** Report whether a request loads a page in a tab or a frame, as browsers mark a navigation. */
     isPageLoad(request: Request): boolean {
-        return (
-            ViewState.isNavigation(request) && request.headers.get("sec-fetch-dest") === "document"
-        );
-    },
-
-    /** Report whether a request navigates a page or a frame, which shows its answer. */
-    isNavigation(request: Request): boolean {
         return request.headers.get("sec-fetch-mode") === "navigate";
     },
 
