@@ -430,7 +430,7 @@ test("project mentions across computers", async () => {
     // serve the board's space on another computer behind the relay, shared with another person
     const relay = home.relay();
     const account = found(organizations, PUBLISHER.handle);
-    const source = await openBoard(home, account, { relay: relay.url });
+    const source = await openBoard(home, account, { relay: { kind: "url", url: relay.url } });
     const stranger = await grantStranger(world, source);
 
     // let that person mention the owner on a card the owner may read

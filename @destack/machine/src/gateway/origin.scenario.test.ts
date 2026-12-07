@@ -507,7 +507,10 @@ async function openHome(): Promise<Served> {
 async function openWork(home: Served): Promise<Served> {
     // enroll the owner's computer through the relay in their account, and create the space on it
     const relay = home.computer.relay();
-    const computer = await TestComputer.open({ world: home.computer.world, relay: relay.url });
+    const computer = await TestComputer.open({
+        world: home.computer.world,
+        relay: { kind: "url", url: relay.url },
+    });
     const { owner } = computer.world;
     const signedIn = await computer.signIn(OWNER_EMAIL);
     await computer.enroll(signedIn, owner.account);

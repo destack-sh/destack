@@ -193,7 +193,7 @@ export interface TestComputerOptions {
     /** The region whose cloud machine the computer runs, a personal machine by default. */
     readonly region?: RegionCode;
     /** The relay the computer tunnels through once enrolled, none by default. */
-    readonly relay?: string;
+    readonly relay?: ComputerOptions["relay"];
     /** Run the machine's instances through an egress, as Bun processes by default. */
     readonly runtime?: ComputerOptions["runtime"];
     /** The installed distribution the machine stages and activates, none by default. */
@@ -261,26 +261,21 @@ export class TestComputer implements AsyncDisposable {
         this.#stack = fields.stack;
     }
 
-    /** List the failures the world captured since the last take, but the tunnel's retried dials. */
+    /** List the failures the world captured since the last take. */
     captured(): CapturedRecord[] {
-        return Refusal.captured(this.world.telemetry, (record) => TestComputer.#isDial(record));
+        return Refusal.captured(this.world.telemetry);
     }
 
-    /** Take the failures the world captured as refusals, but the tunnel's retried dials. */
+    /** Take the failures the world captured as refusals. */
     takeRefusals(): Refusal[] {
-        return Refusal.take(this.world.telemetry, (record) => TestComputer.#isDial(record));
+        return Refusal.take(this.world.telemetry);
     }
 
-    /** Wait until the world captures a failure, but the tunnel's dials, answering the first. */
+    /** Wait until the world captures a failure, answering the first. */
     async refused(): Promise<CapturedRecord> {
         await this.world.simulation.waitUntil(() => this.captured().length > 0);
 
         return nth(this.captured(), 0);
-    }
-
-    /** Report whether a captured failure is a tunnel's dial, which the tunnel retries. */
-    static #isDial(record: CapturedRecord): boolean {
-        return record.attributes["tag.event"] === "tunnel.failed";
     }
 
     /** The machine the computer runs. */
@@ -603,7 +598,7 @@ export class TestComputer implements AsyncDisposable {
             universe: universe.origin,
             port,
             ...(declared === undefined ? {} : { endpoint: declared }),
-            ...(options.relay === undefined ? {} : { relay: { kind: "url", url: options.relay } }),
+            ...(options.relay === undefined ? {} : { relay: options.relay }),
             localObjects: options.localObjects ?? {},
             keychain,
             toolchain: async () => Toolchain.workspace(),

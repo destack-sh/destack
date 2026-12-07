@@ -342,7 +342,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             const computer = await TestComputer.open({
                 world: this.home.world,
                 node: step.open,
-                relay: relay.url,
+                relay: { kind: "url", url: relay.url },
             });
             const signedIn = await computer.signIn(OWNER_EMAIL);
             await computer.enroll(signedIn, this.home.world.owner.account);

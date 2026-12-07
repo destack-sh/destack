@@ -436,12 +436,6 @@ export class Computer implements AsyncDisposable {
                                       : {}),
                                   fetch: async (request: Request) =>
                                       (await started.promise).relay(request),
-                                  report: (error: unknown) =>
-                                      Computer.capture(
-                                          options.environment.telemetry,
-                                          "tunnel.failed",
-                                          error,
-                                      ),
                                   changed: (status: TunnelStatus) => {
                                       recorded = recorded
                                           .then(async () => {

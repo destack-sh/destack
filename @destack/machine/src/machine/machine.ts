@@ -203,8 +203,6 @@ export type MachineOptions = Pick<
         readonly url?: string;
         /** Answer a request for one of the machine's names. */
         readonly fetch: (request: Request) => Promise<Response>;
-        /** Report a failed renewal of the tunnel's name. */
-        readonly report: (error: unknown) => void;
         /** Learn that the tunnel opened, or ended and dials again. */
         readonly changed: (status: TunnelStatus) => void;
     };
@@ -1776,7 +1774,7 @@ export class Machine {
                 const current = await this.#replicated();
                 replicated = canonicalize(current);
 
-                // open the tunnel peers reach a personal machine through before its spaces start, while enrolled
+                // open the tunnel peers reach a personal machine through, which dials beside its spaces
                 const isEnrolled = await this.isEnrolled();
                 if (current.status !== undefined && isEnrolled) {
                     tunnel ??= await this.#openTunnel();
@@ -2045,7 +2043,7 @@ export class Machine {
         return this.#origin;
     }
 
-    /** Keep a personal machine's tunnel open at its relay. */
+    /** Open a personal machine's tunnel, which dials its relay beside the spaces until closed. */
     async #openTunnel(): Promise<AsyncDisposable> {
         // open none for a cloud machine, which answers at its declared origin, nor for a personal one without a relay
         const enrollment = await this.enrolled("opening its tunnel");
@@ -2054,17 +2052,16 @@ export class Machine {
             return { [Symbol.asyncDispose]: async () => {} };
         }
 
-        // dial the configured relay, else the account region's
+        // dial the configured relay, else the account region's, read again before each dial
         const universe = UniverseOrigin.of(enrollment.universe);
         const { issuer } = universe;
-        const account = enrollment.accountId;
         const accounts = this.#session(enrollment).client(accountPackage);
-        const relay =
-            relayed.url ?? (await accounts.machine.tunnel({ accountId: account, id: this.id })).url;
-        const url = relayed.url ?? `${relay}${TUNNEL_PATH}`;
+        const configured = relayed.url;
+        const regional = async () =>
+            `${(await accounts.machine.tunnel({ accountId: enrollment.accountId, id: this.id })).url}${TUNNEL_PATH}`;
         const binding = { lifetime: TUNNEL_TOKEN_LIFETIME_MILLISECONDS };
         const tunnel = TunnelClient.open({
-            url,
+            url: configured === undefined ? regional : async () => configured,
             machineId: this.id,
             fetch: relayed.fetch,
             // open a forwarded upgrade's socket at this machine's host, as its listener would
@@ -2076,10 +2073,10 @@ export class Machine {
             environment: this.environment,
             token: (audience) =>
                 this.identity.at(issuer, (request) => this.send(request)).token(audience, binding),
-            renewed: ({ name, lapsesAt }) => {
+            renewed: ({ name, lapsesAt }, url) => {
                 // answer at the relayed name, and publish the tunnel until it lapses
                 this.#origin = universe.url(name);
-                this.#publish(enrollment, new URL(relay).origin, lapsesAt).catch((error: unknown) =>
+                this.#publish(enrollment, new URL(url).origin, lapsesAt).catch((error: unknown) =>
                     this.scope.captureException(error),
                 );
             },
