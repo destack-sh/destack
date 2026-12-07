@@ -5,6 +5,7 @@ import { Subject, SyncError } from "@destack/sync";
 import { Bearer } from "@destack/access/token";
 import { type Identifier, type JsonObject, type JsonValue, present, schema } from "@destack/schema";
 import {
+    abortable,
     BearerProtocol,
     type ClientSocket,
     type Environment,
@@ -573,6 +574,15 @@ class ObjectConnectionSocket {
         return this.#opened;
     }
 
+    /** Wait for the socket open now, failing with a call's abort once it aborts first. */
+    #waitOpened(signal: AbortSignal | undefined): Promise<Opened> {
+        const opening = this.#opening();
+
+        return signal === undefined
+            ? opening
+            : abortable(opening, signal, (): unknown => signal.reason);
+    }
+
     /** Open a socket with a fresh credential, settling once it opens. */
     async #open(): Promise<Opened> {
         // open where the store is now, offering its protocol and the caller's bearer token
@@ -686,8 +696,8 @@ class ObjectConnectionSocket {
         const serializer = new StandardRPCSerializer(new StandardRPCJsonSerializer());
         const sender: StandardLinkClient<Record<never, never>> = {
             call: async (request) => {
-                // send through the socket open now, refusing one that closes
-                const { url, socket, peer } = await this.#opening();
+                // send through the socket open now, refusing one that closes or a call aborted first
+                const { url, socket, peer } = await this.#waitOpened(request.signal);
                 if (socket.readyState !== OPEN) {
                     throw SyncError.of(
                         "CONNECTION_UNAVAILABLE",
@@ -703,11 +713,11 @@ class ObjectConnectionSocket {
 
         return new StandardRPCLink(sender, {
             url: "http://orpc",
-            headers: async (_options, path) => {
+            headers: async (options, path) => {
                 // send the release, the edition, the watermarks the call requires and the caller's token, as each HTTP call did
                 const { bookmark } = this.#options;
                 const isBookmarked = bookmark !== undefined && bookmark.watermarks.length > 0;
-                const { url } = await this.#opening();
+                const { url } = await this.#waitOpened(options.signal);
                 const token = await this.#token(url);
 
                 return {
