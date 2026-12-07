@@ -7,7 +7,6 @@ import { defineObject, field, propagated } from "@destack/object";
 import { Digest, Instant, schema } from "@destack/schema";
 import { CompactProof, ProofRequest } from "@destack/identity";
 import { key } from "./key.ts";
-import { machine } from "./machine.ts";
 import { Platform, PLATFORMS } from "./platform.ts";
 import { user } from "./user.ts";
 import { account } from "./account.ts";
@@ -58,8 +57,6 @@ export const client = defineObject(
             name: field.string(DisplayName),
             /** What the client is. */
             kind: field.enum(CLIENT_KINDS),
-            /** The machine the client runs on, absent where none runs Destack. */
-            machine: field.reference(machine, { delete: "null" }).optional(),
             /** The operating system. */
             platform: field.enum(PLATFORMS).optional(),
             /** The operating system's version. */
@@ -149,7 +146,6 @@ export const client = defineObject(
             fields: [
                 "name",
                 "kind",
-                "machine",
                 "platform",
                 "platformVersion",
                 "architecture",

@@ -69,7 +69,6 @@ test("register and revoke clients", async () => {
         platformVersion: null,
         architecture: null,
         model: null,
-        machine: null,
         version: null,
         lastActiveAt: laptop.createdAt,
         issuer: null,
