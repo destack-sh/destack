@@ -19,6 +19,8 @@ import { GrantDeclaration, type PermissionSet, type Policy } from "@destack/acce
 import type { ObjectTypeReference } from "@destack/sync";
 import { ResourceDeclaration } from "@destack/resource";
 import { type CamelCase, Casing } from "../object/name.ts";
+import { objectView } from "../presentation/stored.ts";
+import { property } from "../property/property.ts";
 
 /** A package's handler of a protocol others define, at a path below the package's path. */
 export interface MountDeclaration extends Declaration {
@@ -256,10 +258,12 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
             Keyed<Exclude<Listed<Options["resources"]>, ResourceOf<Listed<Options["resources"]>>>>
         >(secrets, (each) => each),
         permissions: GrantDeclaration.merge([
-            // grant each person's use of the package's views every permission on its own types
+            // grant people using the package's views its own types, and the saved views and properties of lists
             ...(Object.keys(views).length === 0
                 ? []
-                : Object.values(objects).map((object) => ({ user: object.permissionSet }))),
+                : [...Object.values(objects), objectView, property].map((object) => ({
+                      user: object.permissionSet,
+                  }))),
             GrantDeclaration.parse(options.access?.permissions ?? {}),
             ...(options.views ?? []).flatMap((view) =>
                 "permissions" in view ? [GrantDeclaration.parse(view.permissions)] : [],
