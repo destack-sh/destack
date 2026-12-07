@@ -446,25 +446,40 @@ export class Workbench {
             },
         ]);
 
-        // follow each, quitting once the windows fail
+        // follow each until stopped
         const { signal } = this.#stopping;
         const { inbox } = this;
+        const isStop = (error: unknown) => error === signal.reason;
         this.#running = Promise.all([
             this.#followWindows(objects, signal).catch(async (error: unknown) => {
-                report("windows.failed", error);
-                await shell.send({ action: "application.quit" });
+                if (!isStop(error)) {
+                    report("windows.failed", error);
+                    await shell.send({ action: "application.quit" });
+                }
             }),
-            this.#followBanners(signal).catch((error: unknown) => report("inbox.failed", error)),
-            this.badge
-                .follow(inbox, signal)
-                .catch((error: unknown) => report("inbox.failed", error)),
+            this.#followBanners(signal).catch((error: unknown) => {
+                if (!isStop(error)) {
+                    report("inbox.failed", error);
+                }
+            }),
+            this.badge.follow(inbox, signal).catch((error: unknown) => {
+                if (!isStop(error)) {
+                    report("inbox.failed", error);
+                }
+            }),
             this.tray.follow(signal).catch(async (error: unknown) => {
-                report("serving.failed", error);
-                await this.tray.failed();
+                if (!isStop(error)) {
+                    report("serving.failed", error);
+                    await this.tray.failed();
+                }
             }),
             this.shortcut
                 .follow(this.settings, this.login.row.subject.id, signal)
-                .catch((error: unknown) => report("shortcut.failed", error)),
+                .catch((error: unknown) => {
+                    if (!isStop(error)) {
+                        report("shortcut.failed", error);
+                    }
+                }),
         ]);
     }
 
