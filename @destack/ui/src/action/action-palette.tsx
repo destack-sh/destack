@@ -63,6 +63,14 @@ export interface ActionPaletteProperties {
     readonly groups?: readonly PaletteGroup[];
 }
 
+/** An action the palette lists, with what it runs on where the person is. */
+interface Listed {
+    /** The action. */
+    readonly action: Action;
+    /** What it runs on, such as a tab, absent where nothing says so. */
+    readonly target: string | undefined;
+}
+
 /** Render the palette of what a person can do where they are, which its action opens. */
 export function ActionPalette(properties: ActionPaletteProperties): JSX.Element {
     // open over where the person is
@@ -70,7 +78,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
     const locale = useLocale();
     const [place, setPlace] = createSignal<Element | null>(null, { ownedWrite: true });
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
-    const [listed, setListed] = createSignal<readonly Action[]>([], { ownedWrite: true });
+    const [listed, setListed] = createSignal<readonly Listed[]>([], { ownedWrite: true });
     handleOnPage(palette, {
         run: ({ element }) => {
             setPlace(element);
@@ -80,22 +88,34 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
     createEffect(
         () => ({ isShown: isOpen(), element: place() }),
         ({ isShown, element }) => {
-            // read the rows of the objects there, whose methods it lists too
+            // read the rows of the objects there, whose methods it lists too, and what each runs on
             if (isShown) {
-                void untrack(() => actions.at(element)).then(setListed, reportError);
+                void untrack(() => actions.at(element))
+                    .then((found) =>
+                        Promise.all(
+                            found.map(async (action) => ({
+                                action,
+                                target: await actions.targetTitle(action, element, locale),
+                            })),
+                        ),
+                    )
+                    .then(setListed, reportError);
             }
         },
     );
 
-    // list each with its keys, running it where the person was
-    const itemOf = (action: Action): PaletteItem => {
+    // list each action, running it where the person was
+    const itemOf = ({ action, target }: Listed): PaletteItem => {
+        // show its keys, and what it runs on, else its category
         const shortcut = actions.shortcut(action);
         const title = locale.render(action.title);
+        const subtitle =
+            target ?? (action.category === undefined ? undefined : locale.render(action.category));
 
         return {
             id: `${action.package.id}/${action.name}`,
             title,
-            ...(action.category === undefined ? {} : { subtitle: locale.render(action.category) }),
+            ...(subtitle === undefined ? {} : { subtitle }),
             ...(shortcut === undefined ? {} : { shortcut }),
             actions: [{ id: "run", title, run: () => actions.start(action, place()) }],
         };
@@ -104,9 +124,9 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
     // put the steps of a list last
     const items = (): readonly PaletteItem[] =>
         listed()
-            .filter((action) => action !== palette)
-            .toSorted((one, two) => Number(STEPS.has(one)) - Number(STEPS.has(two)))
-            .map((action) => itemOf(action));
+            .filter(({ action }) => action !== palette)
+            .toSorted((one, two) => Number(STEPS.has(one.action)) - Number(STEPS.has(two.action)))
+            .map((each) => itemOf(each));
 
     // find the objects while a person types, each opened where it is picked
     const [text, setText] = createSignal("", { ownedWrite: true });
