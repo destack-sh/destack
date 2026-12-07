@@ -81,6 +81,7 @@ test("sign in by mailed code", async () => {
                     kind: "session",
                     id: nth(signedIn, 0).id,
                     assurance: { level: 1, authenticatedAt: fixture.clock.now() },
+                    watermarks: await fixture.watermarks(),
                 },
             },
         },

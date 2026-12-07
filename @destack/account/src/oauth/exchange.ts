@@ -1,4 +1,3 @@
-import type { ObjectStore } from "@destack/object/server";
 import {
     AccessContext,
     accessGrant,
@@ -101,8 +100,6 @@ const ExchangeRequest = schema.looseObject({
 export interface ExchangeOptions {
     /** The account database with the people, grants and placements. */
     readonly database: DatabaseConnection;
-    /** The account objects, whose universe watermark stamps every exchanged token. */
-    readonly objects: Pick<ObjectStore, "watermark">;
     /** The policies expanding memberships. */
     readonly authorizer: Authorizer;
     /** The universe's issuer, which the exchanged access tokens include. */
@@ -144,25 +141,21 @@ export function exchangeGrant(options: ExchangeOptions): GrantType {
 
         // end the credential at its session's or grants' lapse, narrowed to reading when asked, never widened
         const access = asked.access ?? authentication.credential.access;
-        const credential = {
-            ...authentication.credential,
-            ...(access === undefined ? {} : { access }),
-            expiresAt: Math.min(
-                authentication.credential.expiresAt,
-                lapse ?? Number.POSITIVE_INFINITY,
-            ),
-        };
-
-        // stamp the token with the universe's position, which its readers wait for (Zanzibar's zookie)
-        const watermark = await options.objects.watermark(Scope.universe.id);
-        const stamped = {
+        const ended = {
             ...authentication,
-            credential: { ...credential, watermarks: [watermark] },
+            credential: {
+                ...authentication.credential,
+                ...(access === undefined ? {} : { access }),
+                expiresAt: Math.min(
+                    authentication.credential.expiresAt,
+                    lapse ?? Number.POSITIVE_INFINITY,
+                ),
+            },
         };
 
         return {
-            authentication: stamped,
-            clientId: TokenEndpoint.client(stamped),
+            authentication: ended,
+            clientId: TokenEndpoint.client(ended),
             scopes: [],
             resource: asked.resource,
         };

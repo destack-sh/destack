@@ -68,6 +68,7 @@ import { LocalTransport } from "@destack/mail/local";
 import { Simulation, type SimulatedClock } from "@destack/environment/simulation";
 import { Pkce } from "@destack/access/token";
 import { testSimulation } from "@destack/test/world";
+import { ANY_NUMBER } from "./fixture.ts";
 
 /** The universe's origin. */
 export const ORIGIN = "http://localhost:3210";
@@ -562,6 +563,13 @@ export class TestAccount implements AsyncDisposable {
     /** Route a request of the universe's origin to the package mounted at its path. */
     fetch(request: Request): Promise<Response> {
         return this.#fetch(request);
+    }
+
+    /** Match the universe watermark the issuer stamps on each token, at any sequence. */
+    async watermarks(): Promise<unknown> {
+        const { log, epoch } = await this.database.log.position();
+
+        return [{ scope: Scope.universe.id, log, epoch, sequence: ANY_NUMBER }];
     }
 
     /** Sign a person in on their stored client, else up or in with a mailed code on a new one. */

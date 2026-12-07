@@ -279,6 +279,7 @@ test("sign in a loopback client", async () => {
                     kind: "session",
                     id: sessionId,
                     assurance: { level: 1, authenticatedAt },
+                    watermarks: await fixture.watermarks(),
                 },
             },
         },

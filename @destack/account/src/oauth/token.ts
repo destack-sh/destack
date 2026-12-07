@@ -12,6 +12,7 @@ import { Jwks, Jwt, type JwtClaims, type KeySet } from "@destack/identity";
 import { CallError } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { Uuid } from "@destack/schema";
+import { Scope } from "@destack/sync";
 import { USER_INFO_PATH } from "../authentication/path.ts";
 import { OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { AccountError } from "../error/error.ts";
@@ -83,8 +84,8 @@ export interface TokenEndpointOptions {
     readonly issuer: string;
     /** The account database with the people. */
     readonly database: DatabaseConnection;
-    /** The account objects, which store the refresh tokens. */
-    readonly objects: Pick<ObjectStore, "mutate" | "as">;
+    /** The account objects, which store the refresh tokens and read the universe's watermark. */
+    readonly objects: Pick<ObjectStore, "mutate" | "as" | "watermark">;
     /** The clock, the randomness of token identifiers, the WebCrypto and the telemetry. */
     readonly environment: Pick<Environment, "clock" | "crypto" | "random" | "telemetry">;
     /** Sign claims with the universe's active key. */
@@ -237,10 +238,24 @@ export class TokenEndpoint {
             throw OAuthError.of("TARGET_INVALID", "resource is invalid: missing");
         }
 
+        // stamp the token with the universe's watermark
+        const watermark = await this.#options.objects.watermark(Scope.universe.id);
+        const { credential } = issue.authentication;
+        const authentication = {
+            ...issue.authentication,
+            credential: { ...credential, watermarks: [watermark] },
+        };
+
         // sign the access token, and the person's ID and refresh tokens as the scopes grant
         const issuedAt = Math.floor(now / SECOND_MILLISECONDS);
         const expiresAt = Math.floor(ends / SECOND_MILLISECONDS);
-        const accessToken = await this.#accessToken({ ...issue, audiences, issuedAt, expiresAt });
+        const accessToken = await this.#accessToken({
+            ...issue,
+            authentication,
+            audiences,
+            issuedAt,
+            expiresAt,
+        });
         const idToken = isOpenId
             ? await this.#idToken({ ...issue, consent, issuedAt, expiresAt })
             : undefined;

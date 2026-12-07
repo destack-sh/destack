@@ -260,7 +260,7 @@ test("enroll and revoke a machine", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'machine.rotate' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000a' cannot rotate machine 'account-01996ab0-0000-7000-8000-00000000000a/machine-01a0f4c2-c400-7707-8abd-cf4649f7135b'",
+        `permission 'machine.rotate' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000a' cannot rotate machine '${accountId}/${identity.machineId}'`,
     ]);
 
     // delete the machine as the owner
@@ -481,6 +481,7 @@ test("issue tokens on the store clock", async () => {
                     kind: "machine-key",
                     id: declared.thumbprint,
                     assurance: { level: 3, authenticatedAt: fixture.clock.now() },
+                    watermarks: await fixture.watermarks(),
                 },
             },
         },
