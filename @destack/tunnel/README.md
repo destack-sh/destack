@@ -30,7 +30,7 @@ export async function serveThroughRelay(
 ) {
     // dial the relay, and log each change
     const tunnel = TunnelClient.open({
-        url: "https://relay.eu.destack.space/tunnel",
+        url: async () => "https://relay.eu.destack.space/tunnel",
         machineId,
         token,
         fetch: serve,
@@ -66,12 +66,12 @@ A `Renewal` is the machine's routed name and when its token lapses, and a `Tunne
 
 | Option        | What it is                                                              |
 | ------------- | ----------------------------------------------------------------------- |
-| `url`         | the relay's tunnel URL, ending in `/tunnel`                             |
+| `url`         | reads the relay's tunnel URL, ending in `/tunnel`, before each dial     |
 | `machineId`   | the machine, which seeds the backoff's jitter                           |
 | `token`       | a function answering the machine's access token for the relay's package |
 | `fetch`       | answers a request the relay forwards, a failure answering 502           |
 | `websocket`   | opens in the machine the socket of an upgrade the relay forwards        |
-| `renewed`     | learns the `Renewal` each time the token renews                         |
+| `renewed`     | learns the `Renewal` and the relay's URL each time the token renews     |
 | `changed`     | learns each `TunnelStatus`                                              |
 | `heartbeat`   | how often to probe the tunnel, 15 seconds by default                    |
 | `retry`       | the backoff `RetryPolicy`                                               |

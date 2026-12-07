@@ -138,7 +138,7 @@ test("refuse waiters after close", async () => {
     await using simulation = testSimulation();
     const statuses: TunnelStatus[] = [];
     const client = TunnelClient.open({
-        url: NOWHERE,
+        url: async () => NOWHERE,
         machineId: MACHINE,
         token: async () => "token",
         fetch: async () => new Response(null, { status: 204 }),
@@ -167,7 +167,7 @@ test("redial without tokens", async () => {
     using telemetry = TestTelemetry.of(simulation.telemetry);
     const relay = silentRelay(simulation);
     const client = TunnelClient.open({
-        url: relay.url,
+        url: async () => relay.url,
         machineId: MACHINE,
         token: async (audience) => {
             audiences.push(audience);
@@ -196,6 +196,46 @@ test("redial without tokens", async () => {
     ]);
 });
 
+test("redial without a URL", async () => {
+    // dial a relay whose URL cannot be read, until the second read answers it
+    await using simulation = testSimulation();
+    using telemetry = TestTelemetry.of(simulation.telemetry);
+    const relay = silentRelay(simulation);
+    let reads = 0;
+    const client = TunnelClient.open({
+        url: async () => {
+            reads += 1;
+            if (reads === 1) {
+                throw new TypeError("the universe is unreachable");
+            }
+
+            return relay.url;
+        },
+        machineId: MACHINE,
+        token: async () => {
+            throw new TypeError("the issuer is unreachable");
+        },
+        fetch: async () => new Response(null, { status: 204 }),
+        websocket: refuseUpgrade,
+        renewed: () => {},
+        changed: () => {},
+        environment: simulation.environment("machine"),
+        retry: { initialInterval: 10, maximumInterval: 10 },
+    });
+
+    // warn of the failed read, then of the dial at the URL read again
+    await simulation.waitUntil(() => telemetry.records().length === 2);
+    await client.close();
+    expect(telemetry.records()).toEqual([
+        warning(
+            "tunnel to its relay did not open: reading its URL failed: TypeError: the universe is unreachable",
+        ),
+        warning(
+            `tunnel to ${relay.url} did not open: dialing failed: TypeError: the issuer is unreachable`,
+        ),
+    ]);
+});
+
 test("drop silent relays", async () => {
     // dial a relay that accepts the upgrade and answers nothing after
     await using simulation = testSimulation();
@@ -203,7 +243,7 @@ test("drop silent relays", async () => {
     using telemetry = TestTelemetry.of(simulation.telemetry);
     const relay = silentRelay(simulation);
     const client = TunnelClient.open({
-        url: relay.url,
+        url: async () => relay.url,
         machineId: MACHINE,
         token: async () => "token",
         fetch: async () => new Response(null, { status: 204 }),
@@ -250,7 +290,7 @@ test("report tunnel state", async () => {
     const statuses: TunnelStatus[] = [];
     const relay = answeringRelay(simulation);
     const client = TunnelClient.open({
-        url: relay.url,
+        url: async () => relay.url,
         machineId: MACHINE,
         token: async () => "token",
         fetch: async () => new Response(null, { status: 204 }),
@@ -275,7 +315,7 @@ test("skip dropped tunnels", async () => {
     const statuses: TunnelStatus[] = [];
     const relay = answeringRelay(simulation, 1);
     const client = TunnelClient.open({
-        url: relay.url,
+        url: async () => relay.url,
         machineId: MACHINE,
         token: async () => "token",
         fetch: async () => new Response(null, { status: 204 }),

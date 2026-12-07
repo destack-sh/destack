@@ -60,8 +60,8 @@ export type TunnelMetadata = schema.Infer<typeof TunnelMetadata>;
 
 /** How a machine runs its tunnel. */
 export interface TunnelClientOptions {
-    /** The relay's tunnel URL. */
-    readonly url: string;
+    /** Read the relay's tunnel URL before each dial. */
+    readonly url: () => Promise<string>;
     /** The machine dialing, whose identifier seeds the backoff's jitter. */
     readonly machineId: Identifier<"machine">;
     /** Read the machine's current access token for the package the relay names as its resource. */
@@ -70,8 +70,8 @@ export interface TunnelClientOptions {
     readonly fetch: (request: Request) => Promise<Response>;
     /** Open in the machine a WebSocket whose upgrade the relay forwards. */
     readonly websocket: (upgrade: Request) => ClientSocket;
-    /** Learn the machine's name and its tunnel's lapse at each renewal. */
-    readonly renewed: (renewal: Renewal) => void;
+    /** Learn the machine's name, its tunnel's lapse and the relay's URL at each renewal. */
+    readonly renewed: (renewal: Renewal, url: string) => void;
     /** Learn that the tunnel opened, or ended and dials again, until the client closes. */
     readonly changed: (status: TunnelStatus) => void;
     /** How often to probe the tunnel's liveness, in milliseconds. */
@@ -162,7 +162,7 @@ export class TunnelClient {
             } else if (!this.#stopping.signal.aborted) {
                 failures += 1;
                 this.#instruments.captureMessage(
-                    `tunnel to ${this.#options.url} did not open: ${ended.reason}`,
+                    `tunnel to ${ended.url ?? "its relay"} did not open: ${ended.reason}`,
                     { level: "warn" },
                 );
             }
@@ -184,19 +184,32 @@ export class TunnelClient {
 
     /** Dial the relay once and resolve how the dial ended. */
     async #dial(): Promise<DialEnd> {
+        // read the relay's URL, which the backoff reads again after a failure
+        let url: string;
+        try {
+            url = await this.#options.url();
+        } catch (error) {
+            return {
+                url: undefined,
+                isOpened: false,
+                reason: `reading its URL failed: ${String(error)}`,
+            };
+        }
+
         // connect with the machine's token for the resource the relay names
         let socket: ClientSocket;
         let audience: PackageId;
         try {
-            audience = await this.#audience();
-            socket = await this.#connect(audience);
+            audience = await this.#audience(url);
+            socket = await this.#connect(url, audience);
         } catch (error) {
             // end a dial that failed to connect, which the backoff retries
-            return { isOpened: false, reason: `dialing failed: ${String(error)}` };
+            return { url, isOpened: false, reason: `dialing failed: ${String(error)}` };
         }
 
         // follow the socket and the client's close until the dial ends
         const dial: Dial = {
+            url,
             socket,
             audience,
             following: new AbortController(),
@@ -211,9 +224,9 @@ export class TunnelClient {
     }
 
     /** Read the package the relay names as its tunnel's resource in its metadata (RFC 9728). */
-    async #audience(): Promise<PackageId> {
+    async #audience(tunnel: string): Promise<PackageId> {
         // fetch the metadata beside the tunnel
-        const url = new URL(TUNNEL_METADATA_PATH, this.#options.url);
+        const url = new URL(TUNNEL_METADATA_PATH, tunnel);
         const response = await this.#options.environment.network.fetch(new Request(url.href));
         if (!response.ok) {
             throw TunnelError.of(
@@ -229,9 +242,9 @@ export class TunnelClient {
     }
 
     /** Open a socket to the relay that offers the machine's token as a subprotocol. */
-    async #connect(audience: PackageId): Promise<ClientSocket> {
+    async #connect(tunnel: string, audience: PackageId): Promise<ClientSocket> {
         // address the relay's tunnel over WebSocket
-        const url = new URL(this.#options.url);
+        const url = new URL(tunnel);
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 
         // offer the machine's token
@@ -309,7 +322,7 @@ export class TunnelClient {
         // warn of the refusal a relay states as text, and close
         else {
             this.#instruments.captureMessage(
-                `relay refused the tunnel to ${this.#options.url}: '${String(event.data)}'`,
+                `relay refused the tunnel to ${dial.url}: '${String(event.data)}'`,
                 { level: "warn" },
             );
             dial.socket.close(UNSUPPORTED_DATA, "the relay sends binary frames only");
@@ -340,6 +353,7 @@ export class TunnelClient {
         // end the session's streams, and tell an opened tunnel dialing again unless the client closed
         session?.terminate();
         dial.ended.resolve({
+            url: dial.url,
             isOpened,
             reason: `closed with ${String(closed.code)} '${closed.reason}'`,
         });
@@ -378,7 +392,7 @@ export class TunnelClient {
 
         // renew again near the renewed token's lapse, or after a heartbeat once it fails
         try {
-            const renewed = await this.#renew(session, dial.audience);
+            const renewed = await this.#renew(dial, session);
             const lifetime = renewed.lapsesAt - this.#options.environment.clock.now();
             void this.#schedule(dial, session, lifetime * RENEWAL_SHARE);
         } catch (error) {
@@ -398,11 +412,11 @@ export class TunnelClient {
     }
 
     /** Renew the tunnel's token through a stream to the relay, learning the machine's name. */
-    async #renew(session: Session, audience: PackageId): Promise<Renewal> {
+    async #renew(dial: Dial, session: Session): Promise<Renewal> {
         // renew with the current token
-        const token = await this.#options.token(audience);
+        const token = await this.#options.token(dial.audience);
         const response = await session.fetch(
-            new Request(this.#options.url, {
+            new Request(dial.url, {
                 method: "PUT",
                 headers: { authorization: `Bearer ${token}` },
             }),
@@ -416,7 +430,7 @@ export class TunnelClient {
 
         // learn the name the relay routes to the machine and the tunnel's lapse
         const renewal = Renewal.parse(await response.json());
-        this.#options.renewed(renewal);
+        this.#options.renewed(renewal, dial.url);
 
         return renewal;
     }
@@ -489,6 +503,8 @@ export class TunnelClient {
 
 /** One dial's socket and the session over it. */
 interface Dial {
+    /** The relay's tunnel URL the dial read. */
+    readonly url: string;
     /** The socket to the relay. */
     readonly socket: ClientSocket;
     /** The package the relay names as its resource, the audience of the machine's tokens. */
@@ -507,6 +523,8 @@ interface Dial {
 
 /** How a dial ended: whether its tunnel opened, and why it ended. */
 interface DialEnd {
+    /** The relay's tunnel URL, absent when reading it failed. */
+    readonly url: string | undefined;
     /** Whether the tunnel opened before the dial ended. */
     readonly isOpened: boolean;
     /** Why the dial ended: its failure, or the socket's close code and reason. */
