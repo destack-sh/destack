@@ -1,7 +1,7 @@
 import type { IconDrawing, IconName } from "@destack/icon";
 import { type JsonObject, SchemaReference } from "@destack/schema";
-import { type JSX, omit, Show } from "@destack/view";
-import { Icon, type IconProperties, LazyIcon } from "../icon/index.ts";
+import { type JSX, omit } from "@destack/view";
+import { Icon, type IconProperties } from "../icon/index.ts";
 import type { ValueKind } from "./value-field.tsx";
 
 /** The icon of each kind of value, by its Phosphor name, loaded on first use. */
@@ -61,8 +61,8 @@ const NAMED_ICONS: Readonly<Partial<Record<string, IconName>>> = {
 };
 
 /** The properties of a value's icon, with its icon's own. */
-export type ValueIconProperties = Omit<IconProperties, "name" | "icon"> & {
-    /** The icon in place of its kind's, drawn as it is or loaded by its name. */
+export type ValueIconProperties = Omit<IconProperties, "icon"> & {
+    /** The icon in place of its kind's. */
     readonly icon?: IconDrawing | IconName | undefined;
     /** What the value is: its kind, and the schema JSON of it meets. */
     readonly type:
@@ -72,33 +72,14 @@ export type ValueIconProperties = Omit<IconProperties, "name" | "icon"> & {
 
 /** Render the icon of a kind of value, another where it is given. */
 export function ValueIcon(properties: ValueIconProperties): JSX.Element {
-    // take the icon named, else a named schema's, such as a color's, else the kind's
-    const name = (): IconName => {
-        const { icon, type } = properties;
+    // take the given icon, else the schema's, else the kind's
+    const icon = (): IconDrawing | IconName => {
+        const { icon: given, type } = properties;
         const schema = type.kind === "json" ? SchemaReference.root(type.schema) : null;
 
-        return icon !== undefined && !isDrawing(icon)
-            ? icon
-            : ((schema === null ? undefined : NAMED_ICONS[schema]) ?? ICONS[type.kind]);
+        return given ?? (schema === null ? undefined : NAMED_ICONS[schema]) ?? ICONS[type.kind];
     };
     const rest = omit(properties, "type", "icon");
 
-    // draw an icon given as it is, and the type's by name, its module loaded on first use
-    return (
-        <Show
-            when={
-                properties.icon !== undefined && isDrawing(properties.icon)
-                    ? properties.icon
-                    : undefined
-            }
-            fallback={<LazyIcon {...rest} name={name()} />}
-        >
-            {(icon) => <Icon {...rest} icon={icon()} />}
-        </Show>
-    );
-}
-
-/** Report whether an icon is given as its drawing, not by its name or reference. */
-function isDrawing(icon: IconDrawing | IconName): icon is IconDrawing {
-    return typeof icon === "object" && "regular" in icon;
+    return <Icon {...rest} icon={icon()} />;
 }

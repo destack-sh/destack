@@ -22,7 +22,7 @@ import { Scenario } from "@destack/scenario";
 import { Scope } from "@destack/sync";
 import { CodeBlockContent } from "@destack/ui/code-block";
 import { Diff } from "@destack/ui/diff";
-import { LazyIcon } from "@destack/ui/icon";
+import { Icon } from "@destack/ui/icon";
 import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@destack/ui/sidebar";
 import { Toaster } from "@destack/ui/toast";
 import { DIRECTORIES } from "./fixture/components.ts";
@@ -146,14 +146,14 @@ test("render sidebar and toaster", async () => {
             '<div _hk=00504240 data-slot="sidebar" id="000" data-open data-variant="sidebar" data-side="left"><div _hk=00504241>' +
             '<div _hk=0050424240 data-slot="sidebar-content">Notebooks</div></div></div>' +
             '<button _hk=00504c50 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="000" aria-expanded="true" data-slot="sidebar-trigger">' +
-            '<svg _hk=00504c52 viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
+            '<svg _hk=00504c560 viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
             '<section _hk=00504n1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );
 });
 
-test("stream icons chosen at run time with their drawings", async () => {
-    // serve a page drawing each app's icon once its module loads
+test("render named icons without a URL", async () => {
+    // serve a page of named icons
     const view = defineView(
         {
             name: "icons",
@@ -161,7 +161,7 @@ test("stream icons chosen at run time with their drawings", async () => {
             component: async () => ({
                 default: () => (
                     <Loading>
-                        <For each={APP_ICONS}>{(name) => <LazyIcon name={name} />}</For>
+                        <For each={APP_ICONS}>{(name) => <Icon icon={name} />}</For>
                     </Loading>
                 ),
             }),
@@ -175,10 +175,10 @@ test("stream icons chosen at run time with their drawings", async () => {
         null,
     );
 
-    // the page ends with each icon drawn once, inline or streamed after its empty fallback
+    // draw each symbol without a URL
     const html = await response.text();
     const icons = [...html.matchAll(/<svg[^>]*data-slot="icon"[^>]*>(.*?)<\/svg>/gu)];
-    expect(icons.filter(([, body]) => body !== "").length).toBe(APP_ICONS.length);
+    expect(icons.map(([, body]) => body)).toEqual(APP_ICONS.map(() => "<use></use>"));
 });
 
 test("render every scenario to strings", async () => {

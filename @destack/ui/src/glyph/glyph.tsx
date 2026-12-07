@@ -3,7 +3,7 @@ import { field } from "@destack/object";
 import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
 import type { IconName, IconWeight } from "@destack/icon";
-import { LazyIcon } from "@destack/ui/icon";
+import { Icon } from "@destack/ui/icon";
 import { color, radius, size } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
 import {
@@ -93,7 +93,7 @@ export const Glyph = defineComponent({
             if ("emoji" in shown) {
                 return shown.emoji;
             } else if ("icon" in shown) {
-                return <LazyIcon name={shown.icon} size="100%" weight={properties.weight} />;
+                return <Icon icon={shown.icon} size="100%" weight={properties.weight} />;
             } else {
                 return <img src={shown.source} alt="" {...style.attributes(styles.image)} />;
             }

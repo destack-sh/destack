@@ -11,7 +11,7 @@ import gameControllerIcon from "@destack/icon/phosphor/game-controller";
 import heartbeatIcon from "@destack/icon/phosphor/heartbeat";
 import leafIcon from "@destack/icon/phosphor/leaf";
 import personIcon from "@destack/icon/phosphor/person";
-import { Icon, LazyIcon } from "@destack/ui/icon";
+import { Icon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, size, space } from "@destack/theme/tokens.stylex";
@@ -319,7 +319,7 @@ export function IconPickerIcon(properties: GridListCellProperties<PhosphorIconNa
             xstyle={[styles.icon, properties.xstyle]}
         >
             {contentOr(properties, () => (
-                <LazyIcon name={properties.item} />
+                <Icon icon={properties.item} />
             ))}
         </GridListCell>
     );
@@ -367,7 +367,7 @@ function ActiveIcon(properties: {
         >
             {(icon) => (
                 <span data-slot="icon-picker-active-icon" {...style.attrs(styles.active)}>
-                    <LazyIcon name={icon()} />
+                    <Icon icon={icon()} />
                     <span title={icon()} {...style.attrs(styles.words)}>
                         {icon()}
                     </span>

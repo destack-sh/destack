@@ -1,13 +1,11 @@
-import { expect, onTestFinished, test, vi } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { createSignal, flush } from "@destack/view";
 import { ComponentDefaultsContext } from "@destack/view/declare";
-import { Icon, LazyIcon } from "@destack/ui/icon";
+import { Icon } from "@destack/ui/icon";
 import acorn from "@destack/icon/phosphor/acorn";
 import trash from "@destack/icon/phosphor/trash";
-import alarm from "@destack/icon/phosphor/alarm";
-import alien from "@destack/icon/phosphor/alien";
-import { IconDrawing, type IconName } from "@destack/icon";
+import { IconDrawing, type PhosphorIconName } from "@destack/icon";
 
 /** The regular trash icon's body as Phosphor draws it. */
 const TRASH =
@@ -93,54 +91,20 @@ test("draw passed bodies", () => {
     ]);
 });
 
-test("reserve size until loaded", async () => {
-    // load a module no other test draws first, so the body arrives on the next turn, then draw its frame at once
-    await IconDrawing.load("alarm");
-    const { container } = render(() => <LazyIcon name="alarm" size={32} label="Alarm" />);
-    const loading = container.innerHTML;
-    await expect.poll(() => container.innerHTML).not.toBe(loading);
-    expect([loading, container.innerHTML]).toEqual([
-        `<span data-slot="loading" aria-busy="true" style="display: contents;">${svg('width="32" height="32" role="img" aria-label="Alarm"', "")}</span>`,
-        svg(
-            'width="32" height="32" role="img" aria-label="Alarm"',
-            alarm.regular.replaceAll("/>", "></path>"),
-        ),
-    ]);
-});
-
-test("report a module the page cannot load, drawing it empty", async () => {
-    // fail the module's load as an offline page does, and record what the page reports
-    const offline = new TypeError("module 'anchor.js' is unavailable: the page is offline");
-    const load = vi.spyOn(IconDrawing, "load").mockRejectedValue(offline);
-    const reported: unknown[] = [];
-    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
-        reported.push(error);
-    });
-    onTestFinished(() => {
-        load.mockRestore();
-        report.mockRestore();
-    });
-
-    // draw the icon empty once the load fails, and report the failure
-    const { container } = render(() => <LazyIcon name="anchor" size={32} label="Anchor" />);
-    await expect.poll(() => reported.length).toBe(1);
-    expect([container.innerHTML, reported]).toEqual([
-        svg('width="32" height="32" role="img" aria-label="Anchor"', ""),
-        [offline],
-    ]);
-});
-
-test("load each selected module", async () => {
-    // switching the name draws the newly selected icon in the selected weight
-    const [name, setName] = createSignal<IconName>("acorn");
-    const { container } = render(() => <LazyIcon name={name()} weight="bold" />);
+test("draw a named icon's symbol", () => {
+    // draw each name's bold symbol
+    const [name, setName] = createSignal<PhosphorIconName>("acorn");
+    const { container } = render(() => <Icon icon={name()} weight="bold" />);
+    const acornUse = container.innerHTML;
     setName("alien");
-    await expect
-        .poll(() => container.innerHTML)
-        .toBe(
+    flush();
+
+    expect([acornUse, container.innerHTML]).toEqual(
+        (["acorn", "alien"] as const).map((each) =>
             svg(
                 'width="1em" height="1em" aria-hidden="true"',
-                alien.bold.replaceAll("/>", "></path>"),
+                `<use href="${IconDrawing.url(each).href}#bold"></use>`,
             ),
-        );
+        ),
+    );
 });

@@ -17,7 +17,7 @@ import { Autocomplete } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { MenuActionInput } from "../menu/index.ts";
-import { LazyIcon } from "../icon/index.ts";
+import { Icon } from "../icon/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 
@@ -100,9 +100,7 @@ export function ActionSelect<Inputs extends ActionInputs>(
             .filter((each) => each !== "")
             .join(": ");
     const mark = () => (
-        <Show when={properties.icon}>
-            {(name) => <LazyIcon name={name()} xstyle={styles.mark} />}
-        </Show>
+        <Show when={properties.icon}>{(name) => <Icon icon={name()} xstyle={styles.mark} />}</Show>
     );
     const standard = () => (
         <For each={chosen()}>

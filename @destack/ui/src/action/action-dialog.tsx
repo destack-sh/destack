@@ -76,7 +76,7 @@ import {
     DialogTitle,
 } from "../dialog/index.ts";
 import { Highlight } from "../highlight/index.ts";
-import { Icon, LazyIcon } from "../icon/index.ts";
+import { Icon } from "../icon/index.ts";
 import { FieldGroup } from "../field/index.ts";
 import { useFieldControl } from "../field/control.ts";
 import { OpenContext } from "../layer/index.ts";
@@ -933,7 +933,7 @@ function ActionChip(properties: {
     // name the chip by its input
     const name = () => (
         <span {...style.attrs(styles.empty)}>
-            <Show when={input.icon}>{(icon) => <LazyIcon name={icon()} />}</Show>
+            <Show when={input.icon}>{(icon) => <Icon icon={icon()} />}</Show>
             {input.title(locale)}
         </span>
     );

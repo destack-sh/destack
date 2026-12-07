@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import type { ObjectView } from "@destack/object";
 import { For, type JSX, Show, useLocale } from "@destack/view";
-import { LazyIcon } from "../icon/index.ts";
+import { Icon } from "../icon/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
 
@@ -28,7 +28,7 @@ export function ObjectViewTabs(properties: ObjectViewChoiceProperties): JSX.Elem
                 <For each={properties.views} keyed={(each) => each.name}>
                     {(each) => (
                         <TabsTrigger value={each().name}>
-                            <Show when={each().icon}>{(icon) => <LazyIcon name={icon()} />}</Show>
+                            <Show when={each().icon}>{(icon) => <Icon icon={icon()} />}</Show>
                             {locale.render(each().title)}
                         </TabsTrigger>
                     )}

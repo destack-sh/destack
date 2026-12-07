@@ -14,7 +14,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
-import { Icon, LazyIcon } from "../icon/index.ts";
+import { Icon } from "../icon/index.ts";
 import {
     Item,
     ItemContent,
@@ -360,7 +360,7 @@ export function StatusBarMark(properties: StatusBarMarkProperties): JSX.Element 
                 <Show when={properties.icon}>
                     {(name) => (
                         <span {...style.attrs(look())}>
-                            <LazyIcon name={name()} size={MARK_SIZE} />
+                            <Icon icon={name()} size={MARK_SIZE} />
                         </span>
                     )}
                 </Show>

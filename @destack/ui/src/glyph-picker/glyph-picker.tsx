@@ -14,6 +14,7 @@ import {
     omit,
     Show,
     useContext,
+    useEnvironment,
     useLocale,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -405,7 +406,7 @@ export function GlyphPickerTabs(): JSX.Element {
     const locale = useLocale();
 
     // start loading both tabs' glyphs, leaving a failure to each tab's own load, which shows it
-    loadEmoji(locale.tag).catch(() => undefined);
+    loadEmoji(locale.tag, useEnvironment().network).catch(() => undefined);
     loadIcons().catch(() => undefined);
 
     return (

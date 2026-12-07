@@ -5,7 +5,6 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { type Accessor, createContext, type JSX, Show, useContext, useLocale } from "@destack/view";
-import { LazyIcon } from "@destack/ui/icon";
 import { Button } from "../button/index.ts";
 import { useFieldControl } from "../field/control.ts";
 import { FieldLabel } from "../field/field.tsx";
@@ -73,7 +72,7 @@ export function ValueLabel(properties: {
     // draw the icon and the name, muted while the value is left to the one in force
     const label = (): JSX.Element => (
         <FieldLabel xstyle={[stateStyles.label, properties.state === "unset" && stateStyles.unset]}>
-            <Show when={properties.icon}>{(icon) => <LazyIcon name={icon()} />}</Show>
+            <Show when={properties.icon}>{(icon) => <Icon icon={icon()} />}</Show>
             <span {...style.attrs(stateStyles.name)}>{properties.label}</span>
         </FieldLabel>
     );

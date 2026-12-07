@@ -28,8 +28,10 @@ import {
     Show,
     untrack,
     useContext,
+    useEnvironment,
     useLocale,
 } from "@destack/view";
+import type { Network } from "@destack/environment";
 import {
     AutocompleteContext,
     AutocompleteControl,
@@ -110,38 +112,36 @@ const CATEGORIES = [
     { group: 9, label: t.context("title")`Flags`, icon: flagIcon },
 ] as const;
 
-/** The emoji data of each locale it covers, by language tag, each loaded on first use. */
-const EMOJI_LOCALES: Readonly<
-    Record<string, () => Promise<{ readonly default: readonly EmojiData[] }>>
-> = {
-    bn: () => import("./data/bn.json", { with: { type: "json" } }),
-    da: () => import("./data/da.json", { with: { type: "json" } }),
-    de: () => import("./data/de.json", { with: { type: "json" } }),
-    en: () => import("./data/en.json", { with: { type: "json" } }),
-    "en-GB": () => import("./data/en-GB.json", { with: { type: "json" } }),
-    es: () => import("./data/es.json", { with: { type: "json" } }),
-    "es-MX": () => import("./data/es-MX.json", { with: { type: "json" } }),
-    et: () => import("./data/et.json", { with: { type: "json" } }),
-    fi: () => import("./data/fi.json", { with: { type: "json" } }),
-    fr: () => import("./data/fr.json", { with: { type: "json" } }),
-    hi: () => import("./data/hi.json", { with: { type: "json" } }),
-    hu: () => import("./data/hu.json", { with: { type: "json" } }),
-    it: () => import("./data/it.json", { with: { type: "json" } }),
-    ja: () => import("./data/ja.json", { with: { type: "json" } }),
-    ko: () => import("./data/ko.json", { with: { type: "json" } }),
-    lt: () => import("./data/lt.json", { with: { type: "json" } }),
-    ms: () => import("./data/ms.json", { with: { type: "json" } }),
-    nb: () => import("./data/nb.json", { with: { type: "json" } }),
-    nl: () => import("./data/nl.json", { with: { type: "json" } }),
-    pl: () => import("./data/pl.json", { with: { type: "json" } }),
-    pt: () => import("./data/pt.json", { with: { type: "json" } }),
-    ru: () => import("./data/ru.json", { with: { type: "json" } }),
-    sv: () => import("./data/sv.json", { with: { type: "json" } }),
-    th: () => import("./data/th.json", { with: { type: "json" } }),
-    uk: () => import("./data/uk.json", { with: { type: "json" } }),
-    vi: () => import("./data/vi.json", { with: { type: "json" } }),
-    zh: () => import("./data/zh.json", { with: { type: "json" } }),
-    "zh-Hant": () => import("./data/zh-Hant.json", { with: { type: "json" } }),
+/** The emoji data file of each locale, by language tag. */
+const EMOJI_LOCALES: Readonly<Record<string, URL>> = {
+    bn: new URL("./data/bn.json", import.meta.url),
+    da: new URL("./data/da.json", import.meta.url),
+    de: new URL("./data/de.json", import.meta.url),
+    en: new URL("./data/en.json", import.meta.url),
+    "en-GB": new URL("./data/en-GB.json", import.meta.url),
+    es: new URL("./data/es.json", import.meta.url),
+    "es-MX": new URL("./data/es-MX.json", import.meta.url),
+    et: new URL("./data/et.json", import.meta.url),
+    fi: new URL("./data/fi.json", import.meta.url),
+    fr: new URL("./data/fr.json", import.meta.url),
+    hi: new URL("./data/hi.json", import.meta.url),
+    hu: new URL("./data/hu.json", import.meta.url),
+    it: new URL("./data/it.json", import.meta.url),
+    ja: new URL("./data/ja.json", import.meta.url),
+    ko: new URL("./data/ko.json", import.meta.url),
+    lt: new URL("./data/lt.json", import.meta.url),
+    ms: new URL("./data/ms.json", import.meta.url),
+    nb: new URL("./data/nb.json", import.meta.url),
+    nl: new URL("./data/nl.json", import.meta.url),
+    pl: new URL("./data/pl.json", import.meta.url),
+    pt: new URL("./data/pt.json", import.meta.url),
+    ru: new URL("./data/ru.json", import.meta.url),
+    sv: new URL("./data/sv.json", import.meta.url),
+    th: new URL("./data/th.json", import.meta.url),
+    uk: new URL("./data/uk.json", import.meta.url),
+    vi: new URL("./data/vi.json", import.meta.url),
+    zh: new URL("./data/zh.json", import.meta.url),
+    "zh-Hant": new URL("./data/zh-Hant.json", import.meta.url),
 };
 
 /** A skin tone, none for the default yellow. */
@@ -156,20 +156,23 @@ export interface EmojiEntry {
 }
 
 /** An emoji as the compact emoji data describes it. */
-interface EmojiData {
+const emojiData = schema.object({
     /** The emoji. */
-    readonly unicode: string;
+    unicode: schema.string(),
     /** Its name. */
-    readonly label: string;
+    label: schema.string(),
     /** The words that find it. */
-    readonly tags?: readonly string[] | undefined;
+    tags: schema.array(schema.string()).exactOptional(),
     /** Its group, absent for the regional indicators. */
-    readonly group?: number | undefined;
+    group: schema.number().exactOptional(),
     /** Its order within the data. */
-    readonly order?: number | undefined;
+    order: schema.number().exactOptional(),
     /** Its variants in skin tone order, from the lightest. */
-    readonly skins?: readonly { readonly unicode: string }[] | undefined;
-}
+    skins: schema.array(schema.object({ unicode: schema.string() })).exactOptional(),
+});
+
+/** An emoji as the compact emoji data describes it. */
+type EmojiData = schema.Infer<typeof emojiData>;
 
 /** An emoji people pick: one in a group, which the data orders. */
 type PickableEmoji = EmojiData & { readonly group: number; readonly order: number };
@@ -308,7 +311,14 @@ export const EmojiPicker = defineComponent({
 
         // load the emoji once and lay out the ones the search finds in the chosen tone
         const autocomplete = new AutocompleteControl({});
-        const emoji = createMemo(async () => await loadEmoji(untrack(() => locale.tag)));
+        const { network } = useEnvironment();
+        const emoji = createMemo(
+            async () =>
+                await loadEmoji(
+                    untrack(() => locale.tag),
+                    network,
+                ),
+        );
         const fit = new ColumnFit(() => properties.columns);
         const grid = new GridListControl<EmojiEntry>({
             sections: () =>
@@ -614,15 +624,26 @@ function layOutEmoji(
 }
 
 /** Load the emoji people pick, with a locale's labels and words, in the data's order. */
-export async function loadEmoji(tag: LocaleTag): Promise<readonly PickableEmoji[]> {
+export async function loadEmoji(
+    tag: LocaleTag,
+    network: Pick<Network, "fetch">,
+): Promise<readonly PickableEmoji[]> {
     // take the nearest locale the data covers, English otherwise
     const available = Object.keys(EMOJI_LOCALES).map((entry) => Locale.parse(entry));
     const chosen = Locale.negotiate([tag], available) ?? "en";
-    const load = EMOJI_LOCALES[chosen];
-    if (load === undefined) {
+    const url = EMOJI_LOCALES[chosen];
+    if (url === undefined) {
         throw new TypeError(`no emoji data in '${chosen}'`);
     }
-    const all = (await load()).default;
+
+    // fetch and read the locale's data
+    const response = await network.fetch(new Request(url.href));
+    if (!response.ok) {
+        throw new TypeError(
+            `emoji data of '${chosen}' is unavailable at '${url.href}': status '${String(response.status)}'`,
+        );
+    }
+    const all = schema.array(emojiData).parse(await response.json());
 
     return all
         .filter((entry): entry is PickableEmoji => entry.group !== undefined)

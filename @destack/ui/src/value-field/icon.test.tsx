@@ -1,11 +1,8 @@
-import hashIcon from "@destack/icon/phosphor/hash";
-import paintBucketIcon from "@destack/icon/phosphor/paint-bucket";
 import rulerIcon from "@destack/icon/phosphor/ruler";
-import textIcon from "@destack/icon/phosphor/text-aa";
 import { JsonValue, toJsonSchema } from "@destack/schema";
 import { Dimension, Paint } from "@destack/style";
 import { expect, test } from "@destack/test";
-import { createSignal, type JSX } from "@destack/view";
+import { createSignal, flush, type JSX } from "@destack/view";
 import { render } from "@destack/view/test";
 import { Icon } from "../icon/index.ts";
 import { ValueIcon, type ValueIconProperties } from "./icon.tsx";
@@ -15,18 +12,22 @@ function drawn(icon: () => JSX.Element): string {
     return render(icon).container.innerHTML;
 }
 
-test("follow the value's type", async () => {
-    // draw a number's icon, then change the type to text, each once its module loads
+test("follow the value's type", () => {
+    // draw a number's icon, then change the type to text
     const [type, setType] = createSignal<ValueIconProperties["type"]>({ kind: "number" });
     const { container } = render(() => <ValueIcon type={type()} />);
-    await expect.poll(() => container.innerHTML).toBe(drawn(() => <Icon icon={hashIcon} />));
+    const number = container.innerHTML;
     setType({ kind: "text" });
+    flush();
 
-    await expect.poll(() => container.innerHTML).toBe(drawn(() => <Icon icon={textIcon} />));
+    expect([number, container.innerHTML]).toEqual([
+        drawn(() => <Icon icon="hash" />),
+        drawn(() => <Icon icon="text-aa" />),
+    ]);
 });
 
-test("show a schema's icon", async () => {
-    // draw the icons of a paint and of a length, each once its module loads
+test("show a schema's icon", () => {
+    // draw the icons of a paint and of a length
     const named = [Paint, Dimension].map(
         (definition) =>
             render(() => (
@@ -35,9 +36,11 @@ test("show a schema's icon", async () => {
                 />
             )).container,
     );
-    const expected = [paintBucketIcon, rulerIcon].map((icon) => drawn(() => <Icon icon={icon} />));
+    const expected = (["paint-bucket", "ruler"] as const).map((icon) =>
+        drawn(() => <Icon icon={icon} />),
+    );
 
-    await expect.poll(() => named.map((container) => container.innerHTML)).toEqual(expected);
+    expect(named.map((container) => container.innerHTML)).toEqual(expected);
 });
 
 test("draw a given icon", () => {
