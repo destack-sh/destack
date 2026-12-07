@@ -30,11 +30,33 @@ import {
     sync,
 } from "../../tests/fixture/storage.ts";
 import { RequestId } from "@destack/sync";
+import { TestSpace } from "@destack/machine/test";
 import { nth } from "@destack/schema";
 import { spaces } from "../test/index.ts";
 
 /** A month in milliseconds. */
 const MONTH = 30 * 86_400_000;
+
+/** The account eve opens once finance serves. */
+const NEW_ACCOUNT = account.identifier("account-019f5530-8000-7000-8000-000000000305");
+
+/** The start of the subscription's first billing period. */
+const START = Date.UTC(2026, 9, 1);
+
+/** The start of the add-on's billing period, within the plan's first. */
+const MIDDLE = Date.UTC(2026, 9, 15);
+
+/** The API calls the add-on grants each period. */
+const ADDON_CALLS = 500;
+
+/** The seats the add-on grants, more than the plan's. */
+const ADDON_SEATS = 25;
+
+/** The end of the first billing period, where the second starts. */
+const END = Date.UTC(2026, 10, 1);
+
+/** The end of the second billing period. */
+const NEXT = Date.UTC(2026, 11, 1);
 
 test("grant the default product", async () => {
     // offer the shop's paid plan and its default product granting community support
@@ -103,23 +125,45 @@ test("grant the default product", async () => {
     });
 });
 
-/** The start of the subscription's first billing period. */
-const START = Date.UTC(2026, 9, 1);
+test("derive a new account's quota", async () => {
+    // offer a default product granting API calls
+    const finance = await Finance.open();
+    onTestFinished(() => finance.close());
+    await finance.offer();
+    const free = await finance.call(
+        "carol",
+        product.call("create", {
+            account: finance.accounts.shop,
+            name: t`Free`,
+            description: t`API calls.`,
+            isDefault: true,
+        }),
+    );
+    await finance.call(
+        "carol",
+        productFeature.call("create", {
+            parent: { id: free.id },
+            packageId: storage.id,
+            feature: calls.name,
+            value: CALL_LIMIT,
+        }),
+    );
+    await finance.derive();
 
-/** The start of the add-on's billing period, within the plan's first. */
-const MIDDLE = Date.UTC(2026, 9, 15);
+    // open eve's account once finance serves, then derive again
+    const { space } = finance.fixture;
+    await TestSpace.account(space.universe, finance.fixture.person("eve"), {
+        id: NEW_ACCOUNT,
+        handle: "eve-account",
+    });
+    await finance.derive();
 
-/** The API calls the add-on grants each period. */
-const ADDON_CALLS = 500;
-
-/** The seats the add-on grants, more than the plan's. */
-const ADDON_SEATS = 25;
-
-/** The end of the first billing period, where the second starts. */
-const END = Date.UTC(2026, 10, 1);
-
-/** The end of the second billing period. */
-const NEXT = Date.UTC(2026, 11, 1);
+    // derive the new account's calls quota at the default's limit
+    const quotas = await finance.quotas(NEW_ACCOUNT);
+    expect(quotas.map((row) => [row.feature, row.limit, row.state])).toEqual([
+        [calls.name, CALL_LIMIT, "within"],
+    ]);
+});
 
 /** Read what each resolved feature grants: its kind, value, limit and reset. */
 function derived(rows: readonly Resolution[]) {
