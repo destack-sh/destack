@@ -576,24 +576,15 @@ export class AuthorizationEndpoint {
             );
         }
 
-        // refuse prompts beside none, scopes the client may not ask for, and a resource of no package
+        // refuse prompts beside none, and scopes and resources the client may not ask for
         const prompts = Prompt.array().safeParse(spaceSeparated(asked.prompt));
         const scopes = spaceSeparated(asked.scope);
         party.requireScopes(scopes);
+        party.requireResource(asked.resource);
         if (!prompts.success || (prompts.data.includes("none") && prompts.data.length > 1)) {
             throw OAuthError.of(
                 "REQUEST_INVALID",
                 "prompt is invalid: must be known values, with 'none' alone",
-            );
-        }
-        // refuse a resource of no package
-        else if (
-            asked.resource !== undefined &&
-            PackageResource.package(asked.resource) === undefined
-        ) {
-            throw OAuthError.of(
-                "TARGET_INVALID",
-                `resource '${asked.resource}' is invalid: missing package`,
             );
         }
 

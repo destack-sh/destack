@@ -4,6 +4,7 @@ import { eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Digest, schema } from "@destack/schema";
 import { OAuthError } from "../authentication/token.ts";
+import { PackageResource } from "./resource.ts";
 import { client, DEVICE_CLIENT_NAME } from "../object/client.ts";
 import { OAUTH_SCOPES, type Application, application } from "../object/application.ts";
 import {
@@ -149,6 +150,24 @@ export class OAuthClient {
             throw OAuthError.of(
                 "SCOPE_INVALID",
                 "scope is invalid: the client may not ask for these scopes",
+            );
+        }
+    }
+
+    /** Refuse a resource of no package, and any resource for an application. */
+    requireResource(resource: string | undefined): void {
+        // refuse a resource of no package
+        if (resource !== undefined && PackageResource.package(resource) === undefined) {
+            throw OAuthError.of(
+                "TARGET_INVALID",
+                `resource '${resource}' is invalid: missing package`,
+            );
+        }
+        // refuse a package for an application
+        else if (resource !== undefined && this.registration.kind === "application") {
+            throw OAuthError.of(
+                "TARGET_INVALID",
+                `resource '${resource}' is invalid: applications only sign people in`,
             );
         }
     }

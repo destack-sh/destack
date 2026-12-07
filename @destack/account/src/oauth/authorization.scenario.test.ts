@@ -345,6 +345,41 @@ test("authorize an application with PKCE", async () => {
     ).toEqual(["NOT_FOUND", "NOT_FOUND", `application '${registered.id}' not found`]);
 });
 
+test("refuse a resource for an application", async () => {
+    // ask for a package's token as a registered application
+    await using fixture = await TestAccount.open();
+    const { person: owner, browser } = await fixture.signInBrowser("ada@example.com");
+    const registered = await registerNotes(owner);
+    const query = new URLSearchParams({
+        response_type: "code",
+        client_id: registered.clientId,
+        redirect_uri: REDIRECT,
+        scope: "openid",
+        resource: ACCOUNT_RESOURCE,
+        code_challenge: await Pkce.challenge(
+            Pkce.verifier(fixture.environment.random),
+            fixture.environment.crypto,
+        ),
+        code_challenge_method: "S256",
+    });
+    const refused = new URL(
+        TestBrowser.location(await browser.fetch(`/oauth2/authorize?${query}`)),
+    );
+
+    // return the refusal to the application
+    expect([
+        `${refused.origin}${refused.pathname}`,
+        Object.fromEntries(refused.searchParams),
+    ]).toEqual([
+        REDIRECT,
+        {
+            error: "invalid_target",
+            error_description: `resource '${ACCOUNT_RESOURCE}' is invalid: applications only sign people in`,
+            iss: ISSUER,
+        },
+    ]);
+});
+
 test("require a recent sign-in", async () => {
     // authorize a fresh client asking the person to sign in again, a second after they signed in
     await using fixture = await TestAccount.open();

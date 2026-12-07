@@ -106,12 +106,7 @@ export class DeviceAuthorizationEndpoint {
         );
         const { scope, resource } = asked;
         party.requireScopes(spaceSeparated(scope));
-        if (resource !== undefined && PackageResource.package(resource) === undefined) {
-            throw OAuthError.of(
-                "TARGET_INVALID",
-                `resource '${resource}' is invalid: missing package`,
-            );
-        }
+        party.requireResource(resource);
 
         // draw the codes and store their digests
         const deviceCode = await Credential.create("device-code", environment);
