@@ -22,7 +22,7 @@ export class ObjectStoreDescription {
     readonly pool: ObjectTypePool;
 
     /** The store describing types and builds on their first use, absent among known types alone. */
-    readonly #store: Client<StoreProcedures> | undefined;
+    readonly #store: Pick<Client<StoreProcedures>, "describeTypes" | "describeBuild"> | undefined;
     /** The declarations of each build read so far, by its digest and their kind. */
     readonly #builds = new Map<string, Promise<readonly graph.Declaration[]>>();
 
@@ -30,7 +30,7 @@ export class ObjectStoreDescription {
     constructor(
         description: StoreDescription,
         pool: ObjectTypePool,
-        store?: Client<StoreProcedures>,
+        store?: Pick<Client<StoreProcedures>, "describeTypes" | "describeBuild">,
     ) {
         // set the description, the types and where the others come from
         this.digest = description.digest;
