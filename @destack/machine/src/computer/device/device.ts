@@ -1098,7 +1098,9 @@ export class Device<
     }
 
     /** Find where a space lives by its identifier or address, as this computer's machine has it. */
-    async locate(space: Identifier<"space"> | SpaceAddress): Promise<PlacementEndpoint> {
+    async locate(
+        space: Identifier<"space"> | SpaceAddress,
+    ): Promise<PlacementEndpoint & { readonly address: SpaceAddress }> {
         // place the space through the machine's replica of the directory
         const recorded = await this.loopback.computer();
         const located = await this.machine().computer.locate({

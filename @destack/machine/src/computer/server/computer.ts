@@ -7,7 +7,7 @@ import {
     SPACE_ROLES,
     type SpaceRole,
 } from "@destack/account/object";
-import { SPACE_NAME_LENGTH } from "@destack/account/address";
+import { SPACE_NAME_LENGTH, SpaceAddress } from "@destack/account/address";
 import type { Session, UserIdentity } from "@destack/account/client";
 import {
     defineMount,
@@ -406,8 +406,14 @@ export class ComputerServer {
                         );
                     });
 
-                    // answer where the space's machine answers, this machine's origin for its own
-                    return machine.locate(call.input.space);
+                    // answer where the space's machine answers, and the space's address
+                    const located = await machine.locate(call.input.space);
+                    const origin = await machine.directory.origin(located.placement.space);
+
+                    return {
+                        ...located,
+                        address: SpaceAddress.of(present(origin, "the space's name")),
+                    };
                 },
                 stop: async (call) => {
                     // stop once the answer is sent

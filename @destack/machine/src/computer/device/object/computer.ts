@@ -100,7 +100,10 @@ export const computer = defineObject(
                 /** The space's identifier or address. */
                 space: schema.union([schema.identifier("space"), SpaceAddress]),
             }),
-            output: PlacementEndpoint,
+            output: PlacementEndpoint.extend({
+                /** The space's address. */
+                address: SpaceAddress,
+            }),
         }),
         /** Read a signed-in person's space of a role on the machine. */
         space: method.query({

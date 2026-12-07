@@ -5,13 +5,18 @@ import { PlacementEndpoint } from "@destack/account/object";
 import { installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { setting } from "@destack/setting/object";
-import { Identifier, present } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { focus } from "@destack/notification/setting";
 import { OWNER_EMAIL, TestComputer } from "../test/index.ts";
 import machinePackage from "../../package.ts";
 import { signIn } from "./object/index.ts";
 import { PEOPLE_PATH } from "./credential.ts";
+
+/** A space no account holds. */
+const NOWHERE_SPACE = schema
+    .identifier("space")
+    .parse("space-01996ab0-0000-7000-8000-0000000000e1");
 
 /** How long a sign-in may take on the simulated clock: a minute. */
 const SIGN_IN_MILLISECONDS = 60_000;
@@ -156,6 +161,8 @@ test("read the owner's home through the device", async () => {
         noAddress: await refusal(
             session.resolve(Address.parse(`@${handle}/nowhere`), undefined, locate),
         ),
+        addressed: (await locate(world.owner.home)).address,
+        unplaced: await refusal(locate(NOWHERE_SPACE)),
     }).toEqual({
         // the installation type first, then the types it refers to
         described: [
@@ -184,6 +191,12 @@ test("read the owner's home through the device", async () => {
             "NOT_FOUND",
             "ADDRESS_NOT_FOUND",
             `address '@${handle}/nowhere' not found: no space, installation or object of that name`,
+        ],
+        addressed: `@${handle}`,
+        unplaced: [
+            "SERVICE_UNAVAILABLE",
+            "SPACE_UNAVAILABLE",
+            "space is unavailable: no machine runs it yet",
         ],
     });
 });
