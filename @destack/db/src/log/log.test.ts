@@ -839,12 +839,22 @@ test("retain changes until checkpoint expiry", async () => {
         ),
     ).toEqual(["update"]);
 
-    // compact past an expired and a dropped checkpoint
+    // compact past an expired and a dropped checkpoint, then again past a reading
     await database.log.compact(now + 1, now + 120_000);
-    expect(await refusal(database.log.read({ tables: [note], after: kept }))).toEqual([
-        "NOT_FOUND",
-        "CHANGES_NOT_FOUND",
-        `changes after '${kept}' not found: they were compacted, so list the tables again`,
+    await database.transaction((transaction) =>
+        transaction.insert(reading).values({ id: "r", scope: "inbox", value: 1 }).execute(),
+    );
+    await database.log.compact(now + 1, now + 120_000);
+    expect([
+        await database.log.checkpoint("subscription"),
+        await refusal(database.log.read({ tables: [note], after: kept })),
+    ]).toEqual([
+        kept,
+        [
+            "NOT_FOUND",
+            "CHANGES_NOT_FOUND",
+            `changes after '${kept}' not found: they were compacted, so list the tables again`,
+        ],
     ]);
     await database.log.drop("subscription");
     expect(

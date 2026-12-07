@@ -1047,8 +1047,9 @@ export class Log {
                 return oldest;
             }
 
-            // move each unclaimed checkpoint past the removable changes when none is of its tables
+            // move each unclaimed checkpoint past removable changes outside its tables, unless it lost changes to compaction
             const checkpoints = sql.relation(LOG_CHECKPOINT);
+            const starts = sql.relation(LOG_START);
             await transaction.run(sql`
                 UPDATE ${checkpoints} SET sequence = ${newest}
                 WHERE claim IS NULL AND sequence < ${newest} AND NOT EXISTS (
@@ -1056,6 +1057,10 @@ export class Log {
                     WHERE entry.sequence > ${checkpoints}.sequence
                         AND entry.sequence <= ${newest}
                         AND ${listed(sql`entry."table"`, sql`${checkpoints}.tables`)}
+                ) AND NOT EXISTS (
+                    SELECT 1 FROM ${starts} AS start
+                    WHERE start.sequence > ${checkpoints}.sequence
+                        AND ${listed(sql`start."table"`, sql`${checkpoints}.tables`)}
                 )
             `);
 
@@ -1067,7 +1072,6 @@ export class Log {
             )`;
 
             // cap each table at its removable changes and live checkpoints
-            const starts = sql.relation(LOG_START);
             const started = sql`(SELECT sequence FROM ${starts} AS start WHERE start."table" = entry."table")`;
             const removable = sql`(SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > max(entry.sequence))`;
             const unheld = sql`CASE WHEN ${isHeld} THEN COALESCE(${started}, 0) ELSE ${removable} END`;
