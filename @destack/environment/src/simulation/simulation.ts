@@ -530,13 +530,22 @@ export class Simulation {
             });
         }
 
+        // warn when a step stalls
+        let step = "report";
+        const disposing = new AbortController();
+        void this.#warnStalled(disposing.signal, () => `the disposal stalls at its ${step}`);
+
         // report what the world spent and stop the loop, then remove the files however it stopped
         try {
             await this.#options.report?.(this.telemetry);
 
             // finish the crashes' lock releases, then release each node's locks
+            step = "lock release";
             await Promise.all(this.#releases);
             await Promise.all([...this.#files.values()].map((files) => files.release()));
+
+            // stop the loop and detach the world's clock, scheduler and telemetry
+            step = "loop stop";
             this.#isRunning = false;
             this.#wake?.();
             await this.#moving;
@@ -545,7 +554,12 @@ export class Simulation {
             this.telemetry.context.disable();
             this.#bridge?.close();
         } finally {
-            await this.#options.runtime.remove(this.root);
+            step = "file removal";
+            try {
+                await this.#options.runtime.remove(this.root);
+            } finally {
+                disposing.abort();
+            }
         }
 
         // refuse a failure no wait took
@@ -734,8 +748,8 @@ export class Simulation {
         }
     }
 
-    /** Warn once the world stalls: a timer due, and nothing moving time to it. */
-    async #warnStalled(signal: AbortSignal): Promise<void> {
+    /** Warn when the world stalls. */
+    async #warnStalled(signal: AbortSignal, stall: () => string): Promise<void> {
         // wait on the host's clock, as the world's stands still
         await Clock.system.sleep(STALL_TIMEOUT, signal).catch(() => undefined);
 
@@ -747,7 +761,7 @@ export class Simulation {
                 timestamp: at,
                 observedTimestamp: at,
                 severityNumber: SeverityNumber.WARN,
-                body: "a timer is due and nothing moves time to it",
+                body: stall(),
                 attributes: this.#inFlight(),
             });
         }
@@ -924,7 +938,10 @@ export class Simulation {
                     });
                     const waited = new AbortController();
                     if (next !== undefined) {
-                        void this.#warnStalled(waited.signal);
+                        void this.#warnStalled(
+                            waited.signal,
+                            () => "a timer is due and nothing moves time to it",
+                        );
                     }
                     await Promise.race([
                         woken,
