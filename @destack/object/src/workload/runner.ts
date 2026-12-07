@@ -493,8 +493,9 @@ export class WorkloadRunner implements AsyncDisposable {
             );
             scope.log.info("destack.workload.stopped", attributes);
         } finally {
+            // export what remains, reporting a failure
             this.#isClosing = true;
-            await this.#telemetry.shutdown();
+            await this.#telemetry.shutdown().catch(this.#report);
         }
     }
 
