@@ -175,19 +175,18 @@ export const root: Command = {
     journeys: JOURNEYS,
     // find a noun in the listing, else in the described stores
     resolve: async (word, context) =>
-        (await context.catalog()).command(word) ?? (await context.describe()).command(word),
-    names: async (context) => (await context.catalog()).plurals(Object.keys(COMMANDS)),
+        (await context.discovery()).command(word) ?? (await context.discover()).command(word),
+    names: async (context) => (await context.discovery()).plurals(Object.keys(COMMANDS)),
     unavailable: (context) => unavailable(context),
 };
 
-/** Explain the nouns a command line lacks: signed out, or outside a space. */
+/** Refuse a signed-out person, and explain the nouns a command line lacks outside a space. */
 async function unavailable(context: CommandContext): Promise<string | undefined> {
-    // point a signed-out person at signing in, and one outside a space at switching to one
-    if ((await context.me()) === undefined) {
-        return "sign in with destack login for the universe's and spaces' commands";
-    } else if ((await context.space()) === undefined) {
-        return "switch to a space with destack switch <space> for its commands";
-    }
+    // refuse a signed-out person
+    await context.signedIn();
 
-    return undefined;
+    // point a person outside a space at switching to one
+    return (await context.space()) === undefined
+        ? "switch to a space with destack switch <space> for its commands"
+        : undefined;
 }

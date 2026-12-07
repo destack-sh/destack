@@ -19,7 +19,7 @@ import type { Session, SessionConsent, UserIdentity } from "@destack/account/cli
 import { Contact, principal, type StepUp } from "@destack/access";
 import { type Identifier, schema, Version } from "@destack/schema";
 
-import type { Catalog } from "../catalog/catalog.ts";
+import type { Discovery } from "../catalog/discovery.ts";
 import { Terminal } from "../terminal/index.ts";
 import type { Decision, GrantRequest } from "@destack/account/authentication";
 import type {} from "@destack/package/import-meta";
@@ -60,10 +60,10 @@ export class CommandContext implements AsyncDisposable {
         Identifier<"space">,
         Promise<PlacementEndpoint & { readonly address: SpaceAddress }>
     >();
-    /** The catalog, listed or described. */
-    #catalog: Promise<Catalog> | undefined;
-    /** The catalog described in this command. */
-    #described: Promise<Catalog> | undefined;
+    /** The discovery, listed or described. */
+    #discovery: Promise<Discovery> | undefined;
+    /** The discovery described in this command. */
+    #described: Promise<Discovery> | undefined;
     /** What closes once the command line ran, such as its connections. */
     readonly #closing = new AsyncDisposableStack();
 
@@ -121,7 +121,7 @@ export class CommandContext implements AsyncDisposable {
         // take the native and desktop settings Destack declares, then the space's installations'
         const { NATIVE_SETTINGS } = await this.module(() => import("@destack/account/native"));
         const { DESKTOP_SETTINGS } = await this.module(() => import("@destack/desktop/setting"));
-        const declared = await (await this.describe()).settings();
+        const declared = await (await this.discover()).settings();
 
         return [...NATIVE_SETTINGS, ...DESKTOP_SETTINGS, ...declared];
     }
@@ -534,24 +534,24 @@ export class CommandContext implements AsyncDisposable {
         return latest;
     }
 
-    /** Read the catalog once, from the last listing. */
-    catalog(): Promise<Catalog> {
-        this.#catalog ??= this.module(() => import("../catalog/catalog.ts")).then(({ Catalog }) =>
-            Catalog.read(this),
+    /** Read the discovery once, from the last listing. */
+    discovery(): Promise<Discovery> {
+        this.#discovery ??= this.module(() => import("../catalog/discovery.ts")).then(
+            ({ Discovery }) => Discovery.read(this),
         );
 
-        return this.#catalog;
+        return this.#discovery;
     }
 
     /** Describe the stores once in this command. */
-    describe(): Promise<Catalog> {
-        // replace the listed catalog with a described one
-        this.#described ??= this.catalog().then(async (catalog) => {
-            const { Catalog } = await this.module(() => import("../catalog/catalog.ts"));
+    discover(): Promise<Discovery> {
+        // replace the listed discovery with a described one
+        this.#described ??= this.discovery().then(async (discovery) => {
+            const { Discovery } = await this.module(() => import("../catalog/discovery.ts"));
 
-            return catalog.source === "store" ? catalog : await Catalog.describe(this);
+            return discovery.source === "store" ? discovery : await Discovery.describe(this);
         });
-        this.#catalog = this.#described;
+        this.#discovery = this.#described;
 
         return this.#described;
     }

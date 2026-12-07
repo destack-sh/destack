@@ -104,7 +104,7 @@ export class Terminal implements AsyncDisposable {
     readonly timeZone: string;
     /** The locale the terminal writes dates in, such as de-AT. */
     readonly locale: string;
-    /** The messages the terminal writes, in its locale where a catalog has them. */
+    /** The messages the terminal writes, in its locale where a discovery has them. */
     readonly localization: Localization;
 
     /** Write to a process's standard streams. */

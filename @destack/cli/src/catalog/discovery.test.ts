@@ -5,7 +5,7 @@ import { defineObject, ObjectTypePool, ObjectTypeEntry } from "@destack/object";
 import { ObjectStoreDescription } from "@destack/object/client";
 import { PackageId } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
-import { CatalogEntry, Catalog } from "./catalog.ts";
+import { DiscoveryEntry, Discovery } from "./discovery.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The package declaring every type of the tests. */
@@ -28,7 +28,7 @@ function declared(name: string, identity = name) {
 }
 
 /** A listed noun of an object type at an installation of a name. */
-function noun(installation: string, name: string, identity = name): CatalogEntry {
+function noun(installation: string, name: string, identity = name): DiscoveryEntry {
     // list the type at the installation, among known types alone
     const type = declared(name, identity);
     const entry = ObjectTypeEntry.of(type);
@@ -49,12 +49,12 @@ function noun(installation: string, name: string, identity = name): CatalogEntry
         ObjectTypePool.of([type]),
     );
 
-    return new CatalogEntry(implementation, "space", entry, description);
+    return new DiscoveryEntry(implementation, "space", entry, description);
 }
 
-/** Build a catalog where two installations serve tasks and two serve machines. */
-function ambiguousCatalog(): Catalog {
-    return new Catalog(
+/** Build a discovery where two installations serve tasks and two serve machines. */
+function ambiguousDiscovery(): Discovery {
+    return new Discovery(
         [
             noun("space", "installation"),
             noun("account", "machine"),
@@ -70,7 +70,7 @@ function ambiguousCatalog(): Catalog {
 
 test("find nouns by word", () => {
     // resolve nouns one installation serves, and qualified nouns
-    const catalog = ambiguousCatalog();
+    const discovery = ambiguousDiscovery();
     const resolved = [
         "installations",
         "account:machine",
@@ -79,7 +79,7 @@ test("find nouns by word", () => {
         "notes",
         "page",
     ].map((word) => {
-        const found = catalog.find(word);
+        const found = discovery.find(word);
 
         return found === undefined
             ? undefined
@@ -97,8 +97,8 @@ test("find nouns by word", () => {
 
 test("qualify colliding plurals", () => {
     // list each noun by its plural, qualified where another noun or a root verb takes a word of it
-    const catalog = ambiguousCatalog();
-    expect([catalog.plurals([]), catalog.plurals(["note"])]).toEqual([
+    const discovery = ambiguousDiscovery();
+    expect([discovery.plurals([]), discovery.plurals(["note"])]).toEqual([
         [
             "installations",
             "account:machines",
@@ -120,10 +120,10 @@ test("qualify colliding plurals", () => {
 
 test("refuse ambiguous nouns", async () => {
     // refuse a singular and a plural, each listing the qualified nouns
-    const catalog = ambiguousCatalog();
+    const discovery = ambiguousDiscovery();
     expect([
-        await refusal(() => catalog.find("task")),
-        await refusal(() => catalog.find("machines")),
+        await refusal(() => discovery.find("task")),
+        await refusal(() => discovery.find("machines")),
     ]).toEqual([
         [
             "BAD_REQUEST",
@@ -139,7 +139,7 @@ test("refuse ambiguous nouns", async () => {
 });
 
 test("find nouns by identifier", () => {
-    const catalog = new Catalog(
+    const discovery = new Discovery(
         [noun("space", "installation"), noun("space", "revision", "installation-revision")],
         new Map(),
         "store",
@@ -151,12 +151,12 @@ test("find nouns by identifier", () => {
             "installation-revision-01996ab0-0000-7000-8000-000000000001",
             "installation-01996ab0-0000-7000-8000-000000000001",
             "task-01996ab0-0000-7000-8000-000000000001",
-        ].map((id) => catalog.owner(id)?.name),
+        ].map((id) => discovery.owner(id)?.name),
     ).toEqual(["revision", "installation", undefined]);
 });
 
 test("find identity nouns", async () => {
-    const catalog = new Catalog(
+    const discovery = new Discovery(
         [
             noun("account", "machine"),
             noun("machine", "computer", "machine"),
@@ -168,11 +168,11 @@ test("find identity nouns", async () => {
     );
 
     // take the machine over the computer, and refuse two types of one name
-    expect([catalog.identity("machine")?.qualifier, catalog.identity("note")]).toEqual([
+    expect([discovery.identity("machine")?.qualifier, discovery.identity("note")]).toEqual([
         "account",
         undefined,
     ]);
-    expect(await refusal(() => catalog.identity("task"))).toEqual([
+    expect(await refusal(() => discovery.identity("task"))).toEqual([
         "BAD_REQUEST",
         "USAGE_INVALID",
         "'task' is invalid: several nouns list it as 'work:tasks, home:tasks'",

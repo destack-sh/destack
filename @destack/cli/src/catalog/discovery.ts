@@ -15,12 +15,13 @@ import {
     StoreDescription,
     type Client,
     type StoreProcedures,
+    Procedure,
     storeProcedures,
 } from "@destack/object";
 import registryPackage from "@destack/registry/package";
-import { ObjectStoreDescription, ObjectConnection } from "@destack/object/client";
+import { DiscoveryStore, ObjectStoreDescription, ObjectConnection } from "@destack/object/client";
 import { type Environment, FileSystemError } from "@destack/environment";
-import { nth, present, schema, Uuid } from "@destack/schema";
+import { Digest, nth, present, schema, Uuid } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import installationPackage from "@destack/installation/package";
 import { Setting, SETTING_KIND } from "@destack/setting";
@@ -29,7 +30,7 @@ import type { CommandContext } from "../command/context.ts";
 import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
 import { InstallationError } from "@destack/installation/error";
-import type { CatalogType } from "./type.ts";
+import type { DiscoveryType } from "./type.ts";
 import type { Command } from "../command/command.ts";
 
 /** The separator of a qualified noun: the installation's name, then the noun. */
@@ -59,14 +60,8 @@ const DESCRIBING = {
     space: installationPackage.id,
 } as const;
 
-/** The stores the command line reads nouns from, outermost first. */
-const STORES = ["device", "machine", "universe", "registry", "space"] as const;
-
-/** The directory of the catalog's cache below the device's home. */
-const CACHE_DIRECTORY = "catalog";
-
-/** The name of the listing file in the catalog's cache. */
-const LISTING = "listing";
+/** The directory of the discovery's cache below the device's home. */
+const CACHE_DIRECTORY = "discovery";
 
 /** The levels each store keeps objects at, the one it reads first for a type of any scope. */
 const OWN_LEVELS = {
@@ -75,32 +70,22 @@ const OWN_LEVELS = {
     universe: ["user", "account", Scope.universe.id],
     registry: ["space"],
     space: ["space"],
-} as const satisfies Readonly<Record<(typeof STORES)[number], readonly string[]>>;
+} as const satisfies Readonly<Record<DiscoveryStore, readonly string[]>>;
 
-/** A store the command line reads nouns from: device, machine, universe, registry or space. */
-export type Store = (typeof STORES)[number];
+/** A store's description as a discovery read it. */
+interface DiscoveryRow {
+    /** The store. */
+    readonly store: DiscoveryStore;
+    /** The store's description, null where its home serves none. */
+    readonly description: StoreDescription | null;
+}
 
-/** The stores' descriptions the last catalog listed. */
-const CatalogListing = schema.object({
-    /** The described stores. */
-    stores: schema.array(
-        schema.object({
-            /** The store. */
-            store: schema.enum(STORES),
-            /** The store's description. */
-            description: StoreDescription,
-        }),
-    ),
-});
-/** The stores' descriptions the last catalog listed. */
-type CatalogListing = schema.Infer<typeof CatalogListing>;
-
-/** An object type the catalog lists: its entry, the package serving it and the store. */
-export class CatalogEntry {
+/** An object type the discovery lists: its entry, the package serving it and the store. */
+export class DiscoveryEntry {
     /** The package listing the type, as its store lists it. */
     readonly package: PackageImplementationDescription;
     /** The store running the installation. */
-    readonly store: Store;
+    readonly store: DiscoveryStore;
     /** The type's entry. */
     readonly entry: ObjectTypeEntry;
     /** The store's description, declaring the type once the noun opens. */
@@ -109,7 +94,7 @@ export class CatalogEntry {
     /** Keep a type's entry of the package listing it, in a store, with the store's description. */
     constructor(
         implementation: PackageImplementationDescription,
-        store: Store,
+        store: DiscoveryStore,
         entry: ObjectTypeEntry,
         description: ObjectStoreDescription,
     ) {
@@ -166,23 +151,28 @@ export class CatalogEntry {
         return levels.length === 0 || levels.some((level) => own.includes(level));
     }
 
-    /** Open the noun: its type and its actions, as its store describes them now. */
-    async open(context: CommandContext): Promise<CatalogType> {
-        // find the noun again once its store changed
-        const catalog = await context.catalog();
-        const current = await catalog.current(this, context);
+    /** Open the noun a word refers to, as its store describes it now. */
+    async open(context: CommandContext, word: string = this.word): Promise<DiscoveryType> {
+        // find the word's noun again once its store changed
+        const discovery = await context.discovery();
+        const current = await discovery.current(this, word, context);
 
         // declare the type and read its actions, loading the commands' module on first use
         const type = await current.#description.type(current.entry);
         const actions = await current.#description.actions(type);
         const opened = await context.module(() => import("./type.ts"));
 
-        return new opened.CatalogType(current, type, actions);
+        return new opened.DiscoveryType(current, type, actions);
     }
 
     /** Open a client of the type's objects in the scope the terminal uses for them. */
     async client(context: CommandContext): Promise<ObjectConnection> {
-        return CatalogEntry.connect(context, this.store, this.package, await this.#locate(context));
+        return DiscoveryEntry.connect(
+            context,
+            this.store,
+            this.package,
+            await this.#locate(context),
+        );
     }
 
     /** Locate the scope the type's objects live in for the person: the store's for several. */
@@ -237,12 +227,12 @@ export class CatalogEntry {
     /** Connect to a package implementation's store, closed once the command line ran. */
     static async connect(
         context: CommandContext,
-        store: Store,
+        store: DiscoveryStore,
         implementation: Pick<PackageImplementationDescription, "packageId" | "installation">,
         scope?: string,
     ): Promise<ObjectConnection> {
         // close the connection once the command line ran
-        const connection = await CatalogEntry.#open(context, store, implementation, scope);
+        const connection = await DiscoveryEntry.#open(context, store, implementation, scope);
         context.defer(() => connection.close());
 
         return connection;
@@ -251,7 +241,7 @@ export class CatalogEntry {
     /** Open a connection to a package implementation's store, as the person or the owner. */
     static async #open(
         context: CommandContext,
-        store: Store,
+        store: DiscoveryStore,
         implementation: Pick<PackageImplementationDescription, "packageId" | "installation">,
         scope?: string,
     ): Promise<ObjectConnection> {
@@ -297,8 +287,8 @@ export class CatalogEntry {
     }
 }
 
-/** The source of a catalog's descriptions: the stores, or the last listing. */
-type CatalogSource = "store" | "listing";
+/** The source of a discovery's descriptions: the stores, or the last listing. */
+type DiscoverySource = "store" | "listing";
 
 /**
  * The nouns and settings the stores of this machine, the universe and the space describe.
@@ -308,117 +298,159 @@ type CatalogSource = "store" | "listing";
  * Other stores show changes on an unknown word, on settings, or when a command opens their noun.
  * Until then, a new noun in another store does not make a word ambiguous.
  */
-export class Catalog {
-    /** The nouns: the machine's, the universe's, then the space's. */
-    readonly nouns: readonly CatalogEntry[];
+export class Discovery {
+    /** The listed types: the machine's, the universe's, then the space's. */
+    readonly entries: readonly DiscoveryEntry[];
     /** Each store's description. */
-    readonly descriptions: ReadonlyMap<Store, ObjectStoreDescription>;
+    readonly descriptions: ReadonlyMap<DiscoveryStore, ObjectStoreDescription>;
     /** Where the descriptions come from. */
-    readonly source: CatalogSource;
+    readonly source: DiscoverySource;
     /** Whether each store's listed description is current. */
-    readonly #current = new Map<Store, Promise<boolean>>();
+    readonly #current = new Map<DiscoveryStore, Promise<boolean>>();
 
-    /** Set the nouns, the descriptions and their source. */
+    /** Set the entries, the descriptions and their source. */
     constructor(
-        nouns: readonly CatalogEntry[],
-        descriptions: ReadonlyMap<Store, ObjectStoreDescription>,
-        source: CatalogSource,
+        entries: readonly DiscoveryEntry[],
+        descriptions: ReadonlyMap<DiscoveryStore, ObjectStoreDescription>,
+        source: DiscoverySource,
     ) {
-        this.nouns = nouns;
+        this.entries = entries;
         this.descriptions = descriptions;
         this.source = source;
     }
 
     /** Read the stores as the last command listed them, else describe them. */
-    static async read(context: CommandContext): Promise<Catalog> {
-        // describe the stores without a listing
-        const cache = new CatalogCache(await context.home(), context.environment);
-        const listing = await cache.listing();
-        if (listing === undefined) {
-            return await Catalog.describe(context);
+    static async read(context: CommandContext): Promise<Discovery> {
+        // describe the stores once any lacks a listed description
+        const keys = await Discovery.#keys(context);
+        const listed = await Discovery.#listed(context, keys);
+        if (listed.length < keys.size) {
+            return await Discovery.describe(context);
         }
 
-        return Catalog.#of(context, cache, listing.stores, "listing");
+        // read types and builds through the cache
+        const cache = new DiscoveryCache(await context.home(), context.environment);
+
+        return Discovery.#of(context, cache, listed, "listing");
     }
 
     /** Describe the stores of this machine, the universe once signed in, and the space in one. */
-    static async describe(context: CommandContext): Promise<Catalog> {
-        // pick the stores for the person and the space
-        const isSignedIn = (await context.me()) !== undefined;
-        const isSpace = isSignedIn && (await context.space()) !== undefined;
-        const applicable = STORES.filter(
-            (store) =>
-                store === "device" ||
-                (store === "machine" || store === "universe" || store === "registry"
-                    ? isSignedIn
-                    : isSpace),
-        );
-
-        // describe them at once, with each listed digest
-        const cache = new CatalogCache(await context.home(), context.environment);
-        const listing = await cache.listing();
+    static async describe(context: CommandContext): Promise<Discovery> {
+        // describe the stores at once, with each listed digest
+        const keys = await Discovery.#keys(context);
         const listed = new Map(
-            (listing === undefined ? [] : listing.stores).map(({ store, description }) => [
+            (await Discovery.#listed(context, keys)).map(({ store, description }) => [
                 store,
                 description,
             ]),
         );
-        const described = (
-            await Promise.all(
-                applicable.map(async (store) => {
-                    // describe the account's registry only where its home serves one
-                    const known = listed.get(store) ?? null;
-                    const description =
-                        store === "registry"
-                            ? await Catalog.#registry(context, known)
-                            : await Catalog.#describe(context, store, known);
+        const described = await Promise.all(
+            [...keys.keys()].map(async (store) => {
+                // describe the account's registry only where its home serves one
+                const known = listed.get(store) ?? null;
+                const description =
+                    store === "registry"
+                        ? await Discovery.#registry(context, known)
+                        : await Discovery.#describe(context, store, known);
 
-                    return description === undefined ? [] : [{ store, description }];
-                }),
-            )
-        ).flat();
+                return { store, description };
+            }),
+        );
 
-        // list the descriptions for the next command
-        await cache.list({ stores: described });
+        // list the changed descriptions for the next command
+        const { local } = await context.device();
+        const changed = described.filter(
+            ({ store, description }) =>
+                !listed.has(store) || listed.get(store)?.digest !== description?.digest,
+        );
+        await Promise.all(
+            changed.map(({ store, description }) =>
+                local.discovery.set({ store, key: present(keys.get(store), store), description }),
+            ),
+        );
 
-        return Catalog.#of(context, cache, described, "store");
+        // remove the cached answers no listed description refers to
+        const cache = new DiscoveryCache(await context.home(), context.environment);
+        await cache.prune(await local.discovery.findMany({}));
+
+        return Discovery.#of(context, cache, described, "store");
     }
 
-    /** Build a catalog of the stores' descriptions. */
+    /** Find the key of each store the command line reads: the device, the person or the space. */
+    static async #keys(context: CommandContext): Promise<ReadonlyMap<DiscoveryStore, string>> {
+        // read the device, the person, and the given or switched space
+        const device = await context.device();
+        const person = await context.me();
+        const space =
+            person === undefined ? undefined : (context.spaceOption ?? (await context.space()));
+
+        // key the device's stores by the device, the person's by the person, and the space by itself
+        const keys = new Map<DiscoveryStore, string>([
+            ["device", device.id],
+            ["machine", device.id],
+        ]);
+        if (person !== undefined) {
+            keys.set("universe", person).set("registry", person);
+        }
+        if (space !== undefined) {
+            keys.set("space", space);
+        }
+
+        return keys;
+    }
+
+    /** Read the listed descriptions of the stores by their keys. */
+    static async #listed(
+        context: CommandContext,
+        keys: ReadonlyMap<DiscoveryStore, string>,
+    ): Promise<DiscoveryRow[]> {
+        const { local } = await context.device();
+        const rows = await local.discovery.findMany({ where: { key: { in: [...keys.values()] } } });
+
+        return rows.filter(({ store, key }) => keys.get(store) === key);
+    }
+
+    /** Build a discovery of the stores' descriptions. */
     static #of(
         context: CommandContext,
-        cache: CatalogCache,
-        described: CatalogListing["stores"],
-        source: CatalogSource,
-    ): Catalog {
+        cache: DiscoveryCache,
+        described: readonly DiscoveryRow[],
+        source: DiscoverySource,
+    ): Discovery {
         // read types and builds through the cache
         const descriptions = new Map(
-            described.map(({ store, description }) => {
-                const connect = async () => (await Catalog.#connect(context, store)).store;
+            described.flatMap(({ store, description }) => {
+                // skip a store its home does not serve
+                if (description === null) {
+                    return [];
+                }
+                const connect = async () => (await Discovery.#connect(context, store)).store;
                 const pool = ObjectTypePool.of(BUILT_IN_TYPES);
 
                 return [
-                    store,
-                    new ObjectStoreDescription(
-                        description,
-                        pool,
-                        cache.store(description, connect),
-                    ),
+                    [
+                        store,
+                        new ObjectStoreDescription(
+                            description,
+                            pool,
+                            cache.store(description, connect),
+                        ),
+                    ] as const,
                 ];
             }),
         );
 
-        // list a noun of each type of each store
-        const nouns = [...descriptions].flatMap(([store, description]) =>
+        // list an entry of each type of each store
+        const entries = [...descriptions].flatMap(([store, description]) =>
             description.packages.flatMap((implementation) =>
                 implementation.types.map(
-                    (entry) => new CatalogEntry(implementation, store, entry, description),
+                    (entry) => new DiscoveryEntry(implementation, store, entry, description),
                 ),
             ),
         );
 
         // take each type at its innermost store
-        const owned = nouns.filter((noun) => noun.isOwn);
+        const owned = entries.filter((noun) => noun.isOwn);
         const innermost = owned.filter((noun) => {
             const same = owned.filter(
                 (other) =>
@@ -426,10 +458,14 @@ export class Catalog {
                     other.entry.type === noun.entry.type,
             );
 
-            return same.every((other) => STORES.indexOf(other.store) <= STORES.indexOf(noun.store));
+            return same.every(
+                (other) =>
+                    DiscoveryStore.options.indexOf(other.store) <=
+                    DiscoveryStore.options.indexOf(noun.store),
+            );
         });
 
-        return new Catalog(innermost, descriptions, source);
+        return new Discovery(innermost, descriptions, source);
     }
 
     /** List the settings the stores' installations declare. */
@@ -445,21 +481,25 @@ export class Catalog {
         return declared.flat().map((each) => Setting.of(each.description));
     }
 
-    /** Find a noun in the stores' current descriptions. */
-    async current(entry: CatalogEntry, context: CommandContext): Promise<CatalogEntry> {
+    /** Find the noun a word refers to in the stores' current descriptions. */
+    async current(
+        entry: DiscoveryEntry,
+        word: string,
+        context: CommandContext,
+    ): Promise<DiscoveryEntry> {
         // take the listed noun while its store is current
-        const isListed = this.nouns.includes(entry);
+        const isListed = this.entries.includes(entry);
         const isCurrent = this.source === "store" || (await this.#isCurrent(context, entry.store));
         if (isListed && isCurrent) {
             return entry;
         }
 
-        // describe the stores and find the noun again by its qualified word
-        const found = (await context.describe()).find(entry.word);
+        // describe the stores and find the word's noun again
+        const found = (await context.discover()).find(word);
         if (found === undefined) {
             throw CliError.of(
                 "NOUN_NOT_FOUND",
-                `noun '${entry.word}' not found: its store no longer lists it`,
+                `noun '${word}' not found: its store no longer lists it`,
             );
         }
 
@@ -467,13 +507,13 @@ export class Catalog {
     }
 
     /** Ask a store once whether its listed description is current. */
-    #isCurrent(context: CommandContext, store: Store): Promise<boolean> {
+    #isCurrent(context: CommandContext, store: DiscoveryStore): Promise<boolean> {
         const asked =
             this.#current.get(store) ??
             (async () => {
                 // send the listed digest
                 const listed = present(this.descriptions.get(store), `the listed ${store} store`);
-                const connection = await Catalog.#connect(context, store);
+                const connection = await Discovery.#connect(context, store);
                 const answer = await connection.store.describe({ digest: listed.digest });
 
                 return answer.kind === "current";
@@ -487,11 +527,11 @@ export class Catalog {
     static async #registry(
         context: CommandContext,
         listed: StoreDescription | null,
-    ): Promise<StoreDescription | undefined> {
-        return await Catalog.#describe(context, "registry", listed).catch((error: unknown) => {
+    ): Promise<StoreDescription | null> {
+        return await Discovery.#describe(context, "registry", listed).catch((error: unknown) => {
             // list no registry nouns for a home without a registry
             if (InstallationError.is(error, "INSTALLATION_NOT_FOUND")) {
-                return undefined;
+                return null;
             }
 
             throw error;
@@ -501,11 +541,11 @@ export class Catalog {
     /** Describe a store, or confirm its listed description. */
     static async #describe(
         context: CommandContext,
-        store: Store,
+        store: DiscoveryStore,
         listed: StoreDescription | null,
     ): Promise<StoreDescription> {
         // send the listed digest
-        const connection = await Catalog.#connect(context, store);
+        const connection = await Discovery.#connect(context, store);
         const answer = await connection.store.describe(
             listed === null ? {} : { digest: listed.digest },
         );
@@ -514,8 +554,11 @@ export class Catalog {
     }
 
     /** Connect to the package a store describes itself at. */
-    static async #connect(context: CommandContext, store: Store): Promise<ObjectConnection> {
-        return await CatalogEntry.connect(context, store, {
+    static async #connect(
+        context: CommandContext,
+        store: DiscoveryStore,
+    ): Promise<ObjectConnection> {
+        return await DiscoveryEntry.connect(context, store, {
             packageId: DESCRIBING[store],
             installation: null,
         });
@@ -535,7 +578,7 @@ export class Catalog {
             return {
                 description: `List ${entry.plural} (${entry.qualifier})`,
                 load: async (context) => {
-                    const noun = await entry.open(context);
+                    const noun = await entry.open(context, word);
 
                     return { ...noun.command(), ...noun.list() };
                 },
@@ -545,13 +588,13 @@ export class Catalog {
         else {
             return {
                 description: `Get, create and change ${entry.plural} (${entry.qualifier})`,
-                load: async (context) => (await entry.open(context)).command(),
+                load: async (context) => (await entry.open(context, word)).command(),
             };
         }
     }
 
     /** Find the noun of a word, plural or singular and qualified or alone. */
-    find(word: string): CatalogEntry | undefined {
+    find(word: string): DiscoveryEntry | undefined {
         // refuse a word several nouns claim, listing their qualified words in order
         const claimants = this.claimants(word);
         const [only, ...others] = claimants;
@@ -569,30 +612,30 @@ export class Catalog {
     }
 
     /** List the nouns a word refers to. */
-    claimants(word: string): CatalogEntry[] {
+    claimants(word: string): DiscoveryEntry[] {
         // take the one noun of a qualified word
-        const qualified = this.nouns.find((noun) =>
+        const qualified = this.entries.find((noun) =>
             noun.forms.some((form) => word === noun.qualify(form)),
         );
         if (qualified !== undefined) {
             return [qualified];
         }
 
-        return this.nouns.filter((noun) => noun.forms.includes(word));
+        return this.entries.filter((noun) => noun.forms.includes(word));
     }
 
     /** Find the noun of an object type. */
-    noun(type: ObjectType): CatalogEntry | undefined {
+    noun(type: ObjectType): DiscoveryEntry | undefined {
         const { packageId, type: name } = type.typeReference;
 
-        return this.nouns.find(
+        return this.entries.find(
             (noun) => noun.entry.packageId === packageId && noun.entry.type === name,
         );
     }
 
     /** Find the noun of an object by its identifier's prefix, the longest prefix first. */
-    owner(id: string): CatalogEntry | undefined {
-        const matching = this.nouns.filter((noun) => id.startsWith(`${noun.entry.identity}-`));
+    owner(id: string): DiscoveryEntry | undefined {
+        const matching = this.entries.filter((noun) => id.startsWith(`${noun.entry.identity}-`));
 
         return matching.toSorted(
             (left, right) => right.entry.identity.length - left.entry.identity.length,
@@ -600,9 +643,9 @@ export class Catalog {
     }
 
     /** Find the noun of an identity, such as machine: the type of that name among several. */
-    identity(identity: string): CatalogEntry | undefined {
+    identity(identity: string): DiscoveryEntry | undefined {
         // take the nouns of the identity, and the type it refers to among several
-        const identified = this.nouns.filter((noun) => noun.entry.identity === identity);
+        const identified = this.entries.filter((noun) => noun.entry.identity === identity);
         const owners = identified.filter((noun) => noun.entry.type === identity);
         const matching = identified.length > 1 && owners.length > 0 ? owners : identified;
 
@@ -621,7 +664,7 @@ export class Catalog {
 
     /** List the word listing each noun, qualified where another noun or a verb takes its word. */
     plurals(verbs: readonly string[]): string[] {
-        return this.nouns.map((noun) => {
+        return this.entries.map((noun) => {
             const isAlone = this.claimants(noun.plural).length === 1;
             const isShadowed = noun.forms.some((form) => verbs.includes(form));
 
@@ -630,13 +673,8 @@ export class Catalog {
     }
 }
 
-/**
- * The catalog's files below the device's home.
- *
- * Type files start with their store's digest, and build files with their build's digest.
- * Writing the listing removes the files it does not refer to.
- */
-class CatalogCache {
+/** The cached answers of stores, as files below the device's home. */
+class DiscoveryCache {
     /** The directory of the cache's files. */
     readonly directory: string;
     /** The file system of the cache. */
@@ -648,30 +686,26 @@ class CatalogCache {
         this.#environment = environment;
     }
 
-    /** Read the last listing, absent before any catalog listed the stores. */
-    async listing(): Promise<CatalogListing | undefined> {
-        const path = this.#environment.files.join(this.directory, `${LISTING}.json`);
-        const text = await this.#environment.files.readTextFile(path).catch(FileSystemError.absent);
+    /** Remove the files that no listed description refers to. */
+    async prune(listed: readonly DiscoveryRow[]): Promise<void> {
+        // collect the digests of the descriptions and their builds
+        const referenced = new Set<string>(
+            listed.flatMap(({ description }) =>
+                description === null
+                    ? []
+                    : [
+                          description.digest,
+                          ...description.packages.map((implementation) => implementation.build),
+                      ],
+            ),
+        );
 
-        return text === undefined ? undefined : CatalogListing.parse(JSON.parse(text));
-    }
-
-    /** Write the listing, and remove the files it does not refer to. */
-    async list(listing: CatalogListing): Promise<void> {
-        // write the listing
-        await this.#write(`${LISTING}.json`, listing);
-
-        // remove each file that starts with neither the listing nor a digest it refers to
+        // remove the others
         const { files } = this.#environment;
-        const kept = new Set([
-            LISTING,
-            ...listing.stores.flatMap(({ description }) => [
-                description.digest,
-                ...description.packages.map((implementation) => implementation.build),
-            ]),
-        ]);
-        const entries = await files.readDirectory(this.directory);
-        const unused = entries.filter((entry) => !kept.has(nth(entry.name.split("."), 0)));
+        const entries = await files.readDirectory(this.directory).catch(FileSystemError.absent);
+        const unused = (entries ?? []).filter(
+            (entry) => !referenced.has(nth(entry.name.split("."), 0)),
+        );
         await Promise.all(
             unused.map((entry) =>
                 files.remove(files.join(this.directory, entry.name), { force: true }),
@@ -691,15 +725,13 @@ class CatalogCache {
         // file types under the store's digest, and builds under the build's digest
         return {
             describeTypes: async (input) => {
-                const names = (input.types ?? []).map((each) => `${each.packageId}.${each.type}`);
-                const file = `${described.digest}.${names.join(".")}.json`;
+                // file the answer under the store's and the input's digests
+                const digest = await Digest.json(input, this.#environment.crypto);
+                const file = `${described.digest}.${digest}.json`;
 
                 return await this.#read(
                     file,
-                    present(
-                        storeProcedures.describeTypes["~orpc"].outputSchema,
-                        "the describeTypes output",
-                    ),
+                    Procedure.output(storeProcedures.describeTypes),
                     async () => (await store()).describeTypes(input),
                 );
             },
@@ -708,10 +740,7 @@ class CatalogCache {
 
                 return await this.#read(
                     file,
-                    present(
-                        storeProcedures.describeBuild["~orpc"].outputSchema,
-                        "the describeBuild output",
-                    ),
+                    Procedure.output(storeProcedures.describeBuild),
                     async () => (await store()).describeBuild(input),
                 );
             },

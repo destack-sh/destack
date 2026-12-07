@@ -504,8 +504,8 @@ export class InstallationTarget {
 /** Drop the tables the space's main database keeps of a package. */
 async function purge(packageId: PackageId, context: CommandContext): Promise<void> {
     // open the space's databases as the person, stepping up as the purge asks
-    const catalog = await context.catalog();
-    const entry = present(catalog.noun(database), "the database noun");
+    const discovery = await context.discovery();
+    const entry = present(discovery.noun(database), "the database noun");
     const noun = await entry.open(context);
     const client = await noun.client(context);
 

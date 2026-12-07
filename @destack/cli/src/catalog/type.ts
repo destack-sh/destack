@@ -22,7 +22,8 @@ import type { CommandContext } from "../command/context.ts";
 import type { Live } from "../terminal/index.ts";
 
 import { type FileFlag, FlagSet, INPUT_OPTION, LIST_OPTIONS } from "./flag.ts";
-import type { CatalogEntry, Store } from "./catalog.ts";
+import type { DiscoveryEntry } from "./discovery.ts";
+import type { DiscoveryStore } from "@destack/object/client";
 import {
     Casing,
     type MethodKind,
@@ -82,16 +83,16 @@ const SOURCE = Localization.of(SOURCE_LOCALE, []);
 const ID_PAGE = 50;
 
 /** A listed object type opened: its entry with the object type and the actions calling it. */
-export class CatalogType {
+export class DiscoveryType {
     /** The entry the type was opened from. */
-    readonly entry: CatalogEntry;
+    readonly entry: DiscoveryEntry;
     /** The object type. */
     readonly type: ObjectType;
     /** The actions the installation declares calling the type's methods. */
     readonly actions: readonly Action[];
 
     /** Keep a listed entry with its type and its actions. */
-    constructor(entry: CatalogEntry, type: ObjectType, actions: readonly Action[]) {
+    constructor(entry: DiscoveryEntry, type: ObjectType, actions: readonly Action[]) {
         this.entry = entry;
         this.type = type;
         this.actions = actions;
@@ -113,7 +114,7 @@ export class CatalogType {
     }
 
     /** The store running the installation. */
-    get store(): Store {
+    get store(): DiscoveryStore {
         return this.entry.store;
     }
 
@@ -183,7 +184,7 @@ export class CatalogType {
 }
 
 /** Build the command that lists a noun's rows, once or live. */
-function listCommand(noun: CatalogType): CommandBody {
+function listCommand(noun: DiscoveryType): CommandBody {
     return {
         isJson: true,
         get options() {
@@ -334,7 +335,7 @@ interface Shaped {
 async function page(paging: {
     readonly shaped: Shaped;
     readonly shape: (view: ObjectView) => Shaped;
-    readonly noun: CatalogType;
+    readonly noun: DiscoveryType;
     readonly remote: ObjectConnection;
     readonly live: Live;
     readonly context: CommandContext;
@@ -516,7 +517,7 @@ async function contextOf(
 }
 
 /** Pick the view a list asks for by name, else the type's default. */
-function chosenView(noun: CatalogType, name: string | undefined): ObjectView {
+function chosenView(noun: DiscoveryType, name: string | undefined): ObjectView {
     // take the view by its name, else the default
     const offered = noun.type.views;
     const chosen = name === undefined ? noun.type.view : offered.find((view) => view.name === name);
@@ -535,7 +536,7 @@ function chosenView(noun: CatalogType, name: string | undefined): ObjectView {
 
 /** Change a view by --layout and --group, as a person's change to a view does. */
 function arrangedView(
-    noun: CatalogType,
+    noun: DiscoveryType,
     view: ObjectView,
     asked: string | undefined,
     group: string | undefined,
@@ -568,7 +569,7 @@ function arrangedView(
 }
 
 /** Build the commands of a noun's objects: create, and per object get, methods and actions. */
-function objectCommand(noun: CatalogType): CommandBody {
+function objectCommand(noun: DiscoveryType): CommandBody {
     // call the methods of the scope without an object, such as the noun's create
     const methods = Object.entries(noun.type.methods).filter(
         ([, method]) => Method.isRouted(method) && !NOUN_KINDS.has(method.kind),
@@ -642,7 +643,7 @@ function fileFields(type: ObjectType): string[] {
 }
 
 /** Build the command downloading an object's file to this machine. */
-function downloadCommand(noun: CatalogType, id: string): Command {
+function downloadCommand(noun: DiscoveryType, id: string): Command {
     // take a field by its flag's name, the only one when there is one
     const fields = new Map(fileFields(noun.type).map((name) => [Casing.kebab(name), name]));
     const names = [...fields.keys()];
@@ -735,7 +736,7 @@ async function saveFile(
 }
 
 /** Build the command getting one object, once or live. */
-function getCommand(noun: CatalogType, id: string): Command {
+function getCommand(noun: DiscoveryType, id: string): Command {
     return {
         description: `Show one of the ${noun.plural}`,
         isJson: true,
@@ -771,7 +772,7 @@ function getCommand(noun: CatalogType, id: string): Command {
 }
 
 /** Build the command that calls one method, on an object or on the collection. */
-function methodCommand(noun: CatalogType, method: string, id: string | undefined): Command {
+function methodCommand(noun: DiscoveryType, method: string, id: string | undefined): Command {
     return {
         description: `Call ${noun.name}.${method}`,
         isJson: true,
@@ -817,7 +818,7 @@ function methodCommand(noun: CatalogType, method: string, id: string | undefined
 /** Ask a person on a terminal before a verb that cannot be undone, unless they passed --yes. */
 async function requireConfirmation(
     verb: string,
-    noun: CatalogType,
+    noun: DiscoveryType,
     id: string | undefined,
     options: Readonly<Record<string, unknown>>,
     context: CommandContext,
@@ -836,7 +837,7 @@ async function requireConfirmation(
 }
 
 /** Build the command running a declared action's call on a matching object, or on its scope. */
-function actionCommand(noun: CatalogType, action: Action, id: string | undefined): Command {
+function actionCommand(noun: DiscoveryType, action: Action, id: string | undefined): Command {
     const call = present(action.call, `the call of action '${action.name}'`);
     const flags = () => FlagSet.action(noun.type, call.inputs, call.target);
 
@@ -907,7 +908,7 @@ async function identifyFlags(
 ): Promise<CommandCall["options"]> {
     return flags.identify(options, async (identity, value) => {
         // find the noun listing objects of the identity
-        const noun = (await context.catalog()).identity(identity);
+        const noun = (await context.discovery()).identity(identity);
         if (noun === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
@@ -921,7 +922,7 @@ async function identifyFlags(
 
 /** Read a method's input: the JSON of --input, with the flags written over it. */
 async function methodInput(
-    noun: CatalogType,
+    noun: DiscoveryType,
     flags: FlagSet,
     options: CommandCall["options"],
     context: CommandContext,
@@ -948,7 +949,7 @@ async function methodInput(
 
     // refuse a key of a listed type without keys, leaving the server to resolve the others
     const checked = await flags.identify(options, async (identity, value) => {
-        const listed = (await context.catalog()).identity(identity);
+        const listed = (await context.discovery()).identity(identity);
         await listed?.open(context).then((found) => found.requireFindable(value));
 
         return value;
@@ -962,7 +963,7 @@ async function methodInput(
 
 /** Send a file at a path to a type's store, refusing a path without one. */
 async function sendFile(
-    noun: CatalogType,
+    noun: DiscoveryType,
     flag: FileFlag,
     path: string,
     context: CommandContext,
@@ -1024,7 +1025,7 @@ async function readRange(
 /** Render a method's result: a changed object as one event, any other result as it is. */
 async function renderResult(
     context: CommandContext,
-    noun: CatalogType,
+    noun: DiscoveryType,
     method: string,
     result: JsonValue,
     acting: ActionContext,
@@ -1051,7 +1052,7 @@ async function renderResult(
 
 /** Follow a query's rows for the person through an in-memory replica until the signal aborts. */
 async function* watch(
-    noun: CatalogType,
+    noun: DiscoveryType,
     remote: ObjectConnection,
     query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit">,
     signal: AbortSignal,

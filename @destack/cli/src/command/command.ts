@@ -77,7 +77,7 @@ export interface Command {
     readonly resolve?: (word: string, context: CommandContext) => Promise<Command | undefined>;
     /** List the words outside `commands` that `resolve` loads, for help and completion. */
     readonly names?: (context: CommandContext) => Promise<readonly string[]>;
-    /** Explain why `resolve` loads no subcommand now, such as for a signed-out person. */
+    /** Explain why `resolve` loads no subcommand now, or refuse the command line. */
     readonly unavailable?: (context: CommandContext) => Promise<string | undefined>;
     /** The value leading to a subcommand of any value, such as an object's id. */
     readonly target?: CommandTarget;

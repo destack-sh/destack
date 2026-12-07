@@ -17,7 +17,7 @@ import { type JsonObject, type JsonValue, present, schema, type TimeScale } from
 import { ObjectReference } from "@destack/sync";
 import type { CommandContext } from "../command/context.ts";
 import type { Terminal } from "./index.ts";
-import type { CatalogType } from "../catalog/type.ts";
+import type { DiscoveryType } from "../catalog/type.ts";
 import { Cell } from "./cell.ts";
 import { Grid } from "./grid.ts";
 import { Page, type PageLine } from "./page.ts";
@@ -148,7 +148,7 @@ export class Frame {
     /** Open a frame for some rows, with the objects they reference for a person. */
     static async of(
         context: CommandContext,
-        noun: CatalogType,
+        noun: DiscoveryType,
         rows: readonly JsonObject[],
         acting: ActionContext,
     ): Promise<Frame> {
@@ -160,7 +160,7 @@ export class Frame {
         }
 
         // read each referenced type's objects through its noun, once for every column referring to it
-        const catalog = await context.catalog();
+        const discovery = await context.discovery();
         for (const reference of Frame.#references(noun.type, rows)) {
             // address the people, accounts, spaces and installations a column refers to
             const byId = references.get(reference.column) ?? new Map<string, Referenced>();
@@ -170,7 +170,7 @@ export class Frame {
                     type.typeReference.packageId === reference.packageId &&
                     type.name === reference.type,
             );
-            const listed = catalog.nouns.find(
+            const listed = discovery.entries.find(
                 (each) =>
                     each.entry.packageId === reference.packageId &&
                     each.entry.type === reference.type,

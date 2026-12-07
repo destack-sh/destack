@@ -14,7 +14,7 @@ import type { Terminal } from "../terminal/index.ts";
 import { LIST_OPTIONS } from "../catalog/flag.ts";
 import type { ObjectConnection } from "@destack/object/client";
 import type { DeviceReplica } from "@destack/object/device";
-import type { CatalogType } from "./type.ts";
+import type { DiscoveryType } from "./type.ts";
 import { Cell } from "../terminal/cell.ts";
 import { Grid } from "../terminal/grid.ts";
 import { CliError } from "../error/index.ts";
@@ -81,7 +81,7 @@ class SettingScope {
     }
 
     /** Find the settings noun storing the scope's values: the universe's or the space's. */
-    async noun(context: CommandContext): Promise<CatalogType> {
+    async noun(context: CommandContext): Promise<DiscoveryType> {
         // refuse the device, whose values are its local objects
         if (this.name === "device") {
             throw CliError.of(
@@ -93,7 +93,7 @@ class SettingScope {
         // take the settings of the space's store for a space, else the universe's
         const store = this.name === "space" ? "space" : "universe";
         const { packageId, type } = setting.typeReference;
-        const found = (await context.catalog()).nouns.find(
+        const found = (await context.discovery()).entries.find(
             (noun) =>
                 noun.store === store &&
                 noun.entry.packageId === packageId &&
