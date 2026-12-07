@@ -27,7 +27,7 @@ export async function announceChange(
         return;
     }
 
-    // read the object's title, and whether the session is its first
+    // skip a type that does not attach the subscriptions and announcements change notices need
     const { parent, caller } = session;
     const scope = schema.identifier("space").parse(session.scope);
     const source = { ...parent, scope };
@@ -35,6 +35,11 @@ export async function announceChange(
         reconciliation.store.objects.find((object) => object.policy.is(source)),
         `the type of ${parent.type} ${parent.id}`,
     );
+    if (!type.attaches(subscription) || !type.attaches(announcement)) {
+        return;
+    }
+
+    // read the object's title, and whether the session is its first
     const row = present(
         await view.read(type.table).findFirst({ where: { id: parent.id } }),
         `${parent.type} '${parent.id}'`,

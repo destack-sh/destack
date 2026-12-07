@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { subscription } from "../object/index.ts";
-import { draft } from "../test/notes.ts";
+import { draft, journal } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 
 test("notify subscribers of each session of changes", async () => {
@@ -77,4 +77,14 @@ test("notify subscribers of each session of changes", async () => {
             [fixture.subject("bob").id, "participating", "subscribed"],
         ],
     ]);
+});
+
+test("skip changes to types without subscriptions", async () => {
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const diary = await fixture.call("alice", journal.call("create", { ...scope, title: "Diary" }));
+    await fixture.call("alice", journal.call("update", { ...journal.target(diary), title: "Log" }));
+    await fixture.simulation.idle();
+
+    expect([await fixture.notices(), await fixture.subscriptions()]).toEqual([[], []]);
 });

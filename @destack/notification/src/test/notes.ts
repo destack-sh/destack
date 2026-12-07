@@ -106,6 +106,29 @@ export const document = defineObject(
     { package: NOTES },
 );
 
+/** Journals that record their owner's sessions of changes, without taking change notices. */
+export const journal = defineObject(
+    {
+        name: "journal",
+        plural: "journals",
+        title: t`${plural(argument("count"), { one: "Journal", other: "Journals" })}`,
+        scope: space,
+        fields: {
+            /** The principal who created the journal. */
+            owner: field.subject().caller(),
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+        },
+        access: { permissions: { manage: relation("owner") } },
+        traits: [tracked({ by: "manage", activity, session: { minutes: 1 } })],
+    },
+    (method) => ({
+        create: method.create("manage", { fields: ["title"] }),
+        update: method.update("manage", { fields: ["title"] }),
+    }),
+    { package: NOTES },
+);
+
 /** Drafts that record their editors' sessions of changes. */
 export const draft = defineObject(
     {
@@ -358,7 +381,7 @@ const NOTES_CATALOG: Catalog = {
 
 /** The documents package's handle. */
 export const notesPackage = definePackage(
-    { ...testIdentity, objects: [document, draft] },
+    { ...testIdentity, objects: [document, draft, journal] },
     { package: NOTES },
 );
 
