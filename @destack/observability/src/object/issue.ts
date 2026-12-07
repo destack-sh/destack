@@ -2,7 +2,7 @@ import { installation, installationRevision } from "@destack/installation/object
 import { space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { activity, announcement, subscription } from "@destack/notification/object";
+import { notice, announcement, subscription } from "@destack/notification/object";
 import { defineNotification } from "@destack/notification/declare";
 import { none, through } from "@destack/access";
 import { type MethodContext, type ObjectOf, defineObject, field } from "@destack/object";
@@ -222,7 +222,7 @@ export const issue = defineObject(
         },
         attachments: [
             comment.attach({ by: "read" }),
-            activity.attach({ by: "read" }),
+            notice.attach({ by: "read" }),
             announcement.attach({ by: "read" }),
             subscription.attach({ by: "read" }),
         ],

@@ -12,7 +12,7 @@ import {
     type SelectRecord,
 } from "@destack/db";
 import type { Cursor, DatabaseConnection } from "@destack/db/database";
-import { activity, announcement, subscription } from "@destack/notification/object";
+import { notice, announcement, subscription } from "@destack/notification/object";
 import {
     defineObject,
     field,
@@ -193,7 +193,7 @@ export const alertRule = defineObject(
             evaluateAt: field.time().optional(),
         },
         attachments: [
-            activity.attach({ by: "read" }),
+            notice.attach({ by: "read" }),
             announcement.attach({ by: "read" }),
             subscription.attach({ by: "read" }),
         ],
