@@ -1,4 +1,4 @@
-import { eq, sql } from "../sql/index.ts";
+import { eq, inArray, sql } from "../sql/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { TestDatabase } from "../test/database.ts";
 import { defineTable, type Select } from "../table/table.ts";
@@ -6,6 +6,7 @@ import type { Row } from "../table/row.ts";
 import { integer, text } from "../table/column.ts";
 import { Order } from "../query/order.ts";
 import type { LogPosition } from "./position.ts";
+import type { Visibility } from "./snapshot.ts";
 import { Key } from "../query/key.ts";
 import { testSimulation } from "@destack/test/world";
 import { SimulatedTelemetry } from "@destack/environment/simulation";
@@ -59,6 +60,18 @@ const part = defineTable(
         scope: text("scope").notNull(),
         /** The part's size. */
         size: integer("size").notNull(),
+    },
+    { log: {} },
+);
+
+/** Grants of items in folders, keyed by the granted item. */
+const grant = defineTable(
+    "snapshot_grant",
+    {
+        /** The granted item's key. */
+        id: text("id").primaryKey(),
+        /** The folder the grant lives in. */
+        scope: text("scope").notNull(),
     },
     { log: {} },
 );
@@ -445,6 +458,61 @@ test("fill pages in batches", async () => {
         ranks: [3, 6, 9, 12],
         batches: [4, 8, 16],
     });
+});
+
+test("show rows a grant revoked after the position", async () => {
+    // grant two items, then revoke b's grant past the position
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create([item, grant], {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await database.transaction(async (transaction) => {
+        const keys = ["a", "b"];
+        await transaction
+            .insert(item)
+            .values(keys.map((id, index) => ({ id, scope: "inbox", rank: index, label: null })))
+            .execute();
+        await transaction
+            .insert(grant)
+            .values(keys.map((id) => ({ id, scope: "inbox" })))
+            .execute();
+    });
+    const position = await database.log.position();
+    await database.transaction((transaction) =>
+        transaction.delete(grant).where(eq(grant.id, "b")).execute(),
+    );
+
+    // match granted items now, and decide by the grants at the position
+    const snapshot = database.log.at(position);
+    const candidates = sql`EXISTS (SELECT 1 FROM ${grant} WHERE ${grant.id} = ${item.id})`;
+    const decide = async (rows: readonly Row[]) => {
+        const granted = new Set((await snapshot.read(grant).findMany({})).map((row) => row.id));
+
+        return new Set(
+            rows.flatMap((row, index) =>
+                granted.has(schema.string().parse(row["id"])) ? [index] : [],
+            ),
+        );
+    };
+
+    // widen the candidates by the items whose grants changed since
+    const touched = async (after: number, upto: number) => {
+        const changes = await database.log.range({ tables: [grant], after }, upto);
+        const revoked = changes.map((change) => change.key.id);
+
+        return revoked.length === 0 ? undefined : inArray(item.id, revoked);
+    };
+    const read = async (visible: Visibility) =>
+        (
+            await snapshot.ordered(item, { where: {}, orderBy: { rank: "asc" }, limit: 5, visible })
+        ).map((row) => row.id);
+    expect({
+        current: await read({ candidates, decide }),
+        touched: await read({ candidates, touched, decide }),
+    }).toEqual({ current: ["a"], touched: ["a", "b"] });
 });
 
 test("read redefined tables", async () => {

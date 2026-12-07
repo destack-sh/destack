@@ -1,5 +1,5 @@
 import type { Search } from "../search/search.ts";
-import { and, inArray, sql, type SQL } from "../sql/index.ts";
+import { and, inArray, or, sql, type SQL } from "../sql/index.ts";
 import { PreparedQuery } from "../query/prepared.ts";
 import { Projection } from "../query/selection.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
@@ -76,6 +76,8 @@ export type Overlay = (table: Table) => Promise<ReadonlyMap<string, Row | null>>
 export interface Visibility {
     /** Match the rows that may be visible, a superset of them, absent to read every row. */
     readonly candidates?: SQL;
+    /** Match the rows whose visibility changed between two sequences, absent for none. */
+    readonly touched?: (after: number, upto: number) => Promise<SQL | undefined>;
     /** Decide which of some rows are visible, by position. */
     readonly decide: (rows: readonly Row[]) => Promise<ReadonlySet<number>>;
 }
@@ -428,11 +430,15 @@ export class Snapshot {
         const images = new Map(overlay);
         let unsettled = new Map(overlay);
         let rows: Row[] = [];
-        while (unsettled.size > changed) {
+        let widened: SQL | undefined;
+        let reach = this.position?.sequence;
+        let isWidened = false;
+        while (unsettled.size > changed || isWidened) {
             changed = unsettled.size;
+            isWidened = false;
             const read = await this.#readVisible(
                 table,
-                query,
+                Snapshot.#widen(query, widened),
                 partition,
                 order,
                 predicate,
@@ -457,6 +463,14 @@ export class Snapshot {
                 position.sequence,
             );
             seen = Math.max(seen, sequence);
+
+            // read again with the rows whose visibility changed since the position
+            const touched = query.visible?.touched;
+            if (touched !== undefined && reach !== undefined && sequence > reach) {
+                reach = sequence;
+                widened = await touched(position.sequence, sequence);
+                isWidened = widened !== undefined;
+            }
         }
 
         // overlay the matching visible images
@@ -468,6 +482,20 @@ export class Snapshot {
         return windows.map((window) =>
             window.toSorted((left, right) => Order.rows(order, left, right)).slice(0, query.limit),
         );
+    }
+
+    /** Widen a read's candidates by the rows whose visibility changed since the position. */
+    static #widen<Read>(
+        query: WindowRead<Read> & { readonly after?: Row },
+        widened: SQL | undefined,
+    ): WindowRead<Read> & { readonly after?: Row } {
+        // answer the read as it is without candidates or a changed visibility
+        const { visible } = query;
+        if (visible?.candidates === undefined || widened === undefined) {
+            return query;
+        }
+
+        return { ...query, visible: { ...visible, candidates: or(visible.candidates, widened) } };
     }
 
     /** Read the visible current rows of a windowed read up to a limit per window, in batches. */
