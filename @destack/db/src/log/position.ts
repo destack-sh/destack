@@ -178,6 +178,35 @@ export function selectHead(dialect: Dialect): SQL {
     return sql`SELECT ${head.log} AS log, ${head.epoch} AS epoch, ${head.logged} AS logged, ${head.logStart} AS "logStart"`;
 }
 
+/** Select a numbered statement's rows by ordinal beside the log's head, alone without rows. */
+export function selectBesideHead(rows: SQL, dialect: Dialect): SQL {
+    return sql`SELECT head.epoch, head.logged, head."logStart", matched.*
+        FROM (${selectHead(dialect)}) AS head
+        LEFT JOIN (${rows}) AS matched ON TRUE
+        ORDER BY matched.ordinal`;
+}
+
+/** Split a read beside the head into the head's epoch and sequence and the rows' values. */
+export function splitHead(read: readonly (readonly unknown[])[]): {
+    readonly epoch: string;
+    readonly sequence: number;
+    readonly rows: unknown[][];
+} {
+    // take the head from the first row, which a read beside the head always has
+    const [first] = read;
+    if (first === undefined) {
+        throw new TypeError("a read beside the head returned no head");
+    }
+    const [epoch, logged, logStart] = first;
+    const sequence = latestOf(LogColumn.nullableInteger(logged), LogColumn.integer(logStart));
+
+    // take the rows after the head, none when the lone row has no ordinal
+    const isEmpty = first.at(-1) === null;
+    const rows = isEmpty ? [] : read.map((row) => row.slice(3));
+
+    return { epoch: LogColumn.text(epoch), sequence, rows };
+}
+
 /** Read a head's latest sequence: the latest logged one, or the log start. */
 export function latestOf(logged: number | null, logStart: number): number {
     return logged === null ? logStart : Math.max(logged, logStart);

@@ -500,6 +500,31 @@ test("read one row's changes", async () => {
     });
 });
 
+test("read rows beside the head", async () => {
+    // write three notes, titled against their insertion order
+    const { database } = await open();
+    await database.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values([
+                { ...first, id: "a", title: "c" },
+                { ...first, id: "b", title: "a" },
+                { ...first, id: "c", title: "b" },
+            ])
+            .execute(),
+    );
+    const head = (await database.log.position()).sequence;
+
+    // read the notes by title, and no notes, each at the head
+    const query = database.select({ id: note.id }).from(note);
+    const titled = await database.log.rows(query.orderBy(note.title));
+    const missing = await database.log.rows(query.where(eq(note.id, "d")));
+    expect([titled, missing].map(({ sequence, rows }) => ({ sequence, rows }))).toEqual([
+        { sequence: head, rows: [{ id: "b" }, { id: "c" }, { id: "a" }] },
+        { sequence: head, rows: [] },
+    ]);
+});
+
 test("wait for positions", async () => {
     const { storage, database } = await open("file");
     const other = await storage.connect(changeTables);

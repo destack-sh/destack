@@ -26,7 +26,9 @@ import {
     committedEntry,
     latestOf,
     LogColumn,
+    selectBesideHead,
     selectHead,
+    splitHead,
     type LogPosition,
     type LogReplay,
     Watermark,
@@ -34,6 +36,8 @@ import {
 import { Snapshot, type Rewind } from "./snapshot.ts";
 import type { Row } from "../table/row.ts";
 import { Key } from "../query/key.ts";
+import type { SelectQuery } from "../query/select.ts";
+import type { Selection } from "../query/selection.ts";
 import {
     Change,
     type ChangePage,
@@ -215,6 +219,23 @@ export class Log {
         }
 
         return changes;
+    }
+
+    /** Read a query's rows in its order beside the log's head, in one statement. */
+    async rows<
+        Result extends object,
+        Fields extends Selection,
+        NullableTables extends string,
+        Automatic extends boolean,
+    >(
+        query: SelectQuery<Result, Fields, NullableTables, Automatic>,
+    ): Promise<{ readonly epoch: string; readonly sequence: number; readonly rows: Result[] }> {
+        // read the numbered rows beside the head, then decode them
+        const { dialect, state } = this.database;
+        const read = await this.database.values(selectBesideHead(query.numbered(), dialect));
+        const { epoch, sequence, rows } = splitHead(read);
+
+        return { epoch, sequence, rows: query.decode(rows, dialect, state.cipher) };
     }
 
     /** Show the database's logged columns as they were at a position. */

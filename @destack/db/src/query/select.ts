@@ -167,6 +167,16 @@ export class SelectQuery<
         return this.#sql(this.#projection());
     }
 
+    /** Embed the query with each row's place in its order as a last `ordinal` column. */
+    numbered(): SQL {
+        // refuse a distinct query, which the ordinal would make distinct by row
+        if (this.state.isDistinct) {
+            throw new TypeError("a distinct query cannot number its rows");
+        }
+
+        return this.#sql(this.#projection(), true);
+    }
+
     /** Await the rows. */
     then<Fulfilled = Result[], Rejected = never>(
         fulfilled?: ((value: Result[]) => Fulfilled | PromiseLike<Fulfilled>) | null,
@@ -192,11 +202,16 @@ export class SelectQuery<
     }
 
     /** Write the query as SQL. */
-    #sql(projection: Projection): SQL {
-        // select the fields from the source
+    #sql(projection: Projection, isNumbered = false): SQL {
+        // select the fields from the source, numbered by the order after them
         const state = this.state;
+        const order =
+            state.order.length === 0
+                ? sql``
+                : sql`ORDER BY ${sql.join(state.order, sql.raw(", "))}`;
+        const ordinal = isNumbered ? sql`, ROW_NUMBER() OVER (${order}) AS ordinal` : sql``;
         const clauses: SQL[] = [
-            sql`SELECT ${sql.raw(state.isDistinct ? "DISTINCT " : "")}${projection.sql()} FROM ${from(state.source)}`,
+            sql`SELECT ${sql.raw(state.isDistinct ? "DISTINCT " : "")}${projection.sql()}${ordinal} FROM ${from(state.source)}`,
         ];
 
         // join, filter, group and order
