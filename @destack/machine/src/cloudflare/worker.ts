@@ -344,7 +344,7 @@ export class PartitionObject {
         const cloud = await this.#machine();
         const host = await cloud.relay();
         const storage = new DurableObjectDatabaseHost(this.#storage, cloud.environment);
-        const memory: EphemeralHost = { open: async (tables) => storage.connect(tables) };
+        const memory: EphemeralHost = { open: async (tables) => storage.memory(tables) };
 
         // hibernate a tunnel's sockets under its partition, delivering their events to the instance
         const sockets: HibernationHost = new HibernationHost(async (instanceId, path, request) => {
