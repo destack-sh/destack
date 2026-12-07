@@ -248,11 +248,33 @@ test("refuse invalid handshakes", async () => {
         });
     }
     const keyless = await shake(machine);
+
+    // skip the earlier records, then log a handshake the relay refuses
+    computer.telemetry.records();
+    const answered = await handshakes.fetch(offer(machine));
+    const logged = computer.telemetry
+        .records()
+        .filter((record) => record.event === "destack.tunnel.refused");
     await accounts.machine.delete({
         accountId: computer.accountId,
         id: computer.machine.id,
     });
 
+    expect([answered.status, logged]).toEqual([
+        401,
+        [
+            {
+                scope: "@destack/relay",
+                event: "destack.tunnel.refused",
+                severity: "WARN",
+                attributes: {
+                    "error.type": "UNAUTHORIZED",
+                    "destack.error.reason": "MACHINE_UNAUTHENTICATED",
+                    "error.message": `machine ${computer.machine.id} has no key`,
+                },
+            },
+        ],
+    ]);
     expect([await shake(person.accessToken), keyless, await shake(machine)]).toEqual([
         ["FORBIDDEN", "MACHINE_DENIED", "tunnel is forbidden: only machines can open tunnels"],
         ["UNAUTHORIZED", "MACHINE_UNAUTHENTICATED", `machine ${computer.machine.id} has no key`],

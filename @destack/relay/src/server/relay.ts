@@ -27,6 +27,7 @@ import { type Clock, type Environment, Forwarded, WebSocketUpgrade } from "@dest
 import { Failure } from "@destack/error";
 import { type Identifier, schema } from "@destack/schema";
 import { type Fetch, PackageMount, refusal } from "@destack/object";
+import { TelemetryScope } from "@destack/telemetry";
 import { CLIENT_HEAD_HEADER, ClientHead, PARTITION_HEADER } from "@destack/object/workload";
 import { RelayError } from "../error/index.ts";
 import { PackageId } from "@destack/package";
@@ -99,6 +100,9 @@ export class Relay {
     /** The telemetry the relay's refused requests are captured on. */
     readonly #telemetry: Environment["telemetry"];
 
+    /** The relay's log of refused handshakes. */
+    readonly #instruments: TelemetryScope;
+
     /** Route as the options describe. */
     constructor(options: RelayOptions) {
         // resolve handles and names through the replicas
@@ -107,6 +111,7 @@ export class Relay {
         this.#directory = new Directory(options.view);
         this.#clock = options.environment.clock;
         this.#telemetry = options.environment.telemetry;
+        this.#instruments = TelemetryScope.of(import.meta.destack.package, this.#telemetry);
 
         // set the token verifier and the calls to tunnels and managed machines
         this.#tokens = new TunnelToken(
@@ -154,6 +159,16 @@ export class Relay {
             // rethrow once the client or the server aborted the request
             if (request.signal.aborted) {
                 throw error;
+            }
+
+            // log a refused handshake, whose reason the machine cannot read from a refused upgrade
+            if (Failure.isDeclared(error)) {
+                const failure = Failure.of(error);
+                this.#instruments.log.warn("destack.tunnel.refused", {
+                    "error.type": failure.code,
+                    "destack.error.reason": failure.reason,
+                    "error.message": failure.message,
+                });
             }
 
             return refusal(error, this.#telemetry);
