@@ -589,11 +589,13 @@ export class CheckoutServer {
         return JSON.stringify(read);
     }
 
-    /** Read the name of the remote of the machine's universe in working trees: its host. */
+    /** Read the name of the universe's remote in working trees: its host and any port. */
     async #remote(): Promise<string> {
+        // join a port with a dash, which Git allows in a remote's name where a colon breaks its refs
         const { origin } = await this.machine.universe();
+        const { hostname, port } = new URL(origin);
 
-        return new URL(origin).hostname;
+        return port === "" ? hostname : `${hostname}-${port}`;
     }
 
     /** Install a new package's dependencies, then commit and push it with the person's lease. */
