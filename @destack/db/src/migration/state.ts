@@ -507,17 +507,21 @@ export async function readReplication(database: DatabaseConnection): Promise<Rep
 
 /** List a database's tables with the columns of its state and stamp tables, in one statement. */
 export async function readListing(database: DatabaseConnection): Promise<Listing> {
-    // list the tables whose names start with the namespace's prefix, every one outside a namespace
+    // list the namespace's tables, and outside a namespace the tables of no namespace
     const { namespace } = database.state;
     const prefix = relation("", namespace);
     const kept = [relation(STATE, namespace), relation(STAMP, namespace)];
     const [state, stamp] = kept;
+    const owned =
+        namespace === undefined
+            ? sql`instr(name, '.') = 0`
+            : sql`substr(name, 1, ${prefix.length}) = ${prefix}`;
     const rows = await database.execute(
         dialectSQL({
             sqlite: sql`SELECT name, CASE WHEN name IN (${state}, ${stamp}) THEN (
                     SELECT group_concat(described.name) FROM pragma_table_info(sqlite_schema.name) AS described
                 ) END AS columns
-                FROM sqlite_schema WHERE type = 'table' AND substr(name, 1, ${prefix.length}) = ${prefix}`,
+                FROM sqlite_schema WHERE type = 'table' AND ${owned}`,
             postgresql: sql`SELECT c.relname AS name, CASE WHEN c.relname IN (${state}, ${stamp}) THEN (
                     SELECT string_agg(a.attname, ',') FROM pg_attribute a
                     WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped

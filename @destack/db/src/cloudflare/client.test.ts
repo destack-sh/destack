@@ -160,6 +160,18 @@ onSqlite(
     },
 );
 
+onSqlite("keep memory databases apart and drop each as it closes", async () => {
+    const worker = await start();
+
+    // open two memory databases of one table at once, each holding only its own row, and
+    //  neither showing among the storage's own tables
+    const response = await worker.dispatchFetch("https://notes.test/memory");
+    expect([response.status, await response.json()]).toEqual([
+        200,
+        { rows: [[{ id: "folder-0" }], [{ id: "folder-1" }]], own: [], left: [] },
+    ]);
+});
+
 onSqlite(
     "write and read rows in statements binding more values than a Durable Object's storage takes at once, or integers it cannot bind",
     async () => {

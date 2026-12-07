@@ -180,14 +180,21 @@ export class DurableObjectQuery implements SqliteQueryClient {
 
 /** A connection client over Durable Object SQLite storage, one transaction at a time. */
 export class DurableObjectClient extends DurableObjectQuery implements SqliteConnectionClient {
+    /** The namespace the client clears as it closes, for a memory database. */
+    readonly #cleared: string | undefined;
+
     /** Create the client over the object's host, its statements behind the host's queue. */
-    constructor(host: DurableObjectDatabaseHost) {
+    constructor(host: DurableObjectDatabaseHost, cleared?: string) {
         super(host, { kind: "queued" });
+        this.#cleared = cleared;
     }
 
-    /** Wait for the queued work, leaving the storage to its Durable Object. */
+    /** Wait for the queued work, then clear a memory database's relations. */
     async close(): Promise<void> {
         await this.host.queue.run(async () => undefined, this.host.environment);
+        if (this.#cleared !== undefined) {
+            await this.host.clear(this.#cleared);
+        }
     }
 
     /** Run work in the storage's turn, behind the queue. */
