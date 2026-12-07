@@ -307,14 +307,21 @@ async function follow(
 
     // show each phase until the build finishes
     const live = context.terminal.live(json);
-    for await (const row of builds.build.findFirst({ where: { id } }).watch(interrupt.signal)) {
-        // show each state, and end once the build finished
-        if (row !== undefined) {
-            const current = stackObject.Build.of(row);
-            await live.show(json ? JSON.stringify(current) : render(current));
-            if (stackObject.Build.isFinished(current)) {
-                return current;
+    try {
+        for await (const row of builds.build.findFirst({ where: { id } }).watch(interrupt.signal)) {
+            // show each state, and end once the build finished
+            if (row !== undefined) {
+                const current = stackObject.Build.of(row);
+                await live.show(json ? JSON.stringify(current) : render(current));
+                if (stackObject.Build.isFinished(current)) {
+                    return current;
+                }
             }
+        }
+    } catch (error) {
+        // end at the interrupt
+        if (error !== interrupt.signal.reason) {
+            throw error;
         }
     }
 

@@ -1085,10 +1085,20 @@ async function* watch(
     try {
         // yield the records as JSON once the replica has them, and after every change
         const definition = noun.type.table[TABLE];
-        for await (const records of client.$collection(noun.type).findMany(query).watch(stopped)) {
-            yield records.map((record) =>
-                definition.record(definition.encode(definition.row(record))),
-            );
+        try {
+            for await (const records of client
+                .$collection(noun.type)
+                .findMany(query)
+                .watch(stopped)) {
+                yield records.map((record) =>
+                    definition.record(definition.encode(definition.row(record))),
+                );
+            }
+        } catch (error) {
+            // end at the first refused follow
+            if (error !== stopping.signal.reason) {
+                throw error;
+            }
         }
         if (failure !== undefined) {
             throw failure;
