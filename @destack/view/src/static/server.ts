@@ -1,4 +1,5 @@
 import { abortable, type Environment } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { DeviceRole } from "../browser/request.ts";
 import type { ObjectConnection } from "@destack/object/client";
@@ -162,10 +163,15 @@ export class ViewServer {
         let failure: { readonly error: unknown } | undefined;
         const stream = provideRequestEvent(event, () =>
             renderToStream(() => page.render(mounted, root), {
-                // report each render error, keeping the first for a page that renders no shell
+                // report each render error, keeping the first for a page that renders no shell,
+                //  and send the page what it may show of it
                 onError: (error: unknown) => {
+                    // keep the first and report each
                     failure ??= { error };
                     globalThis.reportError(error);
+
+                    // send a declared failure to the page as it is, and mask the rest
+                    return Failure.isDeclared(error) ? error : undefined;
                 },
                 onHead: () => {
                     throw ViewError.of(
