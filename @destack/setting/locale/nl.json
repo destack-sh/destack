@@ -1,0 +1,59 @@
+{
+    "package": "package-019f5530-8000-7000-8000-000000000001",
+    "locale": "nl",
+    "messages": {
+        "1lade9rv7iliu": {
+            "source": "Settings",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Instellingen"
+        },
+        "265xtlailarg2": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Setting}}",
+                "* {{Settings}}"
+            ],
+            "locations": ["src/object/setting.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Instelling}}",
+                "* {{Instellingen}}"
+            ]
+        },
+        "2kgmn1y99t2z8": {
+            "source": "Declare, place and resolve scoped settings.",
+            "locations": ["src/package.ts"],
+            "translation": "Instellingen met bereik declareren, plaatsen en bepalen."
+        },
+        "37ti3ojraf7cb": {
+            "source": "Change {$setting}",
+            "context": "action",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "{$setting} wijzigen"
+        },
+        "41a7p27l7tyz": {
+            "source": "Resolve",
+            "context": "action",
+            "locations": ["src/object/setting.ts"],
+            "translation": "Bepalen"
+        },
+        "z5w13jqietm2": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Device setting}}",
+                "* {{Device settings}}"
+            ],
+            "locations": ["src/object/device-setting.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Apparaatinstelling}}",
+                "* {{Apparaatinstellingen}}"
+            ]
+        }
+    }
+}
