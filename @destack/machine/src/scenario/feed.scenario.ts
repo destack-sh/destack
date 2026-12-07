@@ -22,10 +22,7 @@ const CREATE_TEAM = {
     bind: "team",
     times: 1,
     then: [
-        {
-            spans: { name: "destack.replica.apply", host: "member*.device*" },
-            atMost: "{members * devices}",
-        },
+        { spans: { name: "destack.replica.apply", host: "member*.device*" }, count: 0 },
         { count: "team", on: "member0.device0", is: 0 },
     ],
 } as const;
