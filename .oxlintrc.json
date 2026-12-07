@@ -460,7 +460,7 @@
                 {
                     "directory": "@destack/social",
                     "name": "@destack/social",
-                    "description": "Attach comments, reactions, receipts, favourites, reviews and presence to any object, notifying mentioned and participating principals."
+                    "description": "Attach comments, reactions, favourites, reviews and presence to any object, notifying mentioned and participating principals."
                 },
                 {
                     "directory": "@destack/style",
