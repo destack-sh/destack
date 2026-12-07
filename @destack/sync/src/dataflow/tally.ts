@@ -12,8 +12,6 @@ import {
     type Row,
     type ColumnValue,
     DriverValue,
-    headFields,
-    latestOf,
 } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { schema } from "@destack/schema";
@@ -124,9 +122,9 @@ export class Tally implements Result {
             ...grouping.map((_, index) => index + 1),
             ...(reading === "values" ? extremes.map((_, index) => valued + index + 1) : []),
         ];
-        const { sequence, rows } = await Tally.#headed(database, (reader) =>
-            reader
-                .select({ group: fields, head: headFields(reader.dialect) })
+        const { sequence, rows } = await database.log.rows(
+            database
+                .select(fields)
                 .from(node.table)
                 .where(selection)
                 .groupBy(...positions.map((position) => sql.raw(String(position)))),
@@ -206,11 +204,8 @@ export class Tally implements Result {
         };
 
         // read them beside the log's head
-        const read = await Tally.#headed(database, (reader) =>
-            reader
-                .select({ group: fields, head: headFields(reader.dialect) })
-                .from(node.table)
-                .where(selection),
+        const read = await database.log.rows(
+            database.select(fields).from(node.table).where(selection),
         );
         const sequence = read.sequence;
         const rows = read.rows.map((row) => Tally.#row(row));
@@ -669,40 +664,6 @@ export class Tally implements Result {
         return typeof value === "object" && value !== null && !(value instanceof Uint8Array)
             ? schema.json().parse(value)
             : DriverValue.parse(value);
-    }
-
-    /** Read rows with the log's head in one statement, or in one read transaction without rows. */
-    static async #headed<Group>(
-        database: DatabaseConnection,
-        read: (reader: DatabaseConnection) => PromiseLike<
-            readonly {
-                readonly group: Group;
-                readonly head: {
-                    readonly epoch: string;
-                    readonly logged: number | null;
-                    readonly logStart: number;
-                };
-            }[]
-        >,
-    ): Promise<{ readonly sequence: number; readonly rows: Group[] }> {
-        // take the head of a read with rows
-        const rows = await read(database);
-        const [first] = rows;
-        if (first !== undefined) {
-            return {
-                sequence: latestOf(first.head.logged, first.head.logStart),
-                rows: rows.map((row) => row.group),
-            };
-        }
-
-        // read the head and the rows of an empty read consistently
-        return database.transaction(
-            async (transaction) => ({
-                sequence: (await transaction.log.position()).sequence,
-                rows: (await read(transaction)).map((row) => row.group),
-            }),
-            { isolationLevel: "repeatable read", isReadOnly: true },
-        );
     }
 }
 
