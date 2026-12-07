@@ -150,6 +150,8 @@ export function lintConfiguration(
 
             // log through telemetry and print through a program's output, never the console
             "eslint/no-console": "error",
+            // settle every promise
+            "typescript/no-floating-promises": ["error", { ignoreVoid: false }],
 
             // post to BroadcastChannel and workers without a target origin
             "unicorn/require-post-message-target-origin": "off",
@@ -179,6 +181,11 @@ export function lintConfiguration(
                 // lint the fixtures tests compile and run without a type program each
                 files: ["**/tests/fixture/**"],
                 rules: Object.fromEntries(TYPE_AWARE_RULES.map((rule) => [rule, "off"])),
+            },
+            {
+                // allow void promises in tests
+                files: ["**/*.test.ts", "**/*.test.tsx"],
+                rules: { "typescript/no-floating-promises": ["error", { ignoreVoid: true }] },
             },
             {
                 // stop server code from importing declarations and client-safe layers
