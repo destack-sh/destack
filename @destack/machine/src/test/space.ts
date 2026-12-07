@@ -961,7 +961,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const files = new Map([
             ["destack.json", new TextEncoder().encode(JSON.stringify(objectDefinition))],
         ]);
-        const inspect = { "./inspect": { path: "server/inspect.js", imports: [] } };
+        const inspect = {
+            "./inspect": { path: "server/inspect.js", imports: [], stylesheets: [], assets: [] },
+        };
         const objectRelease = await MemoryBuild.of(PackageVersion.of(objectPackage), [], crypto, {
             role: "builtin",
             files,

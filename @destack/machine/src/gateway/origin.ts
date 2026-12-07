@@ -54,6 +54,7 @@ import {
     ImportMap,
     MODULE_TYPE,
     ModuleResolution,
+    type PageLinks,
     BuildManifest,
     ViewDescription,
     ViewScreen,
@@ -167,8 +168,8 @@ export class InstallationOriginServer {
     readonly #maps = new Map<string, Promise<ImportMap>>();
     /** The module URLs of each image's builds, by image and base. */
     readonly #resolutions = new Map<string, Promise<ModuleResolution>>();
-    /** The modules each entry preloads, by image, base and entry. */
-    readonly #preloads = new Map<string, Promise<string[]>>();
+    /** The modules each entry preloads and the stylesheets it links, by image, base and entry. */
+    readonly #links = new Map<string, Promise<PageLinks>>();
     /** The builds each image's page loads, its own and its map's, by image and base. */
     readonly #loaded = new Map<string, Promise<ReadonlySet<Digest>>>();
     /** The assets of the builds each image's map points into, by mount base, indexed once. */
@@ -1579,17 +1580,13 @@ export class InstallationOriginServer {
         return this.#document(opened, { name, ...view, path: below === "" ? "/" : below });
     }
 
-    /** Read the modules a build's entry imports, which its page preloads. */
-    async #preloadsOf(
-        page: Page,
-        resolution: ModuleResolution,
-        entry: string,
-    ): Promise<readonly string[]> {
+    /** Read the modules an entry preloads and the stylesheets of other builds it reaches. */
+    async #linksOf(page: Page, resolution: ModuleResolution, entry: string): Promise<PageLinks> {
         return await InstallationOriginServer.#memo(
-            this.#preloads,
+            this.#links,
             `${page.image} ${page.mount.base} ${entry}`,
             () =>
-                resolution.preloads(entry, async (module) => {
+                resolution.links(entry, async (module) => {
                     // read a module's code
                     const located = present(resolution.locate(module), `module '${module}'`);
                     const build = await this.#reader(located.build);
@@ -1672,13 +1669,20 @@ export class InstallationOriginServer {
                 : { user: ANONYMOUS }),
         };
         // link a checkout's live module, else the build's entry with its stylesheets and preloads
-        const head =
+        const links =
             found.source.kind === "checkout"
+                ? undefined
+                : await this.#linksOf(page, resolution, entry);
+        const head =
+            links === undefined
                 ? InstallationOriginServer.#live(base, name)
                 : {
                       script: entry,
-                      stylesheets: view.stylesheets.map((path) => `${base}/${path}`),
-                      preloads: await this.#preloadsOf(page, resolution, entry),
+                      stylesheets: [
+                          ...view.stylesheets.map((path) => `${base}/${path}`),
+                          ...links.stylesheets,
+                      ],
+                      preloads: links.preloads,
                   };
 
         // render the preview page on the device

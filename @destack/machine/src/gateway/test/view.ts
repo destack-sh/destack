@@ -14,6 +14,7 @@ import { graph, type PackageVersion } from "@destack/package";
 import {
     type BuildReader,
     BuildManifest,
+    type PackageChunk,
     type PackageOutput,
     type ViewDescription,
     type ViewRender,
@@ -125,14 +126,19 @@ export const TestViewBuild = {
 
         // export the main module and each view's, each importing the direct dependencies
         const imports = direct.map((each) => each.name);
-        const exports: Record<string, { path: string; imports: string[] }> = {
-            ".": { path: BROWSER_MAIN, imports },
+        const exports: Record<string, PackageChunk> = {
+            ".": { path: BROWSER_MAIN, imports, stylesheets: [], assets: [] },
         };
         for (const [name, view] of Object.entries(views)) {
-            exports[`./${name}`] = { path: view.entrypoint, imports };
+            exports[`./${name}`] = { path: view.entrypoint, imports, stylesheets: [], assets: [] };
         }
         if (options.preview !== undefined) {
-            exports["./preview"] = { path: options.preview.entrypoint, imports };
+            exports["./preview"] = {
+                path: options.preview.entrypoint,
+                imports,
+                stylesheets: [],
+                assets: [],
+            };
         }
 
         // render the client views in a server output's view workload, as a view build derives it
@@ -190,6 +196,8 @@ export const TestViewBuild = {
                         [`./workload/${VIEW_WORKLOAD}`]: {
                             path: VIEWS_MODULE,
                             imports: ["@destack/object/bun", "@destack/object/workload"],
+                            stylesheets: [],
+                            assets: [],
                         },
                     },
                     peers: {},

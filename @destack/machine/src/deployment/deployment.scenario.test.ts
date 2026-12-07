@@ -224,7 +224,14 @@ async function dependencyBuild(owner: PackageVersion, crypto: Crypto): Promise<B
                 emit: true,
                 workloads: {},
                 views: {},
-                exports: { [SERVER_EXPORT]: { path: "server/index.js", imports: [] } },
+                exports: {
+                    [SERVER_EXPORT]: {
+                        path: "server/index.js",
+                        imports: [],
+                        stylesheets: [],
+                        assets: [],
+                    },
+                },
             },
         }),
     });

@@ -85,7 +85,7 @@ export function fixtureOutputs(
             const exported = Object.values(parsed.workloads).map(
                 (declared): [string, PackageChunk] => [
                     declared.entrypoint,
-                    { path: `${name}/index.js`, imports: [] },
+                    { path: `${name}/index.js`, imports: [], stylesheets: [], assets: [] },
                 ],
             );
 

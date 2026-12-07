@@ -128,6 +128,8 @@ test("run an instance as a process", async () => {
                         "./workload/notes": {
                             path: "bun/workload.js",
                             imports: [],
+                            stylesheets: [],
+                            assets: [],
                         },
                     },
                     peers: {},
@@ -347,7 +349,14 @@ test("call an export in a sandbox", async () => {
                         workloads: {},
                         views: {},
                         directory: "bun",
-                        exports: { ".": { path: "bun/index.js", imports: [...imports] } },
+                        exports: {
+                            ".": {
+                                path: "bun/index.js",
+                                imports: [...imports],
+                                stylesheets: [],
+                                assets: [],
+                            },
+                        },
                         peers: {},
                     },
                 },
@@ -486,6 +495,8 @@ test("deny undeclared hosts", async () => {
                         "./workload/fetch": {
                             path: "bun/workload.js",
                             imports: [],
+                            stylesheets: [],
+                            assets: [],
                         },
                     },
                     peers: {},
@@ -614,7 +625,12 @@ test("call a shared package's export", async () => {
                         views: {},
                         directory: "bun",
                         exports: {
-                            "./server": { path: "bun/server.js", imports: [] },
+                            "./server": {
+                                path: "bun/server.js",
+                                imports: [],
+                                stylesheets: [],
+                                assets: [],
+                            },
                         },
                         peers: {},
                     },
@@ -678,7 +694,14 @@ test("load native addons on hosts only", async () => {
                     workloads: {},
                     views: {},
                     directory: "bun",
-                    exports: { "./server": { path: "bun/server.js", imports: [] } },
+                    exports: {
+                        "./server": {
+                            path: "bun/server.js",
+                            imports: [],
+                            stylesheets: [],
+                            assets: [],
+                        },
+                    },
                     peers: {},
                 },
             },
