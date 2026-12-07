@@ -28,7 +28,7 @@ import type { PackageVersion } from "@destack/package";
 import type { Package } from "../declare/package.ts";
 
 import type { Health } from "./health.ts";
-import { ProcedureContext, type ProcedureAudit } from "./procedure.ts";
+import { ProcedureCall, type ProcedureAudit, type ProcedureContext } from "./procedure.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { SmartCoercionPlugin } from "@orpc/json-schema";
 import type { ConditionalSchemaConverter, JSONSchema } from "@orpc/openapi";
@@ -194,7 +194,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
                     ...(interception.signal === undefined ? {} : { signal: interception.signal }),
                 };
 
-                return ProcedureContext.invoke(procedure, () => interception.next(), options);
+                return new ProcedureCall(procedure, options).run(() => interception.next());
             },
         ];
     }

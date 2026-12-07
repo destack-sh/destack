@@ -1,4 +1,3 @@
-import type { Environment } from "@destack/environment";
 import type { AuditOutcome } from "../audit/execution.ts";
 import type { Context } from "@orpc/server";
 import { AsyncIteratorClass } from "@orpc/shared";
@@ -30,144 +29,116 @@ export interface ProcedureAudit<State extends Context> {
     error?: unknown;
 }
 
-/** Procedure calls as the server runs them. */
-export const ProcedureContext = {
-    /** Authorize a call and audit it after it ends. */
-    async invoke<State extends Context>(
-        context: ProcedureContext<State>,
-        next: () => Promise<unknown>,
-        options: Pick<HandlerOptions<State>, "authorize" | "audit" | "environment">,
-    ): Promise<unknown> {
-        // tell a denial from a failure
-        const audit = options.audit;
-        try {
-            if (options.authorize) {
-                await options.authorize(context);
-            }
-        } catch (error) {
-            const failure = CallError.report(error, options.environment.telemetry);
-            if (audit) {
-                await recordAudit(
-                    { context: context, outcome: auditOutcome(failure), error: failure },
-                    audit,
-                    options.environment.telemetry,
-                );
-            }
-            throw failure;
-        }
+/** How a call ended. */
+type ProcedureEnding = Pick<ProcedureAudit<Context>, "outcome" | "error">;
 
-        // record the handler's outcome
+/** A call of a procedure on the server. */
+export class ProcedureCall<State extends Context> {
+    /** The call's context. */
+    readonly context: ProcedureContext<State>;
+    /** The handler's authorize and audit options. */
+    readonly #options: Pick<HandlerOptions<State>, "authorize" | "audit" | "environment">;
+
+    /** Create a call. */
+    constructor(
+        context: ProcedureContext<State>,
+        options: Pick<HandlerOptions<State>, "authorize" | "audit" | "environment">,
+    ) {
+        this.context = context;
+        this.#options = options;
+    }
+
+    /** Authorize, run and audit the call. */
+    async run(next: () => Promise<unknown>): Promise<unknown> {
+        // authorize and run the call
         let result: unknown;
         try {
+            await this.#options.authorize?.(this.context);
             result = await next();
         } catch (error) {
-            const failure = CallError.report(error, options.environment.telemetry);
-            if (audit) {
-                await recordAudit(
-                    { context: context, outcome: auditOutcome(failure), error: failure },
-                    audit,
-                    options.environment.telemetry,
-                );
-            }
-            throw failure;
+            const ending = this.#end(error);
+            await this.#audit(ending);
+            throw ending.error ?? error;
         }
 
-        // record a stream when it closes
+        // audit a stream when it closes
         if (isAsyncIterable(result)) {
-            return streamProcedure(result, context, options);
+            return this.#stream(result);
         }
-        if (audit) {
-            await recordAudit(
-                { context: context, outcome: "success" },
-                audit,
-                options.environment.telemetry,
-            );
-        }
+        await this.#audit({ outcome: "success" });
 
         return result;
-    },
-};
-
-/** Authorize and audit a stream. */
-function streamProcedure<State extends Context>(
-    stream: AsyncIterable<unknown>,
-    context: ProcedureContext<State>,
-    options: Pick<HandlerOptions<State>, "authorize" | "audit" | "environment">,
-): AsyncIteratorClass<unknown> {
-    // record completion apart from cancellation
-    const audit = options.audit;
-    let outcome: ProcedureAudit<State>["outcome"] = "cancelled";
-    let failure: unknown;
-    const iterator = stream[Symbol.asyncIterator]();
-
-    return new AsyncIteratorClass(
-        async () => {
-            try {
-                // recheck access before each value
-                if (options.authorize) {
-                    await options.authorize(context);
-                }
-                const result = await iterator.next();
-                if (options.authorize && result.done !== true) {
-                    await options.authorize(context);
-                }
-                if (result.done === true) {
-                    outcome = "success";
-                }
-
-                return result;
-            } catch (error) {
-                const reported = CallError.report(error, options.environment.telemetry);
-                failure = reported;
-                outcome = auditOutcome(reported);
-                throw reported;
-            }
-        },
-        async (reason) => {
-            // record the stream's end
-            try {
-                if (reason !== "next" || outcome !== "success") {
-                    await iterator.return?.();
-                }
-            } catch (error) {
-                outcome = "failure";
-                failure = error;
-                throw CallError.report(error, options.environment.telemetry);
-            } finally {
-                if (audit) {
-                    await recordAudit(
-                        { context: context, outcome, error: failure },
-                        audit,
-                        options.environment.telemetry,
-                    );
-                }
-            }
-        },
-    );
-}
-
-/** Record an audit event and rethrow any handler failure. */
-async function recordAudit<State extends Context>(
-    event: ProcedureAudit<State>,
-    audit: (event: ProcedureAudit<State>) => Promise<void>,
-    telemetry: Environment["telemetry"],
-): Promise<void> {
-    try {
-        await audit(event);
-    } catch (error) {
-        // report both failures
-        const failure =
-            event.error !== undefined
-                ? new AggregateError([event.error, error], "procedure failure audit failed")
-                : error;
-
-        throw CallError.report(failure, telemetry);
     }
-}
 
-/** Classify a failure as a denial, concealed or not, or a failure. */
-function auditOutcome(failure: CallError<string, unknown>): "denied" | "failure" {
-    return CallError.denial(failure) === undefined ? "failure" : "denied";
+    /** Authorize each value of a stream. */
+    #stream(stream: AsyncIterable<unknown>): AsyncIteratorClass<unknown> {
+        // end as cancelled by default
+        let ending: ProcedureEnding = { outcome: "cancelled" };
+        const iterator = stream[Symbol.asyncIterator]();
+
+        return new AsyncIteratorClass(
+            async () => {
+                try {
+                    // recheck access before and after each value
+                    await this.#options.authorize?.(this.context);
+                    const result = await iterator.next();
+                    if (result.done === true) {
+                        ending = { outcome: "success" };
+                    } else {
+                        await this.#options.authorize?.(this.context);
+                    }
+
+                    return result;
+                } catch (error) {
+                    ending = this.#end(error);
+                    throw ending.error ?? error;
+                }
+            },
+            async (reason) => {
+                // close an unfinished stream and audit it
+                try {
+                    if (reason !== "next" || ending.outcome !== "success") {
+                        await iterator.return?.();
+                    }
+                } catch (error) {
+                    ending = { outcome: "failure", error };
+                    throw CallError.report(error, this.#options.environment.telemetry);
+                } finally {
+                    await this.#audit(ending);
+                }
+            },
+        );
+    }
+
+    /** Read how a failure ends the call. */
+    #end(error: unknown): ProcedureEnding {
+        // report the failure
+        const reported = CallError.report(error, this.#options.environment.telemetry);
+        const outcome = CallError.denial(reported) === undefined ? "failure" : "denied";
+
+        return { outcome, error: reported };
+    }
+
+    /** Audit how the call ended. */
+    async #audit(ending: ProcedureEnding): Promise<void> {
+        // record nothing without an audit
+        const { audit, environment } = this.#options;
+        if (audit === undefined) {
+            return;
+        }
+
+        // report both failures when the audit fails
+        try {
+            await audit({ context: this.context, ...ending });
+        } catch (error) {
+            const failure =
+                ending.error === undefined
+                    ? error
+                    : new AggregateError([ending.error, error], "procedure failure audit failed");
+
+            throw CallError.report(failure, environment.telemetry);
+        }
+    }
 }
 
 /** Report whether a procedure's result is a stream. */
