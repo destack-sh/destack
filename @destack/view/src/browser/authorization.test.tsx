@@ -1,7 +1,9 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
+import { testSimulation } from "@destack/test/world";
+import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { Failure } from "@destack/error";
 import type { JsonValue } from "@destack/schema";
-import { PageAuthorization } from "./authorization.ts";
+import { AUTHORIZE_WINDOW, PageAuthorization } from "./authorization.ts";
 
 /** The page's origin, which serves the request. */
 const ROOT = "https://notes--home--ada.destack.space";
@@ -36,4 +38,46 @@ test("request a missing permission or sign-in", () => {
         `${ROOT}/.destack/request?return=%2Feditor%3Fnote%3D1&assurance=2&max-age=900000`,
         undefined,
     ]);
+});
+
+test("send a refused call again once authorized", async () => {
+    // refuse the first call, accept the second
+    const simulation = testSimulation();
+    onTestFinished(() => simulation[Symbol.asyncDispose]());
+    const tab = new BrowserSimulation(simulation).environment("tab");
+    const sent: (string | null)[] = [];
+    const refusal = refused("ASSURANCE_UNAUTHENTICATED", { assurance: 2 });
+    const network = {
+        ...tab.network,
+        fetch: async (request: Request) => {
+            sent.push(request.headers.get("authorization"));
+
+            return sent.length === 1
+                ? Response.json(refusal, { status: 401 })
+                : Response.json({ isDone: true });
+        },
+    };
+
+    // answer from the opened window
+    const frame = document.createElement("iframe");
+    onTestFinished(() => frame.remove());
+    const open = window.open.bind(window);
+    onTestFinished(() => void (window.open = open));
+    window.open = () => {
+        document.body.append(frame);
+        const source = frame.contentWindow;
+        const data = { destack: AUTHORIZE_WINDOW };
+        queueMicrotask(() => window.dispatchEvent(new MessageEvent("message", { data, source })));
+
+        return source;
+    };
+
+    // call with a session
+    const authorization = new PageAuthorization(ROOT, "session", { ...tab, network });
+    const response = await authorization.fetch(new Request(`${ROOT}/call`));
+
+    expect({ status: response.status, sent }).toEqual({
+        status: 200,
+        sent: ["Bearer session", "Bearer session"],
+    });
 });

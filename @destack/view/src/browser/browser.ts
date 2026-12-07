@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { hydrate } from "@solidjs/web";
+import { createEffect, createRoot, createSignal, untrack } from "solid-js";
+import { hydrate, render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Environment } from "@destack/environment";
 import type { BrowserCapability, BrowserEnvironment } from "@destack/environment/browser";
@@ -28,28 +28,237 @@ import { setting, SettingValue } from "@destack/setting/object";
 import { themeOf } from "@destack/theme/declare";
 import { Presentation, type Page, PRESENTED_SETTINGS } from "./presentation.ts";
 import type { View } from "../declare/view.ts";
-import type { ViewMount } from "../page/context.ts";
+import { type ViewAttach, type ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
 import { HYDRATED_MARK } from "../static/mark.ts";
 import { ViewPage } from "../static/page.ts";
 import { appendFaces } from "../document/font.tsx";
 import { destackFonts } from "../document/typeface.ts";
 import { recordVisits } from "./visit.ts";
 import { DeviceRequest, DeviceRole } from "./request.ts";
-import { mountPackages, type PageDeclarations } from "../page/view.ts";
+import { mountPackages } from "../page/view.ts";
 import { PageAuthorization } from "./authorization.ts";
 import { PaletteOverlay } from "../palette/overlay.ts";
 import { ActionRegistry, palette } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
 
+/** A view mounted on a page, with its device's tabs and its connections. */
+class BrowserMount {
+    /** The mount the view renders with. */
+    readonly mount: ViewMount;
+    /** The device's tabs, once open. */
+    readonly tabs: ReturnType<typeof openTabs>;
+    /** The connections, by path. */
+    readonly #connections: Map<string, ObjectConnection>;
+    /** The election of the device's leading worker. */
+    readonly #election: DeviceElection;
+
+    /** Create a page's mount. */
+    constructor(
+        mounted: ViewMount,
+        tabs: ReturnType<typeof openTabs>,
+        connections: Map<string, ObjectConnection>,
+        election: DeviceElection,
+    ) {
+        // keep the mount, its tabs and what closes with it
+        this.mount = mounted;
+        this.tabs = tabs;
+        this.#connections = connections;
+        this.#election = election;
+    }
+
+    /** Open a view's mount until the signal aborts. */
+    static open(
+        module: ViewModule,
+        context: ViewContext,
+        authorization: PageAuthorization,
+        device: Promise<Subject | undefined>,
+        host: ViewHost | null,
+        signal: AbortSignal,
+        environment: Environment<"workers" | BrowserCapability>,
+    ): BrowserMount {
+        // start the person's device of the installation, its worker loading while the device arrives
+        const { view } = module;
+        const name = `${context.installation}.${context.user.id}`;
+        const requested = Promise.withResolvers<JsonObject>();
+        const election = DeviceElection.start(
+            name,
+            ChannelReplica.worker(module.worker, name, requested.promise, environment),
+            environment,
+        );
+
+        // open the tabs
+        const { root, session } = authorization;
+        const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+        const tabs = instruments.span("destack.page.tabs", {}, () =>
+            openTabs(
+                context,
+                view,
+                { device, root, session, name, election, request: requested.resolve },
+                environment,
+            ),
+        );
+        const [clients, setClients] = createSignal<ReadonlyMap<string, ObjectReplica>>(new Map(), {
+            ownedWrite: true,
+        });
+        void tabs.then((opened) => setClients(opened.tabs));
+
+        // call the view's origin
+        const call = (path: string): Endpoint => ({
+            url: `${root}${path}`,
+            fetch: (request) => authorization.fetch(request),
+        });
+        const authorize = async (request: Request) => PageAuthorization.authorize(request, session);
+
+        // connect to each path once
+        const connections = new Map<string, ObjectConnection>();
+        const connect = (path: string, scope: string): ObjectConnection => {
+            // reuse the path's connection
+            const known = connections.get(path);
+            if (known !== undefined) {
+                return known.at(scope);
+            }
+
+            // else open it
+            const connection = ObjectConnection.open({
+                scope,
+                url: ObjectConnection.url(`${root}${path}`),
+                homes: (home) => connect(ScopePath.of(home), home),
+                authorize,
+                environment,
+            });
+            connections.set(path, connection);
+
+            return connection;
+        };
+
+        // take or open the scope's tab
+        const mounted: ViewMount = {
+            context,
+            clients,
+            open: async (scope, closing) => {
+                const opened = await tabs;
+
+                return opened.tabs.get(scope) ?? (await opened.open(scope, closing));
+            },
+            packages: mountPackages(view.packages, context.space, call),
+            origin: call,
+            connect,
+            signal,
+            host,
+            attach: (url, page, attaching) => attach(url, page, device, attaching, environment),
+        };
+
+        return new BrowserMount(mounted, tabs, connections, election);
+    }
+
+    /** Attach a page's actions to the mount's scopes once its tabs open. */
+    async follow(actions: ActionRegistry, signal: AbortSignal): ReturnType<typeof openTabs> {
+        // attach them once the tabs open
+        const opened = await this.tabs;
+        const { context } = this.mount;
+        actions.attach(
+            { clients: opened.tabs, open: opened.open, scope: context.space, person: context.user },
+            signal,
+        );
+
+        return opened;
+    }
+
+    /** Close the connections, tabs and election. */
+    async close(): Promise<void> {
+        for (const connection of this.#connections.values()) {
+            connection.close();
+        }
+        await (await this.tabs).close();
+        await this.#election.close();
+    }
+}
+
+/** Mount a client view's page in an element until the signal aborts. */
+async function attach(
+    url: string,
+    page: Parameters<ViewAttach>[1],
+    device: Promise<Subject | undefined>,
+    signal: AbortSignal,
+    environment: Environment<"workers" | BrowserCapability>,
+): Promise<void> {
+    // import the page module
+    const imported: unknown = await import(/* @vite-ignore */ url);
+    const module =
+        typeof imported === "object" && imported !== null && "view" in imported
+            ? imported.view
+            : undefined;
+    if (!(module instanceof ViewModule)) {
+        throw new TypeError(`page module '${url}' is invalid: must export a view of this runtime`);
+    }
+
+    // open the mount
+    const { view, declared } = module;
+    const { context, root, host } = page;
+    const opened = BrowserMount.open(
+        module,
+        context,
+        new PageAuthorization(root, page.session, environment),
+        device,
+        host,
+        signal,
+        environment,
+    );
+    signal.addEventListener("abort", () => void opened.close(), { once: true });
+
+    // run its actions in its own registry
+    const actions = page.actions.adopt(host.element, { keys: view.keys, environment }, signal);
+
+    // render the view
+    const loaded = await ViewPage.open(view, declared);
+    const [localization, setLocalization] = createSignal(Localization.of(SOURCE_LOCALE, []), {
+        ownedWrite: true,
+    });
+    const dispose = render(
+        () =>
+            loaded.content(opened.mount, {
+                actions,
+                localization: Localization.follow(localization),
+                environment,
+                components: page.components,
+                icons: loaded.icons,
+            }),
+        host.element,
+    );
+    signal.addEventListener("abort", dispose, { once: true });
+    for (const action of module.actions()) {
+        actions.offer(action);
+    }
+
+    // localize it in the page's language as it changes
+    const localizing = await PageLocalization.open(setLocalization, {
+        owner: view.package.id,
+        locale: untrack(page.locale),
+        signal,
+        environment,
+        origin: root,
+        catalogs: new Set(context.catalogs),
+    });
+    const stop = createRoot((release) => {
+        createEffect(page.locale, (locale) => localizing.switch(locale));
+
+        return release;
+    });
+    signal.addEventListener("abort", stop, { once: true });
+
+    // follow its scopes once its tabs open
+    const { ready } = await opened.follow(actions, signal);
+    await ready;
+}
+
 /** Mount a view with its package's theme and actions once its scopes' objects are open. */
 export async function mount(
-    view: View,
-    declared: PageDeclarations,
+    module: ViewModule,
     environment: Environment<"workers" | BrowserCapability>,
-    deviceWorker: URL,
 ): Promise<() => Promise<void>> {
     // answer the page that authorizes in this window, rendering nothing
-    if (PageAuthorization.answer(environment)) {
+    const { view, declared } = module;
+    if (PageAuthorization.answer()) {
         return async () => {};
     }
 
@@ -60,15 +269,6 @@ export async function mount(
     }
     const context = ViewContext.parse(JSON.parse(element.textContent));
     const release = view.package.version;
-
-    // stand for the person's device of this installation at once, its worker loading while the page asks for its request
-    const deviceName = `${context.installation}.${context.user.id}`;
-    const requested = Promise.withResolvers<JsonObject>();
-    const election = DeviceElection.start(
-        deviceName,
-        ChannelReplica.worker(deviceWorker, deviceName, requested.promise, environment),
-        environment,
-    );
 
     // export the page's telemetry and uncaught failures to its origin, which stamps the build it serves
     const { network, navigation } = environment;
@@ -107,46 +307,28 @@ export async function mount(
             const origin = new URL(navigation.currentEntry.url).origin;
             const root = `${origin}${context.base}`;
             const isPerson = principal.user.is(context.user);
-            const device = isPerson
-                ? await instruments.span("destack.page.session", {}, () =>
+            const devicing = isPerson
+                ? instruments.span("destack.page.session", {}, () =>
                       new BrowserClient({
                           path: `${context.base}${OriginPath.session}`,
                           origin,
                           environment,
                       }).device(),
                   )
-                : undefined;
-            const authorization = new PageAuthorization(root, environment);
-            const call = pageOrigin(root, authorization);
-            const tabbing = instruments.span("destack.page.tabs", {}, () =>
-                openTabs(
-                    context,
-                    view,
-                    { device, root, name: deviceName, election, request: requested.resolve },
-                    { ...environment, telemetry },
-                ),
+                : Promise.resolve(undefined);
+            const stopping = new AbortController();
+            const opened = BrowserMount.open(
+                module,
+                context,
+                new PageAuthorization(root, null, environment),
+                devicing,
+                framing(navigation.currentEntry.url),
+                stopping.signal,
+                rendered,
             );
-            const packages = mountPackages(view.packages, context.space, call);
-            const connections = new Map<string, ObjectConnection>();
-            const connect = (path: string, scope: string): ObjectConnection => {
-                // connect to each path's store once for the page, each scope over its socket
-                const known = connections.get(path);
-                if (known !== undefined) {
-                    return known.at(scope);
-                }
-                const connection = ObjectConnection.open({
-                    scope,
-                    url: ObjectConnection.url(`${root}${path}`),
-                    homes: (home) => connect(ScopePath.of(home), home),
-                    environment,
-                });
-                connections.set(path, connection);
-
-                return connection;
-            };
+            const device = await devicing;
 
             // present the page as this browser last showed it, else its defaults, under the package's theme
-            const stopping = new AbortController();
             const theme = themeOf(declared.theme);
             const presented = { context, packageId: view.package.id, theme };
             const visiting =
@@ -169,12 +351,6 @@ export async function mount(
 
             // hydrate the server's page in the language it rendered, its scopes empty until the device's tabs open
             const page = await opening;
-            const [clients, setClients] = createSignal<ReadonlyMap<string, ObjectReplica>>(
-                new Map(),
-                {
-                    ownedWrite: true,
-                },
-            );
             const server = page.root(rendered);
             const [localization, setLocalization] = createSignal(server.localization, {
                 ownedWrite: true,
@@ -186,25 +362,10 @@ export async function mount(
                 ownedWrite: true,
             });
             const actions = new ActionRegistry({ keybindings, keys: view.keys, environment });
-            const mounted: ViewMount = {
-                context,
-                clients,
-                open: async (scope, closing) => {
-                    // take the device's tab of a scope it holds, else open another space's
-                    const opened = await tabbing;
-
-                    return opened.tabs.get(scope) ?? (await opened.open(scope, closing));
-                },
-                packages,
-                origin: call,
-                connect,
-                signal: stopping.signal,
-                host: framing(navigation.currentEntry.url),
-            };
             const dispose = await instruments.span("destack.page.hydrate", {}, () =>
                 hydrate(
                     () =>
-                        page.render(mounted, {
+                        page.render(opened.mount, {
                             actions,
                             localization: Localization.follow(localization),
                             environment: rendered,
@@ -220,13 +381,7 @@ export async function mount(
             setComponents(first.components);
 
             // offer the package's actions and those the view offers
-            for (const declaration of declared.actions) {
-                const action = view.action(declaration);
-                if (action !== undefined) {
-                    actions.offer(action);
-                }
-            }
-            for (const action of view.offered()) {
+            for (const action of module.actions()) {
                 actions.offer(action);
             }
 
@@ -258,15 +413,10 @@ export async function mount(
 
             // release the page's rendering, connections, tabs and telemetry on unmount
             const unmount = async () => {
-                // stop the page's work and close its connections
                 stopping.abort();
                 dispose();
-                for (const connection of connections.values()) {
-                    connection.close();
-                }
                 try {
-                    await (await tabbing).close();
-                    await election.close();
+                    await opened.close();
                 } finally {
                     await telemetry.shutdown();
                 }
@@ -274,12 +424,7 @@ export async function mount(
             window.addEventListener("pagehide", () => void unmount(), { once: true });
 
             // follow the device once its tabs open: its scopes, undo across them and the person's presentation
-            const { tabs, open, ready } = await tabbing;
-            setClients(tabs);
-            actions.attach(
-                { clients: tabs, open, scope: context.space, person: context.user },
-                stopping.signal,
-            );
+            const { tabs, ready } = await opened.follow(actions, stopping.signal);
             const following =
                 visiting ??
                 follow(
@@ -593,8 +738,9 @@ async function openTabs(
     context: ViewContext,
     view: View,
     devices: {
-        readonly device: Subject | undefined;
+        readonly device: Promise<Subject | undefined>;
         readonly root: string;
+        readonly session: string | null;
         readonly name: string;
         readonly election: DeviceElection;
         readonly request: (request: JsonObject) => void;
@@ -607,7 +753,7 @@ async function openTabs(
     readonly close: () => Promise<void>;
 }> {
     // follow a person's own settings and profile, and list the parts each scope plays for the view
-    const { device } = devices;
+    const device = await devices.device;
     const roles = new Map<string, DeviceRole[]>(
         DeviceRole.played(device).includes("user") ? [[context.user.id, ["user"]]] : [],
     );
@@ -629,6 +775,7 @@ async function openTabs(
                 caller: context.user,
                 ...(device === undefined ? {} : { device }),
                 root: devices.root,
+                session: devices.session,
                 space: context.space,
             }),
         ),
@@ -728,13 +875,8 @@ async function firstPresentation(
     return opened.value;
 }
 
-/** Call a path below the page's origin and base, which its session cookie authenticates. */
-function pageOrigin(root: string, authorization: PageAuthorization): (path: string) => Endpoint {
-    return (path) => ({ url: `${root}${path}`, fetch: (request) => authorization.fetch(request) });
-}
-
-/** Read the origin of the page framing this one, as its address names it, null for none. */
-function framing(address: string): string | null {
+/** Read the shell framing this page, null for none. */
+function framing(address: string): ViewHost | null {
     // take the host the address names only where a page frames this one
     const named = new URL(address).searchParams.get(HOST_PARAMETER);
     if (named === null || window.parent === window) {
@@ -747,5 +889,5 @@ function framing(address: string): string | null {
         throw new TypeError(`host '${named}' is invalid: must be an address`);
     }
 
-    return host.origin;
+    return { kind: "frame", origin: host.origin };
 }

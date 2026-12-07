@@ -700,8 +700,13 @@ export const ViewEntry = {
     prefix: "virtual:@destack/view/view/",
 
     /** Read the generated module a view's page starts from, by the view's name. */
-    module(name: string): string {
+    entrypoint(name: string): string {
         return `${ViewEntry.prefix}${name}`;
+    },
+
+    /** Read the generated module exporting a client view's module, by the view's name. */
+    module(name: string): string {
+        return `${ViewEntry.prefix}${name}/module`;
     },
 };
 

@@ -107,14 +107,14 @@ export function MountRoot(properties: {
     /** The view's components. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // connect the view to the shell framing it, if any
+    // connect the view to the shell hosting it, if any
     const { mount } = properties;
     const { host } = mount;
     const content = () =>
         host === null
             ? properties.children
             : createComponent(ShellRoot, {
-                  origin: host,
+                  host,
                   get children() {
                       return properties.children;
                   },

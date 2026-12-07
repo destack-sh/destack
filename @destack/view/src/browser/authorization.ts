@@ -7,23 +7,43 @@ import { schema } from "@destack/schema";
 /** The name of the window a page authorizes its person's calls again in, and of its channel. */
 export const AUTHORIZE_WINDOW = "destack-authorize";
 
+/** The message an authorization window sends its opener. */
+const Answer = schema.object({ destack: schema.literal(AUTHORIZE_WINDOW) });
+
 /** The data of a refusal a grant would lift: the permission the call needs. */
 const GrantRefusal = schema.looseObject({ permission: PermissionReference });
 
-/** The browser a page reaches its person through: its network, channels and navigation. */
-type AuthorizeEnvironment = Pick<BrowserEnvironment, "network" | "broadcast" | "navigation">;
+/** The browser a page reaches its person through: its network and navigation. */
+type AuthorizeEnvironment = Pick<BrowserEnvironment, "network" | "navigation">;
 
 /** A page's calls, each sent again once its person authorizes what its refusal asks. */
 export class PageAuthorization {
     /** The page's origin with its base, which serves the request. */
-    readonly #root: string;
+    readonly root: string;
+    /** The origin's bearer session, null for a cookie. */
+    readonly session: string | null;
     /** The browser the page reaches its person through. */
     readonly #environment: AuthorizeEnvironment;
 
-    /** Authorize through a page's origin, in a browser. */
-    constructor(root: string, environment: AuthorizeEnvironment) {
-        this.#root = root;
+    /** Authorize calls to a page's origin. */
+    constructor(root: string, session: string | null, environment: AuthorizeEnvironment) {
+        this.root = root;
+        this.session = session;
         this.#environment = environment;
+    }
+
+    /** Add a bearer session to a request, if any. */
+    static authorize(request: Request, session: string | null): Request {
+        // keep the cookie
+        if (session === null) {
+            return request;
+        }
+
+        // send the session as bearer
+        const headers = new Headers(request.headers);
+        headers.set("authorization", `Bearer ${session}`);
+
+        return new Request(request, { headers });
     }
 
     /** Write the address requesting what lifts a refusal from the page's person, if any. */
@@ -54,13 +74,12 @@ export class PageAuthorization {
     }
 
     /** Tell the page its authorization returned, reporting whether this is the window it opened. */
-    static answer(environment: Pick<BrowserEnvironment, "broadcast">): boolean {
-        // tell the page that opened this window, which closes it
-        const isAuthorizing = window.name === AUTHORIZE_WINDOW && window.opener !== null;
+    static answer(): boolean {
+        // tell the opener
+        const opener: unknown = window.opener;
+        const isAuthorizing = window.name === AUTHORIZE_WINDOW && opener instanceof Window;
         if (isAuthorizing) {
-            const port = environment.broadcast.open(AUTHORIZE_WINDOW);
-            port.send("answered");
-            port.close();
+            opener.postMessage({ destack: AUTHORIZE_WINDOW }, "*");
         }
 
         return isAuthorizing;
@@ -70,13 +89,14 @@ export class PageAuthorization {
     async fetch(request: Request): Promise<Response> {
         // send the call, keeping a copy to send again
         const { network, navigation } = this.#environment;
-        const again = request.clone();
-        const response = await network.fetch(request);
+        const authorized = PageAuthorization.authorize(request, this.session);
+        const again = authorized.clone();
+        const response = await network.fetch(authorized);
         const refusal = response.ok ? undefined : await Failure.read(response.clone());
         const current = new URL(navigation.currentEntry.url);
         const back = `${current.pathname}${current.search}`;
         const url =
-            refusal === undefined ? undefined : PageAuthorization.url(refusal, this.#root, back);
+            refusal === undefined ? undefined : PageAuthorization.url(refusal, this.root, back);
         if (url === undefined) {
             return response;
         }
@@ -95,24 +115,27 @@ export class PageAuthorization {
     /** Wait until the authorization's window answers, closing it, or the person closes it. */
     #answered(requesting: Window): Promise<boolean> {
         // settle once, closing the window and leaving both listeners
-        const port = this.#environment.broadcast.open(AUTHORIZE_WINDOW);
         const { promise, resolve } = Promise.withResolvers<boolean>();
         const settle = (isAnswered: boolean) => {
             // stop listening, close the window, and answer
-            listening[Symbol.dispose]();
-            port.close();
+            window.removeEventListener("message", answered);
             window.removeEventListener("focus", closed);
             requesting.close();
             resolve(isAnswered);
         };
 
-        // settle on the window's answer, or on the page's focus once the person closed it
+        // settle on the answer, or once the person closes the window
+        const answered = (event: MessageEvent) => {
+            if (event.source === requesting && Answer.safeParse(event.data).success) {
+                settle(true);
+            }
+        };
         const closed = () => {
             if (requesting.closed) {
                 settle(false);
             }
         };
-        const listening = port.on(() => settle(true));
+        window.addEventListener("message", answered);
         window.addEventListener("focus", closed);
 
         return promise;

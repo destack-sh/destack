@@ -13,6 +13,7 @@ import { type CaptureScope, TelemetryMeterProvider } from "@destack/telemetry/sd
 import type {} from "@destack/package/import-meta";
 import { ScopePath } from "../declare/context.ts";
 import { DeviceRequest, DeviceRole } from "../browser/request.ts";
+import { PageAuthorization } from "../browser/authorization.ts";
 
 export { BrowserEnvironment } from "@destack/environment/browser";
 
@@ -30,11 +31,13 @@ export function serveDevice(
         async (started) => {
             // export the device's telemetry and uncaught failures to the package's origin, as its pages do
             const request = DeviceRequest.parse(started);
+            const authorize = async (call: Request) =>
+                PageAuthorization.authorize(call, request.session);
             const exporter = OtlpExporter.http(
                 {
                     endpoint: `${request.root}${OriginPath.telemetry}`,
                     isKeepalive: false,
-                    fetch: (fetched) => environment.network.fetch(fetched),
+                    fetch: async (fetched) => environment.network.fetch(await authorize(fetched)),
                     environment,
                 },
                 reportToDevtools,
@@ -81,8 +84,10 @@ export function serveDevice(
                         ObjectConnection.open({
                             scope: home,
                             url: ObjectConnection.url(`${request.root}${ScopePath.of(home)}`),
+                            authorize,
                             environment: traced,
                         }),
+                    authorize,
                     environment: traced,
                 });
                 const publisher = (followed: string) => connection.at(followed);

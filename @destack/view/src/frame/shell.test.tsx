@@ -6,6 +6,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { ActionRegistry } from "../page/action.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
+import { Frame } from "./frame.ts";
 import type { FrameTarget } from "./method.ts";
 import { peek, Shell } from "./shell.tsx";
 
@@ -56,7 +57,11 @@ async function connect(actions: ActionRegistry) {
             connected.resolve(port);
         }
     };
-    const shell = new Shell("https://home.example.test", actions, signal);
+    const shell = new Shell(
+        { kind: "frame", origin: "https://home.example.test" },
+        actions,
+        signal,
+    );
 
     // answer as the shell, following the objects the app opens and the keybindings it runs there
     const opened: { readonly object: ObjectReference; readonly target: FrameTarget }[] = [];
@@ -148,5 +153,44 @@ test("run the shell's keys in the shell after the app's own", async () => {
         taken: [true, true, true],
         marked: ["mark"],
         ran: [inbox],
+    });
+});
+
+test("connect a mounted app to its frame over a port, focus staying in its element", async () => {
+    // mount an app beside a button
+    const element = document.createElement("div");
+    const inside = document.createElement("button");
+    const outside = document.createElement("button");
+    element.append(inside);
+    document.body.append(outside, element);
+    const closing = new AbortController();
+    onTestFinished(() => void [closing.abort(), element.remove(), outside.remove()]);
+    const { port1, port2 } = new MessageChannel();
+    const opened: { readonly object: ObjectReference; readonly target: FrameTarget }[] = [];
+    const isOpened = Promise.withResolvers<void>();
+    const frame = new Frame({
+        open: (object, target) => void [opened.push({ object, target }), isOpened.resolve()],
+        run: ignore,
+        blur: ignore,
+    });
+    frame.connect(port1, closing.signal);
+    const shell = new Shell(
+        { kind: "mount", origin: "https://home.example.test", port: port2, element },
+        new ActionRegistry(),
+        closing.signal,
+    );
+
+    // move, open and focus
+    const navigated: ObjectReference[] = [];
+    shell.route((object) => void navigated.push(object));
+    await frame.navigate(TASK);
+    shell.open(NOTE, "peek");
+    await isOpened.promise;
+    frame.focus("first");
+    await expect.poll(() => document.activeElement).toBe(inside);
+
+    expect({ navigated, opened }).toEqual({
+        navigated: [TASK],
+        opened: [{ object: NOTE, target: "peek" }],
     });
 });

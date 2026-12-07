@@ -3,7 +3,7 @@ import type { ObjectReference } from "@destack/sync";
 import { type Accessor, createSignal } from "../solid/reactive.ts";
 import { StatusRegistry, type StatusItem } from "../status/status.ts";
 import type { Keybinding } from "@destack/object";
-import { FrameChannel } from "./channel.ts";
+import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import type {
     FrameAction,
     FrameDirection,
@@ -87,12 +87,20 @@ export class Frame {
         };
     }
 
-    /** Accept each channel the element's app opens until the signal aborts. */
+    /** Accept each channel of a framed app until the signal aborts. */
     attach(element: HTMLIFrameElement, signal: AbortSignal): void {
         this.#element = element;
+        FrameChannel.accept(element, this.#handlers(), signal, (channel) => this.#open(channel));
+    }
 
-        // follow what the app says, starting afresh on each channel
-        const handlers = {
+    /** Follow a mounted app on a port until the signal aborts. */
+    connect(port: MessagePort, signal: AbortSignal): void {
+        this.#open(new FrameChannel(port, this.#handlers(), signal));
+    }
+
+    /** Follow what the app says on its channel. */
+    #handlers(): FrameHandlers<"shell"> {
+        return {
             "location.set": (location: FrameLocation) => this.#set.location(location),
             "document.set": (document: FrameDocument) => this.#set.document(document),
             "actions.set": ({ actions }: { readonly actions: readonly FrameAction[] }) =>
@@ -110,20 +118,22 @@ export class Frame {
                 this.statuses.hide(status),
             "sync.set": (sync: FrameSync) => this.#set.sync(sync),
         };
-        FrameChannel.accept(element, handlers, signal, (channel) => {
-            // forget what the app said before, and forward the shell's keybindings and lifecycle
-            this.statuses.clear();
-            this.#set.actions([]);
-            channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });
-            channel.notify("lifecycle.set", { state: this.#lifecycle });
+    }
 
-            // answer the requests waiting for the first channel, and later ones on this one
-            if (this.#isOpen) {
-                this.#channel = Promise.withResolvers();
-            }
-            this.#channel.resolve(channel);
-            this.#isOpen = true;
-        });
+    /** Switch to an app's new channel. */
+    #open(channel: FrameChannel<"shell">): void {
+        // forget what the app said before, and forward the shell's keybindings and lifecycle
+        this.statuses.clear();
+        this.#set.actions([]);
+        channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });
+        channel.notify("lifecycle.set", { state: this.#lifecycle });
+
+        // answer the requests waiting for the first channel, and later ones on this one
+        if (this.#isOpen) {
+            this.#channel = Promise.withResolvers();
+        }
+        this.#channel.resolve(channel);
+        this.#isOpen = true;
     }
 
     /** Move the app to its screen showing an object, once it opened a channel. */

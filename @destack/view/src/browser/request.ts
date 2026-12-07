@@ -47,6 +47,8 @@ export const DeviceRequest = schema.object({
     device: Subject.exactOptional(),
     /** The page's origin with its base, which serves the package and the homes. */
     root: schema.string().min(1),
+    /** The root's bearer session, null for a cookie. */
+    session: schema.string().min(1).nullable(),
     /** The space of the page's installation, whose store the device connects to. */
     space: schema.string().min(1),
 });

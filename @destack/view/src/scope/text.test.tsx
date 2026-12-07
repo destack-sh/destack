@@ -167,6 +167,7 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
                 origin: refuse,
                 connect: refuse,
                 host: null,
+                attach: null,
             },
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,

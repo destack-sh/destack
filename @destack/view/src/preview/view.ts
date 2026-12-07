@@ -320,6 +320,7 @@ export class Preview {
                         environment,
                     }),
                 host: null,
+                attach: null,
             },
         };
     }

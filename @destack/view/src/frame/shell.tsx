@@ -4,6 +4,7 @@ import { type DeclarationKey, DeclarationReference } from "@destack/package/decl
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
+import type { ViewHost } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useSync } from "../scope/sync.ts";
 import { createComponent, type JSX } from "../solid/component.ts";
@@ -11,7 +12,7 @@ import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
 import { StatusContext, type StatusItem } from "../status/status.ts";
 import { Keybinding } from "@destack/object";
-import { FrameChannel } from "./channel.ts";
+import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import type {
     FrameAction,
     FrameDirection,
@@ -41,10 +42,12 @@ export const peek = defineAction({
     title: t.context("action")`Open in Peek`,
 });
 
-/** The shell around a framed app as the app sees it: what the app tells it and asks of it. */
+/** The shell around an app as the app sees it: what the app tells it and asks of it. */
 export class Shell {
     /** The shell's origin, which serves the space's Home at its root. */
     readonly origin: string;
+    /** The element holding the app. */
+    readonly root: HTMLElement;
     /** The shell's key combinations, whose presses the app passes on. */
     readonly keybindings: Accessor<readonly Keybinding[]>;
     /** How present the shell shows the app. */
@@ -54,10 +57,11 @@ export class Shell {
     /** Move the app to its screen showing an object, which the outlet showing its screens gives. */
     #navigate = Promise.withResolvers<(object: ObjectReference) => void>();
 
-    /** Open the channel to the shell at its origin until the signal aborts. */
-    constructor(origin: string, actions: ActionRegistry, signal: AbortSignal) {
+    /** Open the channel to the shell until the signal aborts. */
+    constructor(host: ViewHost, actions: ActionRegistry, signal: AbortSignal) {
         // follow the shell's keybindings and lifecycle
-        this.origin = origin;
+        this.origin = host.origin;
+        this.root = host.kind === "frame" ? document.body : host.element;
         const [keybindings, setKeybindings] = createSignal<readonly Keybinding[]>([], {
             ownedWrite: true,
         });
@@ -68,36 +72,37 @@ export class Shell {
         this.lifecycle = lifecycle;
 
         // answer the shell's calls: move, run actions, take focus, and follow its keybindings and lifecycle
-        this.#channel = FrameChannel.open(
-            origin,
-            {
-                "keybindings.forward": ({ keybindings: forwarded }) =>
-                    void setKeybindings(forwarded),
-                "location.navigate": async ({ object }) => {
-                    // move through the outlet showing the app's screens, once it shows
-                    const navigate = await this.#navigate.promise;
-                    navigate(object);
+        const handlers: FrameHandlers<"frame"> = {
+            "keybindings.forward": ({ keybindings: forwarded }) => void setKeybindings(forwarded),
+            "location.navigate": async ({ object }) => {
+                // move through the outlet showing the app's screens, once it shows
+                const navigate = await this.#navigate.promise;
+                navigate(object);
 
-                    return null;
-                },
-                "action.run": ({ action }) => {
-                    // refuse an action the app does not handle
-                    const found = actions.find(action);
-                    if (found === undefined) {
-                        const key = DeclarationReference.key(action);
-                        throw new TypeError(`action '${key}' is missing`);
-                    }
-
-                    // start it where the person last was, the app telling them where it fails
-                    actions.start(found, actions.last());
-
-                    return null;
-                },
-                "focus.enter": ({ edge }) => Shell.#enter(edge),
-                "lifecycle.set": ({ state }) => void setLifecycle(state),
+                return null;
             },
-            signal,
-        );
+            "action.run": ({ action }) => {
+                // refuse an action the app does not handle
+                const found = actions.find(action);
+                if (found === undefined) {
+                    const key = DeclarationReference.key(action);
+                    throw new TypeError(`action '${key}' is missing`);
+                }
+
+                // start it where the person last was, the app telling them where it fails
+                actions.start(found, actions.last());
+
+                return null;
+            },
+            "focus.enter": ({ edge }) => this.#enter(edge),
+            "lifecycle.set": ({ state }) => void setLifecycle(state),
+        };
+
+        // open the channel
+        this.#channel =
+            host.kind === "frame"
+                ? FrameChannel.open(host.origin, handlers, signal)
+                : new FrameChannel(host.port, handlers, signal);
 
         // open the one object the person is on in the shell's peek, until the signal aborts
         const stop = actions.handle(peek, {
@@ -109,7 +114,7 @@ export class Shell {
         });
         signal.addEventListener("abort", stop, { once: true });
 
-        // run the shell's keybindings in the shell, after the app's own
+        // run the shell's keybindings after the app's own
         actions.forward(keybindings, (keybinding) => this.run(keybinding), signal);
     }
 
@@ -177,23 +182,23 @@ export class Shell {
         this.#channel.notify("sync.set", sync);
     }
 
-    /** Focus the page's first or last element a person tabs to. */
-    static #enter(edge: FrameEdge): void {
+    /** List the app's visible elements a person tabs to, in order. */
+    tabbable(): HTMLElement[] {
+        return [...this.root.querySelectorAll<HTMLElement>(TABBABLE)].filter((element) =>
+            element.checkVisibility({ visibilityProperty: true }),
+        );
+    }
+
+    /** Focus the app's first or last element a person tabs to. */
+    #enter(edge: FrameEdge): void {
         // focus the element at the edge, else the page itself
-        const tabbable = Shell.tabbable();
+        const tabbable = this.tabbable();
         const element = edge === "first" ? tabbable.at(0) : tabbable.at(-1);
         if (element === undefined) {
             window.focus();
         } else {
             element.focus();
         }
-    }
-
-    /** List the page's visible elements a person tabs to, in order. */
-    static tabbable(): HTMLElement[] {
-        return [...document.querySelectorAll<HTMLElement>(TABBABLE)].filter((element) =>
-            element.checkVisibility({ visibilityProperty: true }),
-        );
     }
 }
 
@@ -205,10 +210,10 @@ export function useShell(): Shell | null {
     return useContext(ShellContext);
 }
 
-/** Connect a framed app to its shell, telling it the app's statuses, sync, actions and size. */
+/** Connect an app to its shell, telling it the app's statuses, sync, actions and size. */
 export function ShellRoot(properties: {
-    /** The origin of the shell framing the app. */
-    readonly origin: string;
+    /** The page hosting the app. */
+    readonly host: ViewHost;
     /** The app's components. */
     readonly children: JSX.Element;
 }): JSX.Element {
@@ -222,7 +227,8 @@ export function ShellRoot(properties: {
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     const { signal } = closing;
-    const shell = new Shell(properties.origin, actions, signal);
+    const { host } = properties;
+    const shell = new Shell(host, actions, signal);
 
     // show each changed status and hide each gone one
     let shown = new Map<DeclarationKey, StatusItem>();
@@ -267,24 +273,29 @@ export function ShellRoot(properties: {
         (listed) => shell.list(listed),
     );
 
-    // move focus to the shell when Tab leaves the last element, or Shift+Tab the first
-    document.addEventListener(
-        "keydown",
-        (event) => {
-            const tabbable = event.key === "Tab" ? Shell.tabbable() : [];
-            const edge = event.shiftKey ? tabbable.at(0) : tabbable.at(-1);
-            if (edge !== undefined && document.activeElement === edge) {
-                event.preventDefault();
-                shell.blur(event.shiftKey ? "backward" : "forward");
-            }
-        },
-        { capture: true, signal },
-    );
+    // tell a framing shell about focus and height
+    if (host.kind === "frame") {
+        // hand it focus as Tab leaves the last element, or Shift+Tab the first
+        document.addEventListener(
+            "keydown",
+            (event) => {
+                const tabbable = event.key === "Tab" ? shell.tabbable() : [];
+                const edge = event.shiftKey ? tabbable.at(0) : tabbable.at(-1);
+                if (edge !== undefined && document.activeElement === edge) {
+                    event.preventDefault();
+                    shell.blur(event.shiftKey ? "backward" : "forward");
+                }
+            },
+            { capture: true, signal },
+        );
 
-    // tell the height of the content as it changes
-    const observer = new ResizeObserver(() => shell.resize(document.documentElement.scrollHeight));
-    observer.observe(document.documentElement);
-    signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+        // tell it the content's height as it changes
+        const observer = new ResizeObserver(() =>
+            shell.resize(document.documentElement.scrollHeight),
+        );
+        observer.observe(document.documentElement);
+        signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+    }
 
     return createComponent(ShellContext, {
         value: shell,

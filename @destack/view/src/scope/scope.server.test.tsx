@@ -96,6 +96,7 @@ test("end a server render reading a setting", async () => {
             origin: unreachable,
             connect: unreachable,
             host: null,
+            attach: null,
         }),
     );
     const html = await response.text();
@@ -130,6 +131,7 @@ test("end a visitor's server render with a user setting's default", async () => 
             origin: unreachable,
             connect: unreachable,
             host: null,
+            attach: null,
         }),
     );
     const html = await response.text();

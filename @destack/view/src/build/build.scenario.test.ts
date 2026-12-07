@@ -163,6 +163,7 @@ test("link an app's image", async () => {
         "output/browser/shared/P3Pd_6ND.js",
         "output/browser/src/object/index.js",
         "output/browser/src/view/index.js",
+        "output/browser/view-notebooks-module.js",
     ]);
 
     // expect the exports to import nothing, every builtin inlined
@@ -172,7 +173,15 @@ test("link an app's image", async () => {
         exports: Object.keys(output.exports).toSorted(),
         imported: [...new Set(imports)].toSorted(),
     }).toEqual({
-        exports: ["./device", "./object", "./objects", "./package", "./view", "./view/notebooks"],
+        exports: [
+            "./device",
+            "./object",
+            "./objects",
+            "./package",
+            "./view",
+            "./view/notebooks",
+            "./view/notebooks/module",
+        ],
         imported: [],
     });
 });
@@ -330,15 +339,26 @@ test("generate a view's mount", async () => {
     const mount = plugins.find((plugin) => plugin.name === "@destack/view");
     const module = entries.get("./view/main");
     const loaded: unknown = await invoke(mount?.load, [`\0${module}`]);
+    const viewModule: unknown = await invoke(mount?.load, [
+        `\0${entries.get("./view/main/module")}`,
+    ]);
     const device: unknown = await invoke(mount?.load, ["\0virtual:@destack/view/device"]);
     const example: unknown = await invoke(mount?.load, ["\0virtual:@destack/view/preview"]);
-    if (typeof loaded !== "string" || typeof device !== "string" || typeof example !== "string") {
+    if (
+        typeof loaded !== "string" ||
+        typeof viewModule !== "string" ||
+        typeof device !== "string" ||
+        typeof example !== "string"
+    ) {
         throw new TypeError("expected the view's, the device's and the example's module sources");
     }
 
     // expect the view to use only the camera
     const described = viewExtension.describe(compilation, {
-        exports: { "./view/main": "output/browser/view-main.js" },
+        exports: {
+            "./view/main": "output/browser/view-main.js",
+            "./view/main/module": "output/browser/view-main-module.js",
+        },
         declarations: () => [],
         stylesheets: () => ["output/browser/view-main.css"],
     });
@@ -361,23 +381,31 @@ test("generate a view's mount", async () => {
     expect([
         [...entries.keys()],
         loaded.split("\n"),
+        viewModule.split("\n"),
         device.split("\n"),
         example.split("\n"),
         described,
     ]).toEqual([
-        ["./view/main", "./device"],
+        ["./view/main", "./view/main/module", "./device"],
         [
             'import "@destack/view/baseline";',
             'import "@destack/view/styles.css";',
             'import "virtual:stylex.css";',
             'import { BrowserEnvironment, mount } from "@destack/view/browser";',
-            'import { main as view } from "/package/src/view.ts";',
+            'import { view } from "virtual:@destack/view/view/main/module";',
+            ``,
+            `await mount(view, BrowserEnvironment.system);`,
+            ``,
+        ],
+        [
+            'import { ViewModule } from "@destack/view/browser";',
+            'import { main as defined } from "/package/src/view.ts";',
             `import __destackPackage from "#destack/package/${owner.id}";`,
             'import device from "virtual:@destack/view/worker?worker&url";',
             ``,
             `const worker = new URL(device, import.meta.url);`,
             `worker.searchParams.set("entry", new URL("./device.js", import.meta.url).href);`,
-            `await mount(view, ${mounted}, BrowserEnvironment.system, worker);`,
+            `export const view = new ViewModule(defined, ${mounted}, worker);`,
             ``,
         ],
         [
@@ -431,7 +459,7 @@ test("generate a view's mount", async () => {
                     categories: ["home"],
                     audience: "person",
                     packages: [],
-                    render: { mode: "client" },
+                    render: { mode: "client", module: "output/browser/view-main-module.js" },
                 },
             },
         },
@@ -530,7 +558,7 @@ test("serve views live", async () => {
     }).toEqual({
         isRefreshable: true,
         loaded: imports.map(() => 200),
-        imports: 7,
+        imports: 5,
         messages: [
             ["connected", undefined],
             ["update", [["js-update", "/src/view/app.tsx"]]],

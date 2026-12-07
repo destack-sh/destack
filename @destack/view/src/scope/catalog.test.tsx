@@ -158,6 +158,7 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
                     throw new TypeError(`the test view connects to no '${path}'`);
                 },
                 host: null,
+                attach: null,
             },
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,

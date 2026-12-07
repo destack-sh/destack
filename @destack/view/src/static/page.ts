@@ -71,7 +71,33 @@ export class ViewPage {
         return new ViewPage(view, component, document, declared);
     }
 
-    /** Render the page: the component under its view root and mount, inside the page shell. */
+    /** Render the component under its view root. */
+    content(
+        mount: ViewMount | null,
+        root: Pick<
+            ViewRootProperties,
+            "actions" | "localization" | "environment" | "components" | "icons" | "hostless"
+        >,
+    ): JSX.Element {
+        const { component } = this;
+        const { actions, localization, environment, components, icons, hostless } = root;
+
+        return createComponent(ViewRoot, {
+            package: this.view.package,
+            environment,
+            actions,
+            localization,
+            components,
+            icons,
+            ...(hostless === undefined ? {} : { hostless }),
+            ...(mount === null ? {} : { mount }),
+            get children() {
+                return createComponent(component, {});
+            },
+        });
+    }
+
+    /** Render the content inside the page shell. */
     render(
         mount: ViewMount | null,
         root: Pick<
@@ -79,25 +105,13 @@ export class ViewPage {
             "actions" | "localization" | "environment" | "components" | "icons" | "hostless"
         >,
     ): JSX.Element {
-        // render the component under its view root, and the mount a host gives a client view, inside the shell
-        const { component, view } = this;
-        const { actions, localization, environment, components, icons, hostless } = root;
+        // render the content inside the shell
+        const { view } = this;
+        const content = () => this.content(mount, root);
         const page = (): JSX.Element =>
             createComponent(this.document, {
                 get children() {
-                    return createComponent(ViewRoot, {
-                        package: view.package,
-                        environment,
-                        actions,
-                        localization,
-                        components,
-                        icons,
-                        ...(hostless === undefined ? {} : { hostless }),
-                        ...(mount === null ? {} : { mount }),
-                        get children() {
-                            return createComponent(component, {});
-                        },
-                    });
+                    return content();
                 },
             });
 

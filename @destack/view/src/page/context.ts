@@ -8,9 +8,14 @@ import type {
     ObjectReplica,
     ObjectConnection,
 } from "@destack/object/client";
+import type { LocaleTag } from "@destack/locale";
+import type { ComponentDefaults } from "@destack/theme";
 import type { ViewContext } from "../declare/context.ts";
+import type { View } from "../declare/view.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import type { ActionRegistry } from "./action.ts";
+import type { Action } from "@destack/object";
+import type { PageDeclarations } from "./view.ts";
 
 /** A mounted view. */
 export interface ViewMount {
@@ -28,8 +33,74 @@ export interface ViewMount {
     readonly connect: (path: string, scope: string) => ObjectConnection;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */
     readonly signal: AbortSignal;
-    /** The origin of the page framing the view, its space's installation, null for none. */
-    readonly host: string | null;
+    /** The page hosting the view, null for none. */
+    readonly host: ViewHost | null;
+    /** Mount another installation's view, null off a browser page. */
+    readonly attach: ViewAttach | null;
+}
+
+/** The page hosting a view. */
+export type ViewHost =
+    | {
+          readonly kind: "frame";
+          /** The shell's origin. */
+          readonly origin: string;
+      }
+    | {
+          readonly kind: "mount";
+          /** The shell's origin. */
+          readonly origin: string;
+          /** The app's end of the channel to the shell. */
+          readonly port: MessagePort;
+          /** The element the app renders into. */
+          readonly element: HTMLElement;
+      };
+
+/** Mount a client view's page module in an element until the signal aborts. */
+export type ViewAttach = (
+    url: string,
+    page: {
+        /** The view's context. */
+        readonly context: ViewContext;
+        /** The view's origin with its base. */
+        readonly root: string;
+        /** The view origin's bearer session. */
+        readonly session: string;
+        /** The page's end of the view's channel, and its element. */
+        readonly host: Extract<ViewHost, { readonly kind: "mount" }>;
+        /** The page's actions. */
+        readonly actions: ActionRegistry;
+        /** The language the page shows. */
+        readonly locale: Accessor<LocaleTag>;
+        /** The page's component defaults. */
+        readonly components: Accessor<readonly ComponentDefaults[]>;
+    },
+    signal: AbortSignal,
+) => Promise<void>;
+
+/** A client view's page. */
+export class ViewModule {
+    /** The view. */
+    readonly view: View;
+    /** The package's actions, theme and icons. */
+    readonly declared: PageDeclarations;
+    /** The package's device worker. */
+    readonly worker: URL;
+
+    /** Create a view's page. */
+    constructor(view: View, declared: PageDeclarations, worker: URL) {
+        this.view = view;
+        this.declared = declared;
+        this.worker = worker;
+    }
+
+    /** List the actions the page offers: the package's, then the view's. */
+    actions(): Action[] {
+        return [
+            ...this.declared.actions.flatMap((declaration) => this.view.action(declaration) ?? []),
+            ...this.view.offered(),
+        ];
+    }
 }
 
 /** What a hostless render's reads wait on: a host that never comes. */

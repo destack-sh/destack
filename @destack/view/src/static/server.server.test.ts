@@ -436,6 +436,7 @@ async function renderTasks(
         origin: unreachable,
         connect: unreachable,
         host: null,
+        attach: null,
     });
 
     return await server.respond(

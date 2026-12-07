@@ -254,6 +254,8 @@ export class ActionRegistry {
     readonly #elements = new WeakMap<Element, ActionElement>();
     /** The actions calling methods that the page offers, by setting key. */
     readonly #offered = new Map<string, Action>();
+    /** The registries of the views the page mounts, by their element. */
+    readonly #adopted = new Map<Element, ActionRegistry>();
     /** What the page calls methods with, absent until the page attaches its clients. */
     #host: ActionHost | undefined;
     /** Count the hosts attached, which readers of the host follow. */
@@ -1432,6 +1434,30 @@ export class ActionRegistry {
         );
     }
 
+    /** Create the registry of a view mounted in an element until aborted. */
+    adopt(
+        element: HTMLElement,
+        options: Pick<ActionRegistryOptions, "keys" | "environment">,
+        signal: AbortSignal,
+    ): ActionRegistry {
+        // give the view's registry the person's keys
+        const adopted = new ActionRegistry({ ...options, keybindings: this.#keybindings });
+        adopted.setKeyboard(this.keyboard());
+        this.#adopted.set(element, adopted);
+        signal.addEventListener("abort", () => this.#adopted.delete(element), { once: true });
+
+        return adopted;
+    }
+
+    /** Find the registry of the innermost view mounted around a target, else this one. */
+    nearest(target: EventTarget | null): ActionRegistry {
+        const entry = [...this.#adopted].find(
+            ([element]) => target instanceof Node && element.contains(target),
+        );
+
+        return entry === undefined ? this : entry[1].nearest(target);
+    }
+
     /** Replace the person's keyboard, once the page can read it. */
     setKeyboard(keyboard: Keyboard): void {
         this.#setKeyboard(keyboard);
@@ -1439,15 +1465,22 @@ export class ActionRegistry {
 
     /** Run the actions key presses bind anywhere on the page until aborted. */
     listen(signal: AbortSignal): void {
-        // read the person's keyboard, and run what each key press binds
+        // run each key press in its view
         this.setKeyboard(Keyboard.of(navigator.userAgent));
-        window.addEventListener("keydown", (event) => this.press(event), { signal });
+        window.addEventListener("keydown", (event) => this.nearest(event.target).press(event), {
+            signal,
+        });
+        this.track(signal);
+    }
 
-        // remember what the pointer rests on, until it leaves the page
+    /** Remember what the person points at and where they last were until aborted. */
+    track(signal: AbortSignal): void {
+        // remember what the pointer rests on
         window.addEventListener(
             "pointerover",
             ({ target }) => {
-                this.#pointed = target instanceof Element ? target : null;
+                const pointed = target instanceof Element ? target : null;
+                this.nearest(target).#pointed = pointed;
             },
             { signal, passive: true },
         );
@@ -1464,7 +1497,7 @@ export class ActionRegistry {
             "focusin",
             ({ target }) => {
                 if (target instanceof Element && target.closest(RUNNERS) === null) {
-                    this.#setLast(target);
+                    this.nearest(target).#setLast(target);
                 }
             },
             { signal },

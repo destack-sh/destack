@@ -223,6 +223,34 @@ test("fill values from places", async () => {
     );
 });
 
+test("run a mounted view's keys in its own registry", () => {
+    // handle the same key on the page and in a view mounted beside it
+    const mounted = document.createElement("div");
+    const button = document.createElement("button");
+    const outside = document.createElement("button");
+    mounted.append(button);
+    document.body.append(outside, mounted);
+    onTestFinished(() => void [mounted.remove(), outside.remove()]);
+    const pick = defineAction({ name: "pick", title: t`Pick`, keybinding: "p" });
+    const page = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    page.listen(closing.signal);
+    const view = page.adopt(mounted, {}, closing.signal);
+    const ran: string[] = [];
+    page.handle(pick, { run: () => void ran.push("page") });
+    view.handle(pick, { run: () => void ran.push("view") });
+
+    // focus and press in the view, then beside it
+    button.focus();
+    flush();
+    const last = [view.last(), page.last()];
+    pressOn(button, "p");
+    pressOn(outside, "p");
+
+    expect({ ran, last }).toEqual({ ran: ["view", "page"], last: [button, null] });
+});
+
 test("run by the person's keys", async () => {
     // handle two actions on the same key, one in the calendar, and bind a third to the person's
     const { calendar, day, note } = layOut();

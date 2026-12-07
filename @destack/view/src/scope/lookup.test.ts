@@ -47,6 +47,7 @@ test("address an object's file in the store keeping it", () => {
         origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
         connect: never,
         host: null,
+        attach: null,
     });
 
     // address it below its scope and package, as the store serves it

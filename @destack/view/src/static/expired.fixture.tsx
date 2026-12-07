@@ -75,6 +75,7 @@ export function mount(signal: AbortSignal): ViewMount {
         origin: unreachable,
         connect: unreachable,
         host: null,
+        attach: null,
     };
 }
 

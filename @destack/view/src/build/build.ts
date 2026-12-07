@@ -107,7 +107,12 @@ export const viewExtension: BuildExtension = {
                 (compilation.runtime === "bun" && view.render.mode === "static"),
         );
         for (const view of views) {
-            compilation.entry(`./view/${view.name}`, ViewEntry.module(view.name));
+            compilation.entry(`./view/${view.name}`, ViewEntry.entrypoint(view.name));
+        }
+
+        // emit each client view's module
+        for (const view of views.filter((each) => each.render.mode !== "static")) {
+            compilation.entry(`./view/${view.name}/module`, ViewEntry.module(view.name));
         }
 
         // emit the device module of a browser output with client views, which its worker imports
@@ -164,13 +169,11 @@ export const viewExtension: BuildExtension = {
         const located = locate(compilation);
         requireOneTheme(compilation, located.length);
         for (const view of located) {
-            const entrypoint = `./view/${view.name}`;
-            const emitted = bundle.exports[entrypoint];
-            if (emitted === undefined) {
-                throw new TypeError(`missing view entrypoint: '${view.name}'`);
-            }
             views[view.name] = {
-                entrypoint: emitted,
+                entrypoint: present(
+                    bundle.exports[`./view/${view.name}`],
+                    `the entry of view '${view.name}'`,
+                ),
                 stylesheets: pageStylesheets(compilation, bundle, view),
                 sandbox,
                 screens: view.screens,
@@ -178,7 +181,16 @@ export const viewExtension: BuildExtension = {
                 categories: view.categories,
                 audience: view.audience,
                 packages: view.packages,
-                render: { mode: view.render.mode === "static" ? "static" : "client" },
+                render:
+                    view.render.mode === "static"
+                        ? { mode: "static" }
+                        : {
+                              mode: "client",
+                              module: present(
+                                  bundle.exports[`./view/${view.name}/module`],
+                                  `the module of view '${view.name}'`,
+                              ),
+                          },
             };
         }
 
@@ -481,7 +493,9 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
             },
             async handler(source, origin) {
                 // resolve a generated module, and its stylesheet from the module declaring its view
-                const view = views.find((entry) => `\0${ViewEntry.module(entry.name)}` === origin);
+                const view = views.find(
+                    (entry) => `\0${ViewEntry.entrypoint(entry.name)}` === origin,
+                );
                 if (source.startsWith(GENERATED)) {
                     return `\0${source}`;
                 } else if (source.startsWith(`\0${GENERATED}`)) {
@@ -496,8 +510,11 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
         load: {
             filter: { id: generated },
             async handler(id, options) {
-                // write the package's device worker module, else the module of the id's view
-                const view = views.find((entry) => `\0${ViewEntry.module(entry.name)}` === id);
+                // write the generated module
+                const view = views.find((entry) => `\0${ViewEntry.entrypoint(entry.name)}` === id);
+                const moduleView = views.find(
+                    (entry) => `\0${ViewEntry.module(entry.name)}` === id,
+                );
                 const isServer = options?.ssr === true;
                 if (id === `\0${WORKER_MODULE}`) {
                     return workerModule();
@@ -519,6 +536,8 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
                         compilation,
                         declared,
                     );
+                } else if (moduleView !== undefined) {
+                    return viewModule(moduleView, compilation, declared);
                 }
 
                 return view && entryModule(view, isServer, compilation, declared);
@@ -694,6 +713,25 @@ function packageObjects(
     return { imports, served };
 }
 
+/** Write a client view's module. */
+function viewModule(view: LocatedView, compilation: ViewPackage, declared: string): string {
+    // start the device worker
+    const worker = JSON.stringify(`${WORKER_MODULE}?worker&url`);
+    const entry = JSON.stringify(`${DEVICE_ENTRYPOINT}.js`);
+
+    return [
+        `import { ViewModule } from "${VIEW_PACKAGE}/browser";`,
+        `import { ${view.export} as defined } from ${JSON.stringify(view.file)};`,
+        PackageModule.import(compilation.package.id),
+        `import device from ${worker};`,
+        ``,
+        `const worker = new URL(device, import.meta.url);`,
+        `worker.searchParams.set("entry", new URL(${entry}, import.meta.url).href);`,
+        `export const view = new ViewModule(defined, ${declared}, worker);`,
+        ``,
+    ].join("\n");
+}
+
 /** Write a view's entry: rendering its pages on the server, or mounting or hydrating it. */
 function entryModule(
     view: LocatedView,
@@ -729,21 +767,17 @@ function entryModule(
             ``,
         ].join("\n");
     }
-    // mount a client view, starting the package's one device worker on the device module beside it, as entries emit flat by name
+    // mount a client view's module in the document
     else if (view.render.mode !== "static") {
-        const worker = JSON.stringify(`${WORKER_MODULE}?worker&url`);
-        const entry = JSON.stringify(`${DEVICE_ENTRYPOINT}.js`);
+        const module = JSON.stringify(ViewEntry.module(view.name));
 
         return [
             baseline,
             ...stylesheets,
             `import { BrowserEnvironment, mount } from "${VIEW_PACKAGE}/browser";`,
-            imported,
-            `import device from ${worker};`,
+            `import { view } from ${module};`,
             ``,
-            `const worker = new URL(device, import.meta.url);`,
-            `worker.searchParams.set("entry", new URL(${entry}, import.meta.url).href);`,
-            `await mount(view, ${declared}, BrowserEnvironment.system, worker);`,
+            `await mount(view, BrowserEnvironment.system);`,
             ``,
         ].join("\n");
     }

@@ -1,9 +1,26 @@
 import * as style from "@destack/style";
+import { present, schema } from "@destack/schema";
 import type { JSX } from "../solid/component.ts";
 import type { Address } from "@destack/object";
 import { OpenPath } from "../declare/address.ts";
+import { ComponentDefaultsContext } from "../declare/component.ts";
+import { ViewContext } from "../declare/context.ts";
+import { useActions } from "../page/action.ts";
+import { useEnvironment, useMount } from "../page/context.ts";
+import { useLocale } from "../page/locale.ts";
+import { useContext } from "../solid/context.ts";
 import { createEffect, onCleanup, untrack } from "../solid/reactive.ts";
 import type { Frame } from "./frame.ts";
+
+/** A view origin's answer to a JSON launch. */
+const Launched = schema.object({ session: schema.string().min(1) });
+
+/** A view origin's answer to a mounting page. */
+const Mounted = schema.object({
+    context: ViewContext,
+    module: schema.string().min(1),
+    stylesheets: schema.array(schema.string()),
+});
 
 /** The styles of a framed view: it fills its box, without the frame's own border. */
 const styles = style.create({
@@ -17,7 +34,7 @@ const styles = style.create({
 
 /** Frame an installation's view on its own origin, opened through the page's open path. */
 export function FrameElement(properties: {
-    /** The address of the view to open, read as it loads. */
+    /** The address of the view. */
     readonly address: Address;
     /** The revision the installation serves, whose change opens the view again. */
     readonly revision?: string | undefined;
@@ -55,6 +72,91 @@ export function FrameElement(properties: {
             src={untrack(() => OpenPath.of(properties.address))}
             title={properties.title}
             allow="clipboard-read; clipboard-write; fullscreen"
+            {...style.attrs([styles.frame, properties.xstyle])}
+        />
+    );
+}
+
+/** Mount an installation's built view in the page. */
+export function MountElement(properties: {
+    /** The address of the view. */
+    readonly address: Address;
+    /** The element's accessible name, such as the installation's title. */
+    readonly title: string;
+    /** The mounted app as the shell sees it. */
+    readonly frame: Frame;
+    /** Styles beside the element's own. */
+    readonly xstyle?: style.Styles;
+}): JSX.Element {
+    // take the page's actions, language and components
+    const mount = useMount();
+    const actions = useActions();
+    const localization = useLocale();
+    const components = useContext(ComponentDefaultsContext);
+    const environment = useEnvironment();
+    const closing = new AbortController();
+    onCleanup(() => closing.abort());
+    const { signal } = closing;
+
+    // open the view
+    const open = async (element: HTMLElement) => {
+        // launch the view for a session
+        const json = { accept: "application/json" };
+        const address = untrack(() => properties.address);
+        const launched = await environment.network.fetch(
+            new Request(new URL(OpenPath.of(address), document.baseURI), { headers: json, signal }),
+        );
+        const { session } = Launched.parse(await launched.json());
+
+        // read the view's page
+        const at = new URL(launched.url);
+        at.search = "";
+        const authorized = { ...json, authorization: `Bearer ${session}` };
+        const answered = await environment.network.fetch(
+            new Request(at, { headers: authorized, signal }),
+        );
+        const { context, module, stylesheets } = Mounted.parse(await answered.json());
+
+        // link its stylesheets
+        const links = stylesheets.map((href) =>
+            Object.assign(document.createElement("link"), { rel: "stylesheet", href }),
+        );
+        document.head.append(...links);
+        signal.addEventListener("abort", () => links.forEach((link) => link.remove()), {
+            once: true,
+        });
+
+        // attach it over a port
+        const attach = present(mount().attach, "a browser page mounting the view");
+        const { port1, port2 } = new MessageChannel();
+        properties.frame.connect(port1, signal);
+        const { origin } = new URL(environment.navigation.currentEntry.url);
+        await attach(
+            module,
+            {
+                context,
+                root: `${at.origin}${context.base}`,
+                session,
+                host: { kind: "mount", origin, port: port2, element },
+                actions,
+                locale: () => localization.tag,
+                components,
+            },
+            signal,
+        );
+    };
+
+    return (
+        <div
+            ref={(element) => {
+                open(element).catch((error: unknown) => {
+                    if (!signal.aborted) {
+                        globalThis.reportError(error);
+                    }
+                });
+            }}
+            role="region"
+            aria-label={properties.title}
             {...style.attrs([styles.frame, properties.xstyle])}
         />
     );

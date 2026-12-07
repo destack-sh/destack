@@ -112,6 +112,7 @@ test("show a mention in a server render", async () => {
             origin: unreachable,
             connect: unreachable,
             host: null,
+            attach: null,
         }),
     );
     const html = await response.text();

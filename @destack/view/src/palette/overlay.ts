@@ -81,17 +81,19 @@ export class PaletteOverlay {
     listen(signal: AbortSignal): void {
         // read the person's keyboard, and run each press their key combinations bind
         this.#actions.setKeyboard(Keyboard.of(navigator.userAgent));
+        this.#actions.track(signal);
         const listener = (event: KeyboardEvent) => {
-            // run a handled action where the keys were pressed, else open the palette at the action
+            // run the view's action for the keys, else open the palette at it
             const focus = event.target instanceof Element ? event.target : null;
+            const actions = this.#actions.nearest(focus);
             const isField = PaletteOverlay.#isField(event.target);
             const bindings = this.keybindings(focus).filter(
                 ({ focus: allowed }) => allowed === "any" || !isField,
             );
-            this.#actions.type(event, bindings, undefined, (binding) => {
-                const bound = this.#actions.find(binding.action);
-                if (bound !== undefined && this.#actions.has(bound, focus)) {
-                    this.#actions.start(bound, focus, binding.input);
+            actions.type(event, bindings, undefined, (binding) => {
+                const bound = actions.find(binding.action);
+                if (bound !== undefined && actions.has(bound, focus)) {
+                    actions.start(bound, focus, binding.input);
                 } else {
                     this.open(focus, binding.action);
                 }
@@ -99,9 +101,11 @@ export class PaletteOverlay {
         };
         window.addEventListener("keydown", listener, { signal });
 
-        // run the Edit menu's undo or redo where the platform's focus is: the field's, else the page's
+        // run undo and redo from the desktop's Edit menu
         const perform = (event: Event) => {
+            // find the chosen action and the focused view
             const focus = document.activeElement;
+            const actions = this.#actions.nearest(focus);
             const action = EDIT_ACTIONS.find(
                 (each) => event instanceof CustomEvent && each.name === event.detail,
             );
@@ -109,13 +113,13 @@ export class PaletteOverlay {
             if (action === undefined) {
                 throw new TypeError("the desktop chose an action outside the Edit menu");
             }
-            // run the focused field's
+            // run a field's own
             else if (PaletteOverlay.#isField(focus)) {
                 PaletteOverlay.#edit(action.name);
             }
-            // run the page's, leaving a disabled one to nothing as a greyed menu item does
-            else if (this.#actions.has(action, focus)) {
-                void this.#actions
+            // else run the view's, if it has one
+            else if (actions.has(action, focus)) {
+                void actions
                     .run(action, focus)
                     .catch((error: unknown) => globalThis.reportError(error));
             }
@@ -128,6 +132,7 @@ export class PaletteOverlay {
         // bind each handled action, and each declared one while the person offers them
         const { keybindings: overrides, isOffered } = this.#presentation();
         const actions = this.#actions
+            .nearest(focus)
             .actions(focus)
             .flatMap((action) =>
                 Keybinding.choose(action.reference, action.focus, action.keybindings, overrides),
@@ -211,7 +216,7 @@ export class PaletteOverlay {
             const listed: PaletteMessage = {
                 action: "actions.listed",
                 actions: this.#entries(focus),
-                selection: this.#actions.selection(focus),
+                selection: this.#actions.nearest(focus).selection(focus),
             };
             const target = present(frame.contentWindow, "the palette's frame window");
             target.postMessage(listed, new URL(frame.src).origin);
@@ -220,10 +225,10 @@ export class PaletteOverlay {
         else if (message.action === "action.run") {
             dialog.close();
             const action = present(
-                this.#actions.find(message.reference),
+                this.#actions.nearest(focus).find(message.reference),
                 `the action ${message.reference.name}`,
             );
-            this.#actions.start(action, focus);
+            this.#actions.nearest(focus).start(action, focus);
         }
         // refuse a message only the page sends
         else {
@@ -265,15 +270,19 @@ export class PaletteOverlay {
                 ]),
         );
 
-        return this.#actions.actions(focus).map((action) => ({
-            kind: "action",
-            packageId: action.package.id,
-            name: action.reference.name,
-            title: localization.render(action.title),
-            category: action.category === undefined ? null : localization.render(action.category),
-            keybinding: bound.get(DeclarationReference.key(action.reference)) ?? null,
-            call: null,
-        }));
+        return this.#actions
+            .nearest(focus)
+            .actions(focus)
+            .map((action) => ({
+                kind: "action",
+                packageId: action.package.id,
+                name: action.reference.name,
+                title: localization.render(action.title),
+                category:
+                    action.category === undefined ? null : localization.render(action.category),
+                keybinding: bound.get(DeclarationReference.key(action.reference)) ?? null,
+                call: null,
+            }));
     }
 }
 
