@@ -2387,12 +2387,37 @@ export class ObjectStore {
         const answer = await this.#instruments.span(
             "destack.object.query",
             attributes,
-            () => this.#query(caller, call, site, options),
+            () =>
+                this.#query(caller, call, site, options).catch(async (error: unknown) => {
+                    throw await this.#decided(error);
+                }),
             { duration: { attributes } },
         );
         const [result] = MethodContext.results(callable, [call], [answer]);
 
         return result;
+    }
+
+    /** Answer a denial as unavailable while the access rows of the outside chains still sync. */
+    async #decided(error: unknown): Promise<unknown> {
+        // pass on anything but a denial
+        if (AuditRecorder.outcome(error).kind !== "denied") {
+            return error;
+        }
+
+        // pass on a denial decided on the current outside chains
+        const outside = await this.sink.outside(this.database.snapshot());
+        const isCurrent =
+            outside === undefined || (await new sync.ReplicaSet(this.database).isCurrent(outside));
+        if (isCurrent) {
+            return error;
+        }
+
+        return ObjectError.of(
+            "REPLICA_UNAVAILABLE",
+            `access of '${this.scope}' is unavailable: its outside chains are syncing`,
+            { cause: error, data: { retryAfter: REPLICA_RETRY_MILLISECONDS } },
+        );
     }
 
     /** Read through a method as a caller, answering its untyped result. */
@@ -2502,7 +2527,11 @@ export class ObjectStore {
         options: MutateOptions = {},
     ): Promise<ResultsOf<Calls>> {
         // parse each answer by its served type, or by the replicated one whose home answered it
-        const answers = await this.#mutate(caller, transaction, options);
+        const answers = await this.#mutate(caller, transaction, options).catch(
+            async (error: unknown) => {
+                throw await this.#decided(error);
+            },
+        );
 
         return MethodContext.results(
             [...this.objects, ...this.replicated],

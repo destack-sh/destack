@@ -870,6 +870,14 @@ export class ObjectSink {
         ];
     }
 
+    /** Read the store's replica of the outside chains its objects read, absent without one. */
+    async outside(view: Snapshot): Promise<sync.SubscriptionRecord | undefined> {
+        const name = ObjectSink.viaName(this.store.scope);
+        const chains = await this.chains(this.store.scope, view);
+
+        return chains.find(({ subscription }) => subscription.name === name)?.subscription;
+    }
+
     /** Build the name of a target's chain replicas, one record per follower. */
     static chainName(target: string): string {
         return sync.Subscription.replicaName(CHAIN_PUBLICATION, target);
