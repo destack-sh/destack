@@ -84,7 +84,7 @@ export class SmtpConnection {
 
     /** Send one command line and read its reply within a timeout. */
     command(line: string, timeout: number): Promise<Reply> {
-        void this.write(new TextEncoder().encode(`${line}\r\n`));
+        this.write(new TextEncoder().encode(`${line}\r\n`)).catch(reportError);
 
         return this.read(timeout);
     }
@@ -157,7 +157,7 @@ export class SmtpConnection {
     /** Send QUIT and wait for the server to end the connection, closing it at the timeout. */
     async close(timeout: number): Promise<void> {
         // ask the server to end the session, sending nothing more
-        void this.write(new TextEncoder().encode("QUIT\r\n"));
+        this.write(new TextEncoder().encode("QUIT\r\n")).catch(reportError);
         await this.#writer.close().catch(() => undefined);
 
         // wait for the connection to close, closing it at the timeout

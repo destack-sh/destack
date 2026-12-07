@@ -124,7 +124,7 @@ class Session {
         this.#writer = socket.writable.getWriter();
         this.#isSecure = isSecure;
         this.#reader = socket.readable.getReader();
-        void this.#listen(this.#reader);
+        this.#listen(this.#reader).catch(reportError);
     }
 
     /** Read a socket's bytes until it ends, the upgrade releases it, or it breaks. */
@@ -297,6 +297,6 @@ class Session {
         this.#transcript.push("TLS");
         this.#isSecure = true;
         this.#reader = this.#socket.readable.getReader();
-        void this.#listen(this.#reader);
+        this.#listen(this.#reader).catch(reportError);
     }
 }
