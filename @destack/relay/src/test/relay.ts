@@ -187,15 +187,6 @@ export class TestRelay implements AsyncDisposable {
         return await new ReplicaSet(root).isAt(replicas, position);
     }
 
-    /** Wait until the root's replicas reach the universe's log as of now. */
-    async waitCaughtUp(signal: AbortSignal): Promise<boolean> {
-        // wait until the root's replicas of the universe reach its head
-        const position = await this.#universe.storage.database.log.position();
-        const root = await this.memory();
-
-        return await new ReplicaSet(root).wait(Scope.universe.id, position, signal);
-    }
-
     /** Stop the instances, take a step meanwhile, then start them again as their host does. */
     restart(meanwhile: () => Promise<void>): Promise<void> {
         return this.#relay.restart(meanwhile);
