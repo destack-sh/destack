@@ -68,8 +68,6 @@ export const SettingMetadata = schema.object({
     title: Message,
     /** The behavior the value controls. */
     description: Message,
-    /** The group settings views show it in. */
-    group: schema.string().min(1).exactOptional(),
     /** When a consumer applies a changed value. */
     apply: schema.enum(["immediate", "restart"]),
     /** The migration guidance of a deprecated setting. */

@@ -9,11 +9,12 @@ import { defineSetting } from "../declare/index.ts";
 import {
     compareSetting,
     describeSetting,
+    describeSettingGroup,
     settingVocabulary,
     SettingDescription,
 } from "../inspect/index.ts";
 import type { DeviceSettingValue, SettingValue } from "../object/index.ts";
-import { SettingResolution, SettingSelection, Setting } from "./index.ts";
+import { SettingGroupDescription, SettingResolution, SettingSelection, Setting } from "./index.ts";
 import {
     account,
     alice,
@@ -30,6 +31,8 @@ import {
 } from "../../tests/fixture/index.ts";
 import {
     editor,
+    editorGroup,
+    history,
     keybindings,
     notes,
     release,
@@ -738,5 +741,25 @@ test("change a setting by its own action", () => {
         name: "editor.mode.set",
         focus: "page",
         inputs: [ActionInput.of("value", editor.definition.schema).describe()],
+    });
+});
+
+test("group settings by their names", () => {
+    // match names that start with the group's name and a dot, nested names too
+    expect([
+        editorGroup.contains(editor.name),
+        editorGroup.contains("editor.cursor.blink"),
+        editorGroup.contains("editorial"),
+        editorGroup.contains("editor"),
+        editorGroup.contains(history.name),
+    ]).toEqual([true, true, false, false, false]);
+
+    // describe the group as a build lists it
+    const described = JSON.stringify(describeSettingGroup(editorGroup));
+    expect(SettingGroupDescription.parse(JSON.parse(described))).toEqual({
+        package: notes,
+        name: "editor",
+        title: editorGroup.definition.title,
+        description: editorGroup.definition.description,
     });
 });

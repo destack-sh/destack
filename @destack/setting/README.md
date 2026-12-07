@@ -7,9 +7,10 @@ Declare, place and resolve scoped settings.
 `@destack/setting` is VS Code's configuration contributions with Chrome's recommended and required policies: declared settings, scoped values, and resolutions with their sources.
 
 1. **Declarations**: declare a typed `Setting` with a default and a scope with `defineSetting`.
-2. **Scopes**: place values in a user's, a space's or a device's `SettingScope`, narrowed by overrides.
-3. **Values**: set, recommend or require a `setting` value, from code or the terminal.
-4. **Resolutions**: resolve the effective value with its sources as a `SettingResolution`.
+2. **Groups**: title the settings under a name with a `SettingGroup` from `defineSettingGroup`.
+3. **Scopes**: place values in a user's, a space's or a device's `SettingScope`, narrowed by overrides.
+4. **Values**: set, recommend or require a `setting` value, from code or the terminal.
+5. **Resolutions**: resolve the effective value with its sources as a `SettingResolution`.
 
 For example, this is how you declare a setting, then read the value an installation runs with.
 
@@ -76,7 +77,6 @@ A setting has a `default` or is `required`, so each scope must place a value.
 | ---------------------- | ----------------------------------------------------------------------------- |
 | `name`                 | the name within the package                                                   |
 | `title`, `description` | the label and behavior messages settings views show                           |
-| `group`                | the group settings views show it in                                           |
 | `schema`               | the value's schema                                                            |
 | `default`, `required`  | the value where no scope placed one, or `true` to require a placed value      |
 | `scope`, `overrides`   | where values live, and the overrides they may narrow by                       |
@@ -94,6 +94,34 @@ A `Setting` answers its value and its resolutions.
 | `Setting.isUnset(selection, values, chain)`         | reports whether a required setting has no value for a selection     |
 | `Setting.reference`                                 | the setting's `{ packageId, name }`, which its values refer to      |
 | `Setting.action`                                    | the action changing its value, which the owner of the value handles |
+
+### Groups
+
+`defineSettingGroup(definition)` titles the settings whose names start with its name and a dot.
+
+```ts
+import { t } from "@destack/locale";
+import { defineSettingGroup } from "@destack/setting/declare";
+
+// title the editor.* settings, and the editor.cursor.* settings inside them
+export const editor = defineSettingGroup({
+    name: "editor",
+    title: t`Editor`,
+    description: t`How notes look and behave as you write.`,
+});
+export const cursor = defineSettingGroup({
+    name: "editor.cursor",
+    title: t`Cursor`,
+    description: t`How the cursor looks and moves.`,
+});
+```
+
+Groups nest by their names, and builds list each one as a `setting-group` declaration.
+
+| Verb                          | What it does                                              |
+| ----------------------------- | --------------------------------------------------------- |
+| `SettingGroup.contains(name)` | reports whether a setting or group falls inside the group |
+| `SettingGroup.name`           | the group's name within the package                       |
 
 ### Scopes
 
@@ -198,6 +226,33 @@ Conflicting requirements refuse the resolution.
 | `enforcement` | `"required"` when a requirement fixes the value, else `"ordinary"`                                                                    |
 | `keys`        | how each key resolved, for a setting that merges keys                                                                                 |
 
+## Conventions
+
+### Files
+
+A package's `setting/` folder holds one file per top-level group, named after the group.
+Each file declares its groups first and its settings after them, in the order settings views show them.
+
+```text
+src/setting/
+├── index.ts        re-exports only
+├── editor.ts       editor, editor.cursor, editor.mode, editor.cursor.blink, …
+└── sync.ts         sync, sync.interval, …
+```
+
+### Names
+
+A setting's name is its place in the hierarchy: its group's name, a dot, then its own camel-case word.
+Settings views derive pages, sections and order from names and declaration order alone.
+
+| Declaration                         | Where settings views show it                         |
+| ----------------------------------- | ---------------------------------------------------- |
+| group `editor`                      | a section of the package's page, and a sidebar entry |
+| group `editor.cursor`               | a subsection of `editor`                             |
+| setting `editor.mode`               | a field in the `editor` section                      |
+| setting `editor.cursor.blink`       | a field in the `editor.cursor` subsection            |
+| setting `pageSize`, without a group | a field at the top of the package's page             |
+
 ## Comparison
 
 ### VS Code settings
@@ -208,6 +263,7 @@ Managers recommend or require values from enclosing scopes.
 | VS Code                                 | `@destack/setting`         | Difference                                                               |
 | --------------------------------------- | -------------------------- | ------------------------------------------------------------------------ |
 | `contributes.configuration`             | `defineSetting`            | Declared in code, with a schema and `convert` for earlier values.        |
+| configuration `title` and categories    | `defineSettingGroup`       | A group titles a name prefix, and groups nest by their names.            |
 | `scope: "application"`, `"resource"`, … | `scope`, `overrides`       | A user, a space or a device, narrowed by package, space or installation. |
 | user and workspace `settings.json`      | `setting` objects          | Rows in scopes, which enclosing scopes' values reach.                    |
 | policies                                | `"recommend"`, `"require"` | Placed by an account or organization, with `require` above every value.  |

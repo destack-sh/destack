@@ -1,6 +1,6 @@
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
-import { defineSetting } from "../../../src/declare/index.ts";
+import { defineSetting, defineSettingGroup } from "../../../src/declare/index.ts";
 import { t } from "@destack/locale";
 
 /** The package release declaring the fixture's settings. */
@@ -9,6 +9,12 @@ export const notes = PackageVersion.parse({
     name: "@alice/notes",
     version: "2026.9.0",
 });
+
+/** The group of the note editor's settings. */
+export const editorGroup = defineSettingGroup(
+    { name: "editor", title: t`Editor`, description: t`How notes look and behave as you write.` },
+    { package: notes },
+);
 
 /** A personal editor choice with every contextual refinement. */
 export const editor = defineSetting(

@@ -24,10 +24,21 @@
                     "vocabulary": "./inspect#settingVocabulary"
                 }
             ]
+        },
+        "defineSettingGroup": {
+            "describes": [
+                {
+                    "kind": "setting-group",
+                    "function": "./inspect#describeSettingGroup"
+                }
+            ]
         }
     },
     "stamps": {
         "defineSetting": {
+            "module": 1
+        },
+        "defineSettingGroup": {
             "module": 1
         }
     },

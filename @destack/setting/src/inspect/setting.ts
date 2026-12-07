@@ -3,6 +3,7 @@ import { Address, Plan, type Comparator } from "@destack/resource";
 import { unreachablePlan } from "@destack/resource/error";
 import { SettingDescription } from "../setting/setting.ts";
 import type { Setting } from "../setting/setting.ts";
+import type { SettingGroup, SettingGroupDescription } from "../setting/group.ts";
 
 /** Plan a setting's value change between two releases. */
 export const compareSetting: Comparator = (before, after) => {
@@ -33,4 +34,9 @@ export const compareSetting: Comparator = (before, after) => {
 /** List a setting's term: its name, with its scope. */
 export function settingVocabulary(setting: Setting): Record<string, JsonValue> {
     return { [setting.name]: { scope: setting.definition.scope } };
+}
+
+/** Describe a setting group by its definition and package. */
+export function describeSettingGroup(group: SettingGroup): SettingGroupDescription {
+    return { ...group.definition, package: group.package };
 }
