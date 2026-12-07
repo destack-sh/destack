@@ -162,7 +162,7 @@ export async function showEditing(
 ) {
     // place the cursor after a character of the body's text
     const at = { element: { run, offset }, side: "after" } as const;
-    const selection = { field: "body", anchor: at, head: at };
+    const selection = { field: "body", anchor: at, head: at, kind: "text" } as const;
     const parent = { packageId: article.packageId, type: article.type, id: article.id };
 
     return await client.presence.create({
