@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import type { Environment } from "@destack/environment";
+import { type Environment, FileSystemError } from "@destack/environment";
 import { BunFileSystem } from "@destack/environment/bun";
 import { checkPackage, fixPackage } from "../check/check.ts";
 import { configurePackage } from "../check/configuration.ts";
@@ -363,8 +363,9 @@ export class Project {
         const failed = new Set<string>();
         for (const name of ["bun.json", "node.json"]) {
             const path = join(directory, name);
-            if (await files.exists(path)) {
-                const report = VitestReport.parse(JSON.parse(await files.readTextFile(path)));
+            const text = await files.readTextFile(path).catch(FileSystemError.absent);
+            if (text !== undefined) {
+                const report = VitestReport.parse(JSON.parse(text));
                 for (const result of report.testResults) {
                     const file = relative(this.directory, result.name);
                     const milliseconds = result.endTime - result.startTime;
