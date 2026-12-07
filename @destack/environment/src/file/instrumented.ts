@@ -70,9 +70,11 @@ export class InstrumentedFileSystem implements FileSystem {
     readonly writeTextFile: FileSystem["writeTextFile"] = (path, text, options) =>
         this.#count(WRITES, () => this.source.writeTextFile(path, text, options));
 
-    /** List a directory's entries. */
+    /** List a directory's entries, spanning a walk of its tree and counting a single listing. */
     readonly readDirectory: FileSystem["readDirectory"] = (path, options) =>
-        this.#run("destack.file.list", path, () => this.source.readDirectory(path, options));
+        options?.recursive === true
+            ? this.#run("destack.file.list", path, () => this.source.readDirectory(path, options))
+            : this.#count(READS, () => this.source.readDirectory(path, options));
 
     /** Create a directory. */
     readonly mkdir: FileSystem["mkdir"] = (path, options) =>

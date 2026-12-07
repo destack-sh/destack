@@ -6,7 +6,7 @@ import { SpanStatusCode } from "@opentelemetry/api";
 import { FileSystemError } from "./error.ts";
 
 test("count file operations in spans", async () => {
-    // write a file, read it back and read its status in a span, then list the directory
+    // write a file, read it back, read its status and list its directory in a span, then walk the directory
     await using simulation = testSimulation();
     const node = simulation.environment("node");
     const { files } = node;
@@ -22,28 +22,31 @@ test("count file operations in spans", async () => {
         await files.writeTextFile(path, "pinned");
         await files.readTextFile(path);
         await files.stat(path);
+        await files.readDirectory(directory);
 
         return SpanPath.totals(telemetry.context.active());
     });
-    await files.readDirectory(directory);
+    await files.readDirectory(directory, { recursive: true });
 
-    // expect the quick verbs in the totals and only the listing as a file span
+    // expect the quick verbs in the totals and only the walk as a file span
     const spans = simulation.telemetry.spans
         .filter((span) => span.name.startsWith("destack.file."))
         .map((span) => [span.name, span.attributes["file.path"]]);
     expect({ totals, spans }).toEqual({
-        totals: { "destack.file.read.count": 1, "destack.file.write.count": 1 },
+        totals: { "destack.file.read.count": 2, "destack.file.write.count": 1 },
         spans: [["destack.file.list", directory]],
     });
 });
 
-test("list a missing directory", async () => {
-    // list a directory that does not exist
+test("walk a missing directory", async () => {
+    // walk a directory that does not exist
     await using simulation = testSimulation();
     const { files } = simulation.environment("node");
     const directory = await files.makeTemporaryDirectory("instrumented-");
     const missing = files.join(directory, "missing");
-    const refusal = await files.readDirectory(missing).catch((error: unknown) => error);
+    const refusal = await files
+        .readDirectory(missing, { recursive: true })
+        .catch((error: unknown) => error);
 
     // expect the refusal, and an unfailed span that found nothing, timed on the monotonic clock
     const spans = simulation.telemetry.spans.map((span) => [
