@@ -7,7 +7,7 @@ import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema"
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
 import type { GrantRequest } from "@destack/account/authentication";
-import { type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
+import { Bearer, type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
 import { Launcher } from "@destack/installation/client";
 import { InstallationError } from "@destack/installation/error";
 import {
@@ -38,7 +38,14 @@ import {
     LinkSecret,
 } from "@destack/access";
 import { IdentityError, Jwt, type JwtClaims, Proof, PROOF_HEADER } from "@destack/identity";
-import { copyRequest, Forwarded, HostAddress, Pipe, WebSocketUpgrade } from "@destack/environment";
+import {
+    BearerProtocol,
+    copyRequest,
+    Forwarded,
+    HostAddress,
+    Pipe,
+    WebSocketUpgrade,
+} from "@destack/environment";
 import installationPackage from "@destack/installation/package";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import accountPackage from "@destack/account/package";
@@ -79,8 +86,11 @@ import { DEVELOPMENT_PATH } from "../computer/checkout/index.ts";
 import { OriginCookie } from "./cookie.ts";
 import { StaticHost, AssetIndex } from "./host.ts";
 
-/** The cookie with a page's session on its installation's origin, as a backend for frontend. */
+/** The cookie with the origin's session, as a backend for frontend. */
 export const SESSION_COOKIE = "destack-session";
+
+/** How long a browser caches a preflight: two hours, the most Chromium keeps. */
+const PREFLIGHT_SECONDS = 2 * 60 * 60;
 
 /** The authorization detail type of a grant an installation asks (RFC 9396 2). */
 const GRANT_DETAIL = "destack_grant";
@@ -127,7 +137,7 @@ const GONE = 410;
 /** The most bytes of a posted launch form, which has one token: 16 KiB. */
 const LAUNCH_FORM_BYTES = 16 * 1024;
 
-/** How long a page's session lasts from its launch, in seconds: two weeks, as GitHub's sign-in. */
+/** How long an origin's session lasts from its launch: two weeks, as GitHub's sign-in. */
 const SESSION_SECONDS = 14 * 24 * 60 * 60;
 
 /** The most link secrets a visitor's cookie has: 32 secrets of 65 bytes fit its 4 KiB. */
@@ -177,8 +187,36 @@ export class InstallationOriginServer {
         this.#gateway = gateway;
     }
 
-    /** Serve an installation's origin, or its views below a route, to a person or a visitor. */
+    /** Serve an installation's origin to any other origin, as bearer sessions need no cookies. */
     async serve(given: Request, found: Installation, at: ServedAt): Promise<Response> {
+        // answer a preflight with the method and headers it asks
+        const method = given.headers.get("access-control-request-method");
+        if (given.method === "OPTIONS" && method !== null) {
+            return new Response(null, {
+                status: 204,
+                headers: {
+                    "access-control-allow-origin": "*",
+                    "access-control-allow-methods": method,
+                    "access-control-allow-headers":
+                        given.headers.get("access-control-request-headers") ?? "",
+                    "access-control-max-age": String(PREFLIGHT_SECONDS),
+                },
+            });
+        }
+
+        // share any other answer, except a socket's
+        const served = await this.#serve(given, found, at);
+        if (served.status === 101) {
+            return served;
+        }
+        const shared = new Response(served.body, served);
+        shared.headers.set("access-control-allow-origin", "*");
+
+        return shared;
+    }
+
+    /** Serve an installation's origin, or its views below a route, to a person or a visitor. */
+    async #serve(given: Request, found: Installation, at: ServedAt): Promise<Response> {
         const mount = at.kind === "mount" ? at.mount : undefined;
         try {
             // serve the request below a route's base as at the origin's root
@@ -586,7 +624,7 @@ export class InstallationOriginServer {
         };
     }
 
-    /** Trade a launch's token for the origin's session cookie, dropping it from the address. */
+    /** Trade a launch's token for the origin's session: a bearer for JSON, else a cookie. */
     async #launch(
         request: Request,
         url: URL,
@@ -614,9 +652,9 @@ export class InstallationOriginServer {
             );
         }
 
-        // set the launching client in the origin's cookie and send the person on without the token
+        // sign the origin's session
         const now = Math.floor(this.#space.machine.clock.now() / 1000);
-        const session = await this.#sign(PageSession, {
+        const session = await this.#sign(OriginSession, {
             sub: schema.identifier("user").parse(caller.subject.id),
             credential: within.data,
             grant: grant.id,
@@ -624,6 +662,13 @@ export class InstallationOriginServer {
             revision: found.current === null ? null : found.current.id,
             exp: now + SESSION_SECONDS,
         });
+
+        // answer a fetch asking JSON with the session as its bearer
+        if (request.headers.get("accept") === "application/json") {
+            return Response.json({ session }, { headers: { "cache-control": "no-store" } });
+        }
+
+        // set it in the origin's cookie and send the person on without the token
         url.searchParams.delete(TOKEN_PARAMETER);
         const path = url.pathname === OriginPath.open ? "/" : `${url.pathname}${url.search}`;
 
@@ -786,16 +831,18 @@ export class InstallationOriginServer {
         }
     }
 
-    /** Read the person of a session cookie, anonymous on a page load without a valid one. */
+    /** Read the person of the origin's session, anonymous on a page load without a valid one. */
     async #visitor(request: Request, url: URL, found: Installation): Promise<PageVisitor> {
-        // serve an anonymous visitor without a cookie, as Kubernetes serves a request without credentials
-        const cookie = new OriginCookie(SESSION_COOKIE, url).read(request);
-        if (cookie === undefined) {
+        // serve an anonymous visitor without a session, as Kubernetes serves a request without credentials
+        const token =
+            InstallationOriginServer.#bearer(request.headers) ??
+            new OriginCookie(SESSION_COOKIE, url).read(request);
+        if (token === undefined) {
             return ANONYMOUS_VISITOR;
         }
 
         // read the session the space signed for this installation
-        const session = await this.#read(PageSession, cookie);
+        const session = await this.#read(OriginSession, token);
         const isForeign = session === undefined || session.installation !== found.id;
         const revision = found.current?.id ?? null;
         const isOutdated = session !== undefined && session.revision !== revision;
@@ -812,7 +859,7 @@ export class InstallationOriginServer {
         else if (session === undefined || session.installation !== found.id) {
             throw MachineError.of(
                 "SESSION_UNAUTHENTICATED",
-                "authentication required: the page's session is invalid or expired",
+                "authentication required: the origin's session is invalid or expired",
             );
         }
 
@@ -854,16 +901,22 @@ export class InstallationOriginServer {
         page: Page,
         scoped: { readonly scope: string; readonly path: string },
     ): Promise<Response> {
+        // require the page's origin, and drop the page's bearer, which ends here
+        InstallationOriginServer.#requireSameOrigin(request, url);
+        const headers = new Headers(request.headers);
+        headers.delete("authorization");
+        BearerProtocol.remove(headers);
+        const called = copyRequest(request, { headers });
+
         // call the page's own space in-process, forwarding any other scope to its primary
         return scoped.scope === this.#space.id
-            ? await this.#local(request, url, page, scoped.path)
-            : await this.#primary(request, url, page);
+            ? await this.#local(called, url, page, scoped.path)
+            : await this.#primary(called, url, page);
     }
 
     /** Call the space's store or one of its packages in-process, as the page's person. */
     async #local(request: Request, url: URL, page: Page, path: string): Promise<Response> {
         // act as the visitor toward the package, with the links they opened the page by
-        InstallationOriginServer.#requireSameOrigin(request, url);
         const headers = InstallationOriginServer.#linked(request.headers, page);
         headers.delete("cookie");
         const called = copyRequest(request, { headers }, `${url.origin}${path}${url.search}`);
@@ -922,7 +975,6 @@ export class InstallationOriginServer {
     /** Forward a page's call below a scope's path to that scope's primary, as its person. */
     async #primary(request: Request, url: URL, page: Page): Promise<Response> {
         // call a space's stack at the machine serving it, else the account package at the universe
-        InstallationOriginServer.#requireSameOrigin(request, url);
         const scope = ScopePrimary.scopeOf(url);
         const spaceId = schema.identifier("space").safeParse(scope);
         const { machine } = this.#space;
@@ -1003,7 +1055,7 @@ export class InstallationOriginServer {
         const accounts = this.#session(page, visitor).client(accountPackage);
         const userId = schema.identifier("user").parse(visitor.subject.id);
 
-        // bind the page's session to a client by a proof of its key, which has no body
+        // bind the origin's session to a client by a proof of its key, which has no body
         if (url.pathname === `${OriginPath.session}/bind`) {
             return await this.#bind(request, url, accounts, userId);
         }
@@ -1049,7 +1101,7 @@ export class InstallationOriginServer {
         return Response.json({ client: created.id }, { status: 201 });
     }
 
-    /** Bind the page's session to its person's client by a proof of its key (RFC 9449). */
+    /** Bind the origin's session to its person's client by a proof of its key (RFC 9449). */
     async #bind(
         request: Request,
         url: URL,
@@ -1081,16 +1133,16 @@ export class InstallationOriginServer {
             throw error;
         }
 
-        // sign the page's session again within the bound client, keeping its grant and expiry
+        // sign the origin's session again within the bound client, keeping its grant and expiry
         const cookie = new OriginCookie(SESSION_COOKIE, url);
         const session = present(
             await this.#read(
-                PageSession,
-                present(cookie.read(request), "the page's session cookie"),
+                OriginSession,
+                present(cookie.read(request), "the origin's session cookie"),
             ),
-            "the page's session",
+            "the origin's session",
         );
-        const bound = await this.#sign(PageSession, { ...session, credential: client });
+        const bound = await this.#sign(OriginSession, { ...session, credential: client });
         const remaining = session.exp - Math.floor(this.#space.machine.clock.now() / 1000);
 
         return Response.json(
@@ -1824,6 +1876,11 @@ export class InstallationOriginServer {
             : Authentication.visitor(key, audience, now, SESSION_SECONDS * 1000);
     }
 
+    /** Read the origin's session as a bearer from its header, else a socket's subprotocol. */
+    static #bearer(headers: Headers): string | undefined {
+        return Bearer.token(headers.get("authorization")) ?? BearerProtocol.read(headers);
+    }
+
     /** Copy a page's call's headers with the secrets of the links its visitor opened it by. */
     static #linked(given: Headers, page: Page): Headers {
         const headers = new Headers(given);
@@ -2015,8 +2072,14 @@ export class InstallationOriginServer {
         return parsed.data;
     }
 
-    /** Refuse a page's call sent from any origin but its own, by Origin or Fetch Metadata. */
+    /** Refuse a page's cookie call from any origin but its own, by Origin or Fetch Metadata. */
     static #requireSameOrigin(request: Request, url: URL): void {
+        // pass a bearer, which a browser never sends on its own
+        if (InstallationOriginServer.#bearer(request.headers) !== undefined) {
+            return;
+        }
+
+        // compare the sending origin
         const origin = request.headers.get("origin");
         const isSame =
             origin === null
@@ -2119,8 +2182,8 @@ const SignInAttempt = schema.object({
     exp: schema.number().int(),
 });
 
-/** A page's session as its cookie states it: the person, their grant and their credential. */
-const PageSession = schema.object({
+/** A person's session at an installation's origin: their grant and their credential. */
+const OriginSession = schema.object({
     /** The person (RFC 7519 sub). */
     sub: schema.identifier("user"),
     /** The person's session or client that launched the page, which its tokens live within. */
@@ -2134,5 +2197,5 @@ const PageSession = schema.object({
     /** When the session expires, in seconds since the epoch (RFC 7519 exp). */
     exp: schema.number().int(),
 });
-/** A page's session. */
-type PageSession = schema.Infer<typeof PageSession>;
+/** A person's session at an installation's origin. */
+type OriginSession = schema.Infer<typeof OriginSession>;

@@ -1073,7 +1073,7 @@ test("serve notes' origin by session", async () => {
                 "UNAUTHORIZED",
                 "SESSION_UNAUTHENTICATED",
                 401,
-                "authentication required: the page's session is invalid or expired",
+                "authentication required: the origin's session is invalid or expired",
             ),
             `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
             `${SESSION_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
@@ -1104,6 +1104,80 @@ test("serve notes' origin by session", async () => {
         // at the root of the space's main installation, which serves its main view
         front: [303, `https://${home}.destack.space/?host=${encodeURIComponent(origin)}`],
         invalid: 400,
+    });
+});
+
+test("serve another origin by bearer", async () => {
+    // launch notes for another origin, which asks for the session as JSON
+    const opened = await openHome();
+    const { computer, spaceId } = opened;
+    const { device } = computer;
+    const listener = computer.computer;
+    await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const login = await device.session(opened.login);
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: "notes",
+        view: "home",
+        path: "/",
+    });
+    const launched = await launch(device, login, address);
+    const origin = new URL(launched.url).origin;
+    const host = "https://home.example";
+    const traded = await listener.fetch(
+        new Request(launched.url, { headers: { origin: host, accept: "application/json" } }),
+    );
+    const { session } = schema.object({ session: schema.string() }).parse(await traded.json());
+
+    // ask whether it may call with the bearer
+    const preflight = await listener.fetch(
+        new Request(`${origin}${ScopePath.of(spaceId)}`, {
+            method: "OPTIONS",
+            headers: {
+                origin: host,
+                "access-control-request-method": "POST",
+                "access-control-request-headers": "authorization, content-type",
+            },
+        }),
+    );
+
+    // write and list notes over a socket from the other origin, under the bearer
+    const sockets = present(computer.computer.machine.hibernation, "the computer's sockets");
+    const send = (request: Request) => {
+        const headers = new Headers(request.headers);
+        headers.set("origin", host);
+
+        return listener.fetch(new Request(request, { headers }));
+    };
+    const mounted = ObjectConnection.open({
+        scope: spaceId,
+        url: ObjectConnection.url(`${origin}${ScopePath.of(spaceId)}`),
+        websocket: (url, protocols) => sockets.open(send, WebSocketUpgrade.to(url, protocols)),
+        authorize: async (request) => {
+            const headers = new Headers(request.headers);
+            headers.set("authorization", `Bearer ${session}`);
+
+            return new Request(request, { headers });
+        },
+        environment: device.environment,
+    });
+    await mounted.run(note, "create", { slug: "groceries", title: "Groceries" });
+    const listed = (await mounted.list(note)).map((row) => row["title"]);
+
+    expect({
+        traded: [traded.status, traded.headers.get("access-control-allow-origin")],
+        preflight: [
+            preflight.status,
+            preflight.headers.get("access-control-allow-origin"),
+            preflight.headers.get("access-control-allow-methods"),
+            preflight.headers.get("access-control-allow-headers"),
+            preflight.headers.get("access-control-max-age"),
+        ],
+        listed,
+    }).toEqual({
+        traded: [200, "*"],
+        preflight: [204, "*", "POST", "authorization, content-type", "7200"],
+        listed: ["Groceries"],
     });
 });
 
