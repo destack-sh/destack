@@ -220,9 +220,11 @@ test("serve views live", async () => {
         path: "/",
     });
     const located = await session.resolve(opened, undefined, locate);
-    const launched = await terminal.device.launcher(session).open(located);
-    const traded = await listener.fetch(new Request(launched.url));
-    const cookie = present(traded.headers.get("set-cookie"), "the origin's cookie").split(";")[0];
+    const launched = await terminal.device.launch(session, located);
+    const exchanged = await listener.fetch(new Request(launched.url));
+    const cookie = present(exchanged.headers.get("set-cookie"), "the origin's cookie").split(
+        ";",
+    )[0];
     const fetch = (path: string) =>
         listener.fetch(
             new Request(`${url}${path}`, {

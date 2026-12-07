@@ -8,6 +8,7 @@ import * as stackObject from "@destack/installation/object";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 
+import { SpaceAddress } from "@destack/account/address";
 import { Account } from "@destack/account/object";
 import { LocalCheckout } from "./checkout.ts";
 import installationPackage from "@destack/installation/package";
@@ -122,8 +123,9 @@ export const devCommand: CommandBody = {
 
         // print where the installation answers, as a development server prints its address
         const session = await context.session();
-        const launcher = device.launcher(session);
-        const url = await launcher.origin(await context.spaceAddress(spaceId), name, place);
+        const universe = await session.credential.issuer.universe();
+        const address = await context.spaceAddress(spaceId);
+        const url = universe.installation({ ...SpaceAddress.origin(address), name }, place.url);
         await terminal.print(
             json
                 ? JSON.stringify({

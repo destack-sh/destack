@@ -34,7 +34,7 @@ export const openCommand: CommandBody = {
         if (options["browser"] === true) {
             const session = await context.session();
             const device = await context.device();
-            const { url } = await device.launch(session, address);
+            const { url } = await device.url(session, address);
             await context.terminal.printDiagnostic(
                 context.terminal.event("Opening", "running", url),
             );
