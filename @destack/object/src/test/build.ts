@@ -28,7 +28,9 @@ const SERVER_OUTPUT: PackageOutput = {
     workloads: {},
     views: {},
     directory: "server",
-    exports: { [SERVER_EXPORT]: { path: "server/index.js", imports: [] } },
+    exports: {
+        [SERVER_EXPORT]: { path: "server/index.js", imports: [], stylesheets: [], assets: [] },
+    },
     peers: {},
 };
 

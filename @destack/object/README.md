@@ -309,28 +309,29 @@ export const task = defineObject({
 
 Each trait takes its own options.
 
-| Trait          | What it does                                             | Example                                                        |
-| -------------- | -------------------------------------------------------- | -------------------------------------------------------------- |
-| `shareable`    | shares objects through relationships and invitations     | `shareable({})`                                                |
-| `nested`       | nests objects under a parent, or in a tree of their type | `nested({ in: notebook, delete: "cascade", add: "write" })`    |
-| `searchable`   | finds objects by text, and filters and sorts them        | `searchable({ text: ["title"], sort: ["title"] })`             |
-| `orderable`    | orders objects among their siblings                      | `orderable({ within: "state", move: "write" })`                |
-| `presentable`  | shows objects with an icon, a cover, a color and views   | `presentable({ subtitle: "summary" })`                         |
-| `numbered`     | numbers objects, each number issued once                 | `numbered({ within: "team", identifier: "live" })`             |
-| `trashable`    | deletes objects to a restorable trash                    | `trashable({ within: { days: 30 }, by: "delete" })`            |
-| `archivable`   | archives objects out of lists until they are unarchived  | `archivable({ by: "manage" })`                                 |
-| `expiring`     | removes objects once a window passes                     | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`        |
-| `tracked`      | records the history of objects as activities             | `tracked({ activity, by: "update" })`                          |
-| `controlled`   | reconciles records, one condition per controller         | `controlled({ conditions: ["place"], finalizers: ["place"] })` |
-| `bindable`     | lets installations and machines bind to objects          | `bindable({ by: "manage" })`                                   |
-| `suspendable`  | lets people suspend scope objects                        | `suspendable({ by: "update" })`                                |
-| `fencing`      | fences a scope while it moves between machines           | `fencing({ by: "cancel" })`                                    |
-| `provisioned`  | provisions objects as resources of a kind                | `provisioned({ kind: ConnectionKind })`                        |
-| `propagated`   | copies objects into the scopes inside their own          | `propagated({})`                                               |
-| `published`    | publishes some fields to a scope further up              | `published({ to: "universe", fields: ["title"] })`             |
-| `audited`      | records reads in the audit, beside writes                | `audited({ reads: true })`                                     |
-| `declarable`   | lets stacks declare objects                              | `declarable(["release"])`                                      |
-| `customizable` | lets people add their own fields to the type             | `customizable()`                                               |
+| Trait          | What it does                                                | Example                                                        |
+| -------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
+| `shareable`    | shares objects through relationships and invitations        | `shareable({})`                                                |
+| `nested`       | nests objects under a parent, or in a tree of their type    | `nested({ in: notebook, delete: "cascade", add: "write" })`    |
+| `searchable`   | finds objects by text, and filters and sorts them           | `searchable({ text: ["title"], sort: ["title"] })`             |
+| `orderable`    | orders objects among their siblings                         | `orderable({ within: "state", move: "write" })`                |
+| `presentable`  | shows objects with an icon, a cover, a color and views      | `presentable({ subtitle: "summary" })`                         |
+| `numbered`     | numbers objects, each number issued once                    | `numbered({ within: "team", identifier: "live" })`             |
+| `trashable`    | deletes objects to a restorable trash                       | `trashable({ within: { days: 30 }, by: "delete" })`            |
+| `archivable`   | archives objects out of lists until they are unarchived     | `archivable({ by: "manage" })`                                 |
+| `expiring`     | removes objects once a window passes                        | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`        |
+| `tracked`      | records the history of objects as activities                | `tracked({ activity, by: "update" })`                          |
+| `controlled`   | reconciles records, one condition per controller            | `controlled({ conditions: ["place"], finalizers: ["place"] })` |
+| `bindable`     | lets installations and machines bind to objects             | `bindable({ by: "manage" })`                                   |
+| `suspendable`  | lets people suspend scope objects                           | `suspendable({ by: "update" })`                                |
+| `fencing`      | fences a scope while it moves between machines              | `fencing({ by: "cancel" })`                                    |
+| `provisioned`  | provisions objects as resources of a kind                   | `provisioned({ kind: ConnectionKind })`                        |
+| `propagated`   | copies objects into the scopes inside their own             | `propagated({})`                                               |
+| `published`    | publishes some fields to a scope further up                 | `published({ to: "universe", fields: ["title"] })`             |
+| `audited`      | records reads in the audit, beside writes                   | `audited({ reads: true })`                                     |
+| `declarable`   | lets stacks declare objects                                 | `declarable(["release"])`                                      |
+| `customizable` | lets people add their own fields to the type                | `customizable()`                                               |
+| `verifiable`   | marks objects verified until a time, or flagged as outdated | `verifiable({ by: "manage", flag: "read" })`                   |
 
 `customizable()` lets people add their own fields to a type in their space, and queries read them like any other field.
 
