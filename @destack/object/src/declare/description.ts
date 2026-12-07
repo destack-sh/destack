@@ -19,10 +19,9 @@ import {
 import { Hue } from "@destack/style";
 import type { BuildReader } from "@destack/package/manifest";
 import { ObjectTypeReference } from "@destack/sync";
-import { ActionFocus } from "./action.ts";
 import { ActionCallDescription } from "./call.ts";
 import { ActionInputDescription } from "./input.ts";
-import { ActionKeybinding } from "./keybinding.ts";
+import { ActionFocus, Keybinding } from "./keybinding.ts";
 
 /** A JSON Schema. */
 const JsonSchema = schema.jsonObject();
@@ -244,7 +243,7 @@ export const ActionDescription = schema.object({
     /** The further words a search finds the action by. */
     keywords: Message.exactOptional(),
     /** The key combinations running it until a person chooses others, each with input values. */
-    keybindings: schema.array(ActionKeybinding).exactOptional(),
+    keybindings: schema.array(Keybinding).exactOptional(),
     /** Where focus may be for the keys to run it. */
     focus: ActionFocus,
     /** Whether it removes something, a method's own when absent. */

@@ -1,5 +1,5 @@
-import { Shortcut, type ShortcutText } from "@destack/locale";
-import { DeclarationKey } from "@destack/package/declare";
+import { type Keyboard, Shortcut, type ShortcutText } from "@destack/locale";
+import { DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { canonicalize, type JsonObject, JsonValue, schema } from "@destack/schema";
 
 /** A literal key combination the compiler checks, any for one known at runtime alone. */
@@ -32,26 +32,41 @@ export type ActionKeybindingDefinition<
           readonly input: Values;
       }[];
 
-/** Key combinations that run an action with some input values until a person chooses others. */
-const actionKeybinding = schema.object({
+/** Where focus may be for an action's keys to run it: outside form fields, or anywhere. */
+export const ActionFocus = schema.enum(["page", "any"]);
+/** Where focus may be for a key combination to run an action. */
+export type ActionFocus = schema.Infer<typeof ActionFocus>;
+
+/** The name a person's key combination for a keybinding is stored under: action, then input. */
+export const KeybindingKey = schema.union([
+    DeclarationKey,
+    schema.templateLiteral([DeclarationKey, " ", schema.string()]),
+]);
+/** The name a person's key combination for a keybinding is stored under. */
+export type KeybindingKey = schema.Infer<typeof KeybindingKey>;
+
+/** Key combinations that run an action with some input values, where focus allows. */
+const keybinding = schema.object({
+    /** The action they run. */
+    action: DeclarationReference,
     /** The combinations on every platform but Macs, the first shown. */
     key: schema.array(Shortcut).min(1),
     /** The combinations on Macs, the first shown. */
     mac: schema.array(Shortcut).min(1),
     /** The input values they run the action with, empty for none. */
     input: schema.record(schema.string(), schema.json()),
+    /** Where focus may be for them to run it. */
+    focus: ActionFocus,
 });
 
-/** The name a person's key combination for a binding is stored under: action, then input. */
-export const KeybindingKey = schema.union([
-    DeclarationKey,
-    schema.templateLiteral([DeclarationKey, " ", schema.string()]),
-]);
-
-/** Key combinations that run an action with some input values until a person chooses others. */
-export const ActionKeybinding = Object.assign(actionKeybinding, {
-    /** Read the bindings a package writes, on each platform. */
-    of(definition: ActionKeybindingDefinition<string, string, object>): ActionKeybinding[] {
+/** Key combinations that run an action with some input values, where focus allows. */
+export const Keybinding = Object.assign(keybinding, {
+    /** Read the keybindings a package writes for an action, on each platform. */
+    of(
+        action: DeclarationReference,
+        focus: ActionFocus,
+        definition: ActionKeybindingDefinition<string, string, object>,
+    ): Keybinding[] {
         // read keys alone as keys for no input values
         const bindings = isListed(definition) ? definition : [{ keys: definition, input: {} }];
 
@@ -61,25 +76,58 @@ export const ActionKeybinding = Object.assign(actionKeybinding, {
                 typeof keys === "object" && "mac" in keys ? keys : { key: keys, mac: keys };
 
             return {
+                action,
                 key: [key].flat(),
                 mac: [mac].flat(),
                 input: Object.fromEntries(JsonValue.entries(JsonValue.object(input))),
+                focus,
             };
         });
     },
 
-    /** List a binding's combinations on a platform: the person's, else its own. */
-    on(
-        keybinding: ActionKeybinding,
-        isCommand: boolean,
-        chosen: Shortcut | null | undefined,
-    ): readonly Shortcut[] {
-        // take the platform's where the person chooses none
-        if (chosen === undefined) {
-            return isCommand ? keybinding.mac : keybinding.key;
-        }
+    /** Take a person's combinations over an action's keybindings, with their unbound ones gone. */
+    choose(
+        action: DeclarationReference,
+        focus: ActionFocus,
+        keybindings: readonly Keybinding[],
+        overrides: Readonly<Record<KeybindingKey, Shortcut | null>>,
+    ): Keybinding[] {
+        // take the person's combination for each keybinding, else its own
+        const reference = DeclarationReference.key(action);
+        const names: ReadonlySet<string> = new Set(
+            keybindings.map(({ input }) => Keybinding.key(reference, input)),
+        );
+        const own = keybindings.flatMap((each) => {
+            const chosen = overrides[Keybinding.key(reference, each.input)];
 
-        return chosen === null ? [] : [chosen];
+            return chosen === undefined
+                ? [each]
+                : chosen === null
+                  ? []
+                  : [{ ...each, key: [chosen], mac: [chosen] }];
+        });
+
+        // add the person's combinations for the action's other input values
+        const added = Object.entries(overrides).flatMap(([name, chosen]) => {
+            const read = Keybinding.read(name);
+            const isOther = read.action === reference && !names.has(name);
+
+            return isOther && chosen !== null && chosen !== undefined
+                ? [{ action, key: [chosen], mac: [chosen], input: read.input, focus }]
+                : [];
+        });
+
+        return [...own, ...added];
+    },
+
+    /** List a keybinding's combinations on a keyboard. */
+    on(binding: Keybinding, keyboard: Keyboard): readonly Shortcut[] {
+        return keyboard.isCommand ? binding.mac : binding.key;
+    },
+
+    /** Report whether a keybinding runs its action with exactly some input values. */
+    isFor(binding: Keybinding, input: JsonObject): boolean {
+        return canonicalize(binding.input) === canonicalize(input);
     },
 
     /** Read the action and input values of the name a person's combination is stored under. */
@@ -97,15 +145,13 @@ export const ActionKeybinding = Object.assign(actionKeybinding, {
         };
     },
 
-    /** Write the name a person's combination for an action's binding is stored under. */
+    /** Write the name a person's combination for an action's keybinding is stored under. */
     key(action: DeclarationKey, input: JsonObject): KeybindingKey {
         return Object.keys(input).length === 0 ? action : `${action} ${canonicalize(input)}`;
     },
 });
-/** Key combinations that run an action with some input values until a person chooses others. */
-export type ActionKeybinding = schema.Infer<typeof actionKeybinding>;
-/** The name a person's key combination for a binding is stored under. */
-export type KeybindingKey = schema.Infer<typeof KeybindingKey>;
+/** Key combinations that run an action with some input values, where focus allows. */
+export type Keybinding = schema.Infer<typeof keybinding>;
 
 /** Report whether a definition lists bindings with input values, an empty list listing none. */
 function isListed(

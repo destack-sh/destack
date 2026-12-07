@@ -7,7 +7,7 @@ import {
     PackageError,
 } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { type JsonObject, mapValues, schema } from "@destack/schema";
+import { type JsonObject, mapValues } from "@destack/schema";
 import type { ObjectTypeReference } from "@destack/sync";
 import { Casing } from "../object/name.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -15,7 +15,7 @@ import type { ActionCall } from "./call.ts";
 import type { ActionContext } from "./template.ts";
 import type { ActionDescription } from "./description.ts";
 import { ActionInput } from "./input.ts";
-import { ActionKeybinding, type ActionKeybindingDefinition } from "./keybinding.ts";
+import { ActionFocus, type ActionKeybindingDefinition, Keybinding } from "./keybinding.ts";
 import {
     type ActionInputDefinition,
     type ActionInputs,
@@ -29,11 +29,6 @@ import {
 
 /** The declared inputs of an action, as a type only. */
 declare const INPUTS: unique symbol;
-
-/** Where focus may be for an action's keys to run it: outside form fields, or anywhere. */
-export const ActionFocus = schema.enum(["page", "any"]);
-/** Where focus may be for a key combination to run an action. */
-export type ActionFocus = schema.Infer<typeof ActionFocus>;
 
 /** An action as its package defines it: an operation calling a method, or one a view handles. */
 export interface ActionDefinition<
@@ -90,7 +85,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     /** The further words a search finds the action by, absent for none. */
     readonly keywords: Message | undefined;
     /** The key combinations running it until a person chooses others, each with input values. */
-    readonly keybindings: readonly ActionKeybinding[];
+    readonly keybindings: readonly Keybinding[];
     /** Where focus may be for the keys to run it. */
     readonly focus: ActionFocus;
     /** Whether it removes something, which menus mark. */
@@ -118,9 +113,11 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         this.summary = definition.summary;
         this.category = definition.category;
         this.keywords = definition.keywords;
-        this.keybindings =
-            definition.keybinding === undefined ? [] : ActionKeybinding.of(definition.keybinding);
         this.focus = definition.focus ?? "page";
+        this.keybindings =
+            definition.keybinding === undefined
+                ? []
+                : Keybinding.of(this.reference, this.focus, definition.keybinding);
         this.isDestructive = definition.isDestructive ?? call?.isDestructive ?? false;
         this.isRepeated = definition.isRepeated ?? false;
         this.inputs = inputs;
@@ -133,11 +130,11 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     }
 
     /** Refuse a binding whose keys editors reserve or whose input values name no input. */
-    #check(keybinding: ActionKeybinding): void {
+    #check(keybinding: Keybinding): void {
         // refuse keys editors reserve
         const { key, mac, input } = keybinding;
         const keys = [...new Set([...key, ...mac])].join("', '");
-        if (!ActionKeybinding.safeParse(keybinding).success) {
+        if (!Keybinding.safeParse(keybinding).success) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
                 `key combinations '${keys}' of action '${this.name}' are invalid: reserved by editors`,

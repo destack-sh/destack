@@ -22,7 +22,7 @@ import { defineObject, device } from "../object/index.ts";
 import type { ShortcutText } from "@destack/locale";
 import { Action, defineAction } from "./action.ts";
 import { ActionCall } from "./call.ts";
-import { ActionKeybinding, type ActionKeybindingDefinition } from "./keybinding.ts";
+import { type ActionKeybindingDefinition, Keybinding } from "./keybinding.ts";
 import { Place } from "./place.ts";
 import { ActionDescription } from "./description.ts";
 import { ActionContext, Template } from "./template.ts";
@@ -232,7 +232,15 @@ test("roundtrip action descriptions", () => {
                 package: notes,
                 name: "note.newNote",
                 title: t`New Note`,
-                keybindings: [{ key: ["mod+n"], mac: ["mod+n"], input: {} }],
+                keybindings: [
+                    {
+                        action: { packageId: notes.id, name: "note.newNote" },
+                        key: ["mod+n"],
+                        mac: ["mod+n"],
+                        input: {},
+                        focus: "page",
+                    },
+                ],
                 focus: "page",
                 call: {
                     ...called,
@@ -254,7 +262,15 @@ test("roundtrip action descriptions", () => {
                 package: notes,
                 name: "pin",
                 title: t`Pin`,
-                keybindings: [{ key: ["mod+p", "plus"], mac: ["mod+backspace"], input: {} }],
+                keybindings: [
+                    {
+                        action: { packageId: notes.id, name: "pin" },
+                        key: ["mod+p", "plus"],
+                        mac: ["mod+backspace"],
+                        input: {},
+                        focus: "any",
+                    },
+                ],
                 focus: "any",
             },
         ],
@@ -282,12 +298,24 @@ test("bind keys to input values", () => {
     const described = turn.describe();
     const reread = Action.of(described.name, described, () => note).describe();
     const reference = `${notes.id}/turn` as const;
-    const keys = turn.keybindings.map(({ input }) => ActionKeybinding.key(reference, input));
+    const keys = turn.keybindings.map(({ input }) => Keybinding.key(reference, input));
 
     expect({ keybindings: described.keybindings, isSame: reread, keys }).toEqual({
         keybindings: [
-            { key: ["mod+alt+0"], mac: ["mod+alt+0"], input: { level: "text" } },
-            { key: ["ctrl+alt+1"], mac: ["mod+alt+1"], input: { level: "heading" } },
+            {
+                action: turn.reference,
+                key: ["mod+alt+0"],
+                mac: ["mod+alt+0"],
+                input: { level: "text" },
+                focus: "any",
+            },
+            {
+                action: turn.reference,
+                key: ["ctrl+alt+1"],
+                mac: ["mod+alt+1"],
+                input: { level: "heading" },
+                focus: "any",
+            },
         ],
         isSame: described,
         keys: [`${notes.id}/turn {"level":"text"}`, `${notes.id}/turn {"level":"heading"}`],
@@ -438,7 +466,15 @@ test("refuse invalid calls and keys", async () => {
                 "open-note",
                 {
                     ...open.describe(),
-                    keybindings: [{ key: ["o"], mac: ["hyper+o"], input: {} }],
+                    keybindings: [
+                        {
+                            action: open.reference,
+                            key: ["o"],
+                            mac: ["hyper+o"],
+                            input: {},
+                            focus: "page",
+                        },
+                    ],
                 },
                 () => note,
             ),
