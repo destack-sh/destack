@@ -27,7 +27,7 @@ import type { Watermark } from "@destack/sync";
 import { type Clock, type Environment, Forwarded, WebSocketUpgrade } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { type Identifier, schema } from "@destack/schema";
-import { type Fetch, PackageMount, refusal } from "@destack/object";
+import { type Fetch, PackageMount, CallError } from "@destack/object";
 import { TelemetryScope } from "@destack/telemetry";
 import { CLIENT_HEAD_HEADER, ClientHead, PARTITION_HEADER } from "@destack/object/workload";
 import { RelayError } from "../error/index.ts";
@@ -173,7 +173,7 @@ export class Relay {
                 });
             }
 
-            return refusal(error, this.#telemetry);
+            return CallError.response(error, this.#telemetry);
         }
     }
 
@@ -309,7 +309,7 @@ export class Relay {
                 throw error;
             }
 
-            return refusal(error, this.#telemetry);
+            return CallError.response(error, this.#telemetry);
         }
     }
 

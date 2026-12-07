@@ -5,7 +5,7 @@ import {
     WebSocketUpgrade,
 } from "@destack/environment";
 import { Bearer } from "@destack/access/token";
-import { refusal } from "@destack/object";
+import { CallError } from "@destack/object";
 import type { Hibernation, Socket, SocketHandler } from "@destack/object/workload";
 import type {} from "@destack/package/import-meta";
 import { Identifier, schema, Uuid } from "@destack/schema";
@@ -575,7 +575,7 @@ export class Tunnel implements SocketHandler {
         const isRenewal = request.method === "PUT" && new URL(request.url).pathname === TUNNEL_PATH;
         if (!isRenewal) {
             await stream.respond(
-                refusal(
+                CallError.response(
                     RelayError.of(
                         "RENEWAL_ONLY_NOT_FOUND",
                         "machine stream call not found: machines can only renew their own tunnel",
@@ -600,7 +600,7 @@ export class Tunnel implements SocketHandler {
             if (renewing.session.isClosed) {
                 return;
             }
-            response = refusal(error, this.#options.environment.telemetry);
+            response = CallError.response(error, this.#options.environment.telemetry);
         }
 
         // answer the renewal, then lapse and close a socket whose token or standing the relay refused
