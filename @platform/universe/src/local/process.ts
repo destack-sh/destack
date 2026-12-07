@@ -40,9 +40,11 @@ export class LocalProcess implements AsyncDisposable {
         this.#child = child;
         this.#printed = printed;
         this.#environment = environment;
-        void child.exited.then(() => {
-            this.#isExited = true;
-        });
+        child.exited
+            .then(() => {
+                this.#isExited = true;
+            })
+            .catch(reportError);
     }
 
     /** Start a child, printing each line it writes under its name. */
