@@ -56,8 +56,8 @@ const CALL = {
     input: schema.jsonObject(),
 };
 
-/** The stages a write session tells its party: open for invokes, then predicted once committed. */
-const SESSION_STAGE = schema.enum(["open", "predicted"]);
+/** The stages a mutation tells its party: open for invokes, then predicted once committed. */
+const MUTATION_STAGE = schema.enum(["open", "predicted"]);
 
 /** The verbs a channel's parties send its serving node, one per remote verb. */
 const Send = schema.discriminatedUnion("verb", [
@@ -115,11 +115,11 @@ const Send = schema.discriminatedUnion("verb", [
     schema.object({
         verb: schema.literal("mutation"),
         scope: schema.string(),
-        session: schema.string(),
+        mutation: schema.string(),
     }),
-    schema.object({ verb: schema.literal("invoke"), session: schema.string(), ...CALL }),
-    schema.object({ verb: schema.literal("commit"), session: schema.string() }),
-    schema.object({ verb: schema.literal("cancel"), session: schema.string() }),
+    schema.object({ verb: schema.literal("invoke"), mutation: schema.string(), ...CALL }),
+    schema.object({ verb: schema.literal("commit"), mutation: schema.string() }),
+    schema.object({ verb: schema.literal("cancel"), mutation: schema.string() }),
     schema.object({
         verb: schema.literal("check"),
         scope: schema.string(),
@@ -252,15 +252,15 @@ interface ChannelServed {
     readonly replicas: (scope: string) => Promise<DeviceReplica>;
     /** Each party's followed queries, read again before its write's prediction. */
     readonly follows: Map<string, Set<() => Promise<void>>>;
-    /** The parties' open write sessions, by session. */
-    readonly sessions: Map<string, ChannelSession>;
+    /** The parties' open mutations, by identifier. */
+    readonly mutations: Map<string, ChannelMutation>;
     /** The spans of the node's answers. */
     readonly scope: TelemetryScope;
 }
 
-/** A party's open write session at the serving node, until it commits or cancels. */
-interface ChannelSession {
-    /** The replica the session writes to. */
+/** A party's mutation open at the serving node, until it commits or cancels. */
+interface ChannelMutation {
+    /** The replica the mutation writes to. */
     readonly replica: ObjectReplica;
     /** The mutation the invokes predict in. */
     readonly mutation: MutationContext;
@@ -293,7 +293,7 @@ export class ChannelRemote implements ObjectRemote {
     >();
     /** Trace this party's calls: a span and a duration each. */
     readonly #traced: ReturnType<typeof traceCalls>;
-    /** The environment the party runs in, whose randomness names its write sessions. */
+    /** The environment the party runs in, whose randomness names its mutations. */
     readonly #environment: Environment;
     /** Never aborts: a channel's node does not move. */
     readonly moves = new AbortController().signal;
@@ -369,7 +369,7 @@ export class ChannelRemote implements ObjectRemote {
         const traced = traceCalls("server", CHANNEL_SYSTEM, environment);
         const running = new Map<string, AbortController>();
         const follows = new Map<string, Set<() => Promise<void>>>();
-        const sessions = new Map<string, ChannelSession>();
+        const mutations = new Map<string, ChannelMutation>();
         const stop = typed.listen({
             receive: (frame) => {
                 // answer a probe
@@ -385,7 +385,7 @@ export class ChannelRemote implements ObjectRemote {
                         ChannelRemote.#answer(
                             typed,
                             frame,
-                            { remote, replicas, follows, sessions, scope },
+                            { remote, replicas, follows, mutations, scope },
                             controller.signal,
                         ),
                     ).finally(() => running.delete(key));
@@ -599,17 +599,17 @@ export class ChannelRemote implements ObjectRemote {
         scope: string,
         run: (mutation: MutationContext) => Promise<Value>,
     ): Submission<Value> {
-        // open the session, which names its mutation, telling the scope's undo listeners at once
-        const session = sync.RequestId.create(this.#environment);
-        this.#queue(scope, session);
+        // name the mutation, telling the scope's undo listeners at once
+        const id = sync.RequestId.create(this.#environment);
+        this.#queue(scope, id);
         const opened = Promise.withResolvers<void>();
         const predictedThere = Promise.withResolvers<void>();
         const settled = this.#send(
-            { verb: "mutation", scope, session },
+            { verb: "mutation", scope, mutation: id },
             {
                 value: (stage) => {
-                    // take the session's stage: open for invokes, then predicted once committed
-                    if (SESSION_STAGE.parse(stage) === "open") {
+                    // take the mutation's stage: open for invokes, then predicted once committed
+                    if (MUTATION_STAGE.parse(stage) === "open") {
                         opened.resolve();
                     } else {
                         predictedThere.resolve();
@@ -626,7 +626,7 @@ export class ChannelRemote implements ObjectRemote {
         const invoke = (object: ObjectType, method: string, input: JsonObject) =>
             this.#send({
                 verb: "invoke",
-                session,
+                mutation: id,
                 package: object.package.id,
                 object: object.name,
                 method,
@@ -638,16 +638,16 @@ export class ChannelRemote implements ObjectRemote {
                 (_method, name) => (input: JsonObject) => invoke(object, name, input),
             );
         const predicted = (async () => {
-            // run once the session opens, keeping the run's result
+            // run once the mutation opens, keeping the run's result
             await opened.promise;
             let result: Value;
             try {
                 result = await run({ collection, call: invoke });
             } catch (error) {
-                await this.#send({ verb: "cancel", session });
+                await this.#send({ verb: "cancel", mutation: id });
                 throw error;
             }
-            await this.#send({ verb: "commit", session });
+            await this.#send({ verb: "commit", mutation: id });
             await predictedThere.promise;
 
             return result;
@@ -1069,7 +1069,7 @@ export class ChannelRemote implements ObjectRemote {
         signal: AbortSignal,
     ): Promise<void> {
         const { from: to, id, send } = frame;
-        const { remote, replicas, follows, sessions, scope } = served;
+        const { remote, replicas, follows, mutations, scope } = served;
         try {
             // stream the pages, then end
             if (send.verb === "stream") {
@@ -1150,16 +1150,16 @@ export class ChannelRemote implements ObjectRemote {
                     value: schema.json().parse(value ?? null),
                 });
             }
-            // open a write session, predicting the party's invokes as one mutation until it commits
+            // open a mutation, predicting the party's invokes as one mutation until it commits
             else if (send.verb === "mutation") {
                 const replica = await replicas(send.scope);
                 const closed = Promise.withResolvers<void>();
                 const submission = replica.$mutation(async (mutation) => {
-                    sessions.set(send.session, { replica, mutation, closed });
+                    mutations.set(send.mutation, { replica, mutation, closed });
                     channel.notify({ kind: "value", to, id, value: "open" });
                     await closed.promise;
-                }, send.session);
-                await submission.predicted.finally(() => sessions.delete(send.session));
+                }, send.mutation);
+                await submission.predicted.finally(() => mutations.delete(send.mutation));
 
                 // send the party's followed queries with the prediction, then the prediction and the home's answer
                 await ChannelRemote.#refresh(scope, follows.get(to));
@@ -1167,9 +1167,9 @@ export class ChannelRemote implements ObjectRemote {
                 await submission;
                 channel.notify({ kind: "answer", to, id, value: null });
             }
-            // predict one call of a party's open session
+            // predict one call of a party's open mutation
             else if (send.verb === "invoke") {
-                const open = present(sessions.get(send.session), `session '${send.session}'`);
+                const open = present(mutations.get(send.mutation), `mutation '${send.mutation}'`);
                 const object = ChannelRemote.#object(open.replica, send.package, send.object);
                 const value = await open.mutation.call(object, send.method, send.input);
                 channel.notify({
@@ -1179,9 +1179,9 @@ export class ChannelRemote implements ObjectRemote {
                     value: schema.json().parse(value ?? null),
                 });
             }
-            // end a party's session, queueing its mutation or dropping it
+            // end a party's mutation, queueing its mutation or dropping it
             else if (send.verb === "commit" || send.verb === "cancel") {
-                const open = present(sessions.get(send.session), `session '${send.session}'`);
+                const open = present(mutations.get(send.mutation), `mutation '${send.mutation}'`);
                 if (send.verb === "commit") {
                     open.closed.resolve();
                 } else {
