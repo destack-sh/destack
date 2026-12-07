@@ -200,12 +200,17 @@ A subscription is `subscribed` or `ignored`, and the caller sets their own with 
 A type takes it with the `tracked` trait and the notification attachments.
 
 ```ts
+import { relation } from "@destack/access";
+import { t } from "@destack/locale";
 import { activity, defineObject, field, tracked } from "@destack/object";
 import { announcement, notice, subscription } from "@destack/notification/object";
 
 export const draft = defineObject({
     name: "draft",
-    // ...
+    plural: "drafts",
+    title: t`Draft`,
+    fields: { owner: field.subject().caller() },
+    access: { permissions: { read: relation("owner"), edit: relation("owner") } },
     attachments: [
         notice.attach({ by: "read" }),
         announcement.attach({ by: "read" }),
