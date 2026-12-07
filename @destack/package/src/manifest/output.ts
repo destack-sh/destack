@@ -23,7 +23,7 @@ export const PackageChunk = schema.object({
 export type PackageChunk = schema.Infer<typeof PackageChunk>;
 
 /** Compiled files and dependencies for one runtime. */
-export const PackageOutput = schema.object({
+const output = schema.object({
     /** The runtime the output is compiled for. */
     runtime: Runtime,
     /** Whether this output is distributed for execution. */
@@ -42,6 +42,25 @@ export const PackageOutput = schema.object({
     peers: schema.record(DependencyName, PeerDependency),
     /** The commands its package installs, each its emitted module by name, absent for none. */
     bins: schema.record(schema.string().min(1), PackageChunk).exactOptional(),
+});
+
+/** Compiled files and dependencies for one runtime. */
+export const PackageOutput = Object.assign(output, {
+    /** List the files of each page: its entry and mounted module, and the preview's. */
+    pages(value: PackageOutput): { readonly name: string; readonly paths: readonly string[] }[] {
+        return [
+            ...Object.entries(value.views).map(([name, view]) => ({
+                name,
+                paths:
+                    view.render.mode === "client"
+                        ? [view.entrypoint, view.render.module]
+                        : [view.entrypoint],
+            })),
+            ...(value.preview === undefined
+                ? []
+                : [{ name: "preview", paths: [value.preview.entrypoint] }]),
+        ];
+    },
 });
 
 /** Compiled files for one execution target. */

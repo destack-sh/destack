@@ -161,12 +161,15 @@ export class BuildWriter {
         // check each output, and list the files its runtime loads
         const outputs: BuildManifest["outputs"] = {};
         const loads: BuildManifest["lists"]["outputs"] = {};
+        const written = new Set(files.map((file) => file.path));
         for (const [name, output] of Object.entries(contents.outputs ?? {})) {
+            const parsed = PackageOutput.parse(output);
+            BuildWriter.#requirePages(parsed, written);
             const loaded = files.filter((file) =>
                 BuildWriter.#isLoaded(file.path, output.directory),
             );
             loads[name] = await this.#writeJson(`${OUTPUT_LISTS}/${name}.json`, loaded);
-            outputs[name] = PackageOutput.parse(output);
+            outputs[name] = parsed;
         }
 
         // digest what dependents' compilations read of the build
@@ -222,6 +225,20 @@ export class BuildWriter {
         const tables = BuildManifest.identifyTables(contents.tables ?? {}, owner, identity);
 
         return { declarations, tables };
+    }
+
+    /** Refuse a page whose file is missing. */
+    static #requirePages(output: PackageOutput, written: ReadonlySet<string>): void {
+        // refuse a missing file
+        for (const page of PackageOutput.pages(output)) {
+            const missing = page.paths.find((path) => !written.has(path));
+            if (missing !== undefined) {
+                throw PackageError.of(
+                    "VIEW_INVALID",
+                    `view '${page.name}' is invalid: its file '${missing}' is missing`,
+                );
+            }
+        }
     }
 
     /** Report whether an output's runtime loads a file: its code, its definitions or a catalog. */

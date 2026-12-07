@@ -117,7 +117,16 @@ function written(
     built: BuildManifest["package"] = ANSWER,
     requires: Readonly<Record<string, string>> = {},
 ): Promise<BuildReader> {
-    const files = Object.entries(sources).map(
+    // write the sources and view files
+    const pages = Object.values(outputs).flatMap((output) =>
+        Object.values(output.views).flatMap((view) =>
+            view.render.mode === "client"
+                ? [view.entrypoint, view.render.module]
+                : [view.entrypoint],
+        ),
+    );
+    const modules = Object.fromEntries(pages.map((path) => [path, "export {};\n"]));
+    const files = Object.entries({ ...modules, ...sources }).map(
         ([path, text]) => [path, new TextEncoder().encode(text)] as const,
     );
 

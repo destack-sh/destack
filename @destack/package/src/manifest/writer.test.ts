@@ -1,5 +1,5 @@
 import { testSimulation } from "@destack/test/world";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { found } from "@destack/schema";
 import { PackageVersion } from "../definition/package.ts";
 import { PackageFile } from "../file/file.ts";
@@ -138,6 +138,42 @@ test("list loaded files", async () => {
         browser: ["browser/index.js", "locale/de.json", "package.json"],
         maps: ["bun/index.js.map"],
     });
+});
+
+test("refuse a view whose file the build lacks", async () => {
+    // write a view without its module
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    const writer = new BuildWriter({ write: async () => {} }, crypto);
+    await writer.write("browser/home.js", new TextEncoder().encode("export {};\n"));
+    const view = {
+        entrypoint: "browser/home.js",
+        stylesheets: [],
+        sandbox: {},
+        screens: [],
+        opens: [],
+        categories: [],
+        audience: "person" as const,
+        packages: [],
+        render: { mode: "client" as const, module: "browser/home-module.js" },
+    };
+
+    // expect a refusal
+    expect(
+        await refusal(
+            writer.finish({
+                destack: "2026.11.0",
+                package: app,
+                role: "app",
+                sideEffects: true,
+                outputs: { browser: { ...output("browser"), views: { home: view } } },
+            }),
+        ),
+    ).toEqual([
+        "BAD_REQUEST",
+        "VIEW_INVALID",
+        "view 'home' is invalid: its file 'browser/home-module.js' is missing",
+    ]);
 });
 
 /** Describe an output of a runtime at its directory, exporting and depending on nothing. */

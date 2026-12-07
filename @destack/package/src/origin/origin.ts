@@ -20,6 +20,8 @@ export const OriginPath = {
     asset: "/.destack/asset",
     /** Serve an image's modules. */
     module: "/.destack/module",
+    /** Serve bundle chunks, source maps and assets. */
+    chunk: "/.destack/chunk",
     /** Show one scenario of a development build, which the query gives. */
     preview: "/.destack/preview",
 } as const;

@@ -1,5 +1,5 @@
 import type { Environment, FileSystem } from "@destack/environment";
-import type { PackageFile } from "../file/index.ts";
+import { PackageFile } from "../file/index.ts";
 import { PackageError } from "../error/index.ts";
 import { BuildImage } from "./image.ts";
 import { BuildManifest } from "./manifest.ts";
@@ -22,7 +22,7 @@ const LAYER_ADDRESSINGS = ["path", "pack"] as const;
 export type BuildLayerAddressing = (typeof LAYER_ADDRESSINGS)[number];
 
 /** The layer index format a store writes. */
-export const LAYER_FORMAT = 9;
+export const LAYER_FORMAT = 11;
 
 /** The bytes of a file table's header: the row count, a little-endian u32. */
 const FILES_HEADER = 4;
@@ -59,6 +59,10 @@ export const BuildLayerIndex = schema.object({
     releases: schema.array(Digest),
     /** Each shipped image, by its digest. */
     images: schema.record(Digest, BuildImage),
+    /** The shipped bundles by digest. */
+    bundles: schema.array(Digest),
+    /** The files attached to each shipped image, such as its npm tarball. */
+    attachments: schema.record(Digest, schema.array(PackageFile)),
     /** The byte count of each layered build's manifest, by the manifest's digest. */
     builds: schema.record(Digest, schema.int()),
     /** How the file table finds a file: by its recorded path, or by its offset in the packs. */
@@ -273,6 +277,8 @@ export class BuildLayer {
                 formatVersion: LAYER_FORMAT,
                 releases: [],
                 images: {},
+                bundles: [],
+                attachments: {},
                 builds: {},
                 addressing: "path",
                 packs: [],
@@ -325,6 +331,8 @@ export class BuildLayer {
     static async writeIndex(
         directory: string,
         images: ReadonlyMap<Digest, BuildImage>,
+        bundles: readonly Digest[],
+        attachments: ReadonlyMap<Digest, readonly PackageFile[]>,
         builds: BuildLayerIndex["builds"],
         references: ReadonlyMap<Digest, readonly Pick<PackageFile, "digest" | "size">[]>,
         addressing: BuildLayerAddressing,
@@ -366,6 +374,10 @@ export class BuildLayer {
             formatVersion: LAYER_FORMAT,
             releases: [...images.keys()],
             images: Object.fromEntries(images),
+            bundles: [...bundles],
+            attachments: Object.fromEntries(
+                [...attachments].map(([image, attached]) => [image, [...attached]] as const),
+            ),
             builds,
             addressing,
             packs: [...packs],
@@ -381,6 +393,16 @@ export class BuildLayer {
     /** List the images of the releases the layer ships, each with what it runs. */
     get releases(): readonly Digest[] {
         return this.#index.releases;
+    }
+
+    /** List the shipped bundles by digest. */
+    get bundles(): readonly Digest[] {
+        return this.#index.bundles;
+    }
+
+    /** List a shipped image's attached files. */
+    attachments(image: Digest): readonly PackageFile[] {
+        return this.#index.attachments[image] ?? [];
     }
 
     /** Read a shipped image, absent for an image outside the layer. */
