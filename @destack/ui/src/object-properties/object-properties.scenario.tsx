@@ -80,11 +80,11 @@ const row = {
     author: "Ada",
 };
 
-/** A note's fields, each on the select that sets it, and the one nobody sets as it is. */
+/** A note's editable fields as selects, and its read-only author as text. */
 export const objectPropertiesNote = defineScenario({
     of: ObjectProperties,
     name: "note",
-    description: t`A note's fields, each on the select that sets it, and the one nobody sets as it is.`,
+    description: t`A note's editable fields as selects, and its read-only author as text.`,
     render: () => {
         const locale = useLocale();
 

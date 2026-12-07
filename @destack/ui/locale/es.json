@@ -3141,6 +3141,11 @@
             "locations": ["src/color-picker/name.ts"],
             "translation": "{$p0}-{$p1}"
         },
+        "22r4u5r57k2dm": {
+            "source": "A note's editable fields as selects, and its read-only author as text.",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "Los campos editables de una nota como selectores y su autor de solo lectura como texto."
+        },
         "22uogsdjxrtjm": {
             "source": "A failed sync with what to do about it.",
             "locations": ["src/alert/alert.scenario.tsx"],
@@ -4311,11 +4316,6 @@
             "source": "The input of each kind of value, with what it gives.",
             "locations": ["src/value-field/value-field.scenario.tsx"],
             "translation": "La entrada de cada tipo de valor, con lo que da."
-        },
-        "2g63ovx8575e1": {
-            "source": "A note's fields, each on the select that sets it.",
-            "locations": [],
-            "translation": "Los campos de una nota, cada uno en el selector que lo establece."
         },
         "2g7t3g6vmh6hq": {
             "source": "Fill",
@@ -9427,11 +9427,6 @@
             "source": "A toggle that turns bold text on and off.",
             "locations": ["src/toggle/toggle.scenario.tsx"],
             "translation": "Un botón de alternancia que activa y desactiva la negrita."
-        },
-        "kbpkfwme5u1e": {
-            "source": "A note's fields, each on the select that sets it, and the one nobody sets as it is.",
-            "locations": ["src/object-properties/object-properties.scenario.tsx"],
-            "translation": "Los campos de una nota, cada uno en el selector que lo fija, y el que nadie fija tal como está."
         },
         "kjlcn8aovael": {
             "source": "Slides",

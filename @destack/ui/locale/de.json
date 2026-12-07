@@ -3141,6 +3141,11 @@
             "locations": ["src/color-picker/name.ts"],
             "translation": "{$p0}-{$p1}"
         },
+        "22r4u5r57k2dm": {
+            "source": "A note's editable fields as selects, and its read-only author as text.",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "Die bearbeitbaren Felder einer Notiz als Auswahl und ihr schreibgeschützter Autor als Text."
+        },
         "22uogsdjxrtjm": {
             "source": "A failed sync with what to do about it.",
             "locations": ["src/alert/alert.scenario.tsx"],
@@ -4311,11 +4316,6 @@
             "source": "The input of each kind of value, with what it gives.",
             "locations": ["src/value-field/value-field.scenario.tsx"],
             "translation": "Die Eingabe jeder Art von Wert, mit dem, was sie liefert."
-        },
-        "2g63ovx8575e1": {
-            "source": "A note's fields, each on the select that sets it.",
-            "locations": [],
-            "translation": "Die Felder einer Notiz, jedes in der Auswahl, die es setzt."
         },
         "2g7t3g6vmh6hq": {
             "source": "Fill",
@@ -9427,11 +9427,6 @@
             "source": "A toggle that turns bold text on and off.",
             "locations": ["src/toggle/toggle.scenario.tsx"],
             "translation": "Ein Umschalter, der fetten Text ein- und ausschaltet."
-        },
-        "kbpkfwme5u1e": {
-            "source": "A note's fields, each on the select that sets it, and the one nobody sets as it is.",
-            "locations": ["src/object-properties/object-properties.scenario.tsx"],
-            "translation": "Die Felder einer Notiz, jedes in der Auswahl, die es setzt, und das, das niemand setzt, wie es ist."
         },
         "kjlcn8aovael": {
             "source": "Slides",
