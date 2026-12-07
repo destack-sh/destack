@@ -2,6 +2,7 @@ import { Bookmark } from "@destack/object/client";
 import { schema, Uuid } from "@destack/schema";
 import type { Environment } from "@destack/environment";
 import { type Authentication, Caller, principal, universe } from "@destack/access";
+import type { ExchangeSubject } from "@destack/access/token";
 import type { DatabaseConnection } from "@destack/db/database";
 import { PackageId } from "@destack/package";
 import { type Fetch, SpaceMount } from "@destack/object";
@@ -118,16 +119,14 @@ export class Identity implements Credential, Signer {
     }
 
     /** Act for a caller under the grant the subject asks, exchanging tokens (RFC 8693). */
-    onBehalfOf(caller: Pick<Caller, "subject" | "grants">, requested: GrantRequest): Credential {
+    onBehalfOf(caller: ExchangeSubject, requested: GrantRequest): Credential {
         return {
             authorize: async (request, audience, binding) => {
-                // exchange for the caller's token in the call's space, carrying the grant the subject asks
+                // exchange for the caller's token in the call's space
                 const token = await this.exchange(audience, {
                     subject: caller.subject,
                     partition: schema.identifier("space").parse(this.#space(request, binding)),
-                    ...(caller.grants.length === 0
-                        ? {}
-                        : { grants: caller.grants.map((grant) => grant.id) }),
+                    ...(caller.grants.length === 0 ? {} : { grants: caller.grants }),
                     requested,
                 });
 
