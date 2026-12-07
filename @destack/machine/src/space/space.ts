@@ -78,7 +78,7 @@ import {
     principal,
     Authorization,
 } from "@destack/access";
-import { Exchange } from "@destack/access/token";
+import { Exchange, type ExchangeSubject } from "@destack/access/token";
 import { type Identity, IdentityKeystore, type IdentityRegistry } from "@destack/account/identity";
 import { SpaceAddress, type UniverseOrigin } from "@destack/account/address";
 import accountPackage from "@destack/account/package";
@@ -3284,15 +3284,13 @@ export class Space {
         return this.identityOf(space).exchange(registryPackage.id, {
             subject: subject.subject,
             partition: home,
-            ...(subject.grants.length === 0
-                ? {}
-                : { grants: subject.grants.map((grant) => grant.id) }),
+            ...(subject.grants.length === 0 ? {} : { grants: subject.grants }),
             requested,
         });
     }
 
     /** Read the subject the space acts for: a person or a delegate, refusing any other caller. */
-    #subject(caller: Caller): Pick<Caller, "subject" | "grants"> {
+    #subject(caller: Caller): ExchangeSubject {
         const subject = Exchange.of(caller);
         if (subject === undefined || Caller.isAnonymous(subject)) {
             throw MachineError.of(

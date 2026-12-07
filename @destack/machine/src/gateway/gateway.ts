@@ -279,9 +279,7 @@ export class Gateway {
                     space.identityOf(acting).exchange(target.audience, {
                         subject: asked.subject,
                         ...(target.scope === undefined ? {} : { partition: target.scope }),
-                        ...(asked.grants.length === 0
-                            ? {}
-                            : { grants: asked.grants.map((grant) => grant.id) }),
+                        ...(asked.grants.length === 0 ? {} : { grants: asked.grants }),
                         ...(asked.credential === undefined ? {} : { credential: asked.credential }),
                         ...(target.access === undefined ? {} : { access: target.access }),
                     }),

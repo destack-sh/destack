@@ -708,13 +708,7 @@ test("send notes' egress", async () => {
         const person = principal.user.reference(Scope.universe.id, "user-ada");
         const asked = {
             subject: person,
-            grants: [
-                {
-                    id: Identifier.create("grant", space.machine.environment),
-                    scope: person.id,
-                    permissions: [],
-                },
-            ],
+            grants: [Identifier.create("grant", space.machine.environment)],
         };
         const path = `${PackageMount.path(REMOTE_PACKAGE)}/note/get`;
         await gateway.egress(egress(ids.space, path, { headers: Exchange.ask(asked) }));

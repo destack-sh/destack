@@ -32,7 +32,6 @@ import { OTLP_EXPORT_BYTES, OtlpSignal } from "@destack/telemetry/otlp";
 import {
     ANONYMOUS,
     Authentication,
-    GrantClaim,
     PermissionReference,
     principal,
     StepUp,
@@ -620,7 +619,7 @@ export class InstallationOriginServer {
         const session = await this.#sign(PageSession, {
             sub: schema.identifier("user").parse(caller.subject.id),
             credential: within.data,
-            grant,
+            grant: grant.id,
             installation: found.id,
             revision: found.current === null ? null : found.current.id,
             exp: now + SESSION_SECONDS,
@@ -2127,7 +2126,7 @@ const PageSession = schema.object({
     /** The person's session or client that launched the page, which its tokens live within. */
     credential: PersonCredential,
     /** The person's grant to the installation. */
-    grant: GrantClaim,
+    grant: schema.identifier("grant"),
     /** The installation whose origin sets the session. */
     installation: schema.identifier("installation"),
     /** The installation's applied revision at launch, whose package asked for the grant. */
