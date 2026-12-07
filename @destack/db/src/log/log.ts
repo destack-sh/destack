@@ -286,32 +286,41 @@ export class Log {
         return LogColumn.integer(row?.[0]);
     }
 
-    /** Run a read of the log in its span, recording by whom and whether it found changes. */
-    #readTraced<Page>(
+    /** Run a log read in its span, recording its reader, bounds and whether it found changes. */
+    #readTraced<Page extends { readonly sequence: number }>(
         reader: "tail" | "own",
+        after: number,
         run: () => Promise<Page>,
         found: (page: Page) => number,
     ): Promise<Page> {
-        // name the reader
+        // name the reader and where it reads from
         const attributes = {
             "db.namespace": this.database.state.name,
             "destack.log.reader": reader,
+            "destack.log.read.after": after,
         };
 
-        // read, noting whether the read found changes
+        // read in the span, noting whether the read found changes and where it ended
         let outcome: "changes" | "empty" = "empty";
-        const read = async () => {
-            const page = await run();
-            outcome = found(page) > 0 ? "changes" : "empty";
+        const { scope } = this.database.state;
 
-            return page;
-        };
+        return scope.span(
+            "destack.log.read",
+            attributes,
+            async (span) => {
+                // read the page, then record its outcome and end
+                const page = await run();
+                outcome = found(page) > 0 ? "changes" : "empty";
+                span.setAttribute("destack.log.read.sequence", page.sequence);
 
-        return this.database.state.scope.span("destack.log.read", attributes, read, {
-            duration: {
-                attributes: () => ({ ...attributes, "destack.log.read.outcome": outcome }),
+                return page;
             },
-        });
+            {
+                duration: {
+                    attributes: () => ({ ...attributes, "destack.log.read.outcome": outcome }),
+                },
+            },
+        );
     }
 
     /** Read the position of the latest commit from the log's head, at the file's data version. */
@@ -441,6 +450,7 @@ export class Log {
     ): Promise<ChangePage<Definition>> {
         return this.#readTraced(
             "own",
+            selection.after,
             () => this.#read(selection),
             (page) => page.changes.length,
         );
@@ -794,6 +804,7 @@ export class Log {
         await tail.advance(generation, selection.after, (from) =>
             this.#readTraced(
                 "tail",
+                from,
                 () => this.#tailRead(from),
                 (read) => read.entries.length,
             ),
