@@ -24,6 +24,7 @@ import { endpoint } from "../object/endpoint.ts";
 import { identity } from "../object/identity.ts";
 import { machine, ProviderCode } from "../object/machine.ts";
 import { claim } from "../object/claim.ts";
+import { notarization } from "../object/notarization.ts";
 import { placement } from "../object/placement.ts";
 import { REGION_MERCHANT, Region, region, RegionCode } from "../object/region.ts";
 import { user } from "../object/user.ts";
@@ -39,8 +40,13 @@ import { AccountError } from "../error/error.ts";
 /** The universe role of the operating organization's owners. */
 const OPERATOR_ROLE = {
     name: "operator",
-    description: "Operate the managed machines serving Destack's regions, and suspend people",
-    permissions: [region.permission("operate"), user.permission("suspend")],
+    description:
+        "Operate the managed machines serving Destack's regions, suspend people, and notarize releases",
+    permissions: [
+        region.permission("operate"),
+        user.permission("suspend"),
+        notarization.permission("notarize"),
+    ],
 } as const satisfies RoleRequest;
 
 /** The universe role of every machine. */

@@ -23,6 +23,7 @@ export * from "./hostname.ts";
 export * from "./machine.ts";
 export * from "./region.ts";
 export * from "./claim.ts";
+export * from "./notarization.ts";
 export * from "./placement.ts";
 export * from "./platform.ts";
 export * from "./space.ts";

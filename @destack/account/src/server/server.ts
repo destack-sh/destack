@@ -20,6 +20,7 @@ import { implementKey } from "./key.ts";
 import { implementMachine } from "./machine.ts";
 import { implementApplication } from "./application.ts";
 import { implementOrganization } from "./organization.ts";
+import { implementNotarization } from "./notarization.ts";
 import { implementPlacement } from "./placement.ts";
 import { implementClaim } from "./claim.ts";
 import { implementRegion } from "./region.ts";
@@ -62,6 +63,7 @@ export function accountServer(options: AccountOptions): PackageImplementation {
             implementOperation(),
             implementRegion(),
             implementPlacement(options.entitlement, options.entitlementWatches),
+            implementNotarization(),
             // apply the stages an account's stack declares
             stage.implement({ declaration: {} }),
             implementClaim(),
