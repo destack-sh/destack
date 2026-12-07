@@ -36,3 +36,38 @@ export const siteFooter = defineScenario({
         { press: "End" },
     ],
 });
+
+/** Open the palette by either key, list places and copy from it, then go to pricing by its keys. */
+export const siteSearch = defineScenario({
+    of: site,
+    interaction: viewInteraction,
+    name: "search",
+    description: t`Open the palette by either key, list places and copy from it, then go to pricing by its keys.`,
+    parameters: {},
+    when: [
+        {
+            press: "ControlOrMeta+k",
+            then: [
+                { visible: { role: "dialog" }, is: true },
+                { visible: { role: "option", name: "Copy install command" }, is: true },
+                { visible: { role: "option", name: "Change Appearance" }, is: true },
+            ],
+        },
+        { press: "Escape", then: [{ visible: { role: "dialog" }, is: false }] },
+        { press: "/", then: [{ visible: { role: "dialog" }, is: true }] },
+        {
+            click: { role: "option", name: "Go to" },
+            then: [{ visible: { role: "option", name: "Pricing" }, is: true }],
+        },
+        { press: "Escape", then: [{ visible: { role: "dialog" }, is: false }] },
+        { press: "/", then: [{ visible: { role: "dialog" }, is: true }] },
+        {
+            click: { role: "option", name: "Copy install command" },
+            then: [
+                { visible: { role: "dialog" }, is: false },
+                { visible: { text: "Copied the install command" }, is: true },
+            ],
+        },
+        { press: "Alt+p", then: [{ visible: { text: "personal plans" }, is: true }] },
+    ],
+});

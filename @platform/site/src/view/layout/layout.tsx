@@ -5,7 +5,7 @@ import { defineMetadata, Metadata } from "@destack/view/document";
 
 import { brand } from "../brand";
 import { origin, tagline } from "../content/site";
-import Shortcuts from "../islands/shortcuts";
+import Actions from "../islands/actions";
 import TopBarIsland from "../islands/topbar";
 import { site } from "../view";
 import { Footer } from "./footer";
@@ -39,7 +39,7 @@ export function Layout(properties: { readonly children: JSX.Element }) {
     return (
         <Metadata {...metadata}>
             <div {...style.attrs(paper.ground, styles.root)}>
-                <Shortcuts />
+                <Actions />
                 <TopBarIsland path={location().path} />
                 <main {...style.attrs(styles.main)}>
                     {/* number the sheet's columns under its top edge and over its bottom one */}

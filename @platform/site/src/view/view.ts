@@ -2,6 +2,7 @@ import { defineScreen, defineView } from "@destack/view/declare";
 import { schema } from "@destack/schema";
 import { origin } from "./content/site.ts";
 import { t } from "@destack/locale";
+import { palette } from "@destack/view";
 
 /** The website: every page prerendered as HTML, its interactive parts hydrating as islands. */
 export const site = defineView({
@@ -31,6 +32,10 @@ export const site = defineView({
             parameters: { path: schema.string() },
             component: () => import("./page/missing.tsx"),
         }),
+    ],
+    keybindings: [
+        { action: palette, key: "mod+k" },
+        { action: palette, key: "/" },
     ],
     component: () => import("./app.tsx"),
     render: {

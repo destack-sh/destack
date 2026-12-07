@@ -10,12 +10,12 @@ import * as style from "@destack/style";
 import { Button } from "@destack/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@destack/ui/popover";
 import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@destack/ui/sheet";
-import { createEffect, createMemo, createSignal } from "@destack/view";
+import { createEffect, createMemo, createSignal, onCleanup, useActions } from "@destack/view";
 import { createAppearance } from "@destack/view/document";
 
 import { agentPrompt, product } from "../content/site";
 import { InstallList } from "../install/install";
-import { CommandPalette } from "./palette";
+import { SitePalette } from "./palette";
 import { measure } from "./measure.stylex";
 import { Canvas } from "@destack/ui/canvas";
 import { Sky } from "@destack/ui/sky";
@@ -26,8 +26,7 @@ import { press } from "./press";
 import { type Destination, discord, github, home, menu } from "./navigation";
 import { AppearanceToggle } from "./appearance";
 import { createMediaQuery } from "@destack/view/primitives/media";
-import { createEventListener } from "@destack/view/primitives/event-listener";
-import { actionEvents } from "./action";
+import { openMenu } from "./action";
 import { typeScale } from "./type.stylex";
 
 /** Render the global site navigation. */
@@ -46,12 +45,8 @@ export function TopBar(properties: { readonly path: string }) {
         }
     });
 
-    // open the phone menu whenever the page's bottom bar asks for it
-    createEventListener(
-        () => document,
-        actionEvents.openMenu,
-        () => setIsMenuOpen(true),
-    );
+    // open the phone menu by its action, as the page's bottom bar does
+    onCleanup(useActions().handle(openMenu, { run: () => void setIsMenuOpen(true) }));
 
     // select the most specific destination for the current route
     const active = createMemo(
@@ -86,7 +81,7 @@ export function TopBar(properties: { readonly path: string }) {
 
                             {/* keep search, the repository and community, appearance, the product and the install at the row's end */}
                             <div {...style.attrs(styles.tools)}>
-                                <CommandPalette appearance={appearance} />
+                                <SitePalette />
                                 <SocialLink destination={github} />
                                 <SocialLink destination={discord} />
                                 <AppearanceToggle appearance={appearance} />

@@ -1,14 +1,13 @@
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
-import { createSignal, onSettled, useEnvironment } from "@destack/view";
-import { createEventListener } from "@destack/view/primitives/event-listener";
+import { createSignal, onCleanup, onSettled, useActions, useEnvironment } from "@destack/view";
 import { Metadata } from "@destack/view/document";
 
 import { Entry, type Form } from "../home/entry/entry";
 import { Tally } from "../home/participle/tally";
 import { firstPicks } from "../home/participle/wall";
 import type { Tool } from "../home/tool/tool";
-import { actionEvents } from "../layout/action";
+import { switchStack } from "../layout/action";
 import { Interval } from "../layout/sheet";
 import { lattice } from "../layout/lattice.stylex";
 import { type Currency, currencyOf } from "../pricing/money";
@@ -71,10 +70,8 @@ export function Pricing() {
 
     // keep whether the tools run destacked, flipped by the figure's switch
     const [isOpen, setIsOpen] = createSignal(false);
-    createEventListener(
-        () => document,
-        actionEvents.switchStack,
-        () => setIsOpen((current) => !current),
+    onCleanup(
+        useActions().handle(switchStack, { run: () => void setIsOpen((current) => !current) }),
     );
 
     // keep the tools the reader uses, each pick adding or removing one

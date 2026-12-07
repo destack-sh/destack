@@ -1,406 +1,119 @@
-import { Icon } from "@destack/ui/icon";
 import type { BrowserEnvironment } from "@destack/environment/browser";
-import caretRight from "@destack/icon/phosphor/caret-right";
-import check from "@destack/icon/phosphor/check";
+import type { IconDrawing } from "@destack/icon";
+import fileText from "@destack/icon/phosphor/file-text";
+import hash from "@destack/icon/phosphor/hash";
 import magnifyingGlass from "@destack/icon/phosphor/magnifying-glass";
-import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
-import { color, font, radius, space, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
-import { Button } from "@destack/ui/button";
-import {
-    CommandDialog,
-    CommandEmpty,
-    CommandGroup,
-    CommandInput,
-    CommandItem,
-    CommandList,
-    CommandLoading,
-    CommandGroupLabel,
-} from "@destack/ui/command";
-import { Highlight } from "@destack/ui/highlight";
 import { present, schema } from "@destack/schema";
-import { Kbd } from "@destack/ui/kbd";
-import { createMemo, createSignal, For, onSettled, Show, useEnvironment } from "@destack/view";
-import type { LocalAppearance } from "@destack/view/document";
-import { Shortcut } from "@destack/locale";
-import { createShortcut } from "@destack/view/primitives/keyboard";
-
+import * as style from "@destack/style";
+import { ActionPalette } from "@destack/ui/action";
+import { Button } from "@destack/ui/button";
+import { Icon } from "@destack/ui/icon";
+import type { PaletteGroup, PaletteItem } from "@destack/ui/palette";
 import {
-    type Action,
-    actionEvents,
-    type ActionMatch,
-    actionsFor,
-    matchActions,
-    type Menu,
-    menuTitles,
-    type PageSection,
-    type Site,
-} from "./action";
-import { loadSearchEntries, type SearchEntry } from "../content/search";
+    type ActionRegistry,
+    createSignal,
+    onSettled,
+    palette,
+    useActions,
+    useEnvironment,
+    useTelemetry,
+} from "@destack/view";
+import { PaletteUse } from "@destack/view/setting";
+import { loadSearchEntries } from "../content/search";
 import { siteSearchEntries } from "../content/site";
-import type { PageFormats } from "../content/source";
-import { createDownloads } from "../install/download";
-import { createEventListener } from "@destack/view/primitives/event-listener";
-import { typeScale } from "./type.stylex";
+import { go } from "./action";
 
-/** The most results a search shows at once. */
-const RESULT_LIMIT = 10;
+/** The browser storage key of the visitor's palette uses, a per-visitor convenience. */
+const USES_KEY = "destack-palette-uses";
 
-/** The most recently opened pages the empty palette lists. */
-const RECENT_LIMIT = 4;
-
-/** The browser storage key of the recently opened pages, a per-visitor convenience. */
-const RECENT_KEY = "destack-palette-recent";
-
-/** The milliseconds a copied action shows its check before the palette closes. */
-const COPIED_TIME = 700;
-
-/** Search the site's pages, sections and actions from anywhere, on ⌘K, Ctrl+K or a slash. */
-export function CommandPalette(properties: { appearance: LocalAppearance }) {
-    // hold whether the palette is open, its menu, the search and the loaded entries
+/** Search the site's pages and the page's sections, and run what the visitor can do here. */
+export function SitePalette() {
+    // keep the visitor's uses in browser storage, where it allows
     const environment = useEnvironment();
-    const { clock } = environment;
-    const { selected: download } = createDownloads();
-    const [isOpen, setIsOpen] = createSignal(false);
-    const [menu, setMenu] = createSignal<Menu>("root");
-    const [query, setQuery] = createSignal("");
-    const [entries, setEntries] = createSignal<readonly SearchEntry[]>([]);
-    const [isLoading, setIsLoading] = createSignal(false);
-    const [failure, setFailure] = createSignal<string>();
-    const [page, setPage] = createSignal<Pick<Site, "source" | "sections" | "hasStack">>({
-        source: undefined,
-        sections: [],
-        hasStack: false,
-    });
-    const [recent, setRecent] = createSignal<readonly string[]>([]);
-    const [copied, setCopied] = createSignal<string>();
-    const [isMac, setIsMac] = createSignal(false);
-
-    // build the page's actions, and list what the menu and search show
-    const actions = createMemo(() =>
-        actionsFor({
-            entries: [...siteSearchEntries, ...entries()],
-            download: download(),
-            ...page(),
-        }),
-    );
-    const results = createMemo(() => matchActions(actions(), menu(), query(), RESULT_LIMIT));
-
-    // group the results, the recent pages first on the empty root
-    const groups = createMemo(() => {
-        // collect the groups in the order they first show
-        const grouped = new Map<string, ActionMatch[]>();
-
-        // lead the empty root with the recently opened pages
-        if (menu() === "root" && query().trim() === "") {
-            const opened = recent().flatMap((id) => actions().filter((action) => action.id === id));
-            grouped.set(
-                "Recent",
-                opened.map((action) => ({ action, excerpt: "" })),
-            );
-        }
-
-        // add each result to its group
-        for (const match of results()) {
-            grouped.set(match.action.group, [...(grouped.get(match.action.group) ?? []), match]);
-        }
-
-        return [...grouped].filter(([, matches]) => matches.length > 0);
-    });
-
-    // open on the root, reading the page, and load the search index once
-    const open = async (): Promise<void> => {
-        // clear the search and read the page under the palette
-        setQuery("");
-        setMenu("root");
-        setCopied(undefined);
-        setPage({
-            source: currentPageSource(),
-            sections: currentSections(),
-            hasStack: document.querySelector("[data-figure-label]") !== null,
-        });
-        setRecent(readRecent(environment.storage));
-        setIsOpen(true);
-
-        // load the index once, leaving a load in flight or done alone
-        if (entries().length > 0 || isLoading()) {
-            return;
-        }
-        setIsLoading(true);
-        setFailure(undefined);
-        try {
-            setEntries(await loadSearchEntries(environment.network));
-        } catch (error: unknown) {
-            setFailure(error instanceof Error ? error.message : String(error));
-        } finally {
-            setIsLoading(false);
-        }
+    const actions = useActions();
+    const { captureException } = useTelemetry();
+    const [uses, setUses] = createSignal<readonly PaletteUse[]>([], { ownedWrite: true });
+    const store = (next: readonly PaletteUse[]) => {
+        setUses(next);
+        write(environment.storage, next, captureException);
     };
 
-    // open on the key combinations and on the event other parts of the site dispatch
-    const shortcut = { preventDefault: true, ignoreWithinInputs: true, anyOrder: true };
-    createShortcut(
-        Shortcut.keys("mod+k", Shortcut.isCommand(navigator.userAgent)),
-        () => void open(),
-        shortcut,
-    );
-    createShortcut(
-        Shortcut.keys("/", Shortcut.isCommand(navigator.userAgent)),
-        () => void open(),
-        shortcut,
-    );
-    createEventListener(
-        () => document,
-        actionEvents.open,
-        () => void open(),
-    );
-
-    // read the platform for shortcut labels
+    // read the uses and load the site's search entries once the page settles
+    const [entries, setEntries] = createSignal(siteSearchEntries, { ownedWrite: true });
+    const [isPending, setPending] = createSignal(true, { ownedWrite: true });
     onSettled(() => {
-        setIsMac(Shortcut.isCommand(navigator.userAgent));
+        setUses(read(environment.storage, captureException));
+        void loadSearchEntries(environment.network)
+            .then((loaded) => setEntries([...siteSearchEntries, ...loaded]))
+            .catch((error: unknown) => captureException(error, { tags: { feature: "search" } }))
+            .finally(() => setPending(false));
     });
 
-    // enter a submenu with a fresh search, or go back to the root
-    const enter = (next: Menu): void => {
-        setMenu(next);
-        setQuery("");
+    // go to each entry of this page, and each page and section of the site
+    const sections: PaletteGroup = {
+        id: "sections",
+        title: "On this page",
+        items: () =>
+            readSections().map(({ id, heading, partOfSpeech }) =>
+                place(`#${id}`, heading, partOfSpeech, hash, actions),
+            ),
     };
-
-    // run the chosen action: open its menu, copy, set the theme, dispatch or follow it
-    const choose = async (action: Action): Promise<void> => {
-        const { effect } = action;
-        if (effect.kind === "menu") {
-            enter(effect.menu);
-        } else if (effect.kind === "copy") {
-            await navigator.clipboard.writeText(effect.text);
-            setCopied(action.id);
-            clock.setTimeout(() => setIsOpen(false), COPIED_TIME);
-        } else if (effect.kind === "appearance") {
-            properties.appearance.setAppearance(effect.appearance);
-            setIsOpen(false);
-        } else if (effect.kind === "dispatch") {
-            setIsOpen(false);
-            document.dispatchEvent(new CustomEvent(effect.event));
-        } else {
-            setIsOpen(false);
-            setRecent(writeRecent(action, recent(), environment.storage));
-            follow(effect.href);
-        }
-    };
-
-    // follow a destination: a section in place, a site route, or another site in a new tab
-    const follow = (href: string): void => {
-        if (href.startsWith("#")) {
-            present(document.getElementById(href.slice(1)), `section ${href}`).scrollIntoView({
-                behavior: "smooth",
-            });
-        } else if (href.startsWith("/")) {
-            environment.navigation.assign(href);
-        } else {
-            window.open(href, "_blank", "noopener,noreferrer");
-        }
+    const pages: PaletteGroup = {
+        id: "pages",
+        title: "Pages",
+        items: () =>
+            entries().map((entry) => ({
+                ...place(
+                    entry.route,
+                    entry.title,
+                    entry.kind === "section" ? entry.context : entry.route,
+                    entry.kind === "section" ? hash : fileText,
+                    actions,
+                ),
+                keywords: [entry.text],
+            })),
+        isPending,
     };
 
     return (
         <>
-            <Button isIconOnly variant="ghost" aria-label="Search" onClick={() => void open()}>
+            <Button
+                isIconOnly
+                variant="ghost"
+                aria-label="Search"
+                onClick={(event) => actions.start(palette, event.currentTarget)}
+            >
                 <Icon icon={magnifyingGlass} xstyle={styles.icon} />
             </Button>
-
-            <CommandDialog
-                open={isOpen()}
-                onOpenChange={setIsOpen}
-                title="Search Destack"
-                description="Search pages, sections, and actions"
-                shouldFilter={false}
-                loop
-                onKeyDown={(event) => {
-                    // go back to the root on Backspace in an empty submenu search
-                    if (event.key === "Backspace" && query() === "" && menu() !== "root") {
-                        event.preventDefault();
-                        enter("root");
-                    }
-                }}
-            >
-                {/* name the submenu above its search */}
-                <Show when={menu() !== "root" ? menu() : undefined}>
-                    {(submenu) => (
-                        <span {...style.attrs(styles.crumbs)}>
-                            <button
-                                type="button"
-                                onClick={() => enter("root")}
-                                {...style.attrs(styles.crumb)}
-                            >
-                                {menuTitles.root}
-                            </button>
-                            <Icon icon={caretRight} xstyle={styles.crumbCaret} />
-                            <span {...style.attrs(styles.crumb, styles.crumbOn)}>
-                                {menuTitles[submenu()]}
-                            </span>
-                        </span>
-                    )}
-                </Show>
-                <CommandInput
-                    value={query()}
-                    onValueChange={setQuery}
-                    placeholder={
-                        menu() === "root"
-                            ? "What do you need?"
-                            : `Search ${menuTitles[menu()].toLowerCase()}…`
-                    }
-                    xstyle={styles.input}
-                />
-
-                {/* list the results */}
-                <CommandList xstyle={styles.list}>
-                    {/* show the index loading */}
-                    <Show when={isLoading() && query() !== ""}>
-                        <CommandLoading>Loading search…</CommandLoading>
-                    </Show>
-
-                    {/* show the index failing to load */}
-                    <Show when={failure()}>
-                        {(message) => (
-                            <p role="alert" {...style.attrs(styles.failure)}>
-                                {message()}
-                            </p>
-                        )}
-                    </Show>
-
-                    {/* say what matched nothing, else list the groups */}
-                    <CommandEmpty>No results for “{query()}”</CommandEmpty>
-                    <For each={groups()}>
-                        {([heading, matches]) => (
-                            <CommandGroup>
-                                <CommandGroupLabel>
-                                    <span {...style.attrs(styles.heading)}>{heading}</span>
-                                </CommandGroupLabel>
-                                <For each={matches}>
-                                    {(match) => (
-                                        <Row
-                                            match={match}
-                                            isMac={isMac()}
-                                            isCopied={copied() === match.action.id}
-                                            isCurrent={
-                                                match.action.effect.kind === "appearance" &&
-                                                match.action.effect.appearance ===
-                                                    properties.appearance.appearance()
-                                            }
-                                            onChoose={(action) => void choose(action)}
-                                        />
-                                    )}
-                                </For>
-                            </CommandGroup>
-                        )}
-                    </For>
-                </CommandList>
-
-                {/* show the keys the palette answers to */}
-                <footer {...style.attrs(text.xs, styles.footer)}>
-                    <span {...style.attrs(styles.hint)}>
-                        <Kbd>↑</Kbd>
-                        <Kbd>↓</Kbd>
-                        Navigate
-                    </span>
-                    <span {...style.attrs(styles.hint)}>
-                        <Kbd>↵</Kbd>
-                        Open
-                    </span>
-                    <Show when={menu() !== "root"}>
-                        <span {...style.attrs(styles.hint)}>
-                            <Kbd>⌫</Kbd>
-                            Back
-                        </span>
-                    </Show>
-                    <span {...style.attrs(styles.hint, styles.hintEnd)}>
-                        <Kbd>Esc</Kbd>
-                        Close
-                    </span>
-                </footer>
-            </CommandDialog>
+            <ActionPalette
+                title="Destack"
+                uses={uses()}
+                onUsesChange={store}
+                groups={[sections, pages]}
+            />
         </>
     );
 }
 
-/** Draw one row: its icon, its label and quiet line, and its key, menu caret or check. */
-function Row(properties: {
-    match: ActionMatch;
-    isMac: boolean;
-    isCopied: boolean;
-    isCurrent: boolean;
-    onChoose: (action: Action) => void;
-}) {
-    // read the action, and show a content match's excerpt in place of its route
-    const action = () => properties.match.action;
-    const isContent = () => action().kind === "page" || action().kind === "section";
-    const detail = () =>
-        isContent() && properties.match.excerpt !== "" ? properties.match.excerpt : action().detail;
-
-    return (
-        <CommandItem
-            value={action().id}
-            onSelect={() => properties.onChoose(action())}
-            xstyle={styles.row}
-        >
-            <Icon icon={action().icon} xstyle={styles.kind} />
-            <span {...style.attrs(styles.body)}>
-                <span {...style.attrs(text.sm, styles.label)}>
-                    <Highlight text={action().label} />
-                </span>
-                <Show when={detail() !== ""}>
-                    <Detail
-                        text={detail()}
-                        isCode={!(isContent() && properties.match.excerpt !== "")}
-                    />
-                </Show>
-            </span>
-            <span {...style.attrs(styles.end)}>
-                {properties.isCopied ? (
-                    <span {...style.attrs(text.xs, styles.copied)}>
-                        <Icon icon={check} xstyle={styles.endIcon} />
-                        Copied
-                    </span>
-                ) : properties.isCurrent ? (
-                    <Icon icon={check} xstyle={styles.endIcon} />
-                ) : action().effect.kind === "menu" ? (
-                    <Icon icon={caretRight} xstyle={styles.endIcon} />
-                ) : action().keybinding === undefined ? undefined : (
-                    <Kbd>{Shortcut.format(action().keybinding ?? "", properties.isMac)}</Kbd>
-                )}
-            </span>
-        </CommandItem>
-    );
-}
-
-/** Draw a row's quiet line: a route or version in code, or an excerpt in prose. */
-function Detail(properties: { text: string; isCode: boolean }) {
-    return (
-        <span {...style.attrs(text.xs, styles.detail, properties.isCode && styles.detailCode)}>
-            <Highlight text={properties.text} />
-        </span>
-    );
-}
-
-/** Read the current page's formats, which the reader advertises on its article. */
-function currentPageSource(): PageFormats | undefined {
-    // find the advertised page source, none on pages without one
-    const element = document.querySelector<HTMLElement>("[data-page-source]");
-    if (element === null) {
-        return undefined;
-    }
-
-    // fail when the advertised routes are incomplete
-    const markdownRoute = element.dataset["markdownRoute"];
-    const textRoute = element.dataset["textRoute"];
-    if (markdownRoute === undefined || textRoute === undefined) {
-        throw new Error("page source routes are missing");
-    }
-
-    return { markdownRoute, textRoute };
+/** List a place the go action opens, by its address. */
+function place(
+    href: string,
+    title: string,
+    subtitle: string,
+    icon: IconDrawing,
+    actions: ActionRegistry,
+): PaletteItem {
+    return {
+        id: href,
+        title,
+        subtitle,
+        icon,
+        actions: [{ id: "go", title, run: () => actions.start(go, null, { href }) }],
+    };
 }
 
 /** Read the current page's entries: each anchor, its part of speech, and its heading. */
-function currentSections(): readonly PageSection[] {
+function readSections() {
     return [...document.querySelectorAll<HTMLElement>("header[id]:has(> h1, > h2)")].map(
         (header) => ({
             id: header.id,
@@ -410,35 +123,39 @@ function currentSections(): readonly PageSection[] {
     );
 }
 
-/** Read the recently opened actions, none where storage is empty or refused. */
-function readRecent(storage: BrowserEnvironment["storage"]): readonly string[] {
+/** Read the visitor's palette uses, none where storage refuses them. */
+function read(
+    storage: BrowserEnvironment["storage"],
+    report: (error: unknown) => void,
+): readonly PaletteUse[] {
+    // report storage the browser blocks, rethrowing every other failure
     try {
-        const stored: unknown = JSON.parse(storage.getItem(RECENT_KEY) ?? "[]");
+        return schema.array(PaletteUse).parse(JSON.parse(storage.getItem(USES_KEY) ?? "[]"));
+    } catch (error) {
+        if (!(error instanceof DOMException)) {
+            throw error;
+        }
+        report(error);
 
-        return schema.array(schema.string()).parse(stored);
-    } catch {
         return [];
     }
 }
 
-/** Put a followed page first among the recent ones, and store them where storage allows. */
-function writeRecent(
-    action: Action,
-    recent: readonly string[],
+/** Store the visitor's palette uses, where storage allows. */
+function write(
     storage: BrowserEnvironment["storage"],
-): readonly string[] {
-    // keep pages and sections only, sections of this page drop out on others
-    const next =
-        action.kind === "page" || action.kind === "section"
-            ? [action.id, ...recent.filter((id) => id !== action.id)].slice(0, RECENT_LIMIT)
-            : recent;
+    uses: readonly PaletteUse[],
+    report: (error: unknown) => void,
+): void {
+    // report storage the browser blocks or fills up, rethrowing every other failure
     try {
-        storage.setItem(RECENT_KEY, JSON.stringify(next));
-    } catch {
-        // keep the list for this visit where storage refuses
+        storage.setItem(USES_KEY, JSON.stringify(uses));
+    } catch (error) {
+        if (!(error instanceof DOMException)) {
+            throw error;
+        }
+        report(error);
     }
-
-    return next;
 }
 
 /** The palette styles. */
@@ -446,123 +163,5 @@ const styles = style.create({
     icon: {
         width: "20px",
         height: "20px",
-    },
-
-    // search
-    crumbs: {
-        alignItems: "center",
-        display: "flex",
-        gap: space[1],
-        paddingBlockStart: space[3],
-        paddingInline: space[4],
-    },
-    crumb: {
-        backgroundColor: color.muted,
-        borderRadius: radius[1],
-        borderWidth: 0,
-        color: color.mutedForeground,
-        cursor: "pointer",
-        fontSize: typeScale.label,
-        paddingBlock: "0.125rem",
-        paddingInline: space[2],
-    },
-    crumbOn: {
-        color: color.foreground,
-        cursor: "default",
-    },
-    crumbCaret: {
-        color: color.mutedForeground,
-        height: "0.75rem",
-        width: "0.75rem",
-    },
-    input: {
-        fontSize: typeScale.lead,
-    },
-
-    // results
-    list: {
-        paddingBlock: space[2],
-        paddingInline: space[2],
-    },
-    heading: {
-        color: color.mutedForeground,
-        display: "block",
-        fontSize: typeScale.label,
-        fontWeight: weight.regular,
-        paddingBlockStart: space[2],
-    },
-    row: {
-        backgroundColor: { default: "transparent", ":is([data-highlighted])": color.muted },
-        color: color.foreground,
-        columnGap: space[3],
-        minHeight: "2.75rem",
-        paddingBlock: space[2],
-        paddingInline: space[3],
-    },
-    kind: {
-        color: color.mutedForeground,
-        flexShrink: 0,
-        height: "1.125rem",
-        width: "1.125rem",
-    },
-    body: {
-        display: "grid",
-        flexGrow: 1,
-        minWidth: 0,
-    },
-    label: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-    },
-    detail: {
-        color: color.mutedForeground,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-    },
-    detailCode: {
-        fontFamily: font.code,
-    },
-    end: {
-        alignItems: "center",
-        color: color.mutedForeground,
-        display: "flex",
-        flexShrink: 0,
-        marginInlineStart: "auto",
-    },
-    endIcon: {
-        height: "1rem",
-        width: "1rem",
-    },
-    copied: {
-        alignItems: "center",
-        color: swatch.accentSolid,
-        display: "flex",
-        gap: space[1],
-    },
-    failure: {
-        color: swatch.destructiveSolid,
-        padding: space[3],
-    },
-
-    // keys
-    footer: {
-        borderTopColor: color.border,
-        borderTopStyle: "solid",
-        borderTopWidth: stroke.border,
-        color: color.mutedForeground,
-        display: "flex",
-        gap: space[4],
-        paddingBlock: space[2],
-        paddingInline: space[4],
-    },
-    hint: {
-        alignItems: "center",
-        display: "flex",
-        gap: space[1],
-    },
-    hintEnd: {
-        marginInlineStart: "auto",
     },
 });

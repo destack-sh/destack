@@ -2,10 +2,19 @@ import { measure } from "../../layout/measure.stylex";
 import { color, font, motion, stroke } from "@destack/theme/tokens.stylex";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { createMemo, createSignal, For, type JSX, onSettled, useEnvironment } from "@destack/view";
+import {
+    createMemo,
+    createSignal,
+    For,
+    type JSX,
+    onCleanup,
+    onSettled,
+    useActions,
+    useEnvironment,
+} from "@destack/view";
 
 import { Level, TRAVEL } from "../../effect/level";
-import { actionEvents } from "../../layout/action";
+import { switchStack } from "../../layout/action";
 import { lattice } from "../../layout/lattice.stylex";
 import { Crossfade } from "../figure/crossfade";
 import { Label } from "../entry/label";
@@ -27,7 +36,6 @@ import { palette } from "../../palette.stylex";
 import { media } from "@destack/style/media.stylex";
 import { screen } from "../../layout/screen.stylex";
 import { isMotionReduced } from "@destack/view/motion";
-import { createEventListener } from "@destack/view/primitives/event-listener";
 import { makeIntersectionObserver } from "@destack/view/primitives/intersection-observer";
 import { makeResizeObserver } from "@destack/view/primitives/resize-observer";
 import { makeTimer, Timeout } from "@destack/view/primitives/timer";
@@ -454,11 +462,11 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
         step();
     };
 
-    // flip the stack whenever the page's switch asks for it
-    createEventListener(
-        () => document,
-        actionEvents.switchStack,
-        () => flip(() => select(isOpen() ? "today" : "destack"), environment.display),
+    // flip the stack by the switch action
+    onCleanup(
+        useActions().handle(switchStack, {
+            run: () => flip(() => select(isOpen() ? "today" : "destack"), environment.display),
+        }),
     );
 
     // rest the divide on its row, and again through resizes

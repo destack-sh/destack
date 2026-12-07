@@ -4,13 +4,20 @@ import { Icon } from "@destack/ui/icon";
 import arrowUp from "@destack/icon/phosphor/arrow-up";
 import list from "@destack/icon/phosphor/list";
 import { Button } from "@destack/ui/button";
-import { createEffect, createMemo, createSignal, onSettled, untrack } from "@destack/view";
+import {
+    createEffect,
+    createMemo,
+    createSignal,
+    onSettled,
+    untrack,
+    useActions,
+} from "@destack/view";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
 import { Timeout } from "@destack/view/primitives/timer";
 import { isMotionReduced } from "@destack/view/motion";
 import { palette } from "../../palette.stylex";
 
-import { actionEvents } from "../../layout/action";
+import { openMenu, switchStack } from "../../layout/action";
 import { Syllables } from "./entry";
 import { media } from "@destack/style/media.stylex";
 import { typeScale } from "../../layout/type.stylex";
@@ -35,6 +42,7 @@ export function StackSwitch(properties: {
     isHinted?: boolean;
 }) {
     // leave phones to the bottom bar's switch
+    const actions = useActions();
     const isInLabel = () => properties.place === "label";
 
     return (
@@ -50,7 +58,7 @@ export function StackSwitch(properties: {
                 onToggle={() => {
                     // flip the figures' rebuilt pieces in from now on and switch every figure
                     document.documentElement.dataset["switched"] = "";
-                    document.dispatchEvent(new CustomEvent(actionEvents.switchStack));
+                    actions.start(switchStack, null);
                 }}
             />
         </span>
@@ -157,6 +165,7 @@ export function Toggle(properties: {
 /** Hold the bottom bar below the thumb index's widths, from the first figure to the footer. */
 export function BottomBar(properties: { isOpen: boolean }) {
     // find where the figures start and where the page ends, once the page is drawn
+    const actions = useActions();
     let bar: HTMLDivElement | undefined;
     const [first, setFirst] = createSignal<Element>();
     const [footer, setFooter] = createSignal<Element>();
@@ -197,7 +206,7 @@ export function BottomBar(properties: { isOpen: boolean }) {
                 variant="ghost"
 
                 aria-label="Menu"
-                onClick={() => document.dispatchEvent(new CustomEvent(actionEvents.openMenu))}
+                onClick={() => actions.start(openMenu, null)}
             >
                 <Icon icon={list} xstyle={styles.barIcon} />
             </Button>
