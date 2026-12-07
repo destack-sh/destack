@@ -1,5 +1,10 @@
 import { PackageModule } from "@destack/package";
-import { BuildManifest, MANIFEST_FORMAT, ModuleResolution } from "@destack/package/manifest";
+import {
+    BuildManifest,
+    MANIFEST_FORMAT,
+    ModuleResolution,
+    type PackageOutput,
+} from "@destack/package/manifest";
 import { Digest, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -54,6 +59,21 @@ const MODULES: ReadonlyMap<Digest, string> = new Map([
     [EFFECTFUL, 'console.log("effectful");\nexport const effect = 1;\n'],
     [PURE, 'console.log("pure");\nexport const unused = 1;\n'],
 ]);
+
+/** Describe a browser output whose one export imports a stylesheet and an asset. */
+function outputOf(stylesheet: string, asset: string): PackageOutput {
+    return {
+        runtime: "browser",
+        emit: true,
+        workloads: {},
+        views: {},
+        directory: "output/browser",
+        exports: {
+            ".": { path: "index.js", imports: [], stylesheets: [stylesheet], assets: [asset] },
+        },
+        peers: {},
+    };
+}
 
 test("drop pure unused imports", async () => {
     // resolve an image whose root imports two packages, using none of their exports
@@ -201,4 +221,55 @@ test("bundle the package modules of all but the root", async () => {
         imports: bundle.chunks.flatMap((chunk) => chunk.imports),
         isBundled: bundle.chunks.some((chunk) => chunk.code.includes(`"${DEPENDENCY_ID}"`)),
     }).toEqual({ imports: [ROOT_PACKAGE], isBundled: true });
+});
+
+test("copy other builds' stylesheets and assets", async () => {
+    // resolve an image whose root imports a library, each export with a stylesheet and a font
+    const crypto = testHost().crypto;
+    const root = outputOf("own.css", "own.woff2");
+    const manifests = new Map([
+        [ROOT, { ...MANIFEST, outputs: { browser: root } }],
+        [
+            PURE,
+            { ...MANIFEST, outputs: { browser: outputOf("style/prose.css", "font/plex.woff2") } },
+        ],
+    ]);
+    const resolution = await ModuleResolution.of(
+        {
+            imports: { library: `${PREFIXES.builds}${PURE}/index.js` },
+            scopes: { [`${PREFIXES.builds}${PURE}/`]: {} },
+        },
+        ROOT,
+        PREFIXES,
+        async (build) => manifests.get(build) ?? MANIFEST,
+        async (build) => build,
+        crypto,
+    );
+
+    // read the root importing the library, and the library's files
+    const files = new Map([
+        [resolution.url(ROOT, "index.js"), 'import "library";\n'],
+        [resolution.url(PURE, "index.js"), "export {};\n"],
+        [resolution.url(PURE, "style/prose.css"), "@font-face { src: url(../font/plex.woff2); }"],
+        [resolution.url(PURE, "font/plex.woff2"), "font"],
+    ]);
+    const linked = await BuildLink.files(resolution, ROOT, root, {
+        load: async (url) => (url.endsWith(".js") ? files.get(url) : undefined),
+        asset: async (url) => new TextEncoder().encode(files.get(url)),
+    });
+
+    // keep the root's own files in place, and copy the library's below its build
+    const below = `output/browser/asset/${PURE}`;
+    expect({
+        entries: Object.fromEntries(linked.entries),
+        copies: linked.assets.map((asset) => asset.path),
+    }).toEqual({
+        entries: {
+            "index.js": {
+                stylesheets: ["own.css", `${below}/style/prose.css`],
+                assets: ["own.woff2", `${below}/font/plex.woff2`],
+            },
+        },
+        copies: [`${below}/style/prose.css`, `${below}/font/plex.woff2`],
+    });
 });

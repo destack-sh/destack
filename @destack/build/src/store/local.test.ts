@@ -79,7 +79,14 @@ async function written(
                 workloads: {},
                 views: {},
                 directory: "src",
-                exports: { ".": { path: "src/answer.ts", imports: Object.keys(requires) } },
+                exports: {
+                    ".": {
+                        path: "src/answer.ts",
+                        imports: Object.keys(requires),
+                        stylesheets: [],
+                        assets: [],
+                    },
+                },
                 peers: {},
             },
         },

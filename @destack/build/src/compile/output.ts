@@ -64,7 +64,7 @@ import {
 } from "./asset.ts";
 import { transformPlugins } from "./extension.ts";
 import { BuildWatch, type BuildWatchOutput } from "./watch.ts";
-import { BundleRecorder } from "./recorder.ts";
+import { BundleRecorder, type ChunkFiles } from "./recorder.ts";
 
 /** The directory of the chunks entries share, below an output's directory. */
 const CHUNK_DIRECTORY = "chunk";
@@ -285,7 +285,7 @@ export class ModuleOutput implements Compilation {
         const compiled = this.#createBuild();
         const entries = await this.#readEntries(compiled);
         if (entries === undefined) {
-            this.#recordExports(compiled);
+            this.#recordExports(compiled, [], new Map());
 
             return compiled;
         }
@@ -313,7 +313,7 @@ export class ModuleOutput implements Compilation {
                 ? await runVite(this.#configuration(compiled, plugins, input))
                 : await runRolldown(await this.#serverOptions(compiled, plugins, input));
 
-        return this.#finish(generated, compiled, importedStylesheets(generated));
+        return this.#finish(generated, compiled, importedFiles(generated));
     }
 
     /** Take the newest output of the warm bundle, started once, into a build directory. */
@@ -324,10 +324,7 @@ export class ModuleOutput implements Compilation {
         entries: readonly string[],
     ): Promise<OutputBuild> {
         // take the newest output of the warm bundle
-        const [watch, { generated, modules, stylesheets }] = await this.#latest(
-            dependencies,
-            entries,
-        );
+        const [watch, { generated, modules, chunks }] = await this.#latest(dependencies, entries);
 
         // keep the files of the modules still in the graph, the sources retained and the assets copied
         const { recorded, sources } = watch;
@@ -353,7 +350,7 @@ export class ModuleOutput implements Compilation {
         compiled.npm = new Set(recorded.npm);
         compiled.facades = new Map(recorded.facades);
 
-        return this.#finish(generated, compiled, stylesheets);
+        return this.#finish(generated, compiled, chunks);
     }
 
     /** Take the warm bundle's newest output, starting a bundle when none runs or one restyled. */
@@ -493,7 +490,7 @@ export class ModuleOutput implements Compilation {
             throw BuildError.of("INVARIANT_BROKEN", "vite built without its bundler options");
         }
         recorder.clear();
-        const first = { generated, modules, stylesheets: importedStylesheets(generated) };
+        const first = { generated, modules, chunks: importedFiles(generated) };
         const watch = await BuildWatch.start(
             options,
             output,
@@ -542,15 +539,15 @@ export class ModuleOutput implements Compilation {
     #finish(
         generated: readonly (OutputChunk | OutputAsset)[],
         compiled: OutputBuild,
-        stylesheets: ReadonlyMap<string, readonly string[]>,
+        chunks: ReadonlyMap<string, ChunkFiles>,
     ): OutputBuild {
         // map authored and emitted entries to generated files
         this.#collect(generated, compiled);
         this.#exportEntries(generated, compiled.exported, compiled.facades);
 
         // let each extension describe the compiled output's workloads and views, then record the exports' imports
-        this.#describeOutput(generated, compiled, stylesheets);
-        this.#recordExports(compiled);
+        this.#describeOutput(generated, compiled, chunks);
+        this.#recordExports(compiled, generated, chunks);
 
         return compiled;
     }
@@ -585,14 +582,21 @@ export class ModuleOutput implements Compilation {
     #describeOutput(
         generated: readonly (OutputChunk | OutputAsset)[],
         compiled: OutputBuild,
-        stylesheets: ReadonlyMap<string, readonly string[]>,
+        chunks: ReadonlyMap<string, ChunkFiles>,
     ): void {
         // expose the exports, and the declarations and stylesheets of each entrypoint
         const bundle: Bundle = {
             exports: compiled.exported,
             declarations: (entrypoint) => this.#declarationsOf(entrypoint, compiled),
-            stylesheets: (entrypoint) =>
-                this.#stylesheetsOf(entrypoint, generated, compiled, stylesheets),
+            stylesheets: (entrypoint) => [
+                ...this.#filesOf(
+                    entrypoint,
+                    compiled.exported[entrypoint],
+                    generated,
+                    compiled,
+                    chunks,
+                ).stylesheets,
+            ],
         };
 
         // merge each extension's description into the output
@@ -601,12 +605,24 @@ export class ModuleOutput implements Compilation {
         }
     }
 
-    /** Record each export's emitted file with the dependency specifiers its chunks import. */
-    #recordExports(compiled: OutputBuild): void {
+    /** Record each export's emitted file with the specifiers and files its chunks import. */
+    #recordExports(
+        compiled: OutputBuild,
+        generated: readonly (OutputChunk | OutputAsset)[],
+        chunks: ReadonlyMap<string, ChunkFiles>,
+    ): void {
         // walk a module entry's chunks, and record no imports of a stylesheet or a page
         for (const [name, path] of Object.entries(compiled.exported)) {
-            const imports = compiled.facades.has(name) ? this.#importsOf(name, path, compiled) : [];
-            compiled.output.exports[name] = { path, imports };
+            const isModule = compiled.facades.has(name);
+            const files = isModule
+                ? this.#filesOf(name, path, generated, compiled, chunks)
+                : { stylesheets: [], assets: [] };
+            compiled.output.exports[name] = {
+                path,
+                imports: isModule ? this.#importsOf(name, path, compiled) : [],
+                stylesheets: [...files.stylesheets],
+                assets: [...files.assets],
+            };
         }
 
         // record each command's emitted module with its imports, requiring it generated
@@ -616,7 +632,13 @@ export class ModuleOutput implements Compilation {
             if (path === undefined) {
                 throw BuildError.of("INVARIANT_BROKEN", `missing generated command: '${command}'`);
             }
-            bins[command] = { path, imports: this.#importsOf(command, path, compiled) };
+            const files = this.#filesOf(command, path, generated, compiled, chunks);
+            bins[command] = {
+                path,
+                imports: this.#importsOf(command, path, compiled),
+                stylesheets: [...files.stylesheets],
+                assets: [...files.assets],
+            };
         }
         if (Object.keys(bins).length > 0) {
             compiled.output.bins = bins;
@@ -1150,16 +1172,16 @@ export class ModuleOutput implements Compilation {
         });
     }
 
-    /** List the stylesheets an entry's chunks import, statically or on demand, once each. */
-    #stylesheetsOf(
+    /** List the stylesheets and assets an entry's chunks import, statically or on demand. */
+    #filesOf(
         entrypoint: string,
+        emitted: string | undefined,
         generated: readonly (OutputChunk | OutputAsset)[],
         compiled: OutputBuild,
-        imported: ReadonlyMap<string, readonly string[]>,
-    ): string[] {
+        imported: ReadonlyMap<string, ChunkFiles>,
+    ): ChunkFiles {
         // start from the entry's chunk
         const directory = `${compiled.output.directory}/`;
-        const emitted = compiled.exported[entrypoint];
         if (emitted === undefined) {
             throw BuildError.of("INVARIANT_BROKEN", `no emitted entrypoint: '${entrypoint}'`);
         }
@@ -1167,22 +1189,27 @@ export class ModuleOutput implements Compilation {
             generated.flatMap((entry) => (entry.type === "chunk" ? [[entry.fileName, entry]] : [])),
         );
 
-        // collect each reached chunk's stylesheets, following its imports
+        // collect each reached chunk's files, following its imports
         const pending = [emitted.slice(directory.length)];
         const visited = new Set<string>();
         const stylesheets = new Set<string>();
+        const assets = new Set<string>();
         for (let file = pending.shift(); file !== undefined; file = pending.shift()) {
             const chunk = chunks.get(file);
+            const files = imported.get(file);
             if (chunk !== undefined && !visited.has(file)) {
                 visited.add(file);
-                for (const stylesheet of imported.get(file) ?? []) {
+                for (const stylesheet of files?.stylesheets ?? []) {
                     stylesheets.add(`${directory}${stylesheet}`);
+                }
+                for (const asset of files?.assets ?? []) {
+                    assets.add(`${directory}${asset}`);
                 }
                 pending.push(...chunk.imports, ...chunk.dynamicImports);
             }
         }
 
-        return [...stylesheets];
+        return { stylesheets: [...stylesheets], assets: [...assets] };
     }
 
     /** List the dependency specifiers an entry's chunks import, refusing ones nothing provides. */
@@ -1469,14 +1496,22 @@ function mergeSection<Entry>(
     }
 }
 
-/** Read the stylesheets each chunk of a full build imports, as Vite's CSS plugin records them. */
-function importedStylesheets(
+/** Read the files each chunk of a full build imports, as Vite's plugins record them. */
+function importedFiles(
     generated: readonly (OutputChunk | OutputAsset)[],
-): ReadonlyMap<string, readonly string[]> {
+): ReadonlyMap<string, ChunkFiles> {
     return new Map(
         generated.flatMap((entry) =>
             entry.type === "chunk" && entry.viteMetadata !== undefined
-                ? [[entry.fileName, [...entry.viteMetadata.importedCss]] as const]
+                ? [
+                      [
+                          entry.fileName,
+                          {
+                              stylesheets: [...entry.viteMetadata.importedCss],
+                              assets: [...entry.viteMetadata.importedAssets],
+                          },
+                      ] as const,
+                  ]
                 : [],
         ),
     );

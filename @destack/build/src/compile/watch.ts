@@ -10,7 +10,7 @@ import type {
 import { dev, type DevEngine } from "rolldown/experimental";
 import { BuildError, bundleFailureOf } from "../error/index.ts";
 import { present } from "@destack/schema";
-import type { BundleManifest, BundleRecorder, ChunkStylesheets } from "./recorder.ts";
+import type { BundleManifest, BundleRecorder, ChunkFiles } from "./recorder.ts";
 
 /** Vite's plugins that report on a whole build, which assume a full bundle a rebuild lacks. */
 const BUILD_REPORT = /^(?:vite:license|vite:ssr-manifest|native:manifest|native:reporter)/u;
@@ -21,11 +21,11 @@ export interface BuildWatchOutput {
     readonly generated: readonly (OutputChunk | OutputAsset)[];
     /** The modules of the graph, as the build that made the output left it. */
     readonly modules: readonly string[];
-    /** The stylesheets each chunk imports, by the chunk's file name. */
-    readonly stylesheets: ChunkStylesheets;
+    /** The files each chunk imports, by the chunk's file name. */
+    readonly chunks: ReadonlyMap<string, ChunkFiles>;
 }
 
-/** An engine build's output or failure, with its graph's modules and its chunks' stylesheets. */
+/** An engine build's output or failure, with its graph's modules and its chunks' files. */
 interface EngineOutput {
     /** The output or failure. */
     readonly result: RolldownOutput | Error;
@@ -145,9 +145,9 @@ export class BuildWatch implements AsyncDisposable {
         }
 
         // complete the output with the assets its chunks import
-        const stylesheets = imports?.stylesheets ?? new Map<string, readonly string[]>();
+        const chunks = imports?.chunks ?? new Map<string, ChunkFiles>();
 
-        return { generated: this.#complete(result.output, imports), modules, stylesheets };
+        return { generated: this.#complete(result.output, imports), modules, chunks };
     }
 
     /** Report whether a rebuild restyled the bundle, which only a new bundle builds right. */

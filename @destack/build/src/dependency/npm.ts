@@ -455,7 +455,7 @@ export class NpmCopy {
             exports: Object.fromEntries(
                 Object.entries(converted.exports).map(([subpath, module]) => [
                     subpath,
-                    { path: `${runtime}/${module}`, imports },
+                    { path: `${runtime}/${module}`, imports, stylesheets: [], assets: [] },
                 ]),
             ),
             peers: Object.fromEntries(

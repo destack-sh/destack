@@ -27,7 +27,7 @@ import type { LocalBuildStore } from "../store/local.ts";
 const MODULE_SUFFIX = ".mjs";
 
 /** The format of a link's cache entry, bumped whenever linking changes. */
-const LINK_FORMAT = 17;
+const LINK_FORMAT = 19;
 
 /** The directory of a bundle's assets, below its browser output's. */
 const ASSET_DIRECTORY = "asset";
@@ -68,6 +68,14 @@ export interface BundleChunk {
     readonly imports: readonly string[];
     /** The chunks and external specifiers it imports dynamically. */
     readonly dynamicImports: readonly string[];
+}
+
+/** The files of a bundle's entries: each entry's own, and the copies of other builds' ones. */
+export interface BundleFiles {
+    /** The stylesheets and assets of other builds, copied beside the chunks. */
+    readonly assets: readonly BundleAsset[];
+    /** The stylesheets and assets each export and view entry reaches, by its emitted file. */
+    readonly entries: ReadonlyMap<string, { stylesheets: string[]; assets: string[] }>;
 }
 
 /** A file a bundle emits beside its chunks. */
@@ -307,15 +315,73 @@ export class BuildLink {
             return bundled;
         });
 
+        // link each entry's files, its own and those of the modules bundled into it
+        const files = await BuildLink.files(resolution, value.root, output, reading);
+
         // write the linked build and cache it with the packages its bundle imports
         const requires = await BuildLink.#ranges(value, bundle, root, store);
         const bundled = await scope.span("destack.bundle.write", {}, () =>
-            BuildLink.#write(root, output, bundle, requires, store),
+            BuildLink.#write(root, output, bundle, files, requires, store),
         );
         const imports = bundle.packages();
         await store.cache.set(key, { kind: "link", manifest: bundled, imports });
 
         return await store.putImage(BuildLink.#rooted(value, bundled, imports, root.manifest));
+    }
+
+    /** List each entry's stylesheets and assets, copying those of other builds into the bundle. */
+    static async files(
+        resolution: ModuleResolution,
+        root: Digest,
+        output: PackageOutput,
+        reading: Pick<BuildLinkOptions, "load" | "asset">,
+    ): Promise<BundleFiles> {
+        // start each export and view entry from its own files
+        const copies = new Map<string, BundleAsset>();
+        const entries = new Map<string, { stylesheets: string[]; assets: string[] }>();
+        const owned = [
+            ...Object.values(output.exports).map((each) => [each.path, each] as const),
+            ...Object.values(output.views).map(
+                (view) => [view.entrypoint, { stylesheets: view.stylesheets, assets: [] }] as const,
+            ),
+        ];
+        for (const [path, own] of owned) {
+            const entry = entries.get(path) ?? { stylesheets: [], assets: [] };
+            entries.set(path, {
+                stylesheets: [...new Set([...entry.stylesheets, ...own.stylesheets])],
+                assets: [...new Set([...entry.assets, ...own.assets])],
+            });
+        }
+
+        // copy the files of other builds each entry imports, statically or on demand
+        for (const [path, entry] of entries) {
+            const links = await resolution.links(resolution.url(root, path), reading.load);
+            for (const [urls, list] of [
+                [links.stylesheets, entry.stylesheets],
+                [links.assets, entry.assets],
+            ] as const) {
+                for (const url of urls) {
+                    const copy = await BuildLink.#copy(resolution, url, output, reading);
+                    copies.set(copy.path, copy);
+                    list.push(copy.path);
+                }
+            }
+        }
+
+        return { assets: [...copies.values()], entries };
+    }
+
+    /** Copy another build's file below its build's directory, so its relative references hold. */
+    static async #copy(
+        resolution: ModuleResolution,
+        url: string,
+        output: PackageOutput,
+        reading: Pick<BuildLinkOptions, "asset">,
+    ): Promise<BundleAsset> {
+        const { build, path } = present(resolution.locate(url), `file '${url}'`);
+        const source = present(await reading.asset(url), `file '${path}' of '${build}'`);
+
+        return { path: `${output.directory}/${ASSET_DIRECTORY}/${build}/${path}`, source };
     }
 
     /** Report whether a path holds a module or source map of an output. */
@@ -459,6 +525,7 @@ export class BuildLink {
         root: BuildReader,
         output: PackageOutput,
         bundle: BuildLink,
+        files: BundleFiles,
         requires: Readonly<Record<string, string>>,
         store: LocalBuildStore,
     ): Promise<Digest> {
@@ -475,7 +542,7 @@ export class BuildLink {
 
         // write the assets, chunks and exports
         const encoder = new TextEncoder();
-        for (const asset of bundle.assets) {
+        for (const asset of [...bundle.assets, ...files.assets]) {
             await written.write(asset.path, asset.source);
         }
         for (const chunk of bundle.chunks) {
@@ -487,16 +554,32 @@ export class BuildLink {
         const exports = Object.fromEntries(
             Object.entries(output.exports).map(([name, exported]) => [
                 name,
-                { path: exported.path, imports: bundle.externals(exported.path) },
+                {
+                    path: exported.path,
+                    imports: bundle.externals(exported.path),
+                    ...present(files.entries.get(exported.path), `the files of export '${name}'`),
+                },
             ]),
         );
 
         // finish the build with the root's lists
         const { manifest } = root;
+        const views = Object.fromEntries(
+            Object.entries(output.views).map(([name, view]) => [
+                name,
+                {
+                    ...view,
+                    stylesheets: present(
+                        files.entries.get(view.entrypoint),
+                        `the files of view '${name}'`,
+                    ).stylesheets,
+                },
+            ]),
+        );
         const outputs = Object.fromEntries(
             Object.entries(manifest.outputs).map(([name, each]) => [
                 name,
-                each.directory === output.directory ? { ...each, exports } : each,
+                each.directory === output.directory ? { ...each, exports, views } : each,
             ]),
         );
         await written.finish({

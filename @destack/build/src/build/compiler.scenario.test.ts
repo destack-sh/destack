@@ -863,7 +863,9 @@ test("compile commands", async () => {
         outputs: { bun: { kind: "module", runtime: "bun" } },
     });
     const bins = built.manifest.outputs["bun"]?.bins;
-    expect(bins).toEqual({ greet: { path: "output/bun/src/main.js", imports: [] } });
+    expect(bins).toEqual({
+        greet: { path: "output/bun/src/main.js", imports: [], stylesheets: [], assets: [] },
+    });
     await built.writeDirectory(join(directory, "build"), files);
     const emitted = await files.readTextFile(join(directory, "build/output/bun/src/main.js"));
     expect(emitted.split("\n")[0]).toBe("#!/usr/bin/env bun");

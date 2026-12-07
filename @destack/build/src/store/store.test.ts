@@ -15,6 +15,7 @@ import {
     BuildImage,
     BuildManifest,
     BuildListCache,
+    MANIFEST_FORMAT,
 } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import type { Runtime } from "@destack/package/runtime";
@@ -120,7 +121,12 @@ function bunOutputs(
     const exports = Object.fromEntries(
         Object.entries(imports).map(([subpath, specifiers]) => [
             subpath,
-            { path: `bun/${subpath.slice(2) || "index"}.js`, imports: [...specifiers] },
+            {
+                path: `bun/${subpath.slice(2) || "index"}.js`,
+                imports: [...specifiers],
+                stylesheets: [],
+                assets: [],
+            },
         ]),
     );
     const workloads = Object.fromEntries(
@@ -1129,7 +1135,10 @@ test("refuse manifests outside the schema", async () => {
 
     // refuse both as invalid manifests, each by its digest
     expect([shaped.written, garbled.written]).toEqual([
-        invalidManifest(shaped.digest, "'formatVersion: Invalid input: expected 9'"),
+        invalidManifest(
+            shaped.digest,
+            `'formatVersion: Invalid input: expected ${MANIFEST_FORMAT}'`,
+        ),
         invalidManifest(garbled.digest, "not JSON"),
     ]);
 

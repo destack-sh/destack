@@ -14,13 +14,18 @@ const OUTSIDE = new Set(["node_modules", "output", "target", "tests"]);
 /** The test modules a package places beside its sources, which its bundle never reads. */
 const TEST_MODULE = /\.test\.[cm]?[jt]sx?$/u;
 
-/** The stylesheets each chunk of a build imports, by the chunk's file name. */
-export type ChunkStylesheets = ReadonlyMap<string, readonly string[]>;
+/** The stylesheets and other assets a chunk imports, as Vite records them. */
+export interface ChunkFiles {
+    /** The file names of the stylesheets it imports. */
+    readonly stylesheets: readonly string[];
+    /** The file names of the other assets it and its stylesheets reference, such as fonts. */
+    readonly assets: readonly string[];
+}
 
-/** A build's manifest: the stylesheets of each chunk, and every asset the chunks reference. */
+/** A build's manifest: the files of each chunk, and every asset the chunks reference. */
 export interface BundleManifest {
-    /** The stylesheets each chunk imports, by the chunk's file name. */
-    readonly stylesheets: ChunkStylesheets;
+    /** The files each chunk imports, by the chunk's file name. */
+    readonly chunks: ReadonlyMap<string, ChunkFiles>;
     /** The file names of every stylesheet and other asset the chunks reference. */
     readonly assets: ReadonlySet<string>;
 }
@@ -173,7 +178,7 @@ export class BundleRecorder {
             this.#isStale ||= taken.isTransformed;
         }
 
-        return { stylesheets: taken.imported, assets: taken.assets };
+        return { chunks: taken.imported, assets: taken.assets };
     }
 
     /** Create the plugin recording each file a worker bundle loads. */
@@ -254,17 +259,21 @@ export class BundleRecorder {
 
             return [chunk.fileName, metadata] as const;
         });
-        const stylesheets = imported.map(
-            ([file, metadata]) => [file, [...metadata.importedCss]] as const,
-        );
 
-        // read each imported asset, leaving the file URLs of earlier builds Vite's records keep
+        // read each chunk's files, leaving the file URLs of earlier builds Vite's records keep
         const resolved = build.fileUrls;
         const isEarlier = (file: string) => this.#fileUrls.has(file) && !resolved.has(file);
-        const assets = imported.flatMap(([, metadata]) => [
-            ...metadata.importedCss,
-            ...[...metadata.importedAssets].filter((file) => !isEarlier(file)),
-        ]);
+        const files = imported.map(
+            ([file, metadata]) =>
+                [
+                    file,
+                    {
+                        stylesheets: [...metadata.importedCss],
+                        assets: [...metadata.importedAssets].filter((each) => !isEarlier(each)),
+                    },
+                ] as const,
+        );
+        const assets = files.flatMap(([, each]) => [...each.stylesheets, ...each.assets]);
 
         // reach the modules from the chunks', as the engine's graph lists the modules a rebuild dropped
         const reached = new Set(chunks.flatMap((chunk) => chunk.moduleIds));
@@ -274,7 +283,7 @@ export class BundleRecorder {
             }
         }
         this.#modules = reached;
-        build.render(new Map(stylesheets), reached);
+        build.render(new Map(files), reached);
         build.include(assets);
 
         // scan the source files before the first take, whose build later scans compare with
@@ -322,8 +331,8 @@ export class BundleRecorder {
 class Render {
     /** Whether it transformed a stylesheet. */
     isTransformed: boolean;
-    /** The stylesheets each chunk imports, empty until rendered. */
-    imported: ChunkStylesheets;
+    /** The files each chunk imports, empty until rendered. */
+    imported: ReadonlyMap<string, ChunkFiles>;
     /** The file names of the assets the chunks reference. */
     readonly assets: Set<string>;
     /** The file names its chunks resolved file URLs to. */
@@ -364,7 +373,7 @@ class Render {
     }
 
     /** Fill the build with what Vite rendered. */
-    render(imported: ChunkStylesheets, modules: ReadonlySet<string>): void {
+    render(imported: ReadonlyMap<string, ChunkFiles>, modules: ReadonlySet<string>): void {
         this.imported = imported;
         this.modules = modules;
     }
