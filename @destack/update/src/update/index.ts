@@ -1,2 +1,2 @@
 export * from "./update.ts";
-export * from "./updater.ts";
+export type { Updater, UpdaterOptions } from "./updater.ts";

@@ -13,7 +13,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { Installer, type StagedRelease } from "../install/installer.ts";
 import { RELEASE_ROOT, Release, type Profile } from "../release/index.ts";
 import { UpdateError } from "../error/index.ts";
-import { Updater } from "../update/index.ts";
+import type { Updater } from "../update/index.ts";
 import { Manifest } from "../manifest/manifest.ts";
 
 /** The permissions of the installation directory and its launchers: the person's alone. */
@@ -576,6 +576,11 @@ export class Install {
         const registration = await this.record();
         const application = await this.application();
         const { running } = this.options;
+
+        // open the update client, loading it and its TUF library on first use
+        const { Updater } = await this.options.environment.scheduler.run(
+            () => import("../update/updater.ts"),
+        );
         const updater = await Updater.open({
             directory: this.directory,
             repository: this.options.repository,
