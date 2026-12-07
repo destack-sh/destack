@@ -225,14 +225,9 @@ export class LocalUniverse {
         await this.#administer((pool) => pool.create(this.stage.database, environment));
         await this.stage.record(environment);
 
-        // read the fixed keys, then build the checkout
+        // read the fixed keys
         const custody = await this.custody();
         await using stack = new AsyncDisposableStack();
-        const build = stack.use(
-            await PlatformBuild.build(CHECKOUT, environment, {
-                version: releaseVersion(environment),
-            }),
-        );
 
         // issue the local release client's assertions, as the release workflow's issuer does
         const publisher = await this.#publisher();
@@ -251,15 +246,12 @@ export class LocalUniverse {
         };
         const mail = LocalTransport.file(this.stage.mail, environment.files);
 
-        // reuse the distribution the last publish wrote, as a restart reuses a deploy's images
+        // write this checkout's distribution where none exists yet, else reuse the one the last publish wrote
         const manifest = join(this.stage.distribution, DISTRIBUTION_MANIFEST);
-        if (await environment.files.exists(manifest)) {
-            this.scope.log.info("platform.distribution.reused", {
-                "file.path": this.stage.distribution,
+        if (!(await environment.files.exists(manifest))) {
+            await using build = await PlatformBuild.build(CHECKOUT, environment, {
+                version: releaseVersion(environment),
             });
-        }
-        // write this build's where no distribution exists yet
-        else {
             await this.#writeDistribution(build);
         }
 
@@ -270,6 +262,10 @@ export class LocalUniverse {
 
         // serve the stage until a signal, rolling it onto each distribution a publish writes
         while (!signal.aborted) {
+            // build the checkout at the distribution's version, as a deploy runs the scripts it published
+            await using build = await PlatformBuild.build(CHECKOUT, environment, {
+                version: await this.#version(),
+            });
             await using stage = await this.#stage(build, definition, custody, mail);
 
             // set a fresh stage up, then wait until every machine serves
@@ -301,7 +297,6 @@ export class LocalUniverse {
         mail: LocalTransport,
     ): Promise<AsyncDisposableStack> {
         // start the universe and its machines in full, even when a signal comes, so the stack stops them
-        // NOTE #Incomplete: workerd serves the scripts built at start, so its roll runs no new platform code
         await using stack = new AsyncDisposableStack();
         stack.use(
             this.stage.runtime === "bun"
@@ -455,6 +450,16 @@ export class LocalUniverse {
         }
 
         return undefined;
+    }
+
+    /** Read the version the distribution ships its releases at, one for all. */
+    async #version(): Promise<string> {
+        const { releases } = await BunDistribution.read(
+            this.stage.distribution,
+            this.environment.files,
+        );
+
+        return present(releases[0], "the distribution's first release").package.version;
     }
 
     /** Read the distribution's manifest as written. */
