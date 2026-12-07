@@ -67,6 +67,7 @@ import {
     ObjectCollection,
     type ObjectConnection,
     ObjectStoreDescription,
+    discovery,
 } from "@destack/object/client";
 import { InstallationError } from "@destack/installation/error";
 import { InstallationView } from "@destack/installation/object";
@@ -99,6 +100,7 @@ const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
 type DeviceObjects = {
     readonly login: typeof native.login;
     readonly deviceSetting: typeof deviceSetting;
+    readonly discovery: typeof discovery;
 };
 
 /** The file of the device's local objects, in the machine's directory. */
@@ -295,7 +297,7 @@ export class Device<
         const local = await Device.#objects(
             subject,
             database,
-            { login: native.login, deviceSetting },
+            { login: native.login, deviceSetting, discovery },
             environment,
         );
 

@@ -49,6 +49,7 @@ import {
 import { serveProcess } from "@destack/object/bun";
 import { type Hibernation, HibernationHost, WorkloadInstance } from "@destack/object/workload";
 import { deviceSetting, SettingValue } from "@destack/setting/object";
+import { discovery } from "@destack/object/client";
 import { type BunIsolation, BunRuntime } from "../bun/index.ts";
 import type { Runtime } from "../runtime/runtime.ts";
 import { SeverityNumber, TelemetryScope } from "@destack/telemetry";
@@ -609,7 +610,7 @@ export class Computer implements AsyncDisposable {
                 environment: options.environment,
                 universe: options.universe,
             },
-            { ...options.localObjects, login, deviceSetting, signIn },
+            { ...options.localObjects, login, deviceSetting, discovery, signIn },
             options.keychain,
         );
         stack.use(device);
