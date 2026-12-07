@@ -76,6 +76,6 @@ test("serve spaces while the relay is closed", async () => {
     await restarted.refused();
     const warned = restarted.captured().map((record) => record.attributes["exception.message"]);
     expect([...new Set(warned)]).toEqual([
-        "tunnel to https://relay-eu.machine.test/tunnel did not open: dialing failed: TypeError: fetch failed: nothing serves https://relay-eu.machine.test",
+        "tunnel did not open: to https://relay-eu.machine.test/tunnel: dialing failed: TypeError: fetch failed: nothing serves https://relay-eu.machine.test",
     ]);
 });
