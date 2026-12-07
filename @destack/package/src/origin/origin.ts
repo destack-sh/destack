@@ -6,7 +6,7 @@ export const OriginPath = {
     open: "/.destack/open",
     /** Ask for a permission or a fresh sign-in, then return to the page. */
     request: "/.destack/request",
-    /** Register the browser as the person's client and bind the page's session to it. */
+    /** Register the browser as the person's client and bind the origin's session to it. */
     session: "/.destack/session",
     /** Stream a change event once the origin serves another build than the page's. */
     reload: "/.destack/reload",
