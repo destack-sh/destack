@@ -656,7 +656,7 @@ function deviceModule(views: readonly LocatedView[], compilation: ViewPackage): 
         ...imports,
         ``,
         `export function serve(scope, request, loading) {`,
-        `    serveDevice([${served.join(", ")}], scope, request, ${PackageModule.binding}, loading, BrowserEnvironment.system);`,
+        `    return serveDevice([${served.join(", ")}], scope, request, ${PackageModule.binding}, loading, BrowserEnvironment.system);`,
         `}`,
         ``,
     ].join("\n");

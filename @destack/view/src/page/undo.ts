@@ -132,7 +132,12 @@ export class PageUndo {
                     this.#setStates((states) => states.with(position, state));
                     this.#prune(stack, history.groups);
                 }
-            })().catch((error: unknown) => globalThis.reportError(error));
+            })().catch((error: unknown) => {
+                // report failures
+                if (error !== signal.reason) {
+                    globalThis.reportError(error);
+                }
+            });
             const stop = stack.listen((mutation) => {
                 // note the acting run and the edit's selection
                 origins.set(mutation, {

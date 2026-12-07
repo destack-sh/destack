@@ -607,7 +607,12 @@ export class Preview {
     ): AbortSignal {
         // stop the work first as the lifetime ends, before what it uses closes
         const running = new AbortController();
-        const ran = run(running.signal).catch(reportError);
+        const ran = run(running.signal).catch((error: unknown) => {
+            // report failures
+            if (error !== running.signal.reason) {
+                reportError(error);
+            }
+        });
         lifetime.defer(async () => {
             running.abort();
             await ran;

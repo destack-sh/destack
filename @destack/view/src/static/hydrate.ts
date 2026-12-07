@@ -210,7 +210,7 @@ function followPage(
             for (const dispose of disposals) {
                 dispose();
             }
-            void telemetry.shutdown();
+            telemetry.shutdown().catch(reportError);
         },
         { once: true },
     );

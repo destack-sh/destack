@@ -947,15 +947,19 @@ export class ActionRegistry {
     ): Promise<Value> {
         // wait until the replica has the query, unless its remote is offline
         const settled = new AbortController();
-        const offline = async () => {
-            for await (const state of connection.watch(settled.signal)) {
-                if (state === "offline") {
-                    return;
-                }
-            }
-        };
+        const offline = connection
+            .until((state) => state === "offline", settled.signal)
+            .then(
+                () => undefined,
+                (error: unknown) => {
+                    // end once settled
+                    if (error !== settled.signal.reason) {
+                        throw error;
+                    }
+                },
+            );
         try {
-            await Promise.race([live.ready, offline()]);
+            await Promise.race([live.ready, offline]);
 
             return await live.read();
         } finally {
@@ -1087,7 +1091,12 @@ export class ActionRegistry {
             }
         };
         for (const [scope, references] of spaces) {
-            void watch(scope, references).catch(reportError);
+            watch(scope, references).catch((error: unknown) => {
+                // report failures
+                if (error !== closing.signal.reason) {
+                    reportError(error);
+                }
+            });
         }
 
         return () => closing.abort();

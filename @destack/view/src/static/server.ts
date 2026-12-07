@@ -134,13 +134,11 @@ export class ViewServer {
             this.environment.telemetry,
         );
         const ended = Promise.withResolvers<"rendered" | "expired">();
-        void instruments.span(
-            "destack.view.serve",
-            { "destack.view.name": view.name },
-            async (span) => {
+        instruments
+            .span("destack.view.serve", { "destack.view.name": view.name }, async (span) => {
                 span.setAttributes({ "destack.view.outcome": await ended.promise });
-            },
-        );
+            })
+            .catch(reportError);
 
         // start the render's deadline, the mount's lifetime
         const deadline = this.#deadline();

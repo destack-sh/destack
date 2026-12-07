@@ -100,7 +100,7 @@ class BrowserMount {
         const [clients, setClients] = createSignal<ReadonlyMap<string, ObjectReplica>>(new Map(), {
             ownedWrite: true,
         });
-        void tabs.then((opened) => setClients(opened.tabs));
+        tabs.then((opened) => setClients(opened.tabs)).catch(reportError);
 
         // call the view's origin
         const call = (path: string): Endpoint => ({
@@ -341,12 +341,12 @@ export async function mount(
 
             // reload a development build once its origin serves another build, as live reload servers do
             if (!Version.isRelease(release)) {
-                void reloadOnChange(
+                reloadOnChange(
                     `${root}${OriginPath.reload}`,
                     context.build,
                     environment,
                     stopping.signal,
-                );
+                ).catch(reportError);
             }
 
             // hydrate the server's page in the language it rendered, its scopes empty until the device's tabs open

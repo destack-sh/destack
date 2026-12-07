@@ -257,7 +257,7 @@ export class Stage {
             }
             // pass it on, after what is being shown
             else {
-                void showing.then(() => current?.receive(request));
+                showing.then(() => current?.receive(request)).catch(reportError);
             }
         });
 
@@ -658,9 +658,12 @@ async function showScenario(
             // act the step asked for, then tell the host what its checks saw
             if (request.destack === "act") {
                 const { index } = request;
-                void stage.play(steps, index).then((results) => {
-                    PreviewEvent.send({ destack: "step", index, results }, page.origin);
-                });
+                stage
+                    .play(steps, index)
+                    .then((results) => {
+                        PreviewEvent.send({ destack: "step", index, results }, page.origin);
+                    })
+                    .catch(reportError);
             }
         },
         dispose: () => {

@@ -135,7 +135,7 @@ export function createFilePicker(options: FilePickerOptions = {}): FilePicker {
                 const chosen = readUploadFiles(input.files);
                 input.remove();
                 setFiles(chosen);
-                void run(callback, chosen, setError, setIsLoading);
+                run(callback, chosen, setError, setIsLoading).catch(reportError);
             },
             { once: true },
         );
@@ -176,7 +176,7 @@ export function createDropzone<Target extends HTMLElement = HTMLElement>(
             return;
         }
         event.preventDefault();
-        void options.onDragOver?.(event);
+        Promise.resolve(options.onDragOver?.(event)).catch(reportError);
     };
 
     // follow drags over the zone, counting nested enters, and take the files on drop
@@ -196,7 +196,7 @@ export function createDropzone<Target extends HTMLElement = HTMLElement>(
                 if (depth === 1) {
                     setOffered(typesOf(event));
                     setIsDragging(true);
-                    void options.onDragEnter?.(event);
+                    Promise.resolve(options.onDragEnter?.(event)).catch(reportError);
                 }
             };
             const leave = (event: DragEvent): void => {
@@ -207,7 +207,7 @@ export function createDropzone<Target extends HTMLElement = HTMLElement>(
                 depth = Math.max(depth - 1, 0);
                 if (depth === 0) {
                     setIsDragging(false);
-                    void options.onDragLeave?.(event);
+                    Promise.resolve(options.onDragLeave?.(event)).catch(reportError);
                 }
             };
             const drop = (event: DragEvent): void => {
@@ -228,7 +228,7 @@ export function createDropzone<Target extends HTMLElement = HTMLElement>(
                 // read the files at once, or those of folders as the browser lists them
                 const take = (dropped: UploadFile[]): void => {
                     setFiles(dropped);
-                    void run(options.onDrop, dropped, setError, setIsLoading);
+                    run(options.onDrop, dropped, setError, setIsLoading).catch(reportError);
                 };
                 const entries = entriesOf(event);
                 const isFolder = entries.some((entry) => entry.isDirectory);
@@ -308,7 +308,7 @@ export function fileUploader(options: FileUploaderDirective): (element: HTMLInpu
         }
     };
     const listener = (): void => {
-        void change();
+        change().catch(reportError);
     };
     onCleanup(() => target?.removeEventListener("change", listener));
 

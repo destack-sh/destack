@@ -316,7 +316,7 @@ test("show the connection and waiting changes", async () => {
     await client.card.create({ title: "Apples" }).predicted;
     await expect.poll(() => element.textContent).toBe("offline 1");
     pushing.abort();
-    await pushed;
+    await expect(pushed).rejects.toBe(pushing.signal.reason);
     expect(element.textContent).toBe("offline 1");
 });
 

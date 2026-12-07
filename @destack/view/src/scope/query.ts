@@ -63,9 +63,11 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     const render = (value: Value) => {
         const items = Array.isArray(value) ? value.length : 1;
-        void instruments.span("destack.view.render", { [ITEMS_ATTRIBUTE]: items }, () =>
-            environment.display.frame(),
-        );
+        instruments
+            .span("destack.view.render", { [ITEMS_ATTRIBUTE]: items }, () =>
+                environment.display.frame(),
+            )
+            .catch(reportError);
     };
 
     // know whether the replica has the query whole, anew for each query the memo builds
@@ -287,9 +289,9 @@ async function* follow<Value>(
         const values = live.watch(signal);
         let isAnswered = false;
         let latest: { readonly value: Value } | undefined;
+        let next = values.next();
         try {
             // take each value, and the answer once it comes
-            let next = values.next();
             for (;;) {
                 const step = await (isAnswered ? next : Promise.race([next, answer]));
 
@@ -320,6 +322,8 @@ async function* follow<Value>(
                 }
             }
         } finally {
+            // drop the read the reader left, then close the query
+            next.catch(() => undefined);
             await live.close();
         }
     }

@@ -156,7 +156,9 @@ export class Frame {
         }
         // else the app's element at the edge
         else {
-            void this.#channel.promise.then((channel) => channel.notify("focus.enter", { edge }));
+            this.#channel.promise
+                .then((channel) => channel.notify("focus.enter", { edge }))
+                .catch(reportError);
         }
     }
 
@@ -164,9 +166,11 @@ export class Frame {
     forward(keybindings: readonly Keybinding[]): void {
         this.#keybindings = keybindings;
         if (this.#isOpen) {
-            void this.#channel.promise.then((channel) =>
-                channel.notify("keybindings.forward", { keybindings: [...keybindings] }),
-            );
+            this.#channel.promise
+                .then((channel) =>
+                    channel.notify("keybindings.forward", { keybindings: [...keybindings] }),
+                )
+                .catch(reportError);
         }
     }
 
@@ -174,9 +178,9 @@ export class Frame {
     setLifecycle(state: FrameLifecycle): void {
         this.#lifecycle = state;
         if (this.#isOpen) {
-            void this.#channel.promise.then((channel) =>
-                channel.notify("lifecycle.set", { state }),
-            );
+            this.#channel.promise
+                .then((channel) => channel.notify("lifecycle.set", { state }))
+                .catch(reportError);
         }
     }
 }

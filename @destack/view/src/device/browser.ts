@@ -25,8 +25,8 @@ export function serveDevice(
     source: PackageVersion,
     loading: { readonly start: number; readonly end: number },
     environment: Environment & Environment<"broadcast" | BrowserCapability>,
-): void {
-    BrowserDevice.answer(
+): Promise<void> {
+    return BrowserDevice.answer(
         scope,
         async (started) => {
             // export the device's telemetry and uncaught failures to the package's origin, as its pages do
