@@ -180,7 +180,7 @@ export class Trace implements Arrangement {
 
         // mark their holders dirty and changed, as a holder reads its measures like its columns
         const column = node.link().parentColumn;
-        const holders = await run.view.lookup(
+        const holders = await run.lookup(
             parent.node.table,
             moved.map((value) => ({ [column]: value })),
         );

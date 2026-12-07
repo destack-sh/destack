@@ -9,7 +9,7 @@ import {
     type Row,
     type Change,
 } from "@destack/db";
-import type { Audience, Watch } from "../audience.ts";
+import type { Audience, Invalidation, Watch } from "../audience.ts";
 
 /** An audience deciding by conditions per table, in SQL and in memory or only in memory. */
 export class ConditionAudience implements Audience {
@@ -89,9 +89,9 @@ export class ConditionAudience implements Audience {
     /** Continue deciding as before. */
     async refresh() {}
 
-    /** Keep the decisions on every change. */
-    async redecides(_change: Change): Promise<boolean> {
-        return false;
+    /** Keep the access and the decisions on every change. */
+    async invalidates(_change: Change): Promise<Invalidation> {
+        return "none";
     }
 
     /** Reach no rows beyond the changed ones. */

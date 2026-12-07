@@ -32,7 +32,7 @@ import type { Upstream } from "../dataflow/upstream.ts";
 import { Dataflow, type DataflowInspection } from "../dataflow/dataflow.ts";
 import { PAGE_SIZE } from "../dataflow/selection.ts";
 import { Run } from "../dataflow/run.ts";
-import { Memo, View, type Cache, type Window } from "../dataflow/view.ts";
+import { Memo, type Cache, type Window } from "../dataflow/cache.ts";
 import { Clock, type Scheduler, Telemetry, untilAborted } from "@destack/environment";
 
 /** The default count of recent changes a feed stores in memory. */
@@ -469,7 +469,7 @@ export class Feed implements Cache {
             capacity: this.capacity,
             pageSize: this.pageSize,
         });
-        await dataflow.load(new View(this.database, head, this), start);
+        await dataflow.load(new Run(this.database, head, audience, "collect", [], this), start);
 
         return {
             dataflow,
@@ -513,7 +513,7 @@ export class Feed implements Cache {
         }
         // step through the rows' changes, noting when they changed the selected rows or groups
         else if (changes.length > 0) {
-            const run = new Run(new View(this.database, head, this), audience, undefined, changes);
+            const run = new Run(this.database, head, audience, undefined, changes, this);
             await dataflow.step(run);
             if (run.patch.rows.size > 0 || run.patch.results.size > 0) {
                 shared.changed = head.sequence;

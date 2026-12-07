@@ -22,11 +22,14 @@ export const EVERYONE: Audience = {
     visible: async (_table, rows) => new Set(rows.keys()),
     concealable: () => [],
     conceals: async (_table, rows) => rows.map(() => []),
-    redecides: async () => false,
+    invalidates: async () => "none",
     rows: async () => undefined,
     until: async () => undefined,
     refresh: async () => {},
 };
+
+/** What a change invalidates: the access, every row, or nothing. */
+export type Invalidation = "access" | "rows" | "none";
 
 /** Who a subscription serves: the rows it may have and the columns it may read. */
 export interface Audience {
@@ -59,8 +62,8 @@ export interface Audience {
     readonly until: () => Promise<number | undefined>;
     /** Decide as of now once the `until` moment passed. */
     readonly refresh: () => Promise<void>;
-    /** Report whether a change alters the audience's own decisions, deciding every row again. */
-    readonly redecides: (change: Change) => Promise<boolean>;
+    /** Read what a change invalidates: the access, every row, or nothing. */
+    readonly invalidates: (change: Change) => Promise<Invalidation>;
     /** Find the other rows whose visibility a change may alter, read at some positions. */
     readonly rows: (
         change: Change,

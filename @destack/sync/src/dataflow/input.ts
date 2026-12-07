@@ -86,7 +86,7 @@ export abstract class Input {
 class Scan extends Input {
     /** Read every row of the scopes. */
     async members(values: readonly ColumnValue[], run: Run): Promise<Row[][]> {
-        const rows = await run.view.matching(this.node.table, Node.scoped(this.node.scopes));
+        const rows = await run.matching(this.node.table, Node.scoped(this.node.scopes));
 
         return values.map(() => rows);
     }
@@ -110,7 +110,7 @@ class KeyJoin extends Input {
 
     /** Read the rows with each value. */
     async members(values: readonly ColumnValue[], run: Run): Promise<Row[][]> {
-        const read = await run.view.lookup(
+        const read = await run.lookup(
             this.node.table,
             values.map((value) => ({ [this.#path.column]: value })),
         );
@@ -143,7 +143,7 @@ class JunctionJoin extends Input {
     async members(values: readonly ColumnValue[], run: Run): Promise<Row[][]> {
         // read the visible join rows with each value
         const path = this.#path;
-        const joins = await run.view.lookup(
+        const joins = await run.lookup(
             path.table,
             values.map((value) => ({ [path.from.column]: value })),
         );
@@ -151,7 +151,7 @@ class JunctionJoin extends Input {
         const named = joins.map((rows) => rows.filter((join) => passable.has(join)));
 
         // read the referenced rows at once
-        const targets = await run.view.lookup(
+        const targets = await run.lookup(
             this.node.table,
             named.flat().map((join) => ({ [path.to.key]: Input.value(join, path.to.column) })),
         );
@@ -165,7 +165,7 @@ class JunctionJoin extends Input {
     async locate(rows: readonly Row[], run: Run): Promise<ColumnValue[][]> {
         // read the visible join rows for each row
         const path = this.#path;
-        const joins = await run.view.lookup(
+        const joins = await run.lookup(
             path.table,
             rows.map((row) => ({ [path.to.column]: Input.value(row, path.to.key) })),
         );
@@ -200,7 +200,7 @@ class JunctionJoin extends Input {
             return;
         }
         const images = [before, after].filter((image): image is Row => image !== null);
-        const named = await run.view.lookup(
+        const named = await run.lookup(
             this.node.table,
             images.map((image) => ({ [path.to.key]: Input.value(image, path.to.column) })),
         );
@@ -235,7 +235,7 @@ export class TreeJoin extends Input {
     /** Read the rows below each selected row, or above it. */
     async members(values: readonly ColumnValue[], run: Run): Promise<Row[][]> {
         // read the parent rows and the rows they relate to
-        const parents = await run.view.keyed(
+        const parents = await run.keyed(
             this.node.table,
             values.map((value) => ({ [this.#key]: value })),
         );
@@ -295,7 +295,7 @@ export class TreeJoin extends Input {
         const key = this.#key;
         const parents = this.#isDown
             ? pairs.map(() => null)
-            : await run.view.keyed(
+            : await run.keyed(
                   this.node.table,
                   pairs.map(({ value }) => ({ [key]: value })),
               );
@@ -349,7 +349,7 @@ export class TreeJoin extends Input {
             if (open.length === 0) {
                 return walks.map((walk) => walk.rows);
             }
-            const parents = await run.view.keyed(
+            const parents = await run.keyed(
                 this.node.table,
                 open.map(({ parent }) => ({ [key]: parent })),
             );
@@ -390,7 +390,7 @@ export class TreeJoin extends Input {
         while (walks.some((walk) => walk.level.length > 0)) {
             // read the children of every walk's level
             const parents = walks.flatMap((walk) => walk.level);
-            const children = await run.view.lookup(
+            const children = await run.lookup(
                 this.node.table,
                 parents.map((parent) => ({ [this.#column]: Input.value(parent, key) })),
             );

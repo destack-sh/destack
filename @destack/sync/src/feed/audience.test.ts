@@ -168,7 +168,7 @@ test("follow visibility changes", async () => {
         readable: async (table) =>
             table === task ? sql`${task.id} IN (SELECT ${note.id} FROM ${note})` : sql`true`,
         key: "granted",
-        redecides: async (change: Change) => change.table === note,
+        invalidates: async (change: Change) => (change.table === note ? "rows" : "none"),
         rows: async () => undefined,
     };
     const grant = {

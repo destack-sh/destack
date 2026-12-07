@@ -2,6 +2,7 @@ import { type ColumnValue, type Row, Condition, Predicate, type Scalar, Change }
 import { canonicalize, found, zip } from "@destack/schema";
 import type { Node } from "../query/node.ts";
 import { NOWHERE, Pipeline, type Context } from "./pipeline.ts";
+import { Watch } from "../feed/audience.ts";
 import type { Run, Work } from "./run.ts";
 import { Tally, type Result, type TallyReading } from "./tally.ts";
 import type { Group } from "./upstream.ts";
@@ -206,7 +207,7 @@ export class Aggregation extends Pipeline {
         // count it into its new ones
         for (const entry of next) {
             this.#note(entry.name, entry.group);
-            this.#tally(entry.name, entry.group, run.view.position.sequence).count(entry.row, 1);
+            this.#tally(entry.name, entry.group, run.position.sequence).count(entry.row, 1);
         }
         if (next.length === 0) {
             this.contributions.delete(key);
@@ -263,12 +264,10 @@ export class Aggregation extends Pipeline {
         let after: Row | undefined;
         for (let isDone = false; !isDone;) {
             // read the next page
-            const [rows] = await run.view.ordered(
+            const [rows] = await run.ordered(
                 this.node,
                 [after === undefined ? { value: null } : { value: null, after }],
                 this.context.pageSize,
-                this.context.audience,
-                run,
                 this.node.relations.length === 0 ? undefined : this.relationView(run),
             );
             if (rows === undefined) {
@@ -341,7 +340,7 @@ export class Aggregation extends Pipeline {
         // build the conditions selecting the opened partitions
         const node = this.node;
         const path = node.path;
-        const sequence = run.view.position.sequence;
+        const sequence = run.position.sequence;
         const batches: Condition[] = [];
         if (path?.kind === "key") {
             for (let start = 0; start < opened.length; start += COUNTED_PARTITIONS) {
@@ -393,7 +392,7 @@ export class Aggregation extends Pipeline {
                   });
         this.tallies.set(
             name,
-            counted.get(name) ?? Tally.empty(node, { ...group }, run.view.position.sequence),
+            counted.get(name) ?? Tally.empty(node, { ...group }, run.position.sequence),
         );
     }
 
@@ -404,28 +403,51 @@ export class Aggregation extends Pipeline {
         reading: TallyReading,
         only?: Readonly<Record<string, Scalar>>,
     ): Promise<Map<string, Tally>> {
-        // read the groups in one grouped read
+        // read the node's and the audience's changes up to the head
         const node = this.node;
-        const read = await run.view.measure(node, within, this.context.audience, reading, run);
-        const tallies = new Map(
-            read.tallies
-                .filter(
-                    (tally) => only === undefined || Aggregation.#isSameGroup(tally.group, only),
-                )
-                .map((tally) => [JSON.stringify(tally.group), tally]),
+        const audience = this.context.audience;
+        const position = run.position.sequence;
+        const head = (await run.database.log.position()).sequence;
+        const counted = [{ table: node.table, scopes: node.scopes }];
+        const changes = await this.context.changesThrough(
+            [...counted, ...audience.watches],
+            position,
+            head,
+            run.database,
         );
 
-        // undo the changes the read counted beyond the run's position, newest first
-        const position = run.view.position.sequence;
-        const beyond = await this.context.changesThrough(
-            [{ table: node.table, scopes: node.scopes }],
-            position,
-            read.sequence,
-            run.view.database,
-        );
-        if (beyond === undefined) {
+        // tally the rows one by one once the log dropped the range
+        if (changes === undefined) {
             return this.tallyRows(run, only, { within });
         }
+
+        // count the rows outside the visibility delta in one grouped read, then add the delta's rows
+        const delta = await run.delta(node.table, changes, position, head);
+        const read = await run.measure(node, within, reading, delta);
+        const tallies = new Map(read.tallies.map((tally) => [JSON.stringify(tally.group), tally]));
+        const sequence =
+            delta === undefined ? read.sequence : await run.add(tallies, node, within, delta);
+
+        // tally the rows one by one once a write landed meanwhile
+        if (read.sequence !== head || sequence !== head) {
+            return this.tallyRows(run, only, { within });
+        }
+        // shed the counted values when read by extreme, as a grouped read does
+        else if (delta !== undefined && reading === "extremes") {
+            for (const tally of tallies.values()) {
+                tally.shed();
+            }
+        }
+
+        // drop the groups outside the asked one
+        for (const [name, tally] of tallies) {
+            if (only !== undefined && !Aggregation.#isSameGroup(tally.group, only)) {
+                tallies.delete(name);
+            }
+        }
+
+        // undo the changes the read counted beyond the run's position, newest first
+        const beyond = changes.filter((change) => Watch.matches(counted, change));
         const lost = await this.#undo(tallies, beyond, within, only, run);
 
         // recount the groups that lost an extreme
@@ -450,7 +472,7 @@ export class Aggregation extends Pipeline {
     ): Promise<Set<string>> {
         // prepare the matching images
         const node = this.node;
-        const position = run.view.position.sequence;
+        const position = run.position.sequence;
         const match = Predicate.compile(node.resolve(within), node.table);
         const images = beyond.flatMap((change) =>
             [Change.after(change), Change.before(change)].filter(
@@ -494,7 +516,7 @@ export class Aggregation extends Pipeline {
         within: Condition,
         run: Run,
     ): Promise<void> {
-        const position = run.view.position.sequence;
+        const position = run.position.sequence;
         for (const name of lost) {
             const group = found(tallies, name).group;
             const exact = await this.tallyRows(run, group, { within });
@@ -518,7 +540,7 @@ export class Aggregation extends Pipeline {
             }
             rows = matched;
         } else {
-            const read = await run.view.matching(node.table, {
+            const read = await run.matching(node.table, {
                 AND: [node.condition(), selected.within],
             });
             const candidates = await this.filter.prepare(read, run);
@@ -536,7 +558,7 @@ export class Aggregation extends Pipeline {
                 continue;
             }
             const name = JSON.stringify(group);
-            const tally = tallies.get(name) ?? Tally.empty(node, group, run.view.position.sequence);
+            const tally = tallies.get(name) ?? Tally.empty(node, group, run.position.sequence);
             tally.count(row, 1);
             tallies.set(name, tally);
         }
@@ -624,7 +646,7 @@ export class Relation extends Aggregation {
             for (const [name, tally] of await this.tallyAt({}, run, "extremes")) {
                 this.tallies.set(name, tally);
             }
-            this.#sequence = run.view.position.sequence;
+            this.#sequence = run.position.sequence;
 
             return;
         }
@@ -653,7 +675,7 @@ export class Relation extends Aggregation {
             .filter((value) => value !== null)
             .map((value) => node.parentValue(value));
         const parent = this.requireParent();
-        const holders = await run.view.lookup(
+        const holders = await run.lookup(
             parent.node.table,
             values.map((value) => ({ [link.parentColumn]: value })),
         );

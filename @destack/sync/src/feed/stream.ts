@@ -6,7 +6,6 @@ import { Node } from "../query/node.ts";
 import type { Audience } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
 import type { Feed, FeedOptions } from "./feed.ts";
-import { View } from "../dataflow/view.ts";
 import type { Clock } from "@destack/environment";
 import { SyncError } from "../error/error.ts";
 import { Failure } from "@destack/error";
@@ -396,7 +395,7 @@ export class Stream {
         // take a separate evaluation, rebuilt at the position when it was shared
         if (this.#feed.isJoined(this.#evaluation)) {
             this.#alone();
-            const rebuilt = await this.#evaluation.walk(this.#view(position), "rebuild");
+            const rebuilt = await this.#evaluation.walk(position, "rebuild");
             while ((await rebuilt.next()).done !== true && !signal.aborted) {
                 // rebuild without sending
             }
@@ -408,20 +407,12 @@ export class Stream {
         yield { ...page, complete: true, ...(parameters === undefined ? {} : { parameters }) };
     }
 
-    /** Show the feed's database as of a position. */
-    #view(position: LogPosition): View {
-        return new View(this.#feed.database, position, this.#feed);
-    }
-
     /** Send a snapshot at the latest position and what followed, returning the last sequence. */
     async *#snapshot(signal: AbortSignal): AsyncGenerator<Page, number> {
         // walk the queries before catching up
         const start = await this.#feed.database.log.position();
         this.#evaluation.forget(start);
-        const last = yield* await this.#evaluation.walk(
-            new View(this.#feed.database, start, this.#feed),
-            "snapshot",
-        );
+        const last = yield* await this.#evaluation.walk(start, "snapshot");
 
         return yield* this.#catchUp(start, last, signal);
     }
@@ -443,10 +434,7 @@ export class Stream {
     ): AsyncGenerator<Page, number> {
         // rebuild the previous queries' state
         previous.forget(after);
-        const pages = await previous.walk(
-            new View(this.#feed.database, after, this.#feed),
-            "rebuild",
-        );
+        const pages = await previous.walk(after, "rebuild");
         while ((await pages.next()).done !== true) {
             // rebuild without sending
         }

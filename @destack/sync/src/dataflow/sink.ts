@@ -3,8 +3,8 @@ import { nth, zip } from "@destack/schema";
 import type { Node } from "../query/node.ts";
 import type { Page, ResultChange, RowChange } from "../query/page.ts";
 import type { Audience } from "../feed/audience.ts";
-import type { Cache } from "./view.ts";
-import type { Run, Touch } from "./run.ts";
+import type { Cache } from "./cache.ts";
+import type { Run, Presence } from "./run.ts";
 import type { Result } from "./tally.ts";
 
 /** The offset bases of the two FNV-1a passes a row's image digest combines. */
@@ -45,13 +45,13 @@ export class Sink {
         return [...this.#groups.values()];
     }
 
-    /** Note a row a run touched, and whether the subscriber had it before. */
+    /** Note a row's presence before a run and its row now. */
     touch(run: Run, table: Table, key: string, row: Row | null): void {
-        const touched = run.touched.get(key);
-        if (touched === undefined) {
-            run.touched.set(key, { table, row, wasPresent: this.#rows.has(key) });
+        const presence = run.presences.get(key);
+        if (presence === undefined) {
+            run.presences.set(key, { table, row, wasPresent: this.#rows.has(key) });
         } else if (row !== null) {
-            touched.row = row;
+            presence.row = row;
         }
     }
 
@@ -100,46 +100,46 @@ export class Sink {
     /** Send the rows a run moved into, out of or within the subscriber's set. */
     async emit(run: Run): Promise<void> {
         // read the present rows no member or chain passed at the run's position
-        const unread = new Map<Table, [string, Touch][]>();
-        for (const entry of run.touched) {
-            const [key, touched] = entry;
-            if (touched.row === null && this.#rows.has(key)) {
-                unread.set(touched.table, [...(unread.get(touched.table) ?? []), entry]);
+        const unread = new Map<Table, [string, Presence][]>();
+        for (const entry of run.presences) {
+            const [key, presence] = entry;
+            if (presence.row === null && this.#rows.has(key)) {
+                unread.set(presence.table, [...(unread.get(presence.table) ?? []), entry]);
             }
         }
         for (const [table, entries] of unread) {
-            const rows = await run.view.keyed(
+            const rows = await run.keyed(
                 table,
                 entries.map(([key]) => Key.parse(table, key)),
             );
-            for (const [[key, touched], row] of zip(entries, rows)) {
+            for (const [[key, presence], row] of zip(entries, rows)) {
                 // refuse a present row missing at the position
                 if (row === null) {
                     throw new TypeError(
-                        `subscriber has row '${key}', but it is missing at ${run.view.position.sequence}`,
+                        `subscriber has row '${key}', but it is missing at ${run.position.sequence}`,
                     );
                 }
-                touched.row = row;
+                presence.row = row;
             }
         }
 
         // decide each touched row's move
-        for (const [key, touched] of run.touched) {
+        for (const [key, presence] of run.presences) {
             const isPresent = this.#rows.has(key);
-            const table = touched.table;
+            const table = presence.table;
             if (run.walk === "rebuild") {
                 continue;
             }
             // send a row entering the set
-            else if (isPresent && !touched.wasPresent) {
+            else if (isPresent && !presence.wasPresent) {
                 run.patch.rows.set(key, {
                     table,
-                    row: Sink.#touchedRow(key, touched),
+                    row: Sink.#rowOf(key, presence),
                     operation: "insert",
                 });
             }
             // send the key of a row leaving it
-            else if (!isPresent && touched.wasPresent) {
+            else if (!isPresent && presence.wasPresent) {
                 run.patch.rows.set(key, {
                     table,
                     row: Key.parse(table, key),
@@ -150,12 +150,12 @@ export class Sink {
             else if (isPresent && run.changed.has(key)) {
                 run.patch.rows.set(key, {
                     table,
-                    row: Sink.#touchedRow(key, touched),
+                    row: Sink.#rowOf(key, presence),
                     operation: "update",
                 });
             }
         }
-        run.touched.clear();
+        run.presences.clear();
     }
 
     /** Forget everything the subscriber has. */
@@ -164,13 +164,13 @@ export class Sink {
         this.#groups.clear();
     }
 
-    /** Read the row a touched present row has at the run's position. */
-    static #touchedRow(key: string, touched: Touch): Row {
-        if (touched.row === null) {
+    /** Read a presence's row at the run's position. */
+    static #rowOf(key: string, presence: Presence): Row {
+        if (presence.row === null) {
             throw new TypeError(`cannot send present row '${key}' before reading it`);
         }
 
-        return touched.row;
+        return presence.row;
     }
 }
 

@@ -23,7 +23,6 @@ import type { Context, Pipeline } from "./pipeline.ts";
 import { Run, type Transition } from "./run.ts";
 import { type Span, TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
-import type { View } from "./view.ts";
 import { PAGE_SIZE, Selection } from "./selection.ts";
 import { Sink } from "./sink.ts";
 import { Trace, type Upstream } from "./upstream.ts";
@@ -334,18 +333,17 @@ export class Dataflow implements Arrangement {
                 yield;
             }
         }
-        this.#position = run.view.position;
+        this.#position = run.position;
         this.#requireCapacity();
 
         // count the rows on the run's span, active while the pages run
         this.#count(this.#scope.span.current(), "hydrate", run);
     }
 
-    /** Select every root's rows and results as of a view. */
-    async load(view: View, start?: Row): Promise<void> {
-        // forget everything and select every batch as of the view
-        this.forget(view.position);
-        const run = new Run(view, this.#context.audience, "collect");
+    /** Select every root's rows and results in a run. */
+    async load(run: Run, start?: Row): Promise<void> {
+        // forget everything and select every batch in the run
+        this.forget(run.position);
         const batches = await this.hydrate(run, start);
         while ((await batches.next()).done !== true) {
             // select every batch
@@ -366,7 +364,7 @@ export class Dataflow implements Arrangement {
         this.#scope.log.debug("destack.dataflow.run", {
             "destack.dataflow.kind": kind,
             "destack.dataflow.roots": this.roots.map((root) => root.name).join(", "),
-            "destack.dataflow.position": run.view.position.sequence,
+            "destack.dataflow.position": run.position.sequence,
             "destack.dataflow.changes": run.changes.map((change) => change.sequence).join(", "),
         });
 
@@ -427,7 +425,7 @@ export class Dataflow implements Arrangement {
         // read a replica's changed aggregates again
         await this.#refreshMirrors(run);
         await this.sink.emit(run);
-        this.#position = run.view.position;
+        this.#position = run.position;
         this.#requireCapacity();
     }
 

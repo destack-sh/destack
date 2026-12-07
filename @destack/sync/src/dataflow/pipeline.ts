@@ -8,7 +8,7 @@ import { Input } from "./input.ts";
 import type { Run, Work } from "./run.ts";
 import type { Sink } from "./sink.ts";
 import type { Upstream } from "./upstream.ts";
-import type { Segment } from "./view.ts";
+import type { Segment } from "./run.ts";
 import type { Window } from "./window.ts";
 
 /** The partitions of a row no partition has. */
@@ -181,12 +181,10 @@ export abstract class Pipeline {
         const node = this.node;
         const isMeasuredUpstream = this.context.upstream !== undefined && node.relations.length > 0;
         if ((node.path === undefined || node.path.kind === "key") && !isMeasuredUpstream) {
-            const read = await run.view.ordered(
+            const read = await run.ordered(
                 node,
                 segments,
                 count,
-                this.context.audience,
-                run,
                 node.relations.length === 0 ? undefined : this.relationView(run),
             );
 
@@ -223,7 +221,7 @@ export abstract class Pipeline {
 
                 return typeof count === "number" && count > 0;
             },
-            touched: (after, upto) => run.view.dependents(node, after, upto),
+            delta: (after, upto) => run.dependents(node, after, upto),
             resolve: async (row) => {
                 await arrangement.prepare(node, [row], run);
 

@@ -4,7 +4,7 @@ import type { Node } from "../query/node.ts";
 import { NOWHERE, Pipeline, type Context } from "./pipeline.ts";
 import { TreeJoin } from "./input.ts";
 import type { Run, Work } from "./run.ts";
-import type { Segment } from "./view.ts";
+import type { Segment } from "./run.ts";
 import { Window } from "./window.ts";
 
 /** The most rows of one root read: about 1 MB at about 1 KB a row. */
@@ -450,7 +450,7 @@ export class Selection extends Pipeline {
     async #readRows(keys: readonly string[], run: Run): Promise<Row[]> {
         // read and decide the rows
         const node = this.node;
-        const read = await run.view.keyed(
+        const read = await run.keyed(
             node.table,
             keys.map((key) => Key.parse(node.table, key)),
         );

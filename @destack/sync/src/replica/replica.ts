@@ -54,7 +54,6 @@ import { Dataflow } from "../dataflow/dataflow.ts";
 import { Filter } from "../dataflow/filter.ts";
 import { Run } from "../dataflow/run.ts";
 import { Trace, type Group, type Upstream } from "../dataflow/upstream.ts";
-import { View } from "../dataflow/view.ts";
 import { scopeTable } from "../scope/table.ts";
 import { exceptionAttributes, RetryPolicy, Telemetry } from "@destack/environment";
 import {
@@ -662,7 +661,7 @@ export class Replica {
                 isMaterialized: true,
             },
         );
-        await dataflow.load(await View.latest(database));
+        await dataflow.load(await Run.latest(database, EVERYONE, "collect"));
 
         return dataflow.read(name);
     }
@@ -746,7 +745,7 @@ export class Replica {
             ...(after === null ? [] : [{ image: after, sign: 1 as const }]),
         ]);
         if (images.length > 0) {
-            const run = new Run(await View.latest(database), EVERYONE, "collect");
+            const run = await Run.latest(database, EVERYONE, "collect");
             const filter = new Filter(node, new Trace(this.upstream(database, prediction)));
             const candidates = new Set(
                 await filter.prepare(

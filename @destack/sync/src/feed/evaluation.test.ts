@@ -1,8 +1,7 @@
 import { expect, test } from "@destack/test";
 import { eq, type Row, type Table, type Change } from "@destack/db";
-import { View } from "../dataflow/view.ts";
 import { first, note, open, project, START } from "../test/fixture.ts";
-import { type Audience, Watch } from "./audience.ts";
+import { type Audience, type Invalidation, Watch } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
 import { Feed } from "./feed.ts";
 import type { Page, RowChange } from "../query/page.ts";
@@ -72,9 +71,9 @@ class SwitchingAudience implements Audience {
         this.#current = this.#next;
     }
 
-    /** Keep the decisions on every change. */
-    async redecides(_change: Change): Promise<boolean> {
-        return false;
+    /** Keep the access and the decisions on every change. */
+    async invalidates(_change: Change): Promise<Invalidation> {
+        return "none";
     }
 
     /** Reach no rows beyond the changed ones. */
@@ -147,9 +146,9 @@ class TimedAudience implements Audience {
         this.#current = this.#decided();
     }
 
-    /** Keep the decisions on every change. */
-    async redecides(_change: Change): Promise<boolean> {
-        return false;
+    /** Keep the access and the decisions on every change. */
+    async invalidates(_change: Change): Promise<Invalidation> {
+        return "none";
     }
 
     /** Reach no rows beyond the changed ones. */
@@ -168,9 +167,9 @@ class ProjectAudience extends ConditionAudience {
     /** The project changes, which decide visibility. */
     override readonly watches = [Watch.of(project, ["inbox"])];
 
-    /** Decide again on a project change. */
-    override async redecides(change: Change): Promise<boolean> {
-        return change.table === project;
+    /** Decide every row again on a project change. */
+    override async invalidates(change: Change): Promise<Invalidation> {
+        return change.table === project ? "rows" : "none";
     }
 }
 
@@ -193,7 +192,7 @@ test("redecide on access changes", async () => {
         new ProjectAudience(new Map()),
     );
     const position = await database.log.position();
-    await evaluation.collect(new View(database, position, feed));
+    await evaluation.collect(position);
 
     // change access and retitle the note in one transaction
     await database.transaction(async (transaction) => {
@@ -244,7 +243,7 @@ test("send rows after redecision", async () => {
         audience,
     );
     const position = await database.log.position();
-    await evaluation.collect(new View(database, position, feed));
+    await evaluation.collect(position);
 
     // swap the open note for the done note once the audience decides again
     const page = await evaluation.redecide(position, position, true, []);
@@ -295,7 +294,7 @@ test("send changed images only", async () => {
         new SwitchingAudience(hiding("b"), hiding("c")),
     );
     const position = await database.log.position();
-    const walked = await evaluation.walk(new View(database, position, feed), "snapshot");
+    const walked = await evaluation.walk(position, "snapshot");
     const sent: Page[] = [];
     for (let step = await walked.next(); ; step = await walked.next()) {
         sent.push(step.value);
@@ -346,7 +345,7 @@ test("reread expired windows", async () => {
         new TimedAudience(clock, 2000),
     );
     const position = await database.log.position();
-    await evaluation.collect(new View(database, position, feed));
+    await evaluation.collect(position);
 
     // swap the open note for the done note once the moment passed
     await simulation.jump(2000);
