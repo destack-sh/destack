@@ -21,6 +21,8 @@ import { TestDatabase } from "@destack/db/test";
 import { Feed } from "../feed/feed.ts";
 import { canonicalize, nth, schema } from "@destack/schema";
 import { Replica } from "./replica.ts";
+import { Prediction } from "../prediction/prediction.ts";
+import { predictionTables } from "../prediction/table.ts";
 import { replicaTables, replicaPosition, replicaKey } from "./table.ts";
 import type { Resumption } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
@@ -2438,8 +2440,7 @@ test("move past bare pages", async () => {
         seed: 1,
         start: 1000,
     });
-    const local = await openReplica({ simulation });
-    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const local = await openReplica({ simulation, tables: [...TABLES, ...predictionTables] });
     const subscription = {
         name: "notes",
         publication: "queries",
@@ -2457,32 +2458,55 @@ test("move past bare pages", async () => {
     });
 
     // snapshot, then take a beat at the same position and one past a commit outside the queries
-    const costs: number[] = [];
-    let mark: Recording | undefined;
-    const measure = async () => {
-        if (mark !== undefined) {
-            const later = await Recording.read(simulation.telemetry);
-            costs.push(later.since(mark).count(TestDatabase.statements(local)));
-        }
-    };
-    const pages = async function* () {
-        yield page(4, { reset: true });
-        for (const next of [page(4), page(7)]) {
-            // close the previous page's window
-            await measure();
-            mark = await Recording.read(simulation.telemetry);
-            yield next;
-        }
-    };
-    await Array.fromAsync(
-        notes.apply(local, pages(), { subscription, audience: "contained", direction: "pull" }),
-    );
-    await measure();
+    const beat = async (name: string, prediction?: Prediction) => {
+        const notes = new Replica({ name, scope: "inbox", tables: [note] });
+        const costs: Record<string, number>[] = [];
+        let mark: Recording | undefined;
+        const measure = async () => {
+            if (mark !== undefined) {
+                const later = await Recording.read(simulation.telemetry);
+                costs.push(later.since(mark).queries());
+            }
+        };
+        const pages = async function* () {
+            yield page(4, { reset: true });
+            for (const next of [page(4), page(7)]) {
+                // close the previous page's window
+                await measure();
+                mark = await Recording.read(simulation.telemetry);
+                yield next;
+            }
+        };
+        const named = { ...subscription, name };
+        await Array.fromAsync(
+            notes.apply(local, pages(), {
+                subscription: named,
+                audience: "contained",
+                direction: "pull",
+                ...(prediction === undefined ? {} : { prediction }),
+            }),
+        );
+        await measure();
 
-    // expect bare pages to cost nothing and leave the snapshot's recorded position
-    expect({ costs, recorded: (await notes.resume(local, subscription)).after?.sequence }).toEqual({
-        costs: [0, 0],
-        recorded: 4,
+        return { costs, recorded: (await notes.resume(local, named)).after?.sequence };
+    };
+    const prediction = new Prediction({
+        tables: [note],
+        predict: async () => undefined,
+        reads: () => [note[TABLE].sqlName],
+    });
+
+    // expect bare pages to cost nothing but one read of an empty prediction's layers, then cached
+    //  leaving the snapshot's position
+    expect({
+        unpredicted: await beat("notes"),
+        predicted: await beat("predicted", prediction),
+    }).toEqual({
+        unpredicted: { costs: [{}, {}], recorded: 4 },
+        predicted: {
+            costs: [{ "queries{SELECT:destack__sync__layer}": 1 }, {}],
+            recorded: 4,
+        },
     });
 });
 

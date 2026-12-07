@@ -1004,13 +1004,14 @@ export class Replica {
             "destack.replica.scope": this.scope,
         };
         for await (const page of pages) {
-            // move past a bare page continuing this stream's run in memory
+            // move past a bare page continuing this stream's run in memory, unless it may settle a prediction
             const received = progress;
             const { staged, reached, marks } = received;
             if (
                 page.complete &&
                 reached !== undefined &&
-                Replica.#isBeat(page, staged, reached, marks, options)
+                Replica.#isBeat(page, staged, reached, marks) &&
+                !(await Replica.#isPredicting(database, options.prediction))
             ) {
                 const before = this.#home(reached);
                 const beaten = Replica.#beat(page, reached);
@@ -1494,7 +1495,6 @@ export class Replica {
         staged: number,
         reached: ReplicaPosition,
         marks: string | undefined,
-        options: ApplyOptions,
     ): boolean {
         return (
             !page.reset &&
@@ -1506,10 +1506,17 @@ export class Replica {
                     page.subjects === undefined &&
                     page.access === undefined)) &&
             page.parameters === undefined &&
-            options.prediction === undefined &&
             page.position.log === reached.log &&
             page.position.epoch === reached.epoch
         );
+    }
+
+    /** Report whether a replica's prediction has layers a page may settle. */
+    static async #isPredicting(
+        database: DatabaseConnection,
+        prediction: Prediction | undefined,
+    ): Promise<boolean> {
+        return prediction !== undefined && (await prediction.layers(database)).length > 0;
     }
 
     /** Key the scopes, subjects and access a page marks its rows with. */
