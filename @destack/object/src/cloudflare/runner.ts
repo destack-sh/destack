@@ -38,9 +38,6 @@ export const BUILD_PATH = "/.destack/build";
 /** The key of the stored start an instance resumes after an eviction. */
 const START_KEY = "start";
 
-/** The namespace of the database an instance has only while it runs. */
-const EPHEMERAL_NAMESPACE = "ephemeral";
-
 /** The start the hosting object hands its workload. */
 export const DurableObjectStart = schema.object({
     /** The machine's start of the workload. */
@@ -243,19 +240,12 @@ export class DurableObjectRunner {
                     url: `${facet}${SOCKET_PATH}`,
                     fetch: (request) => this.#object.fetch(request),
                 },
-                ephemeral: {
-                    open: async (tables) => {
-                        // start the ephemeral objects' database empty in the object's storage
-                        await this.#databases.drop(EPHEMERAL_NAMESPACE);
-
-                        return this.#databases.connect(tables, { namespace: EPHEMERAL_NAMESPACE });
-                    },
-                },
+                ephemeral: { open: async (tables) => this.#databases.memory(tables) },
                 connectors: { [DURABLE_OBJECT_PROVIDER]: durableObjectConnector(this.#databases) },
             },
             started.start,
             build,
-            startTelemetry,
+            (options, environment) => startTelemetry(options, environment, globalThis),
             (error) =>
                 TelemetryScope.of(
                     import.meta.destack.package,
