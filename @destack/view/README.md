@@ -11,7 +11,7 @@ A view shows objects to people, and changes as the objects change.
 2. **Live data**: read objects with `useQuery`, and see every change at once.
 3. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
 4. **Actions**: run actions with `handle`, on the objects a part of a page shows.
-5. **Pages**: show screens with `Outlet`, `Link` and `useLocation`, and set the document, settings and motion.
+5. **Pages**: show screens with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
 6. **Frame**: show statuses in the status bar of Home with `defineStatus` and `useStatus`.
 7. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
 
@@ -381,21 +381,25 @@ Each move adds a history entry _or_ replaces the current one.
 | to a screen or new parameters | adds an entry              |
 | to new state alone            | replaces the current entry |
 
-`Outlet` shows the current screen, `Link` is a real anchor that moves the page.
+`Outlet` shows the current screen, and `useLink` gives an anchor a real address that moves the page.
 
 ```tsx
-import { Link, Outlet } from "@destack/view";
+import { Outlet, useLink } from "@destack/view";
 import type { Screen, View } from "@destack/view/declare";
 
 declare const notes: View;
 declare const archive: Screen;
 
-<nav>
-    <Link view={notes} to={{ screen: archive, parameters: {} }}>
-        Archive
-    </Link>
-    <Outlet view={notes} />
-</nav>;
+function Navigation() {
+    const link = useLink(notes);
+
+    return (
+        <nav>
+            <a {...link({ screen: archive, parameters: {} })}>Archive</a>
+            <Outlet view={notes} />
+        </nav>
+    );
+}
 ```
 
 Each part of a page has its own module.

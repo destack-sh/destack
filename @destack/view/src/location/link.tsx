@@ -1,44 +1,31 @@
-import type { JSX } from "@solidjs/web";
 import type { schema } from "@destack/schema";
 import type { ScreenParameters, View } from "../declare/view.ts";
-import { omit } from "../solid/reactive.ts";
 import { useLocation, type ViewDestination } from "./location.ts";
 
-/** The properties of a link to another location of a view, an anchor's properties included. */
-export type LinkProperties<State extends schema.Object, Declared extends ScreenParameters> = Omit<
-    JSX.AnchorHTMLAttributes<HTMLAnchorElement>,
-    "href"
-> & {
-    /** The view whose page moves. */
-    readonly view: View<State>;
-    /** Where the link goes. */
-    readonly to: ViewDestination<State, Declared>;
-};
+/** The attributes that link an anchor to a location of a view. */
+export interface LinkAttributes {
+    /** The location's address, which the browser opens for a modified click. */
+    readonly href: string;
+    /** Move the page for a plain primary click. */
+    readonly onClick: (event: MouseEvent) => void;
+}
 
-/** Link to another location of a view: a real address the browser opens, moved within the page. */
-export function Link<State extends schema.Object, Declared extends ScreenParameters>(
-    properties: LinkProperties<State, Declared>,
-): JSX.Element {
-    // move the page for a plain primary click, leaving modified clicks to the browser
-    const [, navigate] = useLocation(properties.view);
-    const rest = omit(properties, "view", "to", "onClick");
-    const click = (event: MouseEvent & { currentTarget: HTMLAnchorElement; target: Element }) => {
-        // run the caller's handler first
-        const handler = properties.onClick;
-        if (typeof handler === "function") {
-            handler(event);
-        } else if (Array.isArray(handler)) {
-            handler[0](handler[1], event);
-        }
+/** Link anchors to locations of a view: a real address the browser opens, moved within the page. */
+export function useLink<State extends schema.Object>(
+    view: View<State>,
+): <Declared extends ScreenParameters>(to: ViewDestination<State, Declared>) => LinkAttributes {
+    const [, navigate] = useLocation(view);
 
-        // move within the page unless a handler or a modifier asks otherwise
-        if (!event.defaultPrevented && isPlain(event)) {
-            event.preventDefault();
-            navigate(properties.to, { history: "push" });
-        }
-    };
-
-    return <a data-slot="link" {...rest} href={navigate.href(properties.to)} onClick={click} />;
+    return <Declared extends ScreenParameters>(to: ViewDestination<State, Declared>) => ({
+        href: navigate.href(to),
+        onClick: (event: MouseEvent) => {
+            // move within the page unless a handler or a modifier asks otherwise
+            if (!event.defaultPrevented && isPlain(event)) {
+                event.preventDefault();
+                navigate(to, { history: "push" });
+            }
+        },
+    });
 }
 
 /** Report whether a click is a plain primary click the page moves for. */
