@@ -743,10 +743,13 @@ class ObjectConnectionSocket {
                         return response;
                     }
 
-                    // read a refusal as its call error
+                    // read a refusal as its call error, else fail with the call's path and answer
                     const body: unknown = await response.body();
                     const refused = CallError.fromJson(serializer.deserialize(body));
-                    throw refused ?? new ORPCError("INTERNAL_SERVER_ERROR", { data: body });
+                    const message = `call '${call.path.join("/")}' failed: HTTP ${response.status} ${JSON.stringify(body)}`;
+                    throw (
+                        refused ?? new ORPCError("INTERNAL_SERVER_ERROR", { message, data: body })
+                    );
                 },
             ],
             interceptors: [
