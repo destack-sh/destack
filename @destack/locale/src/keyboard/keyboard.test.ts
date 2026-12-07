@@ -1,5 +1,13 @@
 import { expect, expectTypeOf, test } from "@destack/test";
-import { type KeyPress, Shortcut, type ShortcutText } from "./shortcut.ts";
+import { Keyboard } from "./keyboard.ts";
+import type { KeyPress } from "./press.ts";
+import { Shortcut, type ShortcutText } from "./shortcut.ts";
+
+/** A keyboard whose `mod` is Command. */
+const command = new Keyboard({ isCommand: true });
+
+/** A keyboard whose `mod` is Control. */
+const control = new Keyboard({ isCommand: false });
 
 /** Press a key with some modifiers held. */
 function press(
@@ -20,14 +28,14 @@ function press(
 
 test("match shortcuts by platform", () => {
     expect([
-        Shortcut.matches("mod+k", press("k", { metaKey: true }), true),
-        Shortcut.matches("mod+k", press("k", { ctrlKey: true }), true),
-        Shortcut.matches("mod+k", press("k", { ctrlKey: true }), false),
-        Shortcut.matches("alt+space", press(" ", { altKey: true }), true),
-        Shortcut.matches("mod+shift+k", press("K", { metaKey: true, shiftKey: true }), true),
-        Shortcut.matches("mod+k", press("k", { metaKey: true, shiftKey: true }), true),
-        Shortcut.matches("alt+d", press("∂", { altKey: true }, "KeyD"), true),
-        Shortcut.matches("alt+q", press("a", { altKey: true }, "KeyQ"), false),
+        command.matches("mod+k", press("k", { metaKey: true })),
+        command.matches("mod+k", press("k", { ctrlKey: true })),
+        control.matches("mod+k", press("k", { ctrlKey: true })),
+        command.matches("alt+space", press(" ", { altKey: true })),
+        command.matches("mod+shift+k", press("K", { metaKey: true, shiftKey: true })),
+        command.matches("mod+k", press("k", { metaKey: true, shiftKey: true })),
+        command.matches("alt+d", press("∂", { altKey: true }, "KeyD")),
+        control.matches("alt+q", press("a", { altKey: true }, "KeyQ")),
         Shortcut.safeParse("mod+shift+k").success,
         Shortcut.safeParse("hyper+k").success,
     ]).toEqual([true, false, true, true, true, false, true, false, true, false]);
@@ -35,24 +43,24 @@ test("match shortcuts by platform", () => {
 
 test("write shortcuts by platform", () => {
     expect([
-        Shortcut.format("mod+k", true),
-        Shortcut.format("mod+k", false),
-        Shortcut.format("alt+shift+d", true),
-        Shortcut.format("alt+shift+d", false),
-        Shortcut.format("mod+enter", true),
-        Shortcut.format("up", false),
+        command.format("mod+k"),
+        control.format("mod+k"),
+        command.format("alt+shift+d"),
+        control.format("alt+shift+d"),
+        command.format("mod+enter"),
+        control.format("up"),
     ]).toEqual(["⌘K", "Ctrl+K", "⌥⇧D", "Alt+Shift+D", "⌘↵", "↑"]);
 });
 
 test("label keys by platform", () => {
     expect([
-        Shortcut.labels("mod+shift+k", true),
-        Shortcut.labels("mod+shift+k", false),
-        Shortcut.format("mod+enter", false),
-        Shortcut.format("alt+space", true),
-        Shortcut.format("alt+space", false),
-        Shortcut.isCommand("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)"),
-        Shortcut.isCommand("Mozilla/5.0 (Windows NT 10.0; Win64; x64)"),
+        command.labels("mod+shift+k"),
+        control.labels("mod+shift+k"),
+        control.format("mod+enter"),
+        command.format("alt+space"),
+        control.format("alt+space"),
+        Keyboard.of("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)").isCommand,
+        Keyboard.of("Mozilla/5.0 (Windows NT 10.0; Win64; x64)").isCommand,
     ]).toEqual([
         ["⌘", "⇧", "K"],
         ["Ctrl", "Shift", "K"],
@@ -75,7 +83,7 @@ test("match one shortcut", () => {
     const shortcuts = ["backspace", "delete", "=", "plus"];
     const matched = Object.entries(presses).map(([name, event]) => [
         name,
-        shortcuts.filter((each) => Shortcut.matches(each, event, true)),
+        shortcuts.filter((each) => command.matches(each, event)),
     ]);
 
     expect(Object.fromEntries(matched)).toEqual({
@@ -90,18 +98,17 @@ test("match one shortcut", () => {
 test("match symbols by the character typed on any layout", () => {
     // german keys: / is Shift+7, \\ is Option+Shift+7 on Macs, [ is AltGr+8 on Windows, ? is Shift+ß
     expect([
-        Shortcut.matches("mod+/", press("/", { metaKey: true }, "Slash"), true),
-        Shortcut.matches("mod+/", press("/", { metaKey: true, shiftKey: true }, "Digit7"), true),
-        Shortcut.matches(
+        command.matches("mod+/", press("/", { metaKey: true }, "Slash")),
+        command.matches("mod+/", press("/", { metaKey: true, shiftKey: true }, "Digit7")),
+        command.matches(
             "mod+\\",
             press("\\", { metaKey: true, altKey: true, shiftKey: true }, "Digit7"),
-            true,
         ),
-        Shortcut.matches("[", press("[", { ctrlKey: true, altKey: true }, "Digit8"), false),
-        Shortcut.matches("[", press("[", { altKey: true }, "Digit5"), true),
-        Shortcut.matches("?", press("?", { shiftKey: true }, "Minus"), true),
-        Shortcut.matches("mod+/", press("?", { metaKey: true, shiftKey: true }, "Slash"), true),
-        Shortcut.matches("mod+/", press("7", { metaKey: true }, "Digit7"), true),
+        control.matches("[", press("[", { ctrlKey: true, altKey: true }, "Digit8")),
+        command.matches("[", press("[", { altKey: true }, "Digit5")),
+        command.matches("?", press("?", { shiftKey: true }, "Minus")),
+        command.matches("mod+/", press("?", { metaKey: true, shiftKey: true }, "Slash")),
+        command.matches("mod+/", press("7", { metaKey: true }, "Digit7")),
     ]).toEqual([true, true, true, true, true, true, false, false]);
 });
 
@@ -121,10 +128,10 @@ test("refuse shift and alt before a symbol", () => {
 
 test("write plus as a key", () => {
     expect([
-        Shortcut.format("mod+plus", true),
-        Shortcut.format("mod+plus", false),
-        Shortcut.aria("mod+plus", false),
-        Shortcut.aria("space", false),
+        command.format("mod+plus"),
+        control.format("mod+plus"),
+        control.aria("mod+plus"),
+        control.aria("space"),
         Shortcut.safeParse("mod+plus").success,
         Shortcut.safeParse("mod+shift+plus").success,
         Shortcut.safeParse("shift+mod+plus").success,
@@ -134,8 +141,8 @@ test("write plus as a key", () => {
 test("roundtrip stroke sequences", () => {
     expect({
         strokes: Shortcut.strokes("mod+k mod+s"),
-        formats: [Shortcut.format("g m", true), Shortcut.format("mod+k mod+s", false)],
-        aria: [Shortcut.aria("mod+k", false), Shortcut.aria("g m", false)],
+        formats: [command.format("g m"), control.format("mod+k mod+s")],
+        aria: [control.aria("mod+k"), control.aria("g m")],
         parsed: ["g m", "mod+k mod+s", "g  m", "g hyper+m", " g"].map(
             (each) => Shortcut.safeParse(each).success,
         ),
@@ -167,17 +174,15 @@ test("press what strokes match", () => {
         "|",
         "mod+plus",
     ];
-    const matched = [true, false].map((isCommand) =>
-        strokes.filter((stroke) =>
-            Shortcut.matches(stroke, Shortcut.press(stroke, isCommand), isCommand),
-        ),
+    const matched = [command, control].map((keyboard) =>
+        strokes.filter((stroke) => keyboard.matches(stroke, keyboard.press(stroke))),
     );
 
     // expect each stroke to match its own press, and the presses events report
     expect({
         matched,
         presses: ["shift+d", "mod+k", "enter", "mod+shift+up"].map((stroke) =>
-            Shortcut.press(stroke, false),
+            control.press(stroke),
         ),
     }).toEqual({
         matched: [strokes, strokes],

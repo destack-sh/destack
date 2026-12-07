@@ -9,6 +9,7 @@ Localise messages and format numbers, money and dates for a person's language an
 1. **Messages**: write messages in the source language with `t`, `argument`, `plural` and `select`, kept as `Message` JSON.
 2. **Catalogs**: translate a package's messages in `CatalogSource` files, which builds compile to `Catalog`s.
 3. **Rendering**: pick a reader's locale with `Locale`, then render and format for it with `Localization`.
+4. **Keys**: write key combinations as `Shortcut`s, then label and match them on a person's `Keyboard`.
 
 For example, this is how you write a message with a count, then render it and a price for a reader who prefers Austrian German.
 
@@ -159,6 +160,42 @@ export const direction = Locale.direction("ar"); // "rtl"
 | `Locale.negotiate(preferred, available)` | picks the available tag nearest to a person's preferred ones by RFC 4647 lookup   |
 | `Locale.fallback(tag, source)`           | lists the tags a message is read in, through CLDR's parents to the source         |
 | `Locale.direction(tag)`                  | reads `"ltr"` or `"rtl"` from the tag's likely script                             |
+
+### Keys
+
+#### Keyboard
+
+`Keyboard` labels and matches `Shortcut`s for a person's platform, where `mod` is Command on Apple's and Control elsewhere.
+
+```ts
+import { Keyboard } from "@destack/locale";
+
+// label a shortcut, and match a press, on a Mac
+const mac = Keyboard.of("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+export const label = mac.format("mod+shift+s"); // "⌘⇧S"
+export const isSave = mac.matches("mod+s", {
+    key: "s",
+    code: "KeyS",
+    altKey: false,
+    ctrlKey: false,
+    metaKey: true,
+    shiftKey: false,
+});
+```
+
+A `Shortcut` is one or more `Stroke`s, such as `mod+k mod+s`, and a `KeyPress` is a key press as a keyboard event reports it.
+
+| Verb                              | What it does                                                             |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| `Keyboard.of(userAgent)`          | reads the keyboard of a user agent's platform                            |
+| `Keyboard.labels(stroke)`         | lists the labels of a stroke's modifiers and key                         |
+| `Keyboard.format(shortcut)`       | writes a shortcut for people                                             |
+| `Keyboard.aria(shortcut)`         | writes a shortcut for `aria-keyshortcuts`, undefined for several strokes |
+| `Keyboard.press(stroke)`          | reads the key press a person makes for a stroke                          |
+| `Keyboard.matches(stroke, press)` | reports whether a key press presses a stroke                             |
+| `Shortcut.strokes(shortcut)`      | lists a shortcut's strokes                                               |
+| `KeyPress.of(event)`              | takes the press of a keyboard event, as it crosses to another page       |
+| `KeyPress.isModifier(press)`      | reports whether a press only holds a modifier                            |
 
 ## Examples
 
