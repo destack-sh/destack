@@ -10,7 +10,7 @@ import type { Snapshot } from "@destack/db/database";
 import { type IdentifierOf, type MethodContext, defineObject, field } from "@destack/object";
 import type { Call, ObjectReference } from "@destack/sync";
 import { present, schema, type Identifier } from "@destack/schema";
-import { activity, announcement } from "@destack/notification/object";
+import { notice, announcement } from "@destack/notification/object";
 import type { ReleaseReader } from "../release/reader.ts";
 import { Allotment, type Resolution } from "./allotment.ts";
 import { Grant } from "./grant.ts";
@@ -103,7 +103,7 @@ export const customer = defineObject(
             /** The provider's identifier of the customer. */
             providerId: field.string().optional(),
         },
-        attachments: [activity.attach({ by: "read" }), announcement.attach({ by: "read" })],
+        attachments: [notice.attach({ by: "read" }), announcement.attach({ by: "read" })],
         constraints: {
             account: { kind: "index", on: ["account"], unique: true },
             provider: {
