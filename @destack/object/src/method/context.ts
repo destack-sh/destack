@@ -700,14 +700,8 @@ export class MethodContext<
             );
         }
         const { authorizer, snapshot } = location.authorization;
-        const context = AccessContext.of(Caller.of(subject), this.now);
-        const access = await authorizer.resolve(
-            snapshot,
-            authorizer.chain.governingScope(target),
-            context,
-        );
 
-        return (await authorizer.check(snapshot, permission, target, access)).isAllowed;
+        return await authorizer.permits(snapshot, subject, permission, target, this.now);
     }
 
     /** Require the caller to have a permission on an object, refusing a prediction. */
