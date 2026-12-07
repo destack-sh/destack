@@ -2037,7 +2037,7 @@ export class ObjectStore {
         }, signal);
     }
 
-    /** Wait until each current gating replica is live. */
+    /** Wait until each gating replica synced once, as its persisted position states. */
     async #ready(signal: AbortSignal): Promise<boolean> {
         return await this.#waitLive(async () => {
             // wait for a pending chain, whose replicas the store lists once it is known
@@ -2047,15 +2047,11 @@ export class ObjectStore {
                 return `the chain of ${this.scope} is pending`;
             }
 
-            // require each gating replica live and current, naming the first that is not
-            for (const subscription of await this.sink.gates()) {
-                const { name, scope } = subscription;
-                if (
-                    !new sync.ReplicaSet(database).isLive(name, scope, this.authorizer.schema.lag)
-                ) {
-                    return `the replica ${name} of ${scope} is not live`;
-                } else if (!(await new sync.ReplicaSet(database).isCurrent(subscription))) {
-                    return `the replica ${name} of ${scope} is not current`;
+            // require each gating replica synced, its later subscriptions applying as it catches up
+            const replicas = new sync.ReplicaSet(database);
+            for (const { name, scope } of await this.sink.gates()) {
+                if (!(await replicas.isSynced(name, scope))) {
+                    return `the replica ${name} of ${scope} has not synced`;
                 }
             }
 
@@ -2405,11 +2401,14 @@ export class ObjectStore {
             return error;
         }
 
-        // pass on a denial decided on the current outside chains
+        // pass on a denial decided on outside chains synced at their current subscription
         const outside = await this.sink.outside(this.database.snapshot());
-        const isCurrent =
-            outside === undefined || (await new sync.ReplicaSet(this.database).isCurrent(outside));
-        if (isCurrent) {
+        const replicas = new sync.ReplicaSet(this.database);
+        const isDecided =
+            outside === undefined ||
+            ((await replicas.isCurrent(outside)) &&
+                (await replicas.isSynced(outside.name, outside.scope)));
+        if (isDecided) {
             return error;
         }
 
