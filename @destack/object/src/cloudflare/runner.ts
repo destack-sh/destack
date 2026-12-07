@@ -1,3 +1,4 @@
+import { Environment } from "@destack/environment";
 import { LineExporter, LOG_FORMAT_VARIABLE, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { ObjectError } from "../error/error.ts";
 import {
@@ -114,8 +115,15 @@ export class DurableObjectRunner {
                 [LOG_FORMAT_VARIABLE]: bindings.DESTACK_LOG_FORMAT,
             }),
         );
-        this.#runner = { ...runner, log };
-        this.#databases = new DurableObjectDatabaseHost(state.storage, runner.environment);
+
+        // print the object's own records, such as its refusals
+        const { clock, telemetry } = runner.environment;
+        const environment = Environment.instrument(
+            runner.environment,
+            log.telemetry(clock, telemetry.context),
+        );
+        this.#runner = { ...runner, environment, log };
+        this.#databases = new DurableObjectDatabaseHost(state.storage, environment);
 
         // resume the stored start
         this.#running = state.blockConcurrencyWhile(() => this.#resume());
@@ -237,7 +245,7 @@ export class DurableObjectRunner {
             },
             started.start,
             build,
-            startTelemetry,
+            (options, environment) => startTelemetry(options, environment, globalThis),
             (error) =>
                 TelemetryScope.of(
                     import.meta.destack.package,
