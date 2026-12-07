@@ -178,7 +178,6 @@ import type { Binder } from "../resource/binding.ts";
 import type { SpaceRole } from "./placement.ts";
 import type { OtlpSignal } from "@destack/telemetry/otlp";
 import { Gateway } from "../gateway/index.ts";
-import { OriginBundles } from "../gateway/bundle.ts";
 import { DRAIN_TIMEOUT_MILLISECONDS, type Machine } from "../machine/index.ts";
 import { Reading, SpaceMeter } from "../meter/index.ts";
 import { MachineError } from "../error/index.ts";
@@ -349,8 +348,6 @@ export class Space {
     readonly universe: UniverseOrigin;
     /** The space's own builds, over the machine's bundled layer and builds. */
     readonly builds: BuildStore;
-    /** The bundles the space's pages load. */
-    readonly bundles: OriginBundles;
     /** The import maps of the space's images, by image, runtime and base, each mapped once. */
     readonly #maps = new Map<string, Promise<ImportMap>>();
     /** The images pulled into the machine's builds or pulling, by image. */
@@ -409,7 +406,6 @@ export class Space {
             pull: (packageId, digest) =>
                 fields.machine.pull(packageId, { kind: "manifest", digest }, "all"),
         });
-        this.bundles = new OriginBundles(fields.machine.builds);
         this.keystore = new IdentityKeystore(
             fields.machine.keyring,
             fields.identities,
@@ -1014,7 +1010,7 @@ export class Space {
         }
 
         // take its bundle
-        await this.bundles.pull(image, keeper ?? builds);
+        await this.machine.builds.relink(image, keeper ?? builds);
 
         return await builds.image(image);
     }

@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import type { Home } from "@destack/account/object";
 import type { ReleaseRegistry } from "@destack/universe";
 import { Linker, type LocalBuildStore, Workspace } from "@destack/build";
-import { Bundle } from "@destack/build/bundle";
 import { RemoteBuildStore } from "@destack/build/store";
 import { ObjectCollection } from "@destack/object/client";
 import { Scope } from "@destack/sync";
@@ -415,11 +414,8 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const origin = InstallationMount.url(endpoint.url, home, FORGE_INSTALLATION);
         const url = `${origin}${PackageMount.path(registryPackage.id)}`;
 
-        // link the app's bundle
-        if (Bundle.isApp(build.manifest)) {
-            const platform = await Bundle.platform(machine.builds);
-            await new Linker(this.#store).link([image], [platform]);
-        }
+        // link the app's bundles
+        await new Linker(this.#store).app(image, machine.builds);
 
         // push and publish it
         const builds = `${url}${registryPackage.mounts.builds.path}/${parsed.handle}/`;
@@ -480,32 +476,10 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const step = <Result>(name: string, work: () => Promise<Result>) =>
             span(`destack.test.distribution.${name}`, {}, work, { level: "info" });
 
-        // split apps from the platform
-        const apps: Digest[] = [];
-        const builtins: Digest[] = [];
-        for (const image of releases) {
-            const root = await store.get((await store.image(image)).root);
-            if (Bundle.isApp(root)) {
-                apps.push(image);
-            } else if (Bundle.isPlatform(root)) {
-                builtins.push(image);
-            }
-        }
-
         // bundle the platform, then each app
-        const bundles = await step("link", async () => {
-            if (builtins.length === 0) {
-                return [];
-            }
-            const linker = new Linker(store);
-            const platform = await linker.link(builtins, []);
-            const linked = [platform.digest];
-            for (const app of apps) {
-                linked.push((await linker.link([app], [platform])).digest);
-            }
-
-            return linked;
-        });
+        const bundles = await step("link", async () =>
+            (await new Linker(store).layer(releases)).map((bundle) => bundle.digest),
+        );
 
         // pack each release's npm tarball
         await step("pack", async () => {

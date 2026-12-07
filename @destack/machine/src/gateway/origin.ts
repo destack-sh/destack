@@ -58,7 +58,8 @@ import {
     ViewScreen,
     ViewPath,
 } from "@destack/package/manifest";
-import type { PackageFile } from "@destack/package/file";
+import { MediaType, PackageFile } from "@destack/package/file";
+import { Bundle } from "@destack/build/bundle";
 import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import {
     BUILD_PARAMETER,
@@ -157,6 +158,24 @@ const COMPRESSIBLE =
 /** An `accept-encoding` header listing gzip with a weight above zero (RFC 9110 12.5.3). */
 const ACCEPTS_GZIP = /(?:^|,)\s*gzip\s*(?:;\s*q\s*=\s*(?!0(?:\.0*)?\s*(?:,|$))[\d.]+\s*)?(?:,|$)/u;
 
+/** A bundle file a page loads. */
+interface BundleFile {
+    /** The file. */
+    readonly file: PackageFile;
+    /** Read its bytes. */
+    readonly load: () => Promise<Uint8Array<ArrayBuffer>>;
+}
+
+/** A page's head. */
+interface BundleHead {
+    /** The entry chunk's file. */
+    readonly script: string;
+    /** The statically imported chunks. */
+    readonly preloads: readonly string[];
+    /** The stylesheets it links. */
+    readonly stylesheets: readonly string[];
+}
+
 /** The origins of a space's installations: their views' launch, pages' session and calls. */
 export class InstallationOriginServer {
     /** The space whose installations' origins it serves. */
@@ -175,6 +194,10 @@ export class InstallationOriginServer {
     readonly #loaded = new Memo<ReadonlySet<Digest>>();
     /** The assets of the builds each image's map points into, by mount base, indexed once. */
     readonly #assets = new Memo<AssetIndex>();
+    /** The bundle files pages load, by image and path. */
+    readonly #files = new Memo<BundleFile>();
+    /** The heads of pages, by image and path. */
+    readonly #heads = new Memo<BundleHead>();
     /** The catalog paths each build's pages load, by build and base. */
     readonly #catalogs = new Memo<string[]>();
     /** The reader of each build a served page reaches, opened once, by build. */
@@ -1447,7 +1470,7 @@ export class InstallationOriginServer {
         // serve a bundle's file
         if (pathname.startsWith(`${OriginPath.chunk}/`)) {
             const path = pathname.slice(`${OriginPath.chunk}/`.length);
-            const { file, load } = await this.#space.bundles.file(page.image, path);
+            const { file, load } = await this.#describe(page.image, path);
 
             return this.#file(request, file, load, {
                 "cache-control": IMMUTABLE,
@@ -1743,7 +1766,7 @@ export class InstallationOriginServer {
         const bundled =
             found.source.kind === "checkout"
                 ? undefined
-                : await this.#space.bundles.head(page.image, shown.entrypoint);
+                : await this.#head(page.image, shown.entrypoint);
         const head =
             bundled === undefined
                 ? InstallationOriginServer.#live(base, name)
@@ -1763,7 +1786,7 @@ export class InstallationOriginServer {
             }
 
             // read the mount module
-            const mounted = await this.#space.bundles.head(page.image, shown.module);
+            const mounted = await this.#head(page.image, shown.module);
 
             return Response.json(
                 {
@@ -1854,6 +1877,49 @@ export class InstallationOriginServer {
             stylesheets: [],
             preloads: [],
         };
+    }
+
+    /** Describe a bundle file a page loads, once. */
+    #describe(image: Digest, path: string): Promise<BundleFile> {
+        return this.#files.read(`${image} ${path}`, async () => {
+            // find the file in the app's bundle or the platform's
+            const { builds } = this.#space.machine;
+            const bundles = [
+                await builds.bundle(image, "browser"),
+                await builds.platform("browser"),
+            ];
+            const bundle = bundles.find((each) => each.file(path) !== undefined);
+            if (bundle === undefined) {
+                throw MachineError.of("VIEW_NOT_FOUND", `file '${path}' of the pages not found`);
+            }
+
+            // describe the file
+            const load = async () => present(bundle.file(path), `file '${path}'`);
+            const { crypto } = this.#space.machine.environment;
+            const file = await PackageFile.describe(path, MediaType.of(path), await load(), crypto);
+
+            return { file, load };
+        });
+    }
+
+    /** Read a page's head from its bundle, once. */
+    #head(image: Digest, path: string): Promise<BundleHead> {
+        return this.#heads.read(`${image} ${path}`, async () => {
+            // read the page's export over the platform
+            const { builds } = this.#space.machine;
+            const bundle = await builds.bundle(image, "browser");
+            const platform = await builds.platform("browser");
+            const root = await this.#space.builds.get((await builds.image(image)).root);
+            const below = bundle === platform ? [] : [platform];
+            const key = Bundle.path(BuildManifest.package(root).name, path);
+            const head = await bundle.head(key, below);
+
+            return {
+                script: `${head.script}.js`,
+                preloads: head.preloads.map((digest) => `${digest}.js`),
+                stylesheets: head.stylesheets,
+            };
+        });
     }
 
     /** List the catalogs a page loads: its build's, and each reached build's own. */

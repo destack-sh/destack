@@ -3,7 +3,6 @@ import { installation, type Endpoint, Instance, Installation } from "@destack/in
 import type { RenderRequest } from "@destack/view/declare";
 import type { Voucher } from "@destack/object/server";
 import type { BuildStore } from "@destack/build/store";
-import type { OriginBundles } from "./bundle.ts";
 import { ViewState } from "@destack/view/declare";
 import * as accountObject from "@destack/account/object";
 import {
@@ -196,8 +195,6 @@ export type GatewaySpace = Pick<
     readonly instance: Pick<WorkloadInstance, "implements">;
     /** The space's builds, reading through to its machine's builds. */
     readonly builds: Pick<BuildStore, "contents" | "attachment" | "graph" | "file" | "get">;
-    /** The bundles the space's built pages load. */
-    readonly bundles: Pick<OriginBundles, "file" | "head">;
     /** The keystore signing as the space and deriving its secrets. */
     readonly keystore: Pick<IdentityKeystore, "issuer" | "deriver">;
     /** The machine serving the space: its clock, runtimes, network, directory and traffic. */
@@ -223,7 +220,10 @@ export type GatewaySpace = Pick<
         | "fetch"
         | "distribution"
         | "authorize"
-    >;
+    > & {
+        /** The machine's builds, which bundle the space's pages. */
+        readonly builds: Pick<BuildStore, "bundle" | "platform" | "image">;
+    };
 };
 
 /** A space's gateway: every call into and out of its installations, their origins and telemetry. */

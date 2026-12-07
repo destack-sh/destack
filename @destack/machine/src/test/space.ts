@@ -122,7 +122,6 @@ import { insertBuildScope, insertRelease } from "./install.ts";
 import { BunGraphStorage } from "../computer/graph.ts";
 import { MemoryBuild } from "@destack/package/test";
 import { Linker } from "@destack/build";
-import { Bundle } from "@destack/build/bundle";
 import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store";
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
 import { TestDistribution } from "../computer/test/distribution.ts";
@@ -1623,11 +1622,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const hoisted = await BuildImage.hoisted(root, digests, (digest) => store.get(digest));
         const image = await store.putImage(hoisted);
 
-        // link an app's bundle, as a publisher does
-        if (Bundle.isApp(await store.get(root))) {
-            const platform = await Bundle.platform(machine.builds);
-            await new Linker(store).link([image], [platform]);
-        }
+        // link an app's bundles
+        await new Linker(store).app(image, machine.builds);
 
         // leave a release the forge published already from this image
         const registry = TestSpace.#client(home, registryPackage);
@@ -2090,6 +2086,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const packages = await this.builds();
         const { image, root } = await this.#image(reader, builds);
         await packages.attachGraph(root, modules ?? (await fixtureGraph(reader)));
+
+        // link its bundles
+        await new Linker(packages).app(image, this.machine.builds);
 
         // record it succeeded now, as the build of a commit its identifier writes
         const id = Identifier.create("build", this.machine.environment);

@@ -16,7 +16,6 @@ import type { BuildImage } from "@destack/package/manifest";
 import { Digest, type Identifier, present } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import installationPackage, { PUSH_PATH } from "@destack/installation/package";
-import { Bundle } from "@destack/build/bundle";
 import { RemoteBuildStore } from "@destack/build/store";
 import {
     build,
@@ -105,12 +104,8 @@ export class Builder {
         // make its image
         const image = await workspacePackage.image(root, stamping);
 
-        // link the app's bundle
-        const { store } = this.#compilers;
-        if (Bundle.isApp(await store.get(root))) {
-            const platform = await Bundle.platform(this.#machine.builds);
-            await new Linker(store).link([image], [platform]);
-        }
+        // link the app's bundles
+        await new Linker(this.#compilers.store).app(image, this.#machine.builds);
 
         // push it to the space
         const endpoint = await this.#machine.options(installationPackage, input.scope);

@@ -118,11 +118,12 @@ export function openGateway(
                 file: refuse("read graphs"),
                 get: refuse("read builds"),
             },
-            bundles: {
-                file: refuse("serve bundles"),
-                head: refuse("serve bundles"),
-            },
             machine: {
+                builds: {
+                    bundle: refuse("read bundles"),
+                    platform: refuse("read bundles"),
+                    image: refuse("read images"),
+                },
                 directory,
                 session: () => space.machine.session(),
                 fetch: (audience, binding) => space.machine.fetch(audience, binding),

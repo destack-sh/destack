@@ -1,9 +1,9 @@
-import { PackageModule } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
 import type { WorkloadTelemetry } from "@destack/object/workload";
 import type { Random, Telemetry } from "@destack/environment";
 import { Authentication } from "@destack/access";
-import { Digest, type Identifier, JsonValue, nth } from "@destack/schema";
+import { Digest, type Identifier, JsonValue, present } from "@destack/schema";
+import { Bundle } from "@destack/build/bundle";
 import { START_PATH, STOP_PATH } from "@destack/object/cloudflare";
 import type { Deriver } from "@destack/identity";
 import {
@@ -21,7 +21,7 @@ import {
     type WorkerLoader,
 } from "./instance.ts";
 import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
-import { type BuildReader, ImportMap, BuildManifest } from "@destack/package/manifest";
+import { BuildManifest } from "@destack/package/manifest";
 import type { Space } from "../../space/space.ts";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../error/index.ts";
@@ -31,9 +31,6 @@ const INSTANCE_ORIGIN = "https://instance";
 
 /** The runtime the Cloudflare machine's instances run on. */
 const WORKERD_RUNTIME = "workerd";
-
-/** The base of the module names in an isolate, which name each build's modules below its digest. */
-const MODULE_BASE = "/";
 
 /** The module a call's isolate starts from, which calls the export a request names. */
 const CALL_MODULE = "destack-call.js";
@@ -88,7 +85,7 @@ export class WorkerdRuntime implements Runtime {
     /** The randomness the instances' secrets draw from. */
     readonly #random: Random;
     /** Read the space's builds, which map a build's imports and open its dependencies. */
-    readonly #served: () => Pick<Space, "imports" | "builds">;
+    readonly #served: () => Pick<Space, "machine" | "builds">;
     /** The instances starting and running. */
     readonly #registry: InstanceRegistry<Runner>;
     /** The runtime's spans, such as reading an instance's modules. */
@@ -127,7 +124,7 @@ export class WorkerdRuntime implements Runtime {
         /** The telemetry the runtime's instances are counted on. */
         readonly telemetry: Telemetry;
         /** Read the space's builds, which map a build's imports and open its dependencies. */
-        readonly served: () => Pick<Space, "imports" | "builds">;
+        readonly served: () => Pick<Space, "machine" | "builds">;
     }) {
         // set the objects and facets, the space, its egress, the workload telemetry and the spaces' identities
         this.#instances = options.instances;
@@ -190,7 +187,7 @@ export class WorkerdRuntime implements Runtime {
         }
     }
 
-    /** Read every module of the build a secret proves and of its dependencies, imports resolved. */
+    /** Read a worker's modules by file name. */
     async modules(secret: string): Promise<Record<string, string>> {
         // require the build a secret proves
         const identified = this.identify(secret);
@@ -206,8 +203,11 @@ export class WorkerdRuntime implements Runtime {
             "destack.runtime.modules",
             { "destack.build.image": identified.image },
             async (span) => {
-                // read every module the build reaches
-                const modules = await this.#modules(identified.build, identified.image);
+                // read the workload's chunks
+                const { bundle, below } = await this.#bundles(identified.image);
+                const { entrypoint } = InstanceSpec.entry(identified);
+                const key = WorkerdRuntime.#key(identified.build.manifest, entrypoint);
+                const modules = Object.fromEntries(await bundle.modules(key, below));
 
                 // count them and their characters
                 const sources = Object.values(modules);
@@ -223,52 +223,29 @@ export class WorkerdRuntime implements Runtime {
         );
     }
 
-    /** Read each module an image's root's modules reach, resolved through its import map. */
-    async #modules(
-        build: BuildReader,
+    /** Read an instance's main module. */
+    async #main(spec: InstanceSpec): Promise<string> {
+        const { bundle } = await this.#bundles(spec.image);
+        const key = WorkerdRuntime.#key(spec.build.manifest, InstanceSpec.entry(spec).entrypoint);
+
+        return `${present(bundle.exports.get(key), `export '${key}'`).chunk}.js`;
+    }
+
+    /** Read an image's worker bundle and the platform's below it. */
+    async #bundles(
         image: Digest,
-        called: readonly string[] = [],
-    ): Promise<Record<string, string>> {
-        // read what the root's workloads, mounted views and called modules reach
-        const map = await this.#served().imports(image, WORKERD_RUNTIME, MODULE_BASE);
-        const own = await build.digest();
-        const entries = [
-            ...(await build.entries(WORKERD_RUNTIME)),
-            ...called.map((path) => `${own}/${path}`),
-        ];
-        const reached = await ImportMap.modules(
-            map,
-            MODULE_BASE,
-            WORKERD_RUNTIME,
-            entries,
-            (digest) =>
-                digest === own ? Promise.resolve(build) : this.#served().builds.contents(digest),
-        );
+    ): Promise<{ readonly bundle: Bundle; readonly below: readonly Bundle[] }> {
+        // read the bundle and the platform's below it
+        const { builds } = this.#served().machine;
+        const bundle = await builds.bundle(image, WORKERD_RUNTIME);
+        const below = bundle.below.length === 0 ? [] : [await builds.platform(WORKERD_RUNTIME)];
 
-        // give each Destack build its package's module beside its files
-        const packages = new Map<string, string>();
-        const imports = { ...map.imports };
-        for (const digest of new Set([...reached.keys()].map((name) => nth(name.split("/"), 0)))) {
-            const reader =
-                digest === own ? build : await this.#served().builds.contents(Digest.parse(digest));
-            if (BuildManifest.isPackage(reader.manifest)) {
-                const name = `${digest}/${PackageModule.path}`;
-                packages.set(name, PackageModule.source(reader.manifest.package));
-                imports[PackageModule.specifier(reader.manifest.package.id)] =
-                    `${MODULE_BASE}${name}`;
-            }
-        }
+        return { bundle, below };
+    }
 
-        // resolve each module's imports through the map, ahead of loading
-        const mapped = { ...map, imports };
-        const resolved = await Promise.all(
-            [...reached].map(async ([name, code]): Promise<[string, string]> => [
-                name,
-                await ImportMap.apply(mapped, code, `${MODULE_BASE}${name}`),
-            ]),
-        );
-
-        return { ...Object.fromEntries(resolved), ...Object.fromEntries(packages) };
+    /** Read the specifier of a root's export. */
+    static #key(root: BuildManifest, subpath: string): string {
+        return Bundle.specifier(BuildManifest.package(root).name, subpath);
     }
 
     /** Call an export of an image's root module once, in an isolate of its own beside the space. */
@@ -278,18 +255,26 @@ export class WorkerdRuntime implements Runtime {
         name: string,
         input: readonly JsonValue[],
     ): Promise<JsonValue> {
-        // load the root's modules beside a module calling the export
-        const build = await this.#served().builds.root(image);
-        const modules = await this.#modules(build, image, [path]);
-        const main = JSON.stringify(`./${await build.digest()}/${path}`);
+        // find the module's export
+        const root = await this.#served().builds.root(image);
+        const exports = BuildManifest.outputs(root.manifest, WORKERD_RUNTIME).flatMap((output) =>
+            Object.entries(output.exports),
+        );
+        const [subpath] = present(
+            exports.find(([, exported]) => exported.path === path),
+            `the export of '${path}'`,
+        );
+
+        // load its chunks with a calling module
+        const { bundle, below } = await this.#bundles(image);
+        const modules = await bundle.modules(WorkerdRuntime.#key(root.manifest, subpath), below);
+        const main = JSON.stringify(`./${present([...modules.keys()][0], `module '${path}'`)}`);
         const isolate = this.#loader.get(this.#random.bytes(SECRET_BYTES).toHex(), async () => ({
             compatibilityDate: WORKERD_COMPATIBILITY_DATE,
             compatibilityFlags: ["nodejs_compat"],
             mainModule: CALL_MODULE,
             modules: {
-                ...Object.fromEntries(
-                    Object.entries(modules).map(([module, js]) => [module, { js }]),
-                ),
+                ...Object.fromEntries([...modules].map(([module, js]) => [module, { js }])),
                 [CALL_MODULE]: {
                     js: `import * as module from ${main};\nexport default {\n    async fetch(request) {\n        const { name, input } = await request.json();\n        return Response.json((await module[name](...input)) ?? null);\n    },\n};\n`,
                 },
@@ -417,7 +402,7 @@ export class WorkerdRuntime implements Runtime {
         const body: DurableObjectInstanceStart = {
             workload: { start, manifest: spec.build.manifest },
             space: this.#space,
-            main: `${await spec.build.digest()}/${InstanceSpec.entry(spec).path}`,
+            main: await this.#main(spec),
         };
         const running: Runner = {
             spec,
