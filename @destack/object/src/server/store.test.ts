@@ -1779,7 +1779,7 @@ async function editorApp(
         categories: [...categories],
         audience: "person" as const,
         packages: [],
-        render: { mode: "client" as const },
+        render: { mode: "client" as const, module: "browser/editor-module.js" },
     };
     const build = await MemoryBuild.of(version, [], environment.crypto, {
         files: new Map([[EDITOR_ENTRY, new TextEncoder().encode("export {};\n")]]),
