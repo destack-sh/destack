@@ -898,8 +898,13 @@ export async function requireBody<Body>(
     request: Request,
     shape: schema.Schema<Body>,
 ): Promise<Body> {
-    // read the body as JSON, an unreadable one failing the schema
-    const body: unknown = await request.json().catch(() => undefined);
+    // read the body as JSON
+    const body: unknown = await request.json().catch((error: unknown) => {
+        if (error instanceof SyntaxError) {
+            throw AccountError.of("BODY_INVALID", "request body is invalid: is not JSON");
+        }
+        throw error;
+    });
     const parsed = shape.safeParse(body);
     if (!parsed.success) {
         throw AccountError.of("BODY_INVALID", "request body is invalid: does not match its schema");
