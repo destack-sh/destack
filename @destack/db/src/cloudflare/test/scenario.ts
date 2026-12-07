@@ -207,6 +207,8 @@ export class NoteStore {
             return await this.rebuild();
         } else if (pathname === "/drop") {
             return await this.drop();
+        } else if (pathname === "/memory") {
+            return await this.memory();
         } else if (pathname === "/rows") {
             return await this.rows();
         } else if (pathname === "/reader") {
@@ -317,6 +319,34 @@ export class NoteStore {
         await this.databases.drop("dropped");
 
         return Response.json({ first, second: await this.databases.relations("dropped") });
+    }
+
+    /** Open two memory databases of the same table at once, each apart and dropped as it closes. */
+    async memory(): Promise<Response> {
+        // open both at once and write a different folder to each
+        const tables = [folderTwo];
+        const opened = await Promise.all([
+            this.databases.memory(tables),
+            this.databases.memory(tables),
+        ]);
+        const rows = await Promise.all(
+            opened.map(async (database, index) => {
+                await database.migrate(tables);
+                await database.transaction(async (transaction) => {
+                    await transaction.insert(folderTwo).values({ id: `folder-${index}` });
+                });
+
+                return await database.select().from(folderTwo);
+            }),
+        );
+
+        // list the storage's own tables, which leave out the memory databases' tables
+        const own = await readTables(this.databases.connect([]));
+
+        // close both, which leaves no relation below the memory namespace
+        await Promise.all(opened.map((database) => database.close()));
+
+        return Response.json({ rows, own, left: await this.databases.relations("memory") });
     }
 
     /** Store a folder, its document, page and memo in a namespace, the page deleting its folder. */

@@ -32,6 +32,9 @@ const DURABLE_OBJECT_POOL = "durable_object";
 /** The name of an object's database without a namespace, its storage's own. */
 export const STORAGE_NAME = "storage";
 
+/** The namespace below which each memory database lives, only while its connection is open. */
+const MEMORY_NAMESPACE = "memory";
+
 /** How long the host holds a reader's wait for a commit: 25 s, below common 30 s idle timeouts. */
 const COMMIT_WAIT_MILLISECONDS = 25_000;
 
@@ -207,6 +210,8 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
     #rows = { rowsRead: 0, rowsWritten: 0 };
     /** The one connection of each database the host opened, by name, which others wait on. */
     readonly #connections = new Map<string, HostConnection>();
+    /** The drop of the memory databases an earlier life of the object left, started once. */
+    #memories: Promise<void> | undefined;
 
     /** Store databases in an object's storage, in the object's environment. */
     constructor(storage: DurableObjectStorage, environment: DatabaseEnvironment) {
@@ -221,6 +226,23 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
         options: DurableObjectConnectOptions = {},
     ): SqliteDatabase<DurableObjectClient, Models> {
         return this.#open(tables, options);
+    }
+
+    /** Open a database living only while its connection is open, in a namespace of its own. */
+    async memory<Models extends Readonly<Record<string, Model>> = Readonly<Record<string, Model>>>(
+        tables: declaration.DatabaseSchema<Models> | readonly Table[],
+    ): Promise<SqliteDatabase<DurableObjectClient, Models>> {
+        // drop the memory databases an earlier life of the object left, once, again after a failure
+        this.#memories ??= this.drop(MEMORY_NAMESPACE).catch((error: unknown) => {
+            this.#memories = undefined;
+            throw error;
+        });
+        await this.#memories;
+
+        // open the database in a namespace of its own, which its connection drops as it closes
+        const namespace = relation(Uuid.v4(this.environment.random), MEMORY_NAMESPACE);
+
+        return this.#open(tables, { namespace }, namespace);
     }
 
     /** Run work in a storage transaction behind the queue, closing it once the work settles. */
@@ -244,11 +266,12 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
     #open<Models extends Readonly<Record<string, Model>>>(
         tables: declaration.DatabaseSchema<Models> | readonly Table[],
         options: DurableObjectConnectOptions,
+        memory?: string,
     ): SqliteDatabase<DurableObjectClient, Models> {
         // open the database, recorded by name for the readers waiting for its commits
         const name = options.namespace ?? STORAGE_NAME;
         const database = new SqliteDatabase(
-            new DurableObjectClient(this),
+            new DurableObjectClient(this, memory),
             tables,
             "embedded",
             "writer",
@@ -303,14 +326,17 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
         await this.drop(DurableObjectDatabaseHost.namespace(ResourceRecord.reference(record)));
     }
 
-    /** Drop a namespace's relations, such as a database living only while an instance runs. */
+    /** Close a namespace's connection and drop its relations. */
     async drop(namespace: string): Promise<void> {
-        // close the namespace's connection
-        const connection = this.#connections.get(namespace);
-        this.#connections.delete(namespace);
-        await connection?.database.close();
+        // close the namespace's connection, then drop its relations
+        await this.#connections.get(namespace)?.database.close();
+        await this.clear(namespace);
+    }
 
-        // read and drop the relations behind the storage's queue, in one transaction
+    /** Forget a namespace's connection and drop its relations, leaving the connection open. */
+    async clear(namespace: string): Promise<void> {
+        // forget the connection, then drop the relations behind the storage's queue in one transaction
+        this.#connections.delete(namespace);
         await this.queue.run(async () => {
             await this.storage.transaction(async () => {
                 // drop the tables' triggers first, which read tables dropped before theirs
