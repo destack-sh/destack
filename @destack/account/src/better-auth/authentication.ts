@@ -18,7 +18,7 @@ import { Scope, Subject } from "@destack/sync";
 import { Identity } from "../object/identity.ts";
 import { client } from "../object/client.ts";
 import { user, User } from "../object/user.ts";
-import { ActiveSession } from "./active-session.ts";
+import { Session } from "../object/session.ts";
 import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
@@ -49,21 +49,27 @@ export const AccountAuthentication = {
         return token === undefined ? undefined : verifier.verify(token, verification);
     },
 
-    /** Authenticate a person signed in through an active session, with its assurance and email. */
-    activeSession(active: ActiveSession, audience: PackageId, now: number): Authentication {
-        const { assurance } = active;
+    /** Authenticate a person signed in through a live session, with its assurance and email. */
+    session(
+        live: Awaited<ReturnType<typeof Session.read>>,
+        audience: PackageId,
+        now: number,
+    ): Authentication {
+        // authenticate the session, with its ceremony's assurance and its user's verified email
+        const { session, user: person } = live;
+        const assurance = Session.assurance(session);
         const { caller, credential } = authenticationOf(
             "session",
-            active.id,
-            active.userId,
-            active.expiresAt,
+            session.id,
+            session.user.id,
+            session.expiresAt,
             audience,
             now,
         );
 
         return {
-            caller: active.emailVerified
-                ? { ...caller, contacts: [Contact.email(active.email)] }
+            caller: person.isEmailVerified
+                ? { ...caller, contacts: [Contact.email(person.email)] }
                 : caller,
             credential: assurance === undefined ? credential : { ...credential, assurance },
         };
@@ -83,12 +89,9 @@ export const AccountAuthentication = {
         audience: PackageId,
         now: number,
     ): Promise<Authentication> {
-        const session = await ActiveSession.read(acting.sessionId, database, now);
+        const live = await Session.read(acting.sessionId, database, now);
 
-        return withClient(
-            AccountAuthentication.activeSession(session, audience, now),
-            acting.clientId,
-        );
+        return withClient(AccountAuthentication.session(live, audience, now), acting.clientId);
     },
 
     /** Authenticate a person a client acts for by the client alone, until a lapse. */

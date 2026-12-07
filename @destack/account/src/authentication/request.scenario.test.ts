@@ -15,6 +15,7 @@ import {
     HOME_SPACE,
     placement,
     session,
+    Session,
     account,
     factor,
     passkey,
@@ -41,7 +42,6 @@ import { AuditCaller } from "@destack/object";
 import { auditedCalls } from "@destack/object/test";
 import { user } from "../object/user.ts";
 import { Ciphertext } from "@destack/identity";
-import { ActiveSession } from "../better-auth/active-session.ts";
 
 /** The path of the stored authorization requests below the issuer. */
 const AUTHORIZATION_REQUESTS = "/oauth2/requests/authorization";
@@ -993,7 +993,7 @@ test("sign up and out by code", async () => {
         await authenticator.auth.api.getSession({ headers: new Headers({ cookie: cookies }) }),
         "the cookie's session",
     );
-    const active = await ActiveSession.read(login.id, database, fixture.clock.now());
+    const { session: active } = await Session.read(login.id, database, fixture.clock.now());
     expect([person, login, signedIn.user.id, active.authenticationMethod]).toEqual([
         { id: person.id, name: "Florian", email: EMAIL, emailVerified: true },
         { id: login.id, userId: person.id },
@@ -1539,7 +1539,7 @@ test("sign in with a passkey", async () => {
         response: await authenticator.authenticate(CeremonyOptions.parse(await request.json())),
     });
     const signed = await current(browser);
-    const active = await ActiveSession.read(
+    const { session: active } = await Session.read(
         signed.session.id,
         fixture.database,
         fixture.clock.now(),

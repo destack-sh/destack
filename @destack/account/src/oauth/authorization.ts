@@ -22,7 +22,7 @@ import {
     RequestedPermission,
 } from "../authentication/request.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
-import { ActiveSession } from "../better-auth/active-session.ts";
+import { Session } from "../object/session.ts";
 import { AccountError } from "../error/error.ts";
 import { AuthorizationCode, authorizationCode } from "../object/authorization-code.ts";
 import {
@@ -132,7 +132,7 @@ export interface AuthorizationReview {
     /** The client asking. */
     readonly party: OAuthClient;
     /** The person's live session, absent while signed out. */
-    readonly session: ActiveSession | undefined;
+    readonly session: Session | undefined;
     /** Whether the person must sign in again before the request continues. */
     readonly isLoginDue: boolean;
     /** What the person granted the request's delegate before, none without a grant asked. */
@@ -230,14 +230,14 @@ export class AuthorizationEndpoint {
         return database.commit(async (transaction) => {
             // register a device's client, record the consent, grant what was asked, then issue the code
             if (party.registration.kind === "device") {
-                await Client.register(objects, party.clientId, session.userId, now, transaction);
+                await Client.register(objects, party.clientId, session.user.id, now, transaction);
             }
             const consent = await OAuthConsent.grant(
                 objects,
                 {
                     clientId: party.clientId,
                     name: party.name,
-                    userId: session.userId,
+                    userId: session.user.id,
                     scopes: request.scopes,
                     grant:
                         request.grant === null
@@ -265,7 +265,7 @@ export class AuthorizationEndpoint {
     }
 
     /** Report whether the person's standing grant covers what a request asks, true for none. */
-    async #isGranted(stored: AuthorizationRequest, session: ActiveSession): Promise<boolean> {
+    async #isGranted(stored: AuthorizationRequest, session: Session): Promise<boolean> {
         if (stored.grant === null) {
             return true;
         }
@@ -278,11 +278,11 @@ export class AuthorizationEndpoint {
     }
 
     /** Read the person's standing grant to a delegate: unexpired, and lasting or this sign-in's. */
-    async #standing(session: ActiveSession, delegate: Subject): Promise<Grant | undefined> {
+    async #standing(session: Session, delegate: Subject): Promise<Grant | undefined> {
         // find the person's unexpired grant to the delegate
         const standing = await Grant.find(
             this.#options.database.snapshot(),
-            { delegator: principal.user.reference(Scope.universe.id, session.userId), delegate },
+            { delegator: principal.user.reference(Scope.universe.id, session.user.id), delegate },
             this.#options.environment.clock.now(),
         );
 
@@ -295,14 +295,14 @@ export class AuthorizationEndpoint {
     /** Grant a delegate what the person approved beside what they granted it before. */
     async #grant(
         asked: GrantRequest,
-        session: ActiveSession,
+        session: Session,
         isOnce: boolean,
         standing: Grant | undefined,
         transaction: Transaction,
     ): Promise<void> {
         // create the grant as the person, replacing the standing one with both's permissions
         const { objects, environment } = this.#options;
-        const person = principal.user.reference(Scope.universe.id, session.userId);
+        const person = principal.user.reference(Scope.universe.id, session.user.id);
         const permissions = asked.permissions.map((permission) =>
             RequestedPermission.permission(permission),
         );
@@ -312,7 +312,7 @@ export class AuthorizationEndpoint {
                 id: RequestId.create(environment),
                 calls: [
                     grant.call("create", {
-                        ...grant.in(session.userId),
+                        ...grant.in(session.user.id),
                         delegate: asked.delegate,
                         permissions: GrantPermission.merge(
                             standing?.permissions ?? [],
@@ -476,7 +476,7 @@ export class AuthorizationEndpoint {
                 : await this.#options.database
                       .snapshot()
                       .read(oauthConsent.table)
-                      .findFirst({ where: { clientId: party.clientId, scope: session.userId } });
+                      .findFirst({ where: { clientId: party.clientId, scope: session.user.id } });
 
         // decide what the request still needs
         const isLoginDue = session === undefined || this.#isLoginDue(stored, session);
@@ -492,7 +492,7 @@ export class AuthorizationEndpoint {
         const isUnreachable =
             session !== undefined &&
             stored.assurance !== null &&
-            (await session.reachable(this.#options.database)) < stored.assurance;
+            (await Session.reachable(session, this.#options.database)) < stored.assurance;
         if (isUnreachable) {
             throw OAuthError.of(
                 "AUTHENTICATION_INVALID",
@@ -533,7 +533,7 @@ export class AuthorizationEndpoint {
                               {
                                   clientId: party.clientId,
                                   name: party.name,
-                                  userId: session.userId,
+                                  userId: session.user.id,
                                   scopes: stored.scopes,
                                   grant: undefined,
                               },
@@ -689,16 +689,19 @@ export class AuthorizationEndpoint {
     }
 
     /** Read the live session a browser's request signs in. */
-    async #session(headers: Headers): Promise<ActiveSession | undefined> {
+    async #session(headers: Headers): Promise<Session | undefined> {
+        // read the browser's session, none while signed out
         const id = await this.#options.session(headers);
+        if (id === undefined) {
+            return undefined;
+        }
+        const { database, environment } = this.#options;
 
-        return id === undefined
-            ? undefined
-            : ActiveSession.read(id, this.#options.database, this.#options.environment.clock.now());
+        return (await Session.read(id, database, environment.clock.now())).session;
     }
 
     /** Report whether a person signed in before the request must sign in again. */
-    #isLoginDue(stored: AuthorizationRequest, session: ActiveSession): boolean {
+    #isLoginDue(stored: AuthorizationRequest, session: Session): boolean {
         const { authenticatedAt } = session;
         const now = this.#options.environment.clock.now();
         // require a sign-in of a session that never completed one
@@ -706,7 +709,10 @@ export class AuthorizationEndpoint {
             return true;
         }
         // require a sign-in below the level the request asks
-        else if (stored.assurance !== null && (session.assurance?.level ?? 0) < stored.assurance) {
+        else if (
+            stored.assurance !== null &&
+            (Session.assurance(session)?.level ?? 0) < stored.assurance
+        ) {
             return true;
         }
         // accept any sign-in after the request arrived, however short its longest age
@@ -725,7 +731,7 @@ export class AuthorizationEndpoint {
     async #issue(
         stored: AuthorizationRequest,
         consent: OAuthConsent,
-        active: ActiveSession,
+        active: Session,
         code: Awaited<ReturnType<typeof Credential.create>>,
         transaction: Transaction,
     ): Promise<string> {
@@ -740,7 +746,7 @@ export class AuthorizationEndpoint {
                         ...authorizationCode.in(consent.scope),
                         digest: code.digest,
                         consent: oauthConsent.reference(consent.scope, consent.id),
-                        session: active.reference,
+                        session: Session.reference(active),
                         redirectUri: stored.redirectUri,
                         scopes: stored.scopes,
                         nonce: stored.nonce,

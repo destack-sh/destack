@@ -22,6 +22,7 @@ import { HANDLE_CHECK_PATH, HOME_LOCATION_PATH, JWKS_PATH } from "../authenticat
 import { Identity } from "../object/identity.ts";
 import type { CodeCheck } from "../oauth/email.ts";
 import { AuthorizationServer } from "../oauth/server.ts";
+import { Session } from "../object/session.ts";
 import { User } from "../object/user.ts";
 import { SignUp } from "./sign-up.ts";
 import { type ProviderClients, SignInProvider } from "./provider.ts";
@@ -29,7 +30,6 @@ import { Identifier, type UuidEnvironment, Uuid } from "@destack/schema";
 import type { Clock, Environment, Scheduler } from "@destack/environment";
 import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
-import { ActiveSession } from "./active-session.ts";
 import { AccountAuthentication } from "./authentication.ts";
 import { requireOrigin } from "../oauth/authorization.ts";
 import type { Authentication } from "@destack/access";
@@ -267,9 +267,9 @@ export class BetterAuthAuthenticator {
         // take a session only from a trusted origin, as a cookie goes along from any page
         await requireOrigin(request, this.auth.$context);
         const now = clock.now();
-        const active = await ActiveSession.read(presented.session.id, this.database, now);
+        const live = await Session.read(presented.session.id, this.database, now);
 
-        return AccountAuthentication.activeSession(active, audience, now);
+        return AccountAuthentication.session(live, audience, now);
     }
 
     /** Answer a request below the issuer: its key set, a page, or an endpoint. */

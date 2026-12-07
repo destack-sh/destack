@@ -1,8 +1,7 @@
 import { createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import type { DatabaseConnection } from "@destack/db/database";
-import type { Session } from "../object/session.ts";
+import { Session } from "../object/session.ts";
 import type { BetterAuthPlugin } from "better-auth";
-import { ActiveSession } from "./active-session.ts";
 import type { Clock } from "@destack/environment";
 import { refusing } from "./refusal.ts";
 import { AUTHENTICATOR_PATH, CODE_SIGN_IN_PATH, RECOVERY_PATH } from "../authentication/path.ts";
@@ -35,14 +34,14 @@ export function betterAuthSessionPolicy(
     return {
         id: "destack-session",
         hooks: {
-            before: [{ matcher: () => true, handler: requireActiveSession(database, clock) }],
+            before: [{ matcher: () => true, handler: requireLiveSession(database, clock) }],
             after: [{ matcher: () => true, handler: recordAuthenticationMethod(clock) }],
         },
     };
 }
 
 /** Enforce shared suspension and revocation before authentication endpoints run. */
-function requireActiveSession(database: DatabaseConnection, clock: Clock) {
+function requireLiveSession(database: DatabaseConnection, clock: Clock) {
     return createAuthMiddleware(async (context) => {
         // skip sign-out
         const path = context.path;
@@ -64,9 +63,9 @@ function requireActiveSession(database: DatabaseConnection, clock: Clock) {
         // check authoritative revocation, and require the enrolled factor for a sensitive change
         const now = clock.now();
         await refusing(async () => {
-            const active = await ActiveSession.read(current.session.id, database, now);
+            const live = await Session.read(current.session.id, database, now);
             if (path !== undefined && SENSITIVE_PATHS.has(path)) {
-                await active.requireAuthentication(database, now);
+                await Session.requireAuthentication(live.session, database, now);
             }
         });
     });
@@ -93,7 +92,7 @@ function recordAuthenticationMethod(clock: Clock) {
         }
 
         // find the session the ceremony created or verified
-        const current = ActiveSession.isEnrolledFactor(method)
+        const current = Session.isEnrolledFactor(method)
             ? (context.context.newSession ?? context.context.session)
             : context.context.newSession;
         if (current === null || current === undefined) {

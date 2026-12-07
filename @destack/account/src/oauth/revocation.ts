@@ -8,7 +8,7 @@ import { OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { RefreshToken } from "../object/refresh-token.ts";
 import { client } from "../object/client.ts";
 import { User, user } from "../object/user.ts";
-import { ActiveSession } from "../better-auth/active-session.ts";
+import { Session } from "../object/session.ts";
 import { AccountError } from "../error/error.ts";
 import { TokenEndpoint } from "./token.ts";
 import { ClientAuthentication, type OAuthClient } from "./party.ts";
@@ -145,7 +145,7 @@ export class IntrospectionEndpoint {
             .extend({ client_id: schema.string() })
             .parse(claims);
         if (sid !== undefined) {
-            return ActiveSession.read(sid, database, environment.clock.now()).then(
+            return Session.read(sid, database, environment.clock.now()).then(
                 () => true,
                 (error: unknown) => {
                     if (!AccountError.is(error, "SESSION_UNAUTHENTICATED")) {

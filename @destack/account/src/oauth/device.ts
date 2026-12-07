@@ -9,7 +9,7 @@ import { Digest, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
-import { ActiveSession } from "../better-auth/active-session.ts";
+import { Session } from "../object/session.ts";
 import { AccountError } from "../error/error.ts";
 import { Client } from "../object/client.ts";
 import { User } from "../object/user.ts";
@@ -179,8 +179,8 @@ export class DeviceAuthorizationEndpoint {
                 "authentication required: the person is not signed in",
             );
         }
-        const session = await ActiveSession.read(sessionId, database, now);
-        await session.requireAuthentication(database, now);
+        const { session } = await Session.read(sessionId, database, now);
+        await Session.requireAuthentication(session, database, now);
 
         // refuse a decided sign-in
         const { row, party, decision: reviewed } = await this.review(userCode);
@@ -205,14 +205,14 @@ export class DeviceAuthorizationEndpoint {
         // register a device's client for the person, grant the client the scopes, and approve, in one commit
         await database.commit(async (transaction) => {
             if (party.registration.kind === "device") {
-                await Client.register(objects, party.clientId, session.userId, now, transaction);
+                await Client.register(objects, party.clientId, session.user.id, now, transaction);
             }
             await OAuthConsent.grant(
                 objects,
                 {
                     clientId: party.clientId,
                     name: party.name,
-                    userId: session.userId,
+                    userId: session.user.id,
                     scopes: row.scopes,
                     grant: undefined,
                 },
@@ -226,7 +226,7 @@ export class DeviceAuthorizationEndpoint {
                     calls: [
                         deviceAuthorization.call("approve", {
                             ...target,
-                            user: principal.user.reference(Scope.universe.id, session.userId),
+                            user: principal.user.reference(Scope.universe.id, session.user.id),
                         }),
                     ],
                 },
