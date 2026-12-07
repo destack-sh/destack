@@ -1,11 +1,12 @@
-import type { ColorScheme } from "@destack/theme";
-import type { Appearance } from "@destack/theme";
+import type { Appearance, ColorScheme } from "@destack/theme";
 import type { JSX } from "@solidjs/web";
 import { createPrefersDark } from "../primitives/media.ts";
 import { createMutationObserver } from "../primitives/mutation-observer.ts";
 import { onMount } from "../primitives/utils.ts";
-import { type Accessor, createMemo, createSignal } from "../solid/reactive.ts";
+import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
 import { useEnvironment } from "../page/context.ts";
+import { useActions } from "../page/action.ts";
+import { appearance } from "../setting/display.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 
@@ -34,19 +35,17 @@ export function AppearanceScript(properties: AppearanceOptions): JSX.Element {
 export interface LocalAppearance {
     /** The visitor's appearance: the system's, light or dark. */
     readonly appearance: Accessor<Appearance>;
-    /** Set and store the visitor's appearance, and apply it to the page. */
-    readonly setAppearance: (appearance: Appearance) => void;
     /** The scheme the page renders in. */
     readonly resolvedAppearance: Accessor<ColorScheme>;
     /** The scheme the system prefers. */
     readonly systemAppearance: Accessor<ColorScheme>;
 }
 
-/** Follow and set a visitor's appearance in browser storage. */
+/** Follow a visitor's appearance in browser storage, changed by the appearance setting's action. */
 export function createAppearance(options: AppearanceOptions = {}): LocalAppearance {
     // hold the stored appearance and follow the device's scheme
     const { storageKey = STORAGE_KEY, defaultAppearance = "system" } = options;
-    const [appearance, setStored] = createSignal<Appearance>(defaultAppearance, {
+    const [chosen, setStored] = createSignal<Appearance>(defaultAppearance, {
         ownedWrite: true,
     });
     const isDeviceDark = createPrefersDark();
@@ -77,22 +76,30 @@ export function createAppearance(options: AppearanceOptions = {}): LocalAppearan
         );
     });
 
-    return {
-        appearance,
-        setAppearance(next) {
-            // store the choice, then set the root's scheme, the system's leaving it to the device
-            try {
-                environment.storage.setItem(storageKey, next);
-            } catch (error) {
-                report(error);
-            }
-            document.documentElement.style.colorScheme = next === "system" ? "light dark" : next;
-            setStored(next);
-        },
-        resolvedAppearance: () => {
-            const chosen = appearance();
+    // store the choice, then set the root's scheme, the system's leaving it to the device
+    const place = (next: Appearance) => {
+        try {
+            environment.storage.setItem(storageKey, next);
+        } catch (error) {
+            report(error);
+        }
+        document.documentElement.style.colorScheme = next === "system" ? "light dark" : next;
+        setStored(next);
+    };
 
-            return chosen === "system" ? systemAppearance() : chosen;
+    // change it by the appearance setting's action, marking the one chosen
+    const stop = useActions().handle(appearance.action, {
+        run: ({ values }) => place(values.value),
+        chosen: () => [chosen()],
+    });
+    onCleanup(stop);
+
+    return {
+        appearance: chosen,
+        resolvedAppearance: () => {
+            const current = chosen();
+
+            return current === "system" ? systemAppearance() : current;
         },
         systemAppearance,
     };
