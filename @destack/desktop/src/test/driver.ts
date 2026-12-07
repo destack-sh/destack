@@ -76,7 +76,7 @@ export class DesktopDriver implements Driver<DesktopStep, DesktopObservation> {
         const relay = home.relay();
         const laptop = await TestComputer.open({
             world: home.world,
-            relay: relay.url,
+            relay: { kind: "url", url: relay.url },
             localObjects: DESKTOP_OBJECTS,
         });
 

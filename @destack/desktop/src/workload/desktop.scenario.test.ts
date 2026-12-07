@@ -39,7 +39,7 @@ test("follow sign-in and sign-out", async () => {
     const relay = home.relay();
     const laptop = await TestComputer.open({
         world,
-        relay: relay.url,
+        relay: { kind: "url", url: relay.url },
         localObjects: DESKTOP_OBJECTS,
     });
     const device = laptop.device;
