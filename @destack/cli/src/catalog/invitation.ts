@@ -35,9 +35,8 @@ export const shareCommand: CommandBody = {
                 `role '${asked}' is invalid: must be one of '${Shareable.roles.join("', '")}'`,
             );
         }
-        const device = await context.device();
         const spaceId = await context.requireSpace();
-        const accountId = (await device.locate(spaceId)).placement.scope;
+        const accountId = (await context.place(spaceId)).placement.scope;
 
         // address the person: the user of a handle's personal account, or an email's contact
         const named = present(person, "the person argument");

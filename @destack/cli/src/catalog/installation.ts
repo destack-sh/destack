@@ -12,7 +12,6 @@ import { HOME_INSTALLATION } from "@destack/account/object";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
 import { InstallationWatch } from "./status.ts";
-import { Catalog } from "./catalog.ts";
 import { LocalCheckout } from "../checkout/checkout.ts";
 
 /** The separator of a package specifier's version or tag. */
@@ -433,8 +432,7 @@ export class InstallationTarget {
         context: CommandContext,
     ): Promise<{ readonly id: Identifier<"installation">; readonly name: string }> {
         // read the package's installation, of which a space has one, and the one of that name
-        const device = await context.device();
-        const stacks = await context.package(installationPackage, await device.locate(space));
+        const stacks = await context.package(installationPackage, await context.place(space));
         const find = async (where: { readonly packageId: PackageId } | { readonly name: string }) =>
             (await stacks.installation.findMany({ scope: space, where, limit: 1 }))[0];
         const { packageId, source } = this;
@@ -506,7 +504,7 @@ export class InstallationTarget {
 /** Drop the tables the space's main database keeps of a package. */
 async function purge(packageId: PackageId, context: CommandContext): Promise<void> {
     // open the space's databases as the person, stepping up as the purge asks
-    const catalog = await Catalog.of(context);
+    const catalog = await context.catalog();
     const entry = present(catalog.noun(database), "the database noun");
     const noun = await entry.open(context);
     const client = await noun.client(context);

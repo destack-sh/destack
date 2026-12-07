@@ -217,7 +217,7 @@ export class InstallationWatch {
         const { id, space, context } = this;
         const session = await context.session();
         const device = await context.device();
-        const stack = await context.package(installationPackage, await device.locate(space));
+        const stack = await context.package(installationPackage, await context.place(space));
         await using opened = new AsyncDisposableStack();
         const replica = await device.open(
             session,
@@ -322,8 +322,7 @@ export class InstallationWatch {
                         `cannot install '${name}': waits on plan '${plan.digest}', so approve it with --yes or run '${InstallationStatus.approval(status.installation, plan.digest)}'`,
                     );
                 }
-                const device = await context.device();
-                const objects = await context.package(objectPackage, await device.locate(space));
+                const objects = await context.package(objectPackage, await context.place(space));
                 await objects.approval.approve({
                     scope: space,
                     id: plan.approval,

@@ -139,6 +139,7 @@ test("complete names and flags", async () => {
     const environment = testSimulation().environment("cli");
     await using context = new CommandContext(
         () => Promise.reject(new Error("completion opens no device")),
+        () => Promise.reject(new Error("completion reads no device home")),
         undefined,
         environment,
     );

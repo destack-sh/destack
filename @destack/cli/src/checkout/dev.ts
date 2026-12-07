@@ -69,7 +69,7 @@ export const devCommand: CommandBody = {
         const checkout = await LocalCheckout.open(specifier.directory, isFork, context);
         const spaceId = await LocalCheckout.sandbox(context);
         const device = await context.device();
-        const place = await device.locate(spaceId);
+        const place = await context.place(spaceId);
         const stack = await context.package(installationPackage, place);
         const [installed] = await stack.installation.findMany({
             scope: spaceId,
@@ -194,7 +194,6 @@ async function publish(
     values: CommandCall["options"],
 ): Promise<void> {
     // build the package in the home of its name's account, whose forge holds its repository and releases
-    const device = await context.device();
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),
         context.environment.files,
@@ -207,7 +206,7 @@ async function publish(
 
     // publish the build and the account's builds it pins that the forge lacks, as the person
     const consent = values["yes"] === true ? "approve" : "ask";
-    const stack = await context.package(installationPackage, await device.locate(home), consent);
+    const stack = await context.package(installationPackage, await context.place(home), consent);
     const channel = values["channel"];
     const published = await stack.build.publish({
         spaceId: built.space,
@@ -249,15 +248,12 @@ async function build(
     readonly image: string;
     readonly package: PackageJson["package"];
 }> {
-    // draw request identifiers from the device's environment
-    const device = await context.device();
-
     // push the checkout's working tree, or its HEAD for a release, which refuses uncommitted changes
     const checkout = await LocalCheckout.open(directory, false, context);
     const { commit } = await checkout.push(context, version === "release" ? "head" : "tree");
 
     // read the space and the outputs
-    const stack = await context.package(installationPackage, await device.locate(space));
+    const stack = await context.package(installationPackage, await context.place(space));
     const named = CommandOption.string(values["outputs"], "outputs");
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),

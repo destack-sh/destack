@@ -39,6 +39,8 @@ export type CommandEnvironment = Environment<"files" | "process" | "host" | "ope
 export class CommandContext implements AsyncDisposable {
     /** The space --space names: an address, identifier, alias, home, region or bare name. */
     readonly spaceOption: string | undefined;
+    /** Read the device's home directory. */
+    readonly home: () => Promise<string>;
     /** The command line's clock, network, files, processes and platform. */
     readonly environment: CommandEnvironment;
     /** The terminal the command line writes its output and diagnostics to. */
@@ -53,21 +55,28 @@ export class CommandContext implements AsyncDisposable {
     #session: Promise<Session<UserIdentity>> | undefined;
     /** The space the command line acts in, read once. */
     #space: Promise<Identifier<"space"> | undefined> | undefined;
-    /** Where the space lives, found once. */
-    #location: Promise<PlacementEndpoint> | undefined;
-    /** The nouns and settings the stores describe, read once. */
+    /** Where each space lives and its address, found once per command. */
+    readonly #places = new Map<
+        Identifier<"space">,
+        Promise<PlacementEndpoint & { readonly address: SpaceAddress }>
+    >();
+    /** The catalog, listed or described. */
     #catalog: Promise<Catalog> | undefined;
+    /** The catalog described in this command. */
+    #described: Promise<Catalog> | undefined;
     /** What closes once the command line ran, such as its connections. */
     readonly #closing = new AsyncDisposableStack();
 
     /** Act in an environment through the device an opener opens, in the space of --space. */
     constructor(
         open: () => Promise<Device>,
+        home: () => Promise<string>,
         space: string | undefined,
         environment: CommandEnvironment,
     ) {
-        // set the opener, the space, the environment and its terminal
+        // set the opener, the device's home, the space, the environment and its terminal
         this.#open = open;
+        this.home = home;
         this.spaceOption = space;
         this.environment = environment;
         this.terminal = new Terminal(environment.process, environment);
@@ -112,8 +121,9 @@ export class CommandContext implements AsyncDisposable {
         // take the native and desktop settings Destack declares, then the space's installations'
         const { NATIVE_SETTINGS } = await this.module(() => import("@destack/account/native"));
         const { DESKTOP_SETTINGS } = await this.module(() => import("@destack/desktop/setting"));
+        const declared = await (await this.describe()).settings();
 
-        return [...NATIVE_SETTINGS, ...DESKTOP_SETTINGS, ...(await this.catalog()).settings];
+        return [...NATIVE_SETTINGS, ...DESKTOP_SETTINGS, ...declared];
     }
 
     /** Call as the person the terminal acts as, refusing a computer nobody signed in on. */
@@ -174,9 +184,15 @@ export class CommandContext implements AsyncDisposable {
         return await session.address(location, undefined, (space) => this.place(space));
     }
 
-    /** Find where a space lives, as this computer's device finds it. */
-    async place(space: Identifier<"space">): Promise<PlacementEndpoint> {
-        return await (await this.device()).locate(space);
+    /** Find where a space lives and its address, once per command. */
+    place(
+        space: Identifier<"space">,
+    ): Promise<PlacementEndpoint & { readonly address: SpaceAddress }> {
+        const found =
+            this.#places.get(space) ?? this.device().then((device) => device.locate(space));
+        this.#places.set(space, found);
+
+        return found;
     }
 
     /** Find a space the person types: an address such as `@florian/work`, else their name. */
@@ -223,18 +239,14 @@ export class CommandContext implements AsyncDisposable {
         return space;
     }
 
-    /** Find where the space the command line acts in lives, as the person signed in, once. */
-    locate(): Promise<PlacementEndpoint> {
-        this.#location ??= (async () => (await this.device()).locate(await this.requireSpace()))();
-
-        return this.#location;
+    /** Find where the space the command line acts in lives. */
+    async locate(): Promise<PlacementEndpoint> {
+        return await this.place(await this.requireSpace());
     }
 
-    /** Read a space's address: its account's handle and its name. */
+    /** Read a space's address. */
     async spaceAddress(spaceId: Identifier<"space">): Promise<SpaceAddress> {
-        const session = await this.session();
-
-        return await session.spaceAddress(spaceId, (space) => this.place(space));
+        return (await this.place(spaceId)).address;
     }
 
     /** Read the account the person acts in: the space's, else their own. */
@@ -522,13 +534,26 @@ export class CommandContext implements AsyncDisposable {
         return latest;
     }
 
-    /** Read the nouns and settings the stores describe, once. */
+    /** Read the catalog once, from the last listing. */
     catalog(): Promise<Catalog> {
         this.#catalog ??= this.module(() => import("../catalog/catalog.ts")).then(({ Catalog }) =>
-            Catalog.of(this),
+            Catalog.read(this),
         );
 
         return this.#catalog;
+    }
+
+    /** Describe the stores once in this command. */
+    describe(): Promise<Catalog> {
+        // replace the listed catalog with a described one
+        this.#described ??= this.catalog().then(async (catalog) => {
+            const { Catalog } = await this.module(() => import("../catalog/catalog.ts"));
+
+            return catalog.source === "store" ? catalog : await Catalog.describe(this);
+        });
+        this.#catalog = this.#described;
+
+        return this.#described;
     }
 }
 

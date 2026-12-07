@@ -64,9 +64,16 @@ else {
 
         return await Device.current(environment);
     };
+    const home = async () => {
+        // read the device's home without opening the device
+        const { UniverseHome } = await import("@destack/machine/home");
+
+        return UniverseHome.current(environment).directory;
+    };
     environment.process.exitCode = await CommandLine.run(
         environment.process.arguments,
         () => device.get(open),
+        home,
         environment,
     );
 

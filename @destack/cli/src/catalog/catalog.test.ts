@@ -63,7 +63,8 @@ function ambiguousCatalog(): Catalog {
             noun("notes", "note"),
             noun("notes", "machine"),
         ],
-        [],
+        new Map(),
+        "store",
     );
 }
 
@@ -140,7 +141,8 @@ test("refuse ambiguous nouns", async () => {
 test("find nouns by identifier", () => {
     const catalog = new Catalog(
         [noun("space", "installation"), noun("space", "revision", "installation-revision")],
-        [],
+        new Map(),
+        "store",
     );
 
     // take the longer prefix before the shorter one
@@ -161,7 +163,8 @@ test("find identity nouns", async () => {
             noun("work", "task"),
             noun("home", "task"),
         ],
-        [],
+        new Map(),
+        "store",
     );
 
     // take the machine over the computer, and refuse two types of one name

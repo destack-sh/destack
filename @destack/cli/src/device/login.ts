@@ -255,7 +255,7 @@ async function switchHome(
     const home = Account.home((await session.personal(session.credential.userId)).id);
     await client.set(currentSpace, home);
 
-    return await session.spaceAddress(home, (each) => client.locate(each));
+    return (await client.locate(home)).address;
 }
 
 /** Render a login with its issuer and state, and the space the terminal acts in. */

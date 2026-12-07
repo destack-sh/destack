@@ -39,8 +39,15 @@ test("switch and create spaces", async () => {
         await line(["--space", homeAddress, "whoami", "--json"]),
     ];
 
-    // list the desk's installations by its address
-    const listed = await line([`--space=${deskAddress}`, "installations", "--json"]);
+    // list the desk's installations by its address twice, counting the machine's locate calls
+    const located = async (words: string[]) => {
+        const before = terminal.calls("computer/locate");
+        const printed = await line(words);
+
+        return { ...printed, locates: terminal.calls("computer/locate") - before };
+    };
+    const described = await located([`--space=${deskAddress}`, "installations", "--json"]);
+    const listed = await located([`--space=${deskAddress}`, "installations", "--json"]);
     const installations = Installed.parse(JSON.parse(listed.output))
         .filter((row) => row.scope === desk)
         .map((row) => row.name)
@@ -71,7 +78,7 @@ test("switch and create spaces", async () => {
     await terminal.wait(terminal.computer.ready(Created.parse(JSON.parse(created.output)).id));
     const switched = await line(["switch", "projects"]);
 
-    // sign the owner out, then ask who is signed in and list spaces, which only a signed-in person's catalog offers
+    // sign the owner out, then ask who is signed in and list spaces
     const { device, login } = terminal;
     await device.signOut(await device.signedIn(login.id));
     const signedOut = [await line(["whoami", "--json"]), await line(["spaces"])];
@@ -79,6 +86,7 @@ test("switch and create spaces", async () => {
     expect({
         lines,
         listed: [listed.code, listed.error, installations],
+        locates: [described.locates, listed.locates],
         setting,
         spaces,
         created: [created.code, created.error],
@@ -117,6 +125,8 @@ test("switch and create spaces", async () => {
             { code: 2, output: "", error: "error  --space is invalid: takes a value" },
         ],
         listed: [0, "", ["home", "message", "notification", "observability", "social", "vault"]],
+        // locate each space once per command: the desk and the registry's home, then the desk alone
+        locates: [2, 1],
         // set the space switched to as this computer's setting, and list the spaces marking it
         setting: desk,
         spaces: {
@@ -143,9 +153,9 @@ test("switch and create spaces", async () => {
                 }),
             },
             {
-                code: 2,
+                code: 4,
                 output: "",
-                error: "error  unknown command destack spaces: sign in with destack login for the universe's and spaces' commands",
+                error: "error  authentication required: sign in with destack login",
             },
         ],
     });

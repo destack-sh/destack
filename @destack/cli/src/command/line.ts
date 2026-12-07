@@ -82,10 +82,11 @@ export class CommandLine {
         return new CommandLine({ space, isJson, isVersion, words: remaining });
     }
 
-    /** Run a command line through this computer's device and return a shell exit status. */
+    /** Run a command line through the device and its home, and return a shell exit status. */
     static async run(
         words: readonly string[],
         open: () => Promise<Device>,
+        home: () => Promise<string>,
         environment: CommandEnvironment,
     ): Promise<number> {
         // only recognize flags before the positional argument separator
@@ -122,7 +123,7 @@ export class CommandLine {
 
             // load the context's modules only for a command that needs them
             const { CommandContext } = await import("./context.ts");
-            await using context = new CommandContext(open, space, environment);
+            await using context = new CommandContext(open, home, space, environment);
             await using terminal = context.terminal;
             const tree = new CommandTree(root, context);
 

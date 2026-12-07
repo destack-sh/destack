@@ -159,8 +159,7 @@ export class LocalCheckout {
     async build(commit: Commit, context: CommandContext): Promise<Identifier<"build">> {
         // create the build in the space, which answers a live build of the same source
         const space = await context.requireSpace();
-        const device = await context.device();
-        const stack = await context.package(installationPackage, await device.locate(space));
+        const stack = await context.package(installationPackage, await context.place(space));
         const created = await stack.build.create({
             spaceId: space,
             source: { kind: "commit", repository: this.repository, commit, directory: this.path },

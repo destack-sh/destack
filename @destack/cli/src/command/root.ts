@@ -173,8 +173,9 @@ export const root: Command = {
     description: `Destack ${import.meta.destack.package.version}: destack <nouns> to list, destack <noun> <id> [method] to get and call`,
     commands: COMMANDS,
     journeys: JOURNEYS,
-    // find a noun the stores describe, listed qualified where a root command takes its word
-    resolve: async (word, context) => (await context.catalog()).command(word),
+    // find a noun in the listing, else in the described stores
+    resolve: async (word, context) =>
+        (await context.catalog()).command(word) ?? (await context.describe()).command(word),
     names: async (context) => (await context.catalog()).plurals(Object.keys(COMMANDS)),
     unavailable: (context) => unavailable(context),
 };

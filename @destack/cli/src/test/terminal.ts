@@ -15,6 +15,7 @@ import type { ObjectType } from "@destack/object";
 import { Installation, installation } from "@destack/installation/object";
 import { type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import { onTestFinished } from "@destack/test";
+import { SpanKind } from "@destack/telemetry";
 import { testSimulation } from "@destack/test/world";
 import type { Environment, TerminalSize } from "@destack/environment";
 import { type Simulation, SimulatedProcess } from "@destack/environment/simulation";
@@ -195,6 +196,13 @@ export class TerminalFixture {
         );
     }
 
+    /** Count the client calls of a method the world made so far, such as `computer/locate`. */
+    calls(method: string): number {
+        const { spans } = this.computer.world.simulation.telemetry;
+
+        return spans.filter((span) => span.name === method && span.kind === SpanKind.CLIENT).length;
+    }
+
     /** Publish a fixture of the run into its account's forge as the platform's operator. */
     async publish(fixture: string): Promise<void> {
         await this.computer.publish(TestDistribution.imageOf(fixture));
@@ -271,7 +279,15 @@ export class TerminalFixture {
         const node = simulation.environment(TERMINAL_NODE);
         const process = TerminalFixture.process(this.#variables, node);
 
-        return new CommandContext(async () => this.device, space, { ...node, process });
+        return new CommandContext(
+            async () => this.device,
+            async () => this.device.home,
+            space,
+            {
+                ...node,
+                process,
+            },
+        );
     }
 
     /** Wait for work the test started outside a command line, running the world meanwhile. */
@@ -311,6 +327,7 @@ export class TerminalFixture {
         const code = await CommandLine.run(
             words,
             () => Promise.reject(new TypeError(`'${words.join(" ")}' opened the device`)),
+            () => Promise.reject(new TypeError(`'${words.join(" ")}' read the device's home`)),
             { ...node, process: running },
         );
 
@@ -332,7 +349,15 @@ export class TerminalFixture {
         const { simulation } = this.computer.world;
         const node = simulation.environment(TERMINAL_NODE);
         const process = TerminalFixture.process(this.#variables, node, input);
-        const ended = CommandLine.run(words, async () => this.device, { ...node, process });
+        const ended = CommandLine.run(
+            words,
+            async () => this.device,
+            async () => this.device.home,
+            {
+                ...node,
+                process,
+            },
+        );
 
         return new TerminalJob(process, simulation, ended);
     }
