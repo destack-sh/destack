@@ -64,7 +64,10 @@ export const TestViewBuild = {
         const files = new Map(options.files);
         const entries = [
             BROWSER_MAIN,
-            ...Object.values(views).map((view) => view.entrypoint),
+            ...Object.values(views).flatMap((view) => [
+                view.entrypoint,
+                ...(view.render.mode === "client" ? [view.render.module] : []),
+            ]),
             ...(options.preview === undefined ? [] : [options.preview.entrypoint]),
         ];
         for (const entry of entries.filter((path) => !files.has(path))) {
@@ -131,6 +134,10 @@ export const TestViewBuild = {
         };
         for (const [name, view] of Object.entries(views)) {
             exports[`./${name}`] = { path: view.entrypoint, imports, stylesheets: [], assets: [] };
+            if (view.render.mode === "client") {
+                const exported = { path: view.render.module, imports, stylesheets: [], assets: [] };
+                exports[`./${name}/module`] = exported;
+            }
         }
         if (options.preview !== undefined) {
             exports["./preview"] = {

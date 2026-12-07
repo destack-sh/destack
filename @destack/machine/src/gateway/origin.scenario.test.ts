@@ -248,7 +248,7 @@ function notesBuild(crypto: Crypto, built: PackageVersion = notes): Promise<Buil
                 categories: ["main"],
                 audience: "person" as const,
                 packages: [],
-                render: { mode: "client" },
+                render: { mode: "client", module: "browser/home-module.js" },
             },
             editor: {
                 entrypoint: "browser/editor.js",
@@ -265,7 +265,7 @@ function notesBuild(crypto: Crypto, built: PackageVersion = notes): Promise<Buil
                 categories: [],
                 audience: "person" as const,
                 packages: [],
-                render: { mode: "client" },
+                render: { mode: "client", module: "browser/editor-module.js" },
             },
         },
         { package: notesPackage },
@@ -293,7 +293,7 @@ function draftsBuild(crypto: Crypto): Promise<BuildReader> {
                 categories: [],
                 audience: "person" as const,
                 packages: [],
-                render: { mode: "client" },
+                render: { mode: "client", module: "browser/editor-module.js" },
             },
         },
         { package: draftsPackage },
@@ -315,7 +315,7 @@ function tasksBuild(
         categories: [],
         audience: "person" as const,
         packages: [installationPackage.id],
-        render: { mode: "client" as const },
+        render: { mode: "client" as const, module: "browser/board-module.js" },
     };
 
     const declared = [
@@ -343,7 +343,7 @@ function tasksBuild(
                 categories: [],
                 audience: "person" as const,
                 packages: [installationPackage.id],
-                render: { mode: "client" },
+                render: { mode: "client", module: "browser/board-module.js" },
             },
         },
     ];
@@ -431,7 +431,7 @@ function articlesBuild(crypto: Crypto): Promise<BuildReader> {
         categories: [],
         audience: "person" as const,
         packages: [],
-        render: { mode: "client" as const },
+        render: { mode: "client" as const, module: "browser/reader-module.js" },
     };
 
     const declared = [
@@ -459,7 +459,7 @@ function articlesBuild(crypto: Crypto): Promise<BuildReader> {
                 categories: [],
                 audience: "person" as const,
                 packages: [],
-                render: { mode: "client" },
+                render: { mode: "client", module: "browser/reader-module.js" },
             },
         },
     ];
@@ -1178,6 +1178,64 @@ test("serve another origin by bearer", async () => {
         traded: [200, "*"],
         preflight: [204, "*", "POST", "authorization, content-type", "7200"],
         listed: ["Groceries"],
+    });
+});
+
+test("serve a mounting page the view's context and module", async () => {
+    // launch notes for Home, which asks for the session as JSON
+    const opened = await openHome();
+    const { computer } = opened;
+    const listener = computer.computer;
+    await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const login = await computer.device.session(opened.login);
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: "notes",
+        view: "home",
+        path: "/",
+    });
+    const launched = await launch(computer.device, login, address);
+    const { origin } = new URL(launched.url);
+    const host = "https://home.example";
+    const json = { origin: host, accept: "application/json" };
+    const traded = await listener.fetch(new Request(launched.url, { headers: json }));
+    const { session } = schema.object({ session: schema.string() }).parse(await traded.json());
+
+    // read the view's entry from its document under the bearer, then ask the document as JSON
+    const bearer = { origin: host, authorization: `Bearer ${session}` };
+    const document = await (
+        await listener.fetch(new Request(`${origin}/`, { headers: bearer }))
+    ).text();
+    const entry = nth(
+        present(/<script type="module" src="([^"]+)"/u.exec(document), "the entry"),
+        1,
+    );
+    const authorized = { ...json, authorization: `Bearer ${session}` };
+    const described = await listener.fetch(new Request(`${origin}/`, { headers: authorized }));
+    const { context, module, stylesheets } = schema
+        .object({
+            context: ViewContext,
+            module: schema.string(),
+            stylesheets: schema.array(schema.string()),
+        })
+        .parse(await described.json());
+    const loaded = await listener.fetch(new Request(`${origin}${module}`, { headers: authorized }));
+
+    // expect the owner's context of the home view, and its module beside its entry
+    expect({
+        described: described.status,
+        view: context.view,
+        user: context.user.id,
+        module,
+        loaded: [loaded.status, await loaded.text()],
+        stylesheets,
+    }).toEqual({
+        described: 200,
+        view: "home",
+        user: computer.world.owner.id,
+        module: entry.replace(/home\.js$/u, "home-module.js"),
+        loaded: [200, "export {};\n"],
+        stylesheets: [],
     });
 });
 
@@ -1952,7 +2010,7 @@ test("serve a view's modules and assets", async () => {
                 categories: [],
                 audience: "person" as const,
                 packages: [],
-                render: { mode: "client" },
+                render: { mode: "client", module: "browser/greeting-module.js" },
             },
         },
         {
@@ -2121,7 +2179,7 @@ test("serve development previews", async () => {
                 categories: [],
                 audience: "person" as const,
                 packages: [],
-                render: { mode: "client" },
+                render: { mode: "client", module: "browser/greeting-module.js" },
             },
         },
         { preview: { entrypoint: "browser/preview.js", stylesheets: ["browser/preview.css"] } },

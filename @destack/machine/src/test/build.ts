@@ -152,7 +152,7 @@ export async function fixtureBuild(
                             categories: [],
                             audience: "person",
                             packages: [],
-                            render: { mode: "client" },
+                            render: { mode: "client", module: "view-module.js" },
                         },
                         editor: {
                             entrypoint: "editor.js",
@@ -169,7 +169,7 @@ export async function fixtureBuild(
                             categories: [],
                             audience: "person",
                             packages: [],
-                            render: { mode: "client" },
+                            render: { mode: "client", module: "editor-module.js" },
                         },
                     },
                 },

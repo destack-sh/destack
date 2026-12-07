@@ -1503,6 +1503,7 @@ export class InstallationOriginServer {
                 audience: "person",
                 screens: [],
                 path: "/",
+                module: null,
                 ...preview,
             });
         }
@@ -1577,7 +1578,12 @@ export class InstallationOriginServer {
         // show the path below the view, its root for the main view at the origin's root
         const below = pathname.slice(`/${segment}`.length);
 
-        return this.#document(opened, { name, ...view, path: below === "" ? "/" : below });
+        return this.#document(opened, {
+            name,
+            ...view,
+            module: view.render.mode === "client" ? view.render.module : null,
+            path: below === "" ? "/" : below,
+        });
     }
 
     /** Read the modules an entry preloads and the stylesheets of other builds it reaches. */
@@ -1613,6 +1619,7 @@ export class InstallationOriginServer {
             readonly name: string;
             readonly audience: ViewDescription["audience"];
             readonly entrypoint: string;
+            readonly module: string | null;
             readonly stylesheets: readonly string[];
             readonly screens: readonly ViewScreen[];
             readonly path: string;
@@ -1684,6 +1691,25 @@ export class InstallationOriginServer {
                       ],
                       preloads: links.preloads,
                   };
+
+        // answer a mounting page as JSON
+        if (request.headers.get("accept") === "application/json") {
+            if (links === undefined || shown.module === null) {
+                throw MachineError.of(
+                    "VIEW_NOT_FOUND",
+                    `page of view '${name}' of '${found.name}' not found: only a built view has one`,
+                );
+            }
+
+            return Response.json(
+                {
+                    context,
+                    module: resolution.url(resolution.root, shown.module),
+                    stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
+                },
+                { headers: { "cache-control": "no-store" } },
+            );
+        }
 
         // render the preview page on the device
         let rendered: Response;
@@ -1760,7 +1786,7 @@ export class InstallationOriginServer {
     /** Link a checkout's view to its live module, which loads its own stylesheets. */
     static #live(base: string, name: string): PageHead {
         return {
-            script: `${base}${OriginPath.development}/@id/${ViewEntry.module(name)}`,
+            script: `${base}${OriginPath.development}/@id/${ViewEntry.entrypoint(name)}`,
             stylesheets: [],
             preloads: [],
         };

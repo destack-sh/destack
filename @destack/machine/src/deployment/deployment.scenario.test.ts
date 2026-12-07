@@ -296,7 +296,7 @@ async function notesBuild(
                           categories: [],
                           audience: "person",
                           packages: [],
-                          render: { mode: "client" },
+                          render: { mode: "client", module: "view-module.js" },
                       },
                   },
     });
