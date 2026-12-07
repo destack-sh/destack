@@ -169,6 +169,18 @@ test("relay account access to apps", async () => {
         "access replica of 'personal' is unavailable: no page within 30000 ms",
     ]);
 
+    // decide the server's own calls at once on the stale chain, which still binds carol
+    const served = new Authorizer(policies, mappings, { partition: "app", server: carol.subject });
+    const access = await served.resolve(app.database.snapshot(), "personal", carol);
+    const rows = await listRows(
+        served,
+        app.database.snapshot(),
+        node.permission("read"),
+        access,
+        item,
+    );
+    expect(rows.map((row) => row["id"])).toEqual(["a", "b", "c"]);
+
     // relay the revocation: carol reads nothing, and the app's replica reflects the universe's position
     await relay();
     expect(await readable(carol)).toEqual([]);
