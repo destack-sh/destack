@@ -158,48 +158,50 @@ export const Shader = defineComponent({
                 }
                 // build from the uniforms of the moment, which the next effect keeps current
                 let isCurrent = true;
-                void resolveValues(
+                resolveValues(
                     untrack(() => properties.uniforms),
                     element,
                     colors,
-                ).then((uniforms) => {
-                    // drop a build a newer one replaced
-                    if (!isCurrent) {
-                        return;
-                    }
-                    try {
-                        const built = new ShaderMount(
-                            element,
-                            fragment,
-                            uniforms,
-                            {
-                                speed: isStill() ? 0 : properties.speed,
-                                frame: properties.frame,
-                                minPixelRatio: properties.minPixelRatio,
-                                maxPixelCount: properties.maxPixelCount,
-                                resolution: properties.resolution,
-                                mipmaps: properties.mipmaps,
-                            },
-                            environment.display,
-                        );
-                        setMount(built);
-                        properties.onMount?.(built);
-                    } catch (error) {
-                        // show the fallback where this browser cannot draw the shader
-                        if (
-                            ShaderError.is(error, "WEBGL_UNSUPPORTED") ||
-                            ShaderError.is(error, "COMPILE_INVALID") ||
-                            ShaderError.is(error, "LINK_INVALID")
-                        ) {
-                            setFailure(error);
-                            properties.onFailure?.(error);
+                )
+                    .then((uniforms) => {
+                        // drop a build a newer one replaced
+                        if (!isCurrent) {
+                            return;
                         }
-                        // rethrow every other failure
-                        else {
-                            throw error;
+                        try {
+                            const built = new ShaderMount(
+                                element,
+                                fragment,
+                                uniforms,
+                                {
+                                    speed: isStill() ? 0 : properties.speed,
+                                    frame: properties.frame,
+                                    minPixelRatio: properties.minPixelRatio,
+                                    maxPixelCount: properties.maxPixelCount,
+                                    resolution: properties.resolution,
+                                    mipmaps: properties.mipmaps,
+                                },
+                                environment.display,
+                            );
+                            setMount(built);
+                            properties.onMount?.(built);
+                        } catch (error) {
+                            // show the fallback where this browser cannot draw the shader
+                            if (
+                                ShaderError.is(error, "WEBGL_UNSUPPORTED") ||
+                                ShaderError.is(error, "COMPILE_INVALID") ||
+                                ShaderError.is(error, "LINK_INVALID")
+                            ) {
+                                setFailure(error);
+                                properties.onFailure?.(error);
+                            }
+                            // rethrow every other failure
+                            else {
+                                throw error;
+                            }
                         }
-                    }
-                });
+                    })
+                    .catch(reportError);
 
                 return () => {
                     isCurrent = false;
@@ -223,11 +225,13 @@ export const Shader = defineComponent({
                     colorTheme = current;
                 }
                 let isCurrent = true;
-                void resolveValues(uniforms, running.canvas, colors).then((resolved) => {
-                    if (isCurrent) {
-                        running.setUniforms(resolved);
-                    }
-                });
+                resolveValues(uniforms, running.canvas, colors)
+                    .then((resolved) => {
+                        if (isCurrent) {
+                            running.setUniforms(resolved);
+                        }
+                    })
+                    .catch(reportError);
 
                 return () => {
                     isCurrent = false;
