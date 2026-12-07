@@ -17,7 +17,7 @@ import {
 } from "@destack/object/workload";
 import { Failure } from "@destack/error";
 import { present, schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { ReplicaSet, Scope, type Watermark } from "@destack/sync";
 import { RelayError } from "../error/index.ts";
 import type { RelayHost } from "./hosting.ts";
 import relayPackage from "../package.ts";
@@ -98,17 +98,7 @@ async function serveRoot(
         fetch: host.fetch,
         environment: context.environment,
         region: host.region,
-        synced: async () => {
-            // wait until the directory's and the identities' replicas synced
-            const isSynced = async () => {
-                const synced = await Promise.all(
-                    shapes.map((shape) => Shape.isSynced(store.database, shape, FOLLOWS)),
-                );
-
-                return synced.every(Boolean);
-            };
-            await store.database.log.waitUntil(isSynced, context.signal);
-        },
+        synced: synced(store, shapes, context.signal),
     });
 
     // serve the package, and project the tunnels' names from the replica in the store's loop
@@ -142,19 +132,10 @@ async function servePartition(
             host.universe.issuer,
             host.region,
             store.database.snapshot(),
+            synced(store, shapes, context.signal),
             context.environment,
         ),
-        synced: async () => {
-            // wait until the replicas of the universe's identities and regions synced
-            const isSynced = async () => {
-                const synced = await Promise.all(
-                    shapes.map((shape) => Shape.isSynced(store.database, shape, FOLLOWS)),
-                );
-
-                return synced.every(Boolean);
-            };
-            await store.database.log.waitUntil(isSynced, context.signal);
-        },
+        synced: synced(store, shapes, context.signal),
         standing: async () => {
             // read whether the machine stands at the root
             const machineId = Tunnel.machine(partition);
@@ -282,4 +263,26 @@ function restore(request: Request): Request {
     }
 
     return restored;
+}
+
+/** Wait until a store synced some shapes and reached some watermarks. */
+function synced(
+    store: ObjectStore,
+    shapes: readonly Shape[],
+    signal: AbortSignal,
+): (watermarks: readonly Watermark[]) => Promise<void> {
+    // check each shape
+    const isSynced = async () => {
+        const each = await Promise.all(
+            shapes.map((shape) => Shape.isSynced(store.database, shape, FOLLOWS)),
+        );
+
+        return each.every(Boolean);
+    };
+
+    return async (watermarks) => {
+        // wait for the shapes, then the watermarks
+        await store.database.log.waitUntil(isSynced, signal);
+        await new ReplicaSet(store.database).waitAfter(watermarks, signal);
+    };
 }

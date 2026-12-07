@@ -23,10 +23,12 @@ import {
     space,
 } from "@destack/account/object";
 import type { Projection, Snapshot } from "@destack/db/database";
+import type { Watermark } from "@destack/sync";
 import { type Clock, type Environment, Forwarded, WebSocketUpgrade } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { type Identifier, schema } from "@destack/schema";
 import { type Fetch, PackageMount, refusal } from "@destack/object";
+import { TelemetryScope } from "@destack/telemetry";
 import { CLIENT_HEAD_HEADER, ClientHead, PARTITION_HEADER } from "@destack/object/workload";
 import { RelayError } from "../error/index.ts";
 import { PackageId } from "@destack/package";
@@ -57,8 +59,8 @@ export interface RelayOptions {
     readonly fetch: Fetch;
     /** The clock tokens and endpoints lapse on, and the WebCrypto verifying the tokens. */
     readonly environment: Pick<Environment, "clock" | "crypto" | "network" | "telemetry">;
-    /** Wait until the replicas of the directory, the identities and the regions synced. */
-    readonly synced: () => Promise<void>;
+    /** Wait until the replicas synced and reached some watermarks. */
+    readonly synced: (watermarks: readonly Watermark[]) => Promise<void>;
     /** The region whose accounts' machines tunnel to the relay. */
     readonly region: RegionCode;
 }
@@ -75,8 +77,8 @@ export class Relay {
 
     /** The replica of the directory and the identities: placements, machines and keys. */
     readonly #view: Snapshot;
-    /** Wait until the replicas that handshakes and standings read synced. */
-    readonly #synced: () => Promise<void>;
+    /** Wait until the replicas synced and reached some watermarks. */
+    readonly #synced: (watermarks: readonly Watermark[]) => Promise<void>;
 
     /** The directory over the replica, which resolves names, handles and placements. */
     readonly #directory: Directory;
@@ -99,6 +101,9 @@ export class Relay {
     /** The telemetry the relay's refused requests are captured on. */
     readonly #telemetry: Environment["telemetry"];
 
+    /** The relay's log of refused handshakes. */
+    readonly #instruments: TelemetryScope;
+
     /** Route as the options describe. */
     constructor(options: RelayOptions) {
         // resolve handles and names through the replicas
@@ -107,12 +112,14 @@ export class Relay {
         this.#directory = new Directory(options.view);
         this.#clock = options.environment.clock;
         this.#telemetry = options.environment.telemetry;
+        this.#instruments = TelemetryScope.of(import.meta.destack.package, this.#telemetry);
 
         // set the token verifier and the calls to tunnels and managed machines
         this.#tokens = new TunnelToken(
             options.universe.issuer,
             options.region,
             this.#view,
+            options.synced,
             options.environment,
         );
         this.universe = options.universe;
@@ -156,6 +163,16 @@ export class Relay {
                 throw error;
             }
 
+            // log a refused handshake
+            if (Failure.isDeclared(error)) {
+                const failure = Failure.of(error);
+                this.#instruments.log.warn("destack.tunnel.refused", {
+                    "error.type": failure.code,
+                    "destack.error.reason": failure.reason,
+                    "error.message": failure.message,
+                });
+            }
+
             return refusal(error, this.#telemetry);
         }
     }
@@ -172,8 +189,7 @@ export class Relay {
             );
         }
 
-        // verify the token for the relay's region by the universe's keys once their replica synced
-        await this.#synced();
+        // verify the token
         const { machineId, lapsesAt, kid } = await this.#tokens.verify(token, this.#clock.now());
 
         // require the machine to stand with a standing key
@@ -194,7 +210,7 @@ export class Relay {
     /** Read whether a machine stands with a standing key: its name, or why its tunnel ends. */
     async standing(machineId: Identifier<"machine">): Promise<TunnelStanding> {
         // wait for the synced replicas, then read the machine and its keys
-        await this.#synced();
+        await this.#synced([]);
         const replicated = await this.#machine(machineId);
         if (replicated === undefined) {
             return { reason: "machine-unknown" };

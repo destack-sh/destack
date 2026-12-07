@@ -26,6 +26,7 @@ import {
     WebSocketFrame,
 } from "@destack/tunnel";
 import type { TunnelToken } from "./token.ts";
+import type { Watermark } from "@destack/sync";
 
 /** The path below the relay package's path of the calls between the root and each tunnel. */
 export const TUNNELS_PATH = relayPackage.mounts.tunnels.path;
@@ -141,9 +142,9 @@ export interface TunnelOptions {
     /** The host of the partition's hibernated sockets. */
     readonly hibernation: Pick<Hibernation, "list" | "socket" | "accept" | "attach">;
     /** The universe's tunnel tokens and keys, which machines renew their tunnels with. */
-    readonly tokens: Pick<TunnelToken, "verify" | "isStanding">;
-    /** Wait until the replicas verifying the tokens, identities and regions, synced. */
-    readonly synced: () => Promise<void>;
+    readonly tokens: Pick<TunnelToken, "verify" | "isActive">;
+    /** Wait until the replicas synced and reached some watermarks. */
+    readonly synced: (watermarks: readonly Watermark[]) => Promise<void>;
     /** Read from the relay's root whether the machine stands, and its name. */
     readonly standing: () => Promise<TunnelStanding>;
     /** The clock, randomness and telemetry the tunnel's lapses, socket ids and records run on. */
@@ -494,12 +495,12 @@ export class Tunnel implements SocketHandler {
         }
 
         // close each woken socket whose token's key the universe revoked, keeping the others
-        await this.#options.synced();
+        await this.#options.synced([]);
         for (const socket of woken) {
             // keep a socket whose key stands, and close one a concurrent close did not take meanwhile
-            const isStanding = await this.#options.tokens.isStanding(socket.attachment.kid);
-            const removed = isStanding ? undefined : this.#remove(socket.id);
-            if (isStanding) {
+            const isActive = await this.#options.tokens.isActive(socket.attachment.kid);
+            const removed = isActive ? undefined : this.#remove(socket.id);
+            if (isActive) {
                 socket.isVerified = true;
             } else if (removed !== undefined) {
                 removed.session.close();
@@ -589,7 +590,6 @@ export class Tunnel implements SocketHandler {
         // verify the token and the machine's standing, then store the lapse and answer the name
         let response: Response;
         try {
-            await this.#options.synced();
             const attachment = await this.#verifyRenewal(request);
             const name = await this.#requireName();
             this.#relapse(renewing, attachment);

@@ -1,4 +1,6 @@
 import { WebSocketUpgrade } from "@destack/environment";
+import { LogPosition } from "@destack/db";
+import { Scope, type Watermark } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { CallError } from "@destack/object";
 import { S3Origin } from "@destack/account/address";
@@ -15,6 +17,9 @@ import {
     TunnelProtocol,
 } from "@destack/tunnel";
 import { TestTunnelMachine } from "../test/index.ts";
+
+/** The origin of a second machine. */
+const NEWCOMER_ORIGIN = "https://newcomer.example.test";
 
 /** Describe the refusal of a name that resolves to nothing. */
 function unresolved(name: string) {
@@ -219,7 +224,7 @@ test("refuse invalid handshakes", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     const host = await computer.host("eu");
-    const handshakes = new Relay({
+    const options = {
         origin: relay.origin,
         universe: host.universe,
         itself: { url: relay.origin, fetch: async () => new Response(null) },
@@ -228,7 +233,8 @@ test("refuse invalid handshakes", async () => {
         synced: async () => {},
         environment: computer.environment,
         region: "eu",
-    });
+    };
+    const handshakes = new Relay(options);
     const offer = (token: string) =>
         WebSocketUpgrade.to(relay.url, TunnelProtocol.offer(token)).request;
     const shake = (token: string) => refusal(handshakes.handshake(offer(token)));
@@ -248,11 +254,55 @@ test("refuse invalid handshakes", async () => {
         });
     }
     const keyless = await shake(machine);
+
+    // handshake with a new machine's token
+    const { database } = computer.universe.storage;
+    const before = await database.log.position();
+    const newcomer = await computer.universe.enroll(
+        computer.owner,
+        computer.accountId,
+        NEWCOMER_ORIGIN,
+    );
+    const waited: Watermark[] = [];
+    const waiting = new Relay({
+        ...options,
+        synced: async (watermarks) => {
+            waited.push(...watermarks);
+        },
+    });
+    await waiting.handshake(offer(await newcomer.token(relayPackage.id)));
+    const reached = waited.map((watermark) => ({
+        scope: watermark.scope,
+        isAfter: LogPosition.isAfter(watermark, before),
+    }));
+
+    // log a refused handshake
+    computer.telemetry.records();
+    const answered = await handshakes.fetch(offer(machine));
+    const logged = computer.telemetry
+        .records()
+        .filter((record) => record.event === "destack.tunnel.refused");
     await accounts.machine.delete({
         accountId: computer.accountId,
         id: computer.machine.id,
     });
 
+    expect([answered.status, logged]).toEqual([
+        401,
+        [
+            {
+                scope: "@destack/relay",
+                event: "destack.tunnel.refused",
+                severity: "WARN",
+                attributes: {
+                    "error.type": "UNAUTHORIZED",
+                    "destack.error.reason": "MACHINE_UNAUTHENTICATED",
+                    "error.message": `machine ${computer.machine.id} has no key`,
+                },
+            },
+        ],
+    ]);
+    expect(reached).toEqual([{ scope: Scope.universe.id, isAfter: true }]);
     expect([await shake(person.accessToken), keyless, await shake(machine)]).toEqual([
         ["FORBIDDEN", "MACHINE_DENIED", "tunnel is forbidden: only machines can open tunnels"],
         ["UNAUTHORIZED", "MACHINE_UNAUTHENTICATED", `machine ${computer.machine.id} has no key`],

@@ -271,15 +271,15 @@ export class TestTunnelMachine implements AsyncDisposable {
             ...rest
         } = options;
         const first = Promise.withResolvers<void>();
-        const renew = (renewal: Renewal) => {
+        const renew = (renewal: Renewal, url: string) => {
             // publish the tunnel as the machine, as a machine does on each renewal
             const published = this.accounts(this.machine).machine.relay({
                 accountId: this.accountId,
                 id: this.machine.id,
-                url: new URL(relay.url).origin,
+                url: new URL(url).origin,
                 lapsesAt: renewal.lapsesAt,
             });
-            Promise.all([Promise.resolve(renewed(renewal)), published]).then(
+            Promise.all([Promise.resolve(renewed(renewal, url)), published]).then(
                 () => first.resolve(),
                 (error: unknown) =>
                     TelemetryScope.of(
@@ -291,7 +291,7 @@ export class TestTunnelMachine implements AsyncDisposable {
 
         // dial with the computer's relay tokens, recording and greeting each request
         const client = TunnelClient.open({
-            url: relay.url,
+            url: async () => relay.url,
             machineId: this.machine.id,
             token: (audience) => this.machine.token(audience, TUNNEL_TOKEN_LIFETIME_MILLISECONDS),
             fetch: async (request) => {

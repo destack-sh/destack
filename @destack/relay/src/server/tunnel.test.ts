@@ -40,7 +40,7 @@ interface Standing {
 }
 
 /** Verify test tokens `<machine>.<lifetime>`, each the machine's for a lifetime in milliseconds. */
-function testTokens(standing: Standing): Pick<TunnelToken, "verify" | "isStanding"> {
+function testTokens(standing: Standing): Pick<TunnelToken, "verify" | "isActive"> {
     return {
         verify: async (token, now) => {
             const [machine = "", lifetime = ""] = token.split(".");
@@ -51,7 +51,7 @@ function testTokens(standing: Standing): Pick<TunnelToken, "verify" | "isStandin
                 kid: KID,
             };
         },
-        isStanding: async (kid) => standing.keys.has(kid),
+        isActive: async (kid) => standing.keys.has(kid),
     };
 }
 

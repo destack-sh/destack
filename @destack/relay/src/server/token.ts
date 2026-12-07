@@ -5,7 +5,7 @@ import type { Snapshot } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import { Jws } from "@destack/identity";
 import { present, schema } from "@destack/schema";
-import { Scope, Subject } from "@destack/sync";
+import { Scope, Subject, type Watermark } from "@destack/sync";
 import { RelayError } from "../error/index.ts";
 import relayPackage from "../package.ts";
 import type { TunnelAttachment } from "./tunnel.ts";
@@ -18,6 +18,8 @@ export class TunnelToken {
     readonly #region: RegionCode;
     /** The replica of the universe's identities and regions, whose keys sign the tokens. */
     readonly #replica: Pick<Snapshot, "read">;
+    /** Wait until the replica synced and reached some watermarks. */
+    readonly #synced: (watermarks: readonly Watermark[]) => Promise<void>;
     /** The WebCrypto reading the universe's keys. */
     readonly #crypto: Environment["crypto"];
 
@@ -26,11 +28,13 @@ export class TunnelToken {
         issuer: string,
         code: RegionCode,
         replica: Pick<Snapshot, "read">,
+        synced: (watermarks: readonly Watermark[]) => Promise<void>,
         environment: Pick<Environment, "clock" | "crypto" | "network" | "telemetry">,
     ) {
         // take the region, the replica and the WebCrypto
         this.#region = code;
         this.#replica = replica;
+        this.#synced = synced;
         this.#crypto = environment.crypto;
 
         // verify the universe's tokens alone, by its current keys
@@ -44,6 +48,7 @@ export class TunnelToken {
     /** Verify a machine's token, answering the machine, its token's lapse and its signing key. */
     async verify(token: string, now: number): Promise<TunnelAttachment> {
         // require a machine's token
+        await this.#synced([]);
         const { caller, credential } = await this.#verifier.verify(token, {
             audience: relayPackage.id,
             now,
@@ -55,6 +60,9 @@ export class TunnelToken {
                 "tunnel is forbidden: only machines can open tunnels",
             );
         }
+
+        // wait for the token's watermarks
+        await this.#synced(credential.watermarks ?? []);
 
         // require the machine inside an account of the relay's region, as the universe vouches
         const served = await this.#replica
@@ -80,7 +88,7 @@ export class TunnelToken {
     }
 
     /** Report whether the universe's identities still list a signing key. */
-    async isStanding(kid: string): Promise<boolean> {
+    async isActive(kid: string): Promise<boolean> {
         const { keys } = await Identity.keys(this.#replica, Scope.universe.id, this.#crypto);
 
         return keys.some((key) => key.kid === kid);
