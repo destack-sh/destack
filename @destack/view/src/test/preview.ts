@@ -7,7 +7,6 @@ import { OriginPath } from "@destack/package";
 import {
     BuildImage,
     type BuildReader,
-    ImportMap,
     MODULE_TYPE,
     ModuleResolution,
     ViewDescription,
@@ -63,14 +62,12 @@ export default async function setup(project: TestProject): Promise<() => Promise
     return async () => started.disposeAsync();
 }
 
-/** A module the preview page loads: its bytes, its media type, and a script's static imports. */
+/** A module the preview page loads: its bytes and its media type. */
 interface PreviewModule {
     /** The bytes the page loads, a script's imports rewritten to the page's addresses. */
     readonly body: string | Awaited<ReturnType<BuildReader["load"]>>;
     /** The media type. */
     readonly type: string;
-    /** The modules a script imports statically, which the page preloads, none for other files. */
-    readonly imports: readonly string[];
 }
 
 /** One build of the package as its preview page serves it. */
@@ -83,7 +80,7 @@ interface PreviewBuild {
     readonly context: ViewContext;
     /** The page's entry module. */
     readonly entry: string;
-    /** The page's stylesheets. */
+    /** The page's stylesheets, its own and those of the exports it reaches. */
     readonly stylesheets: readonly string[];
     /** The modules the page imports statically, which its document preloads. */
     readonly preloads: readonly string[];
@@ -198,17 +195,22 @@ class PreviewPage {
                 .filter((path) => Catalog.isPath(path)),
         } satisfies ViewContext;
 
-        // preload every module the page imports statically, as an installation's origin does
+        // preload the page's static imports and link the stylesheets it reaches, as an origin does
         const entry = resolution.url(image.root, preview.entrypoint);
         const resolved = clock.now();
-        const preloads = await this.#preloads(entry, resolution);
+        const links = await resolution.links(entry, async (url) => {
+            const { body, type } = await this.#module(url, resolution);
+
+            return type === MODULE_TYPE && typeof body === "string" ? body : undefined;
+        });
+        const own = preview.stylesheets.map((path) => `${context.base}/${path}`);
         this.#build = {
             reader,
             resolution,
             context,
             entry,
-            stylesheets: preview.stylesheets,
-            preloads,
+            stylesheets: [...own, ...links.stylesheets],
+            preloads: links.preloads,
         };
         const phases = `build ${secondsSince(started, built)} s, resolution ${secondsSince(built, resolved)} s`;
         process.stderr.writeSync(
@@ -224,7 +226,7 @@ class PreviewPage {
         if (pathname === OriginPath.preview) {
             return ViewContext.document(build.context, {
                 script: build.entry,
-                stylesheets: build.stylesheets.map((path) => `${build.context.base}/${path}`),
+                stylesheets: build.stylesheets,
                 preloads: build.preloads,
             });
         }
@@ -258,24 +260,6 @@ class PreviewPage {
         }
     }
 
-    /** List the modules an entry imports statically, following each module's imports once. */
-    async #preloads(entry: string, resolution: ModuleResolution): Promise<string[]> {
-        // follow each module's static imports once from the entry
-        const reached = new Set<string>([entry]);
-        const pending = [entry];
-        for (let pathname = pending.pop(); pathname !== undefined; pathname = pending.pop()) {
-            const { imports } = await this.#module(pathname, resolution);
-            const unreached = imports.filter((each) => !reached.has(each));
-            for (const each of unreached) {
-                reached.add(each);
-            }
-            pending.push(...unreached);
-        }
-        reached.delete(entry);
-
-        return [...reached];
-    }
-
     /** Read a module once, a script's imports rewritten to the page's addresses. */
     async #module(pathname: string, resolution: ModuleResolution): Promise<PreviewModule> {
         const read = this.#modules.get(pathname) ?? this.#read(pathname, resolution);
@@ -293,22 +277,14 @@ class PreviewPage {
         const body = await build.load(located.path);
         const type = file.mediaType;
 
-        // rewrite a script's imports, and list those of the page's modules it imports statically
+        // rewrite a script's imports to the page's addresses
         if (type === MODULE_TYPE) {
             const rewritten = await resolution.rewrite(new TextDecoder().decode(body), pathname);
-            const imported = await ImportMap.imports(
-                { imports: {}, scopes: {} },
-                rewritten,
-                pathname,
-            );
-            const imports = imported.statics.filter(
-                (each) => resolution.locate(each) !== undefined,
-            );
 
-            return { body: rewritten, type, imports };
+            return { body: rewritten, type };
         }
 
-        return { body, type, imports: [] };
+        return { body, type };
     }
 }
 
