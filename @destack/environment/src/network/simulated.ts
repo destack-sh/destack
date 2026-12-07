@@ -340,7 +340,9 @@ export class SimulatedNetwork {
                 }
 
                 // decode the response's content encoding, as Bun's fetch does unless asked to keep it
-                const response = await this.#transit(this.#fetch(node, request));
+                const fetching = this.#fetch(node, request);
+                this.#transit(fetching);
+                const response = await fetching;
 
                 return options?.decompress === false
                     ? response
@@ -779,7 +781,7 @@ export class SimulatedNetwork {
             );
             connecting.resolve(connection);
         })();
-        void this.#transit(opened.catch((error: unknown) => connecting.reject(error)));
+        this.#transit(opened.catch((error: unknown) => connecting.reject(error)));
 
         return client;
     }
@@ -889,7 +891,7 @@ export class SimulatedNetwork {
                 arrive();
             }
         });
-        void this.#transit(arrival);
+        this.#transit(arrival);
     }
 
     /** End one way of a socket connection after its bytes in flight, then the other way. */
@@ -1146,7 +1148,7 @@ export class SimulatedNetwork {
             });
             socket.opened(answer.protocol);
         };
-        void this.#transit(opening().catch(() => socket.closed(WebSocketClosure.abnormal, "")));
+        this.#transit(opening().catch(() => socket.closed(WebSocketClosure.abnormal, "")));
 
         return socket;
     }
@@ -1180,7 +1182,7 @@ export class SimulatedNetwork {
         // schedule a message no pause holds at once, keeping messages sent together in one turn
         const isHeld = connection.held[direction] > 0 || this.#isPaused(from, to, described);
         if (!isHeld) {
-            void this.#transit(this.#arrive(connection, direction, arrive));
+            this.#transit(this.#arrive(connection, direction, arrive));
 
             return;
         }
@@ -1196,7 +1198,7 @@ export class SimulatedNetwork {
 
             return this.#arrive(connection, direction, arrive);
         });
-        void this.#transit(arrival);
+        this.#transit(arrival);
     }
 
     /** Hand a message over after the latency, never before an earlier one of the same direction. */
@@ -1299,15 +1301,13 @@ export class SimulatedNetwork {
     }
 
     /** Count a delivery as sent, and as delivered once it settles. */
-    #transit<Settled>(delivery: Promise<Settled>): Promise<Settled> {
+    #transit(delivery: Promise<unknown>): void {
         // count it as sent, and as delivered once it settles
         this.#sent += 1;
         const settle = () => {
             this.#delivered += 1;
         };
-        void delivery.then(settle, settle);
-
-        return delivery;
+        delivery.then(settle, settle);
     }
 
     /** Find a URL's listener at its exact host, else the nearest wildcard above it (RFC 4592). */

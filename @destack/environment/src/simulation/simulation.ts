@@ -533,7 +533,7 @@ export class Simulation {
         // warn when a step stalls
         let step = "report";
         const disposing = new AbortController();
-        void this.#warnStalled(disposing.signal, () => `the disposal stalls at its ${step}`);
+        this.#warnStalled(disposing.signal, () => `the disposal stalls at its ${step}`);
 
         // report what the world spent and stop the loop, then remove the files however it stopped
         try {
@@ -749,12 +749,9 @@ export class Simulation {
     }
 
     /** Warn when the world stalls. */
-    async #warnStalled(signal: AbortSignal, stall: () => string): Promise<void> {
-        // wait on the host's clock, as the world's stands still
-        await Clock.system.sleep(STALL_TIMEOUT, signal).catch(() => undefined);
-
-        // record the stall with the work in flight and the running spans, unless work came meanwhile
-        if (!signal.aborted) {
+    #warnStalled(signal: AbortSignal, stall: () => string): void {
+        // record the stall
+        const timer = setTimeout(() => {
             const at = this.clock.now();
             this.telemetry.loggers.getLogger(SIMULATION_SCOPE).emit({
                 eventName: `${SIMULATION_SCOPE}.stalled`,
@@ -764,7 +761,10 @@ export class Simulation {
                 body: stall(),
                 attributes: this.#inFlight(),
             });
-        }
+        }, STALL_TIMEOUT);
+
+        // clear it once work comes
+        signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
     }
 
     /** List the work in flight and the running spans, as a stall or a failure records them. */
@@ -938,7 +938,7 @@ export class Simulation {
                     });
                     const waited = new AbortController();
                     if (next !== undefined) {
-                        void this.#warnStalled(
+                        this.#warnStalled(
                             waited.signal,
                             () => "a timer is due and nothing moves time to it",
                         );

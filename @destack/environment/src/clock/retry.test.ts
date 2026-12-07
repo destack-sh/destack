@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { RetryPolicy } from "./retry.ts";
+import { Backoff, RetryPolicy } from "./retry.ts";
 import { SimulatedClock } from "../simulation/index.ts";
 
 test("grow waits with full jitter", () => {
@@ -23,21 +23,25 @@ test("retry until stopped or maxed", () => {
     ]).toEqual([true, [true, true, false]]);
 });
 
-test("pause until the interval", async () => {
-    // wait a second of a stopped clock, and end on abort
+test("back off until the policy stops", async () => {
+    // fail twice under a policy of two attempts, waiting a second after the first
     const clock = new SimulatedClock(0);
-    const policy = RetryPolicy.of();
-    const running = new AbortController();
-    const aborted = new AbortController();
-    aborted.abort(new Error("stopped"));
-    const paused = RetryPolicy.pause(policy, 1, clock, running.signal, () => 0.5);
-
-    // release the pause once the clock passes the interval
+    const backoff = new Backoff(RetryPolicy.of({ maximumAttempts: 2 }), clock, () => 0.5);
+    const isRetried = [backoff.fail()];
+    const waiting = backoff.wait(new AbortController().signal);
     clock.advance(1000);
-    expect([
-        await paused,
-        await RetryPolicy.pause(policy, 1, clock, aborted.signal, () => 0.5),
-    ]).toEqual([true, false]);
+    await waiting;
+    isRetried.push(backoff.fail());
+
+    // fail a wait with the signal's reason
+    const stopped = AbortSignal.abort(new Error("stopped"));
+    const failure = await backoff.wait(stopped).catch((error: unknown) => error);
+    backoff.reset();
+    expect({ isRetried, failure, failures: backoff.failures }).toEqual({
+        isRetried: [true, false],
+        failure: new Error("stopped"),
+        failures: 0,
+    });
 });
 
 test("round waits up", () => {

@@ -273,7 +273,8 @@ export class SimulatedProcess implements Process {
     #adopt<Child extends Subprocess>(child: Child, isService: boolean): Child {
         // know the child's id while it runs
         this.#children.add(child.id);
-        void child.exited.finally(() => this.#children.delete(child.id));
+        const forget = () => this.#children.delete(child.id);
+        child.exited.then(forget, forget);
 
         // leave a service as it is, as time moves while it runs
         if (isService) {

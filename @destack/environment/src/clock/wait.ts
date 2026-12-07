@@ -1,3 +1,4 @@
+import { abortTrace } from "./trace.ts";
 /** The runtime's `setImmediate` on Bun, Node and workerd, absent in browsers. */
 const SET_IMMEDIATE = loadSetImmediate();
 
@@ -15,49 +16,20 @@ export function waitAborted(signal: AbortSignal): Promise<void> {
     });
 }
 
-/** Wait until a promise settles or the signal aborts, then stop listening to the signal. */
-export function untilAborted(promise: PromiseLike<unknown>, signal: AbortSignal): Promise<void> {
-    return new Promise((resolve, reject) => {
-        // settle at once for an aborted signal
-        if (signal.aborted) {
-            resolve();
-
-            return;
-        }
-
-        // settle with whichever comes first, removing the abort listener once the promise settles
-        const abort = () => resolve();
-        signal.addEventListener("abort", abort, { once: true });
-        promise.then(
-            () => {
-                signal.removeEventListener("abort", abort);
-                resolve();
-            },
-            (error: unknown) => {
-                signal.removeEventListener("abort", abort);
-                reject(error);
-            },
-        );
-    });
-}
-
-/** Settle as a promise does, or reject with a refusal once the signal aborts first. */
+/** Settle as a promise, or reject once the signal aborts. */
 export function abortable<Value>(
     promise: PromiseLike<Value>,
     signal: AbortSignal,
-    refuse: () => unknown,
+    refuse: () => unknown = () => signal.reason,
 ): Promise<Value> {
+    const site = abortTrace.begin();
+
     return new Promise((resolve, reject) => {
-        // refuse at once for an aborted signal
-        if (signal.aborted) {
-            reject(refuse());
-
-            return;
-        }
-
         // settle with whichever comes first, removing the abort listener once the promise settles
-        const abort = () => reject(refuse());
-        signal.addEventListener("abort", abort, { once: true });
+        const abort = () => {
+            abortTrace.end(signal.reason, site);
+            reject(refuse());
+        };
         promise.then(
             (value) => {
                 signal.removeEventListener("abort", abort);
@@ -68,6 +40,13 @@ export function abortable<Value>(
                 reject(error);
             },
         );
+
+        // reject at once for an aborted signal, else once it aborts
+        if (signal.aborted) {
+            abort();
+        } else {
+            signal.addEventListener("abort", abort, { once: true });
+        }
     });
 }
 

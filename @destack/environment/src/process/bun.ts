@@ -252,21 +252,21 @@ export class BunProcess implements Process {
         // run the listener, then raise the failure again when no other listener handles it
         const fail = (event: FailureEvent, error: unknown, raise: () => void) => {
             const isFatal = process.listenerCount(event) === 1;
-            void Promise.resolve(listener(error, "uncaught")).finally(() => {
+            const finish = () => {
                 if (isFatal) {
                     remove();
                     raise();
                 }
+            };
+            Promise.resolve(listener(error, "uncaught")).then(finish, (failure: unknown) => {
+                finish();
+                BunProcess.#raise(failure);
             });
         };
 
         // raise each failure as the process raises it by default
         const onException = (error: Error) =>
-            fail("uncaughtException", error, () =>
-                setTimeout(() => {
-                    throw error;
-                }),
-            );
+            fail("uncaughtException", error, () => BunProcess.#raise(error));
         const onRejection = (reason: unknown) =>
             fail("unhandledRejection", reason, () => void Promise.reject(reason));
 
@@ -275,7 +275,9 @@ export class BunProcess implements Process {
         const onReport = (event: Event) => {
             if (event instanceof ErrorEvent) {
                 event.preventDefault();
-                void listener(event.error, "reported");
+                Promise.resolve(listener(event.error, "reported")).catch((failure: unknown) =>
+                    BunProcess.#raise(failure),
+                );
             }
         };
         const remove = () => {
@@ -288,6 +290,13 @@ export class BunProcess implements Process {
         REPORTS.addEventListener("error", onReport);
 
         return { [Symbol.dispose]: remove };
+    }
+
+    /** Raise an error as an uncaught exception, outside the current task. */
+    static #raise(error: unknown): void {
+        setTimeout(() => {
+            throw error;
+        });
     }
 
     /** Make reportError dispatch an ErrorEvent to the reports, as browsers do on the global. */
@@ -433,7 +442,10 @@ export class BunProcess implements Process {
         });
 
         // settle the channel once the child exits
-        void child.exited.then(() => disconnect());
+        child.exited.then(
+            () => disconnect(),
+            () => disconnect(),
+        );
         const channel: ProcessChannel = {
             send: (message) => child.send(message),
             on: (listener) => {

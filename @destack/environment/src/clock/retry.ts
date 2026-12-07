@@ -29,27 +29,6 @@ const DEFAULT_POLICY: RetryPolicy = {
 
 /** Retry waits of failing operations. */
 export const RetryPolicy = {
-    /** Wait on a clock before the next attempt, resolving false once the signal aborts. */
-    async pause(
-        policy: RetryPolicy,
-        failures: number,
-        clock: Clock,
-        signal: AbortSignal,
-        random: () => number,
-    ): Promise<boolean> {
-        return clock.sleep(RetryPolicy.interval(policy, failures, random), signal).then(
-            () => true,
-            (error: unknown) => {
-                // end on abort and record other failures
-                if (!signal.aborted) {
-                    throw error;
-                }
-
-                return false;
-            },
-        );
-    },
-
     /** Complete a policy from the default. */
     of(changes: Partial<RetryPolicy> = {}): RetryPolicy {
         return { ...DEFAULT_POLICY, ...changes };
@@ -88,3 +67,49 @@ export const RetryPolicy = {
         return policy.maximumAttempts === undefined || failures < policy.maximumAttempts;
     },
 };
+
+/** The waits of one failing operation under a retry policy. */
+export class Backoff {
+    /** The policy the waits follow. */
+    readonly #policy: RetryPolicy;
+
+    /** The clock the waits run on. */
+    readonly #clock: Clock;
+
+    /** Draw the jitter fraction of a wait from its failure count. */
+    readonly #draw: (failures: number) => number;
+
+    /** The failures since the last success. */
+    #failures = 0;
+
+    /** Start without failures. */
+    constructor(policy: RetryPolicy, clock: Clock, draw: (failures: number) => number) {
+        this.#policy = policy;
+        this.#clock = clock;
+        this.#draw = draw;
+    }
+
+    /** The failures since the last success. */
+    get failures(): number {
+        return this.#failures;
+    }
+
+    /** Count a failure, returning whether to retry. */
+    fail(): boolean {
+        this.#failures += 1;
+
+        return RetryPolicy.isRetried(this.#policy, this.#failures);
+    }
+
+    /** Wait before the next attempt. */
+    async wait(signal: AbortSignal): Promise<void> {
+        const failures = this.#failures;
+        const interval = RetryPolicy.interval(this.#policy, failures, () => this.#draw(failures));
+        await this.#clock.sleep(interval, signal);
+    }
+
+    /** Forget the failures after a success. */
+    reset(): void {
+        this.#failures = 0;
+    }
+}

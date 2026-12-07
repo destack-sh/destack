@@ -143,20 +143,22 @@ export class SimulatedWorkerHost {
         isTerminated: () => boolean,
     ): void {
         const data: unknown = structuredClone(message);
-        void this.#scheduler.task(() =>
-            Promise.resolve().then(() => {
-                // drop it once the worker terminated, as a terminated worker's port does
-                if (isTerminated()) {
-                    return;
-                }
+        this.#scheduler
+            .task(() =>
+                Promise.resolve().then(() => {
+                    // drop it after termination
+                    if (isTerminated()) {
+                        return;
+                    }
 
-                // call each listener with the copy
-                const event = new MessageEvent("message", { data });
-                for (const listener of listeners) {
-                    listener(event);
-                }
-            }),
-        );
+                    // call each listener with the copy
+                    const event = new MessageEvent("message", { data });
+                    for (const listener of listeners) {
+                        listener(event);
+                    }
+                }),
+            )
+            .catch((error: unknown) => reportError(error));
     }
 }
 

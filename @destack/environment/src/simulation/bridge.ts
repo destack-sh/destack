@@ -84,9 +84,12 @@ export class HostBridge {
             throw new Error(`openssl 'req' exited with status ${code}: ${message}`);
         }
 
-        // read each tunnel's requests, forwarding them into the world
+        // forward each tunnel's requests
         this.#http = http.createServer((request, response) => {
-            void this.#forward(request, response);
+            this.#forward(request, response).catch((error: unknown) => {
+                response.writeHead(502);
+                response.end(String(error));
+            });
         });
 
         // listen on the host, giving processes the proxy's address and the CA
@@ -146,19 +149,14 @@ export class HostBridge {
         await once(request, "end");
         const body = chunks.length === 0 ? null : Buffer.concat(chunks);
 
-        // send it into the world, answering a failure as a bad gateway
+        // send it into the world
         const url = `https://${request.headers.host}${request.url}`;
-        try {
-            const answered = await this.#fetch(
-                new Request(url, { method, headers, body, redirect: "manual" }),
-            );
-            const bytes = Buffer.from(await answered.arrayBuffer());
-            response.writeHead(answered.status, Object.fromEntries(answered.headers));
-            response.end(bytes);
-        } catch (error) {
-            response.writeHead(502);
-            response.end(String(error));
-        }
+        const answered = await this.#fetch(
+            new Request(url, { method, headers, body, redirect: "manual" }),
+        );
+        const bytes = Buffer.from(await answered.arrayBuffer());
+        response.writeHead(answered.status, Object.fromEntries(answered.headers));
+        response.end(bytes);
     }
 
     /** Issue a host's certificate from the world's CA once. */

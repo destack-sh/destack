@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "@destack/test";
-import { abortable, untilAborted, waitAborted, yieldToEventLoop } from "./wait.ts";
+import { abortable, waitAborted, yieldToEventLoop } from "./wait.ts";
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -53,55 +53,48 @@ test("wait for a promise or abort", async () => {
     // settle a hundred waits on settled promises first, and fail one
     const settled = await Promise.all(
         Array.from({ length: 100 }, (_, index) =>
-            untilAborted(Promise.resolve(index), signal).then(() => true),
+            abortable(Promise.resolve(index), signal).then(() => true),
         ),
     );
-    const failed = await untilAborted(Promise.reject(new Error("failed")), signal).then(
+    const failed = await abortable(Promise.reject(new Error("failed")), signal).then(
         () => "settled",
         (error: unknown) => (error instanceof Error ? error.message : "other"),
     );
     const held = listeners;
 
     // abort while one still waits, and wait once more on the aborted signal
-    const waiting = untilAborted(new Promise<number>(() => {}), signal).then(() => "aborted");
-    stopping.abort();
+    const waiting = outcome(abortable(new Promise<number>(() => {}), signal));
+    stopping.abort(new Error("stopped"));
     const aborted = await waiting;
-    const late = await untilAborted(new Promise<number>(() => {}), signal).then(() => "late");
+    const late = await outcome(abortable(new Promise<number>(() => {}), signal));
 
     // expect every wait settled, the failure, no listener left behind, and the aborted waits settled
     expect({ settled: settled.length, failed, held, aborted, late }).toEqual({
         settled: 100,
         failed: "failed",
         held: 0,
-        aborted: "aborted",
-        late: "late",
+        aborted: ["error", "Error: stopped"],
+        late: ["error", "Error: stopped"],
     });
 });
 
 test("settle unless aborted first", async () => {
-    // settle on a resolving and a failing promise, and refuse a pending one at the abort and an aborted signal at once
+    // settle as the promise does, or fail with the signal's reason
     const stopping = new AbortController();
-    const resolved = await outcome(abortable(Promise.resolve(1), stopping.signal, refused));
-    const failed = await outcome(
-        abortable(Promise.reject(new Error("failed")), stopping.signal, refused),
-    );
-    const pending = outcome(abortable(new Promise(() => {}), stopping.signal, refused));
-    stopping.abort();
-    const aborted = await outcome(abortable(Promise.resolve(2), stopping.signal, refused));
+    const resolved = await outcome(abortable(Promise.resolve(1), stopping.signal));
+    const failed = await outcome(abortable(Promise.reject(new Error("failed")), stopping.signal));
+    const pending = outcome(abortable(new Promise(() => {}), stopping.signal));
+    stopping.abort(new Error("stopped"));
+    const aborted = await outcome(abortable(Promise.resolve(2), stopping.signal));
 
     // expect each settled by what came first
     expect([resolved, failed, await pending, aborted]).toEqual([
         ["value", 1],
         ["error", "Error: failed"],
-        ["error", "Error: refused"],
-        ["error", "Error: refused"],
+        ["error", "Error: stopped"],
+        ["error", "Error: stopped"],
     ]);
 });
-
-/** Make the refusal of an aborted wait. */
-function refused(): Error {
-    return new Error("refused");
-}
 
 /** Read how a promise settles: its value, or its failure as text. */
 function outcome(promise: Promise<unknown>): Promise<readonly [string, unknown]> {

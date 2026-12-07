@@ -1,3 +1,4 @@
+import { abortTrace } from "./trace.ts";
 import { Clock, LONGEST_DELAY } from "./clock.ts";
 
 /** A wait on a simulated clock, released once the clock reaches its deadline. */
@@ -90,8 +91,9 @@ export class SimulatedClock implements Clock {
     timeout(milliseconds: number): AbortSignal {
         // abort as the web's timeout signal does, outside the counted waits
         const controller = new AbortController();
-        void this.#wait(milliseconds, false).then(() =>
-            controller.abort(new DOMException("signal timed out", "TimeoutError")),
+        this.#wait(milliseconds, false).then(
+            () => controller.abort(new DOMException("signal timed out", "TimeoutError")),
+            (error: unknown) => controller.abort(error),
         );
 
         return controller.signal;
@@ -100,7 +102,10 @@ export class SimulatedClock implements Clock {
     /** Add a wait until the clock passes some milliseconds from now, a zero wait due at once. */
     #wait(milliseconds: number, isReferenced: boolean, signal?: AbortSignal): Promise<void> {
         // refuse aborted waits, and every wait once the loop failed
+        const site = abortTrace.begin();
         if (signal?.aborted === true) {
+            abortTrace.end(signal.reason, site);
+
             return Promise.reject(signal.reason);
         } else if (this.#failure !== undefined) {
             return Promise.reject(this.#failure.error);
@@ -127,6 +132,7 @@ export class SimulatedClock implements Clock {
             sleep.isWithdrawn = true;
             this.#referenced -= isReferenced ? 1 : 0;
             this.#follow();
+            abortTrace.end(signal?.reason, site);
             reject(signal?.reason);
         };
         this.#order += 1;
