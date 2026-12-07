@@ -435,8 +435,13 @@ async function readJson(fetch: Fetch, request: Request): Promise<unknown> {
 
 /** Read a request's error answer as the authorization server's OAuth error, or its status. */
 async function refusal(request: Request, response: Response): Promise<FamilyError> {
-    // read the OAuth error of the body or else the status
-    const body: unknown = await response.json().catch(() => undefined);
+    // read the body's OAuth error, else the status
+    const body: unknown = await response.json().catch((error: unknown) => {
+        if (error instanceof SyntaxError) {
+            return undefined;
+        }
+        throw error;
+    });
     const parsed = ErrorResponse.safeParse(body);
     const origin = new URL(request.url).origin;
 
