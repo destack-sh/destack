@@ -182,13 +182,17 @@ test("find accounts by profile", async () => {
         deletedAt: null,
     });
 
-    // show the outsider each account's profile, its region, revision and trash state alone
+    // refuse the outsider, and list only profiles
     expect({ hidden, listed: listed }).toEqual({
         hidden: [
             "done",
             ["NOT_FOUND", "NOT_FOUND", `account '${shared.id}' not found`],
             ["NOT_FOUND", "NOT_FOUND", `account '${shared.id}' not found`],
-            ["NOT_FOUND", "NOT_FOUND", "account not found"],
+            [
+                "FORBIDDEN",
+                "PERMISSION_DENIED",
+                `permission 'account.create' is forbidden: user 'universe/${outsider.id}' cannot create a new account in '${owner.id}'`,
+            ],
         ],
         listed: [
             profile(ids.other, "rival", "rival", "shared"),
