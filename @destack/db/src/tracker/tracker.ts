@@ -140,12 +140,13 @@ export class Tracker {
         const replied =
             this.#channel === undefined
                 ? Promise.resolve()
-                : environment.clock
-                      .sleep(this.#joinTimeout, this.#closing.signal)
-                      .catch(() => undefined);
+                : environment.clock.sleep(this.#joinTimeout, this.#closing.signal);
         this.#synced = replied.then(() => {
             this.#isSynced = true;
         });
+
+        // leave the close's reason to the waiters
+        this.#synced.catch(() => undefined);
 
         // announce this instance and count silent ones stopped each heartbeat
         if (this.#channel !== undefined) {
@@ -226,7 +227,7 @@ export class Tracker {
         return this.#isSynced;
     }
 
-    /** Wait until this instance's view of the live instances is complete. */
+    /** Wait until this instance's view of the live instances is complete, failing on close. */
     waitSynced(): Promise<void> {
         return this.#synced;
     }
