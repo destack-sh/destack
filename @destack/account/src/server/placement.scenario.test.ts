@@ -66,12 +66,16 @@ async function openPlacement() {
         fixture.as(await fixture.enroll(other.id, owner)),
     ];
 
-    // create the notes space on the laptop
+    // create the notes space on the laptop, and read its placement
     const created = await owner.client(accountPackage).space.create({
         accountId,
         name: "notes",
         machine: identity.machineId,
     });
+    const placed = await fixture.database
+        .snapshot()
+        .read(placement.table)
+        .findFirst({ where: { space: { id: created.id } } });
 
     return {
         fixture,
@@ -84,6 +88,7 @@ async function openPlacement() {
         peer,
         outsider,
         laptop: created.id,
+        placementId: present(placed, "the laptop's placement").id,
     };
 }
 
@@ -273,6 +278,17 @@ function unknownMachine(caller: TestCaller): Refusal {
     ];
 }
 
+/** Refuse a machine a permission on an object, as the access check words it. */
+function denied(machineId: string, permission: string, object: string): Refusal {
+    const verb = present(permission.split(".")[1], `the verb of '${permission}'`);
+
+    return [
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission '${permission}' is forbidden: machine 'universe/${machineId}' cannot ${verb} ${object}`,
+    ];
+}
+
 /** Enroll a machine of an account as a person, and act as it. */
 async function enroll(
     fixture: TestAccount,
@@ -286,7 +302,7 @@ test("place as the serving machine", async () => {
     // place the laptop's space again as each machine, and a space nobody created
     const opened = await openPlacement();
     await using fixture = opened.fixture;
-    const { accountId, laptop, local, peer, outsider } = opened;
+    const { accountId, laptop, local, peer, outsider, placementId } = opened;
     const foreign = Identifier.create("space", fixture.environment);
     const placedOn = { space: laptop, scope: accountId, machine: local.subject.id, epoch: 1 };
 
@@ -299,17 +315,9 @@ test("place as the serving machine", async () => {
         await locate(peer, accountId, laptop),
     ]).toEqual([
         "done",
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-7742-9c4b-5bd6f27a4bc2' cannot place placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
-        ],
+        denied(peer.subject.id, "placement.place", `placement '${accountId}/${placementId}'`),
         ["NOT_FOUND", "NOT_FOUND", `placement '${foreign}' not found`],
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-774b-8b51-96c9e634da80' cannot place placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
-        ],
+        denied(outsider.subject.id, "placement.place", `placement '${accountId}/${placementId}'`),
         placedOn,
     ]);
 });
@@ -318,7 +326,7 @@ test("read a placed space's payer", async () => {
     // read the laptop space's payer as each machine
     const opened = await openPlacement();
     await using fixture = opened.fixture;
-    const { accountId, laptop, local, peer, outsider } = opened;
+    const { accountId, laptop, local, peer, outsider, placementId } = opened;
     const payer = (caller: TestCaller) =>
         caller.client(accountPackage).placement.payer({
             accountId: schema.identifier("account").parse(accountId),
@@ -332,16 +340,8 @@ test("read a placed space's payer", async () => {
         await refusal(payer(outsider)),
     ]).toEqual([
         accountId,
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'placement.serve' is forbidden: machine 'universe/machine-01a0f4c2-c400-7742-9c4b-5bd6f27a4bc2' cannot serve placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
-        ],
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'placement.serve' is forbidden: machine 'universe/machine-01a0f4c2-c400-774b-8b51-96c9e634da80' cannot serve placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
-        ],
+        denied(peer.subject.id, "placement.serve", `placement '${accountId}/${placementId}'`),
+        denied(outsider.subject.id, "placement.serve", `placement '${accountId}/${placementId}'`),
     ]);
 });
 
@@ -364,16 +364,8 @@ test("reserve names as the space", async () => {
         await reserve(fixture.as(laptop)),
         await Claim.lookup(place, claims(outsider), "name", ["notes"], accountId),
     ]).toEqual([
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-7742-9c4b-5bd6f27a4bc2' cannot claim claims in 'universe'",
-        ],
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-7736-8491-86564a4831a9' cannot claim claims in 'universe'",
-        ],
+        denied(peer.subject.id, "claim.claim", `claims in 'universe'`),
+        denied(local.subject.id, "claim.claim", `claims in 'universe'`),
         "done",
         { scope: accountId, id: laptop, state: "active" },
     ]);
@@ -545,11 +537,11 @@ test("follow the chain as a machine", async () => {
             machine.table[TABLE].sqlName,
             Scope.table[TABLE].sqlName,
         ],
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'machine.replicate' is forbidden: machine 'universe/machine-01a0f4c2-c400-774b-8b51-96c9e634da80' cannot replicate machine 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/machine-01a0f4c2-c400-7736-8491-86564a4831a9'",
-        ],
+        denied(
+            outsider.subject.id,
+            "machine.replicate",
+            `machine '${accountId}/${identity.machineId}'`,
+        ),
     ]);
 });
 
@@ -582,7 +574,7 @@ test("move to a standing machine", async () => {
     // store a cloud machine of the account, one of another account, and a disabled and a deleted machine of the account
     const opened = await openPlacement();
     await using fixture = opened.fixture;
-    const { owner, accountId, otherId, laptop, local, outsider } = opened;
+    const { owner, accountId, otherId, laptop, local, outsider, placementId } = opened;
     const cloud = fixture.as(await fixture.declareManagedMachine(accountId, "eu"));
     const rival = fixture.as(await fixture.declareManagedMachine(otherId, "eu"));
     const [disabled, deleted] = [
@@ -620,11 +612,7 @@ test("move to a standing machine", async () => {
             unknownMachine(deleted),
         ],
         "done",
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-7736-8491-86564a4831a9' cannot place placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
-        ],
+        denied(local.subject.id, "placement.place", `placement '${accountId}/${placementId}'`),
         { space: laptop, scope: accountId, machine: cloud.subject.id, epoch: 2 },
     ]);
 });
@@ -691,11 +679,11 @@ test("publish a tunnel", async () => {
     ]).toEqual([
         [
             ["NOT_FOUND", "NOT_FOUND", `machine '${local.subject.id}' not found`],
-            [
-                "FORBIDDEN",
-                "PERMISSION_DENIED",
-                "permission 'machine.relay' is forbidden: machine 'universe/machine-01996ab0-0000-7000-8000-000000000004' cannot relay machine 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/machine-01a0f4c2-c400-7736-8491-86564a4831a9'",
-            ],
+            denied(
+                "machine-01996ab0-0000-7000-8000-000000000004",
+                "machine.relay",
+                `machine '${accountId}/${local.subject.id}'`,
+            ),
             "done",
         ],
         address,
@@ -735,7 +723,7 @@ test("move as the serving machine", async () => {
     // move the laptop's space toward the peer
     const opened = await openPlacement();
     await using fixture = opened.fixture;
-    const { accountId, laptop, local, peer } = opened;
+    const { accountId, laptop, local, peer, placementId } = opened;
     const target = { accountId, id: laptop };
     const withdraw = (caller: TestCaller, epoch: number) =>
         refusal(
@@ -762,11 +750,7 @@ test("move as the serving machine", async () => {
         await refusal(locate(local, accountId, laptop)),
     ]).toEqual([
         [
-            [
-                "FORBIDDEN",
-                "PERMISSION_DENIED",
-                "permission 'placement.move' is forbidden: machine 'universe/machine-01a0f4c2-c400-7742-9c4b-5bd6f27a4bc2' cannot move placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
-            ],
+            denied(peer.subject.id, "placement.move", `placement '${accountId}/${placementId}'`),
             [
                 "CONFLICT",
                 "EPOCH_CONFLICT",
@@ -775,11 +759,7 @@ test("move as the serving machine", async () => {
             "done",
         ],
         [local.subject.id, peer.subject.id],
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'placement.move' is forbidden: machine 'universe/machine-01a0f4c2-c400-7742-9c4b-5bd6f27a4bc2' cannot move placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
-        ],
+        denied(peer.subject.id, "placement.move", `placement '${accountId}/${placementId}'`),
         "done",
         ["NOT_FOUND", "NOT_FOUND", `placement '${laptop}' not found`],
     ]);

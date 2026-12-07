@@ -169,7 +169,7 @@ test("operate a machine", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'machine.rename' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-000000000011' cannot rename machine 'account-01a0f4c2-c400-771f-9910-8e000000e7d8/machine-01a0f4c2-c400-7764-b7ac-91d68088c5e1'",
+            `permission 'machine.rename' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-000000000011' cannot rename machine '${accountId}/${enrolled.machineId}'`,
         ],
         ["NOT_FOUND", "NOT_FOUND", `machine '${enrolled.machineId}' not found`],
     ]);
@@ -263,7 +263,7 @@ test("refuse machine self-sharing", async () => {
         shared: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'machine.share' is forbidden: machine 'universe/machine-01a0f4c2-c400-774e-b076-69e9961c2e05' cannot share machine 'account-01a0f4c2-c400-7709-8051-b2000000423b/machine-01a0f4c2-c400-774e-b076-69e9961c2e05'",
+            `permission 'machine.share' is forbidden: machine 'universe/${enrolled.machineId}' cannot share machine '${accountId}/${enrolled.machineId}'`,
         ],
         revealed: { isAllowed: false },
     });
