@@ -14,7 +14,7 @@ import { RatioSampler } from "../trace/sampler.ts";
 import { TailSampler } from "../trace/tail.ts";
 import { StackFrame, type Symbolicator } from "@destack/package/stack";
 import type { LineExporter } from "@destack/environment/line";
-import { type Environment, Random, RetryPolicy } from "@destack/environment";
+import { type Environment, Random, Backoff, RetryPolicy } from "@destack/environment";
 import { TelemetryError } from "../error/error.ts";
 
 /** The most bytes a keepalive request carries, as browsers refuse a larger body (Fetch). */
@@ -140,7 +140,7 @@ export class OtlpExporter {
                 this.deliver("logs", JsonLogsSerializer.serializeRequest(records), done),
             );
             this.#pending.add(exporting);
-            void exporting.finally(() => this.#pending.delete(exporting));
+            exporting.finally(() => this.#pending.delete(exporting)).catch(reportError);
         },
         shutdown: () => this.drain(),
         forceFlush: () => this.drain(),
@@ -292,22 +292,22 @@ export class OtlpExporter {
 
         // retry a refusal OTLP/HTTP retries, backing off until the attempts or the export's time run out
         let response = await send();
-        let failures = 1;
-        while (
-            RETRYABLE_STATUSES.has(response.status) &&
-            RetryPolicy.isRetried(EXPORT_RETRY, failures)
-        ) {
-            const { clock, random } = target.environment;
-            if (
-                !(await RetryPolicy.pause(EXPORT_RETRY, failures, clock, abort, () =>
-                    Random.fraction(random),
-                ))
-            ) {
+        const { clock, random } = target.environment;
+        const backoff = new Backoff(EXPORT_RETRY, clock, () => Random.fraction(random));
+        while (RETRYABLE_STATUSES.has(response.status) && backoff.fail()) {
+            // end the retries on the export's timeout
+            try {
+                await backoff.wait(abort);
+            } catch (error) {
+                if (error !== abort.reason) {
+                    throw error;
+                }
                 break;
             }
+
+            // send again
             await response.body?.cancel();
             response = await send();
-            failures += 1;
         }
 
         // refuse a delivery the endpoint refused
@@ -408,7 +408,7 @@ export class OtlpExporter {
             },
         );
         this.#pending.add(delivery);
-        void delivery.finally(() => this.#pending.delete(delivery));
+        delivery.finally(() => this.#pending.delete(delivery)).catch(reportError);
     }
 
     /** Attach each exception record's frames, symbolicated through the build it ran. */
