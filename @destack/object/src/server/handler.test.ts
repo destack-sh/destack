@@ -1,7 +1,7 @@
 import { PackageVersion } from "@destack/package";
 import { AccessError, none, Policy, principal } from "@destack/access";
 import { DatabaseError } from "@destack/db";
-import { schema } from "@destack/schema";
+import { nth, schema } from "@destack/schema";
 import { expect, single, test, refusal } from "@destack/test";
 import { createClient } from "../client/index.ts";
 import { CallError } from "../error/index.ts";
@@ -38,6 +38,13 @@ const authorize: NonNullable<
         throw denial;
     }
 };
+
+/** Wait until a signal aborts. */
+function aborted(signal: AbortSignal | undefined): Promise<never> {
+    return new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason));
+    });
+}
 
 /** Read the call count of a histogram point. */
 function countOf(value: number | { readonly count: number }): number {
@@ -355,6 +362,88 @@ test("withhold streamed values after access revocation", async () => {
     await rejected;
     expect(isClosed).toBe(true);
     expect(outcomes).toEqual(["denied"]);
+});
+
+test("cancel calls the caller aborts", async () => {
+    // wait until the caller aborts
+    const world = testSimulation().environment("test");
+    const waiting = [Promise.withResolvers<void>(), Promise.withResolvers<void>()] as const;
+    const outcomes: string[] = [];
+    const procedures = {
+        wait: Procedure.of({
+            package: PackageVersion.of(fixturePackage),
+            authentication: "public",
+            permission: "anyone",
+            audit: "access",
+        })
+            .route({ method: "GET", path: "/wait" })
+            .output(schema.string()),
+        watch: Procedure.of({
+            package: PackageVersion.of(fixturePackage),
+            authentication: "public",
+            permission: "anyone",
+            audit: "access",
+        })
+            .route({ method: "GET", path: "/watch" })
+            .output(eventIterator(schema.string())),
+    };
+    const implementation = implement(procedures);
+    const router = implementation.router({
+        wait: implementation.wait.handler(async ({ signal }) => {
+            waiting[0].resolve();
+            await aborted(signal);
+
+            return "never";
+        }),
+        watch: implementation.watch.handler(async function* ({ signal }) {
+            waiting[1].resolve();
+            await aborted(signal);
+            yield "never";
+        }),
+    });
+    const handler = new RequestHandler(router, {
+        package: fixturePackage,
+        environment: world,
+        health: new Health("watch", world.telemetry),
+        audit: async ({ outcome }) => {
+            outcomes.push(outcome);
+        },
+    });
+    const client = createClient(
+        { router: procedures },
+        {
+            url: "https://test.local",
+            fetch: async (request) => {
+                const result = await handler.handle(request, { context: { request } });
+
+                return result.matched ? result.response : new Response(null, { status: 404 });
+            },
+        },
+        world,
+    );
+
+    // abort the call once it waits
+    const calling = new AbortController();
+    const called = client.wait(undefined, { signal: calling.signal }).catch(() => undefined);
+    await nth(waiting, 0).promise;
+    calling.abort();
+    await called;
+
+    // abort the stream once it waits
+    const watching = new AbortController();
+    const reading = (async () => {
+        for await (const value of await client.watch(undefined, { signal: watching.signal })) {
+            return value;
+        }
+
+        return undefined;
+    })().catch(() => undefined);
+    await nth(waiting, 1).promise;
+    watching.abort();
+    await reading;
+
+    // record both as cancelled
+    expect(outcomes).toEqual(["cancelled", "cancelled"]);
 });
 
 test("answer by error code", async () => {

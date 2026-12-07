@@ -112,7 +112,12 @@ export class ProcedureCall<State extends Context> {
 
     /** Read how a failure ends the call. */
     #end(error: unknown): ProcedureEnding {
-        // report the failure
+        // end as cancelled when the caller aborts
+        if (this.context.signal?.aborted === true) {
+            return { outcome: "cancelled" };
+        }
+
+        // report any other failure
         const reported = CallError.report(error, this.#options.environment.telemetry);
         const outcome = CallError.denial(reported) === undefined ? "failure" : "denied";
 
