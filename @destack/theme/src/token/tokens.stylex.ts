@@ -22,7 +22,7 @@ export const color = defineConsts({
     hover: "var(--destack-color-hover)",
     /** The layer of the text color over a selected or highlighted item. */
     selected: "var(--destack-color-selected)",
-    /** The text selection color: the accent solid at low opacity. */
+    /** The page's selection of text, the accent's solid at a low opacity. */
     highlight: "var(--destack-color-highlight)",
     /** Borders and separators. */
     border: "var(--destack-color-border)",
