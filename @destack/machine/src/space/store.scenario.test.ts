@@ -35,7 +35,7 @@ import { TABLE, and, eq } from "@destack/db";
 import * as accountObject from "@destack/account/object";
 import type { Login } from "@destack/account/native";
 import type { TestPerson } from "@destack/account/test";
-import { activity } from "@destack/notification/object";
+import { notice } from "@destack/notification/object";
 import * as stackObject from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
 import boardPackage from "@example/mention/package";
@@ -454,7 +454,7 @@ test("project mentions across computers", async () => {
     // read the owner's notifications from the board's space once one arrives in the home's inbox
     const notifications = (await home.machine.space(world.owner.home)).database;
     const read = async () =>
-        (await notifications.select().from(activity.table))
+        (await notifications.select().from(notice.table))
             .filter((row) => row.recipientId === recipient.id && row.scope === spaceId)
             .map((row) => [row.content.body, row.content.title, row.summary]);
     await home.waitUntil(notifications, async () => (await read()).length === 1);
