@@ -4,6 +4,7 @@ import type { DatabaseDriver } from "../database/driver.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { ColumnCipher } from "../database/encryption.ts";
 import { Projection, type Selection, type SelectionResult } from "./selection.ts";
+import { selectBesideHead, splitHead } from "../log/position.ts";
 
 /** How a join treats unmatched rows: inner drops them, left includes the source's. */
 type JoinKind = "inner" | "left";
@@ -151,6 +152,21 @@ export class SelectQuery<
         return this.decode(rows, driver.dialect, driver.state.cipher);
     }
 
+    /** Read every row with the log's head they were read at, in one statement. */
+    async withHead(): Promise<{
+        readonly epoch: string;
+        readonly sequence: number;
+        readonly rows: Result[];
+    }> {
+        // read the numbered rows beside the head, then decode them
+        const { driver } = this.state;
+        const statement = selectBesideHead(this.numbered(), driver.dialect);
+        const read = await driver.values(fill(render(statement, driver.dialect, driver.state)));
+        const { epoch, sequence, rows } = splitHead(read);
+
+        return { epoch, sequence, rows: this.decode(rows, driver.dialect, driver.state.cipher) };
+    }
+
     /** Decode the query's rows in a dialect, nullable joined groups missing as null. */
     decode(rows: unknown[][], dialect: Dialect, cipher: ColumnCipher | undefined): Result[] {
         const nullable = new Set(
@@ -165,6 +181,16 @@ export class SelectQuery<
     /** Embed the query as a subquery, such as in `inArray` or `exists`. */
     getSQL(): SQL {
         return this.#sql(this.#projection());
+    }
+
+    /** Embed the query with each row's place in its order as a last `ordinal` column. */
+    numbered(): SQL {
+        // refuse a distinct query, which the ordinal would make distinct by row
+        if (this.state.isDistinct) {
+            throw new TypeError("a distinct query cannot number its rows");
+        }
+
+        return this.#sql(this.#projection(), true);
     }
 
     /** Await the rows. */
@@ -192,11 +218,16 @@ export class SelectQuery<
     }
 
     /** Write the query as SQL. */
-    #sql(projection: Projection): SQL {
-        // select the fields from the source
+    #sql(projection: Projection, isNumbered = false): SQL {
+        // select the fields from the source, numbered by the order after them
         const state = this.state;
+        const order =
+            state.order.length === 0
+                ? sql``
+                : sql`ORDER BY ${sql.join(state.order, sql.raw(", "))}`;
+        const ordinal = isNumbered ? sql`, ROW_NUMBER() OVER (${order}) AS ordinal` : sql``;
         const clauses: SQL[] = [
-            sql`SELECT ${sql.raw(state.isDistinct ? "DISTINCT " : "")}${projection.sql()} FROM ${from(state.source)}`,
+            sql`SELECT ${sql.raw(state.isDistinct ? "DISTINCT " : "")}${projection.sql()}${ordinal} FROM ${from(state.source)}`,
         ];
 
         // join, filter, group and order

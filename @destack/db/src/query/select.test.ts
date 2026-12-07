@@ -16,6 +16,7 @@ import {
 import { defineTable } from "../table/table.ts";
 import { asc, count, eq, sql } from "../index.ts";
 import { testSimulation } from "@destack/test/world";
+import { changeTables, first, note } from "../log/test/fixture.ts";
 
 /** One column of every kind. */
 const sample = defineTable("sample", {
@@ -146,5 +147,36 @@ test("group by expression", async () => {
     expect(rows).toEqual([
         { prefixed: "kind:plain", samples: 1 },
         { prefixed: "kind:rich", samples: 2 },
+    ]);
+});
+
+test("read rows with the head", async () => {
+    // write three notes, titled against their insertion order
+    const simulation = testSimulation();
+    const storage = await TestDatabase.create(changeTables, {
+        environment: simulation.environment("test"),
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.migrate(changeTables);
+    await database.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values([
+                { ...first, id: "a", title: "c" },
+                { ...first, id: "b", title: "a" },
+                { ...first, id: "c", title: "b" },
+            ])
+            .execute(),
+    );
+    const head = (await database.log.position()).sequence;
+
+    // read the notes by title, and no notes, each with the head
+    const query = database.select({ id: note.id }).from(note);
+    const titled = await query.orderBy(note.title).withHead();
+    const missing = await query.where(eq(note.id, "d")).withHead();
+    expect([titled, missing].map(({ sequence, rows }) => ({ sequence, rows }))).toEqual([
+        { sequence: head, rows: [{ id: "b" }, { id: "c" }, { id: "a" }] },
+        { sequence: head, rows: [] },
     ]);
 });
