@@ -750,6 +750,16 @@
             "locations": ["src/object/object.ts", "src/trait/archivable.ts"],
             "translation": "Arquivar"
         },
+        "9grglk8eooyh": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Discovery}}",
+                "* {{Discoveries}}"
+            ],
+            "locations": ["src/client/discovery.ts"],
+            "translation": ".input {$count :number} .match $count one {{Descoberta}} * {{Descobertas}}"
+        },
         "bq7fumt4jy99": {
             "source": "is empty",
             "context": "option",

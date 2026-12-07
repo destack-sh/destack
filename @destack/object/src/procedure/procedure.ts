@@ -1,6 +1,6 @@
 import { oc } from "@orpc/contract";
 import { DECLARED_ERRORS } from "../error/call.ts";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { Expression } from "@destack/db";
 import { PermissionReference, type Permission, type Policy } from "@destack/access/declare";
@@ -116,5 +116,10 @@ export const Procedure = {
         return oc
             .$meta<ProcedureMetadata>({ ...meta, permission: declared })
             .errors(DECLARED_ERRORS);
+    },
+
+    /** Read a procedure's output schema. */
+    output<Output>(procedure: { readonly "~orpc": { readonly outputSchema?: Output } }): Output {
+        return present(procedure["~orpc"].outputSchema, "the procedure's output schema");
     },
 };

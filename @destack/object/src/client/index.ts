@@ -26,3 +26,4 @@ export {
     type UploadStatus,
 } from "../file/client.ts";
 export * from "./replica.ts";
+export * from "./discovery.ts";

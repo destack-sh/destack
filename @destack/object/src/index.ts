@@ -28,6 +28,7 @@ export * from "./filter/index.ts";
 export {
     type Client,
     eventIterator,
+    Procedure,
     type ProcedureAccess,
     type ProcedureRouter,
     type Route,
