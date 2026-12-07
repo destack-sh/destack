@@ -11,7 +11,7 @@ import { UniverseOrigin } from "@destack/account/address";
 import { ProviderClients } from "@destack/account/better-auth";
 import { type DurableObjectState, DurableObjectWorkload } from "@destack/object/cloudflare";
 import type { Alarm } from "@destack/db/database";
-import { CallKey, refusal } from "@destack/object";
+import { CallKey, CallError } from "@destack/object";
 import { TelemetryScope } from "@destack/telemetry";
 import { DistributionManifest, PackageVersion } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
@@ -160,6 +160,8 @@ export default {
 
         return await object
             .fetch(request)
-            .catch((error: unknown) => refusal(error, WorkerdEnvironment.system.telemetry));
+            .catch((error: unknown) =>
+                CallError.response(error, WorkerdEnvironment.system.telemetry),
+            );
     },
 };
