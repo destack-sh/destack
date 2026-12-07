@@ -2,7 +2,6 @@ import { Caller, principal } from "@destack/access";
 import { BuildStore } from "@destack/build/store";
 import type { BuildLayer } from "@destack/package/manifest";
 import type { Environment } from "@destack/environment";
-import { TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 import { inArray, TABLE, type SelectRecord } from "@destack/db";
 import { type BlobStore, type Snapshot, Transaction } from "@destack/db/database";
@@ -26,7 +25,7 @@ import { type Digest, type Identifier, present, schema, Version } from "@destack
 import { RequestId, type ObjectReference, Scope } from "@destack/sync";
 import type { PackageContext } from "@destack/object/workload";
 import { channel, packageObject, reference, release, repository } from "@destack/registry/object";
-import { NPM_PREFIX_HEADER, NpmPackument, NpmRelease, NpmTarball } from "@destack/registry/npm";
+import { NPM_PREFIX_HEADER, NpmPackument, NpmTarball } from "@destack/registry/npm";
 import forgePackage from "../package.ts";
 import { credentialVault, repositoryStorage } from "../stack/index.ts";
 import type { GitStorage } from "@destack/git";
@@ -83,18 +82,12 @@ const NPM_PREFIX = /^\/\.npm\/([^/]+)$/u;
 /** The path npm clients ask below the mount: a package, or a release's tarball below `/-/`. */
 const NPM_PATH = /\/@([^/]+)\/([^/]+?)(\/-\/[^/]+?-(\d[^/]*)\.tgz)?$/u;
 
-/** The path of a builtin's npm tarball, attached to its image once packed. */
-const NPM_TARBALL = "npm/package.tgz";
-
-/** The path of what a listing says of a builtin's tarball, attached beside it. */
-const NPM_LISTING = "npm/listing.json";
-
-/** A builtin of the host's distribution, packed once as npm clients install it. */
+/** A builtin of the host's distribution, as npm clients install it. */
 interface Builtin {
     /** The version npm clients see it at. */
     readonly version: string;
-    /** The packed tarball and what a listing says of it. */
-    readonly packed: Awaited<ReturnType<typeof NpmTarball.pack>>;
+    /** The tarball and what a listing says of it. */
+    readonly tarball: NonNullable<Awaited<ReturnType<typeof NpmTarball.read>>>;
 }
 
 /** The forge's repositories and packages as objects. */
@@ -107,8 +100,8 @@ export class Forge {
     readonly #options: ForgeOptions;
     /** Where repositories live: the forge's storage and Git remotes. */
     readonly #repositories: RepositoryHosting;
-    /** The host's releases npm clients install, each packed on its first ask, by name. */
-    readonly #packed = new Map<string, Promise<Builtin>>();
+    /** The host's releases npm clients install, by name. */
+    readonly #builtins = new Map<string, Promise<Builtin>>();
 
     /** Serve the forge over its home's storage and stores. */
     constructor(options: ForgeOptions) {
@@ -381,13 +374,13 @@ export class Forge {
 
         // answer a builtin of the host's distribution where no package claims its name
         if (found === undefined) {
-            const builtin = await this.#pack(full);
+            const builtin = await this.#builtin(full);
             if (builtin === undefined) {
                 throw ForgeError.of("PACKAGE_NOT_FOUND", `package '${full}' not found`);
             } else if (version !== undefined && version !== builtin.version) {
                 throw ForgeError.of("RELEASE_NOT_FOUND", `release '${version}' not found`);
             } else if (version !== undefined) {
-                return new Response(builtin.packed.bytes, {
+                return new Response(builtin.tarball.bytes, {
                     headers: { "content-type": "application/octet-stream" },
                 });
             }
@@ -396,7 +389,7 @@ export class Forge {
                 NpmPackument.of(full, { [LATEST_CHANNEL]: builtin.version }, [
                     {
                         version: builtin.version,
-                        listed: builtin.packed.listed,
+                        listed: builtin.tarball.listed,
                         tarball: `${npm}/${full}/-/${name}-${builtin.version}.tgz`,
                     },
                 ]),
@@ -452,9 +445,9 @@ export class Forge {
         return Response.json(listing);
     }
 
-    /** Pack the host's release of a package name once, none for a name it ships no release of. */
-    #pack(name: string): Promise<Builtin> | undefined {
-        const { distribution, environment } = this.#options;
+    /** Read the host's release of a package name, once. */
+    #builtin(name: string): Promise<Builtin> | undefined {
+        const { distribution } = this.#options;
         const found = [...distribution.releases.values()].find(
             (each) => each.package.name === name,
         );
@@ -463,55 +456,25 @@ export class Forge {
         if (found === undefined) {
             return undefined;
         }
-        // pack the release the first time ever, then answer the same packing
+        // read the image's tarball once
         else {
             const { image, package: released } = found;
-            const packing =
-                this.#packed.get(name) ??
-                Forge.#tarball(this.store, image, name, environment).then((packed) => ({
-                    version: released.version,
-                    packed,
-                }));
-            this.#packed.set(name, packing);
+            const reading =
+                this.#builtins.get(name) ??
+                NpmTarball.read(this.store, image).then((tarball) => {
+                    if (tarball === undefined) {
+                        throw ForgeError.of(
+                            "RELEASE_NOT_FOUND",
+                            `npm tarball of '${name}' not found: its image carries none`,
+                        );
+                    }
 
-            return packing;
+                    return { version: released.version, tarball };
+                });
+            this.#builtins.set(name, reading);
+
+            return reading;
         }
-    }
-
-    /** Read a builtin's tarball attached to its image, else pack and attach it. */
-    static async #tarball(
-        store: BuildStore,
-        image: Digest,
-        name: string,
-        environment: Environment,
-    ): Promise<Builtin["packed"]> {
-        // read the tarball and its listing once attached
-        const [tarball, listing] = await Promise.all([
-            store.attachment(image, NPM_TARBALL),
-            store.attachment(image, NPM_LISTING),
-        ]);
-        if (tarball !== undefined && listing !== undefined) {
-            const [bytes, listed] = await Promise.all([store.file(tarball), store.file(listing)]);
-
-            return {
-                bytes,
-                listed: NpmRelease.parse(JSON.parse(new TextDecoder().decode(listed))),
-            };
-        }
-
-        // pack it, then attach both
-        const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-        const named = { "destack.package.name": name };
-        const packed = await scope.span("destack.npm.pack", named, () =>
-            NpmTarball.pack(store, image, environment),
-        );
-        const listed = new TextEncoder().encode(JSON.stringify(packed.listed));
-        await store.attachBytes(image, [
-            { path: NPM_TARBALL, bytes: packed.bytes, mediaType: "application/gzip" },
-            { path: NPM_LISTING, bytes: listed, mediaType: "application/json" },
-        ]);
-
-        return packed;
     }
 
     /** Answer Git's smart HTTP below a repository, as the caller's open of it allows. */

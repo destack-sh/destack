@@ -157,7 +157,7 @@ test("tag releases by channel", async () => {
     ]);
 });
 
-test("pack a builtin's tarball once, attached to its image", async () => {
+test("serve a builtin's tarball attached to its image", async () => {
     // find a builtin the machine's distribution ships, and its image
     const forge = await TestForge.open();
     const store = await forge.store();
