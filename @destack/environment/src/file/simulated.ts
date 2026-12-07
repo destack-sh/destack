@@ -343,12 +343,12 @@ export class SimulatedFileSystem implements FileSystem {
     }
 
     /** Release the locks the node took, as the operating system does once its process ends. */
-    release(): void {
+    async release(): Promise<void> {
         // close each lock as host work, leaving a node with none untouched
         if (this.#locks.size > 0) {
             const locks = [...this.#locks];
             this.#locks.clear();
-            void this.#run(() => Promise.all(locks.map((lock) => lock.close())));
+            await this.#run(() => Promise.all(locks.map((lock) => lock.close())));
         }
     }
 }

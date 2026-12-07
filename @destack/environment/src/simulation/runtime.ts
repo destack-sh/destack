@@ -48,5 +48,5 @@ export interface SimulationBridge {
 /** A node's files on a runtime's host, released once the node crashes. */
 export type SimulationFiles = FileSystem & {
     /** Release the node's open files and locks. */
-    readonly release: () => void;
+    readonly release: () => Promise<void>;
 };
