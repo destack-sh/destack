@@ -158,7 +158,36 @@ export class Tally implements Result {
         visibility: Visibility | undefined,
         decide: ((rows: readonly Row[]) => Promise<ReadonlySet<number>>) | undefined,
     ): Promise<{ readonly sequence: number; readonly tallies: Tally[] }> {
+        // count the rows into fresh tallies
+        const tallies = new Map<string, Tally>();
+        const sequence = await Tally.include(tallies, database, node, selection, {
+            visibility,
+            decide,
+        });
+
+        // shed the counted values when read by extreme, as a grouped read does
+        if (reading === "extremes") {
+            for (const tally of tallies.values()) {
+                tally.shed();
+            }
+        }
+
+        return { sequence, tallies: [...tallies.values()] };
+    }
+
+    /** Count the matched and visible rows into their groups' tallies, answering the sequence. */
+    static async include(
+        tallies: Map<string, Tally>,
+        database: DatabaseConnection,
+        node: Node,
+        selection: SQL,
+        options: {
+            readonly visibility: Visibility | undefined;
+            readonly decide: ((rows: readonly Row[]) => Promise<ReadonlySet<number>>) | undefined;
+        },
+    ): Promise<number> {
         // select the measured and computed columns
+        const { visibility, decide } = options;
         const measured = Object.values(Tally.#aggregate(node).values).flatMap((measure) =>
             measure.function === "count" ? [] : [measure.column],
         );
@@ -186,9 +215,8 @@ export class Tally implements Result {
         const sequence = read.sequence;
         const rows = read.rows.map((row) => Tally.#row(row));
 
-        // tally each visible row in its group
+        // count each visible row into its group's tally
         const shown = decide === undefined ? undefined : await decide(rows);
-        const tallies = new Map<string, Tally>();
         for (const [index, row] of rows.entries()) {
             if (shown !== undefined && !shown.has(index)) {
                 continue;
@@ -200,14 +228,7 @@ export class Tally implements Result {
             tally.count(row, 1);
         }
 
-        // keep only each extreme when read by extreme, as a grouped read does
-        if (reading === "extremes") {
-            for (const tally of tallies.values()) {
-                tally.shed();
-            }
-        }
-
-        return { sequence, tallies: [...tallies.values()] };
+        return sequence;
     }
 
     /** Start an empty tally at a log sequence, counting each extreme measure's values from none. */

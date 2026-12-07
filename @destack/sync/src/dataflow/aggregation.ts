@@ -2,6 +2,7 @@ import { type ColumnValue, type Row, Condition, Predicate, type Scalar, Change }
 import { canonicalize, found, zip } from "@destack/schema";
 import type { Node } from "../query/node.ts";
 import { NOWHERE, Pipeline, type Context } from "./pipeline.ts";
+import { Watch } from "../feed/audience.ts";
 import type { Run, Work } from "./run.ts";
 import { Tally, type Result, type TallyReading } from "./tally.ts";
 import type { Group } from "./upstream.ts";
@@ -406,26 +407,53 @@ export class Aggregation extends Pipeline {
     ): Promise<Map<string, Tally>> {
         // read the groups in one grouped read
         const node = this.node;
-        const read = await run.view.measure(node, within, this.context.audience, reading, run);
-        const tallies = new Map(
-            read.tallies
-                .filter(
-                    (tally) => only === undefined || Aggregation.#isSameGroup(tally.group, only),
-                )
-                .map((tally) => [JSON.stringify(tally.group), tally]),
-        );
+        const view = run.view;
+        const audience = this.context.audience;
+        const read = await view.measure(node, within, audience, reading, run);
+        const tallies = new Map(read.tallies.map((tally) => [JSON.stringify(tally.group), tally]));
 
-        // undo the changes the read counted beyond the run's position, newest first
-        const position = run.view.position.sequence;
-        const beyond = await this.context.changesThrough(
-            [{ table: node.table, scopes: node.scopes }],
+        // read the node's and the audience's changes beyond the run's position in one range
+        const position = view.position.sequence;
+        const counted = [{ table: node.table, scopes: node.scopes }];
+        const changes = await this.context.changesThrough(
+            [...counted, ...audience.watches],
             position,
             read.sequence,
-            run.view.database,
+            view.database,
         );
-        if (beyond === undefined) {
+
+        // tally the rows at the position once the log dropped the range
+        if (changes === undefined) {
             return this.tallyRows(run, only, { within });
         }
+
+        // count in the rows whose visibility changed beyond the position
+        const touched = await view.touched(node.table, audience, changes, position, read.sequence);
+        const sequence =
+            touched === undefined
+                ? read.sequence
+                : await view.include(tallies, node, within, audience, touched, run);
+
+        // tally the rows at the position once a write landed between the two reads
+        if (sequence !== read.sequence) {
+            return this.tallyRows(run, only, { within });
+        }
+        // shed the counted values when read by extreme, as a grouped read does
+        else if (touched !== undefined && reading === "extremes") {
+            for (const tally of tallies.values()) {
+                tally.shed();
+            }
+        }
+
+        // drop the groups outside the asked one
+        for (const [name, tally] of tallies) {
+            if (only !== undefined && !Aggregation.#isSameGroup(tally.group, only)) {
+                tallies.delete(name);
+            }
+        }
+
+        // undo the changes the read counted beyond the run's position, newest first
+        const beyond = changes.filter((change) => Watch.matches(counted, change));
         const lost = await this.#undo(tallies, beyond, within, only, run);
 
         // recount the groups that lost an extreme

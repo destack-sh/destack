@@ -1,9 +1,14 @@
 import { Simulation } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
-import { eq } from "@destack/db";
+import { type Change, eq, sql } from "@destack/db";
+import { schema } from "@destack/schema";
+import { type Audience, EVERYONE } from "../feed/audience.ts";
 import { Feed } from "../feed/feed.ts";
 import type { Query } from "../query/query.ts";
-import { open, task, until, START } from "../test/fixture.ts";
+import { note, open, task, until, START } from "../test/fixture.ts";
+import { Dataflow } from "./dataflow.ts";
+import { Run } from "./run.ts";
+import { View } from "./view.ts";
 import { testSimulationOptions } from "@destack/test/world";
 
 /** The distinct ranks of the one measured group. */
@@ -98,4 +103,84 @@ test("measure distinct-value extremes", async () => {
         ],
         high: [RANKS - 2, RANKS - 3],
     });
+});
+
+test("count rows a grant revoked after the position", async () => {
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 1,
+        start: START,
+    });
+    // grant two tasks, then revoke t2's grant past the position
+    const database = await open({ simulation });
+    const grant = {
+        title: "grant",
+        scope: "grants",
+        subtitle: null,
+        views: 0n,
+        labels: [],
+        editedAt: 0,
+    };
+    const opened = {
+        scope: "inbox",
+        projectId: null,
+        state: "open",
+        rank: 1,
+        points: null,
+        title: null,
+        isSecret: false,
+    };
+    await database.transaction(async (transaction) => {
+        await transaction.insert(task).values([
+            { ...opened, id: "t1" },
+            { ...opened, id: "t2" },
+        ]);
+        await transaction.insert(note).values([
+            { ...grant, id: "t1" },
+            { ...grant, id: "t2" },
+        ]);
+    });
+    const position = await database.log.position();
+    await database.transaction(
+        async (transaction) => await transaction.delete(note).where(eq(note.id, "t2")),
+    );
+
+    // match granted tasks now, and decide by the grants at the position
+    const granted = sql`${task.id} IN (SELECT ${note.id} FROM ${note})`;
+    const audience: Audience = {
+        ...EVERYONE,
+        watches: [{ table: note, scopes: ["grants"] }],
+        candidates: async (table) => (table === task ? granted : sql`true`),
+        isExact: () => false,
+        readable: async (table) => (table === task ? granted : sql`true`),
+        visible: async (table, rows, at) => {
+            const grants = await database.log.at(at).read(note).findMany({});
+            const ids = new Set(grants.map((row) => row.id));
+
+            return new Set(
+                rows.flatMap((row, index) =>
+                    table !== task || ids.has(schema.string().parse(row["id"])) ? [index] : [],
+                ),
+            );
+        },
+        key: "granted",
+        redecides: async (change: Change) => change.table === note,
+    };
+
+    // count the open tasks at the position
+    const query: Query = {
+        table: task,
+        scopes: ["inbox"],
+        aggregate: { groupBy: ["state"], values: { tasks: { function: "count" } } },
+    };
+    const dataflow = new Dataflow(
+        { query },
+        { audience, database, changesThrough: Dataflow.changesThrough(database) },
+    );
+    const run = new Run(new View(database, position), audience, "snapshot");
+    const batches = await dataflow.hydrate(run);
+    while ((await batches.next()).done !== true) {
+        // count every batch
+    }
+    expect([...run.patch.results.values()].map((result) => result.values)).toEqual([{ tasks: 2 }]);
 });

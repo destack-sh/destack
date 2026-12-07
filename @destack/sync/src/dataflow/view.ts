@@ -1,6 +1,8 @@
 import { found, zip } from "@destack/schema";
 import {
     and,
+    or,
+    sql,
     Key,
     TABLE,
     type Row,
@@ -12,6 +14,7 @@ import {
     Predicate,
     type Scalar,
     type LogPosition,
+    type Change,
 } from "@destack/db";
 import type {
     DatabaseConnection,
@@ -21,7 +24,7 @@ import type {
     Rewind,
 } from "@destack/db/database";
 import type { Node } from "../query/node.ts";
-import type { Audience } from "../feed/audience.ts";
+import { type Audience, Watch } from "../feed/audience.ts";
 import type { Encoding } from "./sink.ts";
 import type { Run } from "./run.ts";
 import { Tally, type TallyReading } from "./tally.ts";
@@ -276,14 +279,9 @@ export class View {
         reading: TallyReading,
         run: Run,
     ): Promise<{ readonly sequence: number; readonly tallies: Tally[] }> {
-        // select the candidates and their related rows exactly as the audience shows them
-        const candidates = await audience.candidates(node.table, node.permission);
+        // select the candidates exactly as the audience shows them
+        const { selection, candidates, matching } = await View.#selected(node, within, audience);
         const isExact = audience.isExact(node.table, node.permission);
-        const matching = await View.#readable(node, audience);
-        const selection = Predicate.render(
-            node.resolve({ AND: [node.condition(), within] }),
-            node.bind(matching),
-        );
 
         // count exact candidates in one grouped read, else decide each as of the run like its changes
         return Tally.measure(
@@ -294,6 +292,26 @@ export class View {
             matching,
             isExact ? undefined : View.#decide(node, run),
         );
+    }
+
+    /** Count the touched rows outside the candidates into their tallies, answering the sequence. */
+    async include(
+        tallies: Map<string, Tally>,
+        node: Node,
+        within: Condition,
+        audience: Audience,
+        touched: SQL,
+        run: Run,
+    ): Promise<number> {
+        // select the touched rows the candidates miss, a null match missing too
+        const { selection, candidates, matching } = await View.#selected(node, within, audience);
+        const missed = sql`NOT coalesce(${candidates}, false)`;
+
+        // decide each as of the run like its changes
+        return Tally.include(tallies, this.database, node, and(selection, touched, missed), {
+            visibility: matching,
+            decide: View.#decide(node, run),
+        });
     }
 
     /** Read a node's rows before and after their related rows changed between two sequences. */
@@ -473,14 +491,65 @@ export class View {
         // read the candidates, their related rows exactly as the audience shows them, each candidate decided
         const candidates = await audience.candidates(node.table, node.permission);
         const matching = await View.#readable(node, audience);
+        const view = run.view;
 
         return {
             orderBy: node.orderBy,
             namespace: node.namespace(matching),
             limit: count,
-            visible: { candidates, decide: View.#decide(node, run) },
+            visible: {
+                candidates,
+                touched: async (after, upto) =>
+                    view.touched(
+                        node.table,
+                        audience,
+                        await view.#watched(audience, after, upto),
+                        after,
+                        upto,
+                    ),
+                decide: View.#decide(node, run),
+            },
             ...(relations === undefined ? {} : { relations }),
         };
+    }
+
+    /** Read the changes of the tables an audience watches between two sequences. */
+    async #watched(audience: Audience, after: number, upto: number): Promise<Change[]> {
+        const tables = [...new Set(audience.watches.map((watch) => watch.table))];
+
+        return tables.length === 0 ? [] : this.database.log.range({ tables, after }, upto);
+    }
+
+    /** Match a table's rows whose visibility some changes between two sequences alter. */
+    async touched(
+        table: Table,
+        audience: Audience,
+        changes: readonly Change[],
+        after: number,
+        upto: number,
+    ): Promise<SQL | undefined> {
+        // take the changes the audience watches
+        const watched = changes.filter((change) => Watch.matches(audience.watches, change));
+
+        // collect the rows each change alters at both sequences
+        const positions = [after, upto].map((sequence) => ({ ...this.position, sequence }));
+        const touched: SQL[] = [];
+        for (const change of watched) {
+            // match every row on a changed decision
+            if (await audience.redecides(change)) {
+                return sql`true`;
+            }
+
+            // match the rows the change alters
+            const read = await audience.rows(change);
+            const condition = read === undefined ? undefined : (await read(positions)).get(table);
+            if (condition !== undefined) {
+                touched.push(Condition.render(condition, table));
+            }
+        }
+        const [first, ...rest] = touched;
+
+        return first === undefined ? undefined : or(first, ...rest);
     }
 
     /** Decide a node's rows as of a run, answering the positions of the visible ones. */
@@ -490,6 +559,27 @@ export class View {
 
             return new Set(rows.flatMap((row, position) => (seen.has(row) ? [position] : [])));
         };
+    }
+
+    /** Select a node's rows within a condition, and the candidates the audience lists. */
+    static async #selected(
+        node: Node,
+        within: Condition,
+        audience: Audience,
+    ): Promise<{
+        readonly selection: SQL;
+        readonly candidates: SQL;
+        readonly matching: (table: Table) => SQL;
+    }> {
+        // select the related rows exactly as the audience shows them
+        const candidates = await audience.candidates(node.table, node.permission);
+        const matching = await View.#readable(node, audience);
+        const selection = Predicate.render(
+            node.resolve({ AND: [node.condition(), within] }),
+            node.bind(matching),
+        );
+
+        return { selection, candidates, matching };
     }
 
     /** Match the related rows a node's relations read, exactly as an audience shows them. */
