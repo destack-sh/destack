@@ -1,7 +1,6 @@
-import { Simulation } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
 import { Outcome } from "./provider.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The time every answer is read at. */
 const NOW = Date.UTC(2026, 9, 5);
@@ -50,7 +49,7 @@ test("read HTTP answers as outcomes", () => {
 
 test("defer lost posts", async () => {
     // post to an origin nothing serves, and to one that never answers before the timeout
-    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: NOW });
+    const simulation = testSimulation({ seed: 1, start: NOW });
     const { clock } = simulation;
     const network = simulation.network.of("sender");
     const unserved = await Outcome.post(network.fetch, new Request(`${ORIGIN}/a`), clock);
