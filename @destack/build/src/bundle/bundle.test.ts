@@ -9,13 +9,16 @@ import {
     parseImports,
 } from "@destack/package/manifest";
 import { type Digest, found, present } from "@destack/schema";
+import { Toolchain } from "@destack/check/toolchain";
 import { expect, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
 import { join } from "node:path";
 import { BuildLayer } from "@destack/package/manifest";
 import { LocalBuildStore } from "../store/local.ts";
 import type { BuildStore } from "../store/store.ts";
 import { TestBuildStore, testSimulation } from "../test/index.ts";
 import { Bundle, type BundleRuntime } from "./bundle.ts";
+import { Compatibility } from "./compatibility.ts";
 import { Linker } from "./link.ts";
 
 /** The app the tests link over a platform. */
@@ -31,7 +34,21 @@ const IDS: ReadonlyMap<string, PackageId> = new Map([
     ["reactive", PackageId.parse("package-00000000-0000-7000-8000-00000000b003")],
     ["cyclic", PackageId.parse("package-00000000-0000-7000-8000-00000000b004")],
     ["worker", PackageId.parse("package-00000000-0000-7000-8000-00000000b005")],
+    ["@example/schema", PackageId.parse("package-00000000-0000-7000-8000-00000000b006")],
 ]);
+
+/** The declaration of a schema library's `present`, by what its second parameter takes. */
+const PRESENT = {
+    first: "export declare function present<Value>(value: Value | undefined, what: string): Value;\n",
+    compatible:
+        "export declare function present<Value>(value: Value | undefined, what?: string): Value;\n",
+    breaking:
+        "export declare function present<Value>(value: Value | undefined, what: { readonly name: string }): Value;\n",
+};
+
+/** The source of an app calling a schema library's `present` with a text. */
+const PRESENTING =
+    'import { present } from "@example/schema";\nexport const app: string = present("a", "a value");\n';
 
 /** A view library's modules, which import a reactive library. */
 const VIEW = {
@@ -186,6 +203,109 @@ async function platform(
     );
 }
 
+/** Store a platform of a schema library shipping a declaration of `present`, and link it. */
+async function schemaPlatform(
+    store: BuildStore,
+    declaration: string,
+    crypto: Crypto,
+): Promise<{ readonly image: Digest; readonly bundle: Bundle }> {
+    // store the library with its declarations under a types export
+    const exports = { ".": { types: "./types/index.d.ts", default: "./browser/index.js" } };
+    const build = await stored(
+        store,
+        {
+            name: "@example/schema",
+            version: "2026.12.0",
+            modules: {
+                "browser/index.js": "export function present(value) {\n    return value;\n}\n",
+                "types/index.d.ts": declaration,
+                "package.json": JSON.stringify({
+                    name: "@example/schema",
+                    type: "module",
+                    exports,
+                }),
+            },
+            exports: { ".": "browser/index.js" },
+            imports: [],
+            stylesheets: [],
+        },
+        "library",
+        crypto,
+    );
+    const image = await store.putImage(BuildImage.of(build, { [build]: {} }));
+
+    return { image, bundle: await new Linker(store).link("browser", [image], []) };
+}
+
+/** Store an app presenting a text with a schema platform's library, linked over the platform. */
+async function presentingApp(
+    store: BuildStore,
+    release: { readonly image: Digest; readonly bundle: Bundle },
+    crypto: Crypto,
+): Promise<Digest> {
+    // store the app's module beside the source it compiled from
+    const { root } = await store.image(release.image);
+    const build = await stored(
+        store,
+        {
+            name: APP.name,
+            version: "1.0.0",
+            modules: {
+                "browser/index.js": PRESENTING.replace(": string", ""),
+                "src/index.ts": PRESENTING,
+                "package.json": JSON.stringify({ name: APP.name, type: "module" }),
+            },
+            exports: { ".": "browser/index.js" },
+            imports: ["@example/schema"],
+            stylesheets: [],
+        },
+        "app",
+        crypto,
+    );
+    const image = await store.putImage(
+        BuildImage.of(build, { [build]: { "@example/schema": root }, [root]: {} }),
+    );
+    await new Linker(store).link("browser", [image], [release.bundle]);
+
+    return image;
+}
+
+/** Open a store over a layer shipping one platform, with an app's whole image pulled into it. */
+async function machineOver(
+    distributor: LocalBuildStore,
+    release: { readonly image: Digest; readonly bundle: Bundle },
+    image: Digest,
+    stack: AsyncDisposableStack,
+): Promise<LocalBuildStore> {
+    // write the platform's layer
+    const { environment } = distributor;
+    const directory = await environment.files.makeTemporaryDirectory("test-bundle-machine-");
+    stack.defer(() => environment.files.remove(directory, { recursive: true }));
+    const shipped = join(directory, "layer");
+    await distributor.writeLayer(
+        [release.image],
+        [release.bundle.digest],
+        ["browser"],
+        shipped,
+        "linked",
+    );
+
+    // open a fresh store over it and pull the app with its source
+    const fresh = stack.use(await LocalBuildStore.temporary(environment));
+    const machine = stack.use(
+        await LocalBuildStore.of({
+            blobs: fresh.blobs,
+            directory: join(directory, "store"),
+            trees: LocalBuildStore.ownedTrees(join(directory, "store")),
+            environment,
+            layer: await BuildLayer.open(shipped, environment),
+        }),
+    );
+    await machine.pull(distributor, { kind: "image", digest: image }, "all");
+
+    return machine;
+}
+
 /** Store an app importing names of the view library and answer its image. */
 async function app(
     store: BuildStore,
@@ -217,6 +337,11 @@ async function app(
             [reactive]: {},
         }),
     );
+}
+
+/** Refuse to start a process, as a cached check starts no compiler. */
+function refuseSpawn(): never {
+    throw new Error("a cached check starts no compiler");
 }
 
 /** List the specifiers each chunk of a bundle imports, by chunk. */
@@ -386,6 +511,101 @@ test("relink a chunk past its external imports", async () => {
     const entry = found(moved.exports, "@example/app").chunk;
     expect(await importsOf(moved)).toEqual({
         [entry]: ["@example/app/package", `./${found(second.exports, "view").chunk}.js`],
+    });
+});
+
+test("relink an app over a compatible platform and leave it under a breaking one", async () => {
+    // publish an app over a first platform, then install it over a compatible and a breaking one
+    const environment = testHost();
+    const { crypto } = environment;
+    await using stack = new AsyncDisposableStack();
+    const distributor = stack.use(await LocalBuildStore.temporary(environment));
+    const first = await schemaPlatform(distributor, PRESENT.first, crypto);
+    const compatible = await schemaPlatform(distributor, PRESENT.compatible, crypto);
+    const breaking = await schemaPlatform(distributor, PRESENT.breaking, crypto);
+    const presenting = await presentingApp(distributor, first, crypto);
+    const checks: Compatibility[] = [];
+    const installed = async (release: typeof first) => {
+        // relink the app in a store shipping the platform, checking it with the workspace's compiler
+        const machine = await machineOver(distributor, release, presenting, stack);
+        await machine.relink(presenting, distributor, async (image, bundle) => {
+            const toolchain = Toolchain.workspace();
+            const check = await Compatibility.check(image, bundle, machine, toolchain, environment);
+            checks.push(check);
+
+            return check;
+        });
+        const bundle = await machine.bundle(presenting, "browser");
+
+        return { below: bundle.below, lower: (await machine.below(bundle)).map(fields) };
+    };
+
+    // expect the app over the compatible platform, and over the first under the breaking one
+    expect({
+        compatible: await installed(compatible),
+        breaking: await installed(breaking),
+        checks: checks.map((check) => ({
+            platform: check.platform,
+            isCompatible: check.isCompatible,
+            diagnostics: check.diagnostics,
+        })),
+    }).toEqual({
+        compatible: { below: [compatible.bundle.digest], lower: [fields(compatible.bundle)] },
+        breaking: { below: [first.bundle.digest], lower: [fields(first.bundle)] },
+        checks: [
+            { platform: compatible.bundle.digest, isCompatible: true, diagnostics: [] },
+            {
+                platform: breaking.bundle.digest,
+                isCompatible: false,
+                diagnostics: [
+                    {
+                        code: "TS2345",
+                        message:
+                            "Argument of type 'string' is not assignable to parameter of type '{ readonly name: string; }'.",
+                        severity: "error",
+                        filename: "src/index.ts",
+                        labels: [{ span: { offset: 0, length: 0, line: 2, column: 41 } }],
+                    },
+                ],
+            },
+        ],
+    });
+});
+
+test("read a pair's check from the store's cache", async () => {
+    // check an app against a breaking platform twice, the second time without a compiler
+    const environment = testHost();
+    const { crypto } = environment;
+    await using store = await LocalBuildStore.temporary(environment);
+    const first = await schemaPlatform(store, PRESENT.first, crypto);
+    const breaking = await schemaPlatform(store, PRESENT.breaking, crypto);
+    const presenting = await presentingApp(store, first, crypto);
+    const toolchain = Toolchain.workspace();
+    const checked = await Compatibility.check(
+        presenting,
+        breaking.bundle,
+        store,
+        toolchain,
+        environment,
+    );
+    const offline = { ...environment, process: { ...environment.process, spawn: refuseSpawn } };
+    const cached = await Compatibility.check(
+        presenting,
+        breaking.bundle,
+        store,
+        toolchain,
+        offline,
+    );
+
+    // expect the same diagnostics for the same pair
+    expect({
+        pair: [cached.app, cached.platform],
+        isCompatible: cached.isCompatible,
+        diagnostics: cached.diagnostics,
+    }).toEqual({
+        pair: [presenting, breaking.bundle.digest],
+        isCompatible: false,
+        diagnostics: checked.diagnostics,
     });
 });
 

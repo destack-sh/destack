@@ -473,8 +473,11 @@ export class Bundle {
         });
     }
 
-    /** Store the files and attach them to the images. */
-    async attach(store: BuildStore): Promise<void> {
+    /** Store the files and attach them to an image, the first of its own unless given. */
+    async attach(
+        store: BuildStore,
+        subject: Digest = present(this.images[0], "an image"),
+    ): Promise<void> {
         // store each file once
         const { crypto } = store.environment;
         const files = await this.files(crypto);
@@ -483,10 +486,10 @@ export class Bundle {
         );
         await store.write(BuildObject.files([...blobs.values()]));
 
-        // attach them to the first image
+        // attach them to the image
         const directory = await Bundle.directory(this, crypto);
         const attached = files.map(({ file }) => ({ ...file, path: `${directory}${file.path}` }));
-        await store.attach(present(this.images[0], "an image"), attached);
+        await store.attach(subject, attached);
     }
 
     /** Describe the files with their bytes. */

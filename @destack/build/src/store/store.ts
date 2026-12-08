@@ -26,6 +26,7 @@ import {
 import type { Runtime } from "@destack/package/runtime";
 import { BuildError } from "../error/index.ts";
 import { Bundle, BUNDLE_RUNTIMES, type BundleRuntime } from "../bundle/bundle.ts";
+import type { CompatibilityCheck } from "../bundle/compatibility.ts";
 import { TarballEntry } from "@destack/package/archive";
 import { comparePath } from "../build/serialization.ts";
 import { BuildCache, CACHE_ROOT_PREFIX } from "../cache/cache.ts";
@@ -965,9 +966,11 @@ export class BuildStore<
                 return platform;
             }
 
-            // read the app's bundle over it
+            // read the app's bundle over it, else over the platform bundle its image retains
             const below = [platform.digest];
-            const bundle = await Bundle.find({ runtime, images: [image], below }, this);
+            const bundle =
+                (await Bundle.find({ runtime, images: [image], below }, this)) ??
+                (await this.#retained(image, runtime));
             if (bundle === undefined) {
                 throw BuildError.of(
                     "BUNDLE_NOT_FOUND",
@@ -977,6 +980,40 @@ export class BuildStore<
 
             return bundle;
         });
+    }
+
+    /** Read the bundles below a bundle once, the platform's own among them. */
+    async below(bundle: Bundle): Promise<Bundle[]> {
+        const platform = await this.platform(bundle.runtime);
+
+        return await Promise.all(
+            bundle.below.map(async (digest) =>
+                digest === platform.digest
+                    ? platform
+                    : await this.#bundle(digest, async () => await Bundle.read(digest, this)),
+            ),
+        );
+    }
+
+    /** Read an app's bundle over the lower bundles its image retains, absent for none. */
+    async #retained(image: Digest, runtime: BundleRuntime): Promise<Bundle | undefined> {
+        // list the app's own bundles whose lower bundles its image has attached
+        const attached = await Bundle.attached(image, this);
+        const digests = new Set(attached.map((bundle) => bundle.digest));
+        const retained = attached.filter(
+            (bundle) =>
+                bundle.runtime === runtime &&
+                bundle.images.join() === image &&
+                bundle.below.every((digest) => digests.has(digest)),
+        );
+        if (retained.length > 1) {
+            throw BuildError.of(
+                "LINK_INVALID",
+                `image '${image}' is invalid: it retains '${String(retained.length)}' bundles for '${runtime}', not one`,
+            );
+        }
+
+        return retained[0];
     }
 
     /** Read a bundle once. */
@@ -993,23 +1030,29 @@ export class BuildStore<
         return reading;
     }
 
-    /** Relink an app's published bundles over this store's platform, and attach them. */
-    async relink(image: Digest, source: BuildStore): Promise<void> {
+    /** Attach an app's published bundles: relinked over this store's platform where compatible. */
+    async relink(
+        image: Digest,
+        source: BuildStore,
+        check: CompatibilityCheck | undefined,
+    ): Promise<void> {
         // read the published bundles and the app's root
         const attached = await Bundle.attached(image, source);
         const root = await this.get((await this.image(image)).root);
         for (const runtime of BUNDLE_RUNTIMES.filter((each) => Bundle.isApp(root, each))) {
-            await this.#relink(image, runtime, attached);
+            await this.#relink(image, runtime, attached, source, check);
         }
     }
 
-    /** Relink an app's published bundle for a runtime, unless one over this platform exists. */
+    /** Attach an app's published bundle for a runtime, unless one over this platform exists. */
     async #relink(
         image: Digest,
         runtime: BundleRuntime,
         attached: readonly Bundle[],
+        source: BuildStore,
+        check: CompatibilityCheck | undefined,
     ): Promise<void> {
-        // keep an app bundled over this platform already
+        // skip an app bundled over this platform already
         const platform = await this.platform(runtime);
         const below = [platform.digest];
         if ((await Bundle.find({ runtime, images: [image], below }, this)) !== undefined) {
@@ -1017,7 +1060,9 @@ export class BuildStore<
         }
 
         // refuse an app its publisher bundled without this runtime
-        const published = attached.find((bundle) => bundle.runtime === runtime);
+        const published = attached.find(
+            (bundle) => bundle.runtime === runtime && bundle.images.join() === image,
+        );
         if (published === undefined) {
             throw BuildError.of(
                 "BUNDLE_NOT_FOUND",
@@ -1028,10 +1073,19 @@ export class BuildStore<
         else if (published.below.join() === platform.digest) {
             await published.attach(this);
         }
-        // relink it over this platform
-        else {
+        // relink a compatible app over this platform
+        // TODO #Incomplete: the registry checks compatibility at a release; a machine relinks every app until then
+        else if (check === undefined || (await check(image, platform)).isCompatible) {
             const relinked = await published.relink([platform], this.environment.crypto);
             await relinked.attach(this);
+        }
+        // leave an incompatible app over the platform it was built with, retained with its image
+        else {
+            await published.attach(this);
+            for (const digest of published.below) {
+                const lower = await Bundle.read(digest, source);
+                await lower.attach(this, image);
+            }
         }
     }
 
