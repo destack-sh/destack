@@ -16,6 +16,7 @@ import {
 } from "@destack/view";
 import { TransitionContext, TransitionKey } from "@destack/view/motion";
 import { DragAnnouncer, DragContext, useDragManager } from "../drag/index.ts";
+import { Empty, EmptyHeader, EmptyTitle } from "../empty/index.ts";
 import { tabbablesIn } from "../focus/index.ts";
 import { Move } from "../interaction/index.ts";
 import {
@@ -189,8 +190,6 @@ export type PaneGroupProperties = PaneGroupOptions &
         readonly content?: (item: () => PaneItem) => JSX.Element;
         /** Render a pane, the standard one by default. */
         readonly children?: (pane: () => PaneLeaf) => JSX.Element;
-        /** What shows without any pane. */
-        readonly fallback?: JSX.Element;
     };
 
 /** Render panes side by side, which a person resizes, splits, merges and moves. */
@@ -209,7 +208,6 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
         "label",
         "href",
         "children",
-        "fallback",
     );
     const panes = createMemo(() => PaneLayout.panes(control.layout()));
 
@@ -273,7 +271,6 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
                                         {(edge) => <PaneHandle edge={edge()} />}
                                     </For>
                                     <PaneAim />
-                                    <Show when={panes().length === 0}>{properties.fallback}</Show>
                                 </Sortable>
                             );
                         },
@@ -443,7 +440,17 @@ export function Pane(properties: PaneProperties): JSX.Element {
                                     <OverflowMenu />
                                 </PaneHeader>
                             </Tabs>
-                            <PaneContent />
+                            <PaneContent>
+                                <PaneEmpty>
+                                    <Empty>
+                                        <EmptyHeader>
+                                            <EmptyTitle>
+                                                {locale.render(t.context("title")`No tabs open`)}
+                                            </EmptyTitle>
+                                        </EmptyHeader>
+                                    </Empty>
+                                </PaneEmpty>
+                            </PaneContent>
                         </>
                     ));
                 },

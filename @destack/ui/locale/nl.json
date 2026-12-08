@@ -8694,6 +8694,12 @@
             "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "De mensen van een lijst, die één popover delen die van de een naar de ander glijdt."
         },
+        "acbo73ok457g": {
+            "source": "No tabs open",
+            "context": "title",
+            "locations": ["src/pane/pane.tsx"],
+            "translation": "Geen tabbladen geopend"
+        },
         "agek3oi7yoig": {
             "source": "Duotone",
             "context": "option",

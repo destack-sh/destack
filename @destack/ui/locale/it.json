@@ -8694,6 +8694,12 @@
             "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "Le persone di un elenco, che condividono un popover che scorre dall'una all'altra."
         },
+        "acbo73ok457g": {
+            "source": "No tabs open",
+            "context": "title",
+            "locations": ["src/pane/pane.tsx"],
+            "translation": "Nessuna scheda aperta"
+        },
         "agek3oi7yoig": {
             "source": "Duotone",
             "context": "option",

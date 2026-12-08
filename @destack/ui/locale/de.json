@@ -8694,6 +8694,12 @@
             "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "Die Personen einer Liste, die sich ein Popover teilen, das von einer zur nächsten gleitet."
         },
+        "acbo73ok457g": {
+            "source": "No tabs open",
+            "context": "title",
+            "locations": ["src/pane/pane.tsx"],
+            "translation": "Keine Tabs geöffnet"
+        },
         "agek3oi7yoig": {
             "source": "Duotone",
             "context": "option",

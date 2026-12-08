@@ -1,4 +1,4 @@
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import type { Axis } from "../position/index.ts";
 
 /** A side of a box, in the direction of the text. */
@@ -49,18 +49,26 @@ export type PaneFloat = {
     readonly bounds: PaneBox;
 };
 
-/** Where each pane is, and what it has open, each member absent for none so it stores as JSON. */
+/** Where each pane is, and what it has open, stored as JSON. */
 export type PaneLayout = {
-    /** The panes side by side, absent without any. */
-    readonly root?: PaneNode;
+    /** The panes side by side, at least one. */
+    readonly root: PaneNode;
     /** The panes that float over them, the one on top last. */
     readonly floats: readonly PaneFloat[];
-    /** The id of the pane the person is in, absent without panes. */
-    readonly active?: string;
+    /** The id of the pane the person is in. */
+    readonly active: string;
     /** The id of the pane that covers the others, absent while none does. */
     readonly maximized?: string;
     /** Whether a pane closes once its last item leaves, or stays open empty. */
     readonly empty: "close" | "keep";
+};
+
+/** A layout while a verb takes panes out, which settle gives a pane again. */
+type PaneDraft = Omit<PaneLayout, "root" | "active"> & {
+    /** The panes side by side, absent once the last went. */
+    readonly root?: PaneNode;
+    /** The id of the pane the person was in, absent once it went. */
+    readonly active?: string;
 };
 
 /** A tree of panes: those side by side, or a float's. */
@@ -144,6 +152,9 @@ export interface PaneEdge extends PanePath {
     readonly share: number;
 }
 
+/** The id of a layout's first pane. */
+const FIRST_PANE = "pane-1";
+
 /** The whole of a group. */
 const WHOLE: PaneBox = { start: 0, top: 0, width: 1, height: 1 };
 
@@ -176,7 +187,7 @@ const nodeSchema: schema.Schema<PaneNode> = schema.lazy(() =>
 
 /** The schema of a layout, which checks one stored as JSON. */
 const layoutSchema: schema.Schema<PaneLayout> = schema.object({
-    root: nodeSchema.exactOptional(),
+    root: nodeSchema,
     floats: schema
         .array(
             schema.object({
@@ -191,7 +202,7 @@ const layoutSchema: schema.Schema<PaneLayout> = schema.object({
             }),
         )
         .readonly(),
-    active: schema.string().exactOptional(),
+    active: schema.string().min(1),
     maximized: schema.string().exactOptional(),
     empty: schema.enum(["close", "keep"]),
 });
@@ -219,7 +230,7 @@ export const PaneLayout = {
                       },
                   ];
         });
-        const [only] = leaves;
+        const [only = emptyPane(FIRST_PANE)] = leaves;
         const row: PaneSplit = {
             kind: "split",
             direction: "horizontal",
@@ -227,7 +238,7 @@ export const PaneLayout = {
             sizes: evenSizes(leaves.length),
         };
 
-        return layoutOf(leaves.length > 1 ? row : only, [], only?.id, undefined, "close");
+        return layoutOf(leaves.length > 1 ? row : only, [], only.id, undefined, "close");
     },
 
     /** List the trees of panes, the one on top last. */
@@ -240,9 +251,7 @@ export const PaneLayout = {
             height: index + 1,
         }));
 
-        return layout.root === undefined
-            ? floats
-            : [{ root: layout.root, float: undefined, bounds: WHOLE, height: 0 }, ...floats];
+        return [{ root: layout.root, float: undefined, bounds: WHOLE, height: 0 }, ...floats];
     },
 
     /** List the panes in the order they are read. */
@@ -261,8 +270,11 @@ export const PaneLayout = {
     },
 
     /** Read the pane the person is in. */
-    active(layout: PaneLayout): PaneLeaf | undefined {
-        return layout.active === undefined ? undefined : PaneLayout.pane(layout, layout.active);
+    active(layout: PaneLayout): PaneLeaf {
+        return present(
+            PaneLayout.pane(layout, layout.active),
+            `the active pane '${layout.active}'`,
+        );
     },
 
     /** Read the selected item of a pane. */
@@ -305,11 +317,11 @@ export const PaneLayout = {
             return PaneLayout.select(layout, opened.id);
         }
         // move one that is open elsewhere
-        else if (standing !== undefined && target !== undefined) {
+        else if (standing !== undefined) {
             return PaneLayout.move(layout, opened.id, target);
         }
         // add it to a pane
-        else if (target?.kind === "item") {
+        else if (target.kind === "item") {
             return insert(layout, target, opened);
         }
 
@@ -365,10 +377,10 @@ export const PaneLayout = {
         const landed =
             place.kind === "item" ? insert(without, place, moved) : apart(without, moved, place);
 
-        return settle(landed);
+        return settle(landed, layout);
     },
 
-    /** Close an item, and its pane with its last one unless it stays. */
+    /** Close an item, and its pane with its last one unless it stays or is the last pane. */
     close(layout: PaneLayout, item: string): PaneLayout {
         // leave a layout without it
         const pane = PaneLayout.paneOf(layout, item);
@@ -376,12 +388,12 @@ export const PaneLayout = {
             return layout;
         }
 
-        return settle(replace(layout, pane.id, withoutItem(pane, item)));
+        return settle(replace(layout, pane.id, withoutItem(pane, item)), layout);
     },
 
-    /** Close a pane with every item in it. */
+    /** Close a pane with every item in it, emptying the last pane instead. */
     remove(layout: PaneLayout, pane: string): PaneLayout {
-        return settle(replace(layout, pane, undefined));
+        return settle(drop(layout, pane), layout);
     },
 
     /** Move every item of a pane to the end of another's, and close it. */
@@ -400,10 +412,7 @@ export const PaneLayout = {
             recent: [...target.recent, ...from.recent],
         };
 
-        return PaneLayout.activate(
-            settle(replace(replace(layout, into, merged), pane, undefined)),
-            into,
-        );
+        return PaneLayout.activate(settle(drop(replace(layout, into, merged), pane), layout), into);
     },
 
     /** Move a pane with its items beside another, or beside all. */
@@ -419,9 +428,9 @@ export const PaneLayout = {
         } else if (place.kind === "side" && place.pane === pane) {
             return layout;
         }
-        const without = settle(replace(layout, pane, undefined));
+        const without = settle(drop(layout, pane), layout);
 
-        return PaneLayout.activate(put(without, from, place), pane);
+        return settle(PaneLayout.activate(put(without, from, place), pane), layout);
     },
 
     /** Exchange the places of two panes. */
@@ -433,9 +442,12 @@ export const PaneLayout = {
             return layout;
         }
 
-        return mapTrees(layout, (root) =>
+        // exchange them, closing an empty pane that moved beside others
+        const swapped = mapTrees(layout, (root) =>
             mapPanes(root, (pane) => (pane.id === one ? second : pane.id === other ? first : pane)),
         );
+
+        return settle(swapped, layout);
     },
 
     /** Cover the others with a pane. */
@@ -453,7 +465,7 @@ export const PaneLayout = {
 
     /** Set whether panes close once their last item leaves, closing the empty ones there are. */
     empty(layout: PaneLayout, empty: PaneLayout["empty"]): PaneLayout {
-        return settle({ ...layout, empty });
+        return settle({ ...layout, empty }, layout);
     },
 
     /** Set where a float is. */
@@ -523,7 +535,7 @@ export const PaneLayout = {
     shareBeside(layout: PaneLayout, side: PaneSide): number {
         // take an even part of a split along the axis, else a half
         const { root } = layout;
-        const isAlong = root?.kind === "split" && root.direction === axisOf(side);
+        const isAlong = root.kind === "split" && root.direction === axisOf(side);
 
         return isAlong ? 1 / (root.children.length + 1) : 1 / 2;
     },
@@ -607,25 +619,33 @@ function panesOf(node: PaneNode): readonly PaneLeaf[] {
 }
 
 /** Read where an item opens without a place: the end of the active pane. */
-function placeIn(layout: PaneLayout): PanePlace | undefined {
-    const pane = PaneLayout.active(layout) ?? PaneLayout.panes(layout)[0];
-
-    return pane === undefined ? undefined : { kind: "item", pane: pane.id };
+function placeIn(layout: PaneLayout): PanePlace {
+    return { kind: "item", pane: layout.active };
 }
 
-/** Replace every tree, leaving out one without panes. */
+/** Replace every tree. */
 function mapTrees(
     layout: PaneLayout,
-    change: (root: PaneNode, float: string | undefined) => PaneNode | undefined,
+    change: (root: PaneNode, float: string | undefined) => PaneNode,
 ): PaneLayout {
-    const root = layout.root === undefined ? undefined : change(layout.root, undefined);
-    const floats = layout.floats.flatMap((float) => {
-        const changed = change(float.root, float.id);
-
-        return changed === undefined ? [] : [{ ...float, root: changed }];
-    });
+    const root = change(layout.root, undefined);
+    const floats = layout.floats.map((float) => ({ ...float, root: change(float.root, float.id) }));
 
     return layoutOf(root, floats, layout.active, layout.maximized, layout.empty);
+}
+
+/** Keep the panes of every tree that pass, leaving out a tree without any. */
+function filterTrees(layout: PaneDraft, keeps: (pane: PaneLeaf) => boolean): PaneDraft {
+    // keep the panes side by side, and the floats with panes
+    const { root: given, ...rest } = layout;
+    const root = given === undefined ? undefined : filterPanes(given, keeps);
+    const floats = layout.floats.flatMap((float) => {
+        const kept = filterPanes(float.root, keeps);
+
+        return kept === undefined ? [] : [{ ...float, root: kept }];
+    });
+
+    return root === undefined ? { ...rest, floats } : { ...rest, root, floats };
 }
 
 /** Report whether the pane of a place is there. */
@@ -637,13 +657,15 @@ function isThere(layout: PaneLayout, place: PanePlace): boolean {
     );
 }
 
-/** Read an id neither a pane nor a float has. */
-function freeId(layout: PaneLayout, prefix: "pane" | "float"): string {
+/** Read an id no pane or float of the layouts has. */
+function freeId(layouts: readonly PaneDraft[], prefix: "pane" | "float"): string {
     // take the first number that is free
-    const taken = new Set([
-        ...PaneLayout.panes(layout).map(({ id }) => id),
-        ...layout.floats.map(({ id }) => id),
-    ]);
+    const taken = new Set(
+        layouts.flatMap((layout) => [
+            ...panesIn(layout).map(({ id }) => id),
+            ...layout.floats.map(({ id }) => id),
+        ]),
+    );
     let number = 1;
     while (taken.has(`${prefix}-${String(number)}`)) {
         number += 1;
@@ -676,7 +698,7 @@ function apart(
 ): PaneLayout {
     // open at the end without a place
     const opened = itemOf(item);
-    const id = freeId(layout, "pane");
+    const id = freeId([layout], "pane");
     const pane: PaneLeaf = {
         kind: "leaf",
         id,
@@ -685,7 +707,7 @@ function apart(
     };
     const next = put(layout, pane, place ?? { kind: "side", side: "end" });
 
-    return PaneLayout.activate(next, id);
+    return settle(PaneLayout.activate(next, id), layout);
 }
 
 /** Put a pane beside another or all, or afloat. */
@@ -696,7 +718,7 @@ function put(
 ): PaneLayout {
     // float it on top
     if (place.kind === "float") {
-        const float = { id: freeId(layout, "float"), root: pane, bounds: place.bounds };
+        const float = { id: freeId([layout], "float"), root: pane, bounds: place.bounds };
 
         return layoutOf(
             layout.root,
@@ -720,10 +742,7 @@ function splitAt(
     const { root } = layout;
     const direction = axisOf(place.side);
     if (place.pane === undefined) {
-        // take the whole without others, else an even part
-        if (root === undefined) {
-            return { ...layout, root: pane };
-        }
+        // take an even part
         const parts =
             root.kind === "split" && root.direction === direction ? root.children : [root];
         const sizes = root.kind === "split" && root.direction === direction ? root.sizes : [1];
@@ -762,12 +781,14 @@ function mapPanes(node: PaneNode, change: (pane: PaneLeaf) => PaneNode): PaneNod
         : { ...node, children: node.children.map((child) => mapPanes(child, change)) };
 }
 
-/** Replace one pane, or leave it out. */
-function replace(layout: PaneLayout, id: string, next: PaneLeaf | undefined): PaneLayout {
-    // leave it out of its split, the others taking its room
-    return next === undefined
-        ? mapTrees(layout, (root) => filterPanes(root, (pane) => pane.id !== id))
-        : mapTrees(layout, (root) => mapPanes(root, (pane) => (pane.id === id ? next : pane)));
+/** Replace one pane. */
+function replace(layout: PaneLayout, id: string, next: PaneLeaf): PaneLayout {
+    return mapTrees(layout, (root) => mapPanes(root, (pane) => (pane.id === id ? next : pane)));
+}
+
+/** Leave out one pane, the others in its split taking its room. */
+function drop(layout: PaneLayout, id: string): PaneDraft {
+    return filterTrees(layout, (pane) => pane.id !== id);
 }
 
 /** Leave out panes, and splits without parts, the rest taking their room in proportion. */
@@ -824,42 +845,56 @@ function simplify(node: PaneNode): PaneNode {
           };
 }
 
-/** Build a layout, leaving out each member without a value. */
+/** Build a layout, leaving out the covering pane without one. */
 function layoutOf(
-    root: PaneNode | undefined,
+    root: PaneNode,
     floats: readonly PaneFloat[],
-    active: string | undefined,
+    active: string,
     maximized: string | undefined,
     empty: PaneLayout["empty"],
 ): PaneLayout {
-    return {
-        ...(root === undefined ? {} : { root }),
-        floats,
-        ...(active === undefined ? {} : { active }),
-        ...(maximized === undefined ? {} : { maximized }),
-        empty,
-    };
+    return { root, floats, active, ...(maximized === undefined ? {} : { maximized }), empty };
 }
 
-/** Leave out panes without items, and activate one that is there. */
-function settle(layout: PaneLayout): PaneLayout {
+/** Build a pane without items. */
+function emptyPane(id: string): PaneLeaf {
+    return { kind: "leaf", id, items: [], recent: [] };
+}
+
+/** Leave out panes without items where they close, and keep the first pane where none stays. */
+function settle(layout: PaneDraft, before: PaneLayout): PaneLayout {
     // keep what has items, or every pane where empty ones stay
-    const kept = mapTrees(layout, (root) =>
-        filterPanes(root, (pane) => pane.items.length > 0 || layout.empty === "keep"),
-    );
-    const panes = PaneLayout.panes(kept);
+    const kept = filterTrees(layout, (pane) => pane.items.length > 0 || layout.empty === "keep");
+
+    // keep a pane side by side: the first one there was, else a new one
+    const first = layout.root === undefined ? undefined : firstPane(layout.root);
+    const root = kept.root ?? first ?? emptyPane(freeId([before, layout], "pane"));
+    const panes = panesIn({ ...kept, root });
     const has = (id: string | undefined): boolean => panes.some((pane) => pane.id === id);
 
     // keep the active and covering panes that are there, else activate the first
-    const active = has(layout.active) ? layout.active : panes[0]?.id;
+    const active =
+        layout.active !== undefined && has(layout.active) ? layout.active : firstPane(root).id;
+    const maximized = has(layout.maximized) ? layout.maximized : undefined;
 
-    return layoutOf(
-        kept.root,
-        kept.floats,
-        active,
-        has(layout.maximized) ? layout.maximized : undefined,
-        layout.empty,
-    );
+    return layoutOf(root, kept.floats, active, maximized, layout.empty);
+}
+
+/** List the panes of a layout, also while a verb changes it. */
+function panesIn(layout: PaneDraft): readonly PaneLeaf[] {
+    const trees = [
+        ...(layout.root === undefined ? [] : [layout.root]),
+        ...layout.floats.map(({ root }) => root),
+    ];
+
+    return trees.flatMap((tree) => panesOf(tree));
+}
+
+/** Read the first pane of a node. */
+function firstPane(node: PaneNode): PaneLeaf {
+    return node.kind === "leaf"
+        ? node
+        : firstPane(present(node.children[0], "a split's first part"));
 }
 
 /** Read the node at a path. */

@@ -204,6 +204,9 @@ test("maximize and follow", () => {
     ]);
 });
 
+/** The verbs the invariant test steps by, in the order it draws them. */
+const VERBS = ["open", "close", "merge", "swap", "dock", "maximize", "place"];
+
 test("hold every invariant", () => {
     // step by a seeded sequence, so that a failure repeats
     let seed = 7;
@@ -234,7 +237,8 @@ test("hold every invariant", () => {
                         ? { kind: "side", side }
                         : { kind: "side", pane, side };
             const expected = new Set(items);
-            switch (next(9)) {
+            const verb = next(9);
+            switch (verb) {
                 case 0: {
                     opened += 1;
                     expected.add(`n${String(opened)}`);
@@ -278,7 +282,7 @@ test("hold every invariant", () => {
             }
             broken.push(
                 ...problemsOf(layout, expected).map(
-                    (each) => `${String(run)}.${String(step)} ${each}`,
+                    (each) => `${String(run)}.${String(step)} ${VERBS[verb] ?? "move"} ${each}`,
                 ),
             );
         }
@@ -297,17 +301,23 @@ function problemsOf(layout: PaneLayout, expected: ReadonlySet<string>): readonly
         problems.push(`items ${items.join(" ")} for ${[...expected].join(" ")}`);
     }
 
-    // select one of its own items in each pane, and be in one
+    // select one of its own items in each pane, only the last pane side by side empty
     for (const pane of panes) {
         const isOwn = pane.recent.every((id) => pane.items.some((item) => item.id === id));
-        if (pane.items.length === 0 || !isOwn || PaneLayout.selected(pane) === undefined) {
+        const isLast = layout.root.kind === "leaf" && layout.root.id === pane.id;
+        const isEmpty = pane.items.length === 0;
+        if (
+            (isEmpty && !isLast) ||
+            !isOwn ||
+            (!isEmpty && PaneLayout.selected(pane) === undefined)
+        ) {
             problems.push(`pane ${pane.id}`);
         }
     }
     if (new Set(panes.map(({ id }) => id)).size !== panes.length) {
         problems.push("pane ids");
     }
-    if (panes.length > 0 && PaneLayout.active(layout) === undefined) {
+    if (PaneLayout.pane(layout, layout.active) === undefined) {
         problems.push("active");
     }
 
@@ -317,7 +327,7 @@ function problemsOf(layout: PaneLayout, expected: ReadonlySet<string>): readonly
         areas.set(height, (areas.get(height) ?? 0) + box.width * box.height);
     }
     const whole = [
-        ...(layout.root === undefined ? [] : [[0, 1] as const]),
+        [0, 1] as const,
         ...layout.floats.map(
             ({ bounds }, index) => [index + 1, bounds.width * bounds.height] as const,
         ),

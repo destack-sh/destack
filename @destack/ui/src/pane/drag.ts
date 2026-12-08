@@ -222,7 +222,7 @@ export class PaneDrag {
         const top = entry.element()?.getBoundingClientRect().top;
         const isFloating = PaneLayout.floatOf(layout, entry.id) !== undefined;
         const isBeside = !isFloating && !untrack(this.group.isSingle);
-        if (box !== undefined && top !== undefined && layout.root?.kind === "split" && isBeside) {
+        if (box !== undefined && top !== undefined && layout.root.kind === "split" && isBeside) {
             const bar = bounds.top - top;
             const group = new DOMRect(box.x, box.y + bar, box.width, box.height - bar);
             const [outer, distance] = nearestSide(group, x, y, (length) => length);

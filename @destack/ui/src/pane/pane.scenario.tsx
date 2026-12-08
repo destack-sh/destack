@@ -7,7 +7,6 @@ import { text } from "@destack/theme/text";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX } from "@destack/view";
 import { Button } from "../button/index.ts";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Tabs, TabsClose, tabsListVariants, TabsTitle, TabsTrigger } from "../tabs/index.ts";
 import { FILES_TYPE } from "../drag/index.ts";
@@ -83,14 +82,6 @@ function Editor(): JSX.Element {
                     {...style.attributes([text.sm, styles.editor])}
                 >{`// ${item().value}`}</textarea>
             )}
-            fallback={
-                <Empty>
-                    <EmptyHeader>
-                        <EmptyTitle>No file open</EmptyTitle>
-                        <EmptyDescription>Open one from the sidebar.</EmptyDescription>
-                    </EmptyHeader>
-                </Empty>
-            }
         />
     );
 }

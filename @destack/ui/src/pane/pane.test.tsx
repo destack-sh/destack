@@ -34,7 +34,6 @@ function renderGroup(start: PaneLayout, onMove?: (move: PaneMove) => void) {
 
                     return <input aria-label={item().value} />;
                 }}
-                fallback="nothing open"
             />
         ),
         { actions },
@@ -87,12 +86,13 @@ test("manage tabs", () => {
         flush();
     }
 
+    // keep the last pane, empty
     expect({
         selected,
-        text: container.querySelector("[data-slot=sortable]")?.textContent,
+        panes: PaneLayout.panes(layout()).map((pane) => pane.items.length),
     }).toEqual({
         selected: ["b"],
-        text: "nothing open",
+        panes: [0],
     });
 });
 
