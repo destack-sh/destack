@@ -407,7 +407,7 @@ export class Aggregation extends Pipeline {
         const node = this.node;
         const audience = this.context.audience;
         const position = run.position.sequence;
-        const head = ((await run.database.log.known()) ?? run.position).sequence;
+        const head = ((await run.database.log.peek()) ?? run.position).sequence;
 
         // read the node's and the audience's changes up to the head
         const counted = [{ table: node.table, scopes: node.scopes }];
