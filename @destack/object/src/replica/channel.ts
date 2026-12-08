@@ -1,4 +1,4 @@
-import { type Channel, Condition, Table } from "@destack/db";
+import { type Channel, Condition, LogPosition, Table } from "@destack/db";
 import { type Environment, Telemetry, abortable, TaskGroup } from "@destack/environment";
 import { Failure } from "@destack/error";
 import {
@@ -65,9 +65,6 @@ const CALL = {
     method: schema.string(),
     input: schema.jsonObject(),
 };
-
-/** The stages a mutation tells its party: open for invokes, then predicted once committed. */
-const MUTATION_STAGE = schema.enum(["open", "predicted"]);
 
 /** The verbs a channel's parties send its serving node, one per remote verb. */
 const Send = schema.discriminatedUnion("verb", [
@@ -207,6 +204,13 @@ const Frame = schema.discriminatedUnion("kind", [
         value: schema.unknown(),
     }),
     schema.object({
+        kind: schema.literal("advance"),
+        to: schema.string(),
+        id: schema.number().int(),
+        position: LogPosition,
+        value: schema.unknown().exactOptional(),
+    }),
+    schema.object({
         kind: schema.literal("answer"),
         to: schema.string(),
         id: schema.number().int(),
@@ -221,6 +225,12 @@ const Frame = schema.discriminatedUnion("kind", [
 ]);
 /** A frame between a channel's parties and the node serving them. */
 type Frame = schema.Infer<typeof Frame>;
+
+/** A follow's or a prediction's position, with its value once changed. */
+type Advance = Extract<Frame, { readonly kind: "advance" }>;
+
+/** Make a followed query decide again once its replica passes a position. */
+type Beat = (position: LogPosition, signal: AbortSignal) => Promise<void>;
 
 /** A query's rows as a node sends them once, each a found object. */
 const FOUND = schema.array(schema.record(schema.string(), schema.unknown()));
@@ -250,8 +260,10 @@ const Envelope = schema.object({
 interface OpenSend {
     /** Take a page of a stream. */
     readonly page: (page: sync.Page) => void;
-    /** Take a value before the answer: a read's items, or a write's prediction. */
+    /** Take a value before the answer: a read's items, or a mutation's opening. */
     readonly value: (value: unknown) => void;
+    /** Take a follow's or a prediction's position, with its value once changed. */
+    readonly advance: (advance: Advance) => void;
     /** Take the answer, a stream's end. */
     readonly answer: (value: JsonValue) => void;
     /** Take the failure. */
@@ -267,17 +279,14 @@ const FRAME_ATTRIBUTE = "destack.channel.frame";
 /** The span attribute with the items a value frame sends, one for a value of another shape. */
 const ITEMS_ATTRIBUTE = "destack.channel.items";
 
-/** The span attribute with the followed queries a write sends again. */
-const QUERIES_ATTRIBUTE = "destack.channel.queries";
-
 /** What a channel's serving side answers with. */
 interface ChannelServed {
     /** The node's remote, for the replica verbs. */
     readonly remote: ObjectRemote;
     /** The replica of each scope. */
     readonly replicas: (scope: string) => Promise<DeviceReplica>;
-    /** Each party's followed queries, read again before its write's prediction. */
-    readonly follows: Map<string, Set<() => Promise<void>>>;
+    /** Each party's followed queries, which its write's prediction beats. */
+    readonly follows: Map<string, Set<Beat>>;
     /** The parties' open mutations, by identifier. */
     readonly mutations: Map<string, ChannelMutation>;
     /** The spans of the node's answers. */
@@ -312,6 +321,10 @@ export class ObjectChannel implements ObjectRemote {
     readonly #base: ObjectChannel | undefined;
     /** The parties sharing this one's channel, by party, which its listener hands their frames. */
     readonly #parties = new Map<string, ObjectChannel>();
+    /** The position each of the party's follows last published, by the follow's closing. */
+    readonly #positions = new Map<AbortController, LogPosition>();
+    /** The predictions waiting for the party's follows to publish their positions. */
+    readonly #waiting = new Set<{ readonly position: LogPosition; readonly run: () => void }>();
     /** The rows the party follows, by send, each followed once however many readers it has. */
     readonly #follows = new Map<
         string,
@@ -395,7 +408,7 @@ export class ObjectChannel implements ObjectRemote {
         const traced = traceCalls("server", CHANNEL_SYSTEM, environment);
         const tasks = new TaskGroup();
         const running = new Map<string, AbortController>();
-        const follows = new Map<string, Set<() => Promise<void>>>();
+        const follows = new Map<string, Set<Beat>>();
         const mutations = new Map<string, ChannelMutation>();
         const stop = typed.listen({
             receive: (frame) => {
@@ -649,7 +662,10 @@ export class ObjectChannel implements ObjectRemote {
                 method,
                 input,
             },
-            { value: (value) => predicted.resolve(value) },
+            {
+                advance: (advance) =>
+                    this.#after(advance.position, () => predicted.resolve(advance.value)),
+            },
         );
 
         // fail the prediction with a failure before it
@@ -683,14 +699,12 @@ export class ObjectChannel implements ObjectRemote {
         const settled = this.#send(
             { verb: "mutation", scope, mutation: id },
             {
+                // open for invokes, then predicted once the party's follows show the prediction
                 value: (stage) => {
-                    // take the mutation's stage: open for invokes, then predicted once committed
-                    if (MUTATION_STAGE.parse(stage) === "open") {
-                        opened.resolve();
-                    } else {
-                        predictedThere.resolve();
-                    }
+                    schema.literal("open").parse(stage);
+                    opened.resolve();
                 },
+                advance: (advance) => this.#after(advance.position, () => predictedThere.resolve()),
             },
         );
         settled.catch((error: unknown) => {
@@ -768,11 +782,16 @@ export class ObjectChannel implements ObjectRemote {
     undoStack(scope: string): ObjectReplica["$undoStack"] {
         // undo or redo, taking the prediction first
         const toggle = (verb: "undo" | "redo"): Submission<boolean> => {
-            // take the prediction from the node's value, the home's answer from its answer
+            // take the prediction once the party's follows show it, the home's answer from its answer
             const predicted = Promise.withResolvers<boolean>();
             const answered = this.#send(
                 { verb, scope },
-                { value: (value) => predicted.resolve(schema.boolean().parse(value)) },
+                {
+                    advance: (advance) =>
+                        this.#after(advance.position, () =>
+                            predicted.resolve(schema.boolean().parse(advance.value)),
+                        ),
+                },
             ).then((value) => schema.boolean().parse(value));
             answered.catch((error: unknown) => predicted.reject(error));
 
@@ -935,46 +954,55 @@ export class ObjectChannel implements ObjectRemote {
         });
     }
 
-    /** Follow a send at the node, keeping its latest value and waking each watch on a new one. */
+    /** Follow a send at the node, keeping its latest value and position, waking each watch. */
     #live<Value>(send: Send, parse: (value: unknown) => Value): Subscription<Value> {
-        // take each value the node sends, the first making the query ready
+        // take each position the node sends with its changed value, the first making the query ready
         const closing = new AbortController();
         const first = Promise.withResolvers<void>();
-        let latest: { readonly value: Value } | undefined;
-        let changed = Promise.withResolvers<void>();
+        let latest: { readonly value: Value; readonly position: LogPosition } | undefined;
+        let advanced = Promise.withResolvers<void>();
         const sent = this.#send(send, {
             signal: closing.signal,
-            value: (value) => {
-                // keep the value and wake the watches
-                latest = { value: parse(value) };
+            advance: (advance) => {
+                // keep the value and position, publish the position, and wake the watches
+                const value =
+                    "value" in advance
+                        ? parse(advance.value)
+                        : present(latest, "the query's value").value;
+                latest = { value, position: advance.position };
+                this.#positions.set(closing, advance.position);
+                this.#settle();
                 first.resolve();
-                const woken = changed;
-                changed = Promise.withResolvers<void>();
+                const woken = advanced;
+                advanced = Promise.withResolvers<void>();
                 woken.resolve();
             },
         });
 
-        // fail readiness when the node refuses the query, unless closed
+        // fail readiness when the node refuses the query, unless closed, and stop publishing once it ends
         sent.catch((error: unknown) => {
             if (!closing.signal.aborted) {
                 first.reject(error);
             }
+        }).finally(() => {
+            this.#positions.delete(closing);
+            this.#settle();
         });
         first.promise.catch(() => {});
         const current = async () => {
             await first.promise;
 
-            return present(latest, "the query's value").value;
+            return present(latest, "the query's value");
         };
 
         return {
             ready: first.promise,
-            read: current,
+            read: async () => (await current()).value,
             watch: async function* (signal) {
-                // yield the current value, then each new one until aborted
+                // yield the current value, then each new position until aborted
                 yield await current();
                 while (!signal.aborted) {
-                    await abortable(changed.promise, signal);
+                    await abortable(advanced.promise, signal);
                     yield await current();
                 }
                 signal.throwIfAborted();
@@ -984,6 +1012,25 @@ export class ObjectChannel implements ObjectRemote {
                 await sent.catch(() => {});
             },
         };
+    }
+
+    /** Run a callback once every follow of the party published a position at or past one. */
+    #after(position: LogPosition, run: () => void): void {
+        this.#waiting.add({ position, run });
+        this.#settle();
+    }
+
+    /** Run each waiting callback whose position every follow of the party passed. */
+    #settle(): void {
+        for (const waiting of this.#waiting) {
+            const isShown = [...this.#positions.values()].every(
+                (followed) => !LogPosition.isAfter(waiting.position, followed),
+            );
+            if (isShown) {
+                this.#waiting.delete(waiting);
+                waiting.run();
+            }
+        }
     }
 
     /** Send an unstored event to an object's readers through the node. */
@@ -1040,10 +1087,12 @@ export class ObjectChannel implements ObjectRemote {
             readonly page?: (page: sync.Page) => void;
             /** Take a value before the answer. */
             readonly value?: (value: unknown) => void;
+            /** Take a follow's or a prediction's position. */
+            readonly advance?: (advance: Advance) => void;
         } = {},
     ): Promise<JsonValue> {
         // wait for the node unless abandoned first, then number the send
-        const { signal, page = () => {}, value = () => {} } = options;
+        const { signal, page = () => {}, value = () => {}, advance = () => {} } = options;
         const base = this.#base ?? this;
         await (signal === undefined
             ? base.#serving.promise
@@ -1051,7 +1100,13 @@ export class ObjectChannel implements ObjectRemote {
         const id = this.#next;
         this.#next += 1;
         const answered = Promise.withResolvers<JsonValue>();
-        this.#open.set(id, { page, value, answer: answered.resolve, fail: answered.reject });
+        this.#open.set(id, {
+            page,
+            value,
+            advance,
+            answer: answered.resolve,
+            fail: answered.reject,
+        });
 
         // abandon it once its signal aborts
         const abandon = () => {
@@ -1108,10 +1163,11 @@ export class ObjectChannel implements ObjectRemote {
             }
             this.#open.clear();
         }
-        // take a page, an answer or a failure of this party's open send
+        // take a page, a value, an advance, an answer or a failure of this party's open send
         else if (
             (frame.kind === "page" ||
                 frame.kind === "value" ||
+                frame.kind === "advance" ||
                 frame.kind === "answer" ||
                 frame.kind === "fail") &&
             frame.to === this.#party
@@ -1121,6 +1177,8 @@ export class ObjectChannel implements ObjectRemote {
                 open?.page(frame.page);
             } else if (frame.kind === "value") {
                 open?.value(frame.value);
+            } else if (frame.kind === "advance") {
+                open?.advance(frame);
             } else if (frame.kind === "answer") {
                 this.#open.delete(frame.id);
                 open?.answer(frame.value);
@@ -1160,15 +1218,16 @@ export class ObjectChannel implements ObjectRemote {
                 const party = follows.get(to) ?? new Set();
                 follows.set(to, party);
                 const replica = await replicas(send.scope);
+                const followed = { channel, frame, party, replica, scope, signal };
                 const following =
                     send.verb === "rows"
                         ? ObjectChannel.#follow(
-                              { channel, frame, party, scope, signal },
+                              followed,
                               ObjectChannel.#rows(send, replica),
                               ObjectChannel.#rowChanges(),
                           )
                         : ObjectChannel.#follow(
-                              { channel, frame, party, scope, signal },
+                              followed,
                               ObjectChannel.#followed(send, replica),
                               ObjectChannel.#wholeChanges(),
                           );
@@ -1204,9 +1263,15 @@ export class ObjectChannel implements ObjectRemote {
                     () => submission.predicted,
                 );
 
-                // send the party's followed queries with the prediction before the prediction itself
-                await ObjectChannel.#refresh(scope, follows.get(to));
-                channel.notify({ kind: "value", to, id, value: predicted });
+                // send the prediction at its position, then the home's answer
+                await ObjectChannel.#advance(
+                    channel,
+                    frame,
+                    follows,
+                    replica,
+                    { value: predicted },
+                    signal,
+                );
                 const answered = await submission;
                 channel.notify({
                     kind: "answer",
@@ -1238,9 +1303,8 @@ export class ObjectChannel implements ObjectRemote {
                 }, send.mutation);
                 await submission.predicted.finally(() => mutations.delete(send.mutation));
 
-                // send the party's followed queries with the prediction, then the prediction and the home's answer
-                await ObjectChannel.#refresh(scope, follows.get(to));
-                channel.notify({ kind: "value", to, id, value: "predicted" });
+                // send the prediction's position, then the home's answer
+                await ObjectChannel.#advance(channel, frame, follows, replica, {}, signal);
                 await submission;
                 channel.notify({ kind: "answer", to, id, value: null });
             }
@@ -1275,9 +1339,18 @@ export class ObjectChannel implements ObjectRemote {
             }
             // undo or redo the person's latest group, answering its prediction, then its home's answer
             else if (send.verb === "undo" || send.verb === "redo") {
-                const { $undoStack: undoStack } = await replicas(send.scope);
+                const replica = await replicas(send.scope);
+                const undoStack = replica.$undoStack;
                 const submission = send.verb === "undo" ? undoStack.undo() : undoStack.redo();
-                channel.notify({ kind: "value", to, id, value: await submission.predicted });
+                const predicted = await submission.predicted;
+                await ObjectChannel.#advance(
+                    channel,
+                    frame,
+                    follows,
+                    replica,
+                    { value: predicted },
+                    signal,
+                );
                 channel.notify({ kind: "answer", to, id, value: await submission });
             }
             // close the open group, or read the latest entry in a state
@@ -1357,7 +1430,10 @@ export class ObjectChannel implements ObjectRemote {
                                 // read the frame's kind and items, then take it
                                 const frame = Frame.parse(envelope.frame);
                                 span.setAttribute(FRAME_ATTRIBUTE, frame.kind);
-                                if (frame.kind === "value") {
+                                if (
+                                    frame.kind === "value" ||
+                                    (frame.kind === "advance" && "value" in frame)
+                                ) {
                                     span.setAttribute(ITEMS_ATTRIBUTE, count(frame.value));
                                 }
                                 listener.receive(frame);
@@ -1369,53 +1445,70 @@ export class ObjectChannel implements ObjectRemote {
         };
     }
 
-    /** Send a party's followed queries again, in a span counting them. */
-    static async #refresh(
-        scope: TelemetryScope,
-        party: ReadonlySet<() => Promise<void>> | undefined,
+    /** Send a party its prediction at its commit's position, and beat the party's follows. */
+    static async #advance(
+        channel: Channel<Frame>,
+        frame: Extract<Frame, { readonly kind: "send" }>,
+        follows: ChannelServed["follows"],
+        replica: DeviceReplica,
+        predicted: { readonly value?: unknown },
+        signal: AbortSignal,
     ): Promise<void> {
-        const refreshes = [...(party ?? [])];
-        await scope.span("destack.channel.refresh", { [QUERIES_ATTRIBUTE]: refreshes.length }, () =>
-            Promise.all(refreshes.map((refresh) => refresh())),
-        );
+        // send the prediction at the latest commit's position, at or past the prediction's own
+        const { from: to, id } = frame;
+        const position = await replica.$database.log.position();
+        channel.notify({ kind: "advance", to, id, position, ...predicted });
+
+        // make each of the party's follows decide at the position, so the party sees it
+        const beats = [...(follows.get(to) ?? [])];
+        await Promise.all(beats.map((beat) => beat(position, signal)));
     }
 
-    /** Stream a read's changes from a node: the first once ready, then one per change. */
+    /** Stream a read's positions from a node, each with its value once changed. */
     static async #follow<Value>(
         followed: {
             readonly channel: Channel<Frame>;
             readonly frame: Extract<Frame, { readonly kind: "send" }>;
-            readonly party: Set<() => Promise<void>>;
+            readonly party: Set<Beat>;
+            readonly replica: DeviceReplica;
             readonly scope: TelemetryScope;
             readonly signal: AbortSignal;
         },
         live: Subscription<Value>,
         changes: (value: Value) => unknown,
     ): Promise<void> {
-        // follow the read on the node, as long as its party keeps it, sending only what changed
-        const { channel, frame, party, scope, signal } = followed;
+        // follow the read on the node, as long as its party keeps it, beaten by the party's writes
+        const { channel, frame, party, replica, scope, signal } = followed;
         const { from: to, id } = frame;
-        const send = async (value: Value) => {
-            const changed = changes(value);
-            if (changed === undefined) {
-                return;
-            }
-            await scope.span("destack.channel.value", { [ITEMS_ATTRIBUTE]: count(value) }, () =>
-                channel.notify({ kind: "value", to, id, value: changed }),
-            );
-        };
-        const refresh = async () => {
-            await send(await live.read());
-        };
+        const beat: Beat = (position, beaten) => replica.$beat(position, beaten);
         try {
-            // send each change of the query, and its rows again whenever the party's write predicts
             await live.ready;
-            party.add(refresh);
-            for await (const value of live.watch(signal)) {
-                await send(value);
+            party.add(beat);
+            let last: { readonly value: Value } | undefined;
+            for await (const { value, position } of live.watch(signal)) {
+                // send each position, with what changed since the last value sent
+                const changed =
+                    last !== undefined && value === last.value ? undefined : changes(value);
+                last = { value };
+                if (changed === undefined) {
+                    channel.notify({ kind: "advance", to, id, position });
+                } else {
+                    await scope.span(
+                        "destack.channel.value",
+                        { [ITEMS_ATTRIBUTE]: count(value) },
+                        () =>
+                            channel.notify({
+                                kind: "advance",
+                                to,
+                                id,
+                                position,
+                                value: changed,
+                            }),
+                    );
+                }
             }
         } finally {
-            party.delete(refresh);
+            party.delete(beat);
             await live.close();
         }
     }
