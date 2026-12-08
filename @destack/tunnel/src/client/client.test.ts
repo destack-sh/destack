@@ -4,7 +4,14 @@ import { expect, refusal, test } from "@destack/test";
 import { WebSocketClosure } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
-import { Frame, FrameFlag, FrameType, PING_MESSAGE, TUNNEL_PROTOCOL } from "../session/index.ts";
+import {
+    Frame,
+    FrameFlag,
+    FrameType,
+    Head,
+    PING_MESSAGE,
+    TUNNEL_PROTOCOL,
+} from "../session/index.ts";
 import { PackageId } from "@destack/package";
 import { TUNNEL_METADATA_PATH, TunnelClient, type TunnelStatus } from "./client.ts";
 
@@ -13,6 +20,9 @@ const NOWHERE = "http://relay.test/tunnel";
 
 /** The relay's package, the audience of the tokens its tunnel accepts. */
 const RELAY = PackageId.parse("package-01996ab0-0000-7000-8000-000000000002");
+
+/** The first stream a relay opens, as a session numbers its own streams. */
+const STREAM = 2;
 
 /** The machine dialing the tunnels. */
 const MACHINE = schema.identifier("machine").parse("machine-01996ab0-0000-7000-8000-000000000001");
@@ -116,6 +126,53 @@ function answeringRelay(simulation: Simulation, dropped = 0) {
     };
 
     return { url: `${listener.url.origin}/tunnel`, connections: () => connections, drop };
+}
+
+/** Serve a relay that forwards one request on a stream and resets it when asked. */
+function forwardingRelay(simulation: Simulation) {
+    // accept each upgrade with the tunnel protocol, recording what the client sends on the stream
+    const answers: Frame[] = [];
+    let reset: (() => void) | undefined;
+    const listener = simulation.network.server("relay").http<undefined>({
+        hostname: "relay.test",
+        port: 80,
+        fetch: (request) =>
+            metadata(request) ?? {
+                attachment: undefined,
+                headers: { "sec-websocket-protocol": TUNNEL_PROTOCOL },
+            },
+        websocket: {
+            message: (socket, message) => {
+                // answer a session ping, then forward a request on a stream
+                const frame = typeof message === "string" ? undefined : Frame.decode(message);
+                if (frame?.type === FrameType.ping && frame.has(FrameFlag.syn)) {
+                    const head = Head.request(new Request("http://machine.test/slow"));
+                    void socket.send(
+                        new Frame(FrameType.ping, FrameFlag.ack, 0, frame.value).encode(),
+                    );
+                    void socket.send(
+                        new Frame(
+                            FrameType.data,
+                            FrameFlag.syn,
+                            STREAM,
+                            0,
+                            Head.encode(head),
+                        ).encode(),
+                    );
+                    reset = () =>
+                        void socket.send(
+                            new Frame(FrameType.window, FrameFlag.rst, STREAM).encode(),
+                        );
+                }
+                // record what the client sends on the stream
+                else if (frame?.stream === STREAM) {
+                    answers.push(frame);
+                }
+            },
+        },
+    });
+
+    return { url: `${listener.url.origin}/tunnel`, answers, reset: () => reset?.() };
 }
 
 /** Describe a warning the tunnel package recorded. */
@@ -331,4 +388,49 @@ test("skip dropped tunnels", async () => {
     const opened = [relay.connections(), statuses];
     await client.close();
     expect(opened).toEqual([2, ["open"]]);
+});
+
+test("leave requests the relay reset", async () => {
+    // dial a relay that forwards a request the machine answers once the request aborts
+    await using simulation = testSimulation();
+    using telemetry = TestTelemetry.of(simulation.telemetry);
+    const relay = forwardingRelay(simulation);
+    const forwarded = Promise.withResolvers<Request>();
+    const left = Promise.withResolvers<unknown>();
+    const client = TunnelClient.open({
+        url: async () => relay.url,
+        machineId: MACHINE,
+        token: async () => "token",
+        fetch: (request) => {
+            // fail with the reset once the relay drops the stream
+            forwarded.resolve(request);
+
+            return new Promise<Response>((_, reject) => {
+                request.signal.addEventListener("abort", () => {
+                    left.resolve(request.signal.reason);
+                    reject(request.signal.reason);
+                });
+            });
+        },
+        websocket: refuseUpgrade,
+        renewed: () => {},
+        changed: () => {},
+        environment: simulation.environment("machine"),
+        heartbeat: 1000,
+        retry: { initialInterval: 10, maximumInterval: 10 },
+    });
+
+    // reset the stream while the machine answers, then close
+    await simulation.wait(forwarded.promise);
+    relay.reset();
+    const reason = await simulation.wait(left.promise);
+    await client.close();
+
+    // answer nothing on the stream and capture nothing: the relay left, the machine did not fail
+    const exceptions = telemetry.records().filter((record) => record.event === "exception");
+    expect([reason, relay.answers, exceptions]).toEqual([
+        new Error("stream '2' was reset by the peer"),
+        [],
+        [],
+    ]);
 });

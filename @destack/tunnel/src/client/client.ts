@@ -447,6 +447,10 @@ export class TunnelClient {
             // answer a forwarded request
             response = await this.#options.fetch(request);
         } catch (error) {
+            // leave a request the relay dropped, whose handler fails with the stream's reset
+            if (error === request.signal.reason) {
+                return;
+            }
             this.#instruments.captureException(error);
             response = new Response(null, { status: BAD_GATEWAY });
         }
