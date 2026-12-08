@@ -1089,9 +1089,10 @@ export class BuildStore<
             return;
         }
 
-        // require the subject and blobs
+        // require the subject and blobs, and store the layer's
         await this.head(subject);
         await this.#requireStored(subject, files);
+        await this.#copyUp(files.map(({ digest }) => ({ kind: "file", digest })));
 
         // record the attachments in one transaction, which splits a long insert, keeping those another writer recorded the same
         await this.database.transaction(async (transaction) => {
@@ -1504,11 +1505,18 @@ export class BuildStore<
             return;
         }
 
-        // list each build's objects and each image's own record, of the roots the store has
+        // list each build's objects, each image's own record and each file, of the roots the store has
         const unique = [...new Map(roots.map((root) => [root.digest, root])).values()];
         const heads = await Promise.all(
-            unique.map(async (root) => ({ ...root, head: await this.#head(root.digest) })),
+            unique
+                .filter((root) => root.kind !== "file")
+                .map(async (root) => ({ ...root, head: await this.#head(root.digest) })),
         );
+        const blobs = unique.flatMap((root): BuildObject[] => {
+            const size = root.kind === "file" ? this.layer.size(root.digest) : undefined;
+
+            return size === undefined ? [] : [{ kind: "file", digest: root.digest, size }];
+        });
         const listed = heads.filter((root) => root.kind === "manifest" && root.head !== undefined);
         const complete = await this.#complete(
             listed.map((root) => root.digest),
@@ -1520,7 +1528,7 @@ export class BuildStore<
                 ? [{ kind: "image", digest: root.digest, size: root.head.size }]
                 : [],
         );
-        const objects = [...(await BuildObject.of(this, builds)), ...images];
+        const objects = [...(await BuildObject.of(this, builds)), ...images, ...blobs];
 
         // find the layered objects the store lacks: files without a pack, records not complete
         const layered = objects.filter((object) =>

@@ -297,6 +297,63 @@ test("keep copied-up images", async () => {
     );
 });
 
+test("keep attached files once their layer is gone", async () => {
+    // lay out a build's files in a layer
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const release = await distributor.put(await written("export const answer = 42;", crypto));
+    const image = await imageAlone(distributor, release);
+    const distribution = join(directory, "distribution");
+    await distributor.writeLayer([image], [], ["bun"], distribution, "linked");
+    const shipped = await BuildObject.of(distributor, [{ kind: "manifest", digest: release }]);
+    const attached = shipped
+        .filter((object) => object.kind === "file")
+        .map(({ digest, size }) => ({
+            path: `copy/${digest}`,
+            digest,
+            size,
+            mediaType: "application/octet-stream",
+        }));
+
+    // attach them to an own build in a store over the layer
+    const path = join(directory, "attached");
+    let subject: Digest;
+    {
+        await using layered = await LocalBuildStore.of({
+            blobs: store.blobs,
+            directory: path,
+            trees: LocalBuildStore.ownedTrees(path),
+            environment,
+            layer: await BuildLayer.open(distribution, environment),
+        });
+        subject = await layered.put(await written("export const other = 1;", crypto));
+        await layered.attach(subject, attached);
+    }
+
+    // list and have them over an empty layer
+    await using reopened = await LocalBuildStore.of({
+        blobs: store.blobs,
+        directory: path,
+        trees: LocalBuildStore.ownedTrees(path),
+        environment,
+    });
+    const listed = await reopened.attachments(subject);
+
+    expect([
+        attached.length > 0,
+        listed,
+        await reopened.has(listed.map((file) => file.digest)),
+    ]).toEqual([
+        true,
+        attached.toSorted((left, right) => (left.path < right.path ? -1 : 1)),
+        attached.map(() => true),
+    ]);
+});
+
 test("keep images of owned builds once their layer is gone", async () => {
     // lay out an image whose build comes only from a layer
     await using simulation = testSimulation();
