@@ -8,13 +8,13 @@ export const Actor = schema.string().regex(/^[a-z][a-zA-Z0-9]*$/u);
 /** A type and its method, such as `notebook.create`. */
 const Method = schema.string().regex(/^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/u);
 
-/** A call of an object's method as a person, its input referring to bound outputs and people. */
+/** A call of an object's method, its input referring to bound outputs and people. */
 export const CallStep = Object.assign(
     schema.object({
         /** Call a method: the type and method, such as `notebook.create`. */
         call: Method,
-        /** The person calling. */
-        as: Actor,
+        /** The person calling, absent for the store's own calls, as its controllers make them. */
+        as: Actor.exactOptional(),
         /** The input, `$name` a bound output's id or field and `@name` a person's principal. */
         input: schema.jsonObject(),
         /** The name its output binds to, in call order. */

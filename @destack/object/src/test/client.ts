@@ -132,6 +132,10 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         if ("set" in step) {
             throw new TypeError("a client world takes no properties");
         }
+        // refuse a store's own call, as each client is a person's
+        else if (step.as === undefined) {
+            throw new TypeError("a client world calls as a person, the step names none");
+        }
         const person = await this.#person(step.as);
 
         // read a type's objects from the client's replica, following them once

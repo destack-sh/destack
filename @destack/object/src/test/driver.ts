@@ -181,9 +181,9 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
         return kept.map((row) => fields.map((field) => fieldAt(row, field)));
     }
 
-    /** Call a method as a person on its resolved input, answering its output. */
-    async #call(call: string, as: string, given: JsonObject): Promise<JsonValue> {
-        // call through the person's remote on the resolved input
+    /** Call a method as a person, or as the store without one, answering its output. */
+    async #call(call: string, as: string | undefined, given: JsonObject): Promise<JsonValue> {
+        // call through the caller's remote on the resolved input
         const { type, method } = CallStep.target(call);
         const remote = this.#remote(type, as);
         const input = CallStep.input(given, this.#bound, (person) =>
@@ -252,10 +252,10 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
         );
     }
 
-    /** Read the remote calling a type as a person, one per type and person as an app has one. */
-    #remote(name: string, person: string): ObjectConnection {
-        // reuse the remote, else reach the package serving the type as the person
-        const key = `${name} ${person}`;
+    /** Read the remote calling a type as a person or the store, one per type and caller. */
+    #remote(name: string, person: string | undefined): ObjectConnection {
+        // reuse the remote, else reach the package serving the type as the caller
+        const key = `${name} ${person ?? ""}`;
         const known = this.#remotes.get(key);
         if (known !== undefined) {
             return known;
@@ -265,7 +265,8 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
             this.#packages.find((each) => Object.values(each.objects).includes(type)),
             `the package serving ${name}`,
         );
-        const remote = this.#store.as(this.#person(person)).connect(served);
+        const caller = person === undefined ? this.#store.store.principal : this.#person(person);
+        const remote = this.#store.as(caller).connect(served);
         this.#remotes.set(key, remote);
 
         return remote;
