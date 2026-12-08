@@ -798,11 +798,10 @@ export class Machine {
     }
 
     /** Describe the machine for its installations' deploy inputs. */
-    async describe(): Promise<stackObject.InstallationMachine> {
+    describe(): stackObject.InstallationMachine {
         return {
             runtimes: this.runtimes.map((runtime) => runtime.name),
             destack: this.destack,
-            distribution: await this.distribution.digest(this.environment.crypto),
             isEnforcingEntitlements: this.isEnforcingEntitlements,
         };
     }
