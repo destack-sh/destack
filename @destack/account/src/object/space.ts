@@ -68,7 +68,7 @@ export type SpaceResource = (typeof SPACE_RESOURCES)[number];
 const TITLE_LENGTH = 128;
 
 /** An isolated place for installations and their data. */
-export const space = defineObject(
+const spaceDefinition = defineObject(
     {
         name: "space",
         plural: "spaces",
@@ -192,6 +192,12 @@ export const space = defineObject(
         }),
     }),
 ).implement({ methods: { rename: (call) => call.update({ name: call.input.name }) } });
+/** The type of spaceDefinition. */
+type SpaceDefinition = typeof spaceDefinition;
+/** An isolated place for installations and their data. */
+export interface SpaceType extends SpaceDefinition {}
+/** An isolated place for installations and their data. */
+export const space: SpaceType = spaceDefinition;
 /** A space row in the space's database. */
 export type Space = SelectRecord<typeof space.table>;
 
