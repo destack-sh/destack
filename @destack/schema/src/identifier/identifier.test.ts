@@ -1,5 +1,4 @@
-import { TEST_START, testSimulation, testSimulationOptions } from "@destack/test/world";
-import { Simulation } from "@destack/environment/simulation";
+import { TEST_START, testSimulation } from "@destack/test/world";
 import { expect, test } from "@destack/test";
 import { schema } from "../index.ts";
 import { anyIdentifier, Identifier, identifier } from "./identifier.ts";
@@ -10,11 +9,7 @@ const UUID = "01996ab0-0000-7000-8000-000000000001";
 /** Create two notes in the first millisecond of a seeded world and one in the next. */
 async function createNotes(seed: number): Promise<string[]> {
     // create two identifiers, advance the clock, and create a third
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed,
-        start: TEST_START,
-    });
+    const simulation = testSimulation({ seed, start: TEST_START });
     const environment = simulation.environment("schema");
     const created = [
         Identifier.create("note", environment),
@@ -132,7 +127,7 @@ test("create identical identifiers per seed", async () => {
 
 test("hash names into UUIDv8", async () => {
     // hash an installation's name twice, and another name once
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const { crypto } = simulation.environment("schema");
     const hash = (name: string) => Identifier.hash("installation", UUID, name, crypto);
     const hashed = [await hash("stack"), await hash("stack"), await hash("forge")];
