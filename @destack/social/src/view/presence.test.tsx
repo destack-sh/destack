@@ -8,7 +8,7 @@ import { Digest, type JsonObject } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
-import { ActionRegistry, createSignal } from "@destack/view";
+import { ActionRegistry, createSignal, ViewMount } from "@destack/view";
 import { renderView, testWorld } from "@destack/view/test";
 import { presence } from "../object/index.ts";
 import { type Presence, usePresence } from "./presence.ts";
@@ -60,6 +60,9 @@ function recording(calls: [string, JsonObject][]): ObjectRemote {
         apply: never,
         call: never,
         broadcast: never,
+        describe: never,
+        declarations: never,
+        types: never,
         push: async (home: string, push: Push) => {
             // record each call, answering a presence under one id
             sequence += 1;
@@ -119,6 +122,8 @@ test("show and leave a presence", async () => {
             components: () => [],
             icons: new IconLibrary([]),
             mount: {
+                describe: ViewMount.refuse,
+                at: ViewMount.refuse,
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
                     space: SPACE,
