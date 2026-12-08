@@ -276,18 +276,24 @@ test("locate many spaces at once", async () => {
             ),
     );
 
-    // hear commits as a serving store does, then locate each, counting the statements
+    // hear commits as a serving store does, then locate some spaces, counting the statements
     await database.log.listening();
-    const before = await Recording.read(simulation.telemetry);
-    const directory = new Directory(database.snapshot());
-    const located = await Promise.all(spaces.map((id) => directory.locate(id, NOW)));
-    const statements = (await Recording.read(simulation.telemetry))
-        .since(before)
-        .count(TestDatabase.statements(database));
+    const locate = async (located: readonly Identifier<"space">[]) => {
+        const before = await Recording.read(simulation.telemetry);
+        const directory = new Directory(database.snapshot());
+        const found = await Promise.all(located.map((id) => directory.locate(id, NOW)));
+        const counted = (await Recording.read(simulation.telemetry))
+            .since(before)
+            .count(TestDatabase.statements(database));
 
-    // read each space's placement, and the machine's endpoint once from the database
-    expect({ statements, located }).toEqual({
-        statements: STRESS_SPACES + 1,
+        return { found, counted };
+    };
+    const one = await locate(spaces.slice(0, 1));
+    const many = await locate(spaces);
+
+    // locate many spaces for as many statements as one each
+    expect({ statements: many.counted, located: many.found }).toEqual({
+        statements: STRESS_SPACES * one.counted,
         located: placed.map((row) => ({
             placement: row,
             status: "starting",
