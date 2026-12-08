@@ -98,7 +98,7 @@ export const InstallationAccess = {
         const asking = isAsking
             ? [
                   {
-                      ...installation.permission("allow"),
+                      permission: installation.permission("allow"),
                       scope: target.scope,
                       objectId: target.id,
                       mode: "approval" as const,
@@ -114,8 +114,11 @@ export const InstallationAccess = {
         );
 
         // let it act in the space for the actors whose changes invoke it, within what it asks of each user there
-        const asked = Installation.permissions(target, description, "user").space ?? [];
-        const forActors = asked.map((permission) => ({ ...permission, scope: target.scope }));
+        const { space: asked = [] } = Installation.permissions(target, description, "user");
+        const forActors = PermissionSet.grant(
+            { space: asked },
+            { space: target.scope, home: [], account: undefined },
+        ).map((entry) => entry.permission);
         const acting = await InstallationAccess.grant(reader, installed, forActors, now, "actors");
 
         // grant as the space, whose authority the grant lends

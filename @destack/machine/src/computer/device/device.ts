@@ -876,7 +876,7 @@ export class Device<
         const connection = session.connection(objectPackage, place.placement.space, async () =>
             PlacementEndpoint.host(place),
         );
-        const views = await Device.#views(connection.store).finally(() => connection.close());
+        const views = await Device.#views(connection).finally(() => connection.close());
 
         // take the first of the category
         const [found] = views
@@ -943,9 +943,9 @@ export class Device<
     }
 
     /** List the installations' views. */
-    static async #views(store: ObjectConnection["store"]) {
+    static async #views(connection: ObjectConnection) {
         // read each installation's views
-        const description = await ObjectStoreDescription.read(store);
+        const description = await ObjectStoreDescription.read(connection);
         const installed = description.packages.flatMap((served) =>
             served.installation === null ? [] : [{ served, name: served.installation.name }],
         );

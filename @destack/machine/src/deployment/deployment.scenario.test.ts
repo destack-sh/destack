@@ -1767,7 +1767,7 @@ test("grant requested permissions", async () => {
                 {
                     delegator: principal.space.reference(Scope.universe.id, ids.space),
                     delegate: installed,
-                    permissions: [recipient],
+                    permissions: [{ permission: recipient }],
                 },
             ],
         },
@@ -1960,7 +1960,7 @@ test("lend an allowed capability", async () => {
 
     // ask for push in approval mode on its own row, then run with it
     const allow = {
-        ...installation.permission("allow"),
+        permission: installation.permission("allow"),
         scope: ids.space,
         objectId: notes.id,
         mode: "approval",
@@ -1969,7 +1969,7 @@ test("lend an allowed capability", async () => {
         installed: notes.id,
         asking: [[allow]],
         // lend push's universe-scoped permission once allowed
-        allowed: [[unsubscribe, allow]],
+        allowed: [[{ permission: unsubscribe }, allow]],
         enabled: [
             { enabled: ["push"], status: "active" },
             { enabled: [], status: "retired" },

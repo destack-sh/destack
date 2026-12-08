@@ -1294,6 +1294,10 @@ export class Space {
                     object,
                     event,
                 ),
+            // describe the account store as the machine
+            describe: (signal) => machine.describe(signal),
+            declarations: (digest, kind, signal) => machine.declarations(digest, kind, signal),
+            types: (types, signal) => machine.types(types, signal),
         };
     }
     /** Connect to the universe's account store as a principal, else as the machine. */
@@ -1367,8 +1371,10 @@ export class Space {
             const target = call.input["id"];
 
             return {
-                ...type.permission(name),
-                ...(typeof target === "string" ? { objectId: target } : {}),
+                entry: {
+                    permission: type.permission(name),
+                    ...(typeof target === "string" ? { objectId: target } : {}),
+                },
                 within: type.within,
                 description: ObjectDescription.describe(ObjectDescription.of(type), name),
             } as const;

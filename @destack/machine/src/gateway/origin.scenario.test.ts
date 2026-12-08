@@ -233,6 +233,16 @@ const misplacedTasksPackage = definePackage(
     { package: tasks },
 );
 
+/** The tasks package asking each user for every permission they have in the space. */
+const delegatedTasksPackage = definePackage(
+    {
+        ...testIdentity,
+        objects: [task],
+        access: { permissions: { user: { space: "*" } } },
+    },
+    { package: tasks },
+);
+
 /** A row's identifier. */
 const Identified = schema.looseObject({ id: schema.string() });
 
@@ -914,10 +924,10 @@ test("launch a view", async () => {
     );
     const person = principal.user.reference(Scope.universe.id, owner.id);
     const permissions = [
-        { ...note.permission("read"), scope: spaceId },
-        { ...note.permission("manage"), scope: spaceId },
-        { ...setting.permission("read"), scope: owner.id },
-        { ...setting.permission("read"), scope: spaceId },
+        { permission: note.permission("read"), scope: spaceId },
+        { permission: note.permission("manage"), scope: spaceId },
+        { permission: setting.permission("read"), scope: owner.id },
+        { permission: setting.permission("read"), scope: spaceId },
     ];
     expect({
         granted: { ...granted, id: "grant" },
@@ -1212,8 +1222,8 @@ test("launch a view of the page's space for its person", async () => {
         document: [200, `frame-ancestors 'self' ${page.origin}`],
         // grant the board's space reach
         granted: [
-            { packageId: tasks.id, type: "task", name: "read", scope: spaceId },
-            { packageId: tasks.id, type: "task", name: "manage", scope: spaceId },
+            { permission: { packageId: tasks.id, type: "task", name: "read" }, scope: spaceId },
+            { permission: { packageId: tasks.id, type: "task", name: "manage" }, scope: spaceId },
         ],
     });
 });
@@ -1350,6 +1360,50 @@ test("serve a mounting page the view's context and module", async () => {
     });
 });
 
+test("read another installation's objects with every permission", async () => {
+    // connect to a home through its tasks installation, built from a package
+    const connectTasks = async (described: typeof tasksPackage) => {
+        // install notes and tasks
+        const opened = await openHome();
+        const { crypto } = opened.computer.environment;
+        await install(opened, await notesBuild(crypto), "notes");
+        await install(opened, await tasksBuild(crypto, described), "tasks");
+        const connect = async (installation: string, view: string) => {
+            const address = ViewAddress.of({
+                space: opened.address,
+                installation,
+                view,
+                path: "/",
+            });
+            const page = await openPage(opened, address);
+
+            return page.connect(opened.spaceId);
+        };
+
+        // write a note as the owner through notes
+        const written = await connect("notes", "home");
+        await written.run(note, "create", { slug: "groceries", title: "Groceries" });
+
+        return { opened, tasks: await connect("tasks", "board") };
+    };
+    const own = await connectTasks(tasksPackage);
+    const every = await connectTasks(delegatedTasksPackage);
+
+    // refuse the notes to tasks with its own permissions, and list them with every permission
+    const { owner } = own.opened.computer.world;
+    expect({
+        own: await refusal(own.tasks.list(note)),
+        every: (await every.tasks.list(note)).map((row) => row["title"]),
+    }).toEqual({
+        own: [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'note.list' is forbidden: user 'universe/${owner.id}' cannot list notes in '${own.opened.spaceId}'`,
+        ],
+        every: ["Groceries"],
+    });
+});
+
 test("ask for consent at the issuer", async () => {
     // install notes in the owner's work space, whose origin the person they shared it with loads signed out
     const opened = await openShared(await openHome());
@@ -1401,7 +1455,13 @@ test("ask for consent at the issuer", async () => {
         .looseObject({
             authorization_details: schema.array(
                 schema.looseObject({
-                    permissions: schema.array(schema.looseObject({ name: schema.string() })),
+                    permissions: schema.array(
+                        schema.looseObject({
+                            entry: schema.looseObject({
+                                permission: schema.looseObject({ name: schema.string() }),
+                            }),
+                        }),
+                    ),
                 }),
             ),
         })
@@ -1412,7 +1472,7 @@ test("ask for consent at the issuer", async () => {
         page: [page.status, await viewOf(page)],
         asked: [asked.status, new URL(header(asked, "location")).pathname],
         permissions: details.authorization_details.flatMap((detail) =>
-            detail.permissions.map((permission) => permission.name),
+            detail.permissions.map((prompt) => prompt.entry.permission.name),
         ),
         returned: new URL(header(returned, "location"), origin).pathname,
     }).toEqual({

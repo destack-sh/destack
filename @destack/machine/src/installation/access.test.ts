@@ -88,8 +88,8 @@ test("bind requests by consent", async () => {
         ...grant.in(ids.space),
         delegate: runner,
         permissions: [
-            { ...account.permission("read"), scope: ids.account },
-            user.permission("recipient"),
+            { permission: account.permission("read"), scope: ids.account },
+            { permission: user.permission("recipient") },
         ],
         delegation: "self",
     });

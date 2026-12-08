@@ -5,16 +5,18 @@ import * as accountObject from "@destack/account/object";
 import type {
     ApplyResult,
     ObjectConnectionState,
+    ObjectDescription,
     ObjectRemote,
     Push,
     PushResult,
     Signer,
+    StoreDescription,
 } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
 import { Observable } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
-import type { PackageId } from "@destack/package";
-import type { JsonValue } from "@destack/schema";
+import type { graph, Kind, PackageId } from "@destack/package";
+import type { Digest, JsonValue } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import type { Space, SpaceStart } from "./space.ts";
@@ -88,6 +90,28 @@ export class PartitionRemote implements ObjectRemote, Disposable {
         signer?: Signer,
     ): Promise<void> {
         await (await this.#signer([], signer)).broadcast(scope, object, event);
+    }
+
+    /** Describe the home's store as the space. */
+    async describe(signal?: AbortSignal): Promise<StoreDescription> {
+        return (await this.#signer([], undefined)).describe(signal);
+    }
+
+    /** Read a build's declarations of a kind at the home as the space. */
+    async declarations(
+        build: Digest,
+        kind: Kind["identity"],
+        signal?: AbortSignal,
+    ): Promise<graph.Declaration[]> {
+        return (await this.#signer([], undefined)).declarations(build, kind, signal);
+    }
+
+    /** Describe object types the home serves as the space, every one when given none. */
+    async types(
+        types?: readonly sync.ObjectTypeReference[],
+        signal?: AbortSignal,
+    ): Promise<ObjectDescription[]> {
+        return (await this.#signer([], undefined)).types(types, signal);
     }
 
     /** Locate the scope: a space at itself, an account's scope at its account's home partition. */

@@ -20,6 +20,7 @@ import { setting } from "@destack/setting/object";
 import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { canonicalize, nth, present, schema } from "@destack/schema";
 import {
+    WILDCARD,
     InstallationId,
     PermissionReference,
     PermissionScope,
@@ -564,7 +565,11 @@ function askedOf(
     const asked: PermissionSet = Object.fromEntries(
         PermissionScope.options.flatMap((scope) => {
             const found = sets
-                .flatMap((set) => set[scope] ?? [])
+                .flatMap((set) => {
+                    const listed = set[scope] ?? [];
+
+                    return listed === WILDCARD ? [] : listed;
+                })
                 .find((each) => PermissionReference.key(each) === key);
 
             return found === undefined ? [] : [[scope, [found]]];
@@ -612,21 +617,28 @@ async function requested(
         [opener.id, principal.user.typeReference],
         [placed.scope, account.typeReference],
     ]);
+    const scoped = permissions.flatMap(({ entry, within }) => {
+        const { permission, scope } = entry;
+
+        return permission === WILDCARD || scope === undefined
+            ? []
+            : [{ permission, scope, within }];
+    });
     const placements = Map.groupBy(
-        permissions.filter((entry) => entry.scope !== undefined),
-        (entry) => `${PermissionReference.key(entry)} ${entry.within}`,
+        scoped,
+        (each) => `${PermissionReference.key(each.permission)} ${each.within}`,
     );
     for (const entries of placements.values()) {
         const first = nth(entries, 0);
         const isRead = entries.some((entry) => {
-            const kind = kinds.get(present(entry.scope, "a placed permission's scope"));
+            const kind = kinds.get(entry.scope);
 
-            return kind !== undefined && context.authorizer.schema.readsIn(entry, kind);
+            return kind !== undefined && context.authorizer.schema.readsIn(entry.permission, kind);
         });
         if (!isRead) {
             throw InstallationError.of(
                 "DEFINITION_INVALID",
-                `permission '${first.type}.${first.name}' is invalid: its type is never read through its placement '${first.within}'`,
+                `permission '${first.permission.type}.${first.permission.name}' is invalid: its type is never read through its placement '${first.within}'`,
             );
         }
     }

@@ -343,8 +343,10 @@ async function publishRequest(
         space: SpaceAddress.of({ space: placed.name, handle: owner.handle }),
         permissions: [
             {
-                ...account.permission("publish"),
-                objectId: context.input.account.id,
+                entry: {
+                    permission: account.permission("publish"),
+                    objectId: context.input.account.id,
+                },
                 within: "account",
                 description,
             },
