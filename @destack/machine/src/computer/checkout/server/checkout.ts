@@ -30,6 +30,7 @@ import { ObjectController, Report, type RowShape, Shape, SYNCED } from "@destack
 import { type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { Failure } from "@destack/error";
 import { Template } from "@destack/build/template";
+import { configurePackage } from "@destack/check";
 import type { Machine } from "../../../machine/index.ts";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { DevelopmentPath, OriginPath } from "@destack/package";
@@ -643,6 +644,9 @@ export class CheckoutServer {
             signal: host.clock.timeout(INSTALL_MILLISECONDS),
             registry: await this.machine.registry(),
         });
+
+        // write the tool settings, which read the roles of the dependencies installed
+        await configurePackage(root, await this.compilers.toolchain(), host.files);
 
         // commit everything as the person, and push the commit to its branch
         const { commit, branch } = await new Git(host).introduce(
