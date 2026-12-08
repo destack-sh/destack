@@ -1,5 +1,6 @@
 import { expect, refusal, test } from "@destack/test";
-import { OtlpExport } from "./request.ts";
+import { TracerProvider } from "@opentelemetry/sdk-trace";
+import { OtlpExport, SpanBuffer } from "./request.ts";
 
 /** The installation a forwarder knows an export comes from. */
 const INSTALLATION = "installation-01996ab0-0000-7000-8000-000000000001";
@@ -130,4 +131,17 @@ test("read log records", () => {
             attributes: {},
         },
     ]);
+});
+
+test("take buffered spans once", () => {
+    // end two spans through a buffer
+    const buffer = new SpanBuffer();
+    const tracer = new TracerProvider({ spanProcessors: [buffer] }).getTracer("notes");
+    tracer.startSpan("note.read").end();
+    tracer.startSpan("note.write").end();
+
+    // take them as one request, then nothing until another span ends
+    const first = buffer.take().spans();
+    const second = buffer.take().spans();
+    expect([first.map((span) => span.name), second]).toEqual([["note.read", "note.write"], []]);
 });
