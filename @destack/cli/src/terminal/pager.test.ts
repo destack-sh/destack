@@ -72,7 +72,12 @@ function pressed(keys: readonly string[]): PagerAnswer {
     // draw the tickets as a table, and press each key in order
     const frame = new Frame(
         TerminalFixture.terminal(TerminalSize.VT100),
-        { subject: undefined, scope: "space-1", moment: { now: NOW, timeZone: "UTC" } },
+        {
+            subject: undefined,
+            scope: "space-1",
+            installation: undefined,
+            moment: { now: NOW, timeZone: "UTC" },
+        },
         new Map(),
     );
     const page = frame.page(ROWS, viewOf({ kind: "table" }), ticket);

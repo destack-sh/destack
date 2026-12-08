@@ -128,6 +128,19 @@ export class DiscoveryType {
         return this.entry.client(context);
     }
 
+    /** Read who runs a command's action, where and when. */
+    async context(context: CommandContext, remote: ObjectConnection): Promise<ActionContext> {
+        return {
+            subject: (await context.login())?.subject,
+            scope: scopeOf(remote),
+            installation: this.package.installation?.id,
+            moment: {
+                now: context.environment.clock.now(),
+                timeZone: context.terminal.timeZone,
+            },
+        };
+    }
+
     /** Build the commands of its objects: create, and per object get, methods and actions. */
     command(): CommandBody {
         return objectCommand(this);
@@ -198,7 +211,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
 
             // build the condition, the order and the limit where the command acts
             const remote = await noun.client(context);
-            const acting = await contextOf(context, remote);
+            const acting = await noun.context(context, remote);
             const filter = flags.filter(
                 acting.subject?.id,
                 context.environment.clock.now(),
@@ -349,7 +362,7 @@ async function page(paging: {
     let shaped = paging.shaped;
     let followed = watch(noun, remote, shaped.query, signal, context);
     let rows: readonly JsonObject[] = [];
-    const acting = await contextOf(context, remote);
+    const acting = await noun.context(context, remote);
     let frame = await Frame.of(context, noun, rows, acting);
     let pager = Pager.start(type, noun.actions);
     let nextRows = followed.next();
@@ -397,7 +410,7 @@ async function page(paging: {
                     nextRows = followed.next();
                 } else if (step.kind === "run") {
                     pager = pager.told(
-                        await ran(step.action, step.targets, step.input, remote, context),
+                        await ran(noun, step.action, step.targets, step.input, remote, context),
                     );
                 }
             }
@@ -419,6 +432,7 @@ async function page(paging: {
 
 /** Run an action's call on each target, telling what it did or why it failed. */
 async function ran(
+    noun: DiscoveryType,
     action: Action,
     targets: readonly JsonObject[],
     input: JsonObject,
@@ -427,7 +441,7 @@ async function ran(
 ): Promise<string> {
     // call the method once per target, stopping at the first refusal
     const title = context.terminal.localization.render(action.title);
-    const acting = await contextOf(context, remote);
+    const acting = await noun.context(context, remote);
     const call = present(action.call, `the call of action '${action.name}'`);
     try {
         for (const target of targets) {
@@ -499,21 +513,6 @@ async function invoke(
     }
 
     return result;
-}
-
-/** Read what a command's action reads: the person signed in on this machine, its scope, now. */
-async function contextOf(
-    context: CommandContext,
-    remote: ObjectConnection,
-): Promise<ActionContext> {
-    return {
-        subject: (await context.login())?.subject,
-        moment: {
-            now: context.environment.clock.now(),
-            timeZone: context.terminal.timeZone,
-        },
-        scope: scopeOf(remote),
-    };
 }
 
 /** Pick the view a list asks for by name, else the type's default. */
@@ -744,7 +743,7 @@ function getCommand(noun: DiscoveryType, id: string): Command {
         async run({ options, isJson: json }, context) {
             // open the object's noun, showing it as fields or JSON
             const remote = await noun.client(context);
-            const acting = await contextOf(context, remote);
+            const acting = await noun.context(context, remote);
             const show = async (row: JsonObject) =>
                 json
                     ? JSON.stringify(row)
@@ -808,7 +807,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                           noun,
                           method,
                           result,
-                          await contextOf(context, remote),
+                          await noun.context(context, remote),
                       ),
             );
         },
@@ -889,7 +888,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
             }
 
             // call the method and show its result
-            const acting = await contextOf(context, remote);
+            const acting = await noun.context(context, remote);
             const result = await invoke(call, remote, values, acting);
             await context.terminal.print(
                 given.isJson

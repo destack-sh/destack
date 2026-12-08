@@ -13,11 +13,10 @@ import {
     Casing,
     ObjectTypeEntry,
     StoreDescription,
-    type Client,
-    type StoreProcedures,
-    Procedure,
-    storeProcedures,
+    ObjectDescription,
+    type ObjectRemote,
 } from "@destack/object";
+import { graph } from "@destack/package";
 import registryPackage from "@destack/registry/package";
 import { DiscoveryStore, ObjectStoreDescription, ObjectConnection } from "@destack/object/client";
 import { type Environment, FileSystemError } from "@destack/environment";
@@ -424,7 +423,7 @@ export class Discovery {
                 if (description === null) {
                     return [];
                 }
-                const connect = async () => (await Discovery.#connect(context, store)).store;
+                const connect = async () => await Discovery.#connect(context, store);
                 const pool = ObjectTypePool.of(BUILT_IN_TYPES);
 
                 return [
@@ -716,32 +715,28 @@ class DiscoveryCache {
     /** Read a store's types and builds from the cache, else from the store. */
     store(
         described: Pick<StoreDescription, "digest">,
-        connect: () => Promise<Client<StoreProcedures>>,
-    ): Pick<Client<StoreProcedures>, "describeTypes" | "describeBuild"> {
+        connect: () => Promise<ObjectConnection>,
+    ): Pick<ObjectRemote, "declarations" | "types"> {
         // connect once, on the first miss
-        let connected: Promise<Client<StoreProcedures>> | undefined;
-        const store = () => (connected ??= connect());
+        let connected: Promise<ObjectConnection> | undefined;
+        const remote = () => (connected ??= connect());
 
         // file types under the store's digest, and builds under the build's digest
         return {
-            describeTypes: async (input) => {
-                // file the answer under the store's and the input's digests
-                const digest = await Digest.json(input, this.#environment.crypto);
+            types: async (types, signal) => {
+                // file the answer under the store's and the asked types' digests
+                const digest = await Digest.json(types ?? null, this.#environment.crypto);
                 const file = `${described.digest}.${digest}.json`;
 
-                return await this.#read(
-                    file,
-                    Procedure.output(storeProcedures.describeTypes),
-                    async () => (await store()).describeTypes(input),
+                return await this.#read(file, schema.array(ObjectDescription), async () =>
+                    (await remote()).types(types, signal),
                 );
             },
-            describeBuild: async (input) => {
-                const file = `${input.build}.${input.kindPackageId}.${input.kind}.json`;
+            declarations: async (build, kind, signal) => {
+                const file = `${build}.${kind.kindPackageId}.${kind.kind}.json`;
 
-                return await this.#read(
-                    file,
-                    Procedure.output(storeProcedures.describeBuild),
-                    async () => (await store()).describeBuild(input),
+                return await this.#read(file, schema.array(graph.Declaration), async () =>
+                    (await remote()).declarations(build, kind, signal),
                 );
             },
         };

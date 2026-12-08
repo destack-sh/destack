@@ -67,7 +67,12 @@ const issue = defineObject({
 const NOW = Date.UTC(2026, 10, 19, 12);
 
 /** Where the tables draw: for nobody, in a space, at the moment. */
-const CONTEXT = { subject: undefined, scope: "space-1", moment: { now: NOW, timeZone: "UTC" } };
+const CONTEXT = {
+    subject: undefined,
+    scope: "space-1",
+    installation: undefined,
+    moment: { now: NOW, timeZone: "UTC" },
+};
 
 /** Two cards as the space returns them. */
 const cards = [
