@@ -1098,6 +1098,7 @@ export class Replica {
                 let isLapsed = false;
                 let isRefused = false;
                 let isLost = false;
+                let isExpected = false;
                 let lost = "";
                 silent = new AbortController();
                 const streaming = AbortSignal.any([signal, silent.signal]);
@@ -1146,6 +1147,7 @@ export class Replica {
                     isLost =
                         SyncError.is(error, "CONNECTION_UNAVAILABLE") ||
                         Failure.isTransient(Failure.of(error));
+                    isExpected = Failure.retryAfter(Failure.of(error)) !== undefined;
                     lost = isLost && error instanceof Error ? error.message : "";
 
                     // end quietly on this follow's own abort or a silent stream's, failing on anything else
@@ -1182,11 +1184,19 @@ export class Replica {
                 else if (!isReceived && isLost) {
                     losses.fail();
                     if (losses.failures === 1) {
-                        this.#scope(database).log.warn("destack.replica.lost", {
+                        const attributes = {
                             "destack.replica.name": this.name,
                             "destack.replica.scope": this.scope,
                             "error.message": lost,
-                        });
+                        };
+                        const { log } = this.#scope(database);
+
+                        // warn of a loss, except one of a source that states when to return
+                        if (isExpected) {
+                            log.info("destack.replica.lost", attributes);
+                        } else {
+                            log.warn("destack.replica.lost", attributes);
+                        }
                     }
                     await losses.wait(signal);
                 }
