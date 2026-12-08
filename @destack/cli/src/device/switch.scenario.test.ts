@@ -80,7 +80,14 @@ test("switch and create spaces", async () => {
 
     // sign the owner out, then ask who is signed in and list spaces
     const { device, login } = terminal;
+    const discovered = async () => {
+        const rows = await device.local.discovery.findMany({ where: { key: login.subject.id } });
+
+        return new Set(rows.map((row) => row.store));
+    };
+    const discoveries = [await discovered()];
     await device.signOut(await device.signedIn(login.id));
+    discoveries.push(await discovered());
     const signedOut = [await line(["whoami", "--json"]), await line(["spaces"])];
 
     expect({
@@ -91,6 +98,7 @@ test("switch and create spaces", async () => {
         spaces,
         created: [created.code, created.error],
         switched,
+        discoveries,
         signedOut,
     }).toEqual({
         lines: [
@@ -140,6 +148,8 @@ test("switch and create spaces", async () => {
             output: `Switched  to space '${terminal.address("projects")}'`,
             error: "",
         },
+        // forget the descriptions of the person's stores at sign-out
+        discoveries: [new Set(["universe", "registry"]), new Set()],
         signedOut: [
             {
                 code: 4,
