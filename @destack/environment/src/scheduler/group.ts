@@ -20,6 +20,18 @@ export class TaskGroup implements AsyncDisposable {
                 : AbortSignal.any([parent, this.#controller.signal]);
     }
 
+    /** Open a group nobody joins, which reports its first failure. */
+    static detached(parent?: AbortSignal): TaskGroup {
+        const group = new TaskGroup(parent);
+        group.#controller.signal.addEventListener("abort", () => {
+            if (group.#failure !== undefined) {
+                globalThis.reportError(group.#failure.error);
+            }
+        });
+
+        return group;
+    }
+
     /** Run a task on the group's signal, returning the controller that stops it alone. */
     run(task: (signal: AbortSignal) => Promise<void>): AbortController {
         // stop with the group or alone

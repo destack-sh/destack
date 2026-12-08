@@ -1,4 +1,4 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { waitAborted } from "../clock/wait.ts";
 import { TaskGroup } from "./group.ts";
 
@@ -73,4 +73,30 @@ test("stop one task on its own abort", async () => {
     });
     await tasks.close();
     expect(ended).toEqual(["first", "second"]);
+});
+
+test("report a detached group's failure", async () => {
+    // keep what is reported
+    const reported: unknown[] = [];
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
+        reported.push(error);
+    });
+    onTestFinished(() => report.mockRestore());
+
+    // stop one group with its parent and fail another
+    const parent = new AbortController();
+    const stopped = TaskGroup.detached(parent.signal);
+    stopped.run(async (signal) => {
+        await waitAborted(signal);
+        signal.throwIfAborted();
+    });
+    parent.abort();
+    await stopped.join();
+    const failure = new Error("broken");
+    const failed = TaskGroup.detached();
+    failed.run(() => Promise.reject(failure));
+    await expect(failed.join()).rejects.toBe(failure);
+
+    // expect the failure alone
+    expect(reported).toEqual([failure]);
 });
