@@ -14,6 +14,7 @@
         "./code": "./src/code/index.ts",
         "./source": "./src/source/index.ts",
         "./file": "./src/file/index.ts",
+        "./typescript.json": "./typescript.json",
         "./import-meta": "./src/definition/import-meta.ts",
         "./runtime": "./src/runtime/index.ts",
         "./locator": "./src/locator/index.ts",

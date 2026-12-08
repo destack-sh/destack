@@ -195,6 +195,12 @@ export const TYPESCRIPT_OPTIONS = {
     ...TYPE_CHECKS,
 } as const;
 
+/** The file with the shared compiler configuration every tsconfig.json extends, and its package. */
+export const TYPESCRIPT_CONFIGURATION = {
+    package: "@destack/package",
+    file: "typescript.json",
+} as const;
+
 /** Identify a module of a package the machine's toolchain supplies. */
 function isToolchainModule(specifier: string): boolean {
     return TOOLCHAIN_PACKAGES.has(DependencyName.of(specifier));
