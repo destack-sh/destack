@@ -56,16 +56,16 @@ export const lattice = style.create({
         gridTemplateRows: "minmax(0, 1fr)",
         minHeight: 0,
         paddingBlockEnd: measure.inset,
-        // space a pair of figures one inset apart, as far as each sits from the section's edge
+        // space figures one inset apart and one inset from the section's edge
         paddingInlineEnd: {
             default: `calc(${measure.inset} / 2)`,
             ":last-child": measure.inset,
-            [media.maxMd]: 0,
+            [media.maxMd]: measure.inset,
         },
         paddingInlineStart: {
             default: measure.inset,
             ":last-child": `calc(${measure.inset} / 2)`,
-            [media.maxMd]: 0,
+            [media.maxMd]: measure.inset,
         },
     },
 

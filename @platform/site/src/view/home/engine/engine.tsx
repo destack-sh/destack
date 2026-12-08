@@ -155,7 +155,7 @@ export function Engine() {
                 <div {...style.attrs(lattice.cell, lattice.dock)}>
                     <Dock open={isCode() ? CODE : look()} destack={destack()} onChoose={open}>
                         <DockItem name={CODE} ground={CODE_GROUND} isOpen={isCode()}>
-                            <span {...style.attributes([], { color: CODE_INK })}>
+                            <span {...style.attributes([styles.codeMark], { color: CODE_INK })}>
                                 <Icon icon={codeIcon} xstyle={styles.codeIcon} />
                             </span>
                         </DockItem>
@@ -170,9 +170,14 @@ export function Engine() {
 
 /** The engine section styles. */
 const styles = style.create({
+    codeMark: {
+        display: "flex",
+        height: "50%",
+        width: "50%",
+    },
     codeIcon: {
-        height: "1.5rem",
-        width: "1.5rem",
+        height: "100%",
+        width: "100%",
     },
     stage: {
         containerType: "inline-size",

@@ -47,6 +47,9 @@ import { useStory } from "../stack/story";
 /** The sans the assistants' chrome and your messages set in. */
 const SANS = 'ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif';
 
+/** The size of a dock's icons: 3rem, smaller where 10 icons and 74px of gaps must fit a phone. */
+const DOCK_ICON = "clamp(1.5rem, calc((100vw - 7.5rem) / 10), 3rem)";
+
 /** The milliseconds a raised window pulses, as long as a short motion. */
 const RAISE_DURATION = 320;
 
@@ -980,9 +983,9 @@ const styles = style.create({
         boxShadow: `inset 0 0 0 1px color-mix(in oklab, black 8%, transparent), 0 1px 2px color-mix(in oklab, black 20%, transparent)`,
         display: "flex",
         flexShrink: 0,
-        height: "3rem",
+        height: DOCK_ICON,
         justifyContent: "center",
-        width: "3rem",
+        width: DOCK_ICON,
     },
     window: {
         backgroundColor: chat.canvas,

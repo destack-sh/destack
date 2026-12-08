@@ -17,9 +17,6 @@ import { Avatar, AvatarFallback } from "@destack/ui/avatar";
 import { color } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
 
-/** A space narrower than a phone screen, which then hides its rail. */
-const NARROW = "@container (max-width: 479px)";
-
 /** Draw the rail every app of your space shares, its apps clickable given an open handler. */
 export function AppRail<App extends { name: string; icon: IconDrawing }>(properties: {
     open: string;
@@ -98,7 +95,7 @@ export function AppHeader(properties: { trail: readonly JSX.Element[]; children?
 /** The app shell styles. */
 const styles = style.create({
     rail: {
-        display: { default: "flex", [NARROW]: "none" },
+        display: "flex",
         minHeight: 0,
     },
     quiet: {
