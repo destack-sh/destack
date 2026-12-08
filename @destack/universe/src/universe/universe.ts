@@ -26,6 +26,7 @@ import { favourite, review } from "@destack/social/object";
 import socialPackage from "@destack/social/package";
 import { RegistryError } from "@destack/registry/error";
 import { RemoteBuildStore } from "@destack/build/store";
+import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import type { BuildLayer, BuildReader } from "@destack/package/manifest";
 import accountPackage from "@destack/account/package";
 import { ACCESS_TOKEN_TYPE } from "@destack/account/oauth";
@@ -34,6 +35,7 @@ import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import type { Keyring } from "@destack/identity";
 import {
     call,
+    CallError,
     type CallKey,
     type Fetch,
     PackageMount,
@@ -73,6 +75,12 @@ const REALM = "destack";
 
 /** The status of a request without valid credentials (RFC 9110 15.5.2). */
 const UNAUTHORIZED_STATUS = 401;
+
+/** The path of a handle's packages below the universe's npm address. */
+const HANDLE_PATH = /^\/\.npm\/(universe-[^/]+)(\/@([^/%]+)(?:\/|%2[fF]).+)$/u;
+
+/** The package shipping destack.json's JSON Schema, and the schema's path in its build. */
+const SCHEMA_SOURCE = { name: "@destack/package", path: "schemas/destack.json" };
 
 /** The universe's own row, created with its database, as Kafka keeps its cluster.id. */
 const universeRow = defineTable("universe", {
@@ -148,6 +156,8 @@ export class Universe implements AsyncDisposable {
 
     /** The universe's address: its origin and its domains. */
     readonly origin: UniverseOrigin;
+    /** The universe's identifier, drawn on its first start. */
+    readonly id: Identifier<"universe">;
     /** What the universe declares. */
     readonly definition: UniverseDefinition;
     /** The server of each package, by its identifier. */
@@ -168,35 +178,39 @@ export class Universe implements AsyncDisposable {
     readonly #exchanger: Issuer;
     /** Sends to other origins, and to the universe's own in process. */
     readonly #send: Fetch;
+    /** The releases the universe opens, its distribution's first. */
+    readonly #releases: ReleaseRegistry;
 
     /** Create a started universe. */
-    private constructor(
-        origin: UniverseOrigin,
-        definition: UniverseDefinition,
-        servers: ReadonlyMap<string, Server>,
-        store: ObjectStore,
-        issuer: Server,
-        connections: ObjectConnectionHost,
-        loop: {
-            readonly stopping: AbortController;
-            readonly running: Promise<void>;
-            readonly publishers: DisposableStack;
-        },
-        exchanger: Issuer,
-        send: Fetch,
-    ) {
-        // keep the definition, the servers, the store, the issuer, the connections and the store's loop
-        this.origin = origin;
-        this.definition = definition;
-        this.servers = servers;
-        this.store = store;
-        this.issuer = issuer;
-        this.connections = connections;
-        this.#stopping = loop.stopping;
-        this.#running = loop.running;
-        this.#publishers = loop.publishers;
-        this.#exchanger = exchanger;
-        this.#send = send;
+    private constructor(started: {
+        readonly origin: UniverseOrigin;
+        readonly id: Identifier<"universe">;
+        readonly definition: UniverseDefinition;
+        readonly servers: ReadonlyMap<string, Server>;
+        readonly store: ObjectStore;
+        readonly issuer: Server;
+        readonly connections: ObjectConnectionHost;
+        readonly stopping: AbortController;
+        readonly running: Promise<void>;
+        readonly publishers: DisposableStack;
+        readonly exchanger: Issuer;
+        readonly send: Fetch;
+        readonly releases: ReleaseRegistry;
+    }) {
+        // set the fields
+        this.origin = started.origin;
+        this.id = started.id;
+        this.definition = started.definition;
+        this.servers = started.servers;
+        this.store = started.store;
+        this.issuer = started.issuer;
+        this.connections = started.connections;
+        this.#stopping = started.stopping;
+        this.#running = started.running;
+        this.#publishers = started.publishers;
+        this.#exchanger = started.exchanger;
+        this.#send = started.send;
+        this.#releases = started.releases;
     }
 
     /** Migrate the universe's database to this release, then start its packages over it. */
@@ -542,18 +556,24 @@ export class Universe implements AsyncDisposable {
         for (const [packageId, server] of servers) {
             connections.serve(PackageId.parse(packageId), server);
         }
+
+        // create the universe
         const exchanger = new Issuer(issuer, identity.send, options.environment, new Bookmark());
-        const universe = new Universe(
-            options.origin,
+        const universe = new Universe({
+            origin: options.origin,
+            id,
             definition,
             servers,
             store,
-            accounts,
+            issuer: accounts,
             connections,
-            { stopping, running, publishers: following },
+            stopping,
+            running,
+            publishers: following,
             exchanger,
-            identity.send,
-        );
+            send: identity.send,
+            releases,
+        });
         serving.resolve(universe);
 
         return universe;
@@ -578,15 +598,20 @@ export class Universe implements AsyncDisposable {
         return schema.identifier("universe").parse(present(row, "the universe's row").id);
     }
 
-    /** Serve a request at the universe's origin: the issuer, a link, else a package's path. */
+    /** Serve a request at the universe's origin, by what its path addresses. */
     fetch(request: Request): Promise<Response> {
         // serve the issuer through the account package's oauth mount
         const { pathname } = new URL(request.url);
         const link = UniverseOrigin.link(pathname);
-        if (UniverseOrigin.path(pathname) === "issuer") {
+        const path = UniverseOrigin.path(pathname);
+        if (path === "issuer") {
             return this.issuer.fetch(request);
         } else if (link !== undefined) {
             return this.#open(link, request);
+        } else if (path === "npm") {
+            return this.#serveNpm(request);
+        } else if (path === "schema") {
+            return this.#schema();
         }
 
         // answer the package mounted at the path, nothing elsewhere
@@ -596,6 +621,84 @@ export class Universe implements AsyncDisposable {
         return mounted === undefined || server === undefined
             ? Promise.resolve(new Response(null, { status: 404 }))
             : server.fetch(mounted.request);
+    }
+
+    /** Answer a request below the npm address: a handle's package, else 404. */
+    async #serveNpm(request: Request): Promise<Response> {
+        // read the universe and the package the path addresses
+        const { pathname } = new URL(request.url);
+        const [, id, path, handle] = HANDLE_PATH.exec(pathname) ?? [];
+
+        // answer 404 for another universe's npm address, as a reset universe is a new registry
+        if (id !== this.id) {
+            return new Response(null, { status: 404 });
+        }
+        // refuse anything but reads, as npm clients only read
+        else if (request.method !== "GET" && request.method !== "HEAD") {
+            return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+        }
+        // forward a handle's package to its forge
+        else if (path !== undefined && handle !== undefined) {
+            return await this.#serveHandle(request, handle, path);
+        }
+        // answer 404 for any other path
+        else {
+            return new Response(null, { status: 404 });
+        }
+    }
+
+    /** Forward a handle's package to the npm mount of the registry in its account's home. */
+    async #serveHandle(request: Request, handle: string, path: string): Promise<Response> {
+        // answer 404 for a handle no account holds, as npm clients expect
+        const snapshot = this.store.database.snapshot();
+        const owner = await Account.byHandle(snapshot, handle);
+        if (owner === undefined) {
+            return new Response(null, { status: 404 });
+        }
+
+        // address the registry in the account's home, passing the caller's registry token on and dropping its cookie
+        const { environment } = this.store;
+        const home = Account.home(owner.id);
+        const mount = await new Directory(snapshot).package(
+            home,
+            registryPackage.id,
+            environment.clock.now(),
+        );
+        const { search } = new URL(request.url);
+        const headers = new Headers(request.headers);
+        headers.delete("cookie");
+        headers.set(
+            NPM_PREFIX_HEADER,
+            new URL(UniverseOrigin.npm(this.origin.origin, this.id)).pathname,
+        );
+        const url = `${mount}${registryPackage.mounts.npm.path}${path}${search}`;
+
+        // refuse as a gateway does when the network cannot reach the forge's machine
+        return await this.#send(new Request(url, { method: request.method, headers })).catch(
+            (cause: unknown) => {
+                if (!(cause instanceof TypeError)) {
+                    throw cause;
+                }
+                const message = `could not reach the registry at '${mount}'`;
+                const refusal = UniverseError.of("REGISTRY_UNREACHABLE", message, { cause });
+
+                return CallError.response(refusal, environment.telemetry);
+            },
+        );
+    }
+
+    /** Answer destack.json's JSON Schema from the distribution's release declaring it. */
+    async #schema(): Promise<Response> {
+        // load the schema file from the release's build
+        const found = present(
+            this.#releases.distribution.find((each) => each.package.name === SCHEMA_SOURCE.name),
+            `the distribution's release of '${SCHEMA_SOURCE.name}'`,
+        );
+        const build = await this.#releases.open(found.package.id, found.package.version);
+
+        return new Response(await build.load(SCHEMA_SOURCE.path), {
+            headers: { "content-type": "application/schema+json", "cache-control": "no-cache" },
+        });
     }
 
     /** Redirect an app link to its installation, or forward a repository link to its registry. */

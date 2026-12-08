@@ -9,6 +9,9 @@ export const UniverseError = defineErrorFamily({
 
         // broken
         ISSUER_BROKEN: {},
+
+        // unreachable
+        REGISTRY_UNREACHABLE: {},
     },
 });
 

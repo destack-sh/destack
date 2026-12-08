@@ -9,6 +9,7 @@ import { apply, Universe } from "./index.ts";
 import { BasicCredential } from "@destack/environment";
 import { PackageId } from "@destack/package";
 import registryPackage from "@destack/registry/package";
+import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import { Account, Placement } from "@destack/account/object";
 import { TEST_UNIVERSE } from "../test/universe.ts";
 
@@ -189,6 +190,86 @@ test("forward Git requests", async () => {
         urls: [registry, registry, registry, registry.replace("/site.git/", "/private.git/")],
         anonymous: null,
         claims: [exchanged, exchanged],
+    });
+});
+
+test("forward npm requests by handle", async () => {
+    // sign ada up, place her home, and answer as its machine, recording what arrives
+    await using started = await TestUniverse.open();
+    const ada = await started.signIn("ada@example.test");
+    const machine = await started.machine();
+    await started.simulation.idle();
+    const home = Account.home(ada.account);
+    const url = new URL(await machine.directory.answering(machine.id, started.clock.now()));
+    const received: {
+        readonly url: string;
+        readonly prefix: string | null;
+        readonly cookie: string | null;
+    }[] = [];
+    const listener = started.simulation.network.server("registry-machine").http({
+        hostname: url.hostname,
+        port: Number(url.port || "443"),
+        fetch: (request) => {
+            received.push({
+                url: request.url,
+                prefix: request.headers.get(NPM_PREFIX_HEADER),
+                cookie: request.headers.get("cookie"),
+            });
+
+            return new Response("listing");
+        },
+    });
+
+    // ask as npm clients do: a listing with a cookie, a tarball, a write, an unknown handle, another universe and a public package
+    const npm = UniverseOrigin.npm(TEST_UNIVERSE.origin, started.universe.id);
+    const ask = async (address: string, init: RequestInit = {}) => {
+        const response = await started.universe.fetch(new Request(address, init));
+
+        return [response.status, await response.text()];
+    };
+    const answers = [
+        await ask(`${npm}/@${ada.handle}%2fnotes`, { headers: { cookie: "session=1" } }),
+        await ask(`${npm}/@${ada.handle}/notes/-/notes-2026.10.0.tgz`),
+        await ask(`${npm}/@${ada.handle}%2fnotes`, { method: "PUT" }),
+        await ask(`${npm}/@nobody%2fnotes`),
+        await ask(
+            `${TEST_UNIVERSE.origin}/.npm/universe-01996ab0-0000-7000-8000-0000000000ff/@${ada.handle}%2fnotes`,
+        ),
+        await ask(`${npm}/npmjs/zod`),
+    ];
+
+    // refuse as a gateway once the home's machine stops answering
+    await listener.stop(true);
+    const unreachable = await ask(`${npm}/@${ada.handle}%2fnotes`);
+
+    // forward each read to the npm mount of her home's registry, with the address's prefix and without the cookie
+    const registry = `${url.origin}/spaces/${home}/${registryPackage.id}${registryPackage.mounts.npm.path}/@${ada.handle}`;
+    const prefix = new URL(npm).pathname;
+    const mount = `${url.origin}/spaces/${home}/${registryPackage.id}`;
+    expect({ answers, received, unreachable }).toEqual({
+        answers: [
+            [200, "listing"],
+            [200, "listing"],
+            [405, ""],
+            [404, ""],
+            [404, ""],
+            [404, ""],
+        ],
+        received: [
+            { url: `${registry}%2fnotes`, prefix, cookie: null },
+            { url: `${registry}/notes/-/notes-2026.10.0.tgz`, prefix, cookie: null },
+        ],
+        unreachable: [
+            502,
+            JSON.stringify({
+                defined: false,
+                code: "BAD_GATEWAY",
+                status: 502,
+                message: `could not reach the registry at '${mount}'`,
+                reason: "REGISTRY_UNREACHABLE",
+                domain: "@destack/universe",
+            }),
+        ],
     });
 });
 
