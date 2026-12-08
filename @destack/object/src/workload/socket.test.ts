@@ -11,7 +11,10 @@ const INSTANCE = "instance-test";
 
 /** List the descriptions of the test instance's hibernated sockets. */
 async function hibernated(host: HibernationHost): Promise<unknown[]> {
-    const listed = await host.answer(INSTANCE, new Request("http://host.test/.destack/socket"));
+    const listed = await host.answer(
+        INSTANCE,
+        new Request("http://host.test/.destack/workload/socket"),
+    );
 
     return schema.array(schema.unknown()).parse(await listed.json());
 }
@@ -94,7 +97,7 @@ test("report refused closes", async () => {
 
     // deliver the opening, then the close once, and capture its refusal once
     expect([delivered, telemetry.take()]).toEqual([
-        ["PUT /.destack/socket/socket-1", "DELETE /.destack/socket/socket-1"],
+        ["PUT /.destack/workload/socket/socket-1", "DELETE /.destack/workload/socket/socket-1"],
         [
             {
                 scope: "@destack/object",
@@ -134,7 +137,7 @@ test("drop sends after close", async () => {
     await simulation.waitUntil(async () => (await hibernated(host)).length === 0);
 
     // answer each call to the closed socket as done, leaving no socket behind
-    const url = "http://host.test/.destack/socket/socket-1";
+    const url = "http://host.test/.destack/workload/socket/socket-1";
     const answers = [
         await host.answer(INSTANCE, new Request(url, { method: "POST", body: "late" })),
         await host.answer(INSTANCE, new Request(url, { method: "PUT", body: "{}" })),

@@ -26,9 +26,9 @@ test("read installation addresses", () => {
 test("split egress requests", () => {
     // split a package's address and a binding's name, and nothing outside the egress
     const scoped = Egress.of(
-        new Request("http://127.0.0.1/.destack/egress/@destack/vault/calls?x=1"),
+        new Request("http://127.0.0.1/.destack/workload/egress/@destack/vault/calls?x=1"),
     );
-    const named = Egress.of(new Request("http://127.0.0.1/.destack/egress/notes"));
+    const named = Egress.of(new Request("http://127.0.0.1/.destack/workload/egress/notes"));
     const outside = Egress.of(new Request("http://127.0.0.1/other"));
 
     expect([

@@ -12,3 +12,4 @@ export * from "./variable.ts";
 export * from "./input.ts";
 export { ActionContext, Template } from "./template.ts";
 export * from "./place.ts";
+export * from "./store.ts";

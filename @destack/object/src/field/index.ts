@@ -13,7 +13,6 @@ export {
 export { ChoiceDefinition, type ChoiceDefinitions, FieldChoice } from "./choice.ts";
 export { FractionalIndex } from "./fractional-index.ts";
 export {
-    FILE_PATH,
     ObjectFileLimits,
     isAccepted,
     ObjectFile,

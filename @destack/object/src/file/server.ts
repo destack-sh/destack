@@ -1,3 +1,4 @@
+import { StorePath } from "../declare/store.ts";
 import { Subject } from "@destack/sync";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
@@ -9,7 +10,7 @@ import { Limits } from "../method/limits.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { RequestContext } from "../server/context.ts";
 import type { HmacKey } from "../webhook/hmac.ts";
-import { FILE_PATH, ObjectFileInput, ObjectFile, PART_BYTES, ObjectFilePart } from "./file.ts";
+import { ObjectFileInput, ObjectFile, PART_BYTES, ObjectFilePart } from "./file.ts";
 import { IMAGE_HEADER_BYTES, ImageSize } from "./image.ts";
 
 /** How long a part waits to become part of a file: a day, so a person can come back to it. */
@@ -171,10 +172,10 @@ export class ObjectFileServer {
     async fetch(request: Request, context: RequestContext): Promise<Response | undefined> {
         // leave other paths
         const { pathname } = new URL(request.url);
-        if (pathname !== FILE_PATH && !pathname.startsWith(`${FILE_PATH}/`)) {
+        if (pathname !== StorePath.file && !pathname.startsWith(`${StorePath.file}/`)) {
             return undefined;
         }
-        const steps = stepsOf(pathname.slice(FILE_PATH.length));
+        const steps = stepsOf(pathname.slice(StorePath.file.length));
 
         // take a part, make a file, or answer one
         if (request.method === "PUT" && steps.length === 1) {

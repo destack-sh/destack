@@ -1,3 +1,4 @@
+import { StorePath } from "../declare/store.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type * as sync from "@destack/sync";
 import { Failure } from "@destack/error";
@@ -56,9 +57,6 @@ import {
 } from "./replica.ts";
 import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
-
-/** The path of a store's connection, below the package serving the store. */
-export const CONNECTION_PATH = "/store/connect";
 
 /** The WebSocket subprotocol of a store's connection. */
 export const CONNECTION_PROTOCOL = "destack.store";
@@ -207,7 +205,7 @@ export class ObjectConnection implements ObjectRemote {
         // find where the store is mounted
         const { authorize, environment } = this.#options;
         const url = new URL((await this.#socket.locate()).replace(/^ws/u, "http"));
-        url.pathname = url.pathname.slice(0, -CONNECTION_PATH.length);
+        url.pathname = url.pathname.slice(0, -StorePath.connect.length);
 
         return new ObjectFileClient({
             url: url.href,
@@ -250,14 +248,14 @@ export class ObjectConnection implements ObjectRemote {
 
     /** Read the connection URL of the store of a package mounted at a URL. */
     static url(mounted: string): string {
-        return `${mounted.replace(/^http/u, "ws")}${CONNECTION_PATH}`;
+        return `${mounted.replace(/^http/u, "ws")}${StorePath.connect}`;
     }
 
     /** Report whether a request upgrades to a store's connection. */
     static isUpgrade(request: Request): boolean {
         return (
             WebSocketUpgrade.of(request) !== undefined &&
-            new URL(request.url).pathname === CONNECTION_PATH
+            new URL(request.url).pathname === StorePath.connect
         );
     }
 

@@ -1,3 +1,4 @@
+import { StorePath } from "../declare/store.ts";
 import { canonicalize, Digest, type JsonValue, schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { TABLE } from "@destack/db";
@@ -9,9 +10,6 @@ import { ImageSize } from "./image.ts";
 
 /** The bytes of each part of a file but the last: 8 MiB, 6 seconds at 10 Mbit/s. */
 export const PART_BYTES = 8 * 1024 * 1024;
-
-/** Where a store serves files: parts by digest, and objects' files by their field. */
-export const FILE_PATH = "/store/file";
 
 /** The longest file name, as file systems store it. */
 const MAX_NAME_LENGTH = 255;
@@ -231,7 +229,7 @@ export type ObjectFileLimits = schema.Infer<typeof ObjectFileLimits>;
 /** Write the address of a path below the files of the store mounted at a URL. */
 function addressOf(url: string, path: string): string {
     const address = new URL(url);
-    address.pathname = `${address.pathname.replace(/\/$/u, "")}${FILE_PATH}${path}`;
+    address.pathname = `${address.pathname.replace(/\/$/u, "")}${StorePath.file}${path}`;
 
     return address.href;
 }

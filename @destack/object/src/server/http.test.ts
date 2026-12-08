@@ -1,3 +1,4 @@
+import { StorePath } from "../declare/store.ts";
 import { testSimulation } from "../test/index.ts";
 import { principal } from "@destack/access";
 import { PackageId, PackageVersion } from "@destack/package";
@@ -15,7 +16,6 @@ import { CallError } from "../error/index.ts";
 import type { RequestContext } from "./context.ts";
 import { Bookmark, BOOKMARK_HEADER } from "../procedure/bookmark.ts";
 import { Watermark } from "@destack/sync";
-import { CONNECTION_PATH } from "../replica/connection.ts";
 
 /** The authentication lifetime of the lapsing callers, which the scenarios' clock moves past. */
 const LAPSE_MILLISECONDS = 200;
@@ -991,7 +991,7 @@ test("refuse during drain", async () => {
     await server.health.waitUp(world.clock.timeout(1000));
 
     // ask to connect, drain the server meanwhile, then verify the caller
-    const upgrade = new Request(`https://test.local${CONNECTION_PATH}`, {
+    const upgrade = new Request(`https://test.local${StorePath.connect}`, {
         headers: { authorization: "alice", upgrade: "websocket", connection: "Upgrade" },
     });
     const connecting = server.fetch(upgrade);

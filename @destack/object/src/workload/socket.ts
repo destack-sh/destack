@@ -1,3 +1,4 @@
+import { WorkloadPath } from "@destack/package";
 import { type CallErrorCode, Failure } from "@destack/error";
 import { schema, type JsonValue } from "@destack/schema";
 import { CallError } from "../error/call.ts";
@@ -19,9 +20,6 @@ import type { Fetch } from "../declare/fetch.ts";
 import { REFUSAL_PROTOCOL } from "../replica/connection.ts";
 import { CallFrame } from "../replica/frame.ts";
 import type { Voucher } from "../server/http.ts";
-
-/** The path where a host and an instance exchange a hibernated socket's messages and closes. */
-export const SOCKET_PATH = "/.destack/socket";
 
 /** The header with a hibernated socket beside its event. */
 export const SOCKET_HEADER = "Destack-Socket";
@@ -393,7 +391,10 @@ export class HibernationHost {
     /** The side of an instance in this process, sending through the host directly. */
     instance(id: string): Hibernation {
         return new Hibernation(
-            { url: `http://${id}${SOCKET_PATH}`, fetch: (request) => this.answer(id, request) },
+            {
+                url: `http://${id}${WorkloadPath.socket}`,
+                fetch: (request) => this.answer(id, request),
+            },
             { instance: id },
             this.#telemetry,
         );
@@ -580,7 +581,7 @@ export class HibernationHost {
         // list every hibernated socket of the instance
         const sockets = this.#sockets(instanceId);
         const { pathname } = new URL(request.url);
-        if (pathname === SOCKET_PATH) {
+        if (pathname === WorkloadPath.socket) {
             return Response.json(
                 [...sockets.values()].map((socket) =>
                     HibernationHost.#describe(socket.attachment.acceptance),
@@ -589,7 +590,7 @@ export class HibernationHost {
         }
 
         // drop a call to a closed socket, as a WebSocket discards sends once closed
-        const id = decodeURIComponent(pathname.slice(SOCKET_PATH.length + 1));
+        const id = decodeURIComponent(pathname.slice(WorkloadPath.socket.length + 1));
         const socket = sockets.get(id);
         if (socket === undefined) {
             await request.body?.cancel();
@@ -718,7 +719,7 @@ export class HibernationHost {
         headers.set(SOCKET_HEADER, JSON.stringify(description));
         const response = await this.#deliver(
             instance,
-            `${SOCKET_PATH}/${encodeURIComponent(acceptance.id)}`,
+            `${WorkloadPath.socket}/${encodeURIComponent(acceptance.id)}`,
             { ...request, headers: Object.fromEntries(headers) },
         );
         const isJson =

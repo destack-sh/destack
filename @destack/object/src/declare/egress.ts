@@ -1,9 +1,7 @@
+import { WorkloadPath } from "@destack/package";
 import { type Identifier, schema } from "@destack/schema";
 import { copyRequest } from "@destack/environment";
 import { InstallationName } from "../installation/name.ts";
-
-/** The path below which a host takes a workload's calls to addresses. */
-const EGRESS_PATH = "/.destack/egress";
 
 /** The separator between an installation's name and its space's identifier in its address. */
 const INSTALLATION_SEPARATOR = "--";
@@ -20,7 +18,7 @@ const ADDRESSED = /^\/(@[^/]+\/[^/]+|[^/@][^/]*)(\/.*)?$/u;
  */
 export const Egress = {
     /** The path of a host's egress on its loopback origin. */
-    path: EGRESS_PATH,
+    path: WorkloadPath.egress,
 
     /** Write the URL at which a workload calls an address through its host's egress. */
     url(egress: string, address: string): string {
@@ -31,8 +29,8 @@ export const Egress = {
     beside(egress: string, path: string): string {
         // take the prefix above the egress path
         const url = new URL(egress);
-        const prefix = url.pathname.endsWith(EGRESS_PATH)
-            ? url.pathname.slice(0, -EGRESS_PATH.length)
+        const prefix = url.pathname.endsWith(WorkloadPath.egress)
+            ? url.pathname.slice(0, -WorkloadPath.egress.length)
             : "";
         url.pathname = `${prefix}${path}`;
 
@@ -62,10 +60,11 @@ export const Egress = {
     of(request: Request): { readonly address: string; readonly request: Request } | undefined {
         // require the egress path and an address below it
         const url = new URL(request.url);
-        if (!url.pathname.startsWith(`${EGRESS_PATH}/`)) {
+        if (!url.pathname.startsWith(`${WorkloadPath.egress}/`)) {
             return undefined;
         }
-        const [, address, path] = ADDRESSED.exec(url.pathname.slice(EGRESS_PATH.length)) ?? [];
+        const [, address, path] =
+            ADDRESSED.exec(url.pathname.slice(WorkloadPath.egress.length)) ?? [];
         if (address === undefined) {
             return undefined;
         }

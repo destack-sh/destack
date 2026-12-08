@@ -1,6 +1,6 @@
 import { LineExporter } from "@destack/environment/line";
 import { Simulation } from "@destack/environment/simulation";
-import { PackageVersion, type PackageId } from "@destack/package";
+import { PackageVersion, type PackageId, WorkloadPath } from "@destack/package";
 import { MemoryBuild } from "@destack/package/test";
 import { afterAll, expect, onTestFinished, test } from "@destack/test";
 import { Caller, principal } from "@destack/access";
@@ -15,7 +15,7 @@ import { WorkloadRunner } from "./runner.ts";
 import type { RequestContext } from "../server/index.ts";
 import type { WorkloadStart } from "./start.ts";
 import { defineWorkload, type EphemeralHost } from "./workload.ts";
-import { SOCKET_HEADER, SOCKET_PATH } from "./socket.ts";
+import { SOCKET_HEADER } from "./socket.ts";
 import { testSimulationOptions } from "@destack/test/world";
 import { TestRemote } from "../test/publisher.ts";
 import { CONNECTION_PROTOCOL, REFUSAL_PROTOCOL } from "../replica/connection.ts";
@@ -129,7 +129,7 @@ const start: WorkloadStart = {
     bindings: {},
     settings: { [`${notes.id}/language`]: "de" },
     secret: "forwarding",
-    egress: "http://host.test/.destack/egress",
+    egress: "http://host.test/.destack/workload/egress",
     url: "https://notes--home.test",
     universe: "https://destack.test",
     telemetry: { sampling: 1, delay: 5000 },
@@ -483,7 +483,7 @@ test("relay hibernated sockets", async () => {
     const closed: string[] = [];
     let accepted: Response | undefined;
     const host = {
-        url: "https://host.test/.destack/socket",
+        url: "https://host.test/.destack/workload/socket",
         fetch: async (request: Request) => {
             sent.push([request.method, new URL(request.url).pathname, await request.text()]);
 
@@ -547,7 +547,7 @@ test("relay hibernated sockets", async () => {
     // hand the workload two messages and the close of a socket the host hibernates
     const event = (method: string, body?: string) =>
         runner.fetch(
-            new Request(`http://runner.test${SOCKET_PATH}/socket-1`, {
+            new Request(`http://runner.test${WorkloadPath.socket}/socket-1`, {
                 method,
                 headers: {
                     authorization: "Bearer forwarding",
@@ -569,8 +569,8 @@ test("relay hibernated sockets", async () => {
         JSON.stringify({ id: "socket-1", attachment: { room: "lobby" } }),
         [204, 204, 204],
         [
-            ["POST", "/.destack/socket/socket-1", "echo one"],
-            ["POST", "/.destack/socket/socket-1", "echo two"],
+            ["POST", "/.destack/workload/socket/socket-1", "echo one"],
+            ["POST", "/.destack/workload/socket/socket-1", "echo two"],
         ],
         ["socket-1"],
     ]);

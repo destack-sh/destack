@@ -1,5 +1,5 @@
 import { present } from "@destack/schema";
-import { OriginPath, Distribution } from "@destack/package";
+import { OriginPath, Distribution, WorkloadPath } from "@destack/package";
 import { CallFrame } from "../replica/frame.ts";
 import { Caller } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
@@ -24,14 +24,8 @@ import { Exchange } from "@destack/access/token";
 import { ObjectConnection } from "../replica/connection.ts";
 import { PackageMount } from "../declare/mount.ts";
 import { WorkloadInstance } from "./instance.ts";
-import { HOST_PATHS, PARTITION_HEADER, PARTITION_PARAMETER, type WorkloadStart } from "./start.ts";
-import {
-    Hibernation,
-    SOCKET_HEADER,
-    SOCKET_PATH,
-    SocketDescription,
-    type SocketHost,
-} from "./socket.ts";
+import { PARTITION_HEADER, PARTITION_PARAMETER, type WorkloadStart } from "./start.ts";
+import { Hibernation, SOCKET_HEADER, SocketDescription, type SocketHost } from "./socket.ts";
 import type { Alarm } from "@destack/db/database";
 import type { EphemeralHost, ServerContext, Workload } from "./workload.ts";
 import { CallKey } from "../audit/key.ts";
@@ -211,7 +205,7 @@ export class WorkloadRunner implements AsyncDisposable {
         const callKey = CallKey.of(keys, runner.environment.crypto);
         const stack = Egress.url(start.egress, STACK_ADDRESS);
         const host = runner.socketHost ?? {
-            url: Egress.beside(start.egress, SOCKET_PATH),
+            url: Egress.beside(start.egress, WorkloadPath.socket),
             fetch: (request: Request) => runner.environment.network.fetch(request),
         };
         const hibernation = new Hibernation(
@@ -368,13 +362,13 @@ export class WorkloadRunner implements AsyncDisposable {
         const { pathname } = new URL(request.url);
         const mounted = PackageMount.of(request);
         const served = mounted === undefined ? undefined : this.#packages.get(mounted.packageId);
-        if (pathname.startsWith(`${SOCKET_PATH}/`)) {
+        if (pathname.startsWith(`${WorkloadPath.socket}/`)) {
             return this.#socket(request);
         }
         // hand the host's request to run a hook or render a view to the workload
-        else if (pathname === HOST_PATHS.hook && request.method === "POST") {
+        else if (pathname === WorkloadPath.hook && request.method === "POST") {
             return this.#host("hook", request);
-        } else if (pathname === HOST_PATHS.view && request.method === "POST") {
+        } else if (pathname === WorkloadPath.view && request.method === "POST") {
             return this.#host("view", request);
         }
         // serve the package the mount refers to

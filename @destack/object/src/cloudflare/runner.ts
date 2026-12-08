@@ -1,12 +1,13 @@
+import { WorkloadPath } from "@destack/package";
 import { Environment } from "@destack/environment";
 import { LineExporter, LOG_FORMAT_VARIABLE, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { ObjectError } from "../error/error.ts";
 import {
-    DATABASE_PATH,
     DURABLE_OBJECT_PROVIDER,
     DurableObjectDatabaseHost,
     type DurableObjectStorage,
     durableObjectConnector,
+    CloudflarePath,
 } from "@destack/db/cloudflare";
 import { BuildListCache, BuildReader, BuildManifest } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
@@ -16,24 +17,7 @@ import type {} from "@destack/package/import-meta";
 import type { Alarm } from "@destack/db/database";
 
 import { CallError } from "../error/index.ts";
-import {
-    type WorkloadRunnerOptions,
-    SOCKET_PATH,
-    WorkloadRunner,
-    WorkloadStart,
-} from "../workload/index.ts";
-
-/** The path the hosting object posts its workload's start to. */
-export const START_PATH = "/.destack/start";
-
-/** The path where the hosting object asks its workload to drain and forget its start. */
-export const STOP_PATH = "/.destack/stop";
-
-/** The path where the hosting object rings an instance's alarm. */
-export const ALARM_PATH = "/.destack/alarm";
-
-/** The path below which an instance reads its build's files through its hosting object. */
-export const BUILD_PATH = "/.destack/build";
+import { type WorkloadRunnerOptions, WorkloadRunner, WorkloadStart } from "../workload/index.ts";
 
 /** The key of the stored start an instance resumes after an eviction. */
 const START_KEY = "start";
@@ -135,11 +119,11 @@ export class DurableObjectRunner {
             const { pathname } = new URL(request.url);
 
             // run a database operation, reading content through the hosting object
-            if (pathname === DATABASE_PATH) {
+            if (pathname === CloudflarePath.database) {
                 return await this.#databases.answer(request, () => this.#object);
             }
             // store a new start and run it
-            else if (pathname === START_PATH) {
+            else if (pathname === WorkloadPath.start) {
                 const started = DurableObjectStart.parse(await request.json());
                 await this.#stop();
                 await this.#storage.put(START_KEY, started);
@@ -149,14 +133,14 @@ export class DurableObjectRunner {
                 return Response.json({});
             }
             // drain and forget the start
-            else if (pathname === STOP_PATH) {
+            else if (pathname === WorkloadPath.stop) {
                 await this.#stop();
                 await this.#storage.delete(START_KEY);
 
                 return Response.json({});
             }
             // run the due controllers until the ring's deadline
-            else if (pathname === ALARM_PATH) {
+            else if (pathname === WorkloadPath.alarm) {
                 const { at } = DurableObjectAlarm.parse(await request.json());
                 await (await this.#running)?.alarm(at ?? this.#runner.environment.clock.now());
 
@@ -208,7 +192,7 @@ export class DurableObjectRunner {
             started.manifest,
             async (path) => {
                 const response = await object.fetch(
-                    new Request(`https://partition${BUILD_PATH}/${path}`, {
+                    new Request(`https://partition${WorkloadPath.build}/${path}`, {
                         headers: { authorization: `Bearer ${started.start.secret}` },
                     }),
                 );
@@ -237,7 +221,7 @@ export class DurableObjectRunner {
                 ...this.#runner,
                 alarm,
                 socketHost: {
-                    url: `${facet}${SOCKET_PATH}`,
+                    url: `${facet}${WorkloadPath.socket}`,
                     fetch: (request) => this.#object.fetch(request),
                 },
                 ephemeral: { open: async (tables) => this.#databases.memory(tables) },
@@ -257,7 +241,7 @@ export class DurableObjectRunner {
     /** Move the wake-up of the installation's facet, or clear it. */
     async #move(facet: string, secret: string, at: number | null): Promise<void> {
         const response = await this.#object.fetch(
-            new Request(`${facet}${ALARM_PATH}`, {
+            new Request(`${facet}${WorkloadPath.alarm}`, {
                 method: "POST",
                 headers: { authorization: `Bearer ${secret}` },
                 body: JSON.stringify({ at } satisfies DurableObjectAlarm),

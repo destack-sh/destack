@@ -132,7 +132,6 @@ import {
     ObjectTypeEntry,
     ObjectQueryInput,
 } from "../replica/replica.ts";
-import { CONNECTION_PATH } from "../replica/connection.ts";
 import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
 import { MethodContext, RecordedRow, type ResultsOf, type Run } from "../method/context.ts";
 import { CallSite } from "../method/site.ts";
@@ -170,7 +169,7 @@ import type { Isolate } from "../hook/isolate.ts";
 import type { MountFetch, ObjectPackage, PackageServer } from "./implementation.ts";
 import { RecordExecution } from "./record.ts";
 import { ROLLUP_VALUE } from "../query/list.ts";
-import { FILE_PATH, ObjectFile } from "../file/file.ts";
+import { ObjectFile } from "../file/file.ts";
 import { ObjectFileServer } from "../file/server.ts";
 import { HmacKey } from "../webhook/hmac.ts";
 import { RelationName } from "../query/name.ts";
@@ -5406,8 +5405,6 @@ export class ObjectStore {
         return new Set([
             ...types.map((type) => `${type.route.prefix}/${Casing.kebab(type.plural)}`),
             ...mounts.map((mount) => mount.path),
-            CONNECTION_PATH,
-            FILE_PATH,
         ]);
     }
 
