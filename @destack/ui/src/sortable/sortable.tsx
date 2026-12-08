@@ -10,7 +10,6 @@ import {
     createContext,
     createMemo,
     createSignal,
-    createUniqueId,
     type JSX,
     omit,
     onCleanup,
@@ -18,6 +17,7 @@ import {
     untrack,
     useContext,
     useLocale,
+    merge,
 } from "@destack/view";
 import {
     type DragItem,
@@ -33,7 +33,12 @@ import {
     type DroppableOptions,
     useDragManager,
 } from "../drag/index.ts";
-import { startViewTransition } from "@destack/view/motion";
+import {
+    startViewTransition,
+    type Transition,
+    TransitionContext,
+    TransitionKey,
+} from "@destack/view/motion";
 import { present } from "@destack/schema";
 import {
     contentOr,
@@ -270,8 +275,8 @@ export class SortableControl {
     readonly #rooms: Accessor<ReadonlyMap<string, number>>;
     /** The sortable's element, which its transitions run in. */
     #element: HTMLElement | undefined;
-    /** The name a dropped item and its preview share as the item lands. */
-    readonly #name = `sortable-${createUniqueId().replaceAll(/[^\w-]/gu, "")}`;
+    /** The region that runs its moves as its own transitions, none to run them itself. */
+    readonly #region: Transition | null;
     /** The containers by their ids. */
     readonly #lists = new Map<string, SortableList>();
     /** The bounds of each container's items as the drag lifted, none for a virtual list's. */
@@ -287,6 +292,7 @@ export class SortableControl {
         this.properties = properties;
         this.manager = manager;
         this.#mounts = new CollectionBuilder();
+        this.#region = useContext(TransitionContext);
 
         // mark the item a drag lands beside once per target, and again as items mount
         const target = createMemo(() => manager.operation()?.target, {
@@ -321,37 +327,17 @@ export class SortableControl {
     }
 
     /** Run a move as a view transition, each item morphing to where the move puts it. */
-    animate(move: () => void): void {
-        // land the dragged item from its preview under the pointer, sharing one name
-        const root = present(this.#element, "a sortable's element");
-        const dragged = this.manager.current()?.item;
-        const landing = dragged === undefined ? undefined : this.elementOf(dragged);
-        const preview = root.querySelector<HTMLElement>("[data-slot=drag-preview]");
-        const isLanding = landing !== undefined && preview !== null;
-        if (isLanding) {
-            preview.style.viewTransitionName = this.#name;
+    animate(move: () => unknown): void {
+        // hand it to the region it is in
+        if (this.#region !== null) {
+            this.#region(move);
+            return;
         }
 
-        // morph every other item to where the move puts it
-        const items = [...this.#items.values()]
-            .flatMap((entry) => entry.element() ?? [])
-            .filter((element) => !isLanding || element !== landing);
-        startViewTransition(
-            root,
-            () => {
-                move();
-                if (isLanding) {
-                    landing.style.viewTransitionName = this.#name;
-                }
-            },
-            items,
-        )
-            .then(() => {
-                if (isLanding) {
-                    landing.style.viewTransitionName = "";
-                }
-            })
-            .catch(reportError);
+        // morph each item to where the move puts it, the dragged one from its preview
+        const root = present(this.#element, "a sortable's element");
+        const items = [...this.#items.values()].flatMap((entry) => entry.element() ?? []);
+        startViewTransition(root, move, items).catch(reportError);
     }
 
     /** Attach the sortable's element, which its transitions run in. */
@@ -574,10 +560,8 @@ export class SortableControl {
                     : Math.min(from.kind === "list" ? from.index : 0, this.countOf(list.id)),
             }),
             describe: (target) => this.#describe(list, target),
-            drop: (operation) => {
-                const move = this.moveOf(operation);
-                this.animate(() => this.properties.onMove?.(move));
-            },
+            drop: (operation) => this.properties.onMove?.(this.moveOf(operation)),
+            transition: (change) => this.animate(change),
             height: list.height,
             scroller: () => list.window()?.scroller(),
             reveal: (target, item) => this.#reveal(list, target, item),
@@ -809,8 +793,8 @@ export type SortableIndicator = "line" | "gap";
 export interface SortableProperties extends SortableElementProperties<
     JSX.HTMLAttributes<HTMLDivElement>
 > {
-    /** Handle a person dropping an item at another place, which the owner renders the items in. */
-    readonly onMove?: (move: SortableMove) => void;
+    /** Handle a person dropping an item at another place, its promise settled once rendered. */
+    readonly onMove?: (move: SortableMove) => unknown;
     /** Whether items nest under one another as a tree. */
     readonly nesting?: boolean;
     /** How a drag shows where it lands: a line, or the others making room, a line by default. */
@@ -1180,18 +1164,24 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
                             dropStyle(control.dropOf(id), isVertical()),
                         ];
                     },
-                    mergeProperties(lifting, {
-                        get "data-dragging"() {
-                            return isDragging() ? "" : undefined;
-                        },
-                        get "data-drop"() {
-                            return control.dropOf(id);
-                        },
-                        get "data-disabled"() {
-                            return properties.disabled === true ? "" : undefined;
-                        },
-                        ref: (created: HTMLElement) => (element = created),
-                    }),
+                    mergeProperties(
+                        lifting,
+                        merge(
+                            TransitionKey.of(() => id),
+                            {
+                                get "data-dragging"() {
+                                    return isDragging() ? "" : undefined;
+                                },
+                                get "data-drop"() {
+                                    return control.dropOf(id);
+                                },
+                                get "data-disabled"() {
+                                    return properties.disabled === true ? "" : undefined;
+                                },
+                                ref: (created: HTMLElement) => (element = created),
+                            },
+                        ),
+                    ),
                 )}
             </VirtualHostContext>
         </SortableItemContext>

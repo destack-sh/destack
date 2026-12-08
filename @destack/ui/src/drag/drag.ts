@@ -11,6 +11,7 @@ import {
     onCleanup,
     type Setter,
 } from "@destack/view";
+import type { Transition } from "@destack/view/motion";
 import { Move, type PointerType } from "../interaction/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { Scroll } from "../position/index.ts";
@@ -239,14 +240,16 @@ export interface DroppableOptions {
     readonly enter: (from: DragTarget) => DragTarget;
     /** Describe a target for announcements. */
     readonly describe: (target: DragTarget, operation: DragOperation) => DragPlace;
-    /** Handle a drop on one of its targets other than where the item stood. */
-    readonly drop: (operation: DragOperation & { readonly target: DragTarget }) => void;
+    /** Handle a drop on one of its targets other than where the item stood, settled once shown. */
+    readonly drop: (operation: DragOperation & { readonly target: DragTarget }) => unknown;
     /** Read how high it floats over the others, zero by default. */
     readonly height?: () => number;
     /** Read the element that scrolls its items, its element's scrolling ancestor when absent. */
     readonly scroller?: () => HTMLElement | undefined;
     /** Bring a target into view as a keyboard drag steps there or cancels back to it. */
     readonly reveal?: (target: DragTarget, item: string) => void;
+    /** Run its drops and the drags they end as view transitions, at once when absent. */
+    readonly transition?: Transition;
 }
 
 /** An item a person drags. */
@@ -412,6 +415,8 @@ export class Droppable {
     readonly scroller: DroppableOptions["scroller"];
     /** Bring a target into view, none where every target shows. */
     readonly reveal: DroppableOptions["reveal"];
+    /** Run its drops and the drags they end as view transitions, none to run them at once. */
+    readonly transition: DroppableOptions["transition"];
 
     /** Create a droppable and add it to a manager until its owner goes. */
     constructor(options: DroppableOptions, manager: DragManager) {
@@ -431,6 +436,7 @@ export class Droppable {
         this.height = options.height ?? (() => 0);
         this.scroller = options.scroller;
         this.reveal = options.reveal;
+        this.transition = options.transition;
         manager.addDroppable(this);
     }
 }
@@ -731,27 +737,35 @@ export class DragManager {
         this.#set(operation);
         this.#announce(operation.target === undefined ? "cancel" : "drop", operation);
 
-        // hand on a drop at another target while the drag stands, as HTML's drop precedes dragend
+        // read the droppable a drop at another target goes to
         const target = operation.target;
-        try {
-            if (target !== undefined && !DragTarget.isSame(target, operation.from)) {
-                const droppable = this.#droppables.get(target.droppable);
-                if (droppable === undefined) {
-                    throw new TypeError(`drag target's droppable '${target.droppable}' is gone`);
-                }
-                droppable.drop({ ...operation, target });
-            }
-        }
-        // end the drag even when the drop fails
-        finally {
-            this.#end();
+        const isMoved = target !== undefined && !DragTarget.isSame(target, operation.from);
+        const droppable = isMoved ? this.#droppables.get(target.droppable) : undefined;
+        if (isMoved && droppable === undefined) {
+            throw new TypeError(`drag target's droppable '${target.droppable}' is gone`);
         }
 
-        // render the owner's move, then give the focus back to the moved item
-        if (operation.pointer === "keyboard") {
-            flush();
-            this.#draggables.get(operation.draggable)?.element()?.focus();
-        }
+        // hand on the drop and end the drag in one change, as HTML's drop precedes dragend
+        const change = async (): Promise<void> => {
+            // end the drag even when the drop fails, then wait for the drop to show
+            let dropped: unknown;
+            try {
+                dropped =
+                    droppable === undefined || target === undefined
+                        ? undefined
+                        : droppable.drop({ ...operation, target });
+            } finally {
+                this.#end();
+            }
+            await dropped;
+
+            // render the owner's move, then give the focus back to the moved item
+            if (operation.pointer === "keyboard") {
+                flush();
+                this.#draggables.get(operation.draggable)?.element()?.focus();
+            }
+        };
+        this.#run(droppable ?? this.#droppables.get(operation.from.droppable), change);
     }
 
     /** Put the dragged item back where it stood. */
@@ -767,8 +781,23 @@ export class DragManager {
             if (operation.from.kind !== "outside") {
                 this.#announce("cancel", operation);
             }
-            this.#end();
+
+            // end the drag, its preview going back where the item stood
+            this.#run(this.#droppables.get(operation.from.droppable), () => this.#end());
         }
+    }
+
+    /** Run a drop's change as a transition of a droppable, at once for one without. */
+    #run(droppable: Droppable | undefined, change: () => unknown): void {
+        // hand it to the droppable's transition
+        const transition = droppable?.transition;
+        if (transition !== undefined) {
+            transition(change);
+            return;
+        }
+
+        // run it now, reporting a failure the change settles with
+        Promise.resolve(change()).catch(reportError);
     }
 
     /** Find the target one droppable over across a droppable's axis. */

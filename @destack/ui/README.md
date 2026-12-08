@@ -1153,14 +1153,15 @@ Chats follow shadcn/ui, and a list of changes follows Primer.
 
 Gestures follow React Aria and drags follow dnd-kit.
 
-| Prior art                          | `@destack/ui` | Difference                                          |
-| ---------------------------------- | ------------- | --------------------------------------------------- |
-| React Aria's `usePress`            | `Press`       | Adds `keys`. Positions are in the viewport.         |
-| React Aria's `useLongPress`        | `LongPress`   | A pen long-presses too.                             |
-| React Aria's `useHover`            | `Hover`       | The same.                                           |
-| React Aria's `useMove`             | `Move`        | Starts after a distance, or after a finger's hold.  |
-| use-gesture's pinch                | `Zoom`        | Reports the factor of each step.                    |
-| dnd-kit's `DndContext` and sensors | `DragManager` | A drag targets a place in a list, a cell or a time. |
-| dnd-kit's `DragOverlay`            | `DragPreview` | Shows a copy of the lifted item.                    |
-| TanStack Virtual's `Virtualizer`   | `Virtualizer` | The same engine, with `items()` and `totalSize()`.  |
-| React Aria's load-more item        | `LoadMore`    | The same.                                           |
+| Prior art                          | `@destack/ui`            | Difference                                                                                   |
+| ---------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------- |
+| React Aria's `usePress`            | `Press`                  | Adds `keys`. Positions are in the viewport.                                                  |
+| React Aria's `useLongPress`        | `LongPress`              | A pen long-presses too.                                                                      |
+| React Aria's `useHover`            | `Hover`                  | The same.                                                                                    |
+| React Aria's `useMove`             | `Move`                   | Starts after a distance, or after a finger's hold.                                           |
+| use-gesture's pinch                | `Zoom`                   | Reports the factor of each step.                                                             |
+| dnd-kit's `DndContext` and sensors | `DragManager`            | A drag targets a place in a list, a cell or a time.                                          |
+| dnd-kit's `DragOverlay`            | `DragPreview`            | Shows a copy of the lifted item.                                                             |
+| dnd-kit's drop animation           | `Droppable` `transition` | Runs the drop and the drag's end as one view transition, the preview morphing into its item. |
+| TanStack Virtual's `Virtualizer`   | `Virtualizer`            | The same engine, with `items()` and `totalSize()`.                                           |
+| React Aria's load-more item        | `LoadMore`               | The same.                                                                                    |
