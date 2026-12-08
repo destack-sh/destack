@@ -1,5 +1,5 @@
 import { Tarball, TarballEntry } from "@destack/package/archive";
-import { Digest, type DigestCrypto, found, nth, present, schema } from "@destack/schema";
+import { Digest, type DigestCrypto, found, present, schema } from "@destack/schema";
 import { CallError } from "@destack/object";
 import type { Environment } from "@destack/environment";
 import { PackageFile } from "@destack/package/file";
@@ -152,39 +152,50 @@ export class RemoteBuildStore {
         await this.#upload(store, [...attached, ...objects], attachments, signal);
     }
 
-    /** Split objects into uploads within the write limit as tarballs, with their attachments. */
-    static batches(
+    /** Split objects and their builds' attachments into uploads within the write limit. */
+    static uploads(
         objects: readonly BuildObject[],
         attachments: ReadonlyMap<Digest, readonly PackageFile[]>,
-    ): BuildObject[][] {
-        // count each object's length
-        const length = (object: BuildObject) => {
-            const carried = BuildObject.isSubject(object)
-                ? (attachments.get(object.digest) ?? [])
-                : [];
-            const records = carried.map((file) => {
-                const record = BuildAttachment.bytes({ subject: object.digest, file });
-
-                return TarballEntry.length(record.byteLength);
-            });
-
-            return records.reduce((sum, each) => sum + each, TarballEntry.length(object.size));
+    ): { readonly objects: BuildObject[]; readonly attachments: BuildAttachment[] }[] {
+        // start an upload, keeping the last one that sends anything
+        const uploads: ReturnType<typeof RemoteBuildStore.uploads> = [];
+        let upload: (typeof uploads)[number] = { objects: [], attachments: [] };
+        let size = 0;
+        const start = () => {
+            if (upload.objects.length > 0) {
+                uploads.push(upload);
+            }
+            upload = { objects: [], attachments: [] };
+            size = 0;
         };
 
-        // start a batch once the next object would pass the limit
-        const batches: BuildObject[][] = [[]];
-        let size = 0;
+        // fill the uploads in order
         for (const object of objects) {
-            const bytes = length(object);
+            // start an upload once the next object would pass the limit
+            const bytes = TarballEntry.length(object.size);
             if (size > 0 && size + bytes > MAX_WRITE_BYTES) {
-                batches.push([]);
-                size = 0;
+                start();
             }
-            nth(batches, batches.length - 1).push(object);
+            upload.objects.push(object);
             size += bytes;
-        }
 
-        return batches.filter((each) => each.length > 0);
+            // attach a build's files, sending the build again in each upload they continue in
+            const carried = BuildObject.isSubject(object) ? found(attachments, object.digest) : [];
+            for (const file of carried) {
+                const attachment = { subject: object.digest, file };
+                const record = TarballEntry.length(BuildAttachment.bytes(attachment).byteLength);
+                if (size + record > MAX_WRITE_BYTES) {
+                    start();
+                    upload.objects.push(object);
+                    size = bytes;
+                }
+                upload.attachments.push(attachment);
+                size += record;
+            }
+        }
+        start();
+
+        return uploads;
     }
 
     /** Write the objects the server lacks from a store, in uploads of at most the write limit. */
@@ -208,22 +219,13 @@ export class RemoteBuildStore {
             await this.#sendParts(store, file, signal);
         }
 
-        // write the others in order, in uploads of at most the write limit
+        // write the others in order, attachments after their builds
         const whole = lacking.filter((object) => !RemoteBuildStore.#isParted(object));
-        for (const batch of RemoteBuildStore.batches(whole, attachments)) {
-            // send attachments after their subjects
+        for (const upload of RemoteBuildStore.uploads(whole, attachments)) {
             signal?.throwIfAborted();
-            const carried = batch.flatMap((object) =>
-                BuildObject.isSubject(object)
-                    ? found(attachments, object.digest).map((file) => ({
-                          subject: object.digest,
-                          file,
-                      }))
-                    : [],
-            );
             const entries = concatenated(
-                store.read(batch),
-                BuildObject.attachments(carried, store.environment.crypto),
+                store.read(upload.objects),
+                BuildObject.attachments(upload.attachments, store.environment.crypto),
             );
             await this.write(entries, signal);
         }

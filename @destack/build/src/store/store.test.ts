@@ -344,16 +344,45 @@ test("split pushes by write limit", () => {
         size: 5,
         mediaType: "text/plain",
     });
-    const batches = RemoteBuildStore.batches(
+    const uploads = RemoteBuildStore.uploads(
         [...files, manifest],
         new Map([[manifest.digest, [attached]]]),
     );
 
     // keep the order, and fill the first upload with the 63 files whose archived bytes fit 64 MiB
-    expect(batches.map((batch) => batch.map((object) => object.digest))).toEqual([
-        files.slice(0, 63).map((file) => file.digest),
-        [...files.slice(63).map((file) => file.digest), manifest.digest],
+    expect(uploads).toEqual([
+        { objects: files.slice(0, 63), attachments: [] },
+        {
+            objects: [...files.slice(63), manifest],
+            attachments: [{ subject: manifest.digest, file: attached }],
+        },
     ]);
+});
+
+test("split a build's attachments by write limit", () => {
+    // attach 100,000 files to one manifest, whose records pass the 64 MiB an upload holds
+    const manifest = { kind: "manifest" as const, digest: numberedDigest(0), size: 100 };
+    const attached = Array.from({ length: 100_000 }, (_, index) =>
+        PackageFile.parse({
+            path: `bundle/${String(index)}.js`,
+            digest: numberedDigest(index + 1),
+            size: 5,
+            mediaType: "text/javascript",
+        }),
+    );
+    const uploads = RemoteBuildStore.uploads([manifest], new Map([[manifest.digest, attached]]));
+
+    // send the manifest again with each upload of its attachments, every attachment once in order
+    const lengths = uploads.map((each) => each.attachments.length);
+    expect({
+        objects: uploads.map((each) => each.objects),
+        attachments: uploads.flatMap((each) => each.attachments.map(({ file }) => file)),
+        isSplit: uploads.length > 1 && lengths.every((length) => length > 0),
+    }).toEqual({
+        objects: uploads.map(() => [manifest]),
+        attachments: attached,
+        isSplit: true,
+    });
 });
 
 test("attach and collect files", async () => {
