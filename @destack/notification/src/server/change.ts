@@ -27,15 +27,12 @@ export async function announceChange(
         return;
     }
 
-    // skip a type that does not attach the subscriptions and announcements change notices need
+    // skip a type another store serves, and one without the subscriptions and announcements change notices need
     const { parent, caller } = session;
     const scope = schema.identifier("space").parse(session.scope);
     const source = { ...parent, scope };
-    const type = present(
-        reconciliation.store.objects.find((object) => object.policy.is(source)),
-        `the type of ${parent.type} ${parent.id}`,
-    );
-    if (!type.attaches(subscription) || !type.attaches(announcement)) {
+    const type = reconciliation.store.objects.find((object) => object.policy.is(source));
+    if (type === undefined || !type.attaches(subscription) || !type.attaches(announcement)) {
         return;
     }
 
