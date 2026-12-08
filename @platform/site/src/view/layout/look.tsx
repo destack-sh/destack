@@ -1,17 +1,12 @@
-import type { IconDrawing } from "@destack/icon";
-import circleHalf from "@destack/icon/phosphor/circle-half";
-import moon from "@destack/icon/phosphor/moon";
 import palette from "@destack/icon/phosphor/palette";
-import sun from "@destack/icon/phosphor/sun";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { DEFAULT_DISPLAY, type Theme, TYPEFACES, Typeface } from "@destack/theme";
+import { DEFAULT_DISPLAY, type Theme } from "@destack/theme";
 import { THEMES } from "@destack/theme/declare";
 import { color, radius, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { Button } from "@destack/ui/button";
 import { Icon } from "@destack/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@destack/ui/popover";
-import { Sky } from "@destack/ui/sky";
 import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
 import { createSignal, onSettled, useEnvironment } from "@destack/view";
 import { typeScale } from "./type.stylex";
@@ -22,51 +17,21 @@ const LOOK_KEY = "destack-look";
 /** The browser storage key of the look's root variables, set before the page paints. */
 const VARIABLES_KEY = "destack-look-variables";
 
-/** The appearance a visitor picks: the sky's daylight over Zurich, light or dark. */
-const Appearance = schema.enum(["auto", "light", "dark"]);
-/** The appearance a visitor picks. */
-type Appearance = schema.Infer<typeof Appearance>;
-
-/** The site's look: a theme in an appearance, set in a typeface. */
+/** The site's look: a theme, in the scheme the sky shows. */
 const Look = schema.object({
     /** The name of one of Destack's themes. */
     theme: schema.string(),
-    /** The appearance. */
-    appearance: Appearance,
-    /** The interface typeface, or null for the theme's. */
-    typeface: Typeface.nullable(),
 });
 /** The site's look. */
 type Look = schema.Infer<typeof Look>;
 
-/** The look before a visitor picks one: Destack's theme, following the sky, in its own type. */
-const DEFAULT_LOOK: Look = { theme: "destack", appearance: "auto", typeface: null };
-
-/** Each appearance with its icon, in the order the menu shows them. */
-const APPEARANCES: readonly (readonly [appearance: Appearance, icon: IconDrawing])[] = [
-    ["auto", circleHalf],
-    ["light", sun],
-    ["dark", moon],
-];
-
-/** The typefaces the menu offers, each under the name it shows. */
-const TYPEFACE_NAMES: readonly (readonly [typeface: Typeface | null, name: string])[] = [
-    [null, "theme's"],
-    ["plex", "Plex"],
-    ["inter", "Inter"],
-    ["geist", "Geist"],
-    ["atkinson", "Atkinson"],
-    ["newsreader", "Newsreader"],
-    ["system", "system"],
-];
-
-/** The toggle value of the theme's own typeface. */
-const THEME_TYPEFACE = "theme";
+/** The look before a visitor picks one: Destack's theme. */
+const DEFAULT_LOOK: Look = { theme: "destack" };
 
 /** Restore the visitor's look on the root before the page paints. */
-export const LOOK_SCRIPT = `try{const r=document.documentElement,s=localStorage,l=JSON.parse(s.getItem(${JSON.stringify(LOOK_KEY)})??"{}");if(l.appearance==="light"||l.appearance==="dark"){delete r.dataset.skyScheme;r.style.colorScheme=l.appearance}const v=s.getItem(${JSON.stringify(VARIABLES_KEY)});if(v)for(const[k,x]of Object.entries(JSON.parse(v)))r.style.setProperty(k,x)}catch{}`;
+export const LOOK_SCRIPT = `try{const r=document.documentElement,s=localStorage,v=s.getItem(${JSON.stringify(VARIABLES_KEY)});if(v)for(const[k,x]of Object.entries(JSON.parse(v)))r.style.setProperty(k,x)}catch{}`;
 
-/** Pick the site's look: its theme, day or night, and typeface, each previewed while pointed at. */
+/** Pick the site's theme, each previewed while pointed at, in the scheme the sky shows. */
 export function LookMenu() {
     // hold the look picked, the stored one once the page runs
     const environment = useEnvironment();
@@ -77,21 +42,9 @@ export function LookMenu() {
         setLook(Look.parse(parsed));
     });
 
-    // paint the root in a look: its scheme, then its theme's variables
+    // paint the root in a look's theme variables
     const paint = (shown: Look) => {
-        // follow the sky, starting at its scheme now
         const root = document.documentElement;
-        if (shown.appearance === "auto") {
-            root.dataset["skyScheme"] = "";
-            root.style.colorScheme = Sky.zurich.scheme(environment.clock.now());
-        }
-        // hold light or dark
-        else {
-            delete root.dataset["skyScheme"];
-            root.style.colorScheme = shown.appearance;
-        }
-
-        // set the variables
         for (const [name, value] of Object.entries(variablesOf(shown))) {
             root.style.setProperty(name, value);
         }
@@ -115,48 +68,7 @@ export function LookMenu() {
 
     return (
         <>
-            {/* day or night */}
-            <Popover>
-                <PopoverTrigger
-                    render={(attributes) => (
-                        <Button
-                            {...attributes}
-                            variant="ghost"
-                            isIconOnly
-                            xstyle={styles.trigger}
-                        />
-                    )}
-                    aria-label="Appearance"
-                    title="Appearance"
-                >
-                    <Icon icon={iconOf(look().appearance)} xstyle={styles.icon} />
-                </PopoverTrigger>
-                <PopoverContent side="bottom" align="start" xstyle={styles.menu}>
-                    <div {...style.attrs(styles.stack)}>
-                        <span {...style.attrs(styles.label)}>appearance</span>
-                        <ToggleGroup
-                            variant="segmented"
-                            value={look().appearance}
-                            disallowEmptySelection
-                            onValueChange={(value) => pick({ appearance: appearanceOf(value) })}
-                            onPointerLeave={restore}
-                        >
-                            {APPEARANCES.map(([appearance, icon]) => (
-                                <ToggleGroupItem
-                                    value={appearance}
-                                    xstyle={styles.segment}
-                                    onPointerEnter={() => preview({ appearance })}
-                                >
-                                    <Icon icon={icon} />
-                                    {appearance}
-                                </ToggleGroupItem>
-                            ))}
-                        </ToggleGroup>
-                    </div>
-                </PopoverContent>
-            </Popover>
-
-            {/* theme and font */}
+            {/* theme */}
             <Popover>
                 <PopoverTrigger
                     render={(attributes) => (
@@ -172,80 +84,46 @@ export function LookMenu() {
                 >
                     <Icon icon={palette} xstyle={styles.icon} />
                 </PopoverTrigger>
-                <PopoverContent side="bottom" align="start" xstyle={styles.menu}>
-                    <div {...style.attrs(styles.stack)}>
-                        {/* themes, each a swatch of its ground and accent */}
-                        <span {...style.attrs(styles.label)}>theme</span>
-                        <ToggleGroup
-                            value={look().theme}
-                            disallowEmptySelection
-                            onValueChange={(theme) => pick({ theme })}
-                            onPointerLeave={restore}
-                            size="sm"
-                            xstyle={styles.grid}
-                        >
-                            {THEMES.map((theme) => (
-                                <ToggleGroupItem
-                                    value={theme.name}
-                                    xstyle={styles.option}
-                                    onPointerEnter={() => preview({ theme: theme.name })}
+                <PopoverContent side="bottom" align="start" xstyle={styles.themes}>
+                    {/* themes, each a tile in its own ground, text and accent */}
+                    <ToggleGroup
+                        aria-label="theme"
+                        value={look().theme}
+                        disallowEmptySelection
+                        onValueChange={(theme) => pick({ theme })}
+                        onPointerLeave={restore}
+                        xstyle={styles.grid}
+                    >
+                        {THEMES.map((theme) => (
+                            <ToggleGroupItem
+                                value={theme.name}
+                                xstyle={styles.theme}
+                                onPointerEnter={() => preview({ theme: theme.name })}
+                            >
+                                <span
+                                    {...style.attributes(
+                                        [styles.tile],
+                                        variablesOf({ ...look(), theme: theme.name }),
+                                    )}
                                 >
-                                    <span
-                                        {...style.attributes(
-                                            [styles.swatch],
-                                            variablesOf({ ...look(), theme: theme.name }),
-                                        )}
-                                    >
-                                        <span {...style.attrs(styles.accent)} />
-                                    </span>
-                                    {theme.name}
-                                </ToggleGroupItem>
-                            ))}
-                        </ToggleGroup>
-
-                        {/* typefaces, each set in itself */}
-                        <span {...style.attrs(styles.label)}>font</span>
-                        <ToggleGroup
-                            value={look().typeface ?? THEME_TYPEFACE}
-                            disallowEmptySelection
-                            onValueChange={(value) => pick({ typeface: typefaceOf(value) })}
-                            onPointerLeave={restore}
-                            size="sm"
-                            xstyle={styles.grid}
-                        >
-                            {TYPEFACE_NAMES.map(([typeface, name]) => (
-                                <ToggleGroupItem
-                                    value={typeface ?? THEME_TYPEFACE}
-                                    xstyle={styles.option}
-                                    onPointerEnter={() => preview({ typeface })}
-                                >
-                                    <span
-                                        {...style.attributes(
-                                            [],
-                                            typeface === null
-                                                ? {}
-                                                : { "font-family": TYPEFACES[typeface] },
-                                        )}
-                                    >
-                                        {name}
-                                    </span>
-                                </ToggleGroupItem>
-                            ))}
-                        </ToggleGroup>
-                    </div>
+                                    <span {...style.attrs(styles.line)} />
+                                    <span {...style.attrs(styles.line, styles.short)} />
+                                    <span {...style.attrs(styles.pill)} />
+                                </span>
+                                <span {...style.attrs(styles.name)}>{theme.name}</span>
+                            </ToggleGroupItem>
+                        ))}
+                    </ToggleGroup>
                 </PopoverContent>
             </Popover>
         </>
     );
 }
 
-/** Return a look's root variables, leaving the scheme to its appearance. */
+/** Return a look's root variables, leaving the scheme to the sky. */
 function variablesOf(look: Look): Record<string, string> {
-    // read the theme's variables in the look's typeface
-    const variables = themeOf(look.theme).variables({
-        ...DEFAULT_DISPLAY,
-        typeface: look.typeface,
-    });
+    // read the theme's variables
+    const variables = themeOf(look.theme).variables(DEFAULT_DISPLAY);
 
     return Object.fromEntries(
         Object.entries(variables).filter(([name]) => name !== "color-scheme"),
@@ -260,30 +138,6 @@ function themeOf(name: string): Theme {
     );
 }
 
-/** Return the icon of an appearance. */
-function iconOf(appearance: Appearance): IconDrawing {
-    return present(
-        APPEARANCES.find(([each]) => each === appearance),
-        `appearance ${appearance}`,
-    )[1];
-}
-
-/** Read an appearance from a toggle's value. */
-function appearanceOf(value: string): Appearance {
-    return present(
-        APPEARANCES.find(([each]) => each === value),
-        `appearance ${value}`,
-    )[0];
-}
-
-/** Read a typeface from a toggle's value, null for the theme's own. */
-function typefaceOf(value: string): Typeface | null {
-    return present(
-        TYPEFACE_NAMES.find(([typeface]) => (typeface ?? THEME_TYPEFACE) === value),
-        `typeface ${value}`,
-    )[0];
-}
-
 /** The look menu styles. */
 const styles = style.create({
     trigger: {
@@ -293,47 +147,61 @@ const styles = style.create({
         height: "20px",
         width: "20px",
     },
-    menu: {
-        width: "18rem",
-    },
-    stack: {
-        display: "grid",
-        gap: "0.5rem",
-    },
-    label: {
-        color: color.mutedForeground,
-        fontSize: typeScale.label,
-        marginBlockStart: "0.25rem",
-    },
-    segment: {
-        flexGrow: 1,
+    themes: {
+        padding: "0.75rem",
+        width: "22rem",
     },
     grid: {
         display: "grid",
-        gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+        gap: "0.25rem",
+        gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
     },
-    option: {
-        justifyContent: "flex-start",
+    theme: {
+        alignItems: "center",
+        display: "grid",
+        gap: "0.375rem",
+        height: "auto",
+        justifyItems: "stretch",
+        paddingBlock: "0.5rem",
+        paddingInline: "0.25rem",
+        width: "100%",
     },
-    swatch: {
-        alignItems: "end",
+    tile: {
         backgroundColor: color.background,
         borderColor: color.border,
-        borderRadius: radius["2"],
+        borderRadius: radius["3"],
         borderStyle: "solid",
         borderWidth: stroke.border,
         boxSizing: "border-box",
-        display: "flex",
-        flexShrink: 0,
-        height: "1.125rem",
-        justifyContent: "end",
-        padding: "2px",
-        width: "1.125rem",
+        display: "grid",
+        gap: "3px",
+        height: "2.5rem",
+        justifySelf: "center",
+        padding: "0.4375rem",
+        width: "3.5rem",
+        alignContent: "start",
     },
-    accent: {
+    line: {
+        backgroundColor: color.foreground,
+        borderRadius: "999px",
+        height: "3px",
+        opacity: 0.8,
+        width: "80%",
+    },
+    short: {
+        opacity: 0.4,
+        width: "55%",
+    },
+    pill: {
         backgroundColor: swatch.accentSolid,
         borderRadius: "999px",
-        height: "0.4375rem",
-        width: "0.4375rem",
+        height: "6px",
+        marginBlockStart: "3px",
+        width: "45%",
+    },
+    name: {
+        color: color.foreground,
+        fontSize: typeScale.label,
+        textAlign: "center",
     },
 });

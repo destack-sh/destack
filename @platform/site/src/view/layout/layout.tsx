@@ -68,8 +68,6 @@ const styles = style.create({
         position: "relative",
     },
     sky: {
-        // fade the sky toward the page when the visitor holds the page against it
-        opacity: { default: 1, ":is([data-sky-against] *)": 0.12 },
         height: "100lvh",
         inset: 0,
         position: "fixed",

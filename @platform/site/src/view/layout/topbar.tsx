@@ -56,7 +56,7 @@ export function TopBar(properties: { readonly path: string }) {
                     <div {...style.attrs(lattice.span, styles.bar)}>
                         {/* run the bar: the mark, the pages, then the tools */}
                         <div {...style.attrs(surface.glass, styles.content)}>
-                            {/* the mark home */}
+                            {/* the mark and the wordmark home */}
                             <span {...style.attrs(styles.brand)}>
                                 <a
                                     href={home.href}
@@ -64,8 +64,10 @@ export function TopBar(properties: { readonly path: string }) {
                                     {...style.attrs(styles.home)}
                                 >
                                     <Mark xstyle={styles.mark} />
+                                    <span {...style.attrs(typography.control, styles.wordmark)}>
+                                        destack
+                                    </span>
                                 </a>
-                                <LookMenu />
                             </span>
                             <nav
                                 aria-label="Primary navigation"
@@ -79,11 +81,11 @@ export function TopBar(properties: { readonly path: string }) {
                                 ))}
                             </nav>
 
-                            {/* keep search, the repository and community, the product and the install at the row's end */}
+                            {/* keep search, the repository, the theme, the product and the install at the row's end */}
                             <div {...style.attrs(styles.tools)}>
                                 <SitePalette />
                                 <SocialLink destination={github} />
-                                <SocialLink destination={discord} />
+                                <LookMenu />
                                 <Button
                                     variant="ghost"
                                     aria-label="Open Destack"
@@ -250,8 +252,15 @@ const styles = style.create({
     },
     // pad the bare mark by a button's inset, so it sits as far from its buttons as they sit apart
     home: {
+        alignItems: "center",
+        columnGap: "0.5rem",
         display: "flex",
         marginInlineEnd: "0.5rem",
+        textDecorationLine: "none",
+    },
+    wordmark: {
+        color: color.foreground,
+        fontWeight: weight.semibold,
     },
     mark: {
         blockSize: "1.5rem",
