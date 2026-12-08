@@ -123,12 +123,19 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
     else if (current.concurrent !== true) {
         onTestFinished(dispose);
 
+        // log the world's work as its test times out, before any cleanup ends that work
+        current.context.signal.addEventListener("abort", () => simulation.logUnfinished(), {
+            once: true,
+        });
+
         // trace a failed test with its world's work before the disposal, which a hung world does not finish
         onTestFinished(async ({ task }) => {
             if (task.result?.state === "fail") {
                 const { files, process } = testHost();
                 const trace = new Trace(process.workingDirectory, task.name);
-                simulation.logUnfinished();
+                if (!current.context.signal.aborted) {
+                    simulation.logUnfinished();
+                }
                 await trace.write(task.meta.worlds?.length ?? 0, otlp(simulation.telemetry), files);
             }
         });
