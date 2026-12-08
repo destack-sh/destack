@@ -6,7 +6,7 @@ import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testSimulation } from "../test/index.ts";
-import { ObjectRemote } from "./index.ts";
+import { ObjectRemote, Subscription } from "./index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { defineObject, field, RICH_TEXT, searchable } from "../index.ts";
 import { space } from "../test/space.ts";
@@ -284,4 +284,32 @@ test("search rich text as read", async () => {
         title: [["Plans", undefined]],
         none: [],
     });
+});
+
+test("stop a reader between values", async () => {
+    // yield one value, then fail on abort
+    const reason = new Error("stopped");
+    const stopping = new AbortController();
+    const live: Subscription<number> = {
+        ready: Promise.resolve(),
+        read: () => Promise.resolve(1),
+        async *watch(signal) {
+            yield 1;
+            signal.throwIfAborted();
+        },
+        close: () => Promise.resolve(),
+    };
+
+    // read one value, then stop
+    const either = Subscription.either(
+        live,
+        () => false,
+        () => Promise.resolve(undefined),
+    );
+    const values = either.watch(stopping.signal);
+    expect(await values.next()).toEqual({ done: false, value: 1 });
+    stopping.abort(reason);
+
+    // expect the reason
+    await expect(values.next()).rejects.toBe(reason);
 });

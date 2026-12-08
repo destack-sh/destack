@@ -388,6 +388,9 @@ async function* watchEither<Value>(
         }
         signal.throwIfAborted();
     } finally {
+        // handle the pending reads, then stop the other
+        first.catch(() => undefined);
+        second?.catch(() => undefined);
         stopping.abort();
     }
 }
