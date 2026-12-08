@@ -427,6 +427,9 @@ async function* watchEither<Value>(
         }
         signal.throwIfAborted();
     } finally {
+        // drop the reads the reader left, then stop the other
+        first.catch(() => undefined);
+        second?.catch(() => undefined);
         stopping.abort();
     }
 }
