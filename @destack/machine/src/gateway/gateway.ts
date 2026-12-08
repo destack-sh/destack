@@ -355,7 +355,7 @@ export class Gateway {
             const refused = CallError.response(failure, this.#space.machine.environment.telemetry);
 
             return ViewState.navigation(request) !== undefined
-                ? await ViewState.document(refused)
+                ? await ViewState.document(refused, request)
                 : refused;
         }
     }

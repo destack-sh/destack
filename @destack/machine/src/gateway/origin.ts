@@ -319,7 +319,7 @@ export class InstallationOriginServer {
             }
 
             return ViewState.navigation(given) !== undefined
-                ? await ViewState.document(refused)
+                ? await ViewState.document(refused, given)
                 : refused;
         }
     }

@@ -390,6 +390,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Seitenleiste"
         },
+        "wc1mo64e2gp8": {
+            "source": "Continue",
+            "context": "action",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Weiter"
+        },
         "yzidyxnbu7ec": {
             "source": "Add at least {$p0}",
             "locations": ["src/form/form.ts"],

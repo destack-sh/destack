@@ -44,9 +44,11 @@ test("answer refused loads with a page", async () => {
                 "retry-after": "1",
             },
         ),
+        requested("navigate", "document"),
     );
     const missing = await ViewState.document(
         refused("NOT_FOUND", "VIEW_NOT_FOUND", "home mounts no view x"),
+        requested("navigate", "document"),
     );
 
     expect({
@@ -67,12 +69,15 @@ test("answer refused loads with a page", async () => {
       main { max-width: 32rem; padding: 2rem; text-align: center; }
       h1 { margin: 0 0 0.5rem; font-size: 1.25rem; font-weight: 600; }
       p { margin: 0; opacity: 0.7; }
+      a { display: inline-block; margin-top: 1rem; color: inherit; }
+      code { display: block; margin-top: 1rem; font-size: 0.75rem; opacity: 0.5; }
       </style>
       </head>
       <body>
       <main data-state="not-found">
       <h1>Nothing here</h1>
       <p>There is no page at this address, or it moved.</p>
+      <code>VIEW_NOT_FOUND</code>
       </main>
       </body>
       </html>
@@ -96,12 +101,15 @@ test("answer refused loads with a page", async () => {
       main { max-width: 32rem; padding: 2rem; text-align: center; }
       h1 { margin: 0 0 0.5rem; font-size: 1.25rem; font-weight: 600; }
       p { margin: 0; opacity: 0.7; }
+      a { display: inline-block; margin-top: 1rem; color: inherit; }
+      code { display: block; margin-top: 1rem; font-size: 0.75rem; opacity: 0.5; }
       </style>
       </head>
       <body>
       <main data-state="unavailable">
       <h1>Not available right now</h1>
       <p>It should be back in a moment.</p>
+      <code>INSTALLATION_UNAVAILABLE</code>
       </main>
       </body>
       </html>
@@ -114,6 +122,23 @@ test("answer refused loads with a page", async () => {
         },
       }
     `);
+});
+
+test("offer a signed-out frame its sign-in in a window", async () => {
+    // refuse a framed page load without a session
+    const framed = await ViewState.document(
+        refused("UNAUTHORIZED", "FRAME_UNAUTHENTICATED", "authentication required"),
+        requested("navigate", "iframe"),
+    );
+    const [, main] = (await framed.text()).split(/<main[^>]*>\n|<\/main>/u);
+
+    // link the page itself into the authorization window, and load it again on the answer
+    expect(main).toBe(`<h1>Sign in to continue</h1>
+<p>Your session ended, so sign in again.</p>
+<a href="http://notes--home--ada.localhost/" target="destack-authorize">Continue</a>
+<script>addEventListener("message", (event) => { if (event.data?.destack === "destack-authorize") { event.source.close(); location.reload(); } });</script>
+<code>FRAME_UNAUTHENTICATED</code>
+`);
 });
 
 test("read navigations in tabs and frames", () => {

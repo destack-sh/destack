@@ -1,5 +1,6 @@
 import { Failure } from "@destack/error";
 import { type Message, SOURCE_LOCALE, Localization, t } from "@destack/locale";
+import { AUTHORIZE_WINDOW } from "./context.ts";
 
 /** The states a page shows when its view cannot draw. */
 export type ViewState = "unavailable" | "not-found" | "forbidden" | "unauthorized" | "failed";
@@ -32,6 +33,9 @@ const STATES: Readonly<
         description: t`Try again in a moment.`,
     },
 };
+
+/** The label of the link a framed page signs its person in through. */
+const CONTINUE = t.context("action")`Continue`;
 
 /** The pages of the states the platform answers page loads in. */
 export const ViewState = {
@@ -70,7 +74,7 @@ export const ViewState = {
     },
 
     /** Answer the platform's refusal of a page load with its state's page. */
-    async document(response: Response): Promise<Response> {
+    async document(response: Response, request: Request): Promise<Response> {
         // read the refusal's state, and how long an unavailable page asks to wait
         const failure = await Failure.read(response);
         const state = ViewState.of(failure);
@@ -93,9 +97,17 @@ export const ViewState = {
                 }
             }
         }
-        // write the state's title and description in the source language, as server pages do
+        // write the state's title and description in the source language, then the refusal's reason
         const localization = Localization.of(SOURCE_LOCALE, []);
         const { title, description } = STATES[state];
+
+        // sign a framed page's person in through a window, loading the page again on its answer
+        const isFramed = state === "unauthorized" && ViewState.navigation(request) === "frame";
+        const signIn = isFramed
+            ? `<a href="${escape(request.url)}" target="${AUTHORIZE_WINDOW}">${escape(localization.render(CONTINUE))}</a>
+<script>addEventListener("message", (event) => { if (event.data?.destack === "${AUTHORIZE_WINDOW}") { event.source.close(); location.reload(); } });</script>
+`
+            : "";
         const html = `<!doctype html>
 <html>
 <head>
@@ -108,12 +120,15 @@ body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 1
 main { max-width: 32rem; padding: 2rem; text-align: center; }
 h1 { margin: 0 0 0.5rem; font-size: 1.25rem; font-weight: 600; }
 p { margin: 0; opacity: 0.7; }
+a { display: inline-block; margin-top: 1rem; color: inherit; }
+code { display: block; margin-top: 1rem; font-size: 0.75rem; opacity: 0.5; }
 </style>
 </head>
 <body>
 <main data-state="${state}">
 <h1>${escape(localization.render(title))}</h1>
 <p>${escape(localization.render(description))}</p>
+${signIn}<code>${escape(failure.reason)}</code>
 </main>
 </body>
 </html>
