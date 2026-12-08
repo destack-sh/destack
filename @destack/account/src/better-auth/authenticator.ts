@@ -134,8 +134,6 @@ export interface BetterAuthAuthenticatorOptions {
 
 /** The universe's sign-in through Better Auth, answering below the issuer's URL. */
 export class BetterAuthAuthenticator {
-    /** The Better Auth instance storing sessions, codes and provider sign-ins. */
-    readonly auth: BetterAuth;
     /** The authoritative database for sessions and account permissions. */
     readonly database: DatabaseConnection;
     /** The environment sign-in reads time at and draws identifiers from, its objects'. */
@@ -144,6 +142,8 @@ export class BetterAuthAuthenticator {
     readonly keystore: IdentityKeystore;
     /** The issuer's URL, below which every request is answered. */
     readonly issuer: string;
+    /** The Better Auth instance storing sessions, codes and provider sign-ins. */
+    readonly #auth: BetterAuth;
     /** The authorization server, whose endpoints answer before Better Auth's protocol. */
     readonly #server: AuthorizationServer;
     /** The audited authorization server. */
@@ -171,7 +171,7 @@ export class BetterAuthAuthenticator {
         this.issuer = options.universe.issuer;
 
         // answer through the instance, the authorization server and the protocol
-        this.auth = auth;
+        this.#auth = auth;
         this.#server = server;
         this.#authorization = authorization;
         this.#protocol = protocol;
@@ -255,17 +255,34 @@ export class BetterAuthAuthenticator {
         return Identity.keys(this.database.snapshot(), Scope.universe.id, this.environment.crypto);
     }
 
+    /** Sign a person up with a proven mail address, as a sign-up by mailed code stores them. */
+    async signUp(person: SignUp & { readonly id: string; readonly email: string }): Promise<void> {
+        const context = await this.#auth.$context;
+        await context.internalAdapter.createUser(
+            { ...person, emailVerified: true },
+            { method: "email-otp" },
+        );
+    }
+
+    /** Read the person a browser's session signs in, absent without a session. */
+    async signedIn(headers: Headers): Promise<string | undefined> {
+        const { scheduler } = this.environment;
+        const presented = await readBrowserSession(this.#auth, headers, scheduler);
+
+        return presented?.user.id;
+    }
+
     /** Authenticate a call from the universe's own pages by the browser's session, if any. */
     async authenticate(request: Request, audience: PackageId): Promise<Authentication | undefined> {
         // leave a request without a session to its other credentials
         const { scheduler, clock } = this.environment;
-        const presented = await readBrowserSession(this.auth, request.headers, scheduler);
+        const presented = await readBrowserSession(this.#auth, request.headers, scheduler);
         if (presented === null) {
             return undefined;
         }
 
         // take a session only from a trusted origin, as a cookie goes along from any page
-        await requireOrigin(request, this.auth.$context);
+        await requireOrigin(request, this.#auth.$context);
         const now = clock.now();
         const live = await Session.read(presented.session.id, this.database, now);
 

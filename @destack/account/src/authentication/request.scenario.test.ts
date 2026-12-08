@@ -989,12 +989,9 @@ test("sign up and out by code", async () => {
             .from(session.table)
             .where(eq(session.table.userId, person.id)),
     );
-    const signedIn = present(
-        await authenticator.auth.api.getSession({ headers: new Headers({ cookie: cookies }) }),
-        "the cookie's session",
-    );
+    const signedIn = await authenticator.signedIn(new Headers({ cookie: cookies }));
     const { session: active } = await Session.read(login.id, database, fixture.clock.now());
-    expect([person, login, signedIn.user.id, active.authenticationMethod]).toEqual([
+    expect([person, login, signedIn, active.authenticationMethod]).toEqual([
         { id: person.id, name: "Florian", email: EMAIL, emailVerified: true },
         { id: login.id, userId: person.id },
         person.id,

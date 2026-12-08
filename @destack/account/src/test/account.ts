@@ -1014,13 +1014,9 @@ export class TestAccount implements AsyncDisposable {
 
     /** Sign up the fixture's people, as sign-up stores them. */
     async #signUpPeople(): Promise<void> {
-        const context = await this.authenticator.auth.$context;
         for (const { isEnrolled: _, ...person } of PEOPLE) {
             // seed each person proven, as no mailbox answers the fixture's write
-            await context.internalAdapter.createUser(
-                { ...person, emailVerified: true, ...SIGN_UP, regionId: "eu" },
-                { method: "email-otp" },
-            );
+            await this.authenticator.signUp({ ...person, ...SIGN_UP, regionId: "eu" });
         }
     }
 
