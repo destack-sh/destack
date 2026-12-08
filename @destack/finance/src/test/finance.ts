@@ -19,7 +19,7 @@ import { Meter, METER_KIND } from "@destack/telemetry/meter";
 import { PackageName, PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import type { BuildReader } from "@destack/package/manifest";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { Identifier, present, schema } from "@destack/schema";
 import {
     CONNECTION,
