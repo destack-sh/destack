@@ -55,7 +55,7 @@ const RealizedTree = schema.record(schema.string(), BuildTreePackage);
 /** The directory below a store's directory with each process's temporary files, by process. */
 const TEMPORARY_DIRECTORY = "tmp";
 
-/** The suffix of the lock file of a temporary directory or of the shared layer blobs. */
+/** The suffix of the file a process locks while its temporary directory lives. */
 const TEMPORARY_LOCK_SUFFIX = ".lock";
 
 /** The directory below a store's directory with its whole builds, by digest. */
@@ -452,9 +452,6 @@ export class LocalBuildStore
         await files.mkdir(shared, { recursive: true });
         await this.link(shared, join(written, LAYER_BLOBS));
         await files.mkdir(dirname(directory), { recursive: true });
-
-        // hold the shared blobs against collection until the layer lists them
-        await using held = await files.lock(`${shared}${TEMPORARY_LOCK_SUFFIX}`, "shared");
         await this.writeLayer(images, bundles, written, "computer");
         await files.rename(written, directory).catch(async (error: unknown) => {
             if (!FileSystemError.is(error, "FILE_EXISTS")) {
@@ -971,11 +968,9 @@ export class LocalBuildStore
             }
         }
 
-        // delete the shared blobs no kept layer lists, unless a writer holds them
+        // delete the shared blobs no kept layer lists
         const shared = join(this.directory, SHARED_BLOBS_DIRECTORY);
-        await using held = await files.tryLock(`${shared}${TEMPORARY_LOCK_SUFFIX}`, "exclusive");
-        const names = held === undefined ? [] : await LocalBuildStore.#entries(shared, files);
-        for (const name of names) {
+        for (const name of await LocalBuildStore.#entries(shared, files)) {
             const isListed =
                 Digest.is(name) && kept.some((layer) => layer.size(name) !== undefined);
             if (!isListed) {
