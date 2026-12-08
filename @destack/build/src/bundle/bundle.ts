@@ -9,7 +9,7 @@ import type { BuildStore } from "../store/store.ts";
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 
 /** The bundle format, bumped when linking or Rolldown changes. */
-export const BUNDLE_FORMAT = 5;
+export const BUNDLE_FORMAT = 6;
 
 /** The runtimes whose code links into bundles. */
 export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
@@ -34,6 +34,9 @@ const ATTACHED_FORM = new RegExp(`^${BUNDLE_DIRECTORY}[0-9a-f]{64}/bundle\\.json
 
 /** The placeholder for an own-chunk import while digesting. */
 const CHUNK_PLACEHOLDER = '"\0chunk"';
+
+/** The URL of a file beside a chunk, as Rolldown writes an emitted file's. */
+const FILE_URL = /new URL\((?<quote>["'`])(?<path>[^"'`\\]+)\k<quote>,\s*import\.meta\.url\)/gu;
 
 /** The source map comment Rolldown ends a chunk with. */
 const SOURCE_MAP_COMMENT = /\n?\/\/# sourceMappingURL=[^\n]*\n?$/u;
@@ -619,6 +622,17 @@ export class Bundle {
                               })();
                     if (target !== undefined) {
                         spans.push({ start: imported.start, end: imported.end, isQuoted, target });
+                    }
+                }
+
+                // find the own chunks its URLs load
+                for (const loaded of code.matchAll(FILE_URL)) {
+                    const literal = present(loaded.groups?.["path"], "the URL's path");
+                    const path = join(file.fileName, literal);
+                    const start = loaded.index + "new URL(".length;
+                    if (own.has(path)) {
+                        const end = start + literal.length + 2;
+                        spans.push({ start, end, isQuoted: true, target: { path } });
                     }
                 }
 

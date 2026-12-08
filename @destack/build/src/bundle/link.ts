@@ -973,15 +973,26 @@ async function relocated(
                 : first?.type === "TemplateLiteral" && first.expressions.length === 0
                   ? first.quasis[0]?.value.cooked
                   : undefined;
+        // read the base, which Vite writes as a string of the module's URL
+        const left = second?.type === "BinaryExpression" ? second.left : undefined;
+        const isEmpty =
+            (left?.type === "Literal" && left.value === "") ||
+            (left?.type === "TemplateLiteral" && left.quasis[0]?.value.cooked === "");
+        const isString =
+            second?.type === "BinaryExpression" &&
+            second.operator === "+" &&
+            isEmpty &&
+            (left?.type !== "TemplateLiteral" || left.expressions.length === 0);
+        const base = isString ? second.right : second;
         const isNamed =
             node.type === "NewExpression" &&
             node.callee.type === "Identifier" &&
             node.callee.name === "URL" &&
             typeof literal === "string" &&
-            second?.type === "MemberExpression" &&
-            second.object.type === "MetaProperty" &&
-            second.property.type === "Identifier" &&
-            second.property.name === "url";
+            base?.type === "MemberExpression" &&
+            base.object.type === "MetaProperty" &&
+            base.property.type === "Identifier" &&
+            base.property.name === "url";
 
         // collect the files
         if (isNamed && typeof literal === "string") {
