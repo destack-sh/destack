@@ -98,7 +98,7 @@ function RelatedValue(properties: {
     /** The value. */
     readonly value: Extract<ObjectValue, { readonly kind: "reference" | "subject" }>;
 }): JSX.Element {
-    const related = useChoice(properties.value.value);
+    const related = useChoice(() => properties.value.value);
 
     return <Value value={properties.value} related={related()} />;
 }

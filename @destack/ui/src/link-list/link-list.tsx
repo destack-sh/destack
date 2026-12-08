@@ -58,7 +58,7 @@ export interface ObjectLinkItemProperties {
 
 /** Render the link to an object as its face, nothing while the object is unread. */
 export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Element {
-    const choice = useChoice(properties.reference);
+    const choice = useChoice(() => properties.reference);
 
     return (
         <Show when={choice()}>

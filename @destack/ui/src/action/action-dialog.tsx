@@ -1006,8 +1006,7 @@ function ActionChipObjects(properties: {
 }): JSX.Element {
     // follow the first object, and count the rest
     const locale = useLocale();
-    const [first] = untrack(() => properties.references);
-    const choice = useChoice(first);
+    const choice = useChoice(() => properties.references[0]);
     const more = () => properties.references.length - 1;
 
     return (
