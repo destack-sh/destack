@@ -355,12 +355,19 @@ export class InstallationOriginServer {
         const opened = new URL(view === undefined ? `${origin}/` : ViewAddress.url(view, origin));
         opened.searchParams.set(HOST_PARAMETER, url.origin);
 
-        // launch a view of this space as the page's person
+        // launch a view of this space as the page's person, leaving a consent it lacks to the view's origin
         const { visitor } = page;
         const isHere = located.placement.space === this.#space.id;
         if (view !== undefined && visitor.kind === "person" && isHere) {
             const session = this.#session(page, visitor);
-            opened.searchParams.set(TOKEN_PARAMETER, await this.#launch(view, session, visitor));
+            const token = await this.#launch(view, session, visitor).catch((error: unknown) => {
+                if (!OAuthError.is(error, "CONSENT_REQUIRED")) {
+                    throw error;
+                }
+            });
+            if (token !== undefined) {
+                opened.searchParams.set(TOKEN_PARAMETER, token);
+            }
         }
         const location = opened.href;
 
