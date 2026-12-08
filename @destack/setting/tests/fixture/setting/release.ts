@@ -1,5 +1,5 @@
 import { type BuildReader } from "@destack/package/manifest";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { testHost } from "@destack/test/host";
 import { describeSetting } from "../../../src/inspect/index.ts";
 import { setting } from "../../../src/object/index.ts";
