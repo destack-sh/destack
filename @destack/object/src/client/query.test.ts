@@ -299,10 +299,6 @@ test("drop the read a stopped reader left", async () => {
         },
         close: () => Promise.resolve(),
     };
-    const unhandled: unknown[] = [];
-    const record = (rejected: unknown) => unhandled.push(rejected);
-    process.on("unhandledRejection", record);
-    onTestFinished(() => void process.off("unhandledRejection", record));
 
     // stop the reader while it has the first value
     const either = Subscription.either(
@@ -314,8 +310,6 @@ test("drop the read a stopped reader left", async () => {
     expect(await values.next()).toEqual({ done: false, value: 1 });
     stopping.abort(reason);
 
-    // the watch refuses with the reason, and the read it left stays quiet
+    // the watch refuses with the reason, and the run fails on a read left unhandled
     await expect(values.next()).rejects.toBe(reason);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(unhandled).toEqual([]);
 });
