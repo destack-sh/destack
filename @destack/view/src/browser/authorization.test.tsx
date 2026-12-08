@@ -3,7 +3,8 @@ import { testSimulation } from "@destack/test/world";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { Failure } from "@destack/error";
 import type { JsonValue } from "@destack/schema";
-import { AUTHORIZE_WINDOW, PageAuthorization } from "./authorization.ts";
+import { AUTHORIZE_WINDOW } from "../declare/context.ts";
+import { PageAuthorization } from "./authorization.ts";
 
 /** The page's origin, which serves the request. */
 const ROOT = "https://notes--home--ada.destack.space";

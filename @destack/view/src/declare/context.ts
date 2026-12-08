@@ -56,6 +56,9 @@ export const LINK_PARAMETER = "link";
 /** The query parameter of a page with the origin of the installation of its space framing it. */
 export const HOST_PARAMETER = "host";
 
+/** The name of the window a page authorizes its person's calls again in, and of its answer. */
+export const AUTHORIZE_WINDOW = "destack-authorize";
+
 /** The query parameter of a reload stream with the image of the page's build. */
 export const BUILD_PARAMETER = "build";
 
