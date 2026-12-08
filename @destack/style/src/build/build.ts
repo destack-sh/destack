@@ -70,6 +70,7 @@ let SHEET_IDENTITY: Promise<readonly string[]> | undefined;
 
 /** Compile StyleX styles in builds of packages that depend on `@destack/style`. */
 export const styleExtension = {
+    interface: [RULES_FILE],
     transform: ({ directory, dependencies, environment, cache }) => [
         stylePlugin(directory, Object.values(dependencies), environment, cache),
     ],
