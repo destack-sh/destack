@@ -52,3 +52,21 @@ test("take patches of an object schema, null removing a member", () => {
         scalar: undefined,
     });
 });
+
+test("take patches of a union of objects, one turning into another", () => {
+    // patch a tree whose node is a leaf or a split of nodes
+    type Node = { kind: "leaf"; id: string } | { kind: "split"; children: Node[] };
+    const leaf = z.strictObject({ kind: z.literal("leaf"), id: z.string() });
+    const node: z.ZodType<Node> = z.lazy(() =>
+        z.union([leaf, z.strictObject({ kind: z.literal("split"), children: z.array(node) })]),
+    );
+    const tree = MergePatch.schema(z.strictObject({ root: node.exactOptional() }));
+
+    // take a leaf turned into a split and a renamed leaf, refuse a member of neither
+    const split = { kind: "split", children: [{ kind: "leaf", id: "a" }], id: null };
+    expect(
+        [{ root: split }, { root: { id: "b" } }, { root: { other: 1 } }].map(
+            (patch) => tree?.safeParse(patch).success,
+        ),
+    ).toEqual([true, true, false]);
+});
