@@ -313,8 +313,15 @@ function listCommand(noun: DiscoveryType): CommandBody {
             // print the rows once, nothing for a program when there are none
             else {
                 const drawn = await draw(await remote.list(noun.type, shaped.query));
+                const others = noun.type.views.filter((view) => view.name !== chosen.name);
                 if (drawn !== "") {
                     await terminal.print(drawn);
+                }
+                // tell a person which view is empty when the type offers others
+                else if (!json && others.length > 0) {
+                    const names = others.map((view) => `'${view.name}'`).join(", ");
+                    const text = `view '${chosen.name}' is empty, --view also takes ${names}`;
+                    await terminal.printDiagnostic(terminal.hint("empty", text));
                 }
             }
         },
