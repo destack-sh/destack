@@ -8,6 +8,7 @@ import { exactOptional } from "./exact-optional.ts";
 import { jsdocSentence } from "./jsdoc-sentence.ts";
 import { methodSignatureStyle } from "./method-signature-style.ts";
 import { noAmbientEffect } from "./no-ambient-effect.ts";
+import { formatDeclaration } from "./format-declaration.ts";
 import { noClassName } from "./no-class-name.ts";
 import { noContentProperties } from "./no-content-properties.ts";
 import { noImportAlias } from "./no-import-alias.ts";
@@ -54,6 +55,7 @@ export const rules = {
     "deterministic-handler": deterministicHandler,
     "error-message-style": errorMessageStyle,
     "exact-optional": exactOptional,
+    "format-declaration": formatDeclaration,
     "jsdoc-sentence": jsdocSentence,
     "method-signature-style": methodSignatureStyle,
     "no-class-name": noClassName,

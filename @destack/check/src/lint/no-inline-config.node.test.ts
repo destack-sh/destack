@@ -1249,6 +1249,27 @@ tester.run("style-attribute", rules["style-attribute"], {
     ],
 });
 
+tester.run("format-declaration", rules["format-declaration"], {
+    valid: [
+        'export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", { current: 1, oldest: 1 });',
+        'export const LAYER_INDEX_FORMAT = new Format("@destack/package", "layer-index", { current: 1, oldest: 1 });',
+    ],
+    invalid: [
+        {
+            code: 'export const CONNECTION_FORMAT = new Format("@destack/object", "store", { current: 1, oldest: 1 });',
+            errors: [{ messageId: "declaration" }],
+        },
+        {
+            code: 'const STORE_FORMAT = new Format("@destack/object", "store", { current: 1, oldest: 1 });',
+            errors: [{ messageId: "declaration" }],
+        },
+        {
+            code: 'export const formats = [new Format("@destack/object", "store", { current: 1, oldest: 1 })];',
+            errors: [{ messageId: "declaration" }],
+        },
+    ],
+});
+
 tester.run("no-class-name", rules["no-class-name"], {
     valid: [{ code: 'const element = <div class="note" />;', filename: COMPONENT }],
     invalid: [
