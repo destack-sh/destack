@@ -11,7 +11,7 @@ import relayPackage from "../package.ts";
 import { Relay, Tunnel } from "./index.ts";
 import {
     type Renewal,
-    TUNNEL_PROTOCOL,
+    SESSION_FORMAT,
     TUNNEL_TOKEN_LIFETIME_MILLISECONDS,
     TunnelError,
     TunnelProtocol,
@@ -381,7 +381,7 @@ test("require machine tokens", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
 
-    // open sockets offering a forged token, the tunnel protocol alone, and a token without the tunnel protocol
+    // open sockets offering a forged token, the tunnel format alone, and a token without it or with a later one
     const stated = async (protocols: readonly string[]) => {
         const socket = computer.simulation.network
             .of("computer")
@@ -410,12 +410,22 @@ test("require machine tokens", async () => {
     // expect each refused with its reason before a policy close
     expect([
         await stated(TunnelProtocol.offer("forged")),
-        await stated([TUNNEL_PROTOCOL]),
+        await stated([SESSION_FORMAT.token]),
         await stated([bearer]),
+        await stated([`destack.tunnel.session.${SESSION_FORMAT.current + 1}`, bearer]),
     ]).toEqual([
         ["TOKEN_UNAUTHENTICATED", "invalid access token", 1008],
         ["SUBPROTOCOL_UNAUTHENTICATED", "authentication required: missing token", 1008],
-        ["SUBPROTOCOL_UNAUTHENTICATED", "authentication required: missing token", 1008],
+        [
+            "TUNNEL_UNAVAILABLE",
+            "tunnel is unavailable: format 'destack.tunnel.session' is required: this reads 'destack.tunnel.session.1' to 'destack.tunnel.session.1'",
+            1008,
+        ],
+        [
+            "TUNNEL_UNAVAILABLE",
+            "tunnel is unavailable: format 'destack.tunnel.session.2' is not supported: this reads 'destack.tunnel.session.1' to 'destack.tunnel.session.1'",
+            1008,
+        ],
     ]);
 });
 
@@ -433,7 +443,7 @@ test("offer tokens as subprotocols", async () => {
         socket.addEventListener("close", () => reject(new Error("the relay refused the tunnel")));
     });
     socket.close();
-    expect(protocol).toBe(TUNNEL_PROTOCOL);
+    expect(protocol).toBe(SESSION_FORMAT.token);
 });
 
 test("restore routes on reconnect", async () => {

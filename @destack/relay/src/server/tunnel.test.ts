@@ -1,14 +1,16 @@
 import { TEST_START, testSimulation } from "@destack/test/world";
 import { Failure } from "@destack/error";
 import type { Socket } from "@destack/object/workload";
-import { schema } from "@destack/schema";
+import { schema, toJsonShape } from "@destack/schema";
 import { TestTelemetry } from "@destack/telemetry/test";
 import { expect, refusal, test } from "@destack/test";
 import { RelayError } from "../error/index.ts";
-import { MAX_STREAMS, Session } from "@destack/tunnel";
+import { MAX_STREAMS, Session, SESSION_FORMAT } from "@destack/tunnel";
 import type { TunnelToken } from "./token.ts";
 import {
     ANSWER_TIMEOUT_MILLISECONDS,
+    Handshake,
+    HANDSHAKE_HEADER,
     Tunnel,
     TunnelAttachment,
     type TunnelStanding,
@@ -111,7 +113,7 @@ function openTunnel() {
 
     // accept a machine's socket, without its host delivering any event yet
     const accept = (lapsesAt: number): string => {
-        running.accept({ machineId, lapsesAt, kid: KID, name: NAME });
+        running.accept({ machineId, lapsesAt, kid: KID, name: NAME, format: SESSION_FORMAT.token });
 
         return schema.string().parse([...attachments.keys()].at(-1));
     };
@@ -213,6 +215,17 @@ function event(name: string, reason?: string) {
                 : { "destack.machine.id": machineId, "destack.tunnel.reason": reason },
     };
 }
+
+test("digest the handshake beside the tunnel format", async () => {
+    // compare the digest beside the tag: a changed handshake takes a raised number and a new digest
+    const { crypto } = testSimulation().environment("test");
+    const described = { header: HANDSHAKE_HEADER, handshake: toJsonShape(Handshake) };
+    expect(await SESSION_FORMAT.describe(described, crypto)).toEqual({
+        format: "destack.tunnel.session/1",
+        oldest: 1,
+        digest: "365eb92f9553449ce4d3a73fe252b8c21b20ddaec10338ffd48ff30c5a7d0e38",
+    });
+});
 
 test("forward through the newest socket", async () => {
     const { tunnel: running, connect, simulation, telemetry: recorded } = openTunnel();

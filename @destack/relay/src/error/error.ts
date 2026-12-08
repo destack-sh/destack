@@ -30,6 +30,7 @@ export const RelayError = defineErrorFamily({
 
         // unavailable
         MACHINE_UNAVAILABLE: {},
+        TUNNEL_UNAVAILABLE: {},
         STREAMS_UNAVAILABLE: {},
 
         // unreachable

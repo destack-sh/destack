@@ -182,12 +182,15 @@ export class Relay {
         // require a machine's token
         const upgrade = WebSocketUpgrade.of(request);
         const token = upgrade === undefined ? undefined : TunnelProtocol.token(upgrade);
-        if (token === undefined) {
+        if (upgrade === undefined || token === undefined) {
             throw RelayError.of(
                 "SUBPROTOCOL_UNAUTHENTICATED",
                 "authentication required: missing token",
             );
         }
+
+        // select the tunnel's format among the machine's offers
+        const format = Relay.#format(upgrade);
 
         // verify the token
         const { machineId, lapsesAt, kid } = await this.#tokens.verify(token, this.#clock.now());
@@ -199,7 +202,20 @@ export class Relay {
             throw RelayError.of(reason, `machine ${machineId} ${refused}`);
         }
 
-        return { machineId, lapsesAt, kid, name: standing.name };
+        return { machineId, lapsesAt, kid, name: standing.name, format };
+    }
+
+    /** Select the tunnel's format among an upgrade's offered subprotocols. */
+    static #format(upgrade: WebSocketUpgrade): string {
+        try {
+            return TunnelProtocol.select(upgrade);
+        } catch (error) {
+            throw RelayError.of(
+                "TUNNEL_UNAVAILABLE",
+                `tunnel is unavailable: ${Failure.of(error).message}`,
+                { cause: error },
+            );
+        }
     }
 
     /** Report whether an endpoint leads to a tunnel at this relay. */

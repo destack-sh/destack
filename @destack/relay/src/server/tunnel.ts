@@ -20,7 +20,6 @@ import {
     type ResponseHead,
     Session,
     type Stream,
-    TUNNEL_PROTOCOL,
     TUNNEL_PATH,
     WebSocketFrame,
 } from "@destack/tunnel";
@@ -61,6 +60,8 @@ export const Handshake = schema.object({
     name: schema.string().min(1),
     /** The universe key that signed the machine's token. */
     kid: schema.string().min(1),
+    /** The token of the tunnel format the relay selected among the machine's offers. */
+    format: schema.string().min(1),
 });
 /** A machine's accepted opening handshake. */
 export type Handshake = schema.Infer<typeof Handshake>;
@@ -213,7 +214,7 @@ export class Tunnel implements SocketHandler {
         return this.#options.hibernation.accept({
             id,
             attachment,
-            protocol: TUNNEL_PROTOCOL,
+            protocol: handshake.format,
             respond: { request: PING_MESSAGE, response: PONG_MESSAGE },
         });
     }
