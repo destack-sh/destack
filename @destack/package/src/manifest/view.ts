@@ -258,6 +258,26 @@ export const ViewDescription = Object.assign(viewDescription, {
         return mains[0];
     },
 
+    /** Refuse views whose origin cannot serve each screen: two main views, or a shadowed screen. */
+    validate(
+        views: Readonly<Record<string, Pick<ViewDescription, "categories" | "screens">>>,
+    ): void {
+        // find a screen of the main view that starts with another view's name, which serves it
+        const main = ViewDescription.main(views);
+        const screens = main === undefined ? [] : (views[main]?.screens ?? []);
+        const shadowed = screens.find(({ path }) => {
+            const [, segment = ""] = path.split("/");
+
+            return segment !== main && Object.hasOwn(views, segment);
+        });
+        if (shadowed !== undefined) {
+            throw PackageError.of(
+                "VIEW_MAIN_INVALID",
+                `main view is invalid: its screen '${shadowed.path}' starts with another view's name`,
+            );
+        }
+    },
+
     /** Find the static site an origin serves: the named static view, else the only one. */
     site(
         outputs: Readonly<

@@ -36,16 +36,24 @@ test("list compiled views", async () => {
     });
 });
 
-test("find the main view", async () => {
-    // mark one view main, then none, then two
+test("find the main view and refuse a shadowed screen", async () => {
+    // mark one view main, then none, then two, then one with a screen below the other's name
     const main = { ...VIEW, categories: ["main" as const, "home" as const] };
     const settings = { ...VIEW, entrypoint: "settings.js" };
+    const screen = { path: "/settings/theme", objects: {}, priority: "default" as const };
+    const shadowed = { ...main, screens: [screen] };
 
     expect({
         found: ViewDescription.main({ home: main, settings }),
         none: ViewDescription.main({ home: VIEW, settings }),
         refused: await refusal(() => ViewDescription.main({ home: main, settings: main })),
+        shadowed: await refusal(() => ViewDescription.validate({ home: shadowed, settings })),
     }).toEqual({
+        shadowed: [
+            "BAD_REQUEST",
+            "VIEW_MAIN_INVALID",
+            "main view is invalid: its screen '/settings/theme' starts with another view's name",
+        ],
         found: "home",
         none: undefined,
         refused: [
