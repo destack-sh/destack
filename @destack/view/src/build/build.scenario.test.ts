@@ -184,6 +184,7 @@ test("bundle an app's image", async () => {
             "@destack/locale",
             "@destack/object",
             "@destack/schema",
+            "@destack/view",
             "@destack/view/baseline",
             "@destack/view/browser",
             "@destack/view/declare",
