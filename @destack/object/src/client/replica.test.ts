@@ -2063,7 +2063,12 @@ test("read with limited includes", async () => {
         { notebook, note },
         relations,
         (table) => database.snapshot().read(table),
-        () => ({ subject: undefined, scope: "space-1", moment: { now: 0, timeZone: "UTC" } }),
+        () => ({
+            subject: undefined,
+            scope: "space-1",
+            installation: undefined,
+            moment: { now: 0, timeZone: "UTC" },
+        }),
     );
     const books = await queries.notebook.findMany({
         orderBy: { name: "asc" },
@@ -2179,7 +2184,12 @@ test("compute rollups in method reads as clients do", async () => {
         { notebook, note },
         relations,
         (table) => database.snapshot().read(table),
-        () => ({ subject: undefined, scope: "space-1", moment: { now: 0, timeZone: "UTC" } }),
+        () => ({
+            subject: undefined,
+            scope: "space-1",
+            installation: undefined,
+            moment: { now: 0, timeZone: "UTC" },
+        }),
     );
 
     // read the same values in a method as clients do, leaving the trashed note out
@@ -2433,6 +2443,9 @@ test("back off after dropped connections", async () => {
         apply: (subscription, pages, signer) => alice.apply(subscription, pages, signer),
         call: (scope, call, signer) => alice.call(scope, call, signer),
         broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
+        describe: (signal) => alice.describe(signal),
+        declarations: (build, kind, signal) => alice.declarations(build, kind, signal),
+        types: (types, signal) => alice.types(types, signal),
     };
 
     // push with retries after 20 ms and 40 ms
@@ -2520,6 +2533,9 @@ test.for([
         apply: (subscription, pages, signer) => alice.apply(subscription, pages, signer),
         call: (scope, call, signer) => alice.call(scope, call, signer),
         broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
+        describe: (signal) => alice.describe(signal),
+        declarations: (build, kind, signal) => alice.declarations(build, kind, signal),
+        types: (types, signal) => alice.types(types, signal),
     };
 
     // open a client pushing through it

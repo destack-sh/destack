@@ -3,7 +3,7 @@ import { PackageError } from "@destack/package";
 import { isContractProcedure } from "@orpc/contract";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { Address, Plan, type Comparator, type Step } from "@destack/resource";
-import { PermissionReference, PermissionScope, type PermissionSet } from "@destack/access";
+import { PermissionReference, SpaceSet } from "@destack/access";
 import { Version } from "@destack/schema";
 import { PackageDescription } from "../declare/description.ts";
 import type { ObjectDeclaration } from "../declare/package.ts";
@@ -114,14 +114,14 @@ export const comparePackage: Comparator = (earlier, later) => {
 };
 
 /** Plan granting each permission a release asks of the space that the earlier one did not. */
-function compareAccess(asked: PermissionSet, asking: PermissionSet): Plan {
-    const steps = PermissionScope.options.flatMap((scope): Step[] => {
-        // take the permissions the earlier release held in the scope
-        const held = new Set((asked[scope] ?? []).map((each) => PermissionReference.key(each)));
+function compareAccess(asked: SpaceSet, asking: SpaceSet): Plan {
+    const steps = SpaceSet.keyof().options.flatMap((scope): Step[] => {
+        // take the permissions the earlier release asked for in the scope
+        const earlier = new Set((asked[scope] ?? []).map((each) => PermissionReference.key(each)));
 
         // grant each new one
         return (asking[scope] ?? [])
-            .filter((each) => !held.has(PermissionReference.key(each)))
+            .filter((each) => !earlier.has(PermissionReference.key(each)))
             .map((each) => ({
                 action: "grant",
                 target: Address.join(ACCESS_TARGET, scope, each.packageId, each.type, each.name),

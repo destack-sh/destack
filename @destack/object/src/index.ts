@@ -26,7 +26,7 @@ export * from "./layout/index.ts";
 export * from "./presentation/index.ts";
 export * from "./filter/index.ts";
 export {
-    type Client,
+    type ProcedureClient,
     eventIterator,
     Procedure,
     type ProcedureAccess,

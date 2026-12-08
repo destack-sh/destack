@@ -10,7 +10,7 @@ import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type { Moment } from "@destack/db";
 import { ObjectError } from "../error/error.ts";
-import { ME, SPACE, Variable } from "./variable.ts";
+import { INSTALLATION, ME, SPACE, Variable } from "./variable.ts";
 
 /** The separator between an input's name and a field of its object in a variable's name. */
 const FIELD_SEPARATOR = ".";
@@ -27,6 +27,8 @@ export interface ActionContext {
     readonly subject: ObjectReference | undefined;
     /** The space it runs in. */
     readonly scope: string;
+    /** The installation it runs through, if any. */
+    readonly installation: string | undefined;
     /** The moment times read from. */
     readonly moment: Moment;
 }
@@ -39,7 +41,7 @@ export const ActionContext = {
         const time = Now.parse(variable);
         const root = Template.root(variable);
         const field = Template.field(variable);
-        const { subject } = context;
+        const { subject, installation } = context;
 
         // a time at the moment
         if (time !== undefined) {
@@ -48,6 +50,17 @@ export const ActionContext = {
         // the space
         else if (root === SPACE && field === undefined) {
             return context.scope;
+        }
+        // read the installation
+        else if (root === INSTALLATION && field === undefined && installation !== undefined) {
+            return installation;
+        }
+        // refuse the installation outside one
+        else if (root === INSTALLATION && field === undefined) {
+            throw ObjectError.of(
+                "INSTALLATION_REQUIRED",
+                "installation is required: variable 'installation' runs outside an installation",
+            );
         }
         // the person, refused while nobody is signed in
         else if (root === ME && subject === undefined) {

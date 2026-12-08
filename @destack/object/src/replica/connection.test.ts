@@ -292,26 +292,24 @@ test("list and describe types lazily", async () => {
     const { connection } = await connect();
     const asked: number[] = [];
     const builds: { build: string; kind: string; returned: string[] }[] = [];
-    const store: typeof connection.store = {
-        ...connection.store,
-        describe: (input, ...rest) => connection.store.describe(input, ...rest),
-        describeTypes: (input, ...rest) => {
-            asked.push(input.types?.length ?? -1);
+    const listed = await ObjectStoreDescription.read({
+        describe: (signal) => connection.describe(signal),
+        types: (types, signal) => {
+            asked.push(types?.length ?? -1);
 
-            return connection.store.describeTypes(input, ...rest);
+            return connection.types(types, signal);
         },
-        describeBuild: async (input, ...rest) => {
-            const answer = await connection.store.describeBuild(input, ...rest);
+        declarations: async (build, kind, signal) => {
+            const declarations = await connection.declarations(build, kind, signal);
             builds.push({
-                build: input.build,
-                kind: input.kind,
-                returned: [...new Set(answer.declarations.map((each) => each.kind))],
+                build,
+                kind: kind.kind,
+                returned: [...new Set(declarations.map((each) => each.kind))],
             });
 
-            return answer;
+            return declarations;
         },
-    };
-    const listed = await ObjectStoreDescription.read(store);
+    });
     const entry = present(
         listed.packages.flatMap((each) => each.types).find((each) => each.type === notebook.name),
         "the notebook's entry",

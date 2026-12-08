@@ -6,6 +6,7 @@ import { ObjectReplica } from "../client/replica.ts";
 import { TextSpan } from "../sequence/index.ts";
 import { textChunkTable } from "../text/table.ts";
 import { ObjectReference, type Item, Subject, RequestId } from "@destack/sync";
+import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import {
@@ -195,7 +196,11 @@ class Replica<
     /** The options the client opened with, which its scope clients derive theirs from. */
     readonly #options: ObjectClientOptions<Objects>;
     /** The client whose store this client shares, absent for the client owning its store. */
-    readonly #base: Replica<Objects> | undefined;
+    readonly #base: Replica | undefined;
+    /** The types of every client over this client's store. */
+    #types: readonly ObjectType[];
+    /** The types the clients over this client's store declared. */
+    readonly #pool: ObjectTypePool;
     /** Stop failing the open queries on the store's refusals. */
     readonly #stopRefusals: () => void;
     /** The environment the client runs in: its clock, network and randomness. */
@@ -220,14 +225,14 @@ class Replica<
     readonly #reads;
 
     /** Replicate one scope's objects in a local database, over a base client's store when given. */
-    private constructor(options: ObjectClientOptions<Objects>, base?: Replica<Objects>) {
-        // declare the client's tables to its database once
+    private constructor(options: ObjectClientOptions<Objects>, base?: Replica) {
+        // declare the client's tables
         this.$database = options.database;
         this.#options = options;
         this.#base = base;
-        if (base === undefined) {
-            this.$database.state.declare(Replica.tables(options.objects));
-        }
+        this.#types = Object.values(options.objects);
+        this.#pool = base === undefined ? ObjectTypePool.of(this.#types) : base.#pool;
+        this.$database.state.declare(Replica.tables(options.objects));
 
         // store the options, refusing a push larger than the server takes
         this.#presenter = new TextPresenter();
@@ -245,7 +250,9 @@ class Replica<
 
         // replicate the scope's objects for the caller, and the principals storing local objects
         this.#relations =
-            base === undefined ? Replica.#related(Object.values(options.objects)) : base.#relations;
+            base === undefined || base.#options.objects !== options.objects
+                ? Replica.#related(Object.values(options.objects))
+                : base.#relations;
         this.$scope = options.scope;
         this.$caller = options.caller;
         this.#owners = [options.caller, ...(options.device === undefined ? [] : [options.device])];
@@ -511,6 +518,50 @@ class Replica<
         await client.#followAccess();
 
         return Replica.#collected(client);
+    }
+
+    /** Open a scope's client of types its home describes. */
+    async $open(scope: string, types: readonly sync.ObjectTypeReference[]): Promise<DeviceReplica> {
+        // declare the types the scope's home describes
+        const base = this.#base ?? this;
+        const { publisher, remote } = base.#options;
+        const home = publisher?.(scope) ?? remote;
+        const pool = base.#pool;
+        const described = await home.types(types, this.#closing.signal);
+        pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
+        const objects = Object.fromEntries(
+            types.map((reference) => {
+                const key = sync.ObjectTypeReference.key(reference);
+
+                return [key, present(pool.objects.get(key), `the type ${key}`)];
+            }),
+        );
+
+        // add the types the store's clients lack
+        const added = Object.values(objects).filter(
+            (object) => !base.#types.some((type) => type.same(object)),
+        );
+        base.#types = [...base.#types, ...added];
+
+        // create their tables, then serve and follow them in the store
+        const served = Object.fromEntries(
+            base.#types.map((object) => [
+                sync.ObjectTypeReference.key(object.typeReference),
+                object,
+            ]),
+        );
+        await Replica.migrate(this.$database, served);
+        const follows = base.#types.filter((object) => base.#isFollowed(object));
+        base.$store.apply(
+            Replica.#servers(base.#types, follows, { isLocalServed: !base.#isLocalFollowed }),
+            [],
+        );
+
+        // open the scope's client of the types
+        const client = new Replica({ ...base.#options, objects, scope, remote: home }, base);
+        await client.#followAccess();
+
+        return client;
     }
 
     /** Read a client as holding a collection per object type, which its constructor defined. */
@@ -1434,9 +1485,11 @@ class Replica<
         return this.#outbox.waiting;
     }
 
-    /** Settle once the replica has the caller's access rows. */
+    /** Settle once the replica has the caller's access rows, or at once for local types. */
     get $ready(): Promise<void> {
-        return this.#access();
+        const isReplicating = this.$objects.some((type) => type.storage !== "local");
+
+        return isReplicating ? this.#access() : Promise.resolve();
     }
 
     /** Describe the client for inspection. */

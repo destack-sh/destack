@@ -7,7 +7,7 @@ import type { Subject } from "@destack/sync";
 import { Caller } from "@destack/access";
 import { DeviceReplica } from "./replica.ts";
 import type { ObjectType } from "../object/object.ts";
-import { ChannelRemote } from "../replica/channel.ts";
+import { ObjectChannel } from "../replica/channel.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 import type { ObjectRemote } from "../replica/remote.ts";
@@ -78,11 +78,17 @@ export class BrowserDevice<
             return opened;
         };
 
-        // answer the tabs with the store and the scopes' clients as the person, whose tabs share them
-        const stop = ChannelRemote.serve(
+        // answer the tabs as the person, and describe what the machine serves
+        const { remote } = options;
+        const stop = ObjectChannel.serve(
             options.channel,
             client,
-            client.$store.asRemote(Caller.of(options.caller)),
+            {
+                ...client.$store.asRemote(Caller.of(options.caller)),
+                describe: (signal) => remote.describe(signal),
+                declarations: (build, kind, signal) => remote.declarations(build, kind, signal),
+                types: (types, signal) => remote.types(types, signal),
+            },
             options.environment,
             scoped,
         );

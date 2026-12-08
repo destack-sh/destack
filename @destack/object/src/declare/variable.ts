@@ -15,6 +15,9 @@ export const ME = "me";
 /** The name of the variable that reads the space an action runs in. */
 export const SPACE = "space";
 
+/** The name of the installation variable. */
+export const INSTALLATION = "installation";
+
 /** The value a variable reads, as a type only. */
 declare const VALUE: unique symbol;
 
@@ -33,6 +36,9 @@ export const me: Variable<ObjectReference & { readonly id: Identifier<"user"> }>
 
 /** The space an action runs in, such as `owner: space` to give it to the space. */
 export const space = new Variable<string>(SPACE);
+
+/** The installation an action runs through. */
+export const installation = new Variable<string>(INSTALLATION);
 
 /** An input whose values variables may stand for, a person by their field's name. */
 export type VariableInput<Input> = {

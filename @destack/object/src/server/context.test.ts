@@ -435,7 +435,7 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
     const now = world.clock.now();
     const token = principal.client.reference(Scope.universe.id, "client-restricted");
     const granted = await new TestAccess(database, world).replicateGrant(owner, token, [
-        { ...note.permission("read"), scope: spaceId, objectId: "one" },
+        { permission: note.permission("read"), scope: spaceId, objectId: "one" },
     ]);
     const restricted = await issuer.issue(
         {

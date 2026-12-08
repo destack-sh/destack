@@ -2,12 +2,7 @@ import { IconName } from "@destack/icon/name";
 import { Message } from "@destack/locale";
 import { ReasonDescription } from "@destack/error";
 import { schema, Version } from "@destack/schema";
-import {
-    GrantDeclaration,
-    PermissionReference,
-    PermissionScope,
-    type PermissionSet,
-} from "@destack/access";
+import { GrantDeclaration } from "@destack/access";
 import {
     defineKind,
     DeclarationName,
@@ -190,35 +185,21 @@ export const PackageDescription = Object.assign(packageDescription, {
     },
 
     /** List the permissions a package asks of a delegator with some capabilities enabled. */
-    asks(
+    asks<Delegator extends keyof GrantDeclaration>(
         description: Pick<schema.Infer<typeof packageDescription>, "permissions" | "capabilities">,
         enabled: readonly string[],
-        delegator: keyof GrantDeclaration,
-    ): PermissionSet {
-        // gather the package's set and each enabled capability's
-        const sets: PermissionSet[] = [
-            description.permissions[delegator] ?? {},
+        delegator: Delegator,
+    ): NonNullable<GrantDeclaration[Delegator]> {
+        // gather the package's declaration and each enabled capability's
+        const declarations: GrantDeclaration[] = [
+            description.permissions,
             ...Object.entries(description.capabilities)
                 .filter(([name]) => enabled.includes(name))
-                .map(([, capability]) => capability.permissions?.[delegator] ?? {}),
+                .map(([, capability]) => capability.permissions ?? {}),
         ];
 
         // merge them scope by scope, each permission once
-        return Object.fromEntries(
-            PermissionScope.options.flatMap((scope) => {
-                const merged = sets.flatMap((set) => set[scope] ?? []);
-                const once = merged.filter(
-                    (permission, index) =>
-                        merged.findIndex(
-                            (other) =>
-                                PermissionReference.key(other) ===
-                                PermissionReference.key(permission),
-                        ) === index,
-                );
-
-                return once.length === 0 ? [] : [[scope, once]];
-            }),
-        );
+        return GrantDeclaration.merge(declarations)[delegator] ?? {};
     },
 });
 /** A declared package: its API, objects, mounts, views and requested permissions. */

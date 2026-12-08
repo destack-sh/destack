@@ -77,7 +77,7 @@ test("reach protocol types only", async () => {
     const ledger = alice.connect(booksPackage, { scope: objects.scope }, ledgerPackage);
     const entries = await ledger.list(entry, { spaceId: objects.scope });
     const audits = await refusal(ledger.list(audit, { spaceId: objects.scope }));
-    const described = await ledger.describe();
+    const described = await ledger.types();
 
     // expect the entry, the audit refused as missing, and the entry described with the scope it lives in
     expect({

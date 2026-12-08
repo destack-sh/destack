@@ -40,7 +40,7 @@ import { RequestId, Scope, type Subject } from "@destack/sync";
 import { TestDatabase } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
-import { Identifier, nth, schema } from "@destack/schema";
+import { Identifier, nth, present, schema } from "@destack/schema";
 import { testCallKey } from "@destack/object/test";
 import { ChannelReplica, type BrowserTabWorker, DeviceElection } from "../client/browser.ts";
 import { type BrowserDevice } from "./browser.ts";
@@ -48,12 +48,12 @@ import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/br
 import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "../client/index.ts";
 import { DeviceReplica } from "./index.ts";
-import { ChannelRemote } from "../replica/channel.ts";
+import { ObjectChannel } from "../replica/channel.ts";
 import { ObjectStore, implementPackage } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
 import { draft, memo, memosPackage, panel, sticky, user } from "../../tests/fixture/local.ts";
-import { note, notebook } from "../test/note.ts";
+import { note, notebook, notesPackage } from "../test/note.ts";
 import { cycle, issue, milestone, team, trackerPackage } from "../test/tracker.ts";
 import objectPackage from "../package.ts";
 import { worldTelemetry } from "../test/world.ts";
@@ -173,7 +173,7 @@ test("query through the device", async () => {
 test("trace a create as one tree", async () => {
     // serve a device to a party on the tabs' channel, beside another tab's idle party
     const { simulation, environment, party, query } = await openParty();
-    const idle = new ChannelRemote(
+    const idle = new ObjectChannel(
         broadcastChannel("destack:notes", environment),
         RequestId.create(environment),
         environment,
@@ -322,6 +322,69 @@ test("open another scope over a party", async () => {
     );
 
     expect(names).toEqual(["Travel", "Work"]);
+});
+
+test("read described types through the device", async () => {
+    // open a device and a tab of local drafts
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { draft };
+    const caller = principal.user.reference("universe", alice);
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const election = openElection(
+        deviceWorker({
+            database: await deviceDatabase(objects, environment),
+            objects,
+            caller,
+            device: browser,
+            remote: (scope: string) => connection(alice).at(scope),
+            environment,
+        }),
+        environment,
+    );
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election,
+    });
+    onTestFinished(() => tab.$close());
+    await tab.$ready;
+
+    // declare the notes package's described types
+    const description = await tab.$describe();
+    const types = await description.types(notesPackage.id);
+    const type = present(types["note"], "the described note");
+
+    // open a tab of them over the first, and follow the notes
+    const notes = tab.$at(spaceId, types);
+    await notes.$ready;
+    const followed = present(notes["note"], "the notes").findMany().subscribe();
+    await followed.ready;
+    const before = await followed.read();
+
+    // create a note through its described type
+    await notes.$call(type, "create", { title: "Packing list" });
+    const after = await followed.read();
+    await followed.close();
+
+    // list the package's types, and read none first, then the created note
+    expect({
+        types: Object.keys(types).toSorted(),
+        isDescribed: type !== note,
+        before: before.map((row) => row["title"]),
+        after: after.map((row) => row["title"]),
+    }).toEqual({
+        types: ["edit", "note", "notebook"],
+        isDescribed: true,
+        before: [],
+        after: ["Packing list"],
+    });
 });
 
 test("ready space tabs after chains", async () => {
@@ -906,7 +969,7 @@ async function openParty() {
     );
 
     // join the tabs' channel as a party, querying the space through the device
-    const party = new ChannelRemote(
+    const party = new ObjectChannel(
         broadcastChannel("destack:notes", environment),
         RequestId.create(environment),
         environment,
@@ -919,6 +982,7 @@ async function openParty() {
     const query = ObjectCollection.each(source, objects, () => ({
         subject: undefined,
         scope: "space-1",
+        installation: undefined,
         moment: { now: environment.clock.now(), timeZone: "UTC" },
     }));
 

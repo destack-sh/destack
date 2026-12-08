@@ -457,13 +457,13 @@ test("share and narrow agents", async () => {
 
     // challenge an agent whose grant gives too little, and allow what it gives
     const agent = principal.installation.reference(spaceId, "assistant");
-    await delegate(agent, [{ ...task.permission("write"), scope: spaceId }]);
+    await delegate(agent, [{ permission: task.permission("write"), scope: spaceId }]);
     await expect(execute("get", { id: created.id })).rejects.toMatchObject({
         code: "FORBIDDEN",
         message: `'read' on task '${created.id}' is forbidden: outside grant '${grantId}'`,
         data: { grant: grantId, object: task.reference(spaceId, created.id) },
     });
-    await delegate(agent, [{ ...task.permission("read"), scope: spaceId }]);
+    await delegate(agent, [{ permission: task.permission("read"), scope: spaceId }]);
     expect((await execute("get", { id: created.id })).title).toBe("Ship the plan");
     const planned = Identifier.create("task", environment);
     expect(

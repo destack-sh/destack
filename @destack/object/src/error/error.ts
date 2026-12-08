@@ -112,6 +112,7 @@ export const ObjectError = defineErrorFamily({
         COMBINATION_REQUIRED: {},
         FIELD_REQUIRED: {},
         HOME_HANDLER_REQUIRED: {},
+        INSTALLATION_REQUIRED: {},
         LISTING_REQUIRED: {},
         PARENT_REQUIRED: {},
         PUSH_REQUIRED: {},

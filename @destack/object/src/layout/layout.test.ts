@@ -110,16 +110,19 @@ test("extend list queries", () => {
         board: task.viewed(board, query, {
             subject: undefined,
             scope: "space-1",
+            installation: undefined,
             moment: { now: 0, timeZone: "UTC" },
         }),
         list: task.viewed(list, query, {
             subject: undefined,
             scope: "space-1",
+            installation: undefined,
             moment: { now: 0, timeZone: "UTC" },
         }),
         nested: task.viewed({ ...list, hasNested: true }, query, {
             subject: undefined,
             scope: "space-1",
+            installation: undefined,
             moment: { now: 0, timeZone: "UTC" },
         }),
         calendar: ObjectLayout.query(

@@ -177,7 +177,12 @@ test("fill the page's task as the parent only", () => {
 
 test("offer link actions", () => {
     // read the link actions a selected task offers
-    const context = { subject: undefined, scope: "space-1", moment: { now: 0, timeZone: "UTC" } };
+    const context = {
+        subject: undefined,
+        scope: "space-1",
+        installation: undefined,
+        moment: { now: 0, timeZone: "UTC" },
+    };
     const row = { id: "task-1", scope: "space-1", title: "Design" };
     const offered = task
         .actions([row], [], context)

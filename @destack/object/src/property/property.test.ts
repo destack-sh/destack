@@ -324,7 +324,12 @@ test("set a property through its action", async () => {
     const row = { id: "deal-1", properties: { customer: "Acme" } };
 
     // read the deal's customer, then write a new one under its properties
-    const context = { subject: undefined, scope: "device-1", moment: { now: 0, timeZone: "UTC" } };
+    const context = {
+        subject: undefined,
+        scope: "device-1",
+        installation: undefined,
+        moment: { now: 0, timeZone: "UTC" },
+    };
     const calls = await call.calls(
         { values: { target, customer: "Initech" } },
         { context, read: async () => [row] },

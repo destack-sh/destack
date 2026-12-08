@@ -5,13 +5,13 @@ export {
     QUERIES_PUBLICATION,
     QueriesParameters,
     ObjectQueryInput,
-    storeProcedures,
+    objectStoreProcedures,
     PushResult,
     ApplyResult,
     PackageImplementationDescription,
     StoreDescription,
     ObjectTypeEntry,
-    type StoreProcedures,
+    type ObjectStoreProcedures,
     type ObjectPublication,
 } from "./replica.ts";
 

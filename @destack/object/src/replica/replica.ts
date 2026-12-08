@@ -253,7 +253,7 @@ export const ApplyResult = schema.object({
 export type ApplyResult = schema.Infer<typeof ApplyResult>;
 
 /** The procedures a client replica or a database replicating the served one uses. */
-export const storeProcedures = {
+export const objectStoreProcedures = {
     push: Procedure.of({
         package: DEFINING_PACKAGE,
         authentication: "identity",
@@ -382,7 +382,7 @@ export const storeProcedures = {
                 }),
             ]),
         ),
-    describeTypes: Procedure.of({
+    types: Procedure.of({
         package: DEFINING_PACKAGE,
         authentication: "public",
         permission: "rows",
@@ -400,7 +400,7 @@ export const storeProcedures = {
                 objects: schema.array(schema.jsonObject()),
             }),
         ),
-    describeBuild: Procedure.of({
+    declarations: Procedure.of({
         package: DEFINING_PACKAGE,
         authentication: "public",
         permission: "rows",
@@ -472,4 +472,4 @@ export const storeProcedures = {
 };
 
 /** The procedures a client replica or a database replicating the served one uses. */
-export type StoreProcedures = typeof storeProcedures;
+export type ObjectStoreProcedures = typeof objectStoreProcedures;

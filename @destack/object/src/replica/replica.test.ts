@@ -285,7 +285,7 @@ test("decide over relayed access", async () => {
                       principal.user.reference("universe", user),
                       token,
                       [document.permission("read"), document.permission("write")].map(
-                          (permission) => ({ ...permission, scope: restricted }),
+                          (permission) => ({ permission, scope: restricted }),
                       ),
                   );
         const context = userContext(
@@ -1032,7 +1032,7 @@ test("replicate grants into the space", async () => {
             spaceId,
             "installation-01996ab0-0000-7000-8000-0000000000b1",
         ),
-        [{ ...document.permission("read"), scope: spaceId }],
+        [{ permission: document.permission("read"), scope: spaceId }],
     );
     await access.replicateGrant(
         alice,
@@ -1040,7 +1040,7 @@ test("replicate grants into the space", async () => {
             otherSpaceId,
             "installation-01996ab0-0000-7000-8000-0000000000b2",
         ),
-        [{ ...document.permission("read"), scope: otherSpaceId }],
+        [{ permission: document.permission("read"), scope: otherSpaceId }],
     );
 
     // follow the space's replicas from home

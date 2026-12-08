@@ -65,6 +65,7 @@ const app = defineObject({
 const CONTEXT = {
     subject: undefined,
     scope: "space-1",
+    installation: undefined,
     moment: { now: Date.UTC(2026, 10, 19, 12), timeZone: "Europe/Vienna" },
 };
 

@@ -995,7 +995,7 @@ test("describe both packages", async () => {
     });
 
     // declare every type the store describes, the photo's image with its limits
-    const types = ObjectTypePool.of([]).declare(store.describeTypes());
+    const types = ObjectTypePool.of([]).declare(store.types());
     const described = present(
         types.find((type) => type.name === "photo"),
         "the described photo type",

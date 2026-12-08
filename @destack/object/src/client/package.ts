@@ -5,7 +5,7 @@ import { RetryAfter } from "../error/detail.ts";
 import { markCaptured } from "@destack/telemetry";
 import { OpenAPILink, type OpenAPILinkOptions } from "@orpc/openapi-client/fetch";
 import { ClientRetryPlugin } from "@orpc/client/plugins";
-import type { Client, ProcedureRouter } from "../procedure/index.ts";
+import type { ProcedureClient, ProcedureRouter } from "../procedure/index.ts";
 import { ProcedureMetadata } from "../procedure/procedure.ts";
 import { EDITION_HEADER, VERSION_HEADER } from "../procedure/procedure.ts";
 import { Edition } from "@destack/schema";
@@ -49,8 +49,8 @@ export function createClient<
     target: ClientTarget<Definition>,
     options: ClientOptions<Context>,
     environment: Environment,
-): Client<Definition, Context> {
-    return createORPCClient<Client<Definition, Context>>({
+): ProcedureClient<Definition, Context> {
+    return createORPCClient<ProcedureClient<Definition, Context>>({
         call: linkCall(target, options, environment),
     });
 }

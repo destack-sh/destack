@@ -61,7 +61,7 @@ test("check access under a grant", async () => {
     // check as alice, as bob, and as a token acting for alice under a grant to read the space
     const token = principal.client.reference(Scope.universe.id, "client-alice");
     const granted = await new TestAccess(storage.database, world).replicateGrant(alice, token, [
-        { ...space.permission("read"), scope: SPACE_ID },
+        { permission: space.permission("read"), scope: SPACE_ID },
     ]);
     const delegated = { actors: [token], grants: [granted] };
     const check = async (
@@ -440,7 +440,7 @@ test("act by installation delegation", async () => {
     const grant = await new TestAccess(database, world).replicateGrant(
         principal.space.reference(Scope.universe.id, spaceId),
         installation,
-        [probe.permission("read")],
+        [{ permission: probe.permission("read") }],
     );
 
     // refuse acting for the space without a grant, then act as the space with the installation acting
@@ -760,7 +760,7 @@ test("show private spaces to object readers", async () => {
     const granted = await new TestAccess(storage.database, world).replicateGrant(
         principal.user.reference("universe", users.alice),
         delegate,
-        [{ ...document.permission("write"), scope: spaceId }],
+        [{ permission: document.permission("write"), scope: spaceId }],
     );
     context = userContext(users.alice, spaceId, {
         environment: world,

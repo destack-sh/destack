@@ -215,9 +215,9 @@ test("let an agent act once approved", async () => {
     const scope = fixture.served.scope;
     const agent = agentOf(scope);
     const granted = await fixture.grant(alice, agent, [
-        { ...note.permission("read"), scope },
-        { ...note.permission("publish"), scope, mode: "approval" as const },
-        { ...changeRequest.permission("open"), scope },
+        { permission: note.permission("read"), scope },
+        { permission: note.permission("publish"), scope, mode: "approval" as const },
+        { permission: changeRequest.permission("open"), scope },
     ]);
     const acting = AccessContext.of(
         { ...Caller.of(alice), actors: [agent], grants: [granted] },
@@ -258,8 +258,8 @@ test("require step-up to approve", async () => {
     const scope = fixture.served.scope;
     const agent = agentOf(scope);
     const granted = await fixture.grant(alice, agent, [
-        { ...note.permission("archive"), scope },
-        { ...changeRequest.permission("open"), scope },
+        { permission: note.permission("archive"), scope },
+        { permission: changeRequest.permission("open"), scope },
     ]);
     const now = fixture.served.store.clock.now();
     const acting = AccessContext.of(
@@ -336,8 +336,8 @@ test("let an agent ask its delegator", async () => {
     const scope = fixture.served.scope;
     const agent = agentOf(scope);
     const granted = await fixture.grant(bob, agent, [
-        { ...note.permission("publish"), scope },
-        { ...changeRequest.permission("open"), scope },
+        { permission: note.permission("publish"), scope },
+        { permission: changeRequest.permission("open"), scope },
     ]);
     const acting = AccessContext.of(
         { ...Caller.of(bob), actors: [agent], grants: [granted] },
@@ -447,10 +447,10 @@ test("refuse delegator-only approvals", async () => {
     await fixture.bind(id, reviewed.id, bob);
     const agent = agentOf(scope);
     const granted = await fixture.grant(bob, agent, [
-        { ...note.permission("read"), scope },
-        { ...note.permission("publish"), scope },
-        { ...note.permission("approve"), scope },
-        { ...changeRequest.permission("open"), scope },
+        { permission: note.permission("read"), scope },
+        { permission: note.permission("publish"), scope },
+        { permission: note.permission("approve"), scope },
+        { permission: changeRequest.permission("open"), scope },
     ]);
     const acting = AccessContext.of(
         { ...Caller.of(bob), actors: [agent], grants: [granted] },
@@ -536,10 +536,10 @@ test("refuse agents deciding for delegators", async () => {
     const asking = await asked(fixture, change, bob);
     const agent = agentOf(scope);
     const granted = await fixture.grant(bob, agent, [
-        { ...note.permission("read"), scope },
-        { ...note.permission("approve"), scope },
-        { ...changeRequest.permission("approve"), scope },
-        { ...approval.permission("decide"), scope },
+        { permission: note.permission("read"), scope },
+        { permission: note.permission("approve"), scope },
+        { permission: changeRequest.permission("approve"), scope },
+        { permission: approval.permission("decide"), scope },
     ]);
     const acting = AccessContext.of(
         { ...Caller.of(bob), actors: [agent], grants: [granted] },

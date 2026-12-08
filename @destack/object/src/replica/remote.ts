@@ -11,7 +11,10 @@ import {
 import type { ObjectType } from "../object/object.ts";
 import { Failure } from "@destack/error";
 import { waitAborted, TaskGroup } from "@destack/environment";
-import type { ApplyResult, PushResult } from "./replica.ts";
+import type { ApplyResult, PushResult, StoreDescription } from "./replica.ts";
+import type { ObjectDescription } from "../object/description.ts";
+import type { Digest } from "@destack/schema";
+import type { graph, Kind } from "@destack/package";
 import { Observable } from "../client/observable.ts";
 
 /** The results of a mutation's calls, in call order. */
@@ -129,6 +132,20 @@ export interface ObjectRemote extends sync.Publisher {
         event: JsonValue,
         signer?: Signer,
     ) => Promise<void>;
+
+    /** Describe the store: the packages it serves, with their builds. */
+    readonly describe: (signal?: AbortSignal) => Promise<StoreDescription>;
+    /** Read a build's declarations of a kind. */
+    readonly declarations: (
+        build: Digest,
+        kind: Kind["identity"],
+        signal?: AbortSignal,
+    ) => Promise<graph.Declaration[]>;
+    /** Describe some object types the store serves, every one when given none. */
+    readonly types: (
+        types?: readonly sync.ObjectTypeReference[],
+        signal?: AbortSignal,
+    ) => Promise<ObjectDescription[]>;
 }
 
 /** A node another node follows and writes through. */
@@ -150,6 +167,9 @@ export const ObjectRemote = {
             apply: refuse,
             call: refuse,
             broadcast: refuse,
+            describe: refuse,
+            declarations: refuse,
+            types: refuse,
         };
     },
 
@@ -172,6 +192,9 @@ export const ObjectRemote = {
             apply: never,
             call: never,
             broadcast: never,
+            describe: never,
+            declarations: never,
+            types: never,
         };
     },
 

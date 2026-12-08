@@ -204,8 +204,27 @@ export class MethodContext<
         return {
             subject: { packageId, type, scope, id },
             scope: this.scope,
+            installation: this.#installation,
             moment: { now: caller.now, timeZone: this.environment.timeZone },
         };
+    }
+
+    /** The installation serving the call's type, if any. */
+    get #installation(): string | undefined {
+        const location = this.#location;
+
+        // read the store's installation of the type
+        if (location.kind === "store" && !location.isPredicted) {
+            return location.store.implementation(this.object).server?.installation;
+        }
+        // read the sandbox's installation
+        else if (location.kind === "sandbox") {
+            return location.server.installation;
+        }
+        // predict outside any installation
+        else {
+            return undefined;
+        }
     }
 
     /** Run calls in this call's transaction as a caller, returning each result in order. */

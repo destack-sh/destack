@@ -108,7 +108,12 @@ test("group by reference", async () => {
     const before = titled(groups);
 
     // title each group: none, then each list by its name
-    const context = { subject: undefined, scope: "space-1", moment: { now: 0, timeZone: "UTC" } };
+    const context = {
+        subject: undefined,
+        scope: "space-1",
+        installation: undefined,
+        moment: { now: 0, timeZone: "UTC" },
+    };
     const localization = Localization.of(SOURCE_LOCALE, []);
     const titles = groups.map(
         (group) => Choice.group(task, view, group, context, localization).title,

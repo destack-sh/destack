@@ -30,6 +30,7 @@ import {
     creating,
     current,
     defineVariable,
+    installation,
     me,
     type ObjectInput,
     picked,
@@ -60,6 +61,7 @@ const PERSON: ActionContext & { readonly subject: ObjectReference } = {
         "user-019f7480-0000-7000-8000-000000000002",
     ),
     scope: "device-1",
+    installation: undefined,
     moment: { now: 1_767_268_800_000, timeZone: "UTC" },
 };
 
@@ -628,6 +630,7 @@ test("offer available actions", () => {
             .actions(rows, [escalate], {
                 subject: undefined,
                 scope: "space-1",
+                installation: undefined,
                 moment: { now: 0, timeZone: "UTC" },
             })
             .map((each) => each.name);
@@ -1165,6 +1168,17 @@ test("read variables by name", async () => {
         resolved: { values: { source }, initial: { status: "closed" }, asked: [] },
         calls: [{ scope: undefined, input: { status: "closed", name: "Atlas" } }],
     });
+});
+
+test("read the installation an action runs through", () => {
+    // read it where an installation runs the action, and refuse it outside one
+    const through = { ...PERSON, installation: "installation-1" };
+
+    expect(ActionContext.read(through, "installation")).toBe("installation-1");
+    expect(() => ActionContext.read(PERSON, "installation")).toThrow(
+        "installation is required: variable 'installation' runs outside an installation",
+    );
+    expect(installation.placeholder).toBe("installation");
 });
 
 test("roundtrip removal and asks", () => {

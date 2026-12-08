@@ -81,7 +81,7 @@ async function delegated(
     const granted = await new TestAccess(database, environment).replicateGrant(
         space,
         installation,
-        permissions.map((name) => person.permission(name)),
+        permissions.map((name) => ({ permission: person.permission(name) })),
         environment.clock.now(),
         GRANT_ID,
     );

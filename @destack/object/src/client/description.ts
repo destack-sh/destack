@@ -1,16 +1,12 @@
-import { type graph, Kind } from "@destack/package";
-import { type Digest, present, type schema } from "@destack/schema";
+import { type graph, Kind, type PackageId } from "@destack/package";
+import { type Digest, nth, present, type schema } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
 import { Action } from "../declare/action.ts";
 import { ACTION_KIND } from "../declare/description.ts";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import type { ObjectType } from "../object/object.ts";
-import type { Client } from "../procedure/index.ts";
-import type {
-    PackageImplementationDescription,
-    StoreDescription,
-    StoreProcedures,
-} from "../replica/replica.ts";
+import type { ObjectRemote } from "../replica/remote.ts";
+import type { PackageImplementationDescription, StoreDescription } from "../replica/replica.ts";
 
 /** What a store serves, as it describes itself: its packages, types and declarations. */
 export class ObjectStoreDescription {
@@ -21,35 +17,32 @@ export class ObjectStoreDescription {
     /** The object types declared so far: the ones its reader knew and the ones used since. */
     readonly pool: ObjectTypePool;
 
-    /** The store describing types and builds on their first use, absent among known types alone. */
-    readonly #store: Pick<Client<StoreProcedures>, "describeTypes" | "describeBuild"> | undefined;
+    /** The remote describing unknown types and builds. */
+    readonly #remote: Pick<ObjectRemote, "declarations" | "types"> | undefined;
     /** The declarations of each build read so far, by its digest and their kind. */
     readonly #builds = new Map<string, Promise<readonly graph.Declaration[]>>();
 
-    /** Set a store's description, the known types and the store describing the rest. */
+    /** Set a store's description, the known types and the remote describing the rest. */
     constructor(
         description: StoreDescription,
         pool: ObjectTypePool,
-        store?: Pick<Client<StoreProcedures>, "describeTypes" | "describeBuild">,
+        remote?: Pick<ObjectRemote, "declarations" | "types">,
     ) {
         // set the description, the types and where the others come from
         this.digest = description.digest;
         this.packages = description.packages;
         this.pool = pool;
-        this.#store = store;
+        this.#remote = remote;
     }
 
-    /** List what a store serves: its packages with their builds and their types' entries. */
+    /** Describe what a remote's store serves. */
     static async read(
-        store: Client<StoreProcedures>,
+        remote: Pick<ObjectRemote, "describe" | "declarations" | "types">,
         known: readonly ObjectType[] = [],
     ): Promise<ObjectStoreDescription> {
-        const described = await store.describe({});
-        if (described.kind === "current") {
-            throw new TypeError("store answers a description as current without one asked");
-        }
+        const described = await remote.describe();
 
-        return new ObjectStoreDescription(described.description, ObjectTypePool.of(known), store);
+        return new ObjectStoreDescription(described, ObjectTypePool.of(known), remote);
     }
 
     /** Declare a listed type on its first use: a known one, else as the store describes it. */
@@ -63,14 +56,29 @@ export class ObjectStoreDescription {
         }
 
         // describe it with the types it refers to, and declare the ones the reader lacks
-        const store = present(this.#store, `the store describing ${type}`);
-        const { objects } = await store.describeTypes({ types: [{ packageId, type }] });
-        const unknown = objects
-            .map((object) => ObjectDescription.parse(object))
-            .filter((each) => !this.pool.objects.has(ObjectDescription.key(each)));
+        const remote = present(this.#remote, `the remote describing ${type}`);
+        const described = await remote.types([{ packageId, type }]);
+        const unknown = described.filter(
+            (each) => !this.pool.objects.has(ObjectDescription.key(each)),
+        );
         this.pool.declare(unknown);
 
         return present(this.pool.objects.get(key), `the type ${type} of ${packageId}`);
+    }
+
+    /** Declare the types a package lists, by name. */
+    async types(packageId: PackageId): Promise<Record<string, ObjectType>> {
+        // take the package's own listed types
+        const listed = this.packages
+            .filter((each) => each.packageId === packageId)
+            .flatMap((each) => each.types)
+            .filter((entry) => entry.packageId === packageId);
+        const names = [...new Set(listed.map((entry) => entry.type))];
+
+        // declare each on its first use
+        const types = await Promise.all(names.map((type) => this.type({ packageId, type })));
+
+        return Object.fromEntries(names.map((name, index) => [name, nth(types, index)]));
     }
 
     /** Select a package's declarations of a kind from its build, read by the kind's schema. */
@@ -84,10 +92,8 @@ export class ObjectStoreDescription {
         const key = `${build} ${Kind.key(identity.kindPackageId, identity.kind)}`;
         let read = this.#builds.get(key);
         if (read === undefined) {
-            const store = present(this.#store, `the store describing build ${build}`);
-            read = store
-                .describeBuild({ build, ...identity })
-                .then(({ declarations }) => declarations);
+            const remote = present(this.#remote, `the remote describing build ${build}`);
+            read = remote.declarations(build, identity);
             this.#builds.set(key, read);
         }
 

@@ -5,7 +5,7 @@ import { schema, Version } from "@destack/schema";
 import { Exchange } from "@destack/access/token";
 import { createClient } from "../client/package.ts";
 import type { Environment } from "@destack/environment";
-import type { Client, ProcedureRouter } from "../procedure/index.ts";
+import type { ProcedureClient, ProcedureRouter } from "../procedure/index.ts";
 import type { Package } from "./package.ts";
 
 /** The provider code of installation bindings, connecting over HTTP through the host's egress. */
@@ -44,7 +44,10 @@ export type InstallationBindingDescription = schema.Infer<typeof InstallationKin
 /** A dependency on an installation of a package, bound to a typed client of its endpoint. */
 export class InstallationBinding<
     Router extends ProcedureRouter = ProcedureRouter,
-> extends ResourceDeclaration<Client<Router, BindingContext>, typeof InstallationBindingSpec> {
+> extends ResourceDeclaration<
+    ProcedureClient<Router, BindingContext>,
+    typeof InstallationBindingSpec
+> {
     /** The package the client calls. */
     readonly handle: Package & { readonly router: Router };
 
@@ -65,7 +68,7 @@ export class InstallationBinding<
 
     /** The HTTP connector. */
     override get connectors(): {
-        readonly http: Connector<Client<Router, BindingContext>>;
+        readonly http: Connector<ProcedureClient<Router, BindingContext>>;
     } {
         return {
             http: {

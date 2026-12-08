@@ -1,3 +1,4 @@
+import { ObjectStoreDescription } from "./description.ts";
 import { type JsonObject, schema } from "@destack/schema";
 import { broadcastChannel } from "@destack/db/channel";
 import { type Environment, waitAborted } from "@destack/environment";
@@ -15,7 +16,7 @@ import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
-import { ChannelRemote } from "../replica/channel.ts";
+import { ObjectChannel } from "../replica/channel.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
 import type { Observable } from "./observable.ts";
 import type {} from "@destack/package/import-meta";
@@ -52,7 +53,7 @@ export class ChannelReplica<
     /** Settles once the device has the caller's access rows, or refuses with why not. */
     readonly $ready: Promise<void>;
     /** The device the tab reads and writes through, as a party sharing the page's one channel. */
-    readonly #remote: ChannelRemote;
+    readonly #remote: ObjectChannel;
     /** The page's election of the device. */
     readonly #election: DeviceElection;
     /** The tab that joined the channel, which leaves it, absent for that tab itself. */
@@ -72,7 +73,7 @@ export class ChannelReplica<
 
     /** Read and write one scope through the device on a channel. */
     private constructor(
-        remote: ChannelRemote,
+        remote: ObjectChannel,
         options: {
             readonly objects: Objects;
             readonly scope: string;
@@ -100,8 +101,20 @@ export class ChannelReplica<
         };
         this.$undoStack = remote.undoStack(options.scope);
 
+        // open the types the base tab lacks at the device, before any read
+        const lacking = this.$objects.filter(
+            (object) => base?.$objects.some((held) => held.same(object)) === false,
+        );
+        const opened =
+            lacking.length === 0
+                ? Promise.resolve()
+                : remote.open(
+                      options.scope,
+                      this.$objects.map((object) => object.typeReference),
+                  );
+
         // be ready once the device has the scope's access rows, refusing once the election fails
-        const ready = remote.ready(options.scope);
+        const ready = opened.then(() => remote.ready(options.scope));
         this.$ready = Promise.race([ready, options.election.failed]);
         this.$ready.catch(() => {});
 
@@ -132,7 +145,7 @@ export class ChannelReplica<
         // join the device's channel as one party
         const { environment } = options;
         const channel = broadcastChannel(`destack:${options.name}`, environment);
-        const remote = new ChannelRemote(channel, RequestId.create(environment), environment);
+        const remote = new ObjectChannel(channel, RequestId.create(environment), environment);
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the constructor defines each key's collection
         return new ChannelReplica(remote, options) as ChannelReplica<Objects> &
@@ -206,6 +219,11 @@ export class ChannelReplica<
         permission: PermissionOf<Object>,
     ): Promise<boolean> {
         return this.#remote.check(this.$scope, object, id, permission);
+    }
+
+    /** Describe what the machine serves. */
+    async $describe(): Promise<ObjectStoreDescription> {
+        return await ObjectStoreDescription.read(this.#remote, this.$objects);
     }
 
     /** Open another scope's tab over this one's party on the device's channel. */

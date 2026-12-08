@@ -81,9 +81,11 @@ export const ObjectReplica = {
     context(replica: Pick<ObjectReplica, "$caller" | "$scope" | "$environment">): ActionContext {
         const { packageId, type, scope, id } = replica.$caller;
 
+        // read outside any installation: a scope's replica serves every app
         return {
             subject: { packageId, type, scope, id },
             scope: replica.$scope,
+            installation: undefined,
             moment: Moment.of(replica.$environment),
         };
     },

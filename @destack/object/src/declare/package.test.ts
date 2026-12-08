@@ -187,7 +187,9 @@ test("grant view users their types", () => {
     const unviewed = definePackage({ ...testIdentity, objects: [readable] });
 
     // grant the viewed package's people its notes, and the saved views and properties of lists
-    const presented = [objectView, property].flatMap((type) => type.permissionSet.space ?? []);
+    const presented = [objectView, property].flatMap((type) =>
+        type.grantable.map((name) => type.policy.permission(name)),
+    );
     expect([viewed.permissions, unviewed.permissions]).toEqual([
         { user: { space: [read, ...presented] } },
         {},

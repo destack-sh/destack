@@ -3,7 +3,14 @@ import type * as sync from "@destack/sync";
 import { Failure } from "@destack/error";
 import { Subject, SyncError } from "@destack/sync";
 import { Bearer } from "@destack/access/token";
-import { type Identifier, type JsonObject, type JsonValue, present, schema } from "@destack/schema";
+import {
+    type Digest,
+    type Identifier,
+    type JsonObject,
+    type JsonValue,
+    present,
+    schema,
+} from "@destack/schema";
 import {
     abortable,
     BearerProtocol,
@@ -33,7 +40,7 @@ import { MAX_PAGE_LIMIT } from "../method/page.ts";
 import { Method } from "../method/method.ts";
 import { ObjectDescription } from "../object/description.ts";
 import type { ObjectType } from "../object/object.ts";
-import type { Client } from "../procedure/index.ts";
+import type { ProcedureClient } from "../procedure/index.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { procedureHeaders } from "../client/package.ts";
 import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
@@ -43,9 +50,11 @@ import {
     type ObjectQueryInput,
     type PushResult,
     type ApplyResult,
-    storeProcedures,
-    type StoreProcedures,
+    objectStoreProcedures,
+    type StoreDescription,
+    type ObjectStoreProcedures,
 } from "./replica.ts";
+import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
 
 /** The path of a store's connection, below the package serving the store. */
@@ -79,7 +88,7 @@ const ListPage = schema.looseObject({
 });
 
 /** The store procedures a connection calls, as one router. */
-const STORE_ROUTER = { store: storeProcedures };
+const STORE_ROUTER = { store: objectStoreProcedures };
 
 /** One socket a connection opened, with the peer numbering its calls. */
 interface Opened {
@@ -174,7 +183,7 @@ export class ObjectConnection implements ObjectRemote {
     }
 
     /** The store procedures over the socket. */
-    get store(): Client<StoreProcedures> {
+    get store(): ProcedureClient<ObjectStoreProcedures> {
         return this.#socket.store;
     }
 
@@ -338,8 +347,36 @@ export class ObjectConnection implements ObjectRemote {
         await this.#call((store) => store.broadcast({ scope, object, event }));
     }
 
+    /** Describe the store serving the scope: its packages with their builds. */
+    async describe(signal?: AbortSignal): Promise<StoreDescription> {
+        const described = await this.#call((store) =>
+            store.describe({}, signal === undefined ? {} : { signal }),
+        );
+        if (described.kind === "current") {
+            throw new TypeError("store answers a description as current without one asked");
+        }
+
+        return described.description;
+    }
+
+    /** Read a build's declarations of a kind at the store serving the scope. */
+    async declarations(
+        build: Digest,
+        kind: Kind["identity"],
+        signal?: AbortSignal,
+    ): Promise<graph.Declaration[]> {
+        const { declarations } = await this.#call((store) =>
+            store.declarations({ build, ...kind }, signal === undefined ? {} : { signal }),
+        );
+
+        return declarations;
+    }
+
     /** Describe object types the store knows, every served one when given none. */
-    async describe(types?: readonly sync.ObjectTypeReference[]): Promise<ObjectDescription[]> {
+    async types(
+        types?: readonly sync.ObjectTypeReference[],
+        signal?: AbortSignal,
+    ): Promise<ObjectDescription[]> {
         // ask nothing for an empty list
         if (types?.length === 0) {
             return [];
@@ -347,7 +384,10 @@ export class ObjectConnection implements ObjectRemote {
 
         // describe them at the store serving the scope
         const { objects } = await this.#call((store) =>
-            store.describeTypes(types === undefined ? {} : { types: [...types] }),
+            store.types(
+                types === undefined ? {} : { types: [...types] },
+                signal === undefined ? {} : { signal },
+            ),
         );
 
         return objects.map((object) => ObjectDescription.parse(object));
@@ -428,7 +468,9 @@ export class ObjectConnection implements ObjectRemote {
     }
 
     /** Call the store serving the scope, at its machine's own socket once the scope moved. */
-    async #call<Value>(send: (store: Client<StoreProcedures>) => Promise<Value>): Promise<Value> {
+    async #call<Value>(
+        send: (store: ProcedureClient<ObjectStoreProcedures>) => Promise<Value>,
+    ): Promise<Value> {
         try {
             return await this.#socket.call(send);
         } catch (error) {
@@ -467,7 +509,7 @@ export class ObjectConnection implements ObjectRemote {
 /** One socket to a store, opened at the first call and again at the next after it drops. */
 class ObjectConnectionSocket {
     /** The store procedures over the socket. */
-    readonly store: Client<StoreProcedures>;
+    readonly store: ProcedureClient<ObjectStoreProcedures>;
     /** Whether a socket is open: connecting before the first, then as the last one went. */
     readonly connection = new Observable<ObjectConnectionState>("connecting");
     /** How the socket opens. */
@@ -488,7 +530,7 @@ class ObjectConnectionSocket {
         this.#locate = locate;
         const link = this.#link();
         const traced = traceCalls("client", "orpc", options.environment);
-        const client = createORPCClient<Client<typeof STORE_ROUTER>>({
+        const client = createORPCClient<ProcedureClient<typeof STORE_ROUTER>>({
             call: (path, input, call) => traced(path, () => link.call(path, input, call)),
         });
         this.store = client.store;
@@ -546,7 +588,9 @@ class ObjectConnectionSocket {
     }
 
     /** Call the store, again once the caller resolved a refusal. */
-    async call<Value>(send: (store: Client<StoreProcedures>) => Promise<Value>): Promise<Value> {
+    async call<Value>(
+        send: (store: ProcedureClient<ObjectStoreProcedures>) => Promise<Value>,
+    ): Promise<Value> {
         try {
             return await send(this.store);
         } catch (error) {

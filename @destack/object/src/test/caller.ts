@@ -10,7 +10,7 @@ import {
     type ClientTarget,
     createClient,
 } from "../client/package.ts";
-import type { Client, ProcedureRouter } from "../procedure/index.ts";
+import type { ProcedureClient, ProcedureRouter } from "../procedure/index.ts";
 import { ObjectCollection } from "../client/collection.ts";
 import type { Package } from "../declare/package.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -114,7 +114,7 @@ export class TestCaller {
     procedures<Definition extends ProcedureRouter>(
         handle: Package & ClientTarget<Definition>,
         implementer: Package = handle,
-    ): Client<Definition> {
+    ): ProcedureClient<Definition> {
         return createClient(handle, this.endpoint(implementer), this.#scope.environment);
     }
 

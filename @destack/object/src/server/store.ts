@@ -7,7 +7,7 @@ import { CLIENT_HEAD_HEADER, ROUTE_HEADER } from "../workload/start.ts";
 import type { BlobStorage } from "@destack/resource";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { CallError } from "../error/call.ts";
-import { PackageVersion, type PackageId } from "@destack/package";
+import { type graph, type Kind, PackageVersion, type PackageId } from "@destack/package";
 import {
     type BuildReader,
     BuildManifest,
@@ -124,10 +124,10 @@ import {
     QUERIES_PUBLICATION,
     QueriesParameters,
     WriterId,
-    storeProcedures,
+    objectStoreProcedures,
     type PushResult,
     type ApplyResult,
-    type StoreProcedures,
+    type ObjectStoreProcedures,
     type StoreDescription,
     ObjectTypeEntry,
     ObjectQueryInput,
@@ -1500,8 +1500,33 @@ export class ObjectStore {
         return chosen;
     }
 
+    /** Read a build's declarations of a kind, refusing an unlisted build. */
+    async declarations(
+        build: Digest,
+        kind: Kind["identity"],
+        protocol?: string,
+    ): Promise<graph.Declaration[]> {
+        // read a build the description lists, refusing any other
+        const described = await this.describe(protocol);
+        const isListed = described.packages.some((each) => each.build === build);
+        const reader = isListed
+            ? await this.#builds().then((builds) => builds.get(build))
+            : undefined;
+        if (reader === undefined) {
+            throw ObjectError.of("BUILD_NOT_FOUND", `build '${build}' not found`);
+        }
+
+        // keep its declarations of the kind
+        const declarations = await reader.declarations();
+
+        return declarations.filter(
+            (declared) =>
+                declared.kind === kind.kind && declared.kindPackageId === kind.kindPackageId,
+        );
+    }
+
     /** Describe known types and every type they refer to, every served one when given none. */
-    describeTypes(types?: readonly ObjectTypeReference[]): ObjectDescription[] {
+    types(types?: readonly ObjectTypeReference[]): ObjectDescription[] {
         // index the known types and every type their descriptions mention
         const known = new Map<string, ObjectType>();
         const pendingTypes = this.known.filter((declaration) => declaration instanceof ObjectType);
@@ -1666,6 +1691,10 @@ export class ObjectStore {
                         await remote.broadcast(scope, object, event);
                     }
                 }),
+            describe: () => traced(["describe"], () => this.describe()),
+            declarations: (build, kind) =>
+                traced(["declarations"], () => this.declarations(build, kind)),
+            types: (types) => traced(["types"], async () => this.types(types)),
         };
     }
 
@@ -2143,8 +2172,8 @@ export class ObjectStore {
     }
 
     /** Route the store procedures a connection calls. */
-    procedures(): Router<StoreProcedures, RequestContext> {
-        const store = implement(storeProcedures).$context<RequestContext>();
+    procedures(): Router<ObjectStoreProcedures, RequestContext> {
+        const store = implement(objectStoreProcedures).$context<RequestContext>();
 
         return store.router({
             push: store.push.handler(async ({ input, context }) => {
@@ -2230,39 +2259,25 @@ export class ObjectStore {
                     ? { kind: "current" as const }
                     : { kind: "changed" as const, description: described };
             }),
-            describeBuild: store.describeBuild.handler(async ({ input, context }) => {
-                // read a build the caller's description lists, refusing any other
-                const described = await this.describe(this.#protocol(context));
-                const isListed = described.packages.some((each) => each.build === input.build);
-                const build = isListed
-                    ? await this.#builds().then((builds) => builds.get(input.build))
-                    : undefined;
-                if (build === undefined) {
-                    throw ObjectError.of("BUILD_NOT_FOUND", `build '${input.build}' not found`);
-                }
-
-                // answer its declarations of the asked kind
-                const declarations = await build.declarations();
+            declarations: store.declarations.handler(async ({ input, context }) => {
+                // answer the build's declarations of the asked kind
+                const { build, ...kind } = input;
 
                 return {
-                    declarations: declarations.filter(
-                        (declared) =>
-                            declared.kind === input.kind &&
-                            declared.kindPackageId === input.kindPackageId,
-                    ),
+                    declarations: await this.declarations(build, kind, this.#protocol(context)),
                 };
             }),
-            describeTypes: store.describeTypes.handler(({ input, context }) => {
+            types: store.types.handler(({ input, context }) => {
                 // describe every type, or a protocol's alone to a caller connected through it
                 const protocol = this.#protocol(context);
                 if (protocol === undefined) {
-                    return { objects: this.describeTypes(input.types) };
+                    return { objects: this.types(input.types) };
                 }
                 const reached = (
                     input.types ?? this.#catalog.declared.map((type) => type.typeReference)
                 ).filter((type) => type.packageId === protocol);
 
-                return { objects: this.describeTypes(reached) };
+                return { objects: this.types(reached) };
             }),
             resolve: store.resolve.handler(async ({ input, context }) => {
                 const [first, ...rest] = input.path;

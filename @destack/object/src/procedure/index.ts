@@ -5,7 +5,7 @@ export { eventIterator } from "@orpc/contract";
 
 export type {
     AnyContractRouter as ProcedureRouter,
-    ContractRouterClient as Client,
+    ContractRouterClient as ProcedureClient,
     Route,
 } from "@orpc/contract";
 export * from "./bookmark.ts";

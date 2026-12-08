@@ -448,8 +448,8 @@ test("limit one-method grants", async () => {
         principal.user.reference("universe", users.alice),
         token,
         [
-            { ...team.permission("update"), scope: spaceId, method: "create" },
-            { ...team.permission("read"), scope: spaceId, method: "create" },
+            { permission: team.permission("update"), scope: spaceId, method: "create" },
+            { permission: team.permission("read"), scope: spaceId, method: "create" },
         ],
     );
     const granted = userContext(users.alice, spaceId, {
