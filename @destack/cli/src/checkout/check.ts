@@ -72,9 +72,10 @@ export const testCommand: CommandBody = {
         },
         list: { type: "boolean", description: "List the tests instead of running them" },
         watch: { type: "boolean", description: "Run the tests again on each change" },
-        show: {
+        open: {
             type: "boolean",
-            description: "Show the scenarios' pages in a headed browser, which stay open",
+            description:
+                "Keep the run up, playing again on each change, and print where its pages answer",
         },
         observe: {
             type: "string",
@@ -121,7 +122,7 @@ export const testCommand: CommandBody = {
             isUpdating: options["update"] === true,
             ...(typeof options["grep"] === "string" ? { grep: options["grep"] } : {}),
             isWatching: options["watch"] === true,
-            isShowing: options["show"] === true,
+            isOpen: options["open"] === true,
             ...(typeof options["observe"] === "string"
                 ? { observe: options["observe"].split(",") }
                 : {}),
@@ -136,12 +137,12 @@ export const testCommand: CommandBody = {
     },
 };
 
-/** Read the space a test run plays its view scenarios in, none for a preview. */
+/** Read the space a test run plays its view scenarios in, none for a memory space. */
 function testSpace(
     options: Readonly<Record<string, unknown>>,
     name: string | undefined,
 ): { readonly space?: string } {
-    // play in a preview without a universe
+    // play in a memory space without a universe
     if (options["universe"] === undefined) {
         return {};
     }
