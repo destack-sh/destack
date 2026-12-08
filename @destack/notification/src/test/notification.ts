@@ -556,6 +556,7 @@ export class TestNotification implements AsyncDisposable {
                 subject: space.owner.subject,
                 scope: space.id,
                 moment: { now: this.clock.now(), timeZone: "UTC" },
+                installation: undefined,
             }),
         ).notification.findMany({ with: { notice: true } });
 
