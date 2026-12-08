@@ -8,14 +8,14 @@ import {
     type PackageOutput,
     parseImports,
 } from "@destack/package/manifest";
-import { type Digest, found, present } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { Digest, found, present, toJsonShape } from "@destack/schema";
+import { expect, refusal, test } from "@destack/test";
 import { join } from "node:path";
 import { BuildLayer } from "@destack/package/manifest";
 import { LocalBuildStore } from "../store/local.ts";
 import type { BuildStore } from "../store/store.ts";
 import { TestBuildStore, testSimulation } from "../test/index.ts";
-import { Bundle, type BundleRuntime } from "./bundle.ts";
+import { Bundle, BUNDLE_FORMAT, BundleForm, type BundleRuntime } from "./bundle.ts";
 import { Linker } from "./link.ts";
 
 /** The app the tests link over a platform. */
@@ -254,6 +254,17 @@ function fields(bundle: Bundle) {
     };
 }
 
+test("digest the bundle's form beside its format", async () => {
+    // pin the shape's digest beside its tag: a changed shape takes a raised number and a new digest
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    expect(await BUNDLE_FORMAT.describe(toJsonShape(BundleForm), crypto)).toEqual({
+        format: "destack.build.bundle/7",
+        oldest: 7,
+        digest: "bab65dd98aff4e1db2c4b0fb1f7f14c958779a3b14167762ab138cabbe5ed5e6",
+    });
+});
+
 test("link an app over the platform", async () => {
     // link a platform, then an app that imports from it
     await using simulation = testSimulation();
@@ -491,6 +502,30 @@ test("read a stored bundle back whole", async () => {
         stylesheet: ".view { color: red; }\n",
         stylesheets: [[stylesheet], [stylesheet]],
     });
+});
+
+test("refuse an attached bundle of an older format", async () => {
+    // attach a linked platform's form as the older format would have stored it
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const image = await platform(store, VIEW, crypto);
+    const linked = await new Linker(store).link("browser", [image], []);
+    const form = BundleForm.parse(
+        JSON.parse(new TextDecoder().decode(await store.bytes(linked.digest))),
+    );
+    const older = `destack.build.bundle/${BUNDLE_FORMAT.current - 1}`;
+    const bytes = new TextEncoder().encode(JSON.stringify({ ...form, format: older }));
+    const path = `bundle/${BUNDLE_FORMAT.current - 1}/${linked.digest}/bundle.json`;
+    await store.attachBytes(image, [{ path, bytes, mediaType: "application/json" }]);
+
+    // expect the format's refusal, where an unread directory would report no bundle
+    const digest = await Digest.of(bytes, crypto);
+    const range = `this reads 'destack.build.bundle/${BUNDLE_FORMAT.oldest}' to '${BUNDLE_FORMAT.tag}'`;
+    expect((await refusal(Bundle.attached(image, store))).slice(1)).toEqual([
+        "BUNDLE_INVALID",
+        `bundle '${digest}' is invalid: 'format: format '${older}' is not supported: ${range}'`,
+    ]);
 });
 
 test("link again only when browser code changes", async () => {

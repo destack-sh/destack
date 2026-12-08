@@ -314,7 +314,7 @@ class Link {
         const below = this.below.map((bundle) => bundle.digest);
 
         return await Digest.json(
-            { format: BUNDLE_FORMAT, runtime: this.runtime, below, read },
+            { format: BUNDLE_FORMAT.tag, runtime: this.runtime, below, read },
             this.store.environment.crypto,
         );
     }

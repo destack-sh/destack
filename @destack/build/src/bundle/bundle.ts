@@ -1,6 +1,6 @@
 import { MediaType, PackageFile } from "@destack/package/file";
 import { BuildManifest, parseImports } from "@destack/package/manifest";
-import { canonicalize, Digest, type DigestCrypto, present, schema } from "@destack/schema";
+import { canonicalize, Digest, type DigestCrypto, Format, present, schema } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
 import { BuildObject } from "../store/object.ts";
 import type { BuildStore } from "../store/store.ts";
@@ -8,8 +8,8 @@ import type { BuildStore } from "../store/store.ts";
 /** The file name of a chunk or its source map. */
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 
-/** The bundle format, bumped when linking or Rolldown changes. */
-export const BUNDLE_FORMAT = 6;
+/** The format of a bundle, raised when linking or Rolldown changes. */
+export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 7, oldest: 7 });
 
 /** The runtimes whose code links into bundles. */
 export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
@@ -21,7 +21,7 @@ export const WHOLE_MODULE = "*";
 const BUNDLES_DIRECTORY = "bundle/";
 
 /** The directory of this format's attached bundles. */
-const BUNDLE_DIRECTORY = `${BUNDLES_DIRECTORY}${String(BUNDLE_FORMAT)}/`;
+const BUNDLE_DIRECTORY = `${BUNDLES_DIRECTORY}${String(BUNDLE_FORMAT.current)}/`;
 
 /** The form's file name in a bundle directory. */
 const FORM_FILE = "bundle.json";
@@ -29,8 +29,11 @@ const FORM_FILE = "bundle.json";
 /** The base URL of chunk imports. */
 const CHUNK_BASE = "file:///";
 
-/** The path of an attached bundle's form. */
-const ATTACHED_FORM = new RegExp(`^${BUNDLE_DIRECTORY}[0-9a-f]{64}/bundle\\.json$`, "u");
+/** The path of an attached bundle's form in any format, so a form of another format is refused. */
+const ATTACHED_FORM = new RegExp(
+    `^${BUNDLES_DIRECTORY}(?:0|[1-9]\\d*)/[0-9a-f]{64}/bundle\\.json$`,
+    "u",
+);
 
 /** The placeholder for an own-chunk import while digesting. */
 const CHUNK_PLACEHOLDER = '"\0chunk"';
@@ -50,7 +53,9 @@ const entry = schema.object({
 });
 
 /** A bundle's stored form. */
-const form = schema.object({
+export const BundleForm = schema.object({
+    /** The form's format. */
+    format: BUNDLE_FORMAT.field(),
     /** The runtime of its code. */
     runtime: schema.enum(BUNDLE_RUNTIMES),
     /** The images it links. */
@@ -71,7 +76,7 @@ const form = schema.object({
 });
 
 /** A bundle's stored form. */
-type BundleForm = schema.Infer<typeof form>;
+export type BundleForm = schema.Infer<typeof BundleForm>;
 
 /** A runtime whose code links into bundles. */
 export type BundleRuntime = (typeof BUNDLE_RUNTIMES)[number];
@@ -137,7 +142,10 @@ export class Bundle {
         crypto: DigestCrypto,
     ): Promise<string> {
         const { runtime, images, below } = fields;
-        const digest = await Digest.json({ format: BUNDLE_FORMAT, runtime, images, below }, crypto);
+        const digest = await Digest.json(
+            { format: BUNDLE_FORMAT.tag, runtime, images, below },
+            crypto,
+        );
 
         return `${BUNDLE_DIRECTORY}${digest}/`;
     }
@@ -692,9 +700,23 @@ export class Bundle {
 
     /** Read a stored bundle's form by its digest. */
     static async #stored(digest: Digest, store: BuildStore): Promise<BundleForm> {
+        // read the stored bytes as text
         const text = new TextDecoder().decode(await store.bytes(digest));
 
-        return form.parse(JSON.parse(text));
+        // read the form, refusing one of another format with each issue's path and message
+        const parsed = BundleForm.safeParse(JSON.parse(text));
+        if (!parsed.success) {
+            const issues = parsed.error.issues.map(
+                (issue) => `${issue.path.join(".")}: ${issue.message}`,
+            );
+            throw BuildError.of(
+                "BUNDLE_INVALID",
+                `bundle '${digest}' is invalid: '${issues.join("; ")}'`,
+                { cause: parsed.error },
+            );
+        }
+
+        return parsed.data;
     }
 
     /** Make the stored form. */
@@ -723,6 +745,7 @@ export class Bundle {
         );
 
         return {
+            format: BUNDLE_FORMAT.tag,
             runtime: bundle.runtime,
             images: [...bundle.images],
             below: [...bundle.below],

@@ -107,6 +107,23 @@ export async function packagesOf(store: BuildStore, digest: Digest) {
 | `BuildStore.referencing(digest)`               | lists the manifests and images referencing a blob or build     |
 | `BuildStore.fetch(request, mount)`             | serves manifests, files and the store's verbs below a mount    |
 
+#### Formats
+
+A store keeps each bundle in the [format](../schema#format) of bundles, in a directory named after its number.
+
+| Format                 | Declared as     | What it covers              | What another number does               |
+| ---------------------- | --------------- | --------------------------- | -------------------------------------- |
+| `destack.build.bundle` | `BUNDLE_FORMAT` | the stored form of a bundle | the store finds no bundle of the image |
+
+Four cache keys mark the work a store derives, so raising one makes that work stale.
+
+| Cache key of       | What a raise does                                          |
+| ------------------ | ---------------------------------------------------------- |
+| the compiler       | builds every package again, in a new local store directory |
+| the npm conversion | converts every npm release again                           |
+| the realized trees | realizes every tree on disk again                          |
+| the layers         | writes every layer again                                   |
+
 ### Remotes
 
 A `RemoteBuildStore` is a build store another host serves over HTTP, and `RemoteBuildStore.push` writes only the objects it lacks.

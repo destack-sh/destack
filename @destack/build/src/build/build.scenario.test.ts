@@ -2,7 +2,7 @@ import { testSimulation } from "../test/world.ts";
 import { refusal, test, expect } from "@destack/test";
 import { join } from "node:path";
 import { BuildCopy, CompilerPool, BuildTree, Workspace } from "../index.ts";
-import { COMPILER_VERSION } from "../cache/fingerprint.ts";
+import { COMPILER_CACHE_KEY } from "../cache/fingerprint.ts";
 import { present, schema } from "@destack/schema";
 import {
     Fixture,
@@ -215,8 +215,8 @@ test("pin the compiler version", async () => {
     const built = await opened.build({ outputs: OUTPUTS, versions });
     const image = await opened.image(await built.digest());
 
-    // pair the version with its image: changed output takes a new COMPILER_VERSION and this digest
-    expect({ version: COMPILER_VERSION, image }).toEqual({
+    // pair the version with its image: changed output takes a new COMPILER_CACHE_KEY and this digest
+    expect({ version: COMPILER_CACHE_KEY, image }).toEqual({
         version: 28,
         image: "35d9c47173765d9d287ea7554f6f5228845698d944adb2a67882982c872a2667",
     });

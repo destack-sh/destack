@@ -15,7 +15,6 @@ import {
     BuildImage,
     BuildManifest,
     BuildListCache,
-    MANIFEST_FORMAT,
 } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import type { Runtime } from "@destack/package/runtime";
@@ -1193,14 +1192,14 @@ test("refuse manifests outside the schema", async () => {
 
         return { digest, written: await upload(empty.store, "POST", "write", stream, PUSHING) };
     };
-    const shaped = await write(JSON.stringify({ ...parsed, formatVersion: 8 }));
+    const shaped = await write(JSON.stringify({ ...parsed, format: "destack.package.manifest/8" }));
     const garbled = await write("{");
 
     // refuse both as invalid manifests, each by its digest
     expect([shaped.written, garbled.written]).toEqual([
         invalidManifest(
             shaped.digest,
-            `'formatVersion: Invalid input: expected ${MANIFEST_FORMAT}'`,
+            "'format: format 'destack.package.manifest/8' is not supported: this reads 'destack.package.manifest/11' to 'destack.package.manifest/11''",
         ),
         invalidManifest(garbled.digest, "not JSON"),
     ]);

@@ -10,11 +10,11 @@ import { BuildError } from "../error/index.ts";
 /** The entry a compiler process starts from, whose npm releases identify the compiler. */
 const COMPILER_ENTRY = new URL("../main.ts", import.meta.url);
 
-/** The version of the compiler's output and keys, bumped whenever either changes. */
-export const COMPILER_VERSION = 28;
+/** The key of the compiler's output: a raise makes every compiled build and local store stale. */
+export const COMPILER_CACHE_KEY = 28;
 
-/** The version of the npm conversion's output, bumped whenever the conversion changes. */
-export const CONVERSION_VERSION = 13;
+/** The key of the npm conversion's output: a raise makes every converted release stale. */
+export const CONVERSION_CACHE_KEY = 13;
 
 /** The npm releases converting npm packages: the bundler and the CommonJS lexer. */
 const CONVERSION_RELEASES: ReadonlySet<string> = new Set(["rolldown", "cjs-module-lexer"]);
@@ -115,8 +115,8 @@ export class CompilerFingerprint {
 
         return await Digest.json(
             {
-                version: CONVERSION_VERSION,
-                manifest: MANIFEST_FORMAT,
+                version: CONVERSION_CACHE_KEY,
+                manifest: MANIFEST_FORMAT.tag,
                 bun: this.environment.process.runtime.revision,
                 releases: await Digest.json(conversion, this.environment.crypto),
             },
@@ -134,7 +134,7 @@ export class CompilerFingerprint {
 
             return await Digest.json(
                 {
-                    version: COMPILER_VERSION,
+                    version: COMPILER_CACHE_KEY,
                     bun: runtime.revision,
                     toolchain: await this.#file(join(resources, manifest)),
                 },
@@ -147,7 +147,7 @@ export class CompilerFingerprint {
 
         return await Digest.json(
             {
-                version: COMPILER_VERSION,
+                version: COMPILER_CACHE_KEY,
                 bun: runtime.revision,
                 releases: await Digest.json(compiler, this.environment.crypto),
                 source: import.meta.destack.package.version,

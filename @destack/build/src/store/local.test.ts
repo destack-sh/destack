@@ -16,11 +16,11 @@ import { Recording } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "../test/world.ts";
 import { LocalBuildStore } from "./local.ts";
-import { COMPILER_VERSION } from "../cache/fingerprint.ts";
+import { COMPILER_CACHE_KEY } from "../cache/fingerprint.ts";
 import { DATABASE_FORMAT } from "@destack/db";
 import { BuildStore } from "./store.ts";
 import { BuildObject } from "./object.ts";
-import { BuildLayer, LAYER_FORMAT } from "@destack/package/manifest";
+import { BuildLayer, LAYER_CACHE_KEY } from "@destack/package/manifest";
 import { hoisted } from "../dependency/test/store.ts";
 import { BuildTree } from "../dependency/tree.ts";
 
@@ -140,7 +140,7 @@ test("reopen one store", async () => {
             .toSorted(),
         isStored: (await reopened.has([marker]))[0],
     }).toEqual({
-        versions: [`v${String(COMPILER_VERSION)}.${String(DATABASE_FORMAT)}`],
+        versions: [`v${String(COMPILER_CACHE_KEY)}.${String(DATABASE_FORMAT.current)}`],
         entries: ["collected", "files", "open.lock", "store.db", "store.lock", "tmp", "trees"],
         isStored: true,
     });
@@ -1112,7 +1112,7 @@ test("collect layered copies", async () => {
     const contents = async () => {
         await using store = await LocalBuildStore.open(directory, environment);
         const layered = (build: Digest) =>
-            files.exists(join(store.directory, "layered", String(LAYER_FORMAT), build));
+            files.exists(join(store.directory, "layered", String(LAYER_CACHE_KEY), build));
 
         return {
             rooted: [await layered(rooted.build), await files.exists(rooted.layer)],

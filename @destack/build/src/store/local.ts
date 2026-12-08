@@ -9,7 +9,7 @@ import { Bundle } from "../bundle/bundle.ts";
 import { BATCH_ROWS, BuildStore } from "./store.ts";
 import { BuildObject } from "./object.ts";
 import { CACHE_MILLISECONDS, USE_MILLISECONDS } from "../cache/cache.ts";
-import { COMPILER_VERSION } from "../cache/fingerprint.ts";
+import { COMPILER_CACHE_KEY } from "../cache/fingerprint.ts";
 import { BuildError } from "../error/index.ts";
 import {
     BuildReader,
@@ -20,14 +20,14 @@ import {
     BuildManifest,
     BuildLayer,
     LAYER_BLOBS,
-    LAYER_FORMAT,
+    LAYER_CACHE_KEY,
     LAYER_INDEX,
     LAYER_PACKS,
     LAYER_TREES,
     BuildLayerIndex,
     type BuildLayerFile,
 } from "@destack/package/manifest";
-import { BuildTree, BuildTreePackage, TREE_FORMAT } from "../dependency/tree.ts";
+import { BuildTree, BuildTreePackage, TREE_CACHE_KEY } from "../dependency/tree.ts";
 import { Digest, JsonValue, present, schema, Uuid } from "@destack/schema";
 import { HOST_RUNTIME, type Runtime } from "@destack/package/runtime";
 
@@ -402,7 +402,7 @@ export class LocalBuildStore
 
     /** The directory of the store's layered builds, by digest, which linked layers share. */
     get pooled(): string {
-        return join(this.directory, LAYERED_DIRECTORY, String(LAYER_FORMAT));
+        return join(this.directory, LAYERED_DIRECTORY, String(LAYER_CACHE_KEY));
     }
 
     /** Write images, their bundles and their attachments to a layer. */
@@ -577,7 +577,7 @@ export class LocalBuildStore
         const { files, crypto } = this.environment;
         const attachments = [...(await this.#attachments(images))];
         const key = await Digest.json(
-            { format: LAYER_FORMAT, releases: images, bundles, attachments, runtimes },
+            { cacheKey: LAYER_CACHE_KEY, releases: images, bundles, attachments, runtimes },
             crypto,
         );
         const directory = join(this.directory, LAYERS_DIRECTORY, key);
@@ -796,7 +796,7 @@ export class LocalBuildStore
         // open the tree the same image, runtime and builtins realized before
         const { files, crypto, random } = this.environment;
         const inputs = {
-            format: TREE_FORMAT,
+            format: TREE_CACHE_KEY,
             image,
             runtime,
             builtins: [...builtins].toSorted(([left], [right]) => (left < right ? -1 : 1)),
@@ -972,9 +972,7 @@ export class LocalBuildStore
             const written =
                 text === undefined ? undefined : JsonValue.object(JsonValue.parse(text));
             const index =
-                written?.["formatVersion"] === LAYER_FORMAT
-                    ? BuildLayerIndex.parse(written)
-                    : undefined;
+                written === undefined ? undefined : BuildLayerIndex.safeParse(written).data;
             const builds = Object.keys(index?.builds ?? {}).map((each) => Digest.parse(each));
             const isComplete =
                 index !== undefined && (await this.has(builds)).every((isStored) => isStored);
@@ -1048,10 +1046,10 @@ export class LocalBuildStore
             }
         }
 
-        // delete the layered builds of other layer formats
+        // delete the layered builds of other layer cache keys
         const layered = join(this.directory, LAYERED_DIRECTORY);
         for (const entry of await LocalBuildStore.#entries(layered, files)) {
-            if (entry !== String(LAYER_FORMAT)) {
+            if (entry !== String(LAYER_CACHE_KEY)) {
                 await files.remove(join(layered, entry), { recursive: true, force: true });
             }
         }
@@ -1113,8 +1111,8 @@ export class LocalBuildStore
         root: string,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<LocalBuildStore> {
-        // separate the stores by compiler version and database format
-        const version = `v${String(COMPILER_VERSION)}.${String(DATABASE_FORMAT)}`;
+        // separate the stores by the compiler's cache key and the database format
+        const version = `v${String(COMPILER_CACHE_KEY)}.${String(DATABASE_FORMAT.current)}`;
         const directory = join(root, version);
 
         // lock the directory while one process opens and collects the store

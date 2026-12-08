@@ -27,8 +27,8 @@ export const ReleasedPackage = schema.looseObject({
     version: schema.string().exactOptional(),
 });
 
-/** The lockfile format version whose package records dependency resolution reads. */
-const LOCKFILE_VERSION = 2;
+/** Bun's lockfile version whose package records dependency resolution reads. */
+const BUN_LOCKFILE_VERSION = 2;
 
 /** Link the nearest installed dependency directory into an isolated compiler directory. */
 export async function linkDependencies(
@@ -229,7 +229,7 @@ export async function readLockfileMaybe(
 
 /** Require a lockfile in the format the package records follow. */
 function requireLockfileVersion(lockfile: BunLockfile): BunLockfile {
-    if (lockfile.version !== LOCKFILE_VERSION) {
+    if (lockfile.version !== BUN_LOCKFILE_VERSION) {
         throw BuildError.of(
             "LOCKFILE_INVALID",
             `lockfile version '${lockfile.version}' of Bun is invalid: not supported`,

@@ -25,8 +25,8 @@ import { locateWorkspace } from "@destack/check/workspace";
 import { BuildError } from "../error/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 
-/** The tree layout version. */
-export const TREE_FORMAT = 5;
+/** The key of the tree layout: a raise makes every realized tree stale. */
+export const TREE_CACHE_KEY = 5;
 
 /** How a workspace installed npm packages: for its members, and where it put each one. */
 interface WorkspaceInstall {
@@ -710,7 +710,7 @@ export class BuildTree {
 
     /** Name a tree root. */
     static #rootName(base: string, scope: TreeScope): string {
-        const named = `${base}.v${String(TREE_FORMAT)}`;
+        const named = `${base}.v${String(TREE_CACHE_KEY)}`;
 
         return scope.kind === "compile" ? named : `${named}.${scope.runtime}`;
     }
