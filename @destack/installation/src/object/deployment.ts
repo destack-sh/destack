@@ -11,7 +11,7 @@ import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** One workload of an installation revision deployed from one build output. */
-export const deployment = defineObject(
+const deploymentDefinition = defineObject(
     {
         name: "deployment",
         plural: "deployments",
@@ -100,6 +100,12 @@ export const deployment = defineObject(
         delete: method.delete("record", { visibility: "package" }),
     }),
 );
+/** The type of deploymentDefinition. */
+type DeploymentDefinition = typeof deploymentDefinition;
+/** One workload of an installation revision deployed from one build output. */
+export interface DeploymentType extends DeploymentDefinition {}
+/** One workload of an installation revision deployed from one build output. */
+export const deployment: DeploymentType = deploymentDefinition;
 
 /** A persisted deployment. */
 export type Deployment = SelectRecord<typeof deployment.table>;
