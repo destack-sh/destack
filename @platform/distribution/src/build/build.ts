@@ -5,7 +5,6 @@ import type { Session } from "@destack/account/client";
 import { LATEST_CHANNEL, Claim, PackageMount, RetryAfter, SpaceMount } from "@destack/object";
 import {
     CompilerPool,
-    type LayerLayout,
     LocalBuildStore,
     Workspace,
     type WorkspacePackage,
@@ -13,8 +12,6 @@ import {
     Bundle,
     Linker,
 } from "@destack/build";
-import { CLOUD_RUNTIMES } from "@destack/machine/cloudflare";
-import { COMPUTER_RUNTIMES } from "@destack/machine/computer";
 import type { Clock, Environment, Network } from "@destack/environment";
 import {
     DISTRIBUTION_LAYER,
@@ -29,6 +26,7 @@ import {
     type BuildReader,
     ImportMap,
     LAYER_INDEX,
+    type BuildLayerLayout,
     BuildManifest,
 } from "@destack/package/manifest";
 import { Runtime } from "@destack/package/runtime";
@@ -291,20 +289,16 @@ export class PlatformBuild implements AsyncDisposable {
                         "platform.image.count": images.length,
                     });
 
-                    // publish them layer by layer, each layer's at once
-                    for (const layer of PlatformBuild.#layers(unreleased, this.releases)) {
-                        await Promise.all(
-                            layer.map((name) =>
-                                registry.package.publish({
-                                    spaceId: home,
-                                    account: owner,
-                                    image: found(this.images, name),
-                                    ...options,
-                                }),
-                            ),
-                        );
+                    // publish them in one call, which publishes each after what it requires
+                    if (unreleased.length > 0) {
+                        await registry.package.publish({
+                            spaceId: home,
+                            account: owner,
+                            images,
+                            ...options,
+                        });
                         PlatformBuild.#log(environment, "platform.packages.published", handle, {
-                            "platform.package.names": layer,
+                            "platform.package.names": unreleased,
                         });
                     }
                 }
@@ -521,48 +515,6 @@ export class PlatformBuild implements AsyncDisposable {
         return runs;
     }
 
-    /** Order a handle's releases into layers, each after the layers holding what it requires. */
-    static #layers(
-        names: readonly string[],
-        releases: ReadonlyMap<string, BuildReader>,
-    ): string[][] {
-        // read each release's requirements among the handle's releases
-        const pending = new Map(
-            names.map((name) => [
-                name,
-                new Set(
-                    Object.keys(found(releases, name).manifest.requires).filter(
-                        (required) => required !== name && names.includes(required),
-                    ),
-                ),
-            ]),
-        );
-
-        // take every release whose requirements earlier layers hold, refusing a cycle
-        const layers: string[][] = [];
-        while (pending.size > 0) {
-            const layer = [...pending]
-                .filter(([, required]) => required.size === 0)
-                .map(([name]) => name);
-            if (layer.length === 0) {
-                throw new Error(
-                    `releases '${[...pending.keys()].join("', '")}' require each other`,
-                );
-            }
-            layers.push(layer);
-            for (const name of layer) {
-                pending.delete(name);
-            }
-            for (const required of pending.values()) {
-                for (const name of layer) {
-                    required.delete(name);
-                }
-            }
-        }
-
-        return layers;
-    }
-
     /** Close the builds' store, releasing its lock. */
     async [Symbol.asyncDispose](): Promise<void> {
         await this.store[Symbol.asyncDispose]();
@@ -645,17 +597,22 @@ export class PlatformBuild implements AsyncDisposable {
 
     /** Write the releases cloud Workers run as assets once per layer, answering its directory. */
     async writeAssets(directory: string): Promise<string> {
-        // write the layer beside the earlier ones, which a running Worker may watch
+        // stage the layer beside the earlier ones
         const { files, crypto, process } = this.store.environment;
         const staging = join(directory, `${ASSETS_STAGING}.${process.id}`);
         const images = [...this.images.values()];
-        await this.store.writeLayer(
-            images,
-            this.#bundled(images),
-            CLOUD_RUNTIMES,
-            staging,
-            "packed",
+
+        // start from the last layer, whose files the write keeps, as the end removes it anyway
+        await files.mkdir(directory, { recursive: true });
+        const last = (await files.readDirectory(directory)).find(
+            (entry) => !entry.name.startsWith(ASSETS_STAGING),
         );
+        if (last !== undefined) {
+            await files.rename(join(directory, last.name), staging);
+        }
+
+        // write the layer over it, which writes only its missing files
+        await this.store.writeLayer(images, this.#bundled(images), staging, "cloud");
 
         // keep it under its index's digest, so a written layer never changes under a watcher
         const index = await files.readTextFile(join(staging, LAYER_INDEX));
@@ -681,7 +638,7 @@ export class PlatformBuild implements AsyncDisposable {
     async writeDistribution(
         directory: string,
         platform: DistributionPlatform,
-        layout: LayerLayout,
+        layout: Exclude<BuildLayerLayout, "cloud">,
     ): Promise<void> {
         // create the directory
         const { files, random } = this.store.environment;
@@ -691,25 +648,15 @@ export class PlatformBuild implements AsyncDisposable {
         // link the store's layer
         if (layout === "linked") {
             const images = [...this.images.values()];
-            const layer = await this.store.writeLinkedLayer(
-                images,
-                this.#bundled(images),
-                Runtime.options,
-            );
+            const layer = await this.store.writeLinkedLayer(images, this.#bundled(images));
             await this.store.link(layer, shipped);
         }
-        // pack the platform's layer
+        // write the platform's layer of files
         else {
             const runnable = [...this.releases]
                 .filter(([, reader]) => Bundle.isPlatform(reader.manifest))
                 .map(([name]) => found(this.images, name));
-            await this.store.writeLayer(
-                runnable,
-                this.#bundled(runnable),
-                COMPUTER_RUNTIMES,
-                shipped,
-                "packed",
-            );
+            await this.store.writeLayer(runnable, this.#bundled(runnable), shipped, "computer");
         }
 
         // write the platform's manifest beside it, then rename it into place, so readers see it whole
