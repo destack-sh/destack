@@ -1,4 +1,10 @@
-export { BATCH_LIMIT, method, MethodBuilder, type MethodTarget } from "./builder.ts";
+export {
+    BATCH_LIMIT,
+    method,
+    MethodBuilder,
+    type IdAddress,
+    type MethodTarget,
+} from "./builder.ts";
 export {
     defineMethod,
     Method,
@@ -28,6 +34,7 @@ export {
     type CallInput,
     type ObjectProcedures,
     type OmitEach,
+    type ParentValue,
     type ReadSchema,
     type RowSchema,
 } from "./procedure.ts";

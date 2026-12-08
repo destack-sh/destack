@@ -9,6 +9,11 @@ export {
     type IdentifierOf,
     StateMachine,
     type StateStage,
+    type FieldConfiguration,
+    type FieldOf,
+    type RecordOf,
+    RollupField,
+    StateField,
 } from "./field.ts";
 export { ChoiceDefinition, type ChoiceDefinitions, FieldChoice } from "./choice.ts";
 export { FractionalIndex } from "./fractional-index.ts";
@@ -19,4 +24,5 @@ export {
     ObjectFile,
     PART_BYTES,
     ObjectFilePart,
+    type ObjectFileStore,
 } from "../file/file.ts";
