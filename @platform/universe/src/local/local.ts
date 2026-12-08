@@ -21,8 +21,8 @@ import {
 import { Device, type MachineEnrollment } from "@destack/machine/device";
 import { UniverseHome } from "@destack/machine/home";
 import { PrintTransport } from "@destack/mail/print";
-import { RetryAfter } from "@destack/object";
 import { Bookmark } from "@destack/object/client";
+import { Health } from "@destack/object/server";
 import type { HostListening } from "@destack/object/workload";
 import {
     DISTRIBUTION_LAYER,
@@ -423,10 +423,9 @@ export class LocalUniverse {
         for (const origin of origins) {
             // print why a machine does not answer, and serve anyway
             const send = () => network.fetch(new Request(`${origin}${probe}`, { signal }));
-            const answered = await RetryAfter.wait(send, clock, deadline, signal);
-            const reason = (await answered.text()).trim();
-            if (!answered.ok) {
-                this.print("waiting", `${origin} does not answer ${probe}: ${reason}`);
+            const { status, reason } = await Health.poll(send, clock, deadline, signal);
+            if (status !== "up") {
+                this.print("waiting", `${origin} does not answer ${probe}: ${status}: ${reason}`);
             }
         }
     }
@@ -900,9 +899,14 @@ export class LocalUniverse {
 
     /** Start this computer's machine on loopback against the universe, until it answers. */
     async #startMachine(): Promise<LocalProcess> {
-        // run the checkout's program as its machine against the universe, printing its lines
+        // stop a machine a client started on the stage's directory, which outlives a stage that stopped hard
         const { environment } = this;
         const { home } = this.stage;
+        if ((await Device.inspect(home.directory, environment)).kind === "running") {
+            await new MachineProcess(home.directory, environment).stop();
+        }
+
+        // run the checkout's program as its machine against the universe, printing its lines
         const inherited = INHERITED.flatMap((variable) => {
             const value = environment.process.variables[variable];
 
