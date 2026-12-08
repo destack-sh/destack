@@ -657,22 +657,33 @@ export class PlatformBuild implements AsyncDisposable {
         return layer;
     }
 
-    /** Write the manifest of the releases a platform's computers run, and their layer. */
-    async writeDistribution(directory: string, platform: DistributionPlatform): Promise<void> {
+    /**
+     * Write a distribution's layer and the manifest of exactly the releases it holds.
+     *
+     * Computers ship the platform's releases alone, machines hosting apps every release.
+     */
+    async writeDistribution(
+        directory: string,
+        platform: DistributionPlatform,
+        releases: "platform" | "every",
+    ): Promise<void> {
         // create the directory
         const { files, random } = this.store.environment;
         await files.mkdir(directory, { recursive: true });
         const shipped = join(directory, DISTRIBUTION_LAYER);
 
-        // write the platform's computer layer over the last one, then remove what it no longer lists
-        const runnable = [...this.releases]
-            .filter(([, reader]) => BuildBundle.isPlatform(reader.manifest))
+        // write the shipped releases' layer over the last one, then remove what it no longer lists
+        const images = [...this.releases]
+            .filter(([, reader]) => releases === "every" || BuildBundle.isPlatform(reader.manifest))
             .map(([name]) => found(this.images, name));
-        await this.store.writeLayer(runnable, this.#bundled(runnable), shipped, "computer");
+        await this.store.writeLayer(images, this.#bundled(images), shipped, "computer");
         await this.store.pruneLayer(shipped);
 
-        // write the platform's manifest beside it, then rename it into place, so readers see it whole
-        const distribution = { ...this.distribution(platform), isLayered: true };
+        // list the same releases in the manifest beside it, then rename it into place, so readers see it whole
+        const listed = this.distribution(platform).releases.filter((release) =>
+            images.includes(present(release.images[platform], "the release's image")),
+        );
+        const distribution = { releases: listed, isLayered: true };
         const text = JSON.stringify(DistributionManifest.parse(distribution));
         const manifest = join(directory, DISTRIBUTION_MANIFEST);
         const written = `${manifest}.${Uuid.v4(random)}`;
