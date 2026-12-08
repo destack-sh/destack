@@ -1,5 +1,6 @@
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
+import { TelemetryScope } from "@destack/telemetry";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { ViewState } from "../declare/state.ts";
@@ -48,6 +49,20 @@ export function ErrorFallback(properties: ErrorFallbackProperties): JSX.Element 
     const environment = useEnvironment();
     const state = () => ViewState.of(properties.failure);
     const described = () => ViewState.describe(state());
+
+    // log the failure in the browser, which shows it only as its state, as a server's render logs its own
+    if (!isServer) {
+        const { code, reason, domain, message } = properties.failure;
+        TelemetryScope.of(import.meta.destack.package, environment.telemetry).log.info(
+            "destack.view.failed",
+            {
+                "destack.failure.code": code,
+                "destack.failure.reason": reason,
+                "destack.failure.domain": domain,
+                "destack.failure.message": message,
+            },
+        );
+    }
 
     // retry a passing failure once the wait it asks for passes
     const wait = Failure.retryAfter(properties.failure);

@@ -16,13 +16,13 @@
         "./inspect": "./src/inspect/index.ts",
         "./media": "./src/media/index.ts",
         "./media/asset": "./src/media/asset.ts",
-        "./preview": "./src/preview/index.ts",
         "./browser": "./src/browser/index.ts",
         "./device/browser": "./src/device/browser.ts",
         "./baseline": "./src/browser/baseline.ts",
         "./static": "./src/static/index.ts",
         "./styles.css": "./src/styles/styles.css",
         "./static/browser": "./src/static/browser.ts",
+        "./static/host": "./src/static/host.ts",
         "./runtime": "./src/runtime/runtime.ts",
         "./jsx-runtime": "./src/jsx-runtime/index.ts",
         "./jsx-dev-runtime": "./src/jsx-dev-runtime/index.ts",
@@ -75,7 +75,8 @@
         "./document": "./src/document/index.ts",
         "./styles": "./src/styles/styles.ts",
         "./client": "./src/client.d.ts",
-        "./scenario": "./src/scenario/index.ts"
+        "./scenario": "./src/scenario/index.ts",
+        "./scenario/page": "./src/scenario/page/index.ts"
     },
     "dependencies": {
         "@capsizecss/core": "4.1.3",

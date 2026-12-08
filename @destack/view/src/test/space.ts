@@ -6,7 +6,7 @@ import type { Fetch } from "@destack/object";
 import { Bookmark } from "@destack/object/client";
 import type { TestProject } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { SHOW_VARIABLE, SPACE_VARIABLE } from "@destack/test";
+import { SPACE_VARIABLE } from "@destack/test";
 import { type APIRequestContext, chromium } from "playwright";
 import { rolldown } from "rolldown";
 import { ScenarioSpace } from "../scenario/index.ts";
@@ -25,12 +25,9 @@ export default async function setup(project: TestProject): Promise<() => Promise
     const { output } = await bundle.generate({ format: "iife", codeSplitting: false });
     const [chunk] = output;
 
-    // launch the Chromium every scenario of the run connects to, the installed Chrome when the run shows its pages
+    // launch the headless Chromium every scenario of the run connects to
     const started = new AsyncDisposableStack();
-    const isShowing = host.process.variables[SHOW_VARIABLE] === "1";
-    const browser = await chromium.launchServer(
-        isShowing ? { headless: false, channel: "chrome" } : { headless: true },
-    );
+    const browser = await chromium.launchServer({ headless: true });
     started.defer(async () => browser.close());
 
     // sign the person in at the issuer by the next code the universe mails them, in the browser's session

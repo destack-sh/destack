@@ -2,8 +2,8 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { expect, onTestFinished, test } from "@destack/test";
 import type { JSX } from "@solidjs/web";
-import { testBrowser } from "../test/browser.ts";
-import type { MatrixAxes } from "../page/message.ts";
+import { testBrowser } from "../../test/browser.ts";
+import type { MatrixAxes } from "../../page/message.ts";
 import type { ScenarioFrame } from "./frame.ts";
 import { Matrix } from "./matrix.ts";
 

@@ -11,8 +11,11 @@ import {
     FRAME_VERSION,
     type FrameDirection,
     type FrameLifecycle,
-    type FrameTarget,
+    type FramePlacement,
 } from "./method.ts";
+
+/** Where the test opens an object: in the pane beside, taking focus. */
+const BESIDE: FramePlacement = "beside";
 
 /** The status the framed app shows. */
 const cursor = defineStatus({ name: "cursor", title: t`Cursor`, priority: 100 });
@@ -46,12 +49,12 @@ function frameApp() {
         closing.abort();
         element.remove();
     });
-    const opened: { object: ObjectReference; target: FrameTarget }[] = [];
+    const opened: { object: ObjectReference; placement: FramePlacement }[] = [];
     const ran: Keybinding[] = [];
     const blurred: FrameDirection[] = [];
     const shell = { opened, ran, blurred };
     const frame = new Frame({
-        open: (object, target) => void shell.opened.push({ object, target }),
+        open: (object, placement) => void shell.opened.push({ object, placement }),
         run: (keybinding) => void shell.ran.push(keybinding),
         blur: (direction) => void shell.blurred.push(direction),
     });
@@ -115,7 +118,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("status.show", item);
     app.channel.notify("sync.set", { connection: "offline", waiting: 2 });
     app.channel.notify("size.set", { height: 480 });
-    app.channel.notify("object.open", { object: TASK, target: "peek" });
+    app.channel.notify("object.open", { object: TASK, placement: BESIDE });
     app.channel.notify("keybinding.run", PALETTE);
     app.channel.notify("focus.leave", { direction: "forward" });
     other.channel.notify("sync.set", { connection: "online", waiting: 0 });
@@ -144,7 +147,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             sync: { connection: "offline", waiting: 2 },
             size: 480,
             shell: {
-                opened: [{ object: TASK, target: "peek" }],
+                opened: [{ object: TASK, placement: BESIDE }],
                 ran: [PALETTE],
                 blurred: ["forward"],
             },

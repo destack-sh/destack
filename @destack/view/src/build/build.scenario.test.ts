@@ -89,7 +89,7 @@ test("split views into chunks", async () => {
         }),
     );
 
-    // describe the view's chunk, its export and the preview page
+    // describe the view's chunk, its export and the scenario page
     const output = build.manifest.outputs["browser"];
     if (output === undefined) {
         throw new TypeError("missing browser output");
@@ -103,7 +103,7 @@ test("split views into chunks", async () => {
         .map((path) => path.slice("output/browser/asset/".length).replace(/-[\w-]{8}\.js$/u, ""));
     expect([
         Object.keys(output.views),
-        output.preview !== undefined,
+        output.scenario !== undefined,
         output.exports["./view/notebooks"]?.path === entrypoint,
         entrypoint === "output/browser/view-notebooks.js",
         workers.toSorted(),
@@ -349,7 +349,7 @@ test("generate a view's mount", async () => {
         `\0${entries.get("./view/main/module")}`,
     ]);
     const device: unknown = await invoke(mount?.load, ["\0virtual:@destack/view/device"]);
-    const example: unknown = await invoke(mount?.load, ["\0virtual:@destack/view/preview"]);
+    const example: unknown = await invoke(mount?.load, ["\0virtual:@destack/view/scenario"]);
     if (
         typeof loaded !== "string" ||
         typeof viewModule !== "string" ||
@@ -432,7 +432,7 @@ test("generate a view's mount", async () => {
             'import "virtual:stylex.css";',
             'import { BrowserEnvironment } from "@destack/view/browser";',
             'import { appendFaces, destackFonts } from "@destack/view/document";',
-            'import { Stage } from "@destack/view/preview";',
+            'import { ScenarioPage } from "@destack/view/scenario/page";',
             `import __destackPackage from "#destack/package/${owner.id}";`,
             'import { note as module0 } from "/package/src/note.ts";',
             'import { notebook as module1 } from "/package/src/note.ts";',
@@ -442,7 +442,7 @@ test("generate a view's mount", async () => {
             `const library = {`,
             `};`,
             `const objects = [module0, module1, ...Object.values(module2)];`,
-            `await Stage.host(document.body, library, objects, ${mounted}, ${JSON.stringify(owner.id)}, BrowserEnvironment.system);`,
+            `await ScenarioPage.host(document.body, library, objects, ${mounted}, ${JSON.stringify(owner.id)}, BrowserEnvironment.system);`,
             ``,
         ],
         {
@@ -650,6 +650,7 @@ test("prerender static pages", async () => {
 
             return {
                 path,
+                isStandard: page.startsWith("<!doctype html>"),
                 headings: headings(page),
                 stylesheets: stylesheets(page),
                 scripts: scripts(page),
@@ -688,14 +689,27 @@ test("prerender static pages", async () => {
         isEntryDistributed: true,
         carrying: [],
         pages: [
-            { path: "index.html", headings: ["Home"], stylesheets: linked, scripts: [entry] },
+            {
+                path: "index.html",
+                isStandard: true,
+                headings: ["Home"],
+                stylesheets: linked,
+                scripts: [entry],
+            },
             {
                 path: "about/index.html",
+                isStandard: true,
                 headings: ["About"],
                 stylesheets: linked,
                 scripts: [entry],
             },
-            { path: "404.html", headings: ["Missing"], stylesheets: linked, scripts: [entry] },
+            {
+                path: "404.html",
+                isStandard: true,
+                headings: ["Missing"],
+                stylesheets: linked,
+                scripts: [entry],
+            },
         ],
         sitemap: [
             `<?xml version="1.0" encoding="UTF-8"?>`,

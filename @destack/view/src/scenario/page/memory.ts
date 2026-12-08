@@ -26,62 +26,27 @@ import { ObjectConnection, ObjectRemote, ObjectStoreDescription } from "@destack
 import { DeviceReplica } from "@destack/object/device";
 import { Digest, type JsonValue, nth, present, type schema } from "@destack/schema";
 import { type ObjectReference, ReplicaSet, Scope, Subject } from "@destack/sync";
-import { DeviceRole } from "../browser/request.ts";
-import { CONTEXT_SCOPES, PREVIEW_ADDRESS, type ViewContext } from "../declare/context.ts";
-import type { View, ViewProperties } from "../declare/view.ts";
-import { ViewError } from "../error/error.ts";
-import { type Component, type JSX, createComponent } from "../solid/component.ts";
-import { Loading } from "../solid/loading.ts";
-import { createMemo, onCleanup } from "../solid/reactive.ts";
+import { DeviceRole } from "../../browser/request.ts";
+import { CONTEXT_SCOPES, SCENARIO_ADDRESS, type ViewContext } from "../../declare/context.ts";
+import type { View, ViewProperties } from "../../declare/view.ts";
+import { ViewError } from "../../error/error.ts";
+import { type Component, type JSX, createComponent } from "../../solid/component.ts";
+import { Loading } from "../../solid/loading.ts";
+import { createMemo, onCleanup } from "../../solid/reactive.ts";
 import { useContext } from "solid-js";
-import { useEnvironment, type ViewMount } from "../page/context.ts";
-import { useLocale } from "../page/locale.ts";
-import { ViewRoot } from "../page/mount.ts";
-import { ComponentDefaultsContext } from "../declare/component.ts";
-import { IconLibraryContext } from "../declare/icon.ts";
-import { type ActionRegistry, useActions } from "../page/action.ts";
-import type { ActionDeclaration } from "../palette/declaration.ts";
+import { useEnvironment, type ViewMount } from "../../page/context.ts";
+import { useLocale } from "../../page/locale.ts";
+import { ViewRoot } from "../../page/mount.ts";
+import { ComponentDefaultsContext } from "../../declare/component.ts";
+import { IconLibraryContext } from "../../declare/icon.ts";
+import { type ActionRegistry, useActions } from "../../page/action.ts";
+import type { ActionDeclaration } from "../../palette/declaration.ts";
 
-/** The space a previewed view opens in. */
-export const PREVIEW_SPACE = "space-01996ab0-0000-7000-8000-00000000e001";
+/** The address of the memory space's packages, which never answer. */
+const OFFLINE = { url: "https://memory.invalid", fetch: () => new Promise<Response>(() => {}) };
 
-/** The previewing person's home. */
-const PREVIEW_HOME = "space-01996ab0-0000-7000-8000-00000000e002";
-
-/** The preview universe's origin, the platform's own. */
-const PREVIEW_UNIVERSE = "https://destack.app";
-
-/** The image of the preview page's build: the SHA-256 digest of no bytes. */
-const PREVIEW_BUILD = Digest.parse(
-    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-);
-
-/** The account of the preview space. */
-const PREVIEW_ACCOUNT = "account-01996ab0-0000-7000-8000-00000000e003";
-
-/** The previewing person. */
-export const PREVIEW_USER = "user-01996ab0-0000-7000-8000-00000000e004";
-
-/** The previewing person's name, after the fixtures' handle. */
-const PREVIEW_NAME = "Example";
-
-/** The previewing person's email, the fixtures' owner's. */
-const PREVIEW_EMAIL = "example@example.test";
-
-/** The previewing person's time zone, the fixtures' people's. */
-const PREVIEW_TIME_ZONE = "Europe/Vienna";
-
-/** The installation serving the previewed view. */
-export const PREVIEW_INSTALLATION = "installation-01996ab0-0000-7000-8000-00000000e005";
-
-/** The person's device in every preview, which keeps their settings for this device. */
-const PREVIEW_DEVICE = "device-01996ab0-0000-7000-8000-00000000e006";
-
-/** The address of the preview space's packages, which never answer. */
-const OFFLINE = { url: "https://preview.invalid", fetch: () => new Promise<Response>(() => {}) };
-
-/** What a view preview renders. */
-interface ViewPreviewProperties {
+/** What a memory view renders. */
+interface MemoryViewProperties {
     /** The view to render. */
     readonly view: View;
     /** The object types of the packages the view opens, which its scopes' homes serve. */
@@ -96,19 +61,21 @@ interface ViewPreviewProperties {
     readonly render?: () => JSX.Element;
 }
 
-/** Render a view in a preview, after the calls its scenario makes. */
-export function ViewPreview(properties: ViewPreviewProperties): JSX.Element {
+/** Render a view in a memory space, after the calls its scenario makes. */
+export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     // open the view at its location in a history of its own, at its root with its defaults by default
     const { view } = properties;
     const location = view.properties.parse({ path: "/", state: {}, ...properties.location });
     const host = useEnvironment();
     const state = view.writeState(view.state.parse(location.state));
     const query = new URLSearchParams(state).toString();
-    const path = `/${view.name}${location.path}`;
+
+    // open a static view at its path below the origin, as it reads its location, else below its name
+    const path = view.render.mode === "static" ? location.path : `/${view.name}${location.path}`;
     const url = new URL(query === "" ? path : `${path}?${query}`, host.navigation.currentEntry.url);
     const environment = { ...host, navigation: new MemoryNavigation(url.href) };
 
-    // open the preview and load the view's component as the world's work, closing it on unmount
+    // open the memory space and load the view's component as the world's work, closing it on unmount
     const actions = useActions();
     const localization = useLocale();
     const components = useContext(ComponentDefaultsContext);
@@ -117,7 +84,7 @@ export function ViewPreview(properties: ViewPreviewProperties): JSX.Element {
     onCleanup(() => closing.abort());
     const opened = createMemo(() =>
         environment.scheduler.task(() =>
-            Preview.mount(properties, actions, environment, closing.signal),
+            MemorySpace.mount(properties, actions, environment, closing.signal),
         ),
     );
 
@@ -144,12 +111,37 @@ export function ViewPreview(properties: ViewPreviewProperties): JSX.Element {
     });
 }
 
-/** The homes and replicas a view previews in, all in memory. */
-export class Preview {
-    /** The previewing person. */
+/** A space in memory: the homes of the scopes a view opens, and the person's replicas of them. */
+export class MemorySpace {
+    /** The space a view opens in. */
+    static readonly space = "space-01996ab0-0000-7000-8000-00000000e001";
+    /** The person's home. */
+    static readonly #userHome = "space-01996ab0-0000-7000-8000-00000000e002";
+    /** The universe's origin, the platform's own. */
+    static readonly #universe = "https://destack.app";
+    /** The image of the scenario page's build: the SHA-256 digest of no bytes. */
+    static readonly #build = Digest.parse(
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    );
+    /** The space's account. */
+    static readonly #account = "account-01996ab0-0000-7000-8000-00000000e003";
+    /** The person. */
+    static readonly user = "user-01996ab0-0000-7000-8000-00000000e004";
+    /** The person's name, after the fixtures' handle. */
+    static readonly #name = "Example";
+    /** The person's email, the fixtures' owner's. */
+    static readonly #email = "example@example.test";
+    /** The person's time zone, the fixtures' people's. */
+    static readonly #timeZone = "Europe/Zurich";
+    /** The installation serving the view. */
+    static readonly installation = "installation-01996ab0-0000-7000-8000-00000000e005";
+    /** The person's device, which keeps their settings for this device. */
+    static readonly #device = "device-01996ab0-0000-7000-8000-00000000e006";
+
+    /** The person, signed up in the universe's home. */
     readonly person: ViewContext["user"];
     /** The person's device, which every replica lives on and which keeps its local objects. */
-    readonly device = principal.device.reference(Scope.universe.id, PREVIEW_DEVICE);
+    readonly device = principal.device.reference(Scope.universe.id, MemorySpace.#device);
     /** The object types of the packages the view opens. */
     readonly objects: readonly ObjectType[];
     /** The universe's home, which homes the person's scope and creates the others. */
@@ -158,10 +150,10 @@ export class Preview {
     readonly homes = new Map<string, ObjectStore>();
     /** The person's replicas, by scope. */
     readonly clients = new Map<string, DeviceReplica>();
-    /** What the preview opened, closed in reverse as it closes. */
+    /** What the space opened, closed in reverse as it closes. */
     readonly #lifetime: AsyncDisposableStack;
 
-    /** Create a preview around the universe's home. */
+    /** Create a memory space around the universe's home. */
     private constructor(
         person: ViewContext["user"],
         objects: readonly ObjectType[],
@@ -175,25 +167,25 @@ export class Preview {
         this.#lifetime = lifetime;
     }
 
-    /** Open a preview of a person's packages and settings until a signal aborts. */
+    /** Open a memory space with a person's packages and settings until a signal aborts. */
     static async open(
         person: ViewContext["user"],
         objects: readonly ObjectType[],
         environment: Environment,
         signal: AbortSignal,
-    ): Promise<Preview> {
-        // close what the preview opens in reverse once the signal aborts
-        const lifetime = Preview.#disposedOn(signal);
+    ): Promise<MemorySpace> {
+        // close what the space opens in reverse once the signal aborts
+        const lifetime = MemorySpace.#disposedOn(signal);
 
         // serve the settings, the claims and the people, then the view's other types the universe holds
         const always = [claim, user];
-        const served = Preview.#universal(objects).filter(
+        const served = MemorySpace.#universal(objects).filter(
             (object) =>
                 object.package.id !== settingPackage.id &&
                 !always.some((other) => other.same(object)),
         );
-        const memory = await Preview.#memory(
-            [settingPackage, ...Preview.#packages([...always, ...served])],
+        const memory = await MemorySpace.#memory(
+            [settingPackage, ...MemorySpace.#packages([...always, ...served])],
             environment,
             lifetime,
         );
@@ -208,51 +200,56 @@ export class Preview {
         });
 
         // create the person's scope as a person is born, opening it as a browser does on its device
-        const preview = new Preview(person, objects, universe, lifetime);
-        await preview.#create(person, User.creation());
-        await preview.#signUp();
+        const created = new MemorySpace(person, objects, universe, lifetime);
+        await created.#create(person, User.creation());
+        await created.#signUp();
         const own = Object.values(DeviceRole.objects([], ["user"]));
-        preview.clients.set(person.id, await preview.replica(universe, person.id, own));
+        created.clients.set(person.id, await created.replica(universe, person.id, own));
 
-        return preview;
+        return created;
     }
 
-    /** Open a preview of a view's scopes after its scenario's calls, and load the view. */
+    /** Open a memory space with a view's scopes after its scenario's calls, and load the view. */
     static async mount(
-        properties: ViewPreviewProperties,
+        properties: MemoryViewProperties,
         actions: ActionRegistry,
         environment: Environment,
         signal: AbortSignal,
     ): Promise<{ readonly component: Component; readonly mount: ViewMount }> {
-        // place the person in the preview space, opening no objects until the calls made them
+        // place the person in the space, opening no objects until the calls made them
         const { view } = properties;
         const context: ViewContext = {
-            installation: PREVIEW_INSTALLATION,
-            space: PREVIEW_SPACE,
-            account: PREVIEW_ACCOUNT,
-            address: PREVIEW_ADDRESS,
-            home: PREVIEW_HOME,
+            installation: MemorySpace.installation,
+            space: MemorySpace.space,
+            account: MemorySpace.#account,
+            address: SCENARIO_ADDRESS,
+            home: MemorySpace.#userHome,
             view: view.name,
             objects: {},
-            build: PREVIEW_BUILD,
+            build: MemorySpace.#build,
             base: "",
-            universe: PREVIEW_UNIVERSE,
+            universe: MemorySpace.#universe,
             catalogs: [],
-            user: principal.user.reference(Scope.universe.id, PREVIEW_USER),
-            device: PREVIEW_DEVICE,
+            user: principal.user.reference(Scope.universe.id, MemorySpace.user),
+            device: MemorySpace.#device,
         };
-        const preview = await Preview.open(context.user, properties.objects, environment, signal);
+        const memory = await MemorySpace.open(
+            context.user,
+            properties.objects,
+            environment,
+            signal,
+        );
 
         // open each scope the context opens, and make the scenario's calls in them
         for (const name of CONTEXT_SCOPES) {
             const scope = context[name];
             if (scope !== undefined) {
-                await preview.scope(scope, name === "account" ? account : space);
+                await memory.scope(scope, name === "account" ? account : space);
             }
         }
         const outputs = new Map<string, JsonValue[]>();
         for (const step of properties.calls) {
-            await preview.call(step, outputs);
+            await memory.call(step, outputs);
         }
 
         // find the objects the location's path opens, in the space's home
@@ -261,7 +258,7 @@ export class Preview {
             view.screens.map((screen) => screen.describe()),
             below,
             async (type, text) =>
-                await present(preview.homes.get(PREVIEW_SPACE), "the space's home").find(
+                await present(memory.homes.get(MemorySpace.space), "the space's home").find(
                     type,
                     text,
                 ),
@@ -285,10 +282,10 @@ export class Preview {
         }
         actions.attach(
             {
-                open: async (scope, closing) => await preview.reach(scope, closing),
-                clients: preview.clients,
-                scope: PREVIEW_SPACE,
-                installation: PREVIEW_INSTALLATION,
+                open: async (scope, closing) => await memory.reach(scope, closing),
+                clients: memory.clients,
+                scope: MemorySpace.space,
+                installation: MemorySpace.installation,
                 person: context.user,
             },
             signal,
@@ -296,17 +293,17 @@ export class Preview {
 
         // mount the declared packages offline beside the scopes
         const packages = new Map(view.packages.map((handle) => [handle.id, OFFLINE]));
-        const { FALLBACKS } = await import("../page/fallback.tsx");
+        const { FALLBACKS } = await import("../../page/fallback.tsx");
         const component = await view.load(FALLBACKS);
 
         return {
             component,
             mount: {
-                describe: async () => await preview.describe(context.space),
+                describe: async () => await memory.describe(context.space),
                 context: { ...context, objects },
-                clients: () => preview.clients,
+                clients: () => memory.clients,
                 signal,
-                open: async (scope, closing) => await preview.reach(scope, closing),
+                open: async (scope, closing) => await memory.reach(scope, closing),
                 packages,
                 origin: () => OFFLINE,
                 connect: (path, scope) =>
@@ -347,11 +344,11 @@ export class Preview {
     /** Open the person's replica of a scope the view reaches later. */
     async reach(scope: string, closing: AbortSignal): Promise<DeviceReplica> {
         // open the universe's types at its home, else a space's types at a new home
-        const reached = Preview.#disposedOn(closing);
+        const reached = MemorySpace.#disposedOn(closing);
         if (scope === Scope.universe.id) {
             const opened = [
                 user,
-                ...Preview.#universal(this.objects).filter((object) => !object.same(user)),
+                ...MemorySpace.#universal(this.objects).filter((object) => !object.same(user)),
             ];
 
             return await this.replica(this.universe, scope, opened, reached);
@@ -433,7 +430,7 @@ export class Preview {
             remote: home.asRemote(Caller.of(this.person)),
         });
         lifetime.defer(async () => client.$close());
-        Preview.#runUntilDisposed(lifetime, (running) => client.$run(running));
+        MemorySpace.#runUntilDisposed(lifetime, (running) => client.$run(running));
 
         return client;
     }
@@ -462,7 +459,11 @@ export class Preview {
         await this.#create(reference, { owner: this.person });
 
         // receive the scope at its home, following its chain from the universe's home in process
-        const memory = await Preview.#memory(Preview.#packages(objects), environment, lifetime);
+        const memory = await MemorySpace.#memory(
+            MemorySpace.#packages(objects),
+            environment,
+            lifetime,
+        );
         const principalOf = Subject.parse(reference);
         const home = await ObjectStore.memory(reference, {
             ...memory,
@@ -477,7 +478,7 @@ export class Preview {
             principal: principalOf,
             environment,
         });
-        const signal = Preview.#runUntilDisposed(lifetime, (running) => home.run(running));
+        const signal = MemorySpace.#runUntilDisposed(lifetime, (running) => home.run(running));
 
         // wait until the universe's rows arrive, the person's ownership among them
         const head = await this.universe.database.log.position();
@@ -509,15 +510,16 @@ export class Preview {
     async #signUp(): Promise<void> {
         // write the person's row through the universe's log, as its replicas follow
         const person = {
-            id: PREVIEW_USER,
-            name: PREVIEW_NAME,
-            email: PREVIEW_EMAIL,
-            timeZone: PREVIEW_TIME_ZONE,
+            id: MemorySpace.user,
+            name: MemorySpace.#name,
+            email: MemorySpace.#email,
+            timeZone: MemorySpace.#timeZone,
             locale: SOURCE_LOCALE,
         };
         const now = this.universe.environment.clock.now();
         await this.universe.database.commit(
-            async (transaction) => await User.signUp(transaction, person, PREVIEW_HOME, now),
+            async (transaction) =>
+                await User.signUp(transaction, person, MemorySpace.#userHome, now),
         );
     }
 

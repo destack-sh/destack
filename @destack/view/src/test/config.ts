@@ -25,10 +25,10 @@ export function defineConfiguration(
     const root = configuration.root ?? environment.process.workingDirectory;
     const isBrowser = options.isBrowser === true;
     const isDom = configuration.test?.environment === undefined && !isBrowser;
-    // play browser scenarios in the space a run names, else in the package's preview
+    // play browser scenarios in the space a run names, else in a memory space on the package's scenario page
     const isSpace = environment.process.variables[test.SPACE_VARIABLE] !== undefined;
     const drivers = fileURLToPath(new URL(isBrowser ? "page.ts" : "index.ts", import.meta.url));
-    const setup = fileURLToPath(new URL(isSpace ? "space.ts" : "preview.ts", import.meta.url));
+    const setup = fileURLToPath(new URL(isSpace ? "space.ts" : "memory.ts", import.meta.url));
     const transforms = loadTransforms({
         directory: root,
         runtime: isDom ? "browser" : "bun",

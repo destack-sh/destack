@@ -6,13 +6,13 @@ import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
 import { createComponent } from "solid-js";
 import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
-import { ActionHost, ActionRegistry } from "../page/action.ts";
-import { ViewRoot } from "../page/mount.ts";
+import { ActionHost, ActionRegistry } from "../../page/action.ts";
+import { ViewRoot } from "../../page/mount.ts";
 import { Operation, type PropertiesOf, Scenario } from "@destack/scenario";
 import { CallStep } from "@destack/object";
-import type { Globals } from "../scenario/interaction.ts";
-import { View } from "../declare/view.ts";
-import { PREVIEW_INSTALLATION, PREVIEW_SPACE, PREVIEW_USER, ViewPreview } from "./view.ts";
+import type { Globals } from "../interaction.ts";
+import { View } from "../../declare/view.ts";
+import { MemorySpace, MemoryView } from "./memory.ts";
 import { type JsonObject, present, schema } from "@destack/schema";
 import {
     Accent,
@@ -27,8 +27,8 @@ import {
     Typeface,
 } from "@destack/theme";
 import { THEMES, themeOf } from "@destack/theme/declare";
-import { ViewError } from "../error/error.ts";
-import type { PageDeclarations } from "../page/view.ts";
+import { ViewError } from "../../error/error.ts";
+import type { PageDeclarations } from "../../page/view.ts";
 import { IconLibrary } from "@destack/icon";
 import { Reference } from "@destack/style";
 
@@ -172,15 +172,15 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     const actions = new ActionRegistry(keys);
     actions.listen(closing.signal);
 
-    // run a part's actions for the preview's person in its space, as a view's preview does
+    // run a part's actions for the memory space's person in it, as a memory view does
     if (!(frame.scenario.of instanceof View)) {
-        const person = principal.user.reference(Scope.universe.id, PREVIEW_USER);
+        const person = principal.user.reference(Scope.universe.id, MemorySpace.user);
         actions.attach(
             {
                 open: ActionHost.closed,
                 clients: new Map(),
-                scope: PREVIEW_SPACE,
-                installation: PREVIEW_INSTALLATION,
+                scope: MemorySpace.space,
+                installation: MemorySpace.installation,
                 person,
             },
             closing.signal,
@@ -224,11 +224,11 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the properties are JSON its declaration takes
     const properties = (frame.properties ?? Scenario.properties(scenario)) as PropertiesOf<Of>;
 
-    // render a view in a preview over the calls its scenario makes, or a part of it the scenario renders
+    // render a view in a memory space over the calls its scenario makes, or a part of it the scenario renders
     if (scenario.of instanceof View) {
         const part = scenario.render;
 
-        return createComponent(ViewPreview, {
+        return createComponent(MemoryView, {
             view: scenario.of,
             objects: present(frame.objects, "the object types of the page's packages"),
             calls: callsOf(scenario),

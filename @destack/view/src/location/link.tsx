@@ -2,6 +2,7 @@ import type { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { ObjectPath } from "../declare/address.ts";
 import type { ScreenParameters, View } from "../declare/view.ts";
+import { FramePlacement } from "../frame/method.ts";
 import { useShell } from "../frame/shell.tsx";
 import { ViewError } from "../error/error.ts";
 import { useLocation, type ViewDestination } from "./location.ts";
@@ -45,14 +46,14 @@ export function useLink<State extends schema.Object>(
         if (destination !== undefined) {
             return screenLink(destination);
         }
-        // link Home's screen of the object, opened in place by the shell
+        // link Home's screen of the object, opened by the shell where the click asks
         else if (shell !== null) {
             return {
                 href: new URL(ObjectPath.of(object), shell.origin).href,
                 onClick: (event: MouseEvent) => {
-                    if (!event.defaultPrevented && isPlain(event)) {
+                    if (!event.defaultPrevented && event.button === 0) {
                         event.preventDefault();
-                        shell.open(object, "view");
+                        shell.open(object, FramePlacement.of(event));
                     }
                 },
             };

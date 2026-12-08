@@ -1,6 +1,6 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { JsonObject } from "@destack/schema";
-import type { MatrixAxes } from "../page/message.ts";
+import type { MatrixAxes } from "../../page/message.ts";
 import { type ScenarioFrame, frameStyle, frameTheme, renderScenario } from "./frame.ts";
 import { Reference } from "@destack/style";
 

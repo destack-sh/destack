@@ -3,8 +3,8 @@ import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import type { TestContext } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import type { Page, Response } from "playwright";
-import { REACH_INTERVAL, SCREEN } from "../preview/screen.ts";
-import type { ScreenTime } from "../preview/stage.ts";
+import { REACH_INTERVAL, TEST_GLOBAL, type TestPart } from "../scenario/page/screen.ts";
+import type { ScreenTime } from "../scenario/page/page.ts";
 import type { Locator, Observation, Step } from "../scenario/index.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 
@@ -127,6 +127,11 @@ export class BrowserScreen {
 
         // print where the page is once its own test fails, even beside concurrent ones
         testContext.onTestFailed(async () => {
+            // trace only a page that hung in its step, as a finished test closed its own
+            if (page.isClosed()) {
+                return;
+            }
+
             // pause the page: in the script running now, else in a probe it runs once idle
             type Paused = Parameters<Parameters<typeof session.once<"Debugger.paused">>[1]>[0];
             const paused = new Promise<Paused>((resolve) => {
@@ -161,7 +166,7 @@ export class BrowserScreen {
         // focus, point, click or scroll
         const { keyboard } = this.page;
         if ("focus" in step) {
-            await this.call(SCREEN, "focus", step.focus, false);
+            await this.call("screen", "focus", step.focus, false);
         } else if ("click" in step) {
             await this.#pointerMove(step.click, step.position);
             await this.#pointer.down(this.#point, step.button ?? "primary");
@@ -201,14 +206,14 @@ export class BrowserScreen {
         // press a key, focusing its target first, or type a field's value
         else if ("press" in step) {
             if (step.target !== undefined) {
-                await this.call(SCREEN, "focus", step.target, false);
+                await this.call("screen", "focus", step.target, false);
             }
             const key = step.press.endsWith(" ") ? `${step.press.slice(0, -1)}Space` : step.press;
             await (SCROLL_KEYS.has(key)
                 ? this.#scroll(() => keyboard.press(key))
                 : keyboard.press(key));
         } else if ("fill" in step) {
-            await this.call(SCREEN, "focus", step.fill, true);
+            await this.call("screen", "focus", step.fill, true);
             await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));
         }
         // refuse a run step, which the page's actions turn into input first
@@ -234,13 +239,13 @@ export class BrowserScreen {
             return `data:image/png;base64,${png.toBase64()}`;
         }
 
-        return await this.call(SCREEN, "observe", observation);
+        return await this.call("screen", "observe", observation);
     }
 
     /** Wait for the page's work, then its transitions and animations, to end. */
     async settle(): Promise<void> {
         // wait for every animation that ends, passing a paused page's time as it plays
-        await this.call(SCREEN, "settle");
+        await this.call("screen", "settle");
         const ended = this.page.evaluate(async () => {
             const ending = document
                 .getAnimations()
@@ -262,13 +267,17 @@ export class BrowserScreen {
         this.#errors.push(error);
     }
 
-    /** Call a verb of a noun the page exposes, such as its screen. */
-    async call(exposed: string, verb: string, ...values: unknown[]): Promise<JsonValue> {
-        // call the verb on the exposed noun
+    /** Call a verb of a part the page exposes, such as its screen. */
+    async call(part: TestPart, verb: string, ...values: unknown[]): Promise<JsonValue> {
+        // call the verb on the exposed part
         const answer = this.page.evaluate(
-            async ([name, called, given]) => {
-                // find the verb on the exposed noun
-                const noun: unknown = Reflect.get(globalThis, name);
+            async ([global, name, called, given]) => {
+                // find the verb on the exposed part
+                const parts: unknown = Reflect.get(globalThis, global);
+                const noun: unknown =
+                    typeof parts === "object" && parts !== null
+                        ? Reflect.get(parts, name)
+                        : undefined;
                 const found: unknown =
                     typeof noun === "object" && noun !== null
                         ? Reflect.get(noun, called)
@@ -280,7 +289,7 @@ export class BrowserScreen {
 
                 return answered ?? null;
             },
-            [exposed, verb, values] as const,
+            [TEST_GLOBAL, part, verb, values] as const,
         );
 
         // pass a paused page's time while the verb waits for its target, as it passes for a waiting person
@@ -328,7 +337,7 @@ export class BrowserScreen {
     ): Promise<void> {
         // read the point on the element and move there
         const from = this.#point;
-        this.#point = Point.parse(await this.call(SCREEN, "point", target, position));
+        this.#point = Point.parse(await this.call("screen", "point", target, position));
         await this.#pointer.move(from, this.#point);
     }
 }

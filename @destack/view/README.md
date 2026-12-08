@@ -220,7 +220,7 @@ A person who leaves the page loses nothing.
 | Draft                      | Where it keeps the edits                   |
 | -------------------------- | ------------------------------------------ |
 | `useDraft(key)`            | on all the person's devices, under the key |
-| `FormDraft.memory(schema)` | in the page, for previews and tests        |
+| `FormDraft.memory(schema)` | in the page, for scenarios and tests       |
 
 ### Actions
 
@@ -882,15 +882,15 @@ export const noteHold = defineScenario({
 
 ### Show a scenario
 
-A development build serves its preview page at `OriginPath.preview`, and the `name` parameter picks the scenario.
+A development build serves its scenario page at `OriginPath.scenario`, and the `name` parameter picks the scenario.
 
 ```ts
 import { OriginPath } from "@destack/package";
 
-export function previewOf(origin: string): string {
+export function scenarioOf(origin: string): string {
     const query = new URLSearchParams({ name: "note.hold" });
 
-    return `${origin}${OriginPath.preview}?${query}`; // Storybook's iframe.html?id=
+    return `${origin}${OriginPath.scenario}?${query}`;
 }
 ```
 

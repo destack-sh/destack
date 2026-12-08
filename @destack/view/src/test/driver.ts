@@ -9,8 +9,8 @@ import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import type { Globals } from "../scenario/interaction.ts";
 import type { JsonValue } from "@destack/schema";
 import type { JSX } from "@solidjs/web";
-import { Stage } from "../preview/stage.ts";
-import { PREVIEW_ADDRESS } from "../declare/context.ts";
+import { SyntheticScreen } from "../scenario/page/page.ts";
+import { SCENARIO_ADDRESS } from "../declare/context.ts";
 import { type Locator, Observation, Step, viewInteraction } from "../scenario/index.ts";
 import { testTab } from "./browser.ts";
 import { stubPopovers } from "./dom.ts";
@@ -38,26 +38,26 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     readonly clock: Clock;
     /** The world the tab runs in. */
     readonly #simulation: Simulation;
-    /** The stage the scenario plays on. */
-    readonly #stage: Stage;
+    /** The synthetic screen the scenario plays on. */
+    readonly #synthetic: SyntheticScreen;
     /** The unmounting of the declaration and the container, last mounted first. */
     readonly #mounted: DisposableStack;
-    /** The outputs the steps and observations name, the preview's space as `space`. */
-    readonly #bound = new Map([["space", [{ address: PREVIEW_ADDRESS }]]]);
+    /** The outputs the steps and observations name, the memory space as `space`. */
+    readonly #bound = new Map([["space", [{ address: SCENARIO_ADDRESS }]]]);
 
     /** Create a driver over a declaration rendered into a container. */
     private constructor(
         container: HTMLElement,
         clock: Clock,
         simulation: Simulation,
-        stage: Stage,
+        synthetic: SyntheticScreen,
         mounted: DisposableStack,
     ) {
         // set the driver's fields
         this.container = container;
         this.clock = clock;
         this.#simulation = simulation;
-        this.#stage = stage;
+        this.#synthetic = synthetic;
         this.#mounted = mounted;
     }
 
@@ -77,9 +77,9 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
         const tab = testTab(simulation);
         const properties = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
         const wait = async <Value>(result: Promise<Value>) => simulation.wait(result);
-        const stage = Stage.render(container, scenario, properties, tab, wait);
-        mounted.defer(() => stage.dispose());
-        const driver = new ViewDriver(container, tab.clock, simulation, stage, mounted);
+        const synthetic = SyntheticScreen.render(container, scenario, properties, tab, wait);
+        mounted.defer(() => synthetic.dispose());
+        const driver = new ViewDriver(container, tab.clock, simulation, synthetic, mounted);
 
         // take the start's steps that are no properties
         for (const step of Scenario.start(scenario)) {
@@ -104,7 +104,7 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
         } else {
             const input = Step.safeParse(step);
             const bound = input.success ? Step.parse(this.#bind(input.data)) : step;
-            await Promise.race([this.#stage.act(bound), this.#simulation.scheduler.failed]);
+            await Promise.race([this.#synthetic.act(bound), this.#simulation.scheduler.failed]);
         }
     }
 
@@ -120,7 +120,7 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
 
     /** Read one observation. */
     observe(observation: Observation): JsonValue {
-        return this.#stage.screen.observe(Observation.parse(this.#bind(observation)));
+        return this.#synthetic.screen.observe(Observation.parse(this.#bind(observation)));
     }
 
     /** Resolve a value's references to the outputs, a person as their handle. */
@@ -130,6 +130,6 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
 
     /** Find the one element a locator matches. */
     locate(locator: Locator): HTMLElement {
-        return this.#stage.screen.locate(locator);
+        return this.#synthetic.screen.locate(locator);
     }
 }

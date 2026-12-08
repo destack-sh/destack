@@ -17,7 +17,7 @@
         "./static/browser": {
             "runtimes": ["browser"]
         },
-        "./preview": {
+        "./scenario/page": {
             "runtimes": ["browser"],
             "internal": true
         },

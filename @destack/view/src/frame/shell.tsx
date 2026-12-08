@@ -21,7 +21,7 @@ import type {
     FrameLifecycle,
     FrameLocation,
     FrameSync,
-    FrameTarget,
+    FramePlacement,
 } from "./method.ts";
 
 /** The elements a person tabs to, as the browser's sequential focus navigation takes them. */
@@ -104,12 +104,12 @@ export class Shell {
                 ? FrameChannel.open(host.origin, handlers, signal)
                 : new FrameChannel(host.port, handlers, signal);
 
-        // open the one object the person is on in the shell's peek, until the signal aborts
+        // open the one object the person is on beside, keeping focus where it is, until the signal aborts
         const stop = actions.handle(peek, {
             isEnabled: (element) => actions.selection(element).length === 1,
             run: ({ element }) => {
                 const [object] = actions.selection(element);
-                this.open(present(object, "the selected object"), "peek");
+                this.open(present(object, "the selected object"), "besideBackground");
             },
         });
         signal.addEventListener("abort", stop, { once: true });
@@ -143,8 +143,8 @@ export class Shell {
     }
 
     /** Ask the shell to open an object the app does not show, in its own app. */
-    open(object: ObjectReference, target: FrameTarget): void {
-        this.#channel.notify("object.open", { object, target });
+    open(object: ObjectReference, placement: FramePlacement): void {
+        this.#channel.notify("object.open", { object, placement });
     }
 
     /** Tell the shell the actions the app runs where the person is. */

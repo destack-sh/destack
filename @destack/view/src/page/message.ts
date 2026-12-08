@@ -41,8 +41,8 @@ export const CheckResult = schema.object({
 /** What a scenario's check saw, and whether that is what it expects. */
 export type CheckResult = schema.Infer<typeof CheckResult>;
 
-/** A request of a host, such as the editor, to its preview page: what to show and how. */
-const previewRequest = schema.discriminatedUnion("destack", [
+/** A request of a host, such as the editor, to its scenario page: what to show and how. */
+const scenarioRequest = schema.discriminatedUnion("destack", [
     schema.object({
         /** Show another scenario in place. */
         destack: schema.literal("show"),
@@ -77,8 +77,8 @@ const previewRequest = schema.discriminatedUnion("destack", [
     }),
 ]);
 
-/** An event of an preview page for its host: what it shows, what a step saw, what was picked. */
-const previewEvent = schema.discriminatedUnion("destack", [
+/** An event of a scenario page for its host: what it shows, what a step saw, what was picked. */
+const scenarioEvent = schema.discriminatedUnion("destack", [
     schema.object({
         /** A point is shown. */
         destack: schema.literal("point"),
@@ -117,37 +117,37 @@ const previewEvent = schema.discriminatedUnion("destack", [
     }),
 ]);
 
-/** A request of a host to its preview page. */
-export const PreviewRequest = Object.assign(previewRequest, {
-    /** Send a request to an preview page of an origin. */
-    send(page: Window, message: PreviewRequest, origin: string): void {
-        page.postMessage(previewRequest.parse(message), origin);
+/** A request of a host to its scenario page. */
+export const ScenarioRequest = Object.assign(scenarioRequest, {
+    /** Send a request to a scenario page of an origin. */
+    send(page: Window, message: ScenarioRequest, origin: string): void {
+        page.postMessage(scenarioRequest.parse(message), origin);
     },
 
     /** Read a host's request from an origin, absent for anyone else's, refusing a bad one. */
-    read(event: MessageEvent<unknown>, origin: string): PreviewRequest | undefined {
-        return isDestack(event, origin) ? previewRequest.parse(event.data) : undefined;
+    read(event: MessageEvent<unknown>, origin: string): ScenarioRequest | undefined {
+        return isDestack(event, origin) ? scenarioRequest.parse(event.data) : undefined;
     },
 });
-/** A request of a host to its preview page. */
-export type PreviewRequest = schema.Infer<typeof previewRequest>;
+/** A request of a host to its scenario page. */
+export type ScenarioRequest = schema.Infer<typeof scenarioRequest>;
 
-/** An event of an preview page for its host. */
-export const PreviewEvent = Object.assign(previewEvent, {
+/** An event of a scenario page for its host. */
+export const ScenarioEvent = Object.assign(scenarioEvent, {
     /** Send an event to the page's host of an origin, none without a host. */
-    send(message: PreviewEvent, origin: string): void {
+    send(message: ScenarioEvent, origin: string): void {
         if (window.parent !== window) {
-            window.parent.postMessage(previewEvent.parse(message), origin);
+            window.parent.postMessage(scenarioEvent.parse(message), origin);
         }
     },
 
     /** Read a page's event from an origin, absent for anyone else's, refusing a bad one. */
-    read(event: MessageEvent<unknown>, origin: string): PreviewEvent | undefined {
-        return isDestack(event, origin) ? previewEvent.parse(event.data) : undefined;
+    read(event: MessageEvent<unknown>, origin: string): ScenarioEvent | undefined {
+        return isDestack(event, origin) ? scenarioEvent.parse(event.data) : undefined;
     },
 });
-/** An event of an preview page for its host. */
-export type PreviewEvent = schema.Infer<typeof previewEvent>;
+/** An event of a scenario page for its host. */
+export type ScenarioEvent = schema.Infer<typeof scenarioEvent>;
 
 /** Report whether an event carries a Destack page's message from an origin. */
 function isDestack(event: MessageEvent<unknown>, origin: string): boolean {

@@ -12,13 +12,13 @@ import type {
     FrameLifecycle,
     FrameLocation,
     FrameSync,
-    FrameTarget,
+    FramePlacement,
 } from "./method.ts";
 
 /** What a shell does for a framed app: open objects, handle its keys, and take focus back. */
 export interface FrameShell {
     /** Open an object the app does not show, in its own app. */
-    readonly open: (object: ObjectReference, target: FrameTarget) => void;
+    readonly open: (object: ObjectReference, placement: FramePlacement) => void;
     /** Run a keybinding the shell forwarded, which the person pressed in the app. */
     readonly run: (keybinding: Keybinding) => void;
     /** Take focus as it leaves the app. */
@@ -107,8 +107,8 @@ export class Frame {
                 this.#set.actions(actions),
             "object.open": (opened: {
                 readonly object: ObjectReference;
-                readonly target: FrameTarget;
-            }) => this.#shell.open(opened.object, opened.target),
+                readonly placement: FramePlacement;
+            }) => this.#shell.open(opened.object, opened.placement),
             "keybinding.run": (keybinding: Keybinding) => this.#shell.run(keybinding),
             "focus.leave": ({ direction }: { readonly direction: FrameDirection }) =>
                 this.#shell.blur(direction),

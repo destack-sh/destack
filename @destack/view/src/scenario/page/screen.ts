@@ -1,11 +1,24 @@
 import type { Clock } from "@destack/environment";
 import type { JsonValue } from "@destack/schema";
 import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-accessibility-api";
-import type { Locator } from "../scenario/locator.ts";
-import { OBSERVED_STATES, type Observation } from "../scenario/observation.ts";
+import type { Locator } from "../locator.ts";
+import { OBSERVED_STATES, type Observation } from "../observation.ts";
 
-/** The global a page exposes its screen as, which a browser's driver calls. */
-export const SCREEN = "destackScreen";
+/** The global a page exposes the parts a browser's driver calls on. */
+export const TEST_GLOBAL = "destackTest";
+
+/** A part of a page a browser's driver calls. */
+export type TestPart = "screen" | "synthetic" | "spans";
+
+/** The parts of a page exposed to a browser's driver. */
+export const TestParts = {
+    /** Expose a part of the page on its test global. */
+    expose(part: TestPart, value: object): void {
+        const parts: unknown = Reflect.get(globalThis, TEST_GLOBAL);
+        const exposed = typeof parts === "object" && parts !== null ? parts : {};
+        Reflect.set(globalThis, TEST_GLOBAL, { ...exposed, [part]: value });
+    },
+};
 
 /** The invisible marks ordering text of both directions, as UAX #9 lists them. */
 const BIDI_CONTROLS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
@@ -98,7 +111,7 @@ export class Screen {
         // refuse the served document and a screenshot
         else {
             throw new TypeError(
-                "a page's stage reads no served document or screenshot: a browser driver reads them",
+                "a page's synthetic screen reads no served document or screenshot: a browser driver reads them",
             );
         }
     }

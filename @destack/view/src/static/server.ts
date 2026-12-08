@@ -21,6 +21,9 @@ import { TELEMETRY_META, ViewPage } from "./page.ts";
 /** The origin a render addresses its packages at, which no call reaches (RFC 6761 .invalid). */
 const UNRENDERED_ORIGIN = "https://render.invalid";
 
+/** The doctype that keeps a page in standards mode, as the HTML standard requires. */
+const DOCTYPE = "<!doctype html>";
+
 /** A view on a server: its page's endpoints and HTML, and its renders as a visitor. */
 export class ViewServer {
     /** The page the server renders. */
@@ -241,9 +244,11 @@ export class ViewServer {
             throw failure.error;
         }
 
-        // pass the held chunks on, then every later one as it flushes
+        // pass the chunks on as they flush
         const linked = {
             pipe: (target: { write: (chunk: string) => void; end: () => void }) => {
+                // write the doctype, the held chunks, then every later one
+                target.write(DOCTYPE);
                 for (const chunk of held.splice(0)) {
                     target.write(chunk);
                 }

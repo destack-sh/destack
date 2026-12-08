@@ -59,11 +59,11 @@ const DEVICE_ENTRYPOINT = "./device";
 /** The generated module starting the device worker, which loads the device module. */
 const WORKER_MODULE = `${GENERATED}worker`;
 
-/** The generated module of a browser output's preview page, showing one scenario. */
-const PREVIEW_MODULE = `${GENERATED}preview`;
+/** The generated module of a browser output's scenario page, showing one scenario. */
+const SCENARIO_MODULE = `${GENERATED}scenario`;
 
-/** The entrypoint of a browser output's preview page, which the preview view mounts. */
-const PREVIEW_ENTRYPOINT = "./preview";
+/** The entrypoint of a browser output's scenario page, which the scenario view mounts. */
+const SCENARIO_ENTRYPOINT = "./scenario";
 
 /** The directory of the assets an output emits, as the build names them. */
 const ASSET_DIRECTORY = "asset/";
@@ -129,13 +129,13 @@ export const viewExtension: BuildExtension = {
             compilation.entry(DEVICE_ENTRYPOINT, DEVICE_MODULE);
         }
 
-        // emit the preview page of a browser development build whose package renders through this one
-        const isShowingExamples =
+        // emit the scenario page of a browser development build whose package renders through this one
+        const isServingScenarios =
             compilation.runtime === "browser" &&
             compilation.mode === "development" &&
             compilation.requires.has(VIEW_PACKAGE);
-        if (isShowingExamples) {
-            compilation.entry(PREVIEW_ENTRYPOINT, PREVIEW_MODULE);
+        if (isServingScenarios) {
+            compilation.entry(SCENARIO_ENTRYPOINT, SCENARIO_MODULE);
         }
 
         // render the package's views as their visitors in a server output's view workload
@@ -203,15 +203,15 @@ export const viewExtension: BuildExtension = {
         // refuse a second main view and a screen the origin cannot serve
         ViewDescription.validate(views);
 
-        // describe the preview page a development build emits, which its origin serves at its reserved path
-        const entrypoint = bundle.exports[PREVIEW_ENTRYPOINT];
+        // describe the scenario page a development build emits, which its origin serves at its reserved path
+        const entrypoint = bundle.exports[SCENARIO_ENTRYPOINT];
         if (entrypoint === undefined) {
             return { views };
         }
 
         return {
             views,
-            preview: { entrypoint, stylesheets: bundle.stylesheets(PREVIEW_ENTRYPOINT) },
+            scenario: { entrypoint, stylesheets: bundle.stylesheets(SCENARIO_ENTRYPOINT) },
         };
     },
     prerender: {
@@ -538,8 +538,8 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
                         views.filter((entry) => entry.render.mode !== "static"),
                         compilation,
                     );
-                } else if (id === `\0${PREVIEW_MODULE}`) {
-                    return previewModule(
+                } else if (id === `\0${SCENARIO_MODULE}`) {
+                    return scenarioModule(
                         await compilation.definitions(),
                         packageObjects(views, compilation),
                         compilation,
@@ -599,8 +599,8 @@ function workloadModule(
     );
 }
 
-/** Write a browser output's preview page module, showing what its address gives. */
-function previewModule(
+/** Write a browser output's scenario page module, showing what its address gives. */
+function scenarioModule(
     definitions: readonly DefinitionModule[],
     objects: { readonly imports: readonly string[]; readonly served: readonly string[] },
     compilation: ViewPackage,
@@ -619,7 +619,7 @@ function previewModule(
         ...STYLESHEETS.map((path) => `import ${JSON.stringify(path)};`),
         `import { BrowserEnvironment } from "${VIEW_PACKAGE}/browser";`,
         `import { appendFaces, destackFonts } from "${VIEW_PACKAGE}/document";`,
-        `import { Stage } from "${VIEW_PACKAGE}/preview";`,
+        `import { ScenarioPage } from "${VIEW_PACKAGE}/scenario/page";`,
         PackageModule.import(compilation.package.id),
         ...objects.imports,
         ``,
@@ -628,7 +628,7 @@ function previewModule(
         ...loaders,
         `};`,
         `const objects = [${objects.served.join(", ")}];`,
-        `await Stage.host(document.body, library, objects, ${declared}, ${JSON.stringify(compilation.package.id)}, BrowserEnvironment.system);`,
+        `await ScenarioPage.host(document.body, library, objects, ${declared}, ${JSON.stringify(compilation.package.id)}, BrowserEnvironment.system);`,
         ``,
     ].join("\n");
 }

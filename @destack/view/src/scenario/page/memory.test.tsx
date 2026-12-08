@@ -1,4 +1,4 @@
-import { testBrowser } from "../test/browser.ts";
+import { testBrowser } from "../../test/browser.ts";
 import { principal, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import {
@@ -12,21 +12,21 @@ import {
 } from "@destack/object";
 import { worldTelemetry } from "@destack/object/test";
 import { defineScenario } from "@destack/scenario";
-import { viewInteraction } from "../scenario/interaction.ts";
+import { viewInteraction } from "../interaction.ts";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
-import { defineView } from "../declare/view.ts";
-import { useClient, useQuery, useSetting } from "../scope/index.ts";
-import { recents } from "../palette/setting.ts";
-import { useSearch } from "../scope/search.ts";
-import { useTelemetry, useView } from "../page/context.ts";
-import { place, useActions } from "../page/action.ts";
-import { useLocale } from "../page/locale.ts";
+import { defineView } from "../../declare/view.ts";
+import { useClient, useQuery, useSetting } from "../../scope/index.ts";
+import { recents } from "../../palette/setting.ts";
+import { useSearch } from "../../scope/search.ts";
+import { useTelemetry, useView } from "../../page/context.ts";
+import { place, useActions } from "../../page/action.ts";
+import { useLocale } from "../../page/locale.ts";
 import { createSignal, onSettled, untrack } from "solid-js";
 import { present } from "@destack/schema";
-import { For } from "../solid/flow.ts";
+import { For } from "../../solid/flow.ts";
 import { renderScenario } from "./frame.ts";
-import { changed } from "../test/dom.ts";
+import { changed } from "../../test/dom.ts";
 import { argument, plural, t } from "@destack/locale";
 import { Scope } from "@destack/sync";
 

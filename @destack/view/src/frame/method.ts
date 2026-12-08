@@ -7,7 +7,7 @@ import { schema } from "@destack/schema";
 import { StatusItem } from "../status/status.ts";
 
 /** The protocol version both sides of a frame speak, raised on any incompatible change. */
-export const FRAME_VERSION = 2;
+export const FRAME_VERSION = 3;
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -59,11 +59,40 @@ export const FrameDocument = schema.object({
 /** What a framed app shows. */
 export type FrameDocument = schema.Infer<typeof FrameDocument>;
 
-/** Where a framed app asks its shell to open an object: in its view, or in its peek. */
-export const FRAME_TARGETS = ["view", "peek"] as const;
-
+/** Where a shell opens an object: here, a tab, the pane beside, either behind, or a window. */
+const framePlacement = schema.enum([
+    "here",
+    "tab",
+    "backgroundTab",
+    "beside",
+    "besideBackground",
+    "window",
+]);
 /** Where a shell opens an object. */
-export type FrameTarget = (typeof FRAME_TARGETS)[number];
+export type FramePlacement = schema.Infer<typeof framePlacement>;
+
+/** Where a shell opens an object, and where a click asks for it. */
+export const FramePlacement = Object.assign(framePlacement, {
+    /** Read where a click opens: Command a tab behind, Shift a window, Option beside. */
+    of(event: Pick<MouseEvent, "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): FramePlacement {
+        // a tab, behind unless Shift brings it forward
+        if (event.metaKey || event.ctrlKey) {
+            return event.shiftKey ? "tab" : "backgroundTab";
+        }
+        // the pane beside
+        else if (event.altKey) {
+            return "beside";
+        }
+        // a window
+        else if (event.shiftKey) {
+            return "window";
+        }
+        // the shown tab
+        else {
+            return "here";
+        }
+    },
+});
 
 /** An action a framed app runs where the person is, as the shell's palette lists it. */
 export const FrameAction = schema.object({
@@ -152,10 +181,7 @@ export const FRAME_METHODS = {
     /** Open an object the app does not show, in its own app. */
     "object.open": FrameMethod.define({
         from: "frame",
-        parameters: schema.object({
-            object: ObjectReference,
-            target: schema.enum(FRAME_TARGETS),
-        }),
+        parameters: schema.object({ object: ObjectReference, placement: FramePlacement }),
     }),
     /** Set the actions the app runs where the person is. */
     "actions.set": FrameMethod.define({

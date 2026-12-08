@@ -98,11 +98,11 @@ const viewContext = schema.object({
     catalogs: schema.array(schema.string()),
 });
 
-/** The view name in a preview page's context. */
-export const PREVIEW_VIEW = "preview";
+/** The view name in a scenario page's context. */
+export const SCENARIO_VIEW = "scenario";
 
-/** The address of the preview's space, the account's home under the fixtures' handle. */
-export const PREVIEW_ADDRESS = "@example";
+/** The address of a scenario page's space, the account's home under the fixtures' handle. */
+export const SCENARIO_ADDRESS = "@example";
 
 /** What the host gives a view: where and for whom it runs. */
 export const ViewContext = Object.assign(viewContext, {

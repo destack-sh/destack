@@ -10,7 +10,6 @@ import { JsonValue, present, schema } from "@destack/schema";
 import { inject, type TestContext } from "@destack/test";
 import { Driver } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
-import { SHOW_VARIABLE } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import {
     type Browser,
@@ -20,18 +19,16 @@ import {
     type Page,
     type Response,
 } from "playwright";
-import { SCREEN } from "../preview/screen.ts";
+import { TEST_GLOBAL } from "../scenario/page/screen.ts";
 import {
     type ActionMode,
     LOG_PARAMETER,
     type ScreenTime,
-    SPANS,
-    STAGE,
     TIME_PARAMETER,
-} from "../preview/stage.ts";
+} from "../scenario/page/page.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { OtlpExport } from "@destack/telemetry/otlp";
-import { PREVIEW_ADDRESS } from "../declare/context.ts";
+import { SCENARIO_ADDRESS } from "../declare/context.ts";
 import { OpenPath, ViewAddress } from "../declare/address.ts";
 import { View } from "../declare/view.ts";
 import {
@@ -50,14 +47,14 @@ const LOAD_TIME = 60_000;
 /** The microseconds between a step profile's samples, 80 to an 8 ms frame. */
 const STEP_SAMPLING = 100;
 
-/** Where a run plays its view scenarios: the package's preview page, or a space. */
+/** Where a run plays its view scenarios: the package's scenario page, or a space. */
 export type ScenarioHost =
     | {
-          /** Play on the package's preview page, its homes in the page. */
-          readonly kind: "preview";
+          /** Play on the package's scenario page, its homes in the page. */
+          readonly kind: "memory";
           /** The endpoint of the run's Chromium. */
           readonly endpoint: string;
-          /** The origin of the package's preview server. */
+          /** The origin of the package's scenario server. */
           readonly origin: string;
       }
     | (ScenarioSpace & {
@@ -80,7 +77,7 @@ declare module "vitest" {
     }
 }
 
-/** A driver that plays view scenarios in Chromium, on a preview page or in a space. */
+/** A driver that plays view scenarios in Chromium, on a scenario page or in a space. */
 export class BrowserViewDriver implements Driver<Step, Observation> {
     /** The interaction the driver speaks. */
     static readonly interaction = viewInteraction;
@@ -88,8 +85,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     static readonly configuration = {};
     /** Reach a scenario's start by replaying its `from`'s steps on the page. */
     static readonly from = "replay";
-    /** Render a scenario's `render` in a preview, which plays scenarios without an interaction. */
-    static readonly isRendering = inject("host").kind === "preview";
+    /** Render a scenario's `render` in a memory space, playing scenarios without an interaction. */
+    static readonly isRendering = inject("host").kind === "memory";
     /** Play scenarios side by side, each in a browser context of its own. */
     static readonly isConcurrent = true;
     /** Leave host processes off its worlds' network. */
@@ -173,17 +170,10 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         await BrowserScreen.trace(page, scenario.name, testContext);
         const pointer = await openPointer(kind, context, page);
 
-        // open the scenario on the preview page, or its view in the space
+        // open the scenario on the scenario page, or its view in the space
         const screen =
-            host.kind === "preview"
-                ? await BrowserViewDriver.#preview(
-                      scenario,
-                      simulation,
-                      host,
-                      page,
-                      pointer,
-                      errors,
-                  )
+            host.kind === "memory"
+                ? await BrowserViewDriver.#memory(scenario, simulation, host, page, pointer, errors)
                 : await BrowserViewDriver.#space(scenario, host, page, pointer, errors);
         Driver.report(scenario, "page", opened);
 
@@ -192,8 +182,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         screen.requireClean();
         page.on("load", () => screen.fail("it loaded again while the scenario played"));
 
-        // bind the steps to the preview's space in a preview, else to the run's space
-        const address = host.kind === "preview" ? PREVIEW_ADDRESS : host.space;
+        // bind the steps to the memory space, else to the run's space
+        const address = host.kind === "memory" ? SCENARIO_ADDRESS : host.space;
         const mode = scenario.globals?.action ?? "control";
         const profiler = Driver.isProfiling()
             ? await page.context().newCDPSession(page)
@@ -222,11 +212,9 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         return driver;
     }
 
-    /** Close the page and its connection to the run's Chromium, keeping a shown page open. */
+    /** Close the page and its connection to the run's Chromium. */
     async [Symbol.asyncDispose](): Promise<void> {
-        if (testHost().process.variables[SHOW_VARIABLE] !== "1") {
-            await this.#browser.close();
-        }
+        await this.#browser.close();
     }
 
     /** Take one step with real input, saving its CPU profile when the run profiles. */
@@ -253,7 +241,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     /** Take one step with real input. */
     async #act(step: SetStep | Step | SimulationStep): Promise<void> {
         // take a call the view made as it opened as done
-        if ("call" in step && !this.#hasActed && this.#kind === "preview") {
+        if ("call" in step && !this.#hasActed && this.#kind === "memory") {
             return;
         }
 
@@ -264,13 +252,13 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
                 `a page makes '${String(step.call)}' only as its view opens, before other steps`,
             );
         }
-        // change the properties of a preview
-        else if ("set" in step && this.#kind === "preview") {
-            await this.#screen.call(STAGE, "set", step.set);
+        // change the properties in a memory space
+        else if ("set" in step && this.#kind === "memory") {
+            await this.#screen.call("synthetic", "set", step.set);
             await this.#screen.settle();
             this.#screen.requireClean();
         }
-        // let the page's time pass, by the world's clock in a preview and in real time in a space
+        // let the page's time pass, by the world's clock in a memory space and in real time in a space
         else if ("wait" in step) {
             await (this.#screen.time === "paused"
                 ? this.#screen.page.clock.runFor(step.wait)
@@ -278,17 +266,17 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             await this.#screen.settle();
             this.#screen.requireClean();
         }
-        // run an action in a preview as a call, or as the input its stage lists
-        else if ("run" in step && this.#kind === "preview") {
+        // run an action in a memory space as a call, or as the input its synthetic screen lists
+        else if ("run" in step && this.#kind === "memory") {
             const bound = Step.parse(this.#bind(step));
             if (this.#mode === "call") {
-                await this.#screen.call(STAGE, "run", bound);
+                await this.#screen.call("synthetic", "run", bound);
                 await this.#screen.settle();
                 this.#screen.requireClean();
             } else {
                 const steps = schema
                     .array(Step)
-                    .parse(await this.#screen.call(STAGE, "steps", bound));
+                    .parse(await this.#screen.call("synthetic", "steps", bound));
                 for (const each of steps) {
                     await this.#screen.act(each);
                 }
@@ -308,8 +296,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
     /** Take the spans a page in real time ended into the run's telemetry. */
     async #ingest(): Promise<void> {
-        if (this.#screen.time === "real" && this.#kind === "preview") {
-            const taken = await this.#screen.call(SPANS, "take");
+        if (this.#screen.time === "real" && this.#kind === "memory") {
+            const taken = await this.#screen.call("spans", "take");
             this.#simulation.telemetry.ingest(new OtlpExport("traces", taken).spans());
         }
     }
@@ -336,11 +324,11 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         return this.#simulation.telemetry;
     }
 
-    /** Render the scenario on the package's preview page, its time paused at the world's. */
-    static async #preview(
+    /** Render the scenario on the package's scenario page, its time paused at the world's. */
+    static async #memory(
         scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
         simulation: Simulation,
-        host: Extract<ScenarioHost, { readonly kind: "preview" }>,
+        host: Extract<ScenarioHost, { readonly kind: "memory" }>,
         page: Page,
         pointer: Awaited<ReturnType<typeof openPointer>>,
         errors: string[],
@@ -401,14 +389,18 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         page.on("pageerror", onError);
         page.on("response", onResponse);
 
-        // wait for the stage, failing at once on an error while it loads
+        // wait for the synthetic screen, failing at once on an error while it loads
         const load = async () => {
             const loaded = await page.goto(
-                `${host.origin}${OriginPath.preview}?${query.toString()}`,
+                `${host.origin}${OriginPath.scenario}?${query.toString()}`,
             );
-            await page.waitForFunction((exposed) => exposed in globalThis, SCREEN);
+            await page.waitForFunction((global) => {
+                const parts: unknown = Reflect.get(globalThis, global);
 
-            return present(loaded, "the server's answer to the preview page");
+                return typeof parts === "object" && parts !== null && "screen" in parts;
+            }, TEST_GLOBAL);
+
+            return present(loaded, "the server's answer to the scenario page");
         };
         let loaded: Response;
         try {
@@ -460,7 +452,11 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             path: "/",
         });
         const loaded = await page.goto(`${host.universe}${OpenPath.of(address)}`);
-        await page.waitForFunction((exposed) => exposed in globalThis, SCREEN);
+        await page.waitForFunction((global) => {
+            const parts: unknown = Reflect.get(globalThis, global);
+
+            return typeof parts === "object" && parts !== null && "screen" in parts;
+        }, TEST_GLOBAL);
 
         return new BrowserScreen(
             page,

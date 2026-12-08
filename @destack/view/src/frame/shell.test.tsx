@@ -7,8 +7,14 @@ import { ActionRegistry } from "../page/action.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import { Frame } from "./frame.ts";
-import type { FrameTarget } from "./method.ts";
+import type { FramePlacement } from "./method.ts";
 import { peek, Shell } from "./shell.tsx";
+
+/** Where the test opens an object: in the pane beside, taking focus. */
+const BESIDE: FramePlacement = "beside";
+
+/** Where a peek opens an object: in the pane beside, focus staying in the list. */
+const PEEKED: FramePlacement = "besideBackground";
 
 /** The task the shell moves the app to. */
 const TASK = ObjectReference.parse({
@@ -64,7 +70,7 @@ async function connect(actions: ActionRegistry) {
     );
 
     // answer as the shell, following the objects the app opens and the keybindings it runs there
-    const opened: { readonly object: ObjectReference; readonly target: FrameTarget }[] = [];
+    const opened: { readonly object: ObjectReference; readonly placement: FramePlacement }[] = [];
     const ran: Keybinding[] = [];
     const isOpened = Promise.withResolvers<void>();
     const channel = new FrameChannel<"shell">(
@@ -124,7 +130,7 @@ test("peek the one object the person is on", async () => {
 
     expect({ refused, opened }).toEqual({
         refused: `TypeError: the page runs no action '${DeclarationReference.key(peek.reference)}' now`,
-        opened: [{ object: TASK, target: "peek" }],
+        opened: [{ object: TASK, placement: PEEKED }],
     });
 });
 
@@ -166,10 +172,10 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const closing = new AbortController();
     onTestFinished(() => void [closing.abort(), element.remove(), outside.remove()]);
     const { port1, port2 } = new MessageChannel();
-    const opened: { readonly object: ObjectReference; readonly target: FrameTarget }[] = [];
+    const opened: { readonly object: ObjectReference; readonly placement: FramePlacement }[] = [];
     const isOpened = Promise.withResolvers<void>();
     const frame = new Frame({
-        open: (object, target) => void [opened.push({ object, target }), isOpened.resolve()],
+        open: (object, placement) => void [opened.push({ object, placement }), isOpened.resolve()],
         run: ignore,
         blur: ignore,
     });
@@ -184,13 +190,13 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const navigated: ObjectReference[] = [];
     shell.route((object) => void navigated.push(object));
     await frame.navigate(TASK);
-    shell.open(NOTE, "peek");
+    shell.open(NOTE, BESIDE);
     await isOpened.promise;
     frame.focus("first");
     await expect.poll(() => document.activeElement).toBe(inside);
 
     expect({ navigated, opened }).toEqual({
         navigated: [TASK],
-        opened: [{ object: NOTE, target: "peek" }],
+        opened: [{ object: NOTE, placement: BESIDE }],
     });
 });
