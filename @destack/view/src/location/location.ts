@@ -67,25 +67,31 @@ export interface Navigate<State extends schema.Object> {
 export function useLocation<State extends schema.Object>(
     view: View<State>,
 ): [Accessor<ViewLocation<State>>, Navigate<State>] {
-    // read paths below the view's root: a site's origin, or the view's path under its installation
+    // find the view's root: a site's origin, the installation's for a main view, else the view's name
     const { navigation } = useEnvironment();
     const mount = view.render.mode === "static" ? null : useMount();
     const context = () => (mount === null ? null : mount().context);
-    const root = () => {
+    const isMain = view.categories.includes("main");
+    const named = () => {
         const mounted = context();
 
         return mounted === null ? "" : `${mounted.base}/${mounted.view}`;
     };
+    const root = () => (isMain ? (context()?.base ?? "") : named());
     const below = (pathname: string): string => {
-        // read the path below the root, the start at the installation's own root, which opens its main view
-        const base = root();
-        const mounted = context();
-        if (pathname === base || pathname.startsWith(`${base}/`)) {
-            return pathname.slice(base.length) || "/";
-        } else if (mounted !== null && pathname === `${mounted.base}/`) {
-            return "/";
-        } else {
-            throw ViewError.of("LOCATION_BROKEN", `path '${pathname}' is not below '${base}'`);
+        // read the path below the view's name
+        const prefix = named();
+        const base = context()?.base;
+        if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
+            return pathname.slice(prefix.length) || "/";
+        }
+        // read the path of a main view without its name
+        else if (isMain && base !== undefined && pathname.startsWith(`${base}/`)) {
+            return pathname.slice(base.length);
+        }
+        // refuse a path of another view
+        else {
+            throw ViewError.of("LOCATION_BROKEN", `path '${pathname}' is not below '${prefix}'`);
         }
     };
     const read = (url: string, state: unknown): ViewLocation<State> => {
