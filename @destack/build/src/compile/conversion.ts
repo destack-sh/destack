@@ -7,12 +7,8 @@ import { type Plugin, rolldown } from "rolldown";
 import { type ESTree, parseSync } from "rolldown/utils";
 import { children } from "@destack/package/vite";
 import { DependencyName } from "@destack/package";
-import {
-    type BuildMode,
-    HostModuleResolver,
-    isHostModule,
-    runtimeConditions,
-} from "@destack/package/build";
+import { type BuildMode, runtimeConditions } from "@destack/package/build";
+import { HostModuleResolver, isHostModule } from "@destack/package/bun";
 import { present, schema } from "@destack/schema";
 import { type Runtime, WORKERD_SCHEME } from "@destack/package/runtime";
 import { BuildError } from "../error/index.ts";

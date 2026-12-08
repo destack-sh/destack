@@ -2,7 +2,7 @@ import MagicString, { type SourceMap } from "magic-string";
 import { type ESTree, parseSync } from "rolldown/utils";
 import { type OutputChunk, type Plugin, rolldown } from "rolldown";
 import { DependencyName, PackageModule, SideEffects, OriginPath } from "@destack/package";
-import { isHostModule, isRuntimeModule } from "@destack/package/build";
+import { isHostModule, isRuntimeModule } from "@destack/package/bun";
 import {
     BuildImage,
     BuildManifest,

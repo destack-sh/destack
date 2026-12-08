@@ -29,15 +29,13 @@ import {
     type DeclarationModule,
     type BundleMode,
     type DefinitionModule,
-    HostModuleResolver,
-    isHostModule,
     DESTACK_MODULE_SCHEME,
-    isRuntimeModule,
     type OutputDescription,
     runtimeConditions,
     runtimeCss,
     runtimeTarget,
 } from "@destack/package/build";
+import { HostModuleResolver, isHostModule, isRuntimeModule } from "@destack/package/bun";
 import type { BuildDescription } from "@destack/package/manifest";
 import { PackageJson, type PackageId, type Sandbox, SideEffects } from "@destack/package";
 import { PackagePath } from "@destack/package/file";
