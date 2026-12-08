@@ -1095,10 +1095,9 @@ export class Replica {
         try {
             while (!signal.aborted) {
                 let isReceived = false;
-                let isLapsed = false;
-                let isRefused = false;
-                let isLost = false;
-                let lost = "";
+                let end:
+                    | { readonly kind: "ended" | "refused" | "lapsed" | "stopped" }
+                    | { readonly kind: "lost"; readonly failure: Failure } = { kind: "ended" };
                 silent = new AbortController();
                 const streaming = AbortSignal.any([signal, silent.signal]);
 
@@ -1136,22 +1135,31 @@ export class Replica {
                         }
                     }
                 } catch (error) {
-                    // resume with a fresh credential once the source refused the lapsed one
-                    isLapsed = SyncError.is(error, "CREDENTIAL_UNAUTHENTICATED");
-
-                    // wait out a follower its issuer no longer authenticates, as an operator may restore it
-                    isRefused = SyncError.is(error, "FOLLOWER_UNAUTHENTICATED");
-
-                    // resume from the replica's position once the source dropped or answered it is unavailable for now
-                    isLost =
-                        SyncError.is(error, "CONNECTION_UNAVAILABLE") ||
-                        Failure.isTransient(Failure.of(error));
-                    lost = isLost && error instanceof Error ? error.message : "";
-
-                    // end quietly on this follow's own abort or a silent stream's, failing on anything else
+                    const failure = Failure.of(error);
                     const isAborted = signal.aborted && error === signal.reason;
                     const isSilent = silent.signal.aborted && !signal.aborted;
-                    if (!isLapsed && !isRefused && !isLost && !isAborted && !isSilent) {
+
+                    // wait out a follower its issuer no longer authenticates, as an operator may restore it
+                    if (SyncError.is(error, "FOLLOWER_UNAUTHENTICATED")) {
+                        end = { kind: "refused" };
+                    }
+                    // resume from the replica's position once the source dropped or is unavailable for now
+                    else if (
+                        SyncError.is(error, "CONNECTION_UNAVAILABLE") ||
+                        Failure.isTransient(failure)
+                    ) {
+                        end = { kind: "lost", failure };
+                    }
+                    // resume with a fresh credential once the source refused the lapsed one
+                    else if (SyncError.is(error, "CREDENTIAL_UNAUTHENTICATED")) {
+                        end = { kind: "lapsed" };
+                    }
+                    // end quietly on this follow's own abort or a silent stream's
+                    else if (isAborted || isSilent) {
+                        end = { kind: "stopped" };
+                    }
+                    // fail on anything else
+                    else {
                         throw error;
                     }
                 }
@@ -1168,7 +1176,7 @@ export class Replica {
                 isReceived ||= isSilenced;
 
                 // back off before following again as a follower its issuer refuses, logging the first refusal
-                if (isRefused) {
+                if (end.kind === "refused") {
                     refusals.fail();
                     if (refusals.failures === 1) {
                         this.#scope(database).log.warn("destack.replica.refused", {
@@ -1179,26 +1187,36 @@ export class Replica {
                     await refusals.wait(signal);
                 }
                 // back off before resuming a source lost before any page, logging the first loss
-                else if (!isReceived && isLost) {
+                else if (!isReceived && end.kind === "lost") {
                     losses.fail();
                     if (losses.failures === 1) {
-                        this.#scope(database).log.warn("destack.replica.lost", {
+                        const attributes = {
                             "destack.replica.name": this.name,
                             "destack.replica.scope": this.scope,
-                            "error.message": lost,
-                        });
+                            "error.message": end.failure.message,
+                        };
+                        const { log } = this.#scope(database);
+
+                        // log a loss with a stated wait
+                        if (Failure.retryAfter(end.failure) !== undefined) {
+                            log.info("destack.replica.lost", attributes);
+                        }
+                        // warn of any other loss
+                        else {
+                            log.warn("destack.replica.lost", attributes);
+                        }
                     }
                     await losses.wait(signal);
                 }
                 // reject a stream that ends without a page, other than one whose credential lapsed
-                else if (!isReceived && !isLapsed && !signal.aborted) {
+                else if (!isReceived && end.kind !== "lapsed" && !signal.aborted) {
                     throw SyncError.of(
                         "STREAM_UNREACHABLE",
                         `could not read a page from the source of '${this.scope}' before the stream ended`,
                     );
                 }
                 // back off before resuming a stream whose fresh credential lapsed before any page
-                else if (!isReceived && isLapsed) {
+                else if (!isReceived && end.kind === "lapsed") {
                     const isRetried = lapses.fail();
 
                     // fail once every fresh credential lapses
@@ -1224,12 +1242,21 @@ export class Replica {
                 }
             }
         } catch (error) {
+            // log a follow stopped by its signal
+            if (signal.aborted) {
+                this.#scope(database).log.info("destack.replica.unfollowed", {
+                    ...followed,
+                    "destack.replica.reason": Failure.of(signal.reason).message,
+                });
+            }
             // log a failed follow with its failure and stack
-            this.#scope(database).log.warn("destack.replica.unfollowed", {
-                ...followed,
-                "error.message": Failure.of(error).message,
-                ...exceptionAttributes(error, true),
-            });
+            else {
+                this.#scope(database).log.warn("destack.replica.unfollowed", {
+                    ...followed,
+                    "error.message": Failure.of(error).message,
+                    ...exceptionAttributes(error, true),
+                });
+            }
             throw error;
         } finally {
             // stop the silence timer when the follow ends, also when it fails
