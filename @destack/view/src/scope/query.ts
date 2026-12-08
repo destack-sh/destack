@@ -61,7 +61,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     const mounted = useMount();
     const environment = useEnvironment();
     const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-    const render = (value: Value) => {
+    const render = (value: unknown) => {
         const items = Array.isArray(value) ? value.length : 1;
         instruments
             .span("destack.view.render", { [ITEMS_ATTRIBUTE]: items }, () =>
@@ -82,22 +82,28 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         );
     };
 
-    // follow the query anew whenever it or what it reads changes, until the component or mount goes
-    const value = createMemo(
+    // build the query anew whenever what it reads changes, boxed as a memo reads a bare query once
+    const built = createMemo(() => ({ query: query() }));
+
+    // follow its plain reads until its next build, or until the component or mount goes
+    const read = createMemo(
         () => {
-            // build the query, tracking what it reads, and stop following it on its next build
-            const built = query();
+            // follow the plain reads until the next build stops them
+            const { plain } = built().query;
             const mount = mounted();
             const stopping = new AbortController();
             onCleanup(() => stopping.abort());
             const signal = AbortSignal.any([stopping.signal, mount.signal]);
             const { view } = mount.context;
 
-            return follow(built, view, signal, render, complete, environment.scheduler);
+            return follow(plain, view, signal, render, complete, environment.scheduler);
         },
-        // show the server's value first, then follow the query in the browser
+        // show the server's read first, then follow the query in the browser
         { ssrSource: "hybrid" },
     );
+
+    // shape each read into the value on its own side, as the plain read alone crosses to the page
+    const value = createMemo(() => built().query.shape(read()));
 
     return Object.assign(value, { isComplete });
 }

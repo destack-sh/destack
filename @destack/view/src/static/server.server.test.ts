@@ -8,14 +8,15 @@ import { PackageId, PackageVersion } from "@destack/package";
 import { Digest, present, schema } from "@destack/schema";
 import type { ViewContext } from "../declare/context.ts";
 import { defineScreen, defineView } from "../declare/view.ts";
-import { none } from "@destack/access";
-import { defineObject, field, ObjectType } from "@destack/object";
+import { none, principal } from "@destack/access";
+import { defineObject, device, field, ObjectType, type ObjectView } from "@destack/object";
+import { Scope } from "@destack/sync";
 import { firstOnServer } from "../scope/query.ts";
 import { useActionContext, useClient, useQuery } from "../scope/index.ts";
 import { useMount } from "../page/context.ts";
 import { createMemo } from "../solid/reactive.ts";
 import { connectBunSqlite } from "@destack/db/bun";
-import { type ObjectReplica, ObjectConnection } from "@destack/object/client";
+import { type ObjectReplica, ObjectConnection, ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Outlet } from "../location/index.ts";
 import { createComponent, httpStatus } from "../solid/component.ts";
@@ -55,6 +56,27 @@ const note = defineObject(
     },
     () => ({}),
     { package: tasks },
+);
+
+/** The drafts a device keeps of its cards, in no server's store. */
+const draft = defineObject(
+    {
+        name: "draft",
+        plural: "drafts",
+        title: t`Drafts`,
+        scope: device,
+        storage: "local",
+        fields: { title: field.string() },
+        access: { permissions: { read: none() } },
+    },
+    () => ({}),
+    { package: tasks },
+);
+
+/** The device keeping the drafts. */
+const DEVICE = principal.device.reference(
+    Scope.universe.id,
+    "device-01a0c80b-614e-739e-a21a-66fd749e17ce",
 );
 
 /** What the host gives the served view: Tasks in Ada's home, for an anonymous visitor. */
@@ -362,6 +384,44 @@ test("fail a read of a type the open replica lacks", async () => {
     ]);
 });
 
+test("send a query's groups and totals to the page", async () => {
+    // open the device with its drafts on a replica calling no server
+    const reported = captureReports();
+    const environment = testHost();
+    const objects = ObjectType.keyed([draft]);
+    const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
+        environment,
+    });
+    const client = await DeviceReplica.open({
+        environment,
+        database,
+        objects,
+        scope: DEVICE.id,
+        caller: DEVICE,
+        device: DEVICE,
+        remote: ObjectRemote.local(() => new TypeError("the drafts call no server")),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await database.close();
+    });
+
+    // render the drafts' groups and totals
+    const response = await renderTasks(
+        Grouped,
+        environment,
+        unreachable,
+        new Map([[DEVICE.id, client]]),
+    );
+    const html = await response.text();
+
+    // expect the one group and the one level of totals on the page, with nothing reported
+    expect([/\[[^\]]* groups[^\]]*\]/u.exec(html)?.[0], reported]).toEqual([
+        "[1 groups, 1 levels of totals]",
+        [],
+    ]);
+});
+
 /** Collect what the code under test reports instead of failing the run with it. */
 function captureReports(): unknown[] {
     const reported: unknown[] = [];
@@ -379,6 +439,23 @@ function Cards(): JSX.Element {
     const cards = useQuery(() => objects.card.findMany({}));
 
     return `${cards().length} cards`;
+}
+
+/** The drafts in one group, counted. */
+const COUNTED: ObjectView = {
+    name: "counted",
+    title: t`Counted`,
+    layout: { kind: "list" },
+    totals: { count: { function: "count" } },
+};
+
+/** Count the groups of the drafts and the levels of their totals. */
+function Grouped(): JSX.Element {
+    const objects = useClient({ draft }, { scope: () => DEVICE.id });
+    const groups = useQuery(() => objects.draft.groups({ view: COUNTED }));
+    const totals = useQuery(() => objects.draft.totals({ view: COUNTED }));
+
+    return `[${groups().length} groups, ${totals().levels.length} levels of totals]`;
 }
 
 /** Show where the page's actions run. */
