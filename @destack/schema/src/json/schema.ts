@@ -61,7 +61,9 @@ const HASHES = HASH_ALGORITHMS.flatMap((algorithm) =>
 );
 
 /** The string builders of each JSON Schema format, told apart by the pattern each describes. */
-const FORMAT_BUILDERS: Readonly<Record<string, readonly (() => z.ZodStringFormat)[]>> = {
+const FORMAT_BUILDERS: Readonly<
+    Record<string, readonly (() => z.ZodString | z.ZodStringFormat)[]>
+> = {
     uri: [() => z.url()],
     email: [() => z.email()],
     emoji: [() => z.emoji()],
@@ -89,6 +91,13 @@ const FORMAT_BUILDERS: Readonly<Record<string, readonly (() => z.ZodStringFormat
     currency_code: [() => z.currencyCode()],
     iban: [() => z.iban()],
     ...Object.fromEntries(HASHES.map(([format, create]) => [format, [create]])),
+};
+
+/** The text checks by the JSON Schema format zod describes each with. */
+const TEXT_BUILDERS: Readonly<Record<string, (text: string) => z.ZodString>> = {
+    starts_with: (text) => z.string().startsWith(text),
+    ends_with: (text) => z.string().endsWith(text),
+    includes: (text) => z.string().includes(text),
 };
 
 /** The builders of each format with the pattern each describes, described on first use. */
@@ -428,7 +437,7 @@ interface ImportContext {
 /** A format's string builder and the pattern it describes. */
 interface FormatBuilder {
     /** Build the format's validator. */
-    readonly create: () => z.ZodStringFormat;
+    readonly create: () => z.ZodString | z.ZodStringFormat;
     /** The pattern the builder describes, absent for a format without one. */
     readonly pattern: string | undefined;
 }
@@ -605,10 +614,29 @@ function formatOf(format: string, patterns: readonly string[]): FormatBuilder {
         return found;
     }
 
+    // take a text check whose text, read back from a pattern, describes that pattern
+    const text = TEXT_BUILDERS[format];
+    const matched = patterns.find(
+        (pattern) =>
+            text !== undefined && z.toJSONSchema(text(textOf(pattern))).pattern === pattern,
+    );
+    if (text !== undefined && matched !== undefined) {
+        return { create: () => text(textOf(matched)), pattern: matched };
+    }
+
     // refuse a format whose patterns no builder describes
     throw new TypeError(
         `json schema format '${format}' with patterns '${patterns.join(", ")}' is not declarable`,
     );
+}
+
+/** Read the text a text check's pattern escapes, without its anchors and wildcards. */
+function textOf(pattern: string): string {
+    return pattern
+        .replace(/^\^/u, "")
+        .replace(/(?:\.\*)?\$?$/u, "")
+        .replace(/^\.\*/u, "")
+        .replaceAll(/\\(.)/gu, "$1");
 }
 
 /** Build a number or integer from its bounds, an integer within the safe range by default. */

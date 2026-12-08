@@ -35,6 +35,9 @@ function declared() {
         // strings, each format and its pattern
         title: schema.string().min(1).max(80).meta({ title: "Title" }),
         slug: schema.string().regex(/^[a-z-]+$/u),
+        path: schema.string().startsWith("/"),
+        file: schema.string().endsWith(".ts"),
+        dotted: schema.string().includes("a.b"),
         handle: schema
             .string()
             .regex(/^[a-z]/u)
