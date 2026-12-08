@@ -78,7 +78,7 @@ test("resolve scopes from the registry", async () => {
     );
 
     // install it unfrozen with the machine's registry of the builtins' scope
-    const registry = { url: `${server.url.origin}/.npm/`, scopes: ["@destack"], token: "token" };
+    const registry = { url: `${server.url.origin}/.npm/`, scopes: ["@destack"] };
     const signal = new AbortController().signal;
     await refusal(Workspace.install(root, environment, { isFrozen: false, signal, registry }));
 
@@ -132,7 +132,7 @@ test("install a workspace by its lock, linking its own members", async () => {
     const locked = await files.readTextFile(join(root, "bun.lock"));
 
     // install it with the machine's registry of the builtins' scope
-    const registry = { url: `${server.url.origin}/.npm/`, scopes: ["@destack"], token: "token" };
+    const registry = { url: `${server.url.origin}/.npm/`, scopes: ["@destack"] };
     const signal = new AbortController().signal;
     await Workspace.install(join(root, "view"), environment, { isFrozen: false, signal, registry });
 
@@ -148,10 +148,11 @@ test("install a workspace by its lock, linking its own members", async () => {
 /** The version of an installed package, as its package.json records it. */
 const InstalledPackage = schema.looseObject({ version: schema.string() });
 
-/** The releases each fake universe serves, by package. */
-const UNIVERSES: Record<string, Record<string, readonly string[]>> = {
-    "universe-a": { "@destack/view": ["1.0.0", "1.1.0"], pinned: ["1.0.0", "1.1.0"] },
-    "universe-b": { "@destack/view": ["2.0.0"], pinned: ["1.0.0", "1.1.0"] },
+/** The releases each fake registry serves, by package: two universes' and npm's. */
+const REGISTRIES: Record<string, Record<string, readonly string[]>> = {
+    "universe-a": { "@destack/view": ["1.0.0", "1.1.0"] },
+    "universe-b": { "@destack/view": ["2.0.0"] },
+    npm: { pinned: ["1.0.0", "1.1.0"] },
 };
 
 /** Pack a package of a name and version into an npm tarball, with its integrity. */
@@ -179,14 +180,14 @@ async function pack(
 }
 
 test("resolve Destack scopes in the universe", async () => {
-    // serve two universes' npm addresses, each with its own Destack releases and npm mirror
+    // serve two universes' npm addresses, each with its own Destack releases, and npm's at `/npm/`
     await using simulation = testSimulation();
     const retired = new Set<string>();
     let isReleased = false;
     const environment = simulation.environment("test");
     const { files } = environment;
     const tarballs = new Map<string, Awaited<ReturnType<typeof pack>>>();
-    for (const releases of Object.values(UNIVERSES)) {
+    for (const releases of Object.values(REGISTRIES)) {
         for (const [name, versions] of Object.entries(releases)) {
             for (const version of versions) {
                 tarballs.set(`${name}@${version}`, await pack(name, version, environment));
@@ -199,10 +200,12 @@ test("resolve Destack scopes in the universe", async () => {
         fetch: (request) => {
             // answer a listing or a tarball of the universe the path names
             const url = new URL(request.url);
-            const [, universe = "", rest = ""] =
-                /^\/\.npm\/([^/]+)\/(?:npmjs\/)?(.+)$/u.exec(decodeURIComponent(url.pathname)) ??
-                [];
-            const releases = retired.has(universe) ? {} : (UNIVERSES[universe] ?? {});
+            const [, universe, rest = ""] =
+                /^\/(?:\.npm\/(universe-[^/]+)|npm)\/(.+)$/u.exec(
+                    decodeURIComponent(url.pathname),
+                ) ?? [];
+            const registry = universe ?? "npm";
+            const releases = retired.has(registry) ? {} : (REGISTRIES[registry] ?? {});
             const [, tarballName, tarballVersion] =
                 /^(.+)\/-\/.+-(\d[^/]*)\.tgz$/u.exec(rest) ?? [];
             if (tarballName !== undefined && tarballVersion !== undefined) {
@@ -214,12 +217,13 @@ test("resolve Destack scopes in the universe", async () => {
                     : new Response(packed.bytes);
             }
             const versions = releases[rest]?.filter(
-                (version) => isReleased || universe !== "universe-a" || version === "1.0.0",
+                (version) => isReleased || registry === "universe-b" || version === "1.0.0",
             );
             if (versions === undefined) {
                 return new Response("{}", { status: 404 });
             }
-            const base = `${url.origin}/.npm/${universe}/${rest.startsWith("@") ? "" : "npmjs/"}`;
+            const base =
+                universe === undefined ? `${url.origin}/npm/` : `${url.origin}/.npm/${universe}/`;
             const listed = Object.fromEntries(
                 versions.map((version) => {
                     const file = `${rest.split("/").at(-1)}-${version}.tgz`;
@@ -263,11 +267,11 @@ test("resolve Destack scopes in the universe", async () => {
             dependencies: { "@destack/view": "latest", pinned: "^1.0.0" },
         }),
     );
+    await files.writeTextFile(join(root, ".npmrc"), `registry=${server.url.origin}/npm/\n`);
     const signal = new AbortController().signal;
     const registry = (universe: string) => ({
         url: `${server.url.origin}/.npm/${universe}/`,
         scopes: ["@destack"],
-        token: "token",
     });
     await Workspace.install(root, environment, {
         isFrozen: false,
@@ -305,7 +309,7 @@ test("resolve Destack scopes in the universe", async () => {
     });
     const lockfile = present(await BunLockfile.read(root, files), "the lockfile");
 
-    // float the Destack package over the npm pin in a, and resolve both anew in b
+    // float the Destack package over the npm pin in a, and move it to b keeping the npm pin
     expect({
         first,
         second: {
@@ -320,10 +324,10 @@ test("resolve Destack scopes in the universe", async () => {
         first: { view: "1.1.0", pinned: "1.0.0", isLockUnchanged: true },
         second: {
             view: "2.0.0",
-            pinned: "1.1.0",
+            pinned: "1.0.0",
             locked: {
                 view: `${server.url.origin}/.npm/universe-b/@destack/view/-/view-2.0.0.tgz`,
-                pinned: `${server.url.origin}/.npm/universe-b/npmjs/pinned/-/pinned-1.1.0.tgz`,
+                pinned: `${server.url.origin}/npm/pinned/-/pinned-1.0.0.tgz`,
             },
         },
     });

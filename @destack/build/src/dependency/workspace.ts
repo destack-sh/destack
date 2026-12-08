@@ -57,8 +57,6 @@ export interface WorkspaceRegistry {
     readonly url: string;
     /** The builtins' scopes it serves. */
     readonly scopes: readonly string[];
-    /** The bearer token its npm mirror admits this machine's installs with. */
-    readonly token: string;
 }
 
 /** The files no build reads: test modules, the tests folder and recipes. */
@@ -276,20 +274,17 @@ export class Workspace {
             Workspace.#requireLocked(lockfile, dependencies, scoped);
         }
 
-        // resolve anew from a lock of another universe, whose pins this registry does not serve
+        // update Destack packages from the registry's current listings, with the lock's npm pins,
+        //  saving the lock when it pins them in another universe
         const isForeign =
             lockfile !== undefined &&
             registry !== undefined &&
-            Workspace.#isForeign(lockfile, registry);
+            Workspace.#isForeign(lockfile, registry, scopes);
         const install = [process.executable, "install", "--ignore-scripts"];
+        const update = [process.executable, "update", ...scoped, "--ignore-scripts"];
         let command: string[];
-        if (isForeign) {
-            await files.remove(join(root, LOCKFILE));
-            command = install;
-        }
-        // update Destack packages from the registry's current listings, with the lock's npm pins
-        else if (scoped.length > 0) {
-            command = [process.executable, "update", ...scoped, "--no-save", "--ignore-scripts"];
+        if (scoped.length > 0) {
+            command = isForeign ? update : [...update, "--no-save"];
         }
         // install by the lock, from the cache where it can
         else {
@@ -360,35 +355,33 @@ export class Workspace {
         return [...new Set([...registry.scopes, ...own, ...declared])].toSorted();
     }
 
-    /** Write a bunfig that sends Destack scopes to a registry, and the rest to its npm mirror. */
+    /** Write a bunfig that sends Destack scopes to a registry, and the rest to npm's. */
     static async #configure(
         registry: WorkspaceRegistry,
         scopes: readonly string[],
         files: FileSystem,
     ): Promise<string> {
-        // write the npm mirror and the scopes into a bunfig
+        // write the scopes into a bunfig
         const directory = await files.makeTemporaryDirectory("destack-registry-");
         const lines = scopes.map((scope) => `"${scope}" = { url = "${registry.url}" }`);
         await files.writeTextFile(
             join(directory, GLOBAL_BUNFIG),
-            [
-                "[install]",
-                `registry = { url = "${registry.url}npmjs/", token = "${registry.token}" }`,
-                "",
-                "[install.scopes]",
-                ...lines,
-                "",
-            ].join("\n"),
+            ["[install.scopes]", ...lines, ""].join("\n"),
         );
 
         return directory;
     }
 
-    /** Tell whether a lock resolved any package at an address outside a registry. */
-    static #isForeign(lockfile: BunLockfile, registry: WorkspaceRegistry): boolean {
-        return Object.values(lockfile.packages).some(
-            ([, address]) =>
-                address?.startsWith("http") === true && !address.startsWith(registry.url),
+    /** Report whether a lock pins a Destack scope's package outside the registry's universe. */
+    static #isForeign(
+        lockfile: BunLockfile,
+        registry: WorkspaceRegistry,
+        scopes: readonly string[],
+    ): boolean {
+        return Object.entries(lockfile.packages).some(
+            ([name, [, address]]) =>
+                scopes.some((scope) => name.startsWith(`${scope}/`)) &&
+                address?.startsWith(registry.url) !== true,
         );
     }
 
