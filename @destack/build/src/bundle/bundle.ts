@@ -152,6 +152,11 @@ export class Bundle {
         return path.startsWith(BUNDLES_DIRECTORY);
     }
 
+    /** Report whether an attachment path lies in a bundle of another format. */
+    static isOutdated(path: string): boolean {
+        return Bundle.isPath(path) && !path.startsWith(BUNDLE_DIRECTORY);
+    }
+
     /** Report whether an image belongs to the platform bundle: every builtin and library. */
     static isPlatform(root: BuildManifest): boolean {
         return root.role !== "app";
