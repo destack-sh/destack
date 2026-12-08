@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { Bookmark } from "@destack/object/client";
 import { join } from "node:path";
@@ -126,7 +127,7 @@ export class MachineProcess {
     /** Start a detached machine unless one of this version answers, one launch at a time. */
     async #start(program: string, executable: string, isStandalone: boolean): Promise<void> {
         // reuse an authenticated machine of this version that is already running
-        if ((await this.#running()) === VERSION) {
+        if ((await this.#version()) === VERSION) {
             return;
         }
 
@@ -139,7 +140,7 @@ export class MachineProcess {
         );
         try {
             // recheck once the startup lock is ours
-            const running = await this.#running();
+            const running = await this.#version();
 
             // reuse a machine of this version
             if (running === VERSION) {
@@ -153,7 +154,7 @@ export class MachineProcess {
             // let the OS supervisor start a registered machine
             const autostart = await Autostart.of(this.directory, this.environment);
             if (autostart.isSupervised && (await autostart.isRegistered())) {
-                await this.#started(SUPERVISOR_TIMEOUT_MILLISECONDS, async () => {
+                await this.#listen(SUPERVISOR_TIMEOUT_MILLISECONDS, async () => {
                     await autostart.start();
 
                     return undefined;
@@ -238,9 +239,25 @@ export class MachineProcess {
         // notify a starting client listening at the ready socket, which none may be
         const ready = join(this.directory, READY_SOCKET);
         if (await files.exists(ready)) {
-            const socket = this.environment.network.connect({ unix: ready });
+            await this.#notify(ready);
+        }
+    }
+
+    /** Notify the client listening at a ready socket. */
+    async #notify(ready: string): Promise<void> {
+        // connect and close at once, which the listener reads as the notification
+        const socket = this.environment.network.connect({ unix: ready });
+        try {
             await socket.opened;
             await socket.close();
+        } catch (error) {
+            // log a socket its client left behind
+            if (!Failure.isUnavailable(error)) {
+                throw error;
+            }
+            this.#scope.log.info("destack.machine.ready.unheard", {
+                "error.message": error instanceof Error ? error.message : String(error),
+            });
         }
     }
 
@@ -270,7 +287,7 @@ export class MachineProcess {
         const log = { file: join(this.directory, LOG_FILE) };
         let child: ReturnType<typeof process.spawn> | undefined;
         try {
-            await this.#started(LAUNCH_TIMEOUT_MILLISECONDS, async () => {
+            await this.#listen(LAUNCH_TIMEOUT_MILLISECONDS, async () => {
                 // spawn it writing its output to its log, independently of the launching terminal
                 const spawned = process.spawn([executable, ...runArguments], {
                     isDetached: true,
@@ -296,8 +313,8 @@ export class MachineProcess {
         }
     }
 
-    /** Start a machine and wait for its ready notification, failing once it exits or times out. */
-    async #started(timeout: number, start: () => Promise<AbortSignal | undefined>): Promise<void> {
+    /** Listen at the ready socket while a machine starts, failing once it exits or times out. */
+    async #listen(timeout: number, start: () => Promise<AbortSignal | undefined>): Promise<void> {
         // listen at the ready socket before starting the machine, which notifies it once it serves
         const { files, server, clock } = this.environment;
         const path = join(this.directory, READY_SOCKET);
@@ -306,8 +323,8 @@ export class MachineProcess {
         const listener = await server.socket({
             unix: path,
             accept: (socket) => {
-                ready.resolve();
-                socket.close().catch(reportError);
+                // hear the machine once it closes its end, which it does right after it connects
+                socket.closed.then(() => ready.resolve(), reportError);
             },
         });
 
@@ -340,7 +357,7 @@ export class MachineProcess {
     }
 
     /** Read the version of the machine that answers, absent for a stopped machine. */
-    async #running(): Promise<string | undefined> {
+    async #version(): Promise<string | undefined> {
         try {
             return (await this.loopback.computer()).version;
         } catch (error) {
