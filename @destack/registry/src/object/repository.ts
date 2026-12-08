@@ -14,7 +14,6 @@ import { defineObject, field } from "@destack/object";
 import { Lease } from "@destack/resource";
 import { schema, present } from "@destack/schema";
 import { GitListing, GitReference } from "@destack/git";
-import type {} from "@destack/package/import-meta";
 import { RepositoryName } from "@destack/package";
 import { RegistryError } from "../error/index.ts";
 import { VISIBILITIES } from "./package.ts";

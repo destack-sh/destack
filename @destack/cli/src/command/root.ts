@@ -1,4 +1,3 @@
-import type {} from "@destack/package/import-meta";
 import type { Command } from "./command.ts";
 import type { CommandContext } from "./context.ts";
 

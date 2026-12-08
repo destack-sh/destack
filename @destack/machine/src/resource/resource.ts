@@ -16,7 +16,6 @@ import {
 import { ResourceController, type ImplementationInput } from "@destack/object/server";
 import { EGRESS_PROVIDER, ResourceRecord, type Provider, type Rewrapper } from "@destack/resource";
 import { InstallationError } from "@destack/installation/error";
-import type {} from "@destack/package/import-meta";
 import type { Kind, Provisioning } from "@destack/package";
 
 /** The provider of installations' dependencies, connecting over HTTP at their addresses. */

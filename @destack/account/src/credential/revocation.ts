@@ -1,4 +1,3 @@
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** Withdrawals of credentials, as the time each was revoked at. */

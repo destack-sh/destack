@@ -2,7 +2,6 @@ import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/err
 import { schema } from "@destack/schema";
 import type { BucketFile } from "../bucket/file.ts";
 import { FileDescription } from "../bucket/description.ts";
-import type {} from "@destack/package/import-meta";
 
 /** The file a failed precondition found at its key, null when the key holds none. */
 export const PreconditionFailure = schema.object({

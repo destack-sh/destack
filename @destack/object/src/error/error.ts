@@ -8,7 +8,6 @@ import {
     RetryAfter,
     ScopeMove,
 } from "./detail.ts";
-import type {} from "@destack/package/import-meta";
 import { schema } from "@destack/schema";
 import { Denial } from "@destack/access";
 

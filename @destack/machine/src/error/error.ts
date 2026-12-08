@@ -2,7 +2,6 @@ import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { InstallationName } from "@destack/object";
 import { ERROR_DATA, RetryAfter } from "@destack/object/error";
 import { schema } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 
 /** The machine package's failures, each reason with the call error code it answers. */
 const machineError = defineErrorFamily({

@@ -18,8 +18,6 @@ import {
 import type { ObjectType } from "../object/object.ts";
 import type { TraitBehavior } from "./trait.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** The state fields of an object and the machines they follow, by field name. */
 export type StateFields = readonly (readonly [string, StateMachine])[];
 

@@ -58,7 +58,6 @@ import { type ResourceId, ResourceRecord } from "@destack/resource";
 import { Recipient } from "@destack/identity";
 import { AccessContext, Caller, principal } from "@destack/access";
 import type { BuildStore } from "@destack/build/store";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { InstallationError } from "@destack/installation/error";
 import { ObjectRemote } from "@destack/object/client";

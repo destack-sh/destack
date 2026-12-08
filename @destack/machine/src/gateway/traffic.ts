@@ -5,7 +5,6 @@ import { computeOperation, computeTime, networkTransfer } from "@destack/telemet
 import { Reading } from "../meter/index.ts";
 import { Duration, type Identifier, schema } from "@destack/schema";
 import { PROCESS_CPU_TIME } from "@destack/telemetry/metric";
-import type {} from "@destack/package/import-meta";
 import { MachineError } from "../error/index.ts";
 
 /** The OTLP aggregation temporality of deltas, the one a counted CPU time takes. */

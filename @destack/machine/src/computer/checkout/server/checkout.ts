@@ -34,7 +34,6 @@ import { configurePackage } from "@destack/check";
 import type { Machine } from "../../../machine/index.ts";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { DevelopmentPath, OriginPath } from "@destack/package";
-import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
 import { InstallationError } from "@destack/installation/error";
 

@@ -7,7 +7,6 @@ import type { Session } from "./session.ts";
 import { SpanPath } from "@destack/environment";
 import { type Context, createContextKey } from "@destack/telemetry";
 import { LOG_TABLES } from "../log/schema.ts";
-import type {} from "@destack/package/import-meta";
 
 /** The operations that change rows. */
 const WRITE_OPERATIONS: ReadonlySet<string> = new Set(["INSERT", "UPDATE", "DELETE"]);

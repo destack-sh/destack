@@ -17,7 +17,6 @@ import {
     type BucketReference,
     customerKeyHeaders,
 } from "@destack/bucket/s3";
-import type {} from "@destack/package/import-meta";
 import { InstallationError } from "@destack/installation/error";
 
 /** Implement buckets: their files' metadata, and presigned leases on their bodies. */

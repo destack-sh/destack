@@ -1,7 +1,5 @@
 import { ObjectError } from "../error/error.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** The most bytes in a request body when a reader sets no limit: 1 MiB. */
 export const BODY_BYTES = 1024 * 1024;
 

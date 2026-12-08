@@ -5,7 +5,6 @@ import { defineObject, device, field, type Fetch } from "@destack/object";
 import { type Bookmark } from "@destack/object/client";
 import { schema } from "@destack/schema";
 import type { TokenCache } from "@destack/access/token";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 import { Issuer } from "../client/issuer.ts";
 import { Session } from "../client/session.ts";

@@ -2,7 +2,6 @@ import { Caller, principal } from "@destack/access";
 import { BuildStore, BuildStoreServer } from "@destack/build/store";
 import type { BuildLayer } from "@destack/package/manifest";
 import type { Environment } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { inArray, TABLE, type SelectRecord } from "@destack/db";
 import { type BlobStore, type Snapshot, Transaction } from "@destack/db/database";
 import { Lease } from "@destack/resource";

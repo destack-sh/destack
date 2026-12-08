@@ -5,7 +5,6 @@ import type { BuildReader } from "@destack/package/manifest";
 import { Meter } from "@destack/telemetry/meter";
 import { Feature } from "../feature/feature.ts";
 import { Sku } from "../sku/sku.ts";
-import type {} from "@destack/package/import-meta";
 
 /** Read the features, meters and SKUs packages declare, in the releases one call resolves. */
 export class ReleaseReader {

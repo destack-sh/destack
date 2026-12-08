@@ -26,7 +26,6 @@ import installationPackage from "@destack/installation/package";
 import { Setting, SETTING_KIND } from "@destack/setting";
 
 import type { CommandContext } from "../command/context.ts";
-import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
 import { InstallationError } from "@destack/installation/error";
 import type { DiscoveryType } from "./type.ts";

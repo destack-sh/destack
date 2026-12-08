@@ -1,6 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { schema } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 
 /** An authorization server's refusal: its OAuth error code (RFC 6749 5.2). */
 const oauthRefusal = schema.object({

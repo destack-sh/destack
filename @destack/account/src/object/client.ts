@@ -13,7 +13,6 @@ import { account } from "./account.ts";
 import { DisplayName } from "./display-name.ts";
 import { sudo } from "../authentication/sudo.ts";
 import { PushSubscription } from "./recipient.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 import { argument, plural, t } from "@destack/locale";
 

@@ -4,7 +4,6 @@ import { PackageId } from "@destack/package";
 import { type Identifier, present, schema } from "@destack/schema";
 import { Deployment, deployment } from "./deployment.ts";
 import { type InstallationRevision, installationRevision } from "./revision.ts";
-import type {} from "@destack/package/import-meta";
 import { InstallationError } from "../error/index.ts";
 
 /** One declaration of a revision bound to a target at the version it runs with. */

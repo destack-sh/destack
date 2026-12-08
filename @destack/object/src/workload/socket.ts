@@ -14,7 +14,6 @@ import {
     WebSocketUpgrade,
 } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 
 import type { Fetch } from "../declare/fetch.ts";
 import { REFUSAL_PROTOCOL } from "../replica/connection.ts";

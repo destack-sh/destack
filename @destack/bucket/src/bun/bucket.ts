@@ -3,7 +3,6 @@ import { BlobStore } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import type { SqliteDatabase } from "@destack/db/sqlite";
 import type { Environment, FileLock, FileSystem } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { BucketKey } from "../bucket/index.ts";

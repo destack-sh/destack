@@ -6,7 +6,6 @@ import { Proof, PublicKey } from "@destack/identity";
 import { client } from "../object/client.ts";
 import { key, Key } from "../object/key.ts";
 import { machine } from "../object/machine.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** Implement keys. */

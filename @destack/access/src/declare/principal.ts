@@ -1,4 +1,3 @@
-import type {} from "@destack/package/import-meta";
 import type { DeclarationName } from "@destack/package";
 import { type DigestCrypto, Identifier, type Uuid } from "@destack/schema";
 import { type ObjectReference, Scope, SYNC_PACKAGE, type Subject } from "@destack/sync";

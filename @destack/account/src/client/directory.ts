@@ -24,7 +24,6 @@ import { key } from "../object/key.ts";
 import { region } from "../object/region.ts";
 import { placement, type PlacementEndpoint } from "../object/placement.ts";
 import { SpaceAddress, type SpaceOrigin } from "../address/address.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** An object a name resolves to, and whether the name is its current or a former one. */

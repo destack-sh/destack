@@ -13,7 +13,6 @@ import { AuditCaller } from "./actor.ts";
 import { JournalEntry, MAX_EXECUTION_BYTES } from "./execution.ts";
 import { Replay } from "./replay.ts";
 import type { Clock, Environment } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 
 /** The options of a journal. */

@@ -2,7 +2,6 @@ import { present } from "@destack/schema";
 import { SessionRequest } from "@destack/object";
 import type { MountFetch } from "@destack/object/server";
 import { Subject } from "@destack/sync";
-import type {} from "@destack/package/import-meta";
 import { InstallationError } from "@destack/installation/error";
 
 /** Answer an installation's hook session through the store's isolate of it, one request a POST. */

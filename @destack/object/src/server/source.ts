@@ -50,8 +50,6 @@ import { EphemeralStorage } from "./ephemeral.ts";
 import { Follower } from "./follower.ts";
 import { ObjectStore } from "./store.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** How long a caller's session authorizes a stream: an hour, as Firebase's ID tokens last. */
 const SESSION_MILLISECONDS = 60 * 60_000;
 

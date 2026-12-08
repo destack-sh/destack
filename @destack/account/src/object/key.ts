@@ -18,7 +18,6 @@ import {
 import { Digest, schema } from "@destack/schema";
 import { CompactProof, IdentityError, type Proof, PublicKey } from "@destack/identity";
 import { Revocation } from "../credential/revocation.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 import { argument, plural, t } from "@destack/locale";
 

@@ -8,7 +8,6 @@ import { type CopySource, S3Action } from "./operation.ts";
 import { S3Request } from "./request.ts";
 import { PAYLOAD_HASH_HEADER, type S3Authorization, S3Signature } from "./signature.ts";
 import { UNSIGNED_PAYLOAD } from "@destack/identity/aws";
-import type {} from "@destack/package/import-meta";
 import { S3Upload } from "./upload.ts";
 import { decodeUri } from "./uri.ts";
 import { writeErrorXml } from "./xml.ts";

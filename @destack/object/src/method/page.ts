@@ -1,8 +1,6 @@
 import { schema } from "@destack/schema";
 import { ObjectError } from "../error/error.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** The rows a page returns unless a list asks for another number. */
 export const DEFAULT_PAGE_LIMIT = 50;
 

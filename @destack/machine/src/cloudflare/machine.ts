@@ -38,7 +38,6 @@ import type { DurableObjectWorkloadInstance } from "@destack/object/cloudflare";
 import { ObjectConnection } from "@destack/object/client";
 import { WorkloadInstance } from "@destack/object/workload";
 import { ResourceContext } from "@destack/resource/context";
-import type {} from "@destack/package/import-meta";
 import { MachineError } from "../error/index.ts";
 import type { MachineEnrollment } from "../computer/device/object/index.ts";
 import { DRAIN_TIMEOUT_MILLISECONDS, Machine } from "../machine/index.ts";

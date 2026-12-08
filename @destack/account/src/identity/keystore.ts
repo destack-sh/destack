@@ -22,7 +22,6 @@ import { present, type Digest } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import type { Rewrapper } from "@destack/resource";
 import type { Environment } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { AccountError } from "../error/error.ts";
 

@@ -2,7 +2,6 @@ import type { UniverseOrigin } from "@destack/account/address";
 import { hostname } from "@destack/account/object";
 import { type MethodContext } from "@destack/object";
 import { Route, route, type RouteRule } from "@destack/installation/object";
-import type {} from "@destack/package/import-meta";
 import { InstallationError } from "@destack/installation/error";
 
 /** Implement the routes of a space, refusing an account's own hostname a machine does not serve. */

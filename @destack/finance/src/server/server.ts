@@ -16,7 +16,6 @@ import type { ServerContext } from "@destack/object/workload";
 import { stripeWebhook } from "../declare/webhook.ts";
 import financePackage from "../package.ts";
 import { type PaymentProvider, ProviderEvent } from "../provider/provider.ts";
-import type {} from "@destack/package/import-meta";
 import { WebhookServer } from "@destack/workflow/server";
 
 /** Implement the finance package in a home: its types, the provider's webhook, its cursors. */

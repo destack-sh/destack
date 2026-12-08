@@ -1,7 +1,5 @@
 import { Policy, through } from "@destack/access";
 
-import type {} from "@destack/package/import-meta";
-
 /** The owner permission whose holders read its text. */
 export const TEXT_READ = "text";
 

@@ -7,7 +7,6 @@ import { type Download, UpdateRepository } from "../repository/repository.ts";
 import { Update } from "./update.ts";
 import { schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 
 /** Maximum time allowed for a staged executable to report its version, in milliseconds. */
 const VERIFY_TIMEOUT_MILLISECONDS = 60_000;

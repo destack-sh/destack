@@ -2,7 +2,6 @@ import type { Environment } from "@destack/environment";
 import { dirname, join, resolve } from "node:path";
 import { Install, Release } from "@destack/update";
 import type { DistributionHost } from "@destack/update/server";
-import type {} from "@destack/package/import-meta";
 import { Profile } from "@destack/update/release";
 
 /** The directory under a user's home that keeps every profile's checkouts, as ghq keeps `~/ghq`. */

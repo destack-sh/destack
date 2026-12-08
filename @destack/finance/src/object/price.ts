@@ -13,7 +13,6 @@ import { product } from "./product.ts";
 import type { FeatureGrant } from "../feature/grant.ts";
 import { productFeature } from "./product-feature.ts";
 import { seller } from "./seller.ts";
-import type {} from "@destack/package/import-meta";
 import { argument, plural, t } from "@destack/locale";
 
 /** The fields of every recurring price beside its usage. */

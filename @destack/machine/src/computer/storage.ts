@@ -1,4 +1,3 @@
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { type SpaceProvider, gitStorage } from "@destack/installation/object";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";

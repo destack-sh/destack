@@ -13,7 +13,6 @@ import type { Entitlement } from "./entitlement.ts";
 import { decideSchedule } from "./placement.ts";
 import { PLACE_CONDITION, Space, space } from "../object/space.ts";
 import type { Home } from "../object/home.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** Implement spaces, each installing the platform's Home unless given another. */

@@ -249,8 +249,6 @@ import { type ConstraintColumn, ObjectTable, type TraitOf, type TraitTable } fro
 import { FormerKey } from "./former.ts";
 import type { ObjectConstraint } from "./constraint.ts";
 
-import type {} from "@destack/package/import-meta";
-
 import type { TextSpan } from "../sequence/index.ts";
 
 /** The values an object type builds once from its declaration, which its implementations share. */

@@ -10,7 +10,6 @@ import { Scope, replica, replicaPosition } from "@destack/sync";
 import { Replica, Feed } from "@destack/sync/dataflow";
 import { type Fence, restore, snapshot, transfer } from "@destack/installation/object";
 import type { Handoff } from "./handoff.ts";
-import type {} from "@destack/package/import-meta";
 import { InstallationError } from "@destack/installation/error";
 
 /** The rows one digest page reads: 5000 rows of about 500 B give a page near 2.5 MB. */

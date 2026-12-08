@@ -26,7 +26,6 @@ import {
     Subscription,
     SubscriptionItem,
 } from "../object/index.ts";
-import type {} from "@destack/package/import-meta";
 
 /** A product with its recurring prices in one currency. */
 interface Offering {

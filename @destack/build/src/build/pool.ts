@@ -8,7 +8,6 @@ import type { LocalBuildStore } from "../store/local.ts";
 import { CompilerFingerprint } from "../cache/fingerprint.ts";
 import { NpmInstallation } from "../dependency/npm.ts";
 import type { NpmRelease } from "@destack/package";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 
 /** The memory a warm compiler may take: 3 GB, the largest of four measured warm (2026-11-30). */

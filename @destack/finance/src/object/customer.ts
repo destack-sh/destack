@@ -15,7 +15,6 @@ import type { ReleaseReader } from "../release/reader.ts";
 import { Allotment, type Resolution } from "./allotment.ts";
 import { Grant } from "./grant.ts";
 import { usageLimit, type UsageSeries } from "./usage.ts";
-import type {} from "@destack/package/import-meta";
 
 /** The usage states the account's readers of billing hear of. */
 const NOTIFIED: ReadonlySet<UsageState> = new Set(["near", "over", "blocked"]);

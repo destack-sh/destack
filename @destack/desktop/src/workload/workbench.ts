@@ -12,7 +12,6 @@ import { setting } from "@destack/setting/object";
 import { message } from "@destack/message/client";
 import { notice, Inbox, type InboxRow, notification } from "@destack/notification/client";
 import { OBSERVABILITY_PACKAGE } from "@destack/observability/client";
-import type {} from "@destack/package/import-meta";
 import { type Identifier, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/bun";

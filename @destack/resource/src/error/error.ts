@@ -1,6 +1,5 @@
 import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
 import { schema } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 
 /** What a resource's declarations must change, by the part of the resource it concerns. */
 export const PlanProblem = schema.object({

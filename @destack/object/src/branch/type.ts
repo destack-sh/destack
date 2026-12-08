@@ -9,8 +9,6 @@ import { ObjectController } from "../object/controller.ts";
 import { Branch } from "./branch.ts";
 import { ObjectKey, ObjectType } from "../object/index.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** The columns of every branch type's rows: identifier, state, row tables and build position. */
 const BRANCH_RECORD = schema.looseObject({
     id: schema.string(),

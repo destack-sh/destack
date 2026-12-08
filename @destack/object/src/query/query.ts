@@ -20,8 +20,6 @@ import { CHUNKS } from "../text/table.ts";
 import { RelationName } from "./name.ts";
 import { Searchable } from "../trait/searchable.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** The lifecycle states a root query selects: the trash and the archive. */
 const SELECTIONS = [
     {

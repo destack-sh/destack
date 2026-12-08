@@ -28,7 +28,6 @@ import type { CommitSource } from "../installation/build.ts";
 import type { RunnerContext } from "./runner.ts";
 import { WorkingTree } from "./checkout/index.ts";
 import type { Machine } from "../machine/index.ts";
-import type {} from "@destack/package/import-meta";
 import { MachineError } from "../error/index.ts";
 import type { LocalSpaceStorage } from "./storage.ts";
 

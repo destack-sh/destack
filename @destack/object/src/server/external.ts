@@ -3,8 +3,6 @@ import { ObjectError } from "../error/error.ts";
 
 import type { ObjectType } from "../object/object.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** The files of external objects' immutable rows, each scope's opened as a read-only database. */
 export interface ExternalStorage {
     /** The external object types stored. */

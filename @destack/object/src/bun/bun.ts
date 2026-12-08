@@ -19,7 +19,6 @@ import {
     WorkloadStart,
 } from "../workload/index.ts";
 
-import type {} from "@destack/package/import-meta";
 import { BuildListCache, BuildReader } from "@destack/package/manifest";
 
 /** A request handler served on a network interface's port or on a Unix socket. */

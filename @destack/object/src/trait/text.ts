@@ -14,7 +14,6 @@ import { textChunkTable, textNodeTable, textRunTable } from "../text/table.ts";
 import type { TraitBehavior } from "./trait.ts";
 import { Execution } from "../method/execution.ts";
 
-import type {} from "@destack/package/import-meta";
 import { t } from "@destack/locale";
 
 /** The text fields of an object and the permission editing them. */

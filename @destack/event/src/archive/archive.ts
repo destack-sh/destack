@@ -26,7 +26,6 @@ import { BloomFilter, type ChosenSegment, chosenSegment, eventSegment } from "./
 import { type Event, type EventKind, EventTime, type SettingRetention } from "../kind/kind.ts";
 import { EventCursor, EventFilter, type EventOrder } from "../query/filter.ts";
 import { SegmentFile } from "./segment.ts";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 
 /** The characters of a gram, three as trigram indexes take them. */

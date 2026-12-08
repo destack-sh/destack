@@ -15,7 +15,6 @@ import {
     type BlobStorage,
     type BlobWrite,
 } from "@destack/resource";
-import type {} from "@destack/package/import-meta";
 import { Digest, Uuid } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { BucketError } from "../error/index.ts";

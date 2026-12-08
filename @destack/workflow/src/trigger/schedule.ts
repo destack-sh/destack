@@ -1,5 +1,4 @@
 import { Instant, schema, TimeZone } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 
 /** How a schedule trigger's runs may overlap, as a Kubernetes CronJob's concurrency policy. */
 export const CONCURRENCIES = ["allow", "forbid", "replace"] as const;

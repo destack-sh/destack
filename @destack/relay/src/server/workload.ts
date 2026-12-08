@@ -1,5 +1,4 @@
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { copyRequest } from "@destack/environment";
 import { type DatabaseSchema, Relations, TABLE } from "@destack/db";
 import { BlobStore } from "@destack/db/database";

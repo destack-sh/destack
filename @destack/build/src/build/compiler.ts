@@ -27,7 +27,6 @@ import {
 } from "./message.ts";
 import type { BuildReader } from "@destack/package/manifest";
 import type { SourceOptions } from "../source/index.ts";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { OtlpExport } from "@destack/telemetry/otlp";
 

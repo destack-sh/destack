@@ -4,7 +4,6 @@ import { PackageId, PackageName } from "@destack/package";
 import { schema } from "@destack/schema";
 import { GitAuthor } from "@destack/git";
 import { Lease } from "@destack/resource";
-import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
 
 /** The directories whose changes no build reads: Git's own files and installed dependencies. */

@@ -13,6 +13,7 @@
     ],
     "devDependencies": {
         "@destack/check": "workspace:*",
+        "@destack/package": "workspace:*",
         "@types/bun": "1.4.4",
         "@types/node": "26.6.1",
         "typescript": "7.0.2",

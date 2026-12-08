@@ -16,7 +16,6 @@ import {
     seller,
     subscription,
 } from "../object/index.ts";
-import type {} from "@destack/package/import-meta";
 
 /** An invoice as the payment provider issued it, with the customer and subscription it bills. */
 export type ProviderInvoice = Pick<

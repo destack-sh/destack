@@ -1,6 +1,5 @@
 import { type Connector, ResourceBinding } from "@destack/resource";
 import { Failure } from "@destack/error";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { copyRequest, type Crypto, type Environment, Pipe } from "@destack/environment";
 import {

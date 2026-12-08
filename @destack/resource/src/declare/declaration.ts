@@ -6,7 +6,6 @@ import {
     provisionedDescription,
     type Provisioning,
 } from "@destack/package";
-import type {} from "@destack/package/import-meta";
 import type { ResourceState } from "@destack/package/declare";
 import type { Connector } from "../provider/provider.ts";
 import { ResourceHandle } from "./handle.ts";

@@ -6,7 +6,6 @@ import { Command, type CommandHost } from "../../process/command.ts";
 import { WorkingTree, type WorkingTreeSource } from "../object/tree.ts";
 import { Definition, type PackageDefinition, type PackageId } from "@destack/package";
 import * as check from "@destack/check/workspace";
-import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
 
 /** How long a Git command reading a working tree may take, in milliseconds. */

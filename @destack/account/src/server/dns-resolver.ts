@@ -1,6 +1,5 @@
 import { present, schema } from "@destack/schema";
 import type { Fetch } from "@destack/object";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** The resource record type of TXT records (RFC 1035 3.2.2). */

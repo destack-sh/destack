@@ -33,8 +33,6 @@ import { traceCalls } from "../procedure/telemetry.ts";
 import { SmartCoercionPlugin } from "@orpc/json-schema";
 import type { ConditionalSchemaConverter, JSONSchema } from "@orpc/openapi";
 
-import type {} from "@destack/package/import-meta";
-
 /** An input as a request decodes it before coercion: a JSON object. */
 const JsonInput = schema.jsonObject();
 

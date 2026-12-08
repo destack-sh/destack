@@ -23,7 +23,6 @@ import {
     Forwarded,
     HostAddress,
 } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
 
 /** The refusal of a universe token bound to no space. */

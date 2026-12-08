@@ -1,7 +1,6 @@
 import { defineKind } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { PackageVersion, DeclarationName } from "@destack/package";
-import type {} from "@destack/package/import-meta";
 import type { BuildReader } from "@destack/package/manifest";
 import { canonicalize, fromJsonSchema, nth, Edition, schema, Version } from "@destack/schema";
 import { type JsonObject, JsonValue } from "@destack/schema";

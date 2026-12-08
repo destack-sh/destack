@@ -1,7 +1,6 @@
 import type { DatabaseEnvironment } from "../database/connection.ts";
 import { type Environment, type Scheduler, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import postgres from "postgres";
 import { DatabaseError, errorCode } from "../error/error.ts";
 

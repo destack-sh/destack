@@ -33,7 +33,6 @@ import { BuildStore } from "../store/index.ts";
 import type { BuildCacheOutcome } from "../cache/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 import { type DependencyBuild, NODE_MODULES } from "./tree.ts";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { Checkout } from "@destack/check/workspace";
 

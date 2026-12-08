@@ -16,7 +16,6 @@ import { principal } from "@destack/access";
 import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import type { Crypto } from "@destack/environment";
 import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 import { InstallationError } from "@destack/installation/error";
 
 /** One waiting plan and the object accepting it. */

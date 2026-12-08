@@ -12,7 +12,6 @@ import type { Meter } from "@destack/telemetry/meter";
 import { type Identifier, schema } from "@destack/schema";
 import type { Period } from "../rate/period.ts";
 import type { ReleaseReader } from "../release/reader.ts";
-import type {} from "@destack/package/import-meta";
 
 /** The share of a limit or budget at which usage is near it, where the soft cap first notifies. */
 export const NEAR_SHARE = 0.8;

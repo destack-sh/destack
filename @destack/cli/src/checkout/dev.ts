@@ -12,7 +12,6 @@ import { SpaceAddress } from "@destack/account/address";
 import { Account } from "@destack/account/object";
 import { LocalCheckout } from "./checkout.ts";
 import installationPackage from "@destack/installation/package";
-import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
 import { Interrupt } from "../command/failure.ts";
 import { InstallationTarget, PackageSpecifier } from "../catalog/installation.ts";

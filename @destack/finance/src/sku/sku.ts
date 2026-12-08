@@ -2,7 +2,6 @@ import { defineKind } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { ProviderCode, Tenancy } from "@destack/account/object";
 import { PackageVersion, DeclarationName } from "@destack/package";
-import type {} from "@destack/package/import-meta";
 import type { BuildReader } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { Meter, MeterAttributes } from "@destack/telemetry/meter";

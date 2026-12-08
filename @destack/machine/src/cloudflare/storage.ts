@@ -1,5 +1,4 @@
 import { DURABLE_OBJECT_GIGABYTES } from "@destack/package/runtime";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { type SpaceProvider, gitStorage } from "@destack/installation/object";
 import { MachineError } from "../error/index.ts";

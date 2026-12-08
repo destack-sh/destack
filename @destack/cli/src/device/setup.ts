@@ -18,7 +18,6 @@ import type { DistributionRow } from "@destack/update/object";
 import updatePackage from "@destack/update/package";
 import { Terminal } from "../terminal/index.ts";
 import type { CommandEnvironment } from "../command/context.ts";
-import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
 
 // TODO #Incomplete: measure a cold first start on Windows and state it as this bound's source

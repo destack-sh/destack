@@ -17,7 +17,6 @@ import { Execution } from "../method/execution.ts";
 import type { Follower } from "../server/follower.ts";
 import type { Authorization } from "../server/authorization.ts";
 import type { ObjectStore } from "../server/store.ts";
-import type {} from "@destack/package/import-meta";
 
 /** A rollup's value: a measure of related objects, absent without any. */
 export const ROLLUP_VALUE = schema.number().nullable();

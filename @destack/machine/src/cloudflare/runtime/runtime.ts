@@ -23,7 +23,6 @@ import {
 import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
 import { BuildManifest } from "@destack/package/manifest";
 import type { Space } from "../../space/space.ts";
-import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../error/index.ts";
 
 /** The origin of the requests an instance's object serves, which its stub alone routes. */

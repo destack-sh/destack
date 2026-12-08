@@ -14,7 +14,6 @@ import { defineObject, field, nested, type Shape } from "@destack/object";
 import { IdentityOperation, KeySet, PublicKey } from "@destack/identity";
 import { Key } from "./key.ts";
 import { Digest, schema } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 import { argument, plural, t } from "@destack/locale";
 

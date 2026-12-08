@@ -1,6 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { schema } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 
 /** The refusal of a logged write outside a transaction, as the change triggers word it. */
 const OUTSIDE_TRANSACTION =

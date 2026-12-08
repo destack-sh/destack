@@ -33,7 +33,6 @@ import { GRANT_DETAIL, GrantDetail, type GrantRequest } from "../authentication/
 import { TokenEndpoint, type GrantType } from "./token.ts";
 import { PackageResource } from "./resource.ts";
 import type { Environment } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** The grant type of a token exchanged for another (RFC 8693 2.1). */

@@ -1,6 +1,5 @@
 import { type Environment, SpanPath } from "@destack/environment";
 import { type Attributes, TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 
 /** The span total counting the statements run inside a span, as the database adds them. */
 const STATEMENTS = "db.client.operation.count";

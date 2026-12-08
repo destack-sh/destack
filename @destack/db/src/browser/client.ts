@@ -18,7 +18,6 @@ import {
 } from "../sqlite/client.ts";
 import { CoalescingVfs } from "./vfs.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 
 /** The most log pages before a commit checkpoints itself, 4 MB, which a reopen replays in 0.3 s. */
 const WAL_PAGES = 1000;

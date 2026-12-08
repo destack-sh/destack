@@ -4,7 +4,6 @@ import type { MethodContextOf, NextOf, ResultOf } from "@destack/object";
 import { Subject } from "@destack/sync";
 import { account } from "../object/account.ts";
 import { organization } from "../object/organization.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** Implement organizations. */

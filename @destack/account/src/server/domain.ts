@@ -6,7 +6,6 @@ import { Account } from "../object/account.ts";
 import type { Entitlement } from "./entitlement.ts";
 import { Domain, DomainChallenge, domain } from "../object/domain.ts";
 import { hostname } from "../object/hostname.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** What domain claims verify with: the resolver reading their challenge records. */

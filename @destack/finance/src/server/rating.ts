@@ -26,7 +26,6 @@ import {
 import { CREDITS, Cost, type DecimalAmount } from "../rate/amount.ts";
 import { Rate } from "../rate/rate.ts";
 import type { Sku } from "../sku/sku.ts";
-import type {} from "@destack/package/import-meta";
 
 /** What a seller rates an account's usage at. */
 interface Terms {

@@ -9,7 +9,6 @@ import { AccountHandle, HandleAvailability } from "../address/handle.ts";
 import { sudo } from "../authentication/sudo.ts";
 import { DisplayName } from "./display-name.ts";
 import { Recipient } from "./recipient.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** The longest text a handle check accepts, beyond which nothing is a handle. */

@@ -23,8 +23,6 @@ import { type EventRequest, SeriesRecord } from "../hook/record.ts";
 import type { ListInput } from "./list.ts";
 import { Execution, type StoreExecution } from "../method/execution.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** The list input fields only the SQL dataflow serves, which the event log refuses. */
 const DATAFLOW_FIELDS = [
     "extras",

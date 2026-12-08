@@ -32,8 +32,6 @@ import {
 } from "./object.ts";
 import { Execution, type StoreExecution } from "../method/execution.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** The access policy of a type's objects, with their row mapping and multi-type authorizer. */
 export const ObjectPolicy = {
     /** Build a type's policy of declared permissions and relations with its traits' policies. */

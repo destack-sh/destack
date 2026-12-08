@@ -21,7 +21,6 @@ import { User } from "../object/user.ts";
 import { RefreshToken } from "../object/refresh-token.ts";
 import { PackageResource } from "./resource.ts";
 import { type Span, TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 
 /** How long an access token to a person's claims alone lives: ten minutes, as RFC 9068 practice. */
 export const PERSON_TOKEN_MILLISECONDS = 10 * 60_000;

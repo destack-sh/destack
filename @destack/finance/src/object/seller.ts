@@ -8,7 +8,6 @@ import { type PackageVersion, PackageName } from "@destack/package";
 import { Identifier, present, schema } from "@destack/schema";
 import { Currency, DecimalAmount } from "../rate/amount.ts";
 import { argument, Country, plural, t } from "@destack/locale";
-import type {} from "@destack/package/import-meta";
 
 /** An account as a merchant. */
 export const seller = defineObject(

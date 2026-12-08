@@ -17,8 +17,6 @@ import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
 
 import type { Clock, Environment } from "@destack/environment";
 
-import type {} from "@destack/package/import-meta";
-
 /** The header with the link secrets a request presents. */
 export const LINK_SECRET_HEADER = "Destack-Link-Secret";
 

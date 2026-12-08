@@ -34,7 +34,6 @@ import { client } from "../object/client.ts";
 import { DisplayName } from "../object/display-name.ts";
 import { hostname } from "../object/hostname.ts";
 import { Claim, Claimant, type ResultsOf } from "@destack/object";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** The universe role of the operating organization's owners. */

@@ -1,7 +1,6 @@
 import { type Keychain, KeyPair, Proof } from "@destack/identity";
 import { type Identifier, schema } from "@destack/schema";
 import type { Environment } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** The keychain service storing the keys of the clients registered on a computer, by client. */

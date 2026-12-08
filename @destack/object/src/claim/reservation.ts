@@ -14,7 +14,6 @@ import { Claim, Claimant, ClaimRefusal, RESERVATION_MILLISECONDS } from "./claim
 import type { ClaimType } from "./method.ts";
 import { ObjectRemote, type Signer } from "../replica/remote.ts";
 
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 
 /** The reason of a controlled object one of whose names another object holds, a failure. */

@@ -2,7 +2,6 @@
 import { basename, dirname } from "node:path";
 import { Database } from "bun:sqlite";
 import { Clock } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import type * as declaration from "../declare/database.ts";

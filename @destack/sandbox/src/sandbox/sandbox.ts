@@ -1,5 +1,4 @@
 import { Failure } from "@destack/error";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import type { FamilyError } from "@destack/error";
 import type { Environment, ProcessChannel, Scheduler, Subprocess } from "@destack/environment";

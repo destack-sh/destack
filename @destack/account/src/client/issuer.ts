@@ -45,7 +45,6 @@ import { type SubjectToken, TOKEN_EXCHANGE } from "../oauth/exchange.ts";
 import accountPackage from "../package.ts";
 import type { Region } from "../object/region.ts";
 import type { SignUp } from "../better-auth/sign-up.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 import { UniverseOrigin } from "../address/address.ts";
 

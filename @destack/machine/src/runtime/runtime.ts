@@ -1,6 +1,5 @@
 import type { Telemetry } from "@destack/environment";
 import { Failure } from "@destack/error";
-import type {} from "@destack/package/import-meta";
 import type { ServerRuntime } from "@destack/package/runtime";
 import { TelemetryScope, type UpDownCounter } from "@destack/telemetry";
 import type { Random } from "@destack/environment";
@@ -23,7 +22,6 @@ import {
     type WorkloadStart,
     type WorkloadTelemetry,
 } from "@destack/object/workload";
-import type {} from "@destack/package/import-meta";
 import { InstallationError } from "@destack/installation/error";
 
 /** The bytes of an instance's or a call's secret: 256 bits, beyond guessing. */

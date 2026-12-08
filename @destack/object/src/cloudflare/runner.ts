@@ -13,7 +13,6 @@ import { BuildListCache, BuildReader, BuildManifest } from "@destack/package/man
 import { present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/worker";
-import type {} from "@destack/package/import-meta";
 import type { Alarm } from "@destack/db/database";
 
 import { CallError } from "../error/index.ts";

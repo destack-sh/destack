@@ -2,7 +2,6 @@ import { Suspendable } from "../trait/suspendable.ts";
 import type { ChainOptions } from "@destack/access/authorizer";
 import { CHAIN_PUBLICATION } from "@destack/access";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { Scope, type ObjectTypeReference } from "@destack/sync";
 import {
     asc,

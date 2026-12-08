@@ -22,7 +22,6 @@ import { type Identifier, schema, Version } from "@destack/schema";
 import type { Discovery } from "../catalog/discovery.ts";
 import { Terminal } from "../terminal/index.ts";
 import type { Decision, GrantRequest } from "@destack/account/authentication";
-import type {} from "@destack/package/import-meta";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { CliError } from "../error/index.ts";
 import accountPackage from "@destack/account/package";

@@ -7,7 +7,6 @@ import {
 import { Bearer } from "@destack/access/token";
 import { CallError } from "@destack/object";
 import type { Hibernation, Socket, SocketHandler } from "@destack/object/workload";
-import type {} from "@destack/package/import-meta";
 import { Identifier, schema, Uuid } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { RelayError } from "../error/index.ts";

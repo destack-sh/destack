@@ -3,7 +3,6 @@ import type { MethodContextOf, NextOf, ResultOf } from "@destack/object";
 import { IdentityOperation, type PublicKey } from "@destack/identity";
 import { Identity, identity, operation, type Operation } from "../object/identity.ts";
 import { present } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** How long a higher-priority rotation key may nullify operations a lower one signed. */

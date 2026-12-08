@@ -17,7 +17,6 @@ import { BILLING_PERMISSIONS } from "./billing.ts";
 import { Price, price, PRICE_TERMS, PriceMirror } from "./price.ts";
 import { FeatureGrant } from "../feature/grant.ts";
 import { seller } from "./seller.ts";
-import type {} from "@destack/package/import-meta";
 import { argument, plural, t } from "@destack/locale";
 
 /** A transition of a subscription's state. */

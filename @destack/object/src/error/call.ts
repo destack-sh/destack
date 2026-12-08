@@ -19,7 +19,6 @@ import {
     FailureReason,
     HTTP_DOMAIN,
 } from "@destack/error";
-import type {} from "@destack/package/import-meta";
 import { PartitionRoute, RetryAfter, ScopeMove } from "./detail.ts";
 import { refuseInput } from "./error.ts";
 

@@ -1,5 +1,4 @@
 import type { Environment } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import {
     and,

@@ -30,7 +30,6 @@ import { TarballEntry } from "@destack/package/archive";
 import { comparePath } from "../build/serialization.ts";
 import { BuildCache, CACHE_ROOT_PREFIX } from "../cache/cache.ts";
 import { BuildAttachment, BuildObject } from "./object.ts";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import {
     BUILD_STORE_TABLES,

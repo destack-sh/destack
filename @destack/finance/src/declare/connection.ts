@@ -1,5 +1,4 @@
 import { defineConnection } from "@destack/connection/declare";
-import type {} from "@destack/package/import-meta";
 
 /** The Stripe API's origin. */
 export const STRIPE_API = "https://api.stripe.com";

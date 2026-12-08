@@ -7,7 +7,6 @@ import type { Identifier } from "@destack/schema";
 import type { TraceCount } from "../gateway/index.ts";
 import { Attribution, type Trace } from "./attribution.ts";
 import { PartitionName } from "./runtime/index.ts";
-import type {} from "@destack/package/import-meta";
 import { MachineError } from "../error/index.ts";
 
 /** The managed machine's Tail Worker, posting each space's traced work to the space's object. */

@@ -8,8 +8,6 @@ import { settlement, SettlementContext } from "../method/settlement.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectStore } from "./store.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** The settlement and claim grace, in milliseconds: a minute, above any live server's settling. */
 const SETTLE_GRACE_MILLISECONDS = 60_000;
 

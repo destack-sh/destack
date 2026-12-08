@@ -28,8 +28,6 @@ import { Scope } from "@destack/sync";
 import { ObjectKey, ObjectType, type ObjectIndex } from "../object/object.ts";
 import { ObjectTable } from "../object/table.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** How long a reservation waits for its write to commit: a minute, above any write. */
 export const RESERVATION_MILLISECONDS = 60_000;
 

@@ -1,27 +1,7 @@
 {
+    "extends": "@destack/package/typescript.json",
     "compilerOptions": {
-        "target": "ESNext",
-        "module": "Preserve",
-        "moduleResolution": "Bundler",
-        "allowImportingTsExtensions": true,
-        "noEmit": true,
-        "skipLibCheck": true,
-        "strict": true,
-        "noUncheckedIndexedAccess": true,
-        "exactOptionalPropertyTypes": true,
-        "noImplicitOverride": true,
-        "noPropertyAccessFromIndexSignature": true,
-        "noImplicitReturns": true,
-        "noFallthroughCasesInSwitch": true,
-        "allowUnreachableCode": false,
-        "allowUnusedLabels": false,
-        "noUncheckedSideEffectImports": true,
-        "erasableSyntaxOnly": true,
-        "verbatimModuleSyntax": true,
-        "lib": ["ESNext", "DOM", "DOM.Iterable"],
-        "types": ["@destack/build/browser"],
-        "jsx": "preserve",
-        "jsxImportSource": "@destack/view"
+        "types": ["@destack/build/browser"]
     },
     "include": ["src", "tests", "*.config.ts"]
 }

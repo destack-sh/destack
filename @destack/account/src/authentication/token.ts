@@ -1,7 +1,6 @@
 import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
 import { RetryAfter } from "@destack/object";
 import { schema } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 import { AccountError, type AccountReason } from "../error/error.ts";
 import { GrantDetail } from "./request.ts";
 

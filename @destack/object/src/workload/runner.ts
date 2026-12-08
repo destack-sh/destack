@@ -14,7 +14,6 @@ import { ResourceContext } from "@destack/resource/context";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Telemetry, TelemetryOptions } from "@destack/telemetry/sdk";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
-import type {} from "@destack/package/import-meta";
 import { BuildLayer, type BuildReader } from "@destack/package/manifest";
 import type { Package } from "../declare/package.ts";
 

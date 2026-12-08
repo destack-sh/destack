@@ -15,7 +15,6 @@ For example, this is how you define a kind and read the current package.
 
 ```ts
 import { defineKind } from "@destack/package";
-import type {} from "@destack/package/import-meta";
 import { schema } from "@destack/schema";
 
 // define a kind of resource that hosts provision

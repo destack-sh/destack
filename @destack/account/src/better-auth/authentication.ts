@@ -19,7 +19,6 @@ import { Identity } from "../object/identity.ts";
 import { client } from "../object/client.ts";
 import { user, User } from "../object/user.ts";
 import { Session } from "../object/session.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** The callers of account's packages: access tokens, and the credentials exchanged for them. */

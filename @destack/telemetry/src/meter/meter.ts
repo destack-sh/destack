@@ -1,5 +1,4 @@
 import { DeclarationReference } from "@destack/package/declare";
-import type {} from "@destack/package/import-meta";
 import type { BuildReader } from "@destack/package/manifest";
 import { DeclarationName, defineKind, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";

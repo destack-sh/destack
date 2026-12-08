@@ -1,23 +1,9 @@
 {
+    "extends": "@destack/package/typescript.json",
     "compilerOptions": {
-        "target": "ESNext",
-        "module": "Preserve",
-        "moduleResolution": "Bundler",
-        "allowImportingTsExtensions": true,
-        "noEmit": true,
-        "skipLibCheck": true,
-        "strict": true,
-        "noUncheckedIndexedAccess": true,
-        "exactOptionalPropertyTypes": true,
-        "noImplicitOverride": true,
-        "noPropertyAccessFromIndexSignature": true,
-        "noImplicitReturns": true,
-        "noFallthroughCasesInSwitch": true,
-        "allowUnreachableCode": false,
-        "allowUnusedLabels": false,
-        "noUncheckedSideEffectImports": true,
-        "erasableSyntaxOnly": true,
-        "verbatimModuleSyntax": true,
+        "types": [
+            "bun"
+        ],
         "lib": [
             "ES2024",
             "ESNext.Array",
@@ -26,9 +12,16 @@
             "ES2025.Promise",
             "ES2025.RegExp",
             "ESNext.Disposable"
-        ],
-        "types": ["bun"]
+        ]
     },
-    "include": ["**/*"],
-    "exclude": ["node_modules", "dist", "target", "coverage", "out"]
+    "include": [
+        "**/*"
+    ],
+    "exclude": [
+        "node_modules",
+        "dist",
+        "target",
+        "coverage",
+        "out"
+    ]
 }

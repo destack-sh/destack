@@ -10,5 +10,8 @@
         "@destack/object": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*"
+    },
+    "devDependencies": {
+        "@destack/package": "workspace:*"
     }
 }

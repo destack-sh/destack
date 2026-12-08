@@ -13,7 +13,6 @@ import { user } from "../object/user.ts";
 import { client } from "../object/client.ts";
 import { Recipient } from "../object/recipient.ts";
 import { invited, shared } from "./invitation.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** The candidate handles one suggestion reads at once. */

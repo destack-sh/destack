@@ -83,7 +83,6 @@ import { Failure } from "@destack/error";
 import { InstallationOrigin, S3Origin, SpaceAddress } from "@destack/account/address";
 import { RouteRequest } from "./route.ts";
 import { PartitionRequest } from "../space/route.ts";
-import type {} from "@destack/package/import-meta";
 
 /** The milliseconds a caller waits for a deploying installation: an instance starts in seconds. */
 const DEPLOYMENT_RETRY_MILLISECONDS = 1000;

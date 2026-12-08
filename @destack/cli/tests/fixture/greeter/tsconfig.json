@@ -1,24 +1,4 @@
 {
-    "compilerOptions": {
-        "target": "ESNext",
-        "module": "Preserve",
-        "moduleResolution": "Bundler",
-        "allowImportingTsExtensions": true,
-        "noEmit": true,
-        "skipLibCheck": true,
-        "strict": true,
-        "noUncheckedIndexedAccess": true,
-        "exactOptionalPropertyTypes": true,
-        "noImplicitOverride": true,
-        "noPropertyAccessFromIndexSignature": true,
-        "noImplicitReturns": true,
-        "noFallthroughCasesInSwitch": true,
-        "allowUnreachableCode": false,
-        "allowUnusedLabels": false,
-        "noUncheckedSideEffectImports": true,
-        "erasableSyntaxOnly": true,
-        "verbatimModuleSyntax": true,
-        "lib": ["ESNext", "DOM", "DOM.Iterable"]
-    },
+    "extends": "@destack/package/typescript.json",
     "include": ["src", "tests", "*.config.ts"]
 }

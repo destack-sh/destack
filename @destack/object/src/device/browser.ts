@@ -9,7 +9,6 @@ import { DeviceReplica } from "./replica.ts";
 import type { ObjectType } from "../object/object.ts";
 import { ObjectChannel } from "../replica/channel.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import type { ObjectRemote } from "../replica/remote.ts";
 
 /** A person's objects of one app in one browser, serving the tabs of every scope. */

@@ -1,7 +1,6 @@
 import { CallError } from "../error/call.ts";
 import { type Outcome } from "@destack/sync";
 import { Failure } from "@destack/error";
-import type {} from "@destack/package/import-meta";
 
 /** The statuses of failures a retry replays instead of running again. */
 const FINAL_STATUSES = new Set([400, 403, 404, 409, 412, 422]);

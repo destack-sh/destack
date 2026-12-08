@@ -11,7 +11,6 @@ import { type Identifier, present } from "@destack/schema";
 import { Scope, type Publisher } from "@destack/sync";
 import machinePackage from "../package.ts";
 import type { MachineKey } from "@destack/account/client";
-import type {} from "@destack/package/import-meta";
 import { Machine } from "../machine/index.ts";
 
 /** What a managed machine's object follows its replicas with. */

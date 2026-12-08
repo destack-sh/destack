@@ -16,7 +16,6 @@ import { productFeature } from "./product-feature.ts";
 import { seller } from "./seller.ts";
 import { Subscription, SubscriptionItem, subscriptionItem } from "./subscription.ts";
 import { NEAR_SHARE, Usage, type UsageSeries } from "./usage.ts";
-import type {} from "@destack/package/import-meta";
 
 /** The usage cost a subscription allows in its period, and its cost so far, in minor units. */
 export interface Budget {

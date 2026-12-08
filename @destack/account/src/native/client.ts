@@ -18,7 +18,6 @@ import type { ClientKey } from "./client-key.ts";
 import type { SessionStore } from "./session.ts";
 import type { SignUp } from "../better-auth/sign-up.ts";
 import type { Environment, Listener, Server } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { AccountError } from "../error/error.ts";
 import { OAuthError } from "../authentication/token.ts";

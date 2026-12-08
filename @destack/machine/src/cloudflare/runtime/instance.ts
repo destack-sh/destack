@@ -21,7 +21,6 @@ import {
 } from "@destack/object/workload";
 import { CallError } from "@destack/object";
 import { Attribution } from "../attribution.ts";
-import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../error/index.ts";
 
 /** The prefix of each installation's start the object stores, resumed after an eviction. */

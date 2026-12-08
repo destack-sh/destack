@@ -23,7 +23,6 @@ import {
 import { space, AccountReference } from "@destack/account/object";
 import { Failure } from "@destack/error";
 import { installationRevision } from "./revision.ts";
-import type {} from "@destack/package/import-meta";
 import { InstallationError } from "../error/index.ts";
 import { argument, plural, t } from "@destack/locale";
 import { defineWorkflow } from "@destack/workflow";

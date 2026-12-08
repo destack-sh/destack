@@ -20,8 +20,6 @@ import { CallKey } from "../audit/key.ts";
 import type { Hibernation, Socket, SocketHandler } from "./socket.ts";
 import { ObjectConnectionAttachment } from "../server/connection.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** A running workload instance, serving its current start. */
 export class WorkloadInstance implements AsyncDisposable {
     /** The workload the instance runs. */

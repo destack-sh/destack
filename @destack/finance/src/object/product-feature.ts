@@ -11,7 +11,6 @@ import type { ReleaseReader } from "../release/reader.ts";
 import { ENTITLEMENT_RESOURCES, FEATURE_KINDS } from "../feature/allowance.ts";
 import { product } from "./product.ts";
 import { type Publisher, Seller } from "./seller.ts";
-import type {} from "@destack/package/import-meta";
 import { argument, plural, t } from "@destack/locale";
 
 /** A feature a product grants its buyers, with the value or limit of the grant. */

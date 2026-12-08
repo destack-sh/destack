@@ -1,4 +1,3 @@
-import type {} from "@destack/package/import-meta";
 import { COMPLETE, Completion } from "../device/completion.ts";
 import { Launcher } from "../device/launcher.ts";
 import type { Device } from "@destack/machine/device";

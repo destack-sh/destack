@@ -1,5 +1,4 @@
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { testHost } from "@destack/test/host";
 import { NpmMirror } from "./npm.ts";
 import { bucket, installation, Instance } from "@destack/installation/object";

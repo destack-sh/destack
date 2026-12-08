@@ -5,7 +5,6 @@ import { schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import { identity, Identity, operation } from "../object/identity.ts";
 import { placement } from "../object/placement.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** Implement identities. */

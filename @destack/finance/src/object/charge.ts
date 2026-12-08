@@ -10,7 +10,6 @@ import { BILLING_PERMISSIONS } from "./billing.ts";
 import { price } from "./price.ts";
 import { seller } from "./seller.ts";
 import { Subscription, SubscriptionItem } from "./subscription.ts";
-import type {} from "@destack/package/import-meta";
 import { argument, plural, t } from "@destack/locale";
 
 /** What a charge is for, as FOCUS ChargeCategory has it: usage, or prepaid usage as credit. */

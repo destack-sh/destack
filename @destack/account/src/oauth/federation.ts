@@ -13,7 +13,6 @@ import type { PackageId } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
 import { OAuthError } from "../authentication/token.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { client } from "../object/client.ts";
 
 /** The longest interval between public key refreshes, in milliseconds. */

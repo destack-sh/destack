@@ -30,8 +30,6 @@ import type { Hibernation, SocketHandler } from "../workload/socket.ts";
 import type { ProcedureContext } from "./procedure.ts";
 import { copyRequest, type Environment, LONGEST_DELAY } from "@destack/environment";
 
-import type {} from "@destack/package/import-meta";
-
 /** A hosted HTTP server. */
 export class Server implements AsyncDisposable {
     /** The health. */

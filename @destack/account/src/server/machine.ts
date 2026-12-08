@@ -9,7 +9,6 @@ import { machine, Machine } from "../object/machine.ts";
 import { Region, region } from "../object/region.ts";
 import { account, Account } from "../object/account.ts";
 import { StoreRelationship } from "./relationship.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** The relationship letting every machine verify a machine's keys. */

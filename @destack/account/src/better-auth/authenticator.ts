@@ -28,7 +28,6 @@ import { SignUp } from "./sign-up.ts";
 import { type ProviderClients, SignInProvider } from "./provider.ts";
 import { Identifier, type UuidEnvironment, Uuid } from "@destack/schema";
 import type { Clock, Environment, Scheduler } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 import { AccountAuthentication } from "./authentication.ts";
 import { requireOrigin } from "../oauth/authorization.ts";

@@ -1,7 +1,6 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { MailReason } from "@destack/mail/error";
 import { schema } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 
 /** The message package's failures, each reason with the call error code it answers. */
 export const MessageError = defineErrorFamily({

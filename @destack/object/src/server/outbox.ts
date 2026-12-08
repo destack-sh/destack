@@ -15,7 +15,6 @@ import { QUERIES_PUBLICATION, PUSH_MUTATIONS, type PushResult } from "../replica
 import { Shape } from "../replica/shape.ts";
 import type { ObjectStore } from "./store.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 
 /** Milliseconds per second: the clock reads milliseconds, and durations record seconds. */
 const MILLISECONDS = 1000;

@@ -27,7 +27,6 @@ import {
 } from "../runtime/runtime.ts";
 import { Failure } from "@destack/error";
 import { type BunInstanceLayout, BunWorkloadSandbox } from "./sandbox.ts";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
 

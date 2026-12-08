@@ -1,7 +1,6 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { schema } from "@destack/schema";
 import { StepUp } from "../context/elevation.ts";
-import type {} from "@destack/package/import-meta";
 
 /** A refusal's data: the permission, the object and the caller it refused, as readable keys. */
 export const Denial = schema.object({

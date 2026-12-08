@@ -1,4 +1,3 @@
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { Mail, type MailTransport } from "../transport/index.ts";
 import { Mailbox } from "../mime/index.ts";

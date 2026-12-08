@@ -1,4 +1,3 @@
-import type {} from "@destack/package/import-meta";
 import { OtlpExport, OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryScope } from "@destack/telemetry";
 import {

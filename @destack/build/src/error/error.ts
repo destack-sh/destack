@@ -6,7 +6,6 @@ import {
     type ReasonOf,
 } from "@destack/error";
 import { schema } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 
 /** The errors a Rolldown bundle failure aggregates. */
 const BundleErrors = schema.array(schema.looseObject({ message: schema.string() })).min(1);

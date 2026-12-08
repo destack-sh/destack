@@ -10,5 +10,8 @@
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/view": "workspace:*"
+    },
+    "devDependencies": {
+        "@destack/package": "workspace:*"
     }
 }

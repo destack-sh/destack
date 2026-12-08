@@ -22,7 +22,6 @@ import type { Arrangement } from "./filter.ts";
 import type { Context, Pipeline } from "./pipeline.ts";
 import { Run, type Transition } from "./run.ts";
 import { type Span, TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { PAGE_SIZE, Selection } from "./selection.ts";
 import { Sink } from "./sink.ts";
 import { Trace, type Upstream } from "./upstream.ts";

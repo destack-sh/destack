@@ -27,7 +27,6 @@ import {
 } from "../table/index.ts";
 import { canonicalize, found, nth, present, schema, Uuid } from "@destack/schema";
 import { type Link, TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { PackageName } from "@destack/package";
 import { ErrorCondition, Failure } from "@destack/error";
 import {

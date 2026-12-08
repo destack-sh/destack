@@ -1,5 +1,4 @@
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { fixtureGraph } from "@destack/build/test";
 import { Account, account } from "@destack/account/object";
 import type { Environment } from "@destack/environment";

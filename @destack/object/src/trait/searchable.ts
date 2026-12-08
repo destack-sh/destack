@@ -7,8 +7,6 @@ import type { ObjectDefinition, ObjectType } from "../object/object.ts";
 import type { TraitBehavior } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** How callers find a type's objects. */
 const SearchSchema = schema.object({
     /** The fields the space's full-text index covers, the most significant first. */

@@ -1,6 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { schema } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 
 /** An SMTP server's negative reply to a command (RFC 5321 4.2). */
 export const SmtpReply = schema.object({

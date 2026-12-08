@@ -3,7 +3,6 @@ import { BunEnvironment } from "@destack/environment/bun";
 import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { Release, type ReleaseProcess } from "@destack/update/release";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { CommandLine } from "./command/line.ts";
 import type { Device, LoopbackCredential } from "@destack/machine/device";
 

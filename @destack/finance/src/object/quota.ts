@@ -4,7 +4,6 @@ import type { SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
 import { DeclarationName, PackageId } from "@destack/package";
-import type {} from "@destack/package/import-meta";
 import { USAGE_STATES } from "../feature/allowance.ts";
 import { BILLING_PERMISSIONS } from "./billing.ts";
 

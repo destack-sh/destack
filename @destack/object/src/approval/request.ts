@@ -25,7 +25,6 @@ import { defineObject } from "../object/object.ts";
 import { Approval, approval, ApprovalQuorum, type ApprovalState } from "./approval.ts";
 import { nested } from "../trait/index.ts";
 import { argument, plural, t } from "@destack/locale";
-import type {} from "@destack/package/import-meta";
 
 /** The change request type's name, which its approvals name as their parent type. */
 const CHANGE_REQUEST = "change-request";

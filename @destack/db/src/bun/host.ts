@@ -1,7 +1,6 @@
 import { type Environment, FileSystemError } from "@destack/environment";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import type {} from "@destack/package/import-meta";
 import type { Digest } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { ResourceRecord, type Snapshotter } from "@destack/resource";

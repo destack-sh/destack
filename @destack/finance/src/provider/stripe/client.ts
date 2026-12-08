@@ -1,6 +1,5 @@
 import type { ExternalClient } from "@destack/resource";
 import { FinanceError } from "../../error/error.ts";
-import type {} from "@destack/package/import-meta";
 
 /** The API version every request sends, where periods live on subscription items. */
 export const STRIPE_VERSION = "2025-09-30.clover";

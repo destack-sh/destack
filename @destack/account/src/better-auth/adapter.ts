@@ -19,7 +19,6 @@ import { Session, session } from "../object/session.ts";
 import { challenge } from "../object/challenge.ts";
 import { factor } from "../object/factor.ts";
 import { BetterAuthWhere } from "./where.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** The authentication tables the adapter accepts. */

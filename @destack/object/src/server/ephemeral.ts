@@ -1,5 +1,4 @@
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { AccessContext, Caller } from "@destack/access";
 import { found, schema } from "@destack/schema";
 import { Key, TABLE, Table, Change } from "@destack/db";

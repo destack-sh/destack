@@ -8,7 +8,6 @@ import { useEnvironment } from "../page/context.ts";
 import { useActions } from "../page/action.ts";
 import { appearance } from "../setting/display.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 
 /** The browser storage key a page keeps a visitor's appearance under. */
 const STORAGE_KEY = "destack-appearance";

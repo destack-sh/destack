@@ -18,7 +18,6 @@ import {
 } from "../sqlite/client.ts";
 import { SqliteScript } from "../sqlite/script.ts";
 import { present } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 
 /** The work queue of each database file by its real path: one writer per file in the process. */
 const FILE_QUEUES = new Map<string, SqliteWorkQueue>();

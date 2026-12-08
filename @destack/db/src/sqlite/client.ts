@@ -1,7 +1,6 @@
 import type { DatabaseEnvironment } from "../database/connection.ts";
 import { type Environment, type Scheduler, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { Cache } from "../cache/cache.ts";
 import { DatabaseError } from "../error/error.ts";
 import type { DriverValue } from "../table/column.ts";

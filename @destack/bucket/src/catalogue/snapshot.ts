@@ -1,6 +1,5 @@
 import { type BlobStore, DatabaseHandle } from "@destack/db/database";
 import type { ContentStore } from "@destack/resource";
-import type {} from "@destack/package/import-meta";
 import { canonicalize, Digest, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { part, segment } from "./stack/index.ts";

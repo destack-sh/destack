@@ -15,7 +15,6 @@ import {
     combine,
 } from "@destack/db";
 import type { CleanedWhere } from "better-auth/adapters";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** Better Auth's where clauses as SQL over the account tables. */

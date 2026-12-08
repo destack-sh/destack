@@ -1,4 +1,3 @@
-import type {} from "@destack/package/import-meta";
 import type { Telemetry } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Connector, Lease, LeaseMode } from "@destack/resource";

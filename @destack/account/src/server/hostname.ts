@@ -2,7 +2,6 @@ import { schema } from "@destack/schema";
 import { account } from "../object/account.ts";
 import { Domain, domain } from "../object/domain.ts";
 import { hostname } from "../object/hostname.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** Implement hostnames. */

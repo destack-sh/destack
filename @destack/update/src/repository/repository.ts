@@ -9,7 +9,6 @@ import { type Environment, FileSystemError, type FileSystem } from "@destack/env
 import { type DownloadOptions, Fetcher } from "./download.ts";
 import { Manifest } from "../manifest/manifest.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 
 /** The largest manifest the feed signs, in bytes: 16 MiB, far above a release's 2,000 files. */
 const MANIFEST_MAX_BYTES = 16 * 1024 ** 2;

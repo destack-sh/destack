@@ -24,8 +24,6 @@ import {
     type SessionRequest,
 } from "./record.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** A mutation's call whose hook runs in the isolate, with the behaviour a handle phase wraps. */
 interface Session {
     /** The call. */

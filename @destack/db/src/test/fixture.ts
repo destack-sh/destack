@@ -6,7 +6,6 @@ import {
 import { type JsonValue, present, schema } from "@destack/schema";
 import { beforeAll } from "@destack/test";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { testImageStore } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { testSimulation, testSimulationOptions } from "@destack/test/world";

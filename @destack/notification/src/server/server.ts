@@ -23,7 +23,6 @@ import { implementSummary } from "./summary.ts";
 import type { NotificationOptions } from "./options.ts";
 import { implementSubscription } from "./subscription.ts";
 import { implementReceipt } from "./receipt.ts";
-import type {} from "@destack/package/import-meta";
 
 /** How long a push service stores a message for an offline browser by default: one day. */
 const PUSH_TTL: Duration = { days: 1 };

@@ -19,7 +19,6 @@ import { Proof, type ProofRequest } from "@destack/identity";
 import { type Client, client } from "../object/client.ts";
 import { key, Key } from "../object/key.ts";
 import { session, type Session } from "../object/session.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
 /** The longest token lifetime, 366 days in milliseconds so a leap year fits. */

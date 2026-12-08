@@ -15,7 +15,6 @@ import {
 import { isPrincipal, principal } from "../declare/index.ts";
 import { AccessError } from "../error/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 
 /** The lifetime of a token whose caller asks for none: a minute. */
 export const TOKEN_LIFETIME_MILLISECONDS = 60000;

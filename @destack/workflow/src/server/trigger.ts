@@ -41,7 +41,6 @@ import {
     WebhookTrigger,
 } from "../trigger/trigger.ts";
 import type { WebhookDelivery } from "../webhook/webhook.ts";
-import type {} from "@destack/package/import-meta";
 import { WorkflowError } from "../error/index.ts";
 import { WebhookServer } from "./webhook.ts";
 

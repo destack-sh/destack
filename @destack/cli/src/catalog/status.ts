@@ -9,7 +9,6 @@ import type { EventState, ListState, Terminal, Tone } from "../terminal/index.ts
 import type { CommandContext } from "../command/context.ts";
 import installationPackage from "@destack/installation/package";
 import { InstallationFollow, type InstallationFollowState } from "@destack/installation/client";
-import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
 
 /** The widest step risk, backward-incompatible, a plan line pads to. */

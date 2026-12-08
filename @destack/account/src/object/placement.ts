@@ -23,7 +23,6 @@ import { Digest, type DigestCrypto, Identifier, present, schema } from "@destack
 import { account } from "./account.ts";
 import { machine } from "./machine.ts";
 import { space } from "./space.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 import { argument, plural, t } from "@destack/locale";
 

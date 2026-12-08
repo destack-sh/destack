@@ -14,8 +14,6 @@ import type { StoreExecution } from "../method/execution.ts";
 import type { MethodKind } from "../method/kind.ts";
 import { SCOPE_LIST, SCOPE_READ, ObjectType } from "../object/object.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** How a decision treats replicas of other scopes: passed as included, or checked as local rows. */
 type ReplicaDecision = "included" | "checked";
 

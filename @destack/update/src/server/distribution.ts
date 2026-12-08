@@ -6,7 +6,6 @@ import type { Install } from "../distribution/index.ts";
 import { UpdateError } from "../error/index.ts";
 import { distribution } from "../object/index.ts";
 import { RequestId } from "@destack/sync";
-import type {} from "@destack/package/import-meta";
 
 /** How often the distribution stages the feed's latest release: daily, Sparkle's default. */
 const STAGE_INTERVAL_MILLISECONDS = 24 * 60 * 60 * 1000;

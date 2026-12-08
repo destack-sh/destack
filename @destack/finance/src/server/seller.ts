@@ -2,7 +2,6 @@ import type { MethodContextOf, NextOf, ResultOf } from "@destack/object";
 import { FinanceError } from "../error/error.ts";
 import { seller } from "../object/index.ts";
 import type { Billing } from "./billing.ts";
-import type {} from "@destack/package/import-meta";
 
 /** Implement sellers: the platform's own sells at once, others through connected accounts. */
 export function implementSeller(billing: Billing): typeof seller {

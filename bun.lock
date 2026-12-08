@@ -6,6 +6,7 @@
       "name": "@destack/workspace",
       "devDependencies": {
         "@destack/check": "workspace:*",
+        "@destack/package": "workspace:*",
         "@types/bun": "1.4.4",
         "@types/node": "26.6.1",
         "typescript": "7.0.2",
@@ -260,6 +261,9 @@
         "@destack/schema": "workspace:*",
         "@destack/view": "workspace:*",
       },
+      "devDependencies": {
+        "@destack/package": "workspace:*",
+      },
     },
     "@destack/cli/tests/fixture/notebooks": {
       "name": "@example/notebooks",
@@ -270,12 +274,18 @@
         "@destack/object": "workspace:*",
         "@destack/schema": "workspace:*",
       },
+      "devDependencies": {
+        "@destack/package": "workspace:*",
+      },
     },
     "@destack/cli/tests/fixture/starter": {
       "name": "@example/starter",
       "dependencies": {
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
+      },
+      "devDependencies": {
+        "@destack/package": "workspace:*",
       },
     },
     "@destack/cli/tests/fixture/viewer": {
@@ -284,6 +294,9 @@
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/view": "workspace:*",
+      },
+      "devDependencies": {
+        "@destack/package": "workspace:*",
       },
     },
     "@destack/code": {
@@ -453,6 +466,7 @@
       },
       "devDependencies": {
         "@destack/environment": "workspace:*",
+        "@destack/package": "workspace:*",
         "@destack/test": "workspace:*",
       },
     },
@@ -783,6 +797,9 @@
         "@destack/object": "workspace:*",
         "@destack/schema": "workspace:*",
       },
+      "devDependencies": {
+        "@destack/package": "workspace:*",
+      },
     },
     "@destack/machine/tests/fixture/board": {
       "name": "@example/board",
@@ -804,6 +821,9 @@
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/schema": "workspace:*",
+      },
+      "devDependencies": {
+        "@destack/package": "workspace:*",
       },
     },
     "@destack/machine/tests/fixture/mention": {
@@ -828,6 +848,9 @@
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
       },
+      "devDependencies": {
+        "@destack/package": "workspace:*",
+      },
     },
     "@destack/machine/tests/fixture/start": {
       "name": "@destack/machine-start-fixture",
@@ -840,6 +863,9 @@
         "@destack/observability": "workspace:*",
         "@destack/setting": "workspace:*",
         "@destack/view": "workspace:*",
+      },
+      "devDependencies": {
+        "@destack/package": "workspace:*",
       },
     },
     "@destack/mail": {
@@ -1157,6 +1183,7 @@
       },
       "devDependencies": {
         "@destack/environment": "workspace:*",
+        "@destack/package": "workspace:*",
         "@destack/test": "workspace:*",
       },
     },
@@ -1686,6 +1713,7 @@
       "name": "@platform/brand",
       "devDependencies": {
         "@destack/environment": "workspace:*",
+        "@destack/package": "workspace:*",
         "@types/bun": "1.4.4",
       },
     },

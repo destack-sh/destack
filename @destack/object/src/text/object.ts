@@ -6,8 +6,6 @@ import { TEXT_READ, textChunkPolicy, textNodePolicy, textRunPolicy } from "./pol
 import type { Policy } from "@destack/access";
 import { CHUNKS, textChunkTable, textNodeTable, textRunTable } from "./table.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** The pieces of owners' texts, nested in any owner. */
 export const textChunk = nestedInOwner({
     name: "text-chunk",

@@ -23,8 +23,6 @@ import { counter } from "../trait/numbered.ts";
 import { textChunkTable, runEntry, textNodeTable, textRunTable } from "./table.ts";
 import { Execution } from "../method/execution.ts";
 
-import type {} from "@destack/package/import-meta";
-
 export { TEXT_READ } from "./policy.ts";
 
 /** Segments text into the characters a person reads. */

@@ -1,6 +1,5 @@
 import type { Table } from "@destack/db";
 import { BlobStore } from "@destack/db/database";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import type { DurableObjectDatabaseHost } from "@destack/db/cloudflare";
 import { schema, type Identifier } from "@destack/schema";

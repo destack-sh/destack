@@ -1,5 +1,4 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
-import type {} from "@destack/package/import-meta";
 
 /** The observability package's failures, each reason with the call error code it answers. */
 export const ObservabilityError = defineErrorFamily({

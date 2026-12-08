@@ -12,6 +12,7 @@
     },
     "devDependencies": {
         "@destack/environment": "workspace:*",
-        "@destack/test": "workspace:*"
+        "@destack/test": "workspace:*",
+        "@destack/package": "workspace:*"
     }
 }

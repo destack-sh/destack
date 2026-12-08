@@ -35,7 +35,6 @@ import type { MethodName, OmitEach, ParsedInput } from "../method/procedure.ts";
 
 import { CallSite } from "../method/site.ts";
 import type { BuildReader } from "@destack/package/manifest";
-import type {} from "@destack/package/import-meta";
 
 /** The parent a declaration resolves to: its identifier in the object's scope. */
 const PARENT_ID = schema.object({ id: schema.string() });

@@ -15,7 +15,6 @@ import { key } from "../object/key.ts";
 import { assignment, Placement, placement, type Schedule } from "../object/placement.ts";
 import { ObjectReference, Scope } from "@destack/sync";
 import { space, type Tenancy } from "../object/space.ts";
-import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 import { StoreRelationship } from "./relationship.ts";
 

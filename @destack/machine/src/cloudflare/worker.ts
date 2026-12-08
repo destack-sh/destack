@@ -59,7 +59,6 @@ import {
 import { Attribution } from "./attribution.ts";
 import { TraceCount } from "../gateway/index.ts";
 import { DurableObjectSpaceStorage } from "./storage.ts";
-import type {} from "@destack/package/import-meta";
 import { MachineError } from "../error/index.ts";
 
 export { DurableObjectDatabase } from "@destack/db/cloudflare/durable";

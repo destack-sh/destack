@@ -1,5 +1,4 @@
 import { defineErrorFamily, type FamilyFailure, type ReasonOf } from "@destack/error";
-import type {} from "@destack/package/import-meta";
 
 /** The shader package's failures, each reason with the call error code it answers. */
 export const ShaderError = defineErrorFamily({

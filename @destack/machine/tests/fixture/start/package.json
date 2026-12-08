@@ -15,5 +15,8 @@
         "@destack/setting": "workspace:*",
         "@destack/installation": "workspace:*",
         "@destack/view": "workspace:*"
+    },
+    "devDependencies": {
+        "@destack/package": "workspace:*"
     }
 }
