@@ -36,7 +36,7 @@ export {
     type TableTraitsOf,
     type UpdatedField,
 } from "./object.ts";
-export { type ObjectBuilderMap, type ObjectTable } from "./table.ts";
+export { type ObjectBuilderMap, type ObjectFieldMap, type ObjectTable } from "./table.ts";
 export { ObjectConstraint } from "./constraint.ts";
 export {
     OBJECT_KIND,

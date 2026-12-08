@@ -132,7 +132,7 @@ export type TraitOf<Traits, Name extends string> = Traits extends {
     : undefined;
 
 /** Every field of an object: its declaration's and those its traits add. */
-export type ObjectFields<
+export type ObjectFieldMap<
     Fields extends Readonly<Record<string, Field>>,
     Traits = {},
     Storage = "durable",
@@ -159,7 +159,7 @@ export type ObjectBuilderMap<
     ArchiveBuilderMap<TraitOf<Traits, "archivable">> &
     ControlledBuilderMap<TraitOf<Traits, "controlled">> &
     SuspensionBuilderMap<TraitOf<Traits, "suspendable">> &
-    FieldBuilderMap<FieldsByColumn<ObjectFields<Fields, Traits, Storage, Identity>>>;
+    FieldBuilderMap<FieldsByColumn<ObjectFieldMap<Fields, Traits, Storage, Identity>>>;
 
 /** The table of any object with some traits, for code generic over a trait's columns. */
 export type TraitTable<Traits> = ObjectTable<string, unknown, {}, Traits>;
@@ -186,11 +186,11 @@ export type ObjectTable<
         /** The shapes the table's records take, in types alone, each reference as one value. */
         readonly $record?: {
             readonly select: RecordOf<
-                ObjectFields<Fields, Traits, Storage, Identity>,
+                ObjectFieldMap<Fields, Traits, Storage, Identity>,
                 Select<ObjectRows<Name, Scope, Fields, Traits, Identity, Storage>>
             >;
             readonly insert: RecordOf<
-                ObjectFields<Fields, Traits, Storage, Identity>,
+                ObjectFieldMap<Fields, Traits, Storage, Identity>,
                 Insert<ObjectRows<Name, Scope, Fields, Traits, Identity, Storage>>,
                 "insert"
             >;
