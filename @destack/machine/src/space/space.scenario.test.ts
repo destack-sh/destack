@@ -15,7 +15,7 @@ import { type Capability, Package, SYNCED } from "@destack/object";
 import { implementPackage } from "@destack/object/server";
 import type { ServerContext } from "@destack/object/workload";
 import { PackageId, PackageVersion } from "@destack/package";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { testHost } from "@destack/test/host";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
 import { describeObject } from "@destack/object/inspect";

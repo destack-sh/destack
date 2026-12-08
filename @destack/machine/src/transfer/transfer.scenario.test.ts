@@ -2,7 +2,7 @@ import { installation } from "@destack/installation/object";
 import { testIdentity } from "@destack/object/test";
 import { type ResourceDeclaration, ResourceId } from "@destack/resource";
 import { BunWorkload } from "@destack/object/bun";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { eq, and, defineTable, TABLE, text, DatabaseState } from "@destack/db";
 import * as accountObject from "@destack/account/object";
 import { placement, Identity, Placement, machine } from "@destack/account/object";

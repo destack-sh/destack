@@ -1,6 +1,6 @@
 import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
 import { Miniflare } from "miniflare";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { PackageMount } from "@destack/object";
 import { WorkloadPath } from "@destack/package";

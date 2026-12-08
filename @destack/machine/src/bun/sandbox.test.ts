@@ -1,5 +1,5 @@
 import { testSimulation } from "@destack/object/test";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { expect, refusal, test } from "@destack/test";
 import { channelFiles } from "@destack/db/channel/socket";
 import { PackageId, Sandbox } from "@destack/package";

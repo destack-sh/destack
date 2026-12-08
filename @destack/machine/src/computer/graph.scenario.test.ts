@@ -7,7 +7,7 @@ import { testSimulation } from "@destack/object/test";
 import { DeviceReplica } from "@destack/object/device";
 import { graph, PackageId } from "@destack/package";
 import { BuildReader } from "@destack/package/manifest";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { Digest, found, present, schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";

@@ -9,7 +9,7 @@ import {
     PackageOutput,
     type PackageChunk,
 } from "@destack/package/manifest";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { BuildStore } from "@destack/build/store";
 
 /** The workload every fixture build's server output has. */

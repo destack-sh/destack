@@ -2,7 +2,7 @@ import { BuildImage } from "@destack/package/manifest";
 import type { InstanceExit } from "../runtime/runtime.ts";
 import { Program } from "@destack/package/bun";
 import { testHost } from "@destack/test/host";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { ResourceId } from "@destack/resource";
 import { join } from "node:path";
 import { expect, onTestFinished, refusal, test } from "@destack/test";

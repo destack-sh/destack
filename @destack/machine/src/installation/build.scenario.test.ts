@@ -10,7 +10,7 @@ import { fixtureGraph } from "@destack/build/test";
 import { testHost } from "@destack/test/host";
 import { principal } from "@destack/access";
 import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import installationPackage from "@destack/installation/package";
 import { InstallationError } from "@destack/installation/error";
 import { graph } from "@destack/package";

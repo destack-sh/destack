@@ -19,7 +19,7 @@ import {
     type ViewDescription,
     type ViewRender,
 } from "@destack/package/manifest";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { ResourceDeclaration } from "@destack/resource";
 import type { JsonObject } from "@destack/schema";
 import { SecretDeclaration } from "@destack/vault/declare";

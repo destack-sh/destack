@@ -44,7 +44,7 @@ import { eq } from "@destack/db";
 import { Failure } from "@destack/error";
 import { OriginPath, PackageId, PackageVersion, Sandbox } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
 import { RequestId, ObjectReference, Scope, Subject } from "@destack/sync";
 import { Digest, Identifier, nth, present, schema } from "@destack/schema";

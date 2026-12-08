@@ -1,5 +1,5 @@
 import { PackageId } from "@destack/package";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { ResourceId } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { testKeys, testSimulation } from "@destack/object/test";

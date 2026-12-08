@@ -42,7 +42,7 @@ import settingPackage from "@destack/setting/package";
 import { testHost } from "@destack/test/host";
 import type { Crypto } from "@destack/environment";
 import objectHandle from "@destack/object/package";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { testIdentity, describedTables } from "@destack/object/test";
 import { Plan } from "@destack/resource";
 import { Scope, RequestId } from "@destack/sync";

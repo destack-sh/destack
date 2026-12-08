@@ -4,7 +4,7 @@ import { eq } from "@destack/db";
 import { ConnectionKind, defineConnection } from "@destack/connection/declare";
 import { EGRESS_PROVIDER, ResourceId } from "@destack/resource";
 import { testSimulation, testKeys } from "@destack/object/test";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
 import { Authentication, Caller, CALLER_HEADER, principal } from "@destack/access";
 import { PackageId } from "@destack/package";

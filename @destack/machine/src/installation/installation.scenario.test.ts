@@ -27,7 +27,7 @@ import {
 } from "@destack/object";
 import { describePackage } from "@destack/object/inspect";
 import { implementPackage } from "@destack/object/server";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { PackageVersion } from "@destack/package";
 import { defineBucket } from "@destack/bucket";
 import { describeBucket } from "@destack/bucket/inspect";

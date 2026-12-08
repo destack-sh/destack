@@ -8,7 +8,7 @@ import { fixtureBuild, ids, TestSpace } from "../test/index.ts";
 import { installation, database } from "@destack/installation/object";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import { PackageVersion } from "@destack/package";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { testSimulation } from "@destack/object/test";
 
 test("delete a space", async () => {

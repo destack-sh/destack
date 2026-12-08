@@ -7,7 +7,7 @@ import type { DurableObjectNamespace } from "@destack/db/cloudflare";
 import { graph, PackageVersion } from "@destack/package";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "@destack/object/test";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { build, Build, declaration } from "@destack/installation/object";
