@@ -1,19 +1,19 @@
 import type { Crypto } from "@destack/environment";
-import { canonicalize, Digest, present, schema, Version } from "@destack/schema";
+import { canonicalize, Digest, present, schema, Version, Format } from "@destack/schema";
 import type { DependencyRelease } from "../definition/dependency.ts";
 import { DependencyName } from "../definition/package.ts";
 import { BuildManifest } from "./manifest.ts";
 import type { ImportMap } from "./output.ts";
 import type { Runtime } from "../runtime/index.ts";
 
-/** The image format a store writes. */
-export const IMAGE_FORMAT = 2;
+/** The format of an image. */
+export const IMAGE_FORMAT = new Format("@destack/package", "image", { current: 3, oldest: 3 });
 
 /** A root build and every build it runs with, each with the build its requirements resolve to. */
 const image = schema
     .object({
-        /** The image format version. */
-        formatVersion: schema.literal(IMAGE_FORMAT),
+        /** The image's format. */
+        format: IMAGE_FORMAT.field(),
         /** The digest of the root build's manifest. */
         root: Digest,
         /** Each build, the root's among them, with the build each requirement resolves to. */
@@ -43,7 +43,7 @@ export const BuildImage = Object.assign(image, {
         root: Digest,
         builds: Readonly<Record<Digest, Readonly<Record<string, Digest>>>> = {},
     ): BuildImage {
-        return { formatVersion: IMAGE_FORMAT, root, builds: { [root]: {}, ...builds } };
+        return { format: IMAGE_FORMAT.tag, root, builds: { [root]: {}, ...builds } };
     },
 
     /** Make an image of the same builds on another root build, linking what the root linked. */

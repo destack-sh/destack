@@ -1,9 +1,11 @@
+import { testSimulation } from "@destack/test/world";
+import { toJsonShape } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { MANIFEST_FORMAT, BuildManifest } from "./manifest.ts";
 
 /** A manifest's fields beside its package. */
 const FIELDS = {
-    formatVersion: MANIFEST_FORMAT,
+    format: MANIFEST_FORMAT.tag,
     role: "app",
     destack: "2026.11.0",
     language: "typescript",
@@ -76,4 +78,14 @@ test("read Destack package builds", async () => {
             "'zod@4.6.5' is invalid: an npm package build, not a Destack package build",
         ],
     ]);
+});
+
+test("digest the manifest beside its format", async () => {
+    // compare the digest beside the tag: a changed shape takes a raised number and a new digest
+    const { crypto } = testSimulation().environment("test");
+    expect(await MANIFEST_FORMAT.describe(toJsonShape(BuildManifest), crypto)).toEqual({
+        format: "destack.package.manifest/11",
+        oldest: 11,
+        digest: "c27debe6c33f5c46d5fa24daeb15ac4ca763190a6719b905effd7490b13a2879",
+    });
 });

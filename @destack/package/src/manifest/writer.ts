@@ -195,7 +195,7 @@ export class BuildWriter {
 
         // write the manifest last, which makes the build readable
         const manifest: BuildManifest = {
-            formatVersion: MANIFEST_FORMAT,
+            format: MANIFEST_FORMAT.tag,
             package: contents.package,
             role: contents.role,
             destack: contents.destack,

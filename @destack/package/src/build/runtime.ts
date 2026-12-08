@@ -88,22 +88,6 @@ export const TOOLCHAIN_PACKAGES: ReadonlySet<string> = new Set([
     "oxfmt",
 ]);
 
-/** The type checks every package compiles under, the same as Destack's sources and templates. */
-export const TYPE_CHECKS = {
-    strict: true,
-    noUncheckedIndexedAccess: true,
-    exactOptionalPropertyTypes: true,
-    noImplicitOverride: true,
-    noPropertyAccessFromIndexSignature: true,
-    noImplicitReturns: true,
-    noFallthroughCasesInSwitch: true,
-    allowUnreachableCode: false,
-    allowUnusedLabels: false,
-    noUncheckedSideEffectImports: true,
-    erasableSyntaxOnly: true,
-    verbatimModuleSyntax: true,
-} as const;
-
 /** The language libraries every package compiles against. */
 export const TYPESCRIPT_LIBRARIES = [
     "ES2024",
@@ -114,20 +98,6 @@ export const TYPESCRIPT_LIBRARIES = [
     "ES2025.RegExp",
     "ESNext.Disposable",
 ] as const;
-
-/** The web libraries code compiled for a browser or a document adds to the language libraries. */
-export const DOM_LIBRARIES = ["DOM", "DOM.Iterable"] as const;
-
-/** The compiler options every package compiles under, its type checks included. */
-export const TYPESCRIPT_OPTIONS = {
-    target: "ESNext",
-    module: "Preserve",
-    moduleResolution: "Bundler",
-    allowImportingTsExtensions: true,
-    noEmit: true,
-    skipLibCheck: true,
-    ...TYPE_CHECKS,
-} as const;
 
 /** The file with the shared compiler configuration every tsconfig.json extends, and its package. */
 export const TYPESCRIPT_CONFIGURATION = {

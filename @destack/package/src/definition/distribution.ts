@@ -4,7 +4,7 @@ import { PackageError } from "../error/index.ts";
 import { PackageRole } from "./definition.ts";
 import { type PackageId, type PackageRelease, PackageVersion } from "./package.ts";
 
-/** The file of a distribution's directory listing the releases it ships. */
+/** The file of a distribution listing the releases it ships, which that release alone reads. */
 export const DISTRIBUTION_MANIFEST = "distribution.json";
 
 /** The directory of a distribution with its releases' builds, read in place as a layer. */

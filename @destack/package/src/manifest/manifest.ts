@@ -7,6 +7,7 @@ import {
     JsonValue,
     schema,
     Version,
+    Format,
 } from "@destack/schema";
 import {
     DeclarationName,
@@ -22,16 +23,19 @@ import { PackageFile } from "../file/file.ts";
 import { PackageOutput } from "./output.ts";
 import type { Runtime } from "../runtime/index.ts";
 
-/** The manifest format a build writes. */
-export const MANIFEST_FORMAT = 10;
+/** The format of a build's manifest. */
+export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
+    current: 11,
+    oldest: 11,
+});
 
 /** The directory of a build's catalogs, which every runtime loads. */
 export const CATALOG_DIRECTORY = "locale";
 
 /** The portable structure of a package build manifest. */
 const manifest = schema.object({
-    /** The manifest format version, independent of the package version. */
-    formatVersion: schema.literal(MANIFEST_FORMAT),
+    /** The manifest's format, independent of the package version. */
+    format: MANIFEST_FORMAT.field(),
     /** The package being built: a Destack package, or an npm release built as a unit. */
     package: schema.union([PackageVersion, NpmPackage]),
     /** What the package is, a library for an npm release. */

@@ -1,14 +1,7 @@
 import { expect, test } from "@destack/test";
 import { BASELINE } from "@destack/environment/browser";
 import shared from "../../typescript.json" with { type: "json" };
-import {
-    BROWSER_TARGETS,
-    DOM_LIBRARIES,
-    runtimeCss,
-    runtimeTarget,
-    TYPESCRIPT_LIBRARIES,
-    TYPESCRIPT_OPTIONS,
-} from "./runtime.ts";
+import { BROWSER_TARGETS, runtimeCss, runtimeTarget, TYPESCRIPT_LIBRARIES } from "./runtime.ts";
 
 test("compile to baseline or current syntax", () => {
     expect({
@@ -59,14 +52,6 @@ test("keep needed baseline shims", () => {
     expect(retired.map((shim) => shim.feature)).toEqual([]);
 });
 
-test("state the compiler options in the shared configuration", () => {
-    expect(shared).toEqual({
-        files: ["./src/definition/import-meta.ts"],
-        compilerOptions: {
-            ...TYPESCRIPT_OPTIONS,
-            lib: [...TYPESCRIPT_LIBRARIES, ...DOM_LIBRARIES],
-            jsx: "preserve",
-            jsxImportSource: "@destack/view",
-        },
-    });
+test("list the language libraries before the web libraries in the shared configuration", () => {
+    expect(shared.compilerOptions.lib).toEqual([...TYPESCRIPT_LIBRARIES, "DOM", "DOM.Iterable"]);
 });

@@ -1,7 +1,7 @@
 import { testSimulation } from "@destack/test/world";
 import { expect, test } from "@destack/test";
 import type { Crypto } from "@destack/environment";
-import { Digest, present } from "@destack/schema";
+import { Digest, present, toJsonShape } from "@destack/schema";
 import { PackageId } from "../definition/index.ts";
 import { MemoryBuild } from "./memory.ts";
 import { BuildImage, IMAGE_FORMAT } from "./image.ts";
@@ -29,7 +29,7 @@ test("digest an image in any order", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     const forward: BuildImage = {
-        formatVersion: IMAGE_FORMAT,
+        format: IMAGE_FORMAT.tag,
         root: APP,
         builds: {
             [APP]: { "loose-envify": ENVIFY, tokenizer: TOKENIZER },
@@ -75,7 +75,7 @@ test("list an image's builds", () => {
 test("refuse unlisted builds", () => {
     // refuse an app resolving js-tokens to an unlisted build
     const parsed = BuildImage.safeParse({
-        formatVersion: IMAGE_FORMAT,
+        format: IMAGE_FORMAT.tag,
         root: APP,
         builds: { [APP]: { "js-tokens": TOKENS_4 } },
     });
@@ -510,4 +510,14 @@ test("skip unloadable npm units", async () => {
     });
     const loaded = await BuildImage.loads(image, "browser", read);
     expect([...loaded].toSorted()).toEqual([root, unit].toSorted());
+});
+
+test("digest the image beside its format", async () => {
+    // compare the digest beside the tag: a changed shape takes a raised number and a new digest
+    const { crypto } = testSimulation().environment("test");
+    expect(await IMAGE_FORMAT.describe(toJsonShape(BuildImage), crypto)).toEqual({
+        format: "destack.package.image/3",
+        oldest: 3,
+        digest: "0937405b496d02c50ff315623048e455dab89dbe6a9fdfefc71c0997389165ce",
+    });
 });

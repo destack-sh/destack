@@ -21,8 +21,8 @@ const LAYER_ADDRESSINGS = ["path", "pack"] as const;
 /** How a layer's file table finds a file. */
 export type BuildLayerAddressing = (typeof LAYER_ADDRESSINGS)[number];
 
-/** The layer index format a store writes. */
-export const LAYER_FORMAT = 11;
+/** The cache key of a layer's layout: a raise makes every written layer stale. */
+export const LAYER_CACHE_KEY = 12;
 
 /** The bytes of a file table's header: the row count, a little-endian u32. */
 const FILES_HEADER = 4;
@@ -53,8 +53,8 @@ const KEPT_PACK_BYTES = 64 * 1024 * 1024;
 
 /** The index of a layer directory, written once with it, so opening it reads one file. */
 export const BuildLayerIndex = schema.object({
-    /** The layer index format version. */
-    formatVersion: schema.literal(LAYER_FORMAT),
+    /** The cache key the layer was written under. */
+    cacheKey: schema.literal(LAYER_CACHE_KEY),
     /** The images of the releases the layer ships, each with what it runs. */
     releases: schema.array(Digest),
     /** Each shipped image, by its digest. */
@@ -274,7 +274,7 @@ export class BuildLayer {
         return new BuildLayer(
             undefined,
             {
-                formatVersion: LAYER_FORMAT,
+                cacheKey: LAYER_CACHE_KEY,
                 releases: [],
                 images: {},
                 bundles: [],
@@ -371,7 +371,7 @@ export class BuildLayer {
         // write the file table, then the index last
         await files.writeFile(files.join(directory, LAYER_FILES), BuildLayerTable.encode(placed));
         const index: BuildLayerIndex = {
-            formatVersion: LAYER_FORMAT,
+            cacheKey: LAYER_CACHE_KEY,
             releases: [...images.keys()],
             images: Object.fromEntries(images),
             bundles: [...bundles],

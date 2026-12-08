@@ -17,7 +17,7 @@ export class DirectoryTransformCache implements TransformCache {
     }
 
     /** Read the bytes kept under a key, absent on a miss. */
-    readonly read = async (key: Digest): Promise<Uint8Array<ArrayBuffer> | undefined> => {
+    async read(key: Digest): Promise<Uint8Array<ArrayBuffer> | undefined> {
         try {
             return await this.#environment.files.readFile(this.#path(key));
         } catch (error) {
@@ -27,10 +27,10 @@ export class DirectoryTransformCache implements TransformCache {
             }
             throw error;
         }
-    };
+    }
 
     /** Keep bytes under a key for later builds. */
-    readonly write = async (key: Digest, bytes: Uint8Array<ArrayBuffer>): Promise<void> => {
+    async write(key: Digest, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
         // write the entry beside its place, then move it in whole
         const { files, random } = this.#environment;
         const target = this.#path(key);
@@ -38,7 +38,7 @@ export class DirectoryTransformCache implements TransformCache {
         await files.mkdir(join(this.#directory, key.slice(0, 2)), { recursive: true });
         await files.writeFile(writing, bytes);
         await files.rename(writing, target);
-    };
+    }
 
     /** Read the path of a key's file. */
     #path(key: Digest): string {

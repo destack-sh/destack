@@ -10,6 +10,7 @@ Every Destack package is an npm package with a `destack.json` beside its `packag
 1. **Packages**: describe your package in `destack.json`, such as its role and runtimes.
 2. **Sandbox**: list what your package may use in `sandbox`, such as the network or the camera.
 3. **Declarations**: declare things in your modules, and refer to them with `DeclarationReference`.
+4. **Formats**: read the formats a build is stored in, such as `destack.package.manifest`.
 
 For example, this is how you define a kind and read the current package.
 
@@ -151,6 +152,15 @@ The module transform passes the current package to each constructor, from `impor
 | ------------------------------ | ------------------------------- |
 | `@destack/package/bun/preload` | Bun                             |
 | `@destack/package/vite`        | Vite and Vitest                 |
+
+### Formats
+
+A build is stored in two [formats](../schema#format), and a reader checks the format before it reads anything else.
+
+| Format                     | Declared as       | What it covers                                                | What another number does                                                                            |
+| -------------------------- | ----------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `destack.package.manifest` | `MANIFEST_FORMAT` | a build's manifest                                            | `BuildManifest` refuses it: `format '<tag>' is not supported: this reads '<oldest>' to '<current>'` |
+| `destack.package.image`    | `IMAGE_FORMAT`    | an image, which is a build and the builds of its dependencies | `BuildImage` refuses it in the same way                                                             |
 
 ## Conventions
 

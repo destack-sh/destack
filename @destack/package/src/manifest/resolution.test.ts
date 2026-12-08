@@ -49,7 +49,7 @@ function mapOf(dependency: Digest): ImportMap {
 /** Write the manifest of a build importing some packages in the browser. */
 function manifestOf(build: Digest, imports: readonly string[]): BuildManifest {
     return BuildManifest.parse({
-        formatVersion: MANIFEST_FORMAT,
+        format: MANIFEST_FORMAT.tag,
         package:
             build === LIBRARY
                 ? { id: LIBRARY_PACKAGE, name: "@example/library", version: "2026.9.0" }
