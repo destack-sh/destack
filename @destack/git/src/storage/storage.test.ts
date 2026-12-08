@@ -2,7 +2,6 @@ import { expect, refusal, test } from "@destack/test";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ResourceId } from "@destack/resource";
-import { Simulation } from "@destack/environment/simulation";
 import { testSimulation } from "@destack/object/test";
 import { nth, present } from "@destack/schema";
 import {
@@ -15,7 +14,6 @@ import {
 import { GitLease, LocalGitStorage } from "../local/index.ts";
 import { defineGitStorage, GitAdvertisement, GitReference } from "./index.ts";
 import { advertise, git, History, temporary, Worktree } from "../test/index.ts";
-import { testSimulationOptions } from "@destack/test/world";
 
 /** The host the local repositories live on, a world's node over the host's files and git. */
 const host = testSimulation().environment("storage");
@@ -236,7 +234,7 @@ test("provision Git storage", async () => {
     await using storage = await connector.connect(
         binding,
         repositoryStorage,
-        new Simulation({ ...testSimulationOptions(), seed: 1, start: 0 }).environment("storage"),
+        testSimulation({ seed: 1, start: 0 }).environment("storage"),
     );
     const neighbour = new ArtifactsStorage(namespace, other, unreachable, host.telemetry);
     for (const id of ["repository-a", "repository-b", "repository-c"]) {
