@@ -1,4 +1,4 @@
-import { type Environment, MemoryWebSocket } from "@destack/environment";
+import { type Environment, MemoryWebSocket, TaskGroup } from "@destack/environment";
 import { MemoryNavigation } from "@destack/environment/browser";
 import { ViewScreen } from "@destack/package/manifest";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
@@ -622,19 +622,11 @@ export class Preview {
         lifetime: AsyncDisposableStack,
         run: (signal: AbortSignal) => Promise<void>,
     ): AbortSignal {
-        // stop the work first as the lifetime ends, before what it uses closes
-        const running = new AbortController();
-        const ran = run(running.signal).catch((error: unknown) => {
-            // report failures
-            if (error !== running.signal.reason) {
-                reportError(error);
-            }
-        });
-        lifetime.defer(async () => {
-            running.abort();
-            await ran;
-        });
+        // stop the work first as the lifetime ends, before what it uses closes, its failure reported by then
+        const tasks = TaskGroup.detached();
+        tasks.run(run);
+        lifetime.defer(() => tasks.close().catch(() => undefined));
 
-        return running.signal;
+        return tasks.signal;
     }
 }

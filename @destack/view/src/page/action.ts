@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
 import { PageUndo } from "./undo.ts";
@@ -1070,7 +1071,11 @@ export class ActionRegistry {
         // follow those of each space, telling once every space's are read
         const spaces = Map.groupBy(targets, ({ scope }) => scope);
         const read = new Map<string, readonly (JsonValue | undefined)[]>();
-        const watch = async (scope: string, references: readonly ObjectReference[]) => {
+        const watch = async (
+            scope: string,
+            references: readonly ObjectReference[],
+            stopping: AbortSignal,
+        ) => {
             // follow the rows until the caller stops
             const client = this.#host?.clients.get(scope);
             const where = { id: { in: references.map(({ id }) => id) } };
@@ -1080,7 +1085,7 @@ export class ActionRegistry {
             const followed = client.$collection(call.object).findMany({ where }).subscribe();
             const live = Subscription.counted(followed, client.$environment.scheduler);
             try {
-                for await (const rows of live.watch(closing.signal)) {
+                for await (const rows of live.watch(stopping)) {
                     const values = rows.map((row) => call.chosen(input, JsonValue.object(row)));
                     read.set(scope, values);
                     const all = [...read.values()].flat();
@@ -1094,13 +1099,9 @@ export class ActionRegistry {
                 await live.close();
             }
         };
+        const tasks = TaskGroup.detached(closing.signal);
         for (const [scope, references] of spaces) {
-            watch(scope, references).catch((error: unknown) => {
-                // report failures
-                if (error !== closing.signal.reason) {
-                    reportError(error);
-                }
-            });
+            tasks.run((stopping) => watch(scope, references, stopping));
         }
 
         return () => closing.abort();
@@ -1183,7 +1184,8 @@ export class ActionRegistry {
 
             // offer the actions on types views declare later
             for (const client of host.clients.values()) {
-                this.#watchTypes(client, lifetime).catch(reportError);
+                const stop = client.$objects.listen(() => this.#changed());
+                lifetime.addEventListener("abort", stop, { once: true });
             }
 
             // run undo and redo through it
@@ -1200,14 +1202,6 @@ export class ActionRegistry {
             lifetime.addEventListener("abort", () => stops.forEach((stop) => stop()), {
                 once: true,
             });
-        }
-    }
-
-    /** Tell the page's readers of each change of a client's types until the lifetime ends. */
-    async #watchTypes(client: ObjectReplica, lifetime: AbortSignal): Promise<void> {
-        const watched = client.$objects.watch(lifetime);
-        for (let step = await watched.next(); step.done !== true; step = await watched.next()) {
-            this.#changed();
         }
     }
 

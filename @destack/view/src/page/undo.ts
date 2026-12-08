@@ -1,3 +1,4 @@
+import { TaskGroup } from "@destack/environment";
 import type { Action } from "@destack/object";
 import type { ObjectReplica, UndoSelection } from "@destack/object/client";
 import { present } from "@destack/schema";
@@ -124,18 +125,14 @@ export class PageUndo {
     /** Follow what each stack can undo and redo, and close groups at gestures, until aborted. */
     listen(signal: AbortSignal): void {
         // follow each stack's undo and redo, and note the run acting as each mutation is queued
+        const tasks = TaskGroup.detached(signal);
         for (const [position, stack] of this.stacks.entries()) {
             const origins = present(this.#origins.get(stack), "the stack's origins");
-            void (async () => {
-                for await (const history of stack.watch(signal)) {
+            tasks.run(async (stopping) => {
+                for await (const history of stack.watch(stopping)) {
                     const state = { canUndo: history.canUndo, canRedo: history.canRedo };
                     this.#setStates((states) => states.with(position, state));
                     this.#prune(stack, history.groups);
-                }
-            })().catch((error: unknown) => {
-                // report failures
-                if (error !== signal.reason) {
-                    globalThis.reportError(error);
                 }
             });
             const stop = stack.listen((mutation) => {
