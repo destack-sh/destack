@@ -130,7 +130,7 @@ async function compileExecutable(
         version,
     });
     const shipped = DistributionPlatform.parse(`${platform.system}-${platform.architecture}`);
-    await releases.writeDistribution(join(bin, DISTRIBUTION_DIRECTORY), shipped, "computer");
+    await releases.writeDistribution(join(bin, DISTRIBUTION_DIRECTORY), shipped);
 }
 
 /** Bundle the native desktop with Tauri and return its application directory. */

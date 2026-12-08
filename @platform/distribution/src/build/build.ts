@@ -26,7 +26,6 @@ import {
     type BuildReader,
     ImportMap,
     LAYER_INDEX,
-    type BuildLayerLayout,
     BuildManifest,
 } from "@destack/package/manifest";
 import { Runtime } from "@destack/package/runtime";
@@ -611,8 +610,9 @@ export class PlatformBuild implements AsyncDisposable {
             await files.rename(join(directory, last.name), staging);
         }
 
-        // write the layer over it, which writes only its missing files
+        // write the layer over it, which writes only its missing files, then remove what it no longer lists
         await this.store.writeLayer(images, this.#bundled(images), staging, "cloud");
+        await this.store.pruneLayer(staging);
 
         // keep it under its index's digest, so a written layer never changes under a watcher
         const index = await files.readTextFile(join(staging, LAYER_INDEX));
@@ -635,29 +635,18 @@ export class PlatformBuild implements AsyncDisposable {
     }
 
     /** Write the manifest of the releases a platform's computers run, and their layer. */
-    async writeDistribution(
-        directory: string,
-        platform: DistributionPlatform,
-        layout: Exclude<BuildLayerLayout, "cloud">,
-    ): Promise<void> {
+    async writeDistribution(directory: string, platform: DistributionPlatform): Promise<void> {
         // create the directory
         const { files, random } = this.store.environment;
         await files.mkdir(directory, { recursive: true });
         const shipped = join(directory, DISTRIBUTION_LAYER);
 
-        // link the store's layer
-        if (layout === "linked") {
-            const images = [...this.images.values()];
-            const layer = await this.store.writeLinkedLayer(images, this.#bundled(images));
-            await this.store.link(layer, shipped);
-        }
-        // write the platform's layer of files
-        else {
-            const runnable = [...this.releases]
-                .filter(([, reader]) => Bundle.isPlatform(reader.manifest))
-                .map(([name]) => found(this.images, name));
-            await this.store.writeLayer(runnable, this.#bundled(runnable), shipped, "computer");
-        }
+        // write the platform's computer layer over the last one, then remove what it no longer lists
+        const runnable = [...this.releases]
+            .filter(([, reader]) => Bundle.isPlatform(reader.manifest))
+            .map(([name]) => found(this.images, name));
+        await this.store.writeLayer(runnable, this.#bundled(runnable), shipped, "computer");
+        await this.store.pruneLayer(shipped);
 
         // write the platform's manifest beside it, then rename it into place, so readers see it whole
         const distribution = { ...this.distribution(platform), isLayered: true };
