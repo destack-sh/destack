@@ -518,7 +518,11 @@ class ObjectConnectionSocket {
                       "error.message": Failure.of(failure).message,
                   }),
         };
-        if (failure === undefined) {
+
+        // warn of a failure, except one of a peer that states when to return, as a starting one does
+        const isExpected =
+            failure === undefined || Failure.retryAfter(Failure.of(failure)) !== undefined;
+        if (isExpected) {
             scope.log.info("destack.connection.changed", attributes);
         } else {
             scope.log.warn("destack.connection.changed", attributes);
