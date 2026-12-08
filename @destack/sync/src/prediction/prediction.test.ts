@@ -1,4 +1,3 @@
-import { Simulation } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
 import { asc, eq, TABLE, type Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -11,7 +10,7 @@ import type { Call, Mutation } from "../call/index.ts";
 import { Prediction } from "./prediction.ts";
 import { mutation, predictionTables } from "./table.ts";
 import { schema, found, zip } from "@destack/schema";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The release the calls were made against. */
 const RELEASE = "2026.9.0";
@@ -113,11 +112,7 @@ async function pushed(
 }
 
 test("rebase predicted mutations", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const client = await open({
         simulation,
         tables: [note, ...replicaTables, ...predictionTables],
@@ -197,11 +192,7 @@ test("rebase predicted mutations", async () => {
 });
 
 test("drop emptied groups", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // store one group of notes by title
     const client = await open({
         simulation,
@@ -251,11 +242,7 @@ test("drop emptied groups", async () => {
 });
 
 test("push unfollowed logs again", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // predict three notes
     const client = await open({
         simulation,
@@ -313,11 +300,7 @@ test("push unfollowed logs again", async () => {
 });
 
 test("compose into queued mutations", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const client = await open({
         simulation,
         tables: [note, ...replicaTables, ...predictionTables],
@@ -373,11 +356,7 @@ test("compose into queued mutations", async () => {
 });
 
 test("read and count pending mutations", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // predict three notes and a fourth on a branch
     const client = await open({
         simulation,
@@ -428,11 +407,7 @@ test("read and count pending mutations", async () => {
 });
 
 test("follow pending mutations", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // follow the count while three notes are predicted
     const client = await open({
         simulation,
@@ -473,11 +448,7 @@ test("follow pending mutations", async () => {
 });
 
 test("predict branch edits", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // store a branch's rows in a list a page of tags announces
     const client = await open({
         simulation,
