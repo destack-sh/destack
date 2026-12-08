@@ -87,7 +87,7 @@ test("prefer the person's typeface", () => {
     const brand = destackTheme.variables(DEFAULT_DISPLAY);
     const chosen = destackTheme.variables({ ...DEFAULT_DISPLAY, typeface: "inter" });
     const font = TOKENS.entry(["font", "text"]).variable;
-    const tracking = TOKENS.entry(["text", "2xl"]).member("letterSpacing");
+    const tracking = TOKENS.entry(["text", "3xl"]).member("letterSpacing");
     const adjust = "--destack-font-text-adjust";
 
     // the chosen face is sized to Plex's lowercase, the theme's face left as it is
@@ -98,13 +98,13 @@ test("prefer the person's typeface", () => {
         chosen[font],
         chosen[tracking],
         chosen[adjust],
-    ]).toEqual([TYPEFACES.plex, "-0.02em", "none", TYPEFACES.inter, "0px", "ex-height 0.516"]);
+    ]).toEqual([TYPEFACES.plex, "-0.01em", "none", TYPEFACES.inter, "0px", "ex-height 0.516"]);
 });
 
 test("choose the brand face", () => {
     // choose Plex on the Destack theme, whose face it is
     const chosen = destackTheme.variables({ ...DEFAULT_DISPLAY, typeface: "plex" });
-    const tracking = TOKENS.entry(["text", "2xl"]).member("letterSpacing");
+    const tracking = TOKENS.entry(["text", "3xl"]).member("letterSpacing");
 
-    expect([chosen[tracking], chosen["--destack-font-text-adjust"]]).toEqual(["-0.02em", "none"]);
+    expect([chosen[tracking], chosen["--destack-font-text-adjust"]]).toEqual(["-0.01em", "none"]);
 });
