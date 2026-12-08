@@ -2,7 +2,7 @@ import { TestBuildStore } from "@destack/build/test";
 import { Pipe } from "@destack/environment";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { BuildImage } from "@destack/package/manifest";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { PackageModule, PackageVersion } from "@destack/package";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
