@@ -6,6 +6,7 @@
     },
     "dependencies": {
         "@destack/locale": "workspace:*",
+        "@destack/package": "workspace:*",
         "@destack/view": "workspace:*"
     }
 }

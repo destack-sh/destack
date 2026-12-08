@@ -155,7 +155,7 @@ test("bundle an app's image", async () => {
 
     // expect a source map for every chunk except facades
     const facade = /^export\{\w+ as \w+\}from"\.\/[0-9a-f]{64}\.js";$/u;
-    const unmapped = [...bundle.chunks.values()].filter(
+    const unmapped = [...(await bundle.content()).chunks.values()].filter(
         (chunk) => chunk.map === undefined && !facade.test(chunk.code),
     );
     expect(unmapped).toEqual([]);
