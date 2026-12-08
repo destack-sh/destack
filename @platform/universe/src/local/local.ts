@@ -467,7 +467,7 @@ export class LocalUniverse {
     /** Write the distribution a build ships, as a deploy writes the machines' images. */
     async #writeDistribution(build: PlatformBuild): Promise<void> {
         const platform = DistributionPlatform.of(this.environment.host);
-        await build.writeDistribution(this.stage.distribution, platform, "linked");
+        await build.writeDistribution(this.stage.distribution, platform);
         this.scope.log.info("platform.distribution.written", {
             "file.path": this.stage.distribution,
         });
