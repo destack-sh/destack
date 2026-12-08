@@ -165,13 +165,6 @@ export class InstallationFacet {
     #start: Promise<DurableObjectInstanceStart | undefined> | undefined;
     /** Whether the stored start's workload answered here since the object started, so it runs. */
     #isRunning = false;
-    /** The stored start's modules, read from the space until its isolate takes them. */
-    #read:
-        | {
-              readonly secret: string;
-              readonly modules: Promise<Record<string, { readonly js: string }>>;
-          }
-        | undefined;
 
     /** Host an installation's facet in an object, its alarm on the object's clock. */
     constructor(
@@ -511,12 +504,7 @@ export class InstallationFacet {
 
         return {
             fetch: async (request) => {
-                // read the start's code before its first load, ending a start the space refuses there
-                if (started !== undefined && !this.#isRunning) {
-                    await this.#code(started).catch((error: unknown) => this.#end(started, error));
-                }
-
-                // answer through the workload, ending a start a reload finds refused
+                // answer through the workload, ending a start its load finds refused
                 const response = await facet
                     .fetch(request)
                     .catch((error: unknown) =>
@@ -543,7 +531,7 @@ export class InstallationFacet {
             compatibilityDate: WORKERD_COMPATIBILITY_DATE,
             compatibilityFlags: ["nodejs_compat"],
             mainModule: started.main,
-            modules: await this.#take(started),
+            modules: await InstallationFacet.#modules(space, started.workload.start.secret),
             env: {
                 PARTITION: self,
                 // print the workload's records as its host Worker prints its own
@@ -566,33 +554,6 @@ export class InstallationFacet {
             throw MachineError.of("WORKLOAD_UNAVAILABLE", error.message);
         }
         throw error;
-    }
-
-    /** Take a start's modules for its isolate, letting go of them once taken. */
-    async #take(
-        started: DurableObjectInstanceStart,
-    ): Promise<Record<string, { readonly js: string }>> {
-        const modules = await this.#code(started);
-        this.#read = undefined;
-
-        return modules;
-    }
-
-    /** Read a start's modules once, again after a failed read, until its isolate takes them. */
-    #code(started: DurableObjectInstanceStart): Promise<Record<string, { readonly js: string }>> {
-        // read the modules of the stored start, keeping the read for the loader
-        if (this.#read?.secret !== started.workload.start.secret) {
-            const modules = InstallationFacet.#modules(
-                this.#space(started.space),
-                started.workload.start.secret,
-            ).catch((error: unknown) => {
-                this.#read = undefined;
-                throw error;
-            });
-            this.#read = { secret: started.workload.start.secret, modules };
-        }
-
-        return this.#read.modules;
     }
 
     /** Read a start's modules through the space serving its builds, in one request. */

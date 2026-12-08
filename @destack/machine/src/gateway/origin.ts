@@ -50,8 +50,10 @@ import accountPackage from "@destack/account/package";
 import {
     type BuildReader,
     ImportMap,
+    MODULE_SCRIPT,
     MODULE_TYPE,
     ModuleResolution,
+    SOURCE_ATTRIBUTE,
     BuildManifest,
     ViewDescription,
     ViewScreen,
@@ -1485,6 +1487,7 @@ export class InstallationOriginServer {
 
         // serve a file of a dependency build the installation's import map reaches, unchanging under its digest
         const { base } = page.mount;
+        const isReleased = page.installation.source.kind !== "checkout";
         const prefix = `${base}${OriginPath.build}/`;
         const map = await this.#maps.read(`${page.image} ${base}`, () =>
             this.#space.imports(page.image, "browser", prefix),
@@ -1509,7 +1512,12 @@ export class InstallationOriginServer {
             async () => new Set([await reader.digest(), ...ImportMap.builds(map, prefix)]),
         );
 
-        // serve an asset of the installation's build or of a build its import map reaches, unchanging under its name
+        // serve a released page's asset from its bundles
+        if (isReleased && pathname.startsWith(`${OriginPath.asset}/`)) {
+            return await this.#asset(request, page, pathname, policy);
+        }
+
+        // serve a checkout's asset of a build its import map reaches, unchanging under its name
         const assets = await this.#assets.read(`${page.image} ${base}`, () =>
             AssetIndex.of(builds, (digest) => this.#reader(digest)),
         );
@@ -1646,7 +1654,8 @@ export class InstallationOriginServer {
 
             return asset.path.endsWith(".html")
                 ? this.#file(request, asset, load, siteHeaders, {
-                      rewrite: (html) => resolution.document(html, base),
+                      rewrite: (html) =>
+                          isReleased ? this.#bundled(html, page) : resolution.document(html, base),
                       version: page.image,
                   })
                 : this.#file(request, asset, load, siteHeaders);
@@ -1675,7 +1684,8 @@ export class InstallationOriginServer {
             const load = () => reader.load(missing.path);
 
             return this.#file(request, missing, load, siteHeaders, {
-                rewrite: (html) => resolution.document(html, base),
+                rewrite: (html) =>
+                    isReleased ? this.#bundled(html, page) : resolution.document(html, base),
                 version: page.image,
                 status: 404,
             });
@@ -1930,6 +1940,52 @@ export class InstallationOriginServer {
         };
     }
 
+    /** Serve an asset a released page's bundles publish by name, unchanging under its name. */
+    async #asset(
+        request: Request,
+        page: Page,
+        pathname: string,
+        policy: string,
+    ): Promise<Response> {
+        // read the asset by its name from the bundles
+        const name = pathname.slice(`${OriginPath.asset}/`.length);
+        const { file, load } = await this.#describe(page.image, Bundle.published(name));
+        const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
+
+        return this.#file(request, file, load, headers);
+    }
+
+    /** Link a released page's module scripts to their bundle chunks and preloads. */
+    async #bundled(html: string, page: Page): Promise<string> {
+        // walk the page's module scripts
+        const { base } = page.mount;
+        const chunks = `${base}${OriginPath.chunk}/`;
+        const parts: string[] = [];
+        let last = 0;
+        for (const match of html.matchAll(MODULE_SCRIPT)) {
+            // read the script's path below the mount
+            const [whole, attributes = ""] = match;
+            const source = SOURCE_ATTRIBUTE.exec(attributes)?.[1];
+            const isRootPath = source?.startsWith(`${base}/`) === true && !source.startsWith("//");
+
+            // link a root path's chunk after its preloads, leaving another script as it is
+            // TODO #Incomplete: link an inline module script's imports to their chunks
+            let script = whole;
+            if (source !== undefined && isRootPath) {
+                const head = await this.#head(page.image, source.slice(base.length + 1));
+                const preloads = head.preloads.map(
+                    (path) => `<link rel="modulepreload" href="${chunks}${path}">`,
+                );
+                script = [...preloads, whole.replace(source, `${chunks}${head.script}`)].join("");
+            }
+            parts.push(html.slice(last, match.index), script);
+            last = match.index + whole.length;
+        }
+        parts.push(html.slice(last));
+
+        return parts.join("");
+    }
+
     /** Describe a bundle file a page loads, once. */
     #describe(image: Digest, path: string): Promise<BundleFile> {
         return this.#files.read(`${image} ${path}`, async () => {
@@ -1939,7 +1995,7 @@ export class InstallationOriginServer {
                 await builds.bundle(image, "browser"),
                 await builds.platform("browser"),
             ];
-            const bundle = bundles.find((each) => each.file(path) !== undefined);
+            const bundle = bundles.find((each) => each.has(path));
             if (bundle === undefined) {
                 throw MachineError.of("VIEW_NOT_FOUND", `file '${path}' of the pages not found`);
             }

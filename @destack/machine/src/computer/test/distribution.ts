@@ -27,7 +27,6 @@ import registryPackage from "@destack/registry/package";
 import { Digest, found, type Identifier, present, schema, Version } from "@destack/schema";
 import { inject, onTestFinished } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { COMPUTER_RUNTIMES } from "../computer.ts";
 import type { Machine } from "../../machine/index.ts";
 import { MachineError } from "../../error/index.ts";
 
@@ -422,7 +421,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         await ObjectCollection.http(registryPackage, { url, fetch }, environment).package.publish({
             spaceId: home,
             account: account.reference(Scope.universe.id, account.identifier(accountId)),
-            image,
+            images: [image],
             commit: TEST_COMMIT,
         });
 
@@ -487,9 +486,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             }
         });
 
-        return await step("layer", () =>
-            store.writeLinkedLayer(releases, bundles, COMPUTER_RUNTIMES),
-        );
+        return await step("layer", () => store.writeLinkedLayer(releases, bundles));
     }
 
     /** The releases the distribution ships, which a scope runs of a package it installs none of. */

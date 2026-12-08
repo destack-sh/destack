@@ -51,6 +51,10 @@ export const CONNECTING_IP_HEADER = "cf-connecting-ip";
 /** The name of the object running the region's relay's root, and below it each tunnel's. */
 const RELAY_OBJECT = "relay";
 
+// NOTE #Architecture: module state, read-only and fixed to the Worker version
+/** The releases the Worker version ships, opened once per isolate and read by its space objects. */
+let releases: Promise<BuildLayer> | undefined;
+
 /** The bindings of a managed machine's spaces' storage. */
 export interface CloudflareStorageBindings {
     /** The region's R2 bucket, by owner: `spaces/<space>/` and `directory/`. */
@@ -250,9 +254,17 @@ export class CloudflareMachine {
         });
     }
 
-    /** Open the releases the deploy bundled with the Worker version, read in place. */
+    /** Open the releases the Worker version ships once per isolate, read in place. */
     releases(): Promise<BuildLayer> {
-        return BuildLayer.assets(this.bindings.RELEASES, this.environment.crypto);
+        // open them once, forgetting an open that fails
+        const opening =
+            releases ?? BuildLayer.assets(this.bindings.RELEASES, this.environment.crypto);
+        releases = opening;
+        opening.catch(() => {
+            releases = undefined;
+        });
+
+        return opening;
     }
 
     /** Read the machine's row in the directory replica, absent before it is declared. */

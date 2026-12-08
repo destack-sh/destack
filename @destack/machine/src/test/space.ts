@@ -1654,7 +1654,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 Scope.universe.id,
                 accountObject.account.identifier(FIXTURE_ACCOUNT.id),
             ),
-            image,
+            images: [image],
             commit: FIXTURE_COMMIT,
         });
 

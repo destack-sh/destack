@@ -2535,6 +2535,12 @@ function siteBuild(crypto: Crypto, views: readonly string[]): Promise<BuildReade
         ["browser/view/site/assets/site.js", encoder.encode("export {};")],
         ["browser/view/site/404.html", encoder.encode("<h1>Not found</h1>")],
         [
+            "browser/view/site/app/index.html",
+            encoder.encode('<script type="module" src="/browser/assets/hydrate.js"></script>'),
+        ],
+        ["browser/assets/hydrate.js", encoder.encode("export const hydrated = 1;\n")],
+        ["browser/asset/type.woff2", encoder.encode("type")],
+        [
             "browser/public/_redirects",
             encoder.encode("/install https://download.example/install\n/old/* /:splat 301\n"),
         ],
@@ -2694,6 +2700,34 @@ async function createRoute(
     });
     await served.computer.world.simulation.idle();
 }
+
+test("serve a released site's scripts and assets from its bundle", async () => {
+    // serve the site on its hostname
+    const { served, hostname, installationId, visit } = await openSite([]);
+    await createRoute(served, {
+        hostname,
+        path: "/",
+        match: "prefix",
+        installationId,
+        rules: [{ entry: { kind: "origin" } }],
+    });
+
+    // read the page, then its script's chunk and an asset its build publishes
+    const [status, page] = await visit("/app/");
+    const chunk = present(/src="\/\.destack\/chunk\/([0-9a-f]{64})\.js"/u.exec(page), "the chunk");
+    const digest = present(chunk[1], "the chunk's digest");
+    expect({
+        status,
+        page,
+        script: await visit(`/.destack/chunk/${digest}.js`),
+        asset: await visit("/.destack/asset/type.woff2"),
+    }).toEqual({
+        status: 200,
+        page: `<script type="module" src="/.destack/chunk/${digest}.js"></script>`,
+        script: [200, `const e=1;export{e as hydrated};\n//# sourceMappingURL=${digest}.js.map\n`],
+        asset: [200, "type"],
+    });
+});
 
 test("serve a site on a hostname", async () => {
     // serve the site and route the whole hostname to its origin

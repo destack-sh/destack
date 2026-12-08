@@ -166,6 +166,7 @@ import connectionPackage from "@destack/connection/client";
 import type { ConnectionLease } from "@destack/connection/object";
 import { BUILD_COMPILE } from "../installation/compile.ts";
 import { PartitionRemote } from "./remote.ts";
+import { BUNDLE_RUNTIMES } from "@destack/build/bundle";
 import { BuildStore } from "@destack/build/store";
 import type { Volume } from "./storage.ts";
 import { PackageError } from "@destack/package/error";
@@ -1009,9 +1010,6 @@ export class Space {
             await builds.pull(this.builds, root, targets);
         }
 
-        // take its bundle
-        await this.machine.builds.relink(image, keeper ?? builds);
-
         return await builds.image(image);
     }
 
@@ -1796,8 +1794,10 @@ export class Space {
                 views,
             };
         }
-        // run another package's hooks in its isolate, which binds its resources itself
+        // run another package's hooks in its isolate, after reading its bundles as a check that fails the start
         else {
+            const { builds } = this.machine;
+            await Promise.all(BUNDLE_RUNTIMES.map((runtime) => builds.bundle(image, runtime)));
             const caller = this.#callerOnce(row, { resources: {} }, bindings);
             const context = await this.#context(
                 row,
@@ -3279,7 +3279,7 @@ export class Space {
             spaceId: home,
             account,
             channel,
-            image,
+            images: [image],
             commit,
         });
 

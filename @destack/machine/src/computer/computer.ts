@@ -25,7 +25,7 @@ import { login, type NativeClient } from "@destack/account/native";
 import { type Server, type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { LocalBlobStorage } from "@destack/bucket/bun";
 import { CompilerPool, LocalBuildStore, type LocalBuildStoreOptions } from "@destack/build";
-import { BuildLayer } from "@destack/package/manifest";
+import { BuildLayer, COMPUTER_RUNTIMES } from "@destack/package/manifest";
 import { BlobStore, type Snapshot } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import type { SqliteDatabase } from "@destack/db/sqlite";
@@ -120,9 +120,6 @@ export const MACHINE_KEYS = "app.destack.machine";
 
 /** The keychain service of a machine's root keys, by machine. */
 export const ROOT_KEYS = "app.destack.root";
-
-/** The runtimes a computer runs builds on: Bun for its instances, browsers for its views. */
-export const COMPUTER_RUNTIMES = ["bun", "browser"] as const;
 
 /** What a machine runs with beside its state directory, which tests replace. */
 export interface ComputerOptions {
