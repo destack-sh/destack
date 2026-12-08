@@ -248,6 +248,14 @@ export class BuildStoreServer {
             return new Response(null, { status: 404 });
         }
 
+        // refuse a missing file before the stream starts
+        const files = asked.filter((object) => object.kind === "file");
+        const stored = await this.#store.has(files.map((file) => file.digest));
+        const missing = files.find((_file, index) => stored[index] !== true);
+        if (missing !== undefined) {
+            throw BuildError.of("BLOB_NOT_FOUND", `package file '${missing.digest}' not found`);
+        }
+
         // stream them as a tarball
         return new Response(Tarball.stream(this.#store.read(asked)), {
             headers: { "content-type": "application/x-tar", "cache-control": "no-store" },
