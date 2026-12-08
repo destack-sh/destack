@@ -24,6 +24,7 @@ import {
     BuildObject,
     BuildStore,
     FileParts,
+    BuildStoreServer,
     type PackageAccess,
     RemoteBuildStore,
 } from "./index.ts";
@@ -683,7 +684,7 @@ test("serve builds over HTTP", async () => {
         const request = new Request(String(input), options);
         request.headers.set("authorization", "Bearer allowed");
 
-        return store.fetch(request, MOUNT, access);
+        return new BuildStoreServer(store, MOUNT, access).fetch(request);
     };
 
     // open the build as a remote package, refusing another manifest digest
@@ -714,10 +715,8 @@ test("serve builds over HTTP", async () => {
     const full = await fetchPackage(path);
     const partial = await fetchPackage(path, { headers: { range: "bytes=7-11" } });
     const cached = await fetchPackage(path, { headers: { "if-none-match": `"${answer.digest}"` } });
-    const denied = await store.fetch(
+    const denied = await new BuildStoreServer(store, MOUNT, access).fetch(
         new Request(path, { headers: { "if-none-match": `"${answer.digest}"` } }),
-        MOUNT,
-        access,
     );
     const head = await fetchPackage(path, { method: "HEAD" });
     const missing = await fetchPackage(`${url}files/missing.ts`);
@@ -783,7 +782,8 @@ test("open a served image's root build", async () => {
     const { store } = opened;
     const build = await written(SOURCES, environment.crypto);
     const image = await store.putImage(imageOf(await store.put(build), {}));
-    const serving = (request: Request) => store.fetch(request, MOUNT, PUSHING);
+    const serving = (request: Request) =>
+        new BuildStoreServer(store, MOUNT, PUSHING).fetch(request);
 
     // open the image's root build below the mount
     const reader = await RemoteBuildStore.open(MOUNT.href, serving, image, environment.crypto);
@@ -808,7 +808,8 @@ test("serve attachments", async () => {
     await store.attach(manifest, [file]);
 
     // list and read them through a remote store rooted at the build, as a pull of the build does
-    const serving = (request: Request) => store.fetch(request, MOUNT, PUSHING);
+    const serving = (request: Request) =>
+        new BuildStoreServer(store, MOUNT, PUSHING).fetch(request);
     const root = BuildObject.path({ kind: "manifest", digest: manifest });
     const remote = new RemoteBuildStore(`${MOUNT.href}${root}/`, serving);
     const entries = await Array.fromAsync(remote.read([{ kind: "file", digest: file.digest }]));
@@ -841,7 +842,8 @@ test("push and serve an image's attachments", async () => {
     await source.attach(image, [file]);
 
     // push it, then read the attachment back
-    const accepting = (request: Request) => target.fetch(request, MOUNT, PUSHING);
+    const accepting = (request: Request) =>
+        new BuildStoreServer(target, MOUNT, PUSHING).fetch(request);
     await new RemoteBuildStore(MOUNT.href, accepting).push(source, [image]);
     const root = BuildObject.path({ kind: "image", digest: image });
     const remote = new RemoteBuildStore(`${MOUNT.href}${root}/`, accepting);
@@ -866,10 +868,8 @@ test("refuse mismatched images", async () => {
         const body = (await request.text()).replaceAll(other, image);
         const url = request.url.replace(other, image);
 
-        return await store.fetch(
+        return await new BuildStoreServer(store, MOUNT, PUSHING).fetch(
             new Request(url, { method: request.method, headers: request.headers, body }),
-            MOUNT,
-            PUSHING,
         );
     };
 
@@ -901,7 +901,7 @@ test("pull in one read per round", async () => {
     const client = new RemoteBuildStore(`https://packages.test${prefix}`, async (request) => {
         paths.push(new URL(request.url).pathname.slice(prefix.length));
 
-        return source.fetch(request, MOUNT, { pull: async () => {} });
+        return new BuildStoreServer(source, MOUNT, { pull: async () => {} }).fetch(request);
     });
 
     // pull the build twice
@@ -940,7 +940,7 @@ test("push only missing objects", async () => {
     const accepting = async (request: Request) => {
         uploads.push(`${request.method} ${new URL(request.url).pathname}`);
 
-        return target.fetch(request, MOUNT, PUSHING);
+        return new BuildStoreServer(target, MOUNT, PUSHING).fetch(request);
     };
 
     // push the build's image, then push it again, which asks what the store has and writes nothing
@@ -977,7 +977,7 @@ test("push large files in parts", async () => {
     const accepting = async (request: Request) => {
         uploads.push(`${request.method} ${new URL(request.url).pathname}`);
 
-        return received.store.fetch(request, MOUNT, PUSHING);
+        return new BuildStoreServer(received.store, MOUNT, PUSHING).fetch(request);
     };
 
     // push the build's image
@@ -1207,14 +1207,12 @@ async function upload(
     body: BodyInit,
     access: PackageAccess,
 ): Promise<[number, unknown]> {
-    const response = await store.fetch(
+    const response = await new BuildStoreServer(store, MOUNT, access).fetch(
         new Request(`https://packages.test/packages/${path}`, {
             method,
             body,
             headers: { "content-type": "application/octet-stream" },
         }),
-        MOUNT,
-        access,
     );
     const text = await response.text();
 
@@ -1380,7 +1378,7 @@ test("pull one output", async () => {
     const client = new RemoteBuildStore(`https://packages.test${prefix}`, async (request) => {
         requested.push(new URL(request.url).pathname.slice(prefix.length));
 
-        return served.store.fetch(request, MOUNT, { pull: async () => {} });
+        return new BuildStoreServer(served.store, MOUNT, { pull: async () => {} }).fetch(request);
     });
 
     // pull the Bun output twice, the second reading nothing, and read which files arrived
@@ -1435,7 +1433,7 @@ test("record later outputs", async () => {
         const root = { kind: "manifest", digest } as const;
         const prefix = `/packages/${BuildObject.path(root)}/`;
         const client = new RemoteBuildStore(`https://packages.test${prefix}`, (request) =>
-            served.store.fetch(request, MOUNT, { pull: async () => {} }),
+            new BuildStoreServer(served.store, MOUNT, { pull: async () => {} }).fetch(request),
         );
         await pulled.store.pull(client, root, runtimes);
     };

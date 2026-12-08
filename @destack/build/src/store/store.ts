@@ -29,7 +29,6 @@ import { Bundle, BUNDLE_RUNTIMES, type BundleRuntime } from "../bundle/bundle.ts
 import { TarballEntry } from "@destack/package/archive";
 import { comparePath } from "../build/serialization.ts";
 import { BuildCache, CACHE_ROOT_PREFIX } from "../cache/cache.ts";
-import { type PackageAccess, serveStore } from "./http.ts";
 import { BuildAttachment, BuildObject } from "./object.ts";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
@@ -198,11 +197,6 @@ export class BuildStore<
     /** The partition's database with the store's index. */
     get database(): DatabaseConnection {
         return this.blobs.database;
-    }
-
-    /** Serve the store's manifests, files and archives below a mount, as a host allows each. */
-    fetch(request: Request, mount: URL, access: PackageAccess): Promise<Response> {
-        return serveStore(this, mount, request, access);
     }
 
     /** Identify a build by the digest of its manifest, as a store stores it. */
