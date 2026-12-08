@@ -1,4 +1,4 @@
-import { PermissionPrompt } from "@destack/account/authentication";
+import { type GrantRequest, PermissionPrompt } from "@destack/account/authentication";
 import {
     AccessContext,
     Caller,
@@ -70,6 +70,7 @@ import {
 } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
+import type { StackClient } from "../client/client.ts";
 import { InstallationError } from "../error/index.ts";
 import { InstallationRevision, installationRevision, Resolution } from "./revision.ts";
 import { Database } from "./database.ts";
@@ -93,8 +94,8 @@ export const DEPLOY_CONDITION = "deploy";
 /** The condition the plan controller decides on the revision it targets. */
 export const PLAN_CONDITION = "plan";
 
-/** A view of an installation's revision, as a client opens it. */
-export const InstallationView = schema.object({
+/** The schema of a view of an installation's revision, as a client opens it. */
+const installationView = schema.object({
     /** The installation. */
     installationId: schema.identifier("installation"),
     /** The revision whose build serves the view. */
@@ -115,7 +116,60 @@ export const InstallationView = schema.object({
     permissions: schema.array(PermissionPrompt),
 });
 /** A view of an installation's revision, as a client opens it. */
-export type InstallationView = schema.Infer<typeof InstallationView>;
+export const InstallationView = Object.assign(installationView, {
+    /** Open a view of the installation a space has under a name, as the client's person. */
+    async open(
+        stack: StackClient,
+        scope: Identifier<"space">,
+        view: {
+            /** The address of the installation's space. */
+            readonly space: string;
+            /** The installation's name in the space. */
+            readonly installation: string;
+            /** The view's name, absent for the main view. */
+            readonly view?: string | undefined;
+            /** The location within the view. */
+            readonly path: string;
+        },
+        requested: readonly PermissionReference[],
+    ) {
+        // find the installation
+        const [found] = await stack.installation.findMany({
+            scope,
+            where: { name: view.installation },
+        });
+        if (found === undefined) {
+            throw InstallationError.of(
+                "INSTALLATION_NOT_FOUND",
+                `installation '${view.installation}' of '${view.space}' not found`,
+            );
+        }
+
+        // open its view
+        const opened = installationView.parse(
+            await stack.installation.open({
+                scope,
+                id: found.id,
+                path: view.path,
+                requested: [...requested],
+                ...(view.view === undefined ? {} : { view: view.view }),
+            }),
+        );
+
+        // write the grant the view's launch asks its person for
+        const grant: GrantRequest = {
+            delegate: principal.installation.reference(scope, found.id),
+            installation: view.installation,
+            package: opened.package,
+            space: view.space,
+            permissions: opened.permissions,
+        };
+
+        return { installation: found, grant };
+    },
+});
+/** A view of an installation's revision, as a client opens it. */
+export type InstallationView = schema.Infer<typeof installationView>;
 
 /** Why an installation's deploy waits, as its deploy condition's reason. */
 export const WaitingReason = schema.enum([
@@ -525,17 +579,6 @@ export interface PackageRequirement {
 
 /** The installations of a space: reads, access, relations and releases. */
 export const Installation = {
-    /** Find the installation a parent has as a child under a name, absent without one. */
-    async child(
-        reader: Pick<Snapshot, "read">,
-        parent: Pick<Installation, "scope" | "id">,
-        name: string,
-    ): Promise<Installation | undefined> {
-        return await reader.read(installation.table).findFirst({
-            where: { scope: parent.scope, parent: { id: parent.id }, name },
-        });
-    },
-
     /** Describe an installation's deploy waiting for a reason. */
     waiting(reason: WaitingReason, message: string): Report {
         return { decision: { status: "unknown", reason, message } };
