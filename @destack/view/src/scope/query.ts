@@ -83,16 +83,21 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     };
 
     // follow the query anew whenever it or what it reads changes, until the component or mount goes
-    const value = createMemo(() => {
-        // build the query, tracking what it reads, and stop following it on its next build
-        const built = query();
-        const mount = mounted();
-        const stopping = new AbortController();
-        onCleanup(() => stopping.abort());
-        const signal = AbortSignal.any([stopping.signal, mount.signal]);
+    const value = createMemo(
+        () => {
+            // build the query, tracking what it reads, and stop following it on its next build
+            const built = query();
+            const mount = mounted();
+            const stopping = new AbortController();
+            onCleanup(() => stopping.abort());
+            const signal = AbortSignal.any([stopping.signal, mount.signal]);
+            const { view } = mount.context;
 
-        return follow(built, mount.context.view, signal, render, complete, environment.scheduler);
-    });
+            return follow(built, view, signal, render, complete, environment.scheduler);
+        },
+        // show the server's value first, then follow the query in the browser
+        { ssrSource: "hybrid" },
+    );
 
     return Object.assign(value, { isComplete });
 }
