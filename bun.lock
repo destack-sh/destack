@@ -1644,11 +1644,13 @@
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/view": "workspace:*",
       },
       "devDependencies": {
         "@destack/build": "workspace:*",
+        "@destack/test": "workspace:*",
       },
     },
     "@destack/workflow": {
