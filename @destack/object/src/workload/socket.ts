@@ -323,7 +323,17 @@ export class SocketRefusal {
             ? { "sec-websocket-protocol": REFUSAL_PROTOCOL }
             : {};
 
-        return new SocketRefusal(await Failure.read(answer), headers);
+        // read the answer's failure, else state that a plain answer has no socket
+        const failure = Failure.isFailed(answer)
+            ? await Failure.read(answer)
+            : Failure.of(
+                  ObjectError.of(
+                      "SOCKET_HANDLER_NOT_FOUND",
+                      `socket handler not found: the upgrade's answer has status ${answer.status}`,
+                  ),
+              );
+
+        return new SocketRefusal(failure, headers);
     }
 
     /** State the refusal on a socket as it opens: its failure, then a close naming its reason. */
