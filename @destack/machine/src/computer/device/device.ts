@@ -536,7 +536,7 @@ export class Device<
         await this.forget(login.row);
     }
 
-    /** Forget a person here: the login setting picking them, their session and their login. */
+    /** Forget a person here: their login setting, discoveries, session and login. */
     async forget(row: Login["row"]): Promise<void> {
         // reset the login setting where it picked the person
         const values = await this.local.deviceSetting.findMany({
@@ -544,6 +544,14 @@ export class Device<
         });
         for (const picked of values.filter((each) => each.value === row.id)) {
             await this.local.deviceSetting.delete({ id: picked.id });
+        }
+
+        // forget the descriptions of the person's stores
+        const discovered = await this.local.discovery.findMany({
+            where: { key: row.subject.id },
+        });
+        for (const each of discovered) {
+            await this.local.discovery.delete({ id: each.id });
         }
 
         // forget the session and the login
