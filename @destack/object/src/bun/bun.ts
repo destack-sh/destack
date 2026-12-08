@@ -91,7 +91,9 @@ export async function serveProcess(options: BunProcessOptions): Promise<void> {
             try {
                 await Promise.all(listeners.map((listener) => listener.stop(true)));
             } finally {
+                // leave the parent's channel so the process exits
                 options.signal.removeEventListener("abort", stop);
+                host.parent?.disconnect();
             }
         }
     }
