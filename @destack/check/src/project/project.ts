@@ -51,13 +51,13 @@ export interface TestOptions {
     readonly grep?: string;
     /** Whether to run the tests again on each change, as Vitest's watch mode. */
     readonly isWatching?: boolean;
-    /** Whether to show the pages in a headed browser, which stay open. */
-    readonly isShowing?: boolean;
+    /** Whether to keep the run up and print where its pages answer. */
+    readonly isOpen?: boolean;
     /** The observations to read after each step, by file name such as `markup.html`. */
     readonly observe?: readonly string[];
     /** The axes to play each scenario across, as `path=value,value`, none by default. */
     readonly matrix?: readonly string[];
-    /** The space the view scenarios play in, as a ScenarioSpace in JSON, a preview when absent. */
+    /** The space the view scenarios play in, as a ScenarioSpace in JSON, in memory when absent. */
     readonly space?: string;
 }
 
@@ -419,7 +419,7 @@ export class Project {
             MATRIX_VARIABLE,
             OBSERVE_VARIABLE,
             RESULTS_VARIABLE,
-            SHOW_VARIABLE,
+            OPEN_VARIABLE,
             SPACE_VARIABLE,
         } = await import("@destack/test/plan");
         const halved = Math.floor(process.availableParallelism() / 2);
@@ -435,7 +435,7 @@ export class Project {
                 // list the tests by importing each file
                 ...(options.isListing === true
                     ? ["list", "--staticParse=false"]
-                    : [options.isWatching === true ? "watch" : "run"]),
+                    : [options.isWatching === true || options.isOpen === true ? "watch" : "run"]),
                 "--config",
                 configuration,
                 "--configLoader",
@@ -456,7 +456,7 @@ export class Project {
                     DESTACK_TEST_TIERS: tiers.join(","),
                     DESTACK_TEST_RUNTIME: runtime,
                     ...(results === undefined ? {} : { [RESULTS_VARIABLE]: results }),
-                    ...(options.isShowing === true ? { [SHOW_VARIABLE]: "1" } : {}),
+                    ...(options.isOpen === true ? { [OPEN_VARIABLE]: "1" } : {}),
                     ...(options.observe === undefined
                         ? {}
                         : { [OBSERVE_VARIABLE]: options.observe.join(",") }),
