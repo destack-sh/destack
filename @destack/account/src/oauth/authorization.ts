@@ -4,6 +4,7 @@ import { type AssertionVerifier, Pkce } from "@destack/access/token";
 import { AccessContext, Caller, Grant, GrantPermission, principal } from "@destack/access";
 import { grant } from "@destack/object";
 import { Directory } from "../client/directory.ts";
+import { HOME_INSTALLATION } from "../object/account.ts";
 import { space } from "../object/space.ts";
 import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
@@ -436,12 +437,13 @@ export class AuthorizationEndpoint {
                 "request object is invalid: a space signs grants for its own installation",
             );
         }
-        // refuse a grant naming another installation or space than the origin, which the person reads
+        // refuse another space's grant, and another installation's unless Home asks
         else if (
             detail !== undefined &&
             registration.kind === "installation" &&
             (detail.space !== registration.space ||
                 (registration.installation !== null &&
+                    registration.installation !== HOME_INSTALLATION &&
                     detail.installation !== registration.installation))
         ) {
             throw OAuthError.of(

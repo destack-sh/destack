@@ -1,5 +1,6 @@
 import { ObjectCollection } from "@destack/object/client";
 import { PackageMount } from "@destack/object";
+import { HOME_INSTALLATION } from "../object/account.ts";
 import { oauthConsent } from "../object/oauth-consent.ts";
 import { accessGrant, principal } from "@destack/access";
 import { Identifier, present, schema, type JsonObject, type JsonValue } from "@destack/schema";
@@ -648,6 +649,15 @@ test("refuse a mismatched grant", async () => {
     ]);
 });
 
+test("ask at Home for another installation's grant", async () => {
+    // sign the request of Home's origin for a grant naming tasks
+    await using fixture = await TestAccount.open();
+    const { consent } = await askGrant(fixture, { at: HOME_INSTALLATION, named: "tasks" });
+
+    // send the owner to consent
+    expect([consent.pathname, consent.searchParams.get("error")]).toEqual(["/consent", null]);
+});
+
 test("refuse a grant to another delegate", async () => {
     // sign tasks' origin's request for notes' grant
     await using fixture = await TestAccount.open();
@@ -669,13 +679,16 @@ test("refuse a grant to another delegate", async () => {
 async function askGrant(
     fixture: TestAccount,
     options: {
-        /** The installation whose origin asks. */
+        /** The installation whose space signs the request. */
         readonly asker?: string;
+        /** The installation whose origin asks, the signing one's when absent. */
+        readonly at?: string;
         /** The installation the grant names. */
         readonly named?: string;
     } = {},
 ) {
     const { asker = "notes", named = "notes" } = options;
+    const at = options.at ?? asker;
     // sign the owner in, and start an identity for their home, where notes is installed
     const { person: owner, browser } = await fixture.signInBrowser("ada@example.com");
     const { spaceId, machine } = await fixture.personalHome(owner);
@@ -693,7 +706,7 @@ async function askGrant(
               );
     const origin = UNIVERSE.url(
         InstallationOrigin.format(
-            { name: asker, space: HOME_SPACE, handle: owner.handle },
+            { name: at, space: HOME_SPACE, handle: owner.handle },
             DOMAINS.space,
         ),
     );
