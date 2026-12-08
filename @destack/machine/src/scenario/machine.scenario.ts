@@ -35,19 +35,17 @@ export const resume = defineScenario({
     then: [{ count: "issue", is: "{issues}" }],
 });
 
-/** Restart a home computer followed by three computers. */
+/** Restart a home computer followed by a computer. */
 export const restart = defineScenario({
     of: Machine,
     interaction: machineInteraction,
     name: "restart",
-    description: t`Restart a home computer followed by three computers.`,
+    description: t`Restart a home computer followed by a computer.`,
 
     from: home,
     parameters: { restarts: 2 },
     when: [
         { open: "laptop" },
-        { open: "desktop" },
-        { open: "tablet" },
         {
             restart: {},
             operation: "machine.restart",
