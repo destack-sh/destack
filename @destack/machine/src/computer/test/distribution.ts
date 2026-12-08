@@ -467,7 +467,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return await BuildLayer.open(directory, store.environment);
     }
 
-    /** Write a linked layer of releases and bundles. */
+    /** Cache the layer of releases and bundles in the store. */
     static async write(releases: readonly Digest[], store: LocalBuildStore): Promise<string> {
         // time each step on the host
         const { span } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
@@ -486,7 +486,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             }
         });
 
-        return await step("layer", () => store.writeLinkedLayer(releases, bundles));
+        return await step("layer", () => store.cacheLayer(releases, bundles));
     }
 
     /** The releases the distribution ships, which a scope runs of a package it installs none of. */
