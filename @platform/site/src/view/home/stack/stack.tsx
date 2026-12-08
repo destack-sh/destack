@@ -9,7 +9,14 @@ import { createVisibilityObserver } from "@destack/view/primitives/intersection-
 import { lattice } from "../../layout/lattice.stylex";
 import { Entry, type Form } from "../entry/entry";
 import { AssistantContext } from "../figure/agent";
-import { AgentChat, AssistantItems, createAssistantTurn, createBeat, Dock } from "../command/chat";
+import {
+    AgentChat,
+    AssistantItems,
+    createAssistantTurn,
+    createBeat,
+    Dock,
+    DockDivider,
+} from "../command/chat";
 import { scene } from "./scene";
 import { type App, appOf, apps, SpaceBrowser } from "./space";
 import { tagline } from "../../content/site";
@@ -80,6 +87,7 @@ export function Stack() {
                 </div>
                 <div {...style.attrs(lattice.cell, lattice.dock)}>
                     <Dock open={look()} onChoose={choose}>
+                        <DockDivider />
                         <AssistantItems open={look()} />
                     </Dock>
                 </div>

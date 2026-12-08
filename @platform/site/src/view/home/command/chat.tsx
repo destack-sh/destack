@@ -24,8 +24,13 @@ import {
     AssistantContext,
     AssistantMark,
     assistants,
+    type ChatApp,
+    chatApps,
     groundOf,
+    isTerminal,
+    terminals,
 } from "../figure/agent";
+import { AgentTerminal } from "./terminal";
 import {
     BEAT,
     CHARACTERS_PER_BEAT,
@@ -88,13 +93,32 @@ export function createAssistantTurn(first: Assistant, beat: () => number, length
     return { look, choose };
 }
 
-/** Draw an assistant's desktop app a turn at a time, with your space connected. */
+/** Draw your agent a turn at a time as the assistant it is: a chat app or a terminal session. */
 export function AgentChat(properties: { title: string; moment: Moment }) {
-    // read the assistant the chat looks like
+    // read the assistant, as a chat app while it is one
     const look = useContext(AssistantContext);
+    const app = () => {
+        const each = look();
+
+        return isTerminal(each) ? undefined : each;
+    };
+
+    return (
+        <Show when={app()} fallback={<AgentTerminal moment={properties.moment} />}>
+            {(shown) => (
+                <ChatWindow look={shown} title={properties.title} moment={properties.moment} />
+            )}
+        </Show>
+    );
+}
+
+/** Draw a chat app a turn at a time, with your space connected. */
+function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Moment }) {
+    // read the chat app the window looks like
+    const look = properties.look;
 
     // tell each look's chrome apart, so the shown one fades in over the rest
-    const isShown = (candidate: Assistant) => look() === candidate;
+    const isShown = (candidate: ChatApp) => look() === candidate;
 
     // settle the conversation into the new look's type each time the look's name changes
     const name = createMemo(() => look());
@@ -398,7 +422,7 @@ function Connectors() {
     );
 }
 
-/** Draw a dock: Destack always open, then the items the reader switches between. */
+/** Draw a dock: Destack always open, then the items the reader switches between, beside it. */
 export function Dock(properties: {
     open: string;
     onChoose: (name: string) => void;
@@ -410,7 +434,6 @@ export function Dock(properties: {
             <span title="Destack" {...style.attrs(styles.dockItem, styles.dockItemOpen)}>
                 <img alt="Destack" src={brand.favicon} {...style.attrs(styles.dockIcon)} />
             </span>
-            <DockDivider />
 
             {/* the items, one open at a time */}
             <ToggleGroup
@@ -456,16 +479,31 @@ export function DockDivider() {
     return <span aria-hidden="true" {...style.attrs(styles.dockDivider)} />;
 }
 
-/** Draw each assistant as an item of a dock, the open one marked. */
+/** Draw each assistant as an item of a dock, the terminals apart, the open one marked. */
 export function AssistantItems(properties: { open: string }) {
     return (
         <>
-            {assistants.map((name) => (
-                <DockItem name={name} ground={groundOf(name)} isOpen={properties.open === name}>
-                    <AssistantMark assistant={name} />
-                </DockItem>
+            {chatApps.map((name) => (
+                <AssistantItem name={name} open={properties.open} />
+            ))}
+            <DockDivider />
+            {terminals.map((name) => (
+                <AssistantItem name={name} open={properties.open} />
             ))}
         </>
+    );
+}
+
+/** Draw an assistant as an item of a dock, marked while open. */
+function AssistantItem(properties: { name: Assistant; open: string }) {
+    return (
+        <DockItem
+            name={properties.name}
+            ground={groundOf(properties.name)}
+            isOpen={properties.open === properties.name}
+        >
+            <AssistantMark assistant={properties.name} />
+        </DockItem>
     );
 }
 
@@ -495,7 +533,7 @@ function ClaudeSend(properties: { send: Send }) {
 }
 
 /** Draw your message as typed so far into the composer, or else the placeholder. */
-function Typed(properties: { text: string | undefined; placeholder: string }) {
+export function Typed(properties: { text: string | undefined; placeholder: string }) {
     return (
         <Show
             when={properties.text}
@@ -521,7 +559,7 @@ function Typed(properties: { text: string | undefined; placeholder: string }) {
 }
 
 /** Draw a reply's words as streamed so far, or all of them once it is done. */
-function Streamed(properties: { text: string; words: number | undefined }) {
+export function Streamed(properties: { text: string; words: number | undefined }) {
     // show the words streamed so far, each beat's words fading in across the beat
     const words = () => {
         const all = properties.text.split(" ");

@@ -4,11 +4,23 @@ import { type Accessor, createContext, Show, useContext } from "@destack/view";
 /** The icon name that stands for your agent, drawn as its avatar instead of a glyph. */
 const AGENT = "agent";
 
-/** The assistants your agent can be, in the order the dock shows them. */
-export const assistants = ["Claude", "ChatGPT", "Gemini", "Grok", "Muse"] as const;
+/** The assistants that run as chat apps, in the order the dock shows them. */
+export const chatApps = ["Claude", "ChatGPT", "Gemini", "Grok", "Muse"] as const;
+
+/** The assistants that run in a terminal, in the order the dock shows them. */
+export const terminals = ["Claude Code", "opencode"] as const;
+
+/** The assistants your agent can be, in the dock's order: chat apps, then terminals. */
+export const assistants = [...chatApps, ...terminals] as const;
+
+/** An assistant that runs as a chat app. */
+export type ChatApp = (typeof chatApps)[number];
+
+/** An assistant that runs in a terminal. */
+export type Terminal = (typeof terminals)[number];
 
 /** One assistant your agent can be. */
-export type Assistant = (typeof assistants)[number];
+export type Assistant = ChatApp | Terminal;
 
 /** Each assistant's app icon: its mark, the mark's colour or null for its own, and its ground. */
 const ICONS: Readonly<
@@ -19,6 +31,8 @@ const ICONS: Readonly<
     Gemini: ["gemini", null, "#ffffff"],
     Grok: ["grok", "#ffffff", "#0d0d0d"],
     Muse: ["muse", null, "#ffffff"],
+    "Claude Code": ["claude", "#d97757", "#1f1e1d"],
+    opencode: ["opencode", "#ffffff", "#0d0d0d"],
 };
 
 /** The assistant your agent is in a section, which its chat, dock and apps all show. */
@@ -27,6 +41,11 @@ export const AssistantContext = createContext<Accessor<Assistant>>(() => "Claude
 /** Report whether an icon stands for your agent, which shows as its avatar instead of a glyph. */
 export function isAgent(icon: string): boolean {
     return icon === AGENT;
+}
+
+/** Report whether an assistant runs in a terminal. */
+export function isTerminal(assistant: Assistant): assistant is Terminal {
+    return terminals.some((terminal) => terminal === assistant);
 }
 
 /** Return the ground of an assistant's app icon. */

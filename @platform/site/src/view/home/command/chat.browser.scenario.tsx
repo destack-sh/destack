@@ -7,7 +7,7 @@ import { viewInteraction } from "@destack/view/scenario";
 import { scene } from "../stack/scene";
 import { Story, StoryContext } from "../stack/story";
 import { type Assistant, AssistantContext, assistants } from "../figure/agent";
-import { AgentChat, AssistantItems, Dock } from "./chat";
+import { AgentChat, AssistantItems, Dock, DockDivider } from "./chat";
 
 /** Draw the chat at a figure's size over its dock, the whole conversation shown. */
 function Figure() {
@@ -30,6 +30,7 @@ function Figure() {
                 <AssistantContext value={shown}>
                     <AgentChat title="Notes in my mail" moment={scene.at(undefined)} />
                     <Dock open={shown()} onChoose={choose}>
+                        <DockDivider />
                         <AssistantItems open={shown()} />
                     </Dock>
                 </AssistantContext>
@@ -54,6 +55,30 @@ export const switching = defineScenario({
         { click: { role: "radio", name: "Muse" } },
         { wait: 400 },
     ],
+});
+
+/** Switch the chat to Claude Code, a terminal session, from the dock. */
+export const claudeCode = defineScenario({
+    of: AgentChat,
+    interaction: viewInteraction,
+    name: "claudeCode",
+    description: t`Switch the chat to Claude Code, a terminal session, from the dock.`,
+    layout: "padded",
+    render: () => <Figure />,
+    parameters: {},
+    when: [{ click: { role: "radio", name: "Claude Code" } }, { wait: 400 }],
+});
+
+/** Switch the chat to opencode, a terminal session, from the dock. */
+export const opencode = defineScenario({
+    of: AgentChat,
+    interaction: viewInteraction,
+    name: "opencode",
+    description: t`Switch the chat to opencode, a terminal session, from the dock.`,
+    layout: "padded",
+    render: () => <Figure />,
+    parameters: {},
+    when: [{ click: { role: "radio", name: "opencode" } }, { wait: 400 }],
 });
 
 /** The scenario styles. */
