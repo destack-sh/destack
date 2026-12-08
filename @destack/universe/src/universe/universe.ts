@@ -61,6 +61,7 @@ import { implementWorkflow, Run } from "@destack/workflow/server";
 import { apply } from "./apply.ts";
 import { UniverseDefinition } from "./definition.ts";
 import { UniverseError } from "../error/error.ts";
+import destackSchema from "@destack/package/schemas/destack.json" with { type: "json" };
 import { Bearer } from "@destack/access/token";
 import { BasicCredential, type Environment } from "@destack/environment";
 
@@ -79,8 +80,8 @@ const UNAUTHORIZED_STATUS = 401;
 /** The path of a handle's packages below the universe's npm address. */
 const HANDLE_PATH = /^\/\.npm\/(universe-[^/]+)(\/@([^/%]+)(?:\/|%2[fF]).+)$/u;
 
-/** The package shipping destack.json's JSON Schema, and the schema's path in its build. */
-const SCHEMA_SOURCE = { name: "@destack/package", path: "schemas/destack.json" };
+/** The JSON Schema of destack.json, as the platform the universe runs declares it. */
+const SCHEMA = JSON.stringify(destackSchema);
 
 /** The universe's own row, created with its database, as Kafka keeps its cluster.id. */
 const universeRow = defineTable("universe", {
@@ -178,8 +179,6 @@ export class Universe implements AsyncDisposable {
     readonly #exchanger: Issuer;
     /** Sends to other origins, and to the universe's own in process. */
     readonly #send: Fetch;
-    /** The releases the universe opens, its distribution's first. */
-    readonly #releases: ReleaseRegistry;
 
     /** Create a started universe. */
     private constructor(started: {
@@ -195,7 +194,6 @@ export class Universe implements AsyncDisposable {
         readonly publishers: DisposableStack;
         readonly exchanger: Issuer;
         readonly send: Fetch;
-        readonly releases: ReleaseRegistry;
     }) {
         // set the fields
         this.origin = started.origin;
@@ -210,7 +208,6 @@ export class Universe implements AsyncDisposable {
         this.#publishers = started.publishers;
         this.#exchanger = started.exchanger;
         this.#send = started.send;
-        this.#releases = started.releases;
     }
 
     /** Migrate the universe's database to this release, then start its packages over it. */
@@ -572,7 +569,6 @@ export class Universe implements AsyncDisposable {
             publishers: following,
             exchanger,
             send: identity.send,
-            releases,
         });
         serving.resolve(universe);
 
@@ -687,18 +683,13 @@ export class Universe implements AsyncDisposable {
         );
     }
 
-    /** Answer destack.json's JSON Schema from the distribution's release declaring it. */
-    async #schema(): Promise<Response> {
-        // load the schema file from the release's build
-        const found = present(
-            this.#releases.distribution.find((each) => each.package.name === SCHEMA_SOURCE.name),
-            `the distribution's release of '${SCHEMA_SOURCE.name}'`,
+    /** Answer destack.json's JSON Schema. */
+    #schema(): Promise<Response> {
+        return Promise.resolve(
+            new Response(SCHEMA, {
+                headers: { "content-type": "application/schema+json", "cache-control": "no-cache" },
+            }),
         );
-        const build = await this.#releases.open(found.package.id, found.package.version);
-
-        return new Response(await build.load(SCHEMA_SOURCE.path), {
-            headers: { "content-type": "application/schema+json", "cache-control": "no-cache" },
-        });
     }
 
     /** Redirect an app link to its installation, or forward a repository link to its registry. */
