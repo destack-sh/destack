@@ -4,6 +4,7 @@ import type { TestContext } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import type { Page, Response } from "playwright";
 import { REACH_INTERVAL, SCREEN } from "../preview/screen.ts";
+import type { ScreenTime } from "../preview/stage.ts";
 import type { Locator, Observation, Step } from "../scenario/index.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 
@@ -46,15 +47,12 @@ const SCROLL_TIME = 500;
 /** The keys that scroll a page by themselves, which a press waits to end. */
 const SCROLL_KEYS: ReadonlySet<string> = new Set(["End", "Home", "PageDown", "PageUp"]);
 
-/** How a page's time passes: paused for a world's clock to drive it, or as it does for a person. */
-export type ScreenTime = "paused" | "real";
-
 /** A page's screen in Chromium, which a person's input steps act on and observations read. */
 export class BrowserScreen {
     /** The page. */
     readonly page: Page;
     /** How the page's time passes. */
-    readonly #time: ScreenTime;
+    readonly time: ScreenTime;
     /** The mouse, finger or pen the steps point with. */
     readonly #pointer: BrowserPointer;
     /** The errors the page threw or logged since it opened. */
@@ -74,7 +72,7 @@ export class BrowserScreen {
     ) {
         // set the page, how its time passes, the pointer, the errors and the load's answer
         this.page = page;
-        this.#time = time;
+        this.time = time;
         this.#pointer = pointer;
         this.#errors = errors;
         this.#load = load;
@@ -295,7 +293,7 @@ export class BrowserScreen {
     /** Pass a paused page's time until a wait on the page ends, as it passes for a person. */
     async #pass(waiting: Promise<unknown>): Promise<void> {
         // pass time in steps until the wait ends, either way
-        if (this.#time === "paused") {
+        if (this.time === "paused") {
             const { clock } = testHost();
             const ended = waiting.then(
                 () => true,

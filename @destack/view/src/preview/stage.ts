@@ -3,6 +3,7 @@ import { InstallationOrigin } from "@destack/account/address";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { type Clock, Environment, type Scheduler } from "@destack/environment";
 import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
+import { SpanBuffer } from "@destack/telemetry/otlp";
 import { Operation, Reference, Scenario, SetStep } from "@destack/scenario";
 import { SimulationStep } from "@destack/environment/simulation/step";
 import { type JsonObject, present, schema } from "@destack/schema";
@@ -30,6 +31,17 @@ export const LOG_PARAMETER = "log";
 
 /** The global a page exposes its stage as. */
 export const STAGE = "destackStage";
+
+/** The parameter of a page's address with how its time passes, paused when absent. */
+export const TIME_PARAMETER = "time";
+
+/** How a page's time passes: paused for a world's clock to drive it, or as it does for a person. */
+export const ScreenTime = schema.enum(["paused", "real"]);
+/** How a page's time passes. */
+export type ScreenTime = schema.Infer<typeof ScreenTime>;
+
+/** The global a page in real time exposes its ended spans as. */
+export const SPANS = "destackSpans";
 
 /** How a page runs actions: by key, by control, through the palette, or as a call. */
 export type ActionMode = NonNullable<Globals["action"]>;
@@ -212,7 +224,18 @@ export class Stage {
             (line, severity) => LineExporter.console(line, severity),
             LineExporter.options({ [LOG_LEVEL_VARIABLE]: level }),
         );
-        const telemetry = exporter.telemetry(system.clock, system.telemetry.context);
+
+        // export the spans a page in real time ended, which times them itself, to its host
+        const time = ScreenTime.parse(url.searchParams.get(TIME_PARAMETER) ?? "paused");
+        const buffer = new SpanBuffer();
+        if (time === "real") {
+            Reflect.set(globalThis, SPANS, { take: () => buffer.take().body });
+        }
+        const telemetry = exporter.telemetry(
+            system.clock,
+            system.telemetry.context,
+            time === "real" ? [buffer] : [],
+        );
         const environment = Environment.instrument(system, telemetry);
 
         // fetch every catalog the page's builds serve, as its context lists them
