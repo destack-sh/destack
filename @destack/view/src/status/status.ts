@@ -174,12 +174,21 @@ export function useStatus(status: Status, content: Accessor<StatusContent | unde
         throw new TypeError("a status needs a mounted view around it");
     }
 
-    // show each change in the person's language, hide it while it has no content and on cleanup
+    // write each change in the person's language
     const locale = useLocale();
-    createEffect(content, (next) => {
-        // show the content
+    const item = () => {
+        const next = content();
+
+        return next === undefined
+            ? undefined
+            : status.item(next, (message) => locale.render(message));
+    };
+
+    // show the item, hide it while it has no content and on cleanup
+    createEffect(item, (next) => {
+        // show the item
         if (next !== undefined) {
-            registry.show(status.item(next, (message) => locale.render(message)));
+            registry.show(next);
         }
         // hide it without content
         else {
