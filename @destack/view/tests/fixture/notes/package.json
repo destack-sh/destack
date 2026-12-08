@@ -1,5 +1,5 @@
 {
-    "name": "@example/view-notes",
+    "name": "@example/notes",
     "type": "module",
     "exports": {
         "./package": "./src/package.ts",

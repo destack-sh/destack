@@ -85,7 +85,7 @@ test("split views into chunks", async () => {
             dependencies,
             links: {},
             outputs: { browser: { kind: "module", runtime: "browser" } },
-            versions: { "@example/view-notebook": import.meta.destack.package.version },
+            versions: { "@example/notebook": import.meta.destack.package.version },
         }),
     );
 
@@ -115,7 +115,7 @@ test("derive the view workload", async () => {
     const version = Version.first(simulation.environment("test").clock.now());
     const workspace = await Workspace.open(NOTES, compilers, { version });
     const images = await (await workspace.package()).images({});
-    const { image } = present(images.get("@example/view-notes"), "the app's image");
+    const { image } = present(images.get("@example/notes"), "the app's image");
     const root = await store.root(image);
     const outputs = await Promise.all(
         Object.keys(root.manifest.outputs).map((name) => root.output(name)),
@@ -146,7 +146,7 @@ test("bundle an app's image", async () => {
     const version = Version.first(simulation.environment("test").clock.now());
     const workspace = await Workspace.open(NOTES, compilers, { version });
     const images = await (await workspace.package()).images({});
-    const { image } = present(images.get("@example/view-notes"), "the app's image");
+    const { image } = present(images.get("@example/notes"), "the app's image");
     const builtins = [...images.values()].flatMap((each) =>
         each.image === image ? [] : [each.image],
     );
@@ -166,15 +166,15 @@ test("bundle an app's image", async () => {
         imports: [...bundle.imports.keys()].toSorted(),
     }).toEqual({
         exports: [
-            "@example/view-notes/device",
-            "@example/view-notes/object",
-            "@example/view-notes/objects",
-            "@example/view-notes/output/browser/view-notebooks-module.js",
-            "@example/view-notes/output/browser/view-notebooks.js",
-            "@example/view-notes/package",
-            "@example/view-notes/view",
-            "@example/view-notes/view/notebooks",
-            "@example/view-notes/view/notebooks/module",
+            "@example/notes/device",
+            "@example/notes/object",
+            "@example/notes/objects",
+            "@example/notes/output/browser/view-notebooks-module.js",
+            "@example/notes/output/browser/view-notebooks.js",
+            "@example/notes/package",
+            "@example/notes/view",
+            "@example/notes/view/notebooks",
+            "@example/notes/view/notebooks/module",
         ],
         imports: [
             "@destack/account/object",

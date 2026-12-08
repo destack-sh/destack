@@ -1649,7 +1649,7 @@
       ],
     },
     "@destack/view/tests/fixture/notebook": {
-      "name": "@example/view-notebook",
+      "name": "@example/notebook",
       "dependencies": {
         "@destack/account": "workspace:*",
         "@destack/icon": "workspace:*",
@@ -1665,7 +1665,7 @@
       },
     },
     "@destack/view/tests/fixture/notes": {
-      "name": "@example/view-notes",
+      "name": "@example/notes",
       "dependencies": {
         "@destack/account": "workspace:*",
         "@destack/icon": "workspace:*",
@@ -2176,15 +2176,15 @@
 
     "@example/mention": ["@example/mention@workspace:@destack/machine/tests/fixture/mention"],
 
+    "@example/notebook": ["@example/notebook@workspace:@destack/view/tests/fixture/notebook"],
+
     "@example/notebooks": ["@example/notebooks@workspace:@destack/cli/tests/fixture/notebooks"],
+
+    "@example/notes": ["@example/notes@workspace:@destack/view/tests/fixture/notes"],
 
     "@example/regional": ["@example/regional@workspace:@destack/machine/tests/fixture/regional"],
 
     "@example/starter": ["@example/starter@workspace:@destack/cli/tests/fixture/starter"],
-
-    "@example/view-notebook": ["@example/view-notebook@workspace:@destack/view/tests/fixture/notebook"],
-
-    "@example/view-notes": ["@example/view-notes@workspace:@destack/view/tests/fixture/notes"],
 
     "@example/viewer": ["@example/viewer@workspace:@destack/cli/tests/fixture/viewer"],
 

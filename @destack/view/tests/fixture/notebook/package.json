@@ -1,5 +1,5 @@
 {
-    "name": "@example/view-notebook",
+    "name": "@example/notebook",
     "type": "module",
     "exports": {
         ".": "./src/index.ts",

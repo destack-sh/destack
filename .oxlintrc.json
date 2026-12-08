@@ -604,9 +604,9 @@
                 },
                 {
                     "directory": "@destack/view/tests/fixture/notebook",
-                    "name": "@example/view-notebook"
+                    "name": "@example/notebook"
                 },
-                { "directory": "@destack/view/tests/fixture/notes", "name": "@example/view-notes" }
+                { "directory": "@destack/view/tests/fixture/notes", "name": "@example/notes" }
             ],
             "entrypoints": [
                 "@destack/package/src/bun/preload.ts",
@@ -728,8 +728,8 @@
                 "@example/notebooks": "app",
                 "@example/starter": "app",
                 "@example/viewer": "app",
-                "@example/view-notebook": "library",
-                "@example/view-notes": "app"
+                "@example/notebook": "library",
+                "@example/notes": "app"
             }
         }
     },
