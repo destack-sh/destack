@@ -695,7 +695,7 @@ export class Device<
         stack: AsyncDisposableStack,
     ): Promise<DeviceReplica<Objects>> {
         // require one package's objects in their scope's partition
-        const machineId = (await this.loopback.computer()).machine.id;
+        const { machine: machineId } = await this.loopback.read();
         const [first] = Object.values(objects);
         if (first === undefined) {
             throw MachineError.of("OBJECTS_REQUIRED", "object to follow is required");
