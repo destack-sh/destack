@@ -19,6 +19,8 @@ export interface BuildExtension {
     readonly describe?: (compilation: Compilation, bundle: Bundle) => OutputDescription;
     /** Render a package's pages at build, whatever runtimes it ships. */
     readonly prerender?: Prerender;
+    /** The names of the files a build keeps for its dependents' compilations to read. */
+    readonly interface?: readonly string[];
 }
 
 /** How an extension renders a package's pages at build, as Astro prerenders on its server build. */

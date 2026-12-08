@@ -70,6 +70,8 @@ export interface BuildContent {
     readonly tables?: JsonObject;
     /** The digest of the modules a build extension's export loads, absent for other packages. */
     readonly extension?: Digest;
+    /** The names of its files that dependents' compilations read, none when absent. */
+    readonly interface?: readonly string[];
 }
 
 /** Write a build for `BuildReader`: its files, then its lists, then its manifest. */
@@ -180,7 +182,8 @@ export class BuildWriter {
             outputs[name] = stored;
         }
 
-        // digest what dependents' compilations read of the build
+        // digest what dependents' compilations read of the build, with each output's files of those names
+        const shared = new Set(contents.interface ?? []);
         const interfaceDigest = await Digest.json(
             {
                 package: contents.package.name,
@@ -197,6 +200,9 @@ export class BuildWriter {
                 ),
                 declarations: lists.declarations.digest,
                 extension: contents.extension ?? null,
+                files: files
+                    .filter((file) => shared.has(file.path.slice(file.path.lastIndexOf("/") + 1)))
+                    .map((file) => [file.path, file.digest]),
             },
             this.#crypto,
         );
