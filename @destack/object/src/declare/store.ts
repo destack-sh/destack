@@ -2,7 +2,7 @@
 const ROOT = "/store";
 
 /** The paths a store answers below the package serving it. */
-export const StorePath = {
+export const ObjectStorePath = {
     /** Open the store's connection. */
     connect: `${ROOT}/connect`,
     /** Serve files: parts by digest, and objects' files by their field. */

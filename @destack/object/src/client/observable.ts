@@ -123,6 +123,18 @@ export class Observable<Value> {
         throw signal.reason;
     }
 
+    /** Call a listener with the value after each change, until the returned stop. */
+    listen(listener: (value: Value) => void): () => void {
+        const wake = () => {
+            if (!this.#isClosed) {
+                listener(this.#value);
+            }
+        };
+        this.#subscribers.add(wake);
+
+        return () => this.#subscribers.delete(wake);
+    }
+
     /** Close the observable. */
     close(): void {
         // release the subscribers

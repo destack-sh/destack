@@ -1,4 +1,4 @@
-import { StorePath } from "../declare/store.ts";
+import { ObjectStorePath } from "../declare/store.ts";
 import type { Simulation } from "@destack/environment/simulation";
 import type { ClientSocket, Environment } from "@destack/environment";
 import { principal, universe } from "@destack/access";
@@ -24,7 +24,7 @@ import { type ObjectConnectionOptions, ObjectConnection } from "../replica/conne
 export const TEST_ORIGIN = "https://objects.test";
 
 /** The URL test connections open at, below the test origin. */
-export const TEST_CONNECTION_URL = `wss://objects.test${StorePath.connect}`;
+export const TEST_CONNECTION_URL = `wss://objects.test${ObjectStorePath.connect}`;
 
 /** A scope test callers call: its packages' servers and their object types. */
 export interface TestScope {

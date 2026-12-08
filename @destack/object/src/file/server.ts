@@ -1,4 +1,4 @@
-import { StorePath } from "../declare/store.ts";
+import { ObjectStorePath } from "../declare/store.ts";
 import { Subject } from "@destack/sync";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
@@ -172,10 +172,10 @@ export class ObjectFileServer {
     async fetch(request: Request, context: RequestContext): Promise<Response | undefined> {
         // leave other paths
         const { pathname } = new URL(request.url);
-        if (pathname !== StorePath.file && !pathname.startsWith(`${StorePath.file}/`)) {
+        if (pathname !== ObjectStorePath.file && !pathname.startsWith(`${ObjectStorePath.file}/`)) {
             return undefined;
         }
-        const steps = stepsOf(pathname.slice(StorePath.file.length));
+        const steps = stepsOf(pathname.slice(ObjectStorePath.file.length));
 
         // take a part, make a file, or answer one
         if (request.method === "PUT" && steps.length === 1) {

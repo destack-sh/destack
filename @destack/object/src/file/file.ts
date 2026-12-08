@@ -1,4 +1,4 @@
-import { StorePath } from "../declare/store.ts";
+import { ObjectStorePath } from "../declare/store.ts";
 import { canonicalize, Digest, type JsonValue, schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { TABLE } from "@destack/db";
@@ -229,7 +229,7 @@ export type ObjectFileLimits = schema.Infer<typeof ObjectFileLimits>;
 /** Write the address of a path below the files of the store mounted at a URL. */
 function addressOf(url: string, path: string): string {
     const address = new URL(url);
-    address.pathname = `${address.pathname.replace(/\/$/u, "")}${StorePath.file}${path}`;
+    address.pathname = `${address.pathname.replace(/\/$/u, "")}${ObjectStorePath.file}${path}`;
 
     return address.href;
 }
