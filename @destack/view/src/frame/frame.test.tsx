@@ -1,14 +1,15 @@
 import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
 import { ObjectReference } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { Failure } from "@destack/error";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { flush } from "../solid/reactive.ts";
 import { defineStatus } from "../status/status.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import { Frame } from "./frame.ts";
 import {
-    FRAME_VERSION,
+    FRAME_FORMAT,
     type FrameDirection,
     type FrameLifecycle,
     type FramePlacement,
@@ -64,10 +65,26 @@ function frameApp() {
     return { element, frame, shell, closing };
 }
 
+/** Collect the message of each error reported until the test ends. */
+function reported(): string[] {
+    const messages: string[] = [];
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
+        messages.push(Failure.of(error).message);
+    });
+    onTestFinished(() => report.mockRestore());
+
+    return messages;
+}
+
 /** Open an app's channel to its shell from a window and origin, recording the shell's calls. */
-function connect(source: Window | null, origin: string, signal: AbortSignal) {
+function connect(
+    source: Window | null,
+    origin: string,
+    signal: AbortSignal,
+    format: string = FRAME_FORMAT.tag,
+) {
     const { port1, port2 } = new MessageChannel();
-    const data = { destack: "frame.connect", version: FRAME_VERSION };
+    const data = { destack: "frame.connect", format };
     window.dispatchEvent(new MessageEvent("message", { data, source, origin, ports: [port2] }));
     const keys: string[][] = [];
     const lifecycles: FrameLifecycle[] = [];
@@ -157,22 +174,39 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
 
 test("refuse a connect from another origin than the app's first", async () => {
     // connect the app, then its window again from another origin
-    const { element, closing } = frameApp();
+    const { element, frame, closing } = frameApp();
     connect(element.contentWindow, APP_ORIGIN, closing.signal);
-    const errors: string[] = [];
-    window.addEventListener(
-        "error",
-        (event) => {
-            errors.push(event.message);
-            event.preventDefault();
-        },
-        { signal: closing.signal },
-    );
+    const errors = reported();
     connect(element.contentWindow, "https://elsewhere.example.test", closing.signal);
 
-    expect(errors).toEqual([
-        "frame connect is invalid: 'https://elsewhere.example.test' is not the app's origin",
-    ]);
+    // expect the refusal reported, and shown on the frame
+    const refused =
+        "frame connect is invalid: 'https://elsewhere.example.test' is not the app's origin";
+    flush();
+    expect({ errors, refusal: frame.refusal()?.message }).toEqual({
+        errors: [refused],
+        refusal: refused,
+    });
+});
+
+test("refuse a connect in a format the shell does not speak", async () => {
+    // connect the app in the format before the shell's oldest
+    const { element, frame, closing } = frameApp();
+    const errors = reported();
+    const older = `destack.view.frame/${FRAME_FORMAT.oldest - 1}`;
+    connect(element.contentWindow, APP_ORIGIN, closing.signal, older);
+
+    // expect the refusal reported and shown on the frame, until the app connects in the shell's format
+    const refused = `frame connect is invalid: format '${older}' is not supported: this reads 'destack.view.frame/${FRAME_FORMAT.oldest}' to '${FRAME_FORMAT.tag}'`;
+    flush();
+    const shown = frame.refusal()?.message;
+    connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    flush();
+    expect({ errors, shown, cleared: frame.refusal() }).toEqual({
+        errors: [refused],
+        shown: refused,
+        cleared: null,
+    });
 });
 
 test("move the app and set its lifecycle once it opens a channel", async () => {

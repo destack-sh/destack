@@ -3,11 +3,11 @@ import { Shortcut } from "@destack/locale";
 import { Icon, Keybinding, ObjectConnectionState } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
-import { schema } from "@destack/schema";
+import { Format, schema } from "@destack/schema";
 import { StatusItem } from "../status/status.ts";
 
-/** The protocol version both sides of a frame speak, raised on any incompatible change. */
-export const FRAME_VERSION = 3;
+/** The format of the protocol both sides of a frame speak. */
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 4, oldest: 4 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -235,8 +235,8 @@ export type FrameResult<Name extends FrameMethodName> =
 export const FrameConnect = schema.object({
     /** The method that opens a channel. */
     destack: schema.literal("frame.connect"),
-    /** The protocol version the app speaks. */
-    version: schema.literal(FRAME_VERSION),
+    /** The format the app speaks. */
+    format: FRAME_FORMAT.field(),
 });
 /** The message that opens a frame's channel. */
 export type FrameConnect = schema.Infer<typeof FrameConnect>;

@@ -12,10 +12,10 @@ const RESPONSE_TIMEOUT = 10_000;
 /** The most renderer diagnostics kept: 1 MiB, far more than any failure prints. */
 const MAX_DIAGNOSTICS = 1024 * 1024;
 
-/** The file in a render directory holding its plan. */
+/** The file in a render directory with its plan, written and read within one build. */
 export const RENDER_PLAN_FILE = "plan.json";
 
-/** The file in a render directory listing the requests the renderer answered. */
+/** The file in a render directory listing the answered requests, read within the same build. */
 export const RENDERED_FILE = "rendered.json";
 
 /** What a renderer renders: the server module's URL, the site's origin and the pages' head. */

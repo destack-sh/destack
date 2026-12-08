@@ -39,6 +39,8 @@ export class Frame {
     readonly sync: Accessor<FrameSync>;
     /** The height of the app's content, null until it says. */
     readonly size: Accessor<number | null>;
+    /** Why the shell refused the app's last connect, null once a channel opens. */
+    readonly refusal: Accessor<TypeError | null>;
     /** What the shell does for the app. */
     readonly #shell: FrameShell;
     /** Set what the app says of itself. */
@@ -48,6 +50,7 @@ export class Frame {
         readonly actions: (actions: readonly FrameAction[]) => void;
         readonly sync: (sync: FrameSync) => void;
         readonly size: (height: number | null) => void;
+        readonly refusal: (refusal: TypeError | null) => void;
     };
     /** How present the shell shows the app, which a new channel learns. */
     #lifecycle: FrameLifecycle = "active";
@@ -73,24 +76,33 @@ export class Frame {
             owned,
         );
         const [size, setSize] = createSignal<number | null>(null, owned);
+        const [refusal, setRefusal] = createSignal<TypeError | null>(null, owned);
         this.location = location;
         this.document = document;
         this.actions = actions;
         this.sync = sync;
         this.size = size;
+        this.refusal = refusal;
         this.#set = {
             location: (next) => void setLocation(next),
             document: (next) => void setDocument(next),
             actions: (next) => void setActions(next),
             sync: (next) => void setSync(next),
             size: (next) => void setSize(next),
+            refusal: (next) => void setRefusal(next),
         };
     }
 
     /** Accept each channel of a framed app until the signal aborts. */
     attach(element: HTMLIFrameElement, signal: AbortSignal): void {
         this.#element = element;
-        FrameChannel.accept(element, this.#handlers(), signal, (channel) => this.#open(channel));
+        FrameChannel.accept(
+            element,
+            this.#handlers(),
+            signal,
+            (channel) => this.#open(channel),
+            (refusal) => this.#refuse(refusal),
+        );
     }
 
     /** Follow a mounted app on a port until the signal aborts. */
@@ -120,9 +132,16 @@ export class Frame {
         };
     }
 
+    /** Show why the shell refuses an app's connect, and report it. */
+    #refuse(refusal: TypeError): void {
+        this.#set.refusal(refusal);
+        globalThis.reportError(refusal);
+    }
+
     /** Switch to an app's new channel. */
     #open(channel: FrameChannel<"shell">): void {
         // forget what the app said before, and forward the shell's keybindings and lifecycle
+        this.#set.refusal(null);
         this.statuses.clear();
         this.#set.actions([]);
         channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });

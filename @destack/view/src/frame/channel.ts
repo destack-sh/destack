@@ -1,6 +1,6 @@
 import {
     FRAME_METHODS,
-    FRAME_VERSION,
+    FRAME_FORMAT,
     FrameConnect,
     FrameMessage,
     FrameMethod,
@@ -75,18 +75,19 @@ export class FrameChannel<Side extends FrameSide> {
     ): FrameChannel<"frame"> {
         // send the other end of a new channel to the shell, at its origin alone
         const { port1, port2 } = new MessageChannel();
-        const connect: FrameConnect = { destack: "frame.connect", version: FRAME_VERSION };
+        const connect: FrameConnect = { destack: "frame.connect", format: FRAME_FORMAT.tag };
         window.parent.postMessage(connect, shell, [port2]);
 
         return new FrameChannel(port1, handlers, signal);
     }
 
-    /** Accept each channel a frame's app opens from its first origin until the signal aborts. */
+    /** Accept each channel a frame's app opens from its first origin, handing over each refusal. */
     static accept(
         element: HTMLIFrameElement,
         handlers: FrameHandlers<"shell">,
         signal: AbortSignal,
         opened: (channel: FrameChannel<"shell">) => void,
+        refused: (refusal: TypeError) => void,
     ): void {
         // close each channel as the next opens, and take connects from the first origin alone
         let closing: AbortController | undefined;
@@ -98,19 +99,30 @@ export class FrameChannel<Side extends FrameSide> {
                 return;
             }
 
-            // pin the origin of the first, which the open path's redirect chose, refusing others
+            // pin the origin of the first, which the open path's redirect chose
             origin ??= event.origin;
+            const connect = FrameConnect.safeParse(event.data);
+
+            // refuse a connect from another origin
             if (event.origin !== origin) {
-                throw new TypeError(
-                    `frame connect is invalid: '${event.origin}' is not the app's origin`,
+                refused(
+                    new TypeError(
+                        `frame connect is invalid: '${event.origin}' is not the app's origin`,
+                    ),
                 );
             }
-            FrameConnect.parse(event.data);
-
+            // refuse a connect in another shape or format
+            else if (!connect.success) {
+                const detail = connect.error.issues.map((issue) => issue.message).join(", ");
+                refused(new TypeError(`frame connect is invalid: ${detail}`));
+            }
             // close the app's last channel, as a reloaded app opens a new one
-            closing?.abort();
-            closing = new AbortController();
-            opened(new FrameChannel(port, handlers, AbortSignal.any([signal, closing.signal])));
+            else {
+                closing?.abort();
+                closing = new AbortController();
+                const stopped = AbortSignal.any([signal, closing.signal]);
+                opened(new FrameChannel(port, handlers, stopped));
+            }
         };
         window.addEventListener("message", listener, { signal });
     }

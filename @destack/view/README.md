@@ -488,6 +488,23 @@ The app's `Shell` opens it with `frame.connect` at Home's origin, and Home's `Fr
 | `status.hide`         | frame | `{ status }`              | none   |
 | `sync.set`            | frame | `{ connection, waiting }` | none   |
 
+#### Formats
+
+An app opens its channel to the shell with `frame.connect`, which states the [format](../schema#format) of the frame, and the shell shows a refused format in `Frame.refusal`.
+A host renders a view through the [workload protocol](../object#workload-protocol) of `@destack/object`.
+
+| Format                    | Declared as       | What it covers                                                  | What another number does                          |
+| ------------------------- | ----------------- | --------------------------------------------------------------- | ------------------------------------------------- |
+| `destack.view.frame`      | `FRAME_FORMAT`    | the opening message, the messages and every method of the frame | the shell refuses with `frame connect is invalid` |
+| `destack.object.workload` | `WORKLOAD_FORMAT` | `RenderRequest`, with the rest of the workload protocol         | the runner refuses the start                      |
+
+Two cache keys mark what a view derives, so raising one makes that work stale.
+
+| Cache key of            | What a raise does                                                    |
+| ----------------------- | -------------------------------------------------------------------- |
+| the image renditions    | the build renders every rendition again                              |
+| the stored presentation | a page starts without its last presentation in the browser's storage |
+
 ### Scenarios
 
 A scenario plays a component or a view, starting wherever its `set` step puts it.

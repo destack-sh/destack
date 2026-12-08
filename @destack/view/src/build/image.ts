@@ -18,8 +18,8 @@ const BLUR_WIDTH = 16;
 /** The WebP quality of an image's blurred rendition, which its blur hides. */
 const BLUR_QUALITY = 40;
 
-/** The version of how renditions render, part of each cache key so a change renders them again. */
-const RENDITION_VERSION = 1;
+/** The key of how renditions render: a raise makes every cached rendition stale. */
+const RENDITION_CACHE_KEY = 1;
 
 /** The raster images an import turns into image metadata, by extension. */
 const RASTER = /\.(?:png|jpe?g|webp|avif|gif)$/u;
@@ -167,7 +167,7 @@ async function rendition(
 ): Promise<Uint8Array<ArrayBuffer>> {
     // read the rendition a build kept before
     const key = await Digest.of(
-        `${RENDITION_VERSION} ${digest} ${file.width} ${file.format}`,
+        `${RENDITION_CACHE_KEY} ${digest} ${file.width} ${file.format}`,
         crypto,
     );
     const kept = await cache?.read(key);

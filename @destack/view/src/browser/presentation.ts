@@ -24,8 +24,8 @@ export interface Presentation {
     readonly components: readonly ComponentDefaults[];
 }
 
-/** The key prefix of a page's last presentation in browser storage, versioned by shape. */
-const CACHE_KEY = "destack:presentation:2";
+/** The cache key of a page's last presentation in browser storage: a raise makes each stale. */
+const PRESENTATION_CACHE_KEY = 2;
 
 /** A presentation as the browser's storage keeps it. */
 const CachedPresentation = schema.object({
@@ -110,5 +110,5 @@ export const Presentation = {
 
 /** Name a page's presentation in the browser's storage, by its installation and person. */
 function cacheKey(page: Page): string {
-    return `${CACHE_KEY}:${page.context.installation}:${page.context.user.id}`;
+    return `destack:presentation:${String(PRESENTATION_CACHE_KEY)}:${page.context.installation}:${page.context.user.id}`;
 }
