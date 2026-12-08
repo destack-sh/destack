@@ -87,11 +87,15 @@ export class LineExporter {
         };
     }
 
-    /** Make telemetry writing log records and info spans as lines through this exporter. */
-    telemetry(clock: Clock, context: ContextManager): Telemetry {
+    /** Make telemetry writing log records and info spans as lines, its spans passing others too. */
+    telemetry(
+        clock: Clock,
+        context: ContextManager,
+        processors: readonly SpanProcessor[] = [],
+    ): Telemetry {
         return {
             ...Telemetry.none(clock, context),
-            tracers: new TracerProvider({ spanProcessors: [this.spans] }),
+            tracers: new TracerProvider({ spanProcessors: [this.spans, ...processors] }),
             loggers: new LoggerProvider({ processors: [this.processor] }),
             // write the spans another process ended, such as a compiler's, as lines too
             ingest: (spans) => {
