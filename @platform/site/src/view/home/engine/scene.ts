@@ -33,7 +33,6 @@ export const scene = Scene.of([
         title: "Piano",
         badge: "Live",
         rows: leadsOf,
-        note: "mydomain.com/piano · anna signs in too",
     },
     {
         kind: "reply",

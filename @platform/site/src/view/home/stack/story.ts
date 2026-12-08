@@ -65,16 +65,16 @@ Set up my Destack: https://destack.me
 - [ ] Move my clients in
 `;
 
-/** Ines's mail about phase 2, in Markdown. */
-export const letter = `Hi Florian,
+/** This morning's receipt from Figma, in Markdown. */
+export const receipt = `Thanks for your payment.
 
-Wednesday at 11 works. Can you bring **the estimate**?
+| Item | Amount |
+| :-- | --: |
+| Professional plan, 1 editor | $15.00 |
+| Tax | $0.00 |
+| **Total** | **$15.00** |
 
-I'd also like to talk about taking cards at booking: half my clients ask for it.
-
-> Phase 2 adds the waiting list and reminders. I'll send the estimate on Monday.
-
-Ines
+Paid with the card ending 4242.
 `;
 
 /** A task's state, from not started to done. */
@@ -91,15 +91,15 @@ export type Task = readonly [
     project: string | null,
 ];
 
-/** A message in the channel you share with Ines: who wrote it, when, and what they said. */
-export type Message = readonly [author: "Florian" | "Agent" | "Ines", time: string, text: string];
+/** A message in the books channel: who wrote it, when, and what they said. */
+export type Message = readonly [author: "Florian" | "Agent" | "Mia", time: string, text: string];
 
-/** The messages in the channel you share with Ines. */
+/** The messages in the books channel you share with Mia, your accountant. */
 export const messages: readonly Message[] = [
-    ["Ines", "09:12", "Could we take cards at booking? Half my clients ask for it."],
-    ["Agent", "09:13", "Added it to #14 and her page: card payments, to decide Wednesday."],
-    ["Agent", "09:40", "Drafted the estimate for phase 2. Two options, the second adds cards."],
-    ["Florian", "10:02", "The second one. Send it after our call."],
+    ["Mia", "09:12", "Could you send last month's receipts before Friday?"],
+    ["Agent", "09:13", "Matched 14 of 16 to the bank. Figma's and a **$19** charge are missing."],
+    ["Agent", "09:40", "The $19 is a Notion add-on. Filed it under software."],
+    ["Florian", "10:02", "Thanks. Figma's should come in by mail today."],
 ];
 
 /** A block of your week: its day, start and end hours, title, and whether it is bookable. */
@@ -114,7 +114,7 @@ export type WeekBlock = readonly [
 /** Your week, Monday to Friday. */
 export const week: readonly WeekBlock[] = [
     [0, 9, 11, "Focus", false],
-    [0, 11.5, 12, "Call · Ines", false],
+    [0, 11.5, 12, "Call · Kai", false],
     [0, 12.5, 13.5, "Run", false],
     [0, 14, 15, "Booking fix · #12", false],
     [0, 15.5, 16.5, "Bookable", true],
@@ -123,7 +123,7 @@ export const week: readonly WeekBlock[] = [
     [1, 14, 15.5, "Estimate · #14", false],
     [1, 15.5, 16.5, "Bookable", true],
     [2, 9, 11, "Focus", false],
-    [2, 11, 12, "Review · Ines", false],
+    [2, 11, 12, "Booking review", false],
     [2, 13, 14, "Bookable", true],
     [2, 15, 16, "Receipts · #16", false],
     [3, 8.5, 9.5, "Passport · #17", false],
@@ -139,21 +139,42 @@ export const week: readonly WeekBlock[] = [
 /** How far along a piece is: learning its notes, polishing it, or ready to play. */
 export type PieceState = "learning" | "polishing" | "ready";
 
-/** A piece you practise: its title, composer, the bars you can play of all, and its state. */
+/** A piece you practise: its title, composer, bars you can play of all, state, and tempo. */
 export type Piece = readonly [
     title: string,
     composer: string,
     bars: number,
     total: number,
     state: PieceState,
+    tempo: number,
+    target: number,
 ];
 
 /** The pieces on your piano app, the one you work on most first. */
 export const pieces: readonly Piece[] = [
-    ["Clair de lune", "Debussy", 26, 72, "learning"],
-    ["Gymnopédie No. 1", "Satie", 78, 78, "polishing"],
-    ["Arabesque No. 1", "Debussy", 12, 107, "learning"],
-    ["Prelude in E minor", "Chopin", 25, 25, "ready"],
+    ["Clair de lune", "Debussy", 26, 72, "learning", 44, 66],
+    ["Gymnopédie No. 1", "Satie", 78, 78, "polishing", 64, 72],
+    ["Arabesque No. 1", "Debussy", 12, 107, "learning", 60, 96],
+    ["Prelude in E minor", "Chopin", 25, 25, "ready", 56, 56],
+];
+
+/** A block of today's practice: what to play, for how many minutes, and whether it is done. */
+export type Drill = readonly [focus: string, minutes: number, isDone: boolean];
+
+/** Today's practice, in the order you play it. */
+export const drills: readonly Drill[] = [
+    ["Scales and arpeggios, hands together", 10, true],
+    ["Clair de lune, bars 15 to 26 at 44", 25, false],
+    ["Arabesque, bars 1 to 12, hands apart", 20, false],
+];
+
+/** A note from your teacher: the piece and bars it is about, and what to do. */
+export type Note = readonly [piece: string, bars: string, text: string];
+
+/** Your teacher's notes from the last lesson, the newest first. */
+export const notes: readonly Note[] = [
+    ["Clair de lune", "bars 15–26", "Slow down, and pedal less."],
+    ["Arabesque No. 1", "bars 1–4", "Let the triplets float against the left hand."],
 ];
 
 /** The minutes you practised on each of the last seven days, today last. */
@@ -168,17 +189,6 @@ export type Mail = readonly [
     isUnread: boolean,
 ];
 
-/** Ines, the client whose mail, task and channel the home page follows. */
-export const ines = {
-    name: "Ines Ferreira",
-    relation: "Client · booking app",
-    hue: "pink",
-} as const satisfies {
-    name: string;
-    relation: string;
-    hue: Hue;
-};
-
 /** The week the home page's apps tell, from its Monday morning, with every date in it. */
 export class Story {
     /** The Monday the story plays on. */
@@ -187,6 +197,8 @@ export class Story {
     readonly zone: string;
     /** The instant the story stands at: the Monday at 10:36. */
     readonly now: number;
+    /** The month the books close, such as October. */
+    readonly month: string;
 
     /** Your tasks, yours and your agent's. */
     readonly tasks: readonly Task[];
@@ -203,10 +215,11 @@ export class Story {
         this.now = this.at(0, NOW);
 
         // date the tasks within the week, the receipts and invoices in the month the books close
-        const month = this.monthName(-BOOKS_LAG);
+        this.month = this.monthName(-BOOKS_LAG);
+        const { month } = this;
         this.tasks = [
             ["#12", "Ship the booking fix", "done", "F", "cyan", 0, "Booking"],
-            ["#14", "Send Ines the estimate", "started", "F", "cyan", 2, "Booking"],
+            ["#14", "Estimate the booking app's phase 2", "started", "F", "cyan", 2, "Booking"],
             ["#16", `Match ${month}'s receipts`, "review", "A", "purple", 3, "Books"],
             ["#13", `Invoice ${month}`, "todo", "F", "cyan", 4, "Books"],
             ["#15", "Draft the reply to Jonas", "todo", "A", "purple", 1, null],
@@ -219,9 +232,9 @@ export class Story {
         const ticket = this.label(5, { weekday: "long", day: "numeric", month: "long" }, "en-GB");
         this.mails = [
             [
-                "Ines Ferreira",
-                "Re: Phase 2",
-                "Wednesday at 11 works. Can you bring the estimate?",
+                "Figma",
+                "Your receipt from Figma",
+                "Professional plan, 1 editor, monthly",
                 "10:14",
                 true,
             ],
@@ -251,13 +264,6 @@ export class Story {
                 "Your payout is on its way",
                 `It arrives in your account on ${this.label(1)}`,
                 this.label(0),
-                false,
-            ],
-            [
-                "Figma",
-                "Your receipt from Figma",
-                "Professional plan, 1 editor, monthly",
-                this.label(-1),
                 false,
             ],
             [

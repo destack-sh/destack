@@ -22,10 +22,10 @@ const REST_BEATS = 1;
 /** The beats you read an approval before you press it. */
 const DECIDE_BEATS = 6;
 
-/** The beats an app shows before its note lands under it. */
+/** The beats an app builds before it shows. */
 const BUILD_BEATS = 6;
 
-/** The beats an app holds once its note shows. */
+/** The beats an app holds once it shows. */
 const SHOWN_BEATS = 6;
 
 /** The beats the finished task holds before it runs again. */
@@ -49,7 +49,6 @@ export type Item =
           title: string;
           badge: string;
           rows: (story: Story) => readonly Lead[];
-          note: string;
       };
 
 /** How long an approval holds: for this one call, or for the rest of the chat. */
@@ -201,6 +200,6 @@ function beatsOf(item: Item): number {
         return DECIDE_BEATS + REST_BEATS;
     }
 
-    // an app: built, then its note
+    // an app: built, then shown
     return BUILD_BEATS + SHOWN_BEATS;
 }

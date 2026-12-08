@@ -2,7 +2,7 @@ import { media } from "@destack/style/media.stylex";
 import { color, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 
-import { FigureLabel } from "../home/entry/entry";
+import { FigureLabel } from "../home/heading/heading";
 import { Glyph } from "../home/figure/glyph";
 import { measure } from "../layout/measure.stylex";
 import { lattice, paper } from "../layout/lattice.stylex";

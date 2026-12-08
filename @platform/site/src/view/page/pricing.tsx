@@ -3,7 +3,7 @@ import * as style from "@destack/style";
 import { createSignal, onSettled, useEnvironment } from "@destack/view";
 import { Metadata } from "@destack/view/document";
 
-import { Entry, type Form } from "../home/entry/entry";
+import { Heading, type SectionHeading } from "../home/heading/heading";
 import { Tally } from "../pricing/tally";
 import { Interval } from "../layout/sheet";
 import { lattice } from "../layout/lattice.stylex";
@@ -13,41 +13,25 @@ import { type Audience, Plans, PlansLabel } from "../pricing/plan";
 import { Rates } from "../pricing/rate";
 import "../home/figure/figure.css";
 
-/** The noun the page defines, in Destack's sense. */
-const pricing: Form = {
-    syllables: ["pric", "ing"],
-    pronunciation: "pry-sing",
-    partOfSpeech: "noun",
-    sense: {
-        definition: "own the software, rent the hardware",
-        highlight: ["own", "rent"],
-        sentence: "the software is included and yours to keep, run it on our hardware or your own",
-    },
+/** The page's heading. */
+const pricing: SectionHeading = {
+    title: "own the software, rent the hardware",
+    highlight: ["own", "rent"],
+    sentence: "the software is included and yours to keep, run it on our hardware or your own",
 };
 
-/** The noun the rate card defines, in Destack's sense. */
-const rate: Form = {
-    syllables: ["rate"],
-    pronunciation: "rayt",
-    partOfSpeech: "noun",
-    sense: {
-        definition: "a boring price for everything",
-        highlight: ["boring price"],
-        sentence:
-            "compute, storage and requests are billed as your apps run, data in and out is free",
-    },
+/** The rate card's heading. */
+const rate: SectionHeading = {
+    title: "a boring price for everything",
+    highlight: ["boring price"],
+    sentence: "compute, storage and requests are billed as your apps run, data in and out is free",
 };
 
-/** The noun the comparison defines, in Destack's sense. */
-const bill: Form = {
-    syllables: ["bill"],
-    pronunciation: "bil",
-    partOfSpeech: "noun",
-    sense: {
-        definition: "the price of silos",
-        highlight: ["silos"],
-        sentence: "each silo sends its own bill, none of them connect",
-    },
+/** The comparison's heading. */
+const bill: SectionHeading = {
+    title: "the price of silos",
+    highlight: ["silos"],
+    sentence: "each silo sends its own bill, none of them connect",
 };
 
 /** Render the pricing page: the plans, their comparison, the unit prices, then the bill. */
@@ -72,7 +56,7 @@ export function Pricing() {
 
             {/* the plans */}
             <section {...style.attrs(lattice.span, lattice.ruled, styles.plans, styles.drawn)}>
-                <Entry form={pricing} isTitle anchor="pricing" />
+                <Heading heading={pricing} isTitle anchor="pricing" />
                 <PlansLabel
                     audience={audience()}
                     currency={currency()}
@@ -92,14 +76,14 @@ export function Pricing() {
 
             {/* the rate card */}
             <section {...style.attrs(lattice.span, lattice.ruled, styles.drawn)}>
-                <Entry form={rate} anchor="rate" />
+                <Heading heading={rate} anchor="rate" />
                 <Rates currency={currency()} />
             </section>
             <Interval />
 
             {/* the bill: your tools at seat prices, or your apps at usage prices */}
             <section {...style.attrs(lattice.span, lattice.ruled, styles.drawn)}>
-                <Entry form={bill} anchor="bill" />
+                <Heading heading={bill} anchor="bill" />
                 <Tally currency={currency()} />
             </section>
             <Interval />

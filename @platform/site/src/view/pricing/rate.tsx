@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { color, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 
 import { machines, units } from "../content/generated/pricing";
-import { FigureLabel } from "../home/entry/entry";
+import { FigureLabel } from "../home/heading/heading";
 import { Glyph, type GlyphName } from "../home/figure/glyph";
 import { ink, lattice } from "../layout/lattice.stylex";
 import { typeScale, tracking } from "../layout/type.stylex";

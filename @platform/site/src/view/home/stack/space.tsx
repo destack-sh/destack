@@ -7,7 +7,7 @@ import fileText from "@destack/icon/phosphor/file-text";
 import pianoKeys from "@destack/icon/phosphor/piano-keys";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import type { JSX } from "@destack/view";
+import { Show, type JSX } from "@destack/view";
 import { AppRail } from "../figure/app";
 import { browserStyles } from "../figure/browser";
 import { TrafficLights } from "../../layout/window";
@@ -23,8 +23,8 @@ export type App = {
     icon: IconDrawing;
     /** The address of its page in your space. */
     path: string;
-    /** Draw the app's view, given whether your agent changed it. */
-    view: (isChanged: boolean) => JSX.Element;
+    /** The app's view, told whether your agent changed it. */
+    view: (properties: { isChanged: boolean }) => JSX.Element;
 };
 
 /** The apps of your space, in the order the rail and the tabs show them. */
@@ -33,37 +33,37 @@ export const apps: readonly App[] = [
         name: "Pages",
         icon: fileText,
         path: "/pages/welcome",
-        view: () => <Pages />,
+        view: Pages,
     },
     {
         name: "Tasks",
         icon: listChecks,
         path: "/tasks",
-        view: () => <Tasks />,
+        view: Tasks,
     },
     {
         name: "Mail",
         icon: envelopeSimple,
         path: "/mail",
-        view: (isChanged) => <Mail isChanged={isChanged} />,
+        view: Mail,
     },
     {
         name: "Chat",
         icon: chatCircle,
-        path: "/chat/ines-booking",
-        view: () => <Chat />,
+        path: "/chat/books",
+        view: Chat,
     },
     {
         name: "Calendar",
         icon: calendarBlank,
         path: "/calendar",
-        view: () => <Calendar />,
+        view: Calendar,
     },
     {
         name: "Piano",
         icon: pianoKeys,
         path: "/piano",
-        view: () => <Piano />,
+        view: Piano,
     },
 ];
 
@@ -128,7 +128,12 @@ export function Space(properties: { shown: App; isChanged: boolean; onShow: (app
     return (
         <div {...style.attrs(styles.space)}>
             <AppRail open={properties.shown.name} apps={apps} onOpen={properties.onShow} />
-            <main {...style.attrs(styles.main)}>{properties.shown.view(properties.isChanged)}</main>
+            {/* mount the shown app once, updating whether it changed in place */}
+            <main {...style.attrs(styles.main)}>
+                <Show when={properties.shown} keyed>
+                    {(app) => <app.view isChanged={properties.isChanged} />}
+                </Show>
+            </main>
         </div>
     );
 }

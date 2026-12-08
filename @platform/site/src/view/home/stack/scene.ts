@@ -3,13 +3,13 @@ import { type Item, Scene } from "../command/scene";
 /** What you ask your agent for. */
 const ask: Item = {
     kind: "ask",
-    text: "when I'm reading a mail, like ines's here about phase 2, show me my notes on her and when we last talked / next meet. right next to the mail pls",
+    text: "when a receipt comes in, file it in my books and match it to the bank. show me where it went right on the mail",
 };
 
 /** What you ask once it works. */
 const before: Item = {
     kind: "ask",
-    text: "nice. and before a call put the open threads with them in the calendar event",
+    text: "nice. and put whatever's still missing on friday's books block",
 };
 
 /** The conversation in your space: your mail and calendar changed, each in one call. */
@@ -19,29 +19,28 @@ export const scene = Scene.of([
         kind: "call",
         running: "Changing Mail",
         title: "Changed Mail",
-        request: 'client.app.change("mail", { panel: "person", reads: ["notes", "calendar"] })',
-        response: "person card · notes · last and next meeting",
+        request: 'client.app.change("mail", { on: "receipt", file: "books", panel: "filed" })',
+        response: "receipts filed · matched · shown on the mail",
         isExpanded: false,
     },
     {
         kind: "app",
-        title: "Mail · Ines Ferreira",
+        title: "Mail · Your receipt from Figma",
         badge: "Live",
-        rows: () => [
-            ["Notes", "4 notes · wants cards at booking", "Notes"],
-            ["Last talked", "Mon 11:30 · Call", "Calendar"],
-            ["Next", "Wed 11:00 · Review", "Calendar"],
+        rows: (story) => [
+            ["Amount", "$15.00 · monthly", "Mail"],
+            ["Filed", `${story.month} · software`, "Books"],
+            ["Matched", "card ending 4242 · today", "Bank"],
         ],
-        note: "the same person card People shows",
     },
     {
         kind: "reply",
-        text: "Done. Mail now shows her card from People, with your notes and meetings.",
+        text: "Done. Receipts now file themselves, and the mail shows where each went.",
     },
     before,
     {
         kind: "approval",
-        text: "wants to change Calendar to show open threads in events",
+        text: "wants to change Calendar to list missing receipts in events",
         outcome: "Allowed once",
         grant: "once",
     },
@@ -49,12 +48,12 @@ export const scene = Scene.of([
         kind: "call",
         running: "Changing Calendar",
         title: "Changed Calendar",
-        request: 'client.app.change("calendar", { event: "threads", where: "attendees" })',
-        response: "open threads with each attendee, kept current",
+        request: 'client.app.change("calendar", { event: "books", lists: "missing receipts" })',
+        response: "missing receipts on the books block, kept current",
         isExpanded: false,
     },
     {
         kind: "reply",
-        text: "Done. Events now list your open threads with the people in them.",
+        text: "Done. Friday's books block now lists the receipts still missing.",
     },
 ]);

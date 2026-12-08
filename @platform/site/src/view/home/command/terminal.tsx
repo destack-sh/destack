@@ -187,9 +187,6 @@ function TerminalItem(properties: {
                         </span>
                     </span>
                 ))}
-                <Show when={!properties.isBuilding}>
-                    <span {...style.attrs(styles.result, styles.muted)}>⎿ {item.note}</span>
-                </Show>
             </span>
         );
     }
@@ -210,7 +207,7 @@ function TerminalItem(properties: {
 const ink = {
     ground: "#1f1e1d",
     text: "#e8e6dc",
-    muted: "#8f8d84",
+    muted: "#aeaca2",
     border: "#4a4945",
     accent: "#d97757",
     done: "#7fc493",
@@ -225,7 +222,7 @@ const styles = style.create({
         color: ink.text,
         display: "grid",
         fontFamily: font.code,
-        fontSize: "0.8125rem",
+        fontSize: "0.875rem",
         gridTemplateRows: "auto minmax(0, 1fr) auto auto",
         height: "100%",
         lineHeight: 1.55,
@@ -258,7 +255,7 @@ const styles = style.create({
     },
     ask: {
         backgroundColor: ink.ask,
-        color: ink.muted,
+        color: ink.text,
         paddingBlock: "0.25rem",
         paddingInline: "0.5rem",
     },
@@ -292,6 +289,7 @@ const styles = style.create({
         borderWidth: "1px",
         display: "flex",
         gap: "0.5rem",
+        color: ink.text,
         marginInline: "0.75rem",
         minHeight: "2.25rem",
         paddingBlock: "0.375rem",

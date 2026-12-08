@@ -28,7 +28,7 @@ function Figure() {
         <StoryContext value={() => story}>
             <div {...style.attrs(styles.figure)}>
                 <AssistantContext value={shown}>
-                    <AgentChat title="Notes in my mail" moment={scene.at(undefined)} />
+                    <AgentChat title="Receipts in my books" moment={scene.at(undefined)} />
                     <Dock open={shown()} onChoose={choose}>
                         <DockDivider />
                         <AssistantItems open={shown()} />

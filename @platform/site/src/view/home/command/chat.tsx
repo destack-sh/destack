@@ -761,11 +761,6 @@ function AppCard(properties: { item: Extract<Item, { kind: "app" }>; isBuilding:
                     <span {...style.attrs(styles.appState)}>{state}</span>
                 </span>
             ))}
-            {properties.isBuilding ? undefined : (
-                <span {...style.attrs(styles.appFoot, styles.appShared)}>
-                    {properties.item.note}
-                </span>
-            )}
         </span>
     );
 }
@@ -1113,7 +1108,6 @@ const styles = style.create({
 
     // arrival and work
     typed: {
-        color: chat.ink,
         fontSize: "0.875rem",
         lineHeight: 1.5,
     },
@@ -1306,10 +1300,9 @@ const styles = style.create({
         borderStyle: "solid",
         borderWidth: "1px",
         display: "inline-flex",
-        fontFamily: font.code,
-        fontSize: "0.625rem",
+        fontSize: "0.6875rem",
         gap: "0.3125rem",
-        opacity: 0.7,
+        opacity: 0.8,
         paddingBlock: "0.0625rem",
         paddingInline: "0.5rem",
     },
@@ -1340,8 +1333,7 @@ const styles = style.create({
         borderRadius: "6px",
         display: "inline-flex",
         flexShrink: 0,
-        fontFamily: font.code,
-        fontSize: "0.625rem",
+        fontSize: "0.6875rem",
         fontWeight: 600,
         height: "1.75rem",
         justifyContent: "center",
@@ -1409,18 +1401,6 @@ const styles = style.create({
         fontSize: "0.6875rem",
         whiteSpace: "nowrap",
     },
-    appShared: {
-        backgroundColor: `color-mix(in srgb, ${assistant.passed} 8%, transparent)`,
-        color: assistant.passed,
-    },
-    appFoot: {
-        backgroundColor: `color-mix(in srgb, ${chat.ink} 5%, transparent)`,
-        color: chat.ink,
-        fontFamily: font.code,
-        fontSize: "0.6875rem",
-        paddingBlock: "0.375rem",
-        paddingInline: "0.75rem",
-    },
 
     // approvals
     approval: {
@@ -1482,7 +1462,7 @@ const styles = style.create({
     composer: {
         alignItems: "center",
         minWidth: 0,
-        color: chat.muted,
+        color: chat.ink,
         gap: "0.625rem",
         paddingBlock: "0.75rem",
         paddingInline: "0.875rem",
@@ -1590,6 +1570,7 @@ const styles = style.create({
     },
     composerRow: {
         alignItems: "center",
+        color: chat.muted,
         display: "flex",
         gap: "0.625rem",
     },

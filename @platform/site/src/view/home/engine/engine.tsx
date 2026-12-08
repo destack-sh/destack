@@ -17,7 +17,7 @@ import {
     DockDivider,
     DockItem,
 } from "../command/chat";
-import { Entry, type Form } from "../entry/entry";
+import { Heading, type SectionHeading } from "../heading/heading";
 import { scene } from "./scene";
 import { LIT_ORDER, Source } from "./source";
 import { XRay } from "./xray";
@@ -25,8 +25,8 @@ import { XRay } from "./xray";
 /** The dock item that opens the piano app's code. */
 const CODE = "Code";
 
-/** The beats each service stays lit while the code shows: a second, at 250 milliseconds a beat. */
-const LIT_BEATS = 4;
+/** The beats each service stays lit while the code shows: 2.5 seconds, to read its tag and line. */
+const LIT_BEATS = 10;
 
 /** The beats the code shows after each chat, long enough to light every service once. */
 const CODE_BEATS = LIT_BEATS * LIT_ORDER.length;
@@ -37,35 +37,31 @@ const CODE_GROUND = "#1f2937";
 /** The ink of the code's dock icon, white on the editor's dark. */
 const CODE_INK = "#ffffff";
 
-/** The noun. */
-export const noun: Form = {
-    syllables: ["De", "stack"],
-    pronunciation: "dee-stack",
-    partOfSpeech: "noun",
-    sense: {
-        definition: "a universal software engine",
-        highlight: ["software engine"],
-        sentence: "make serious custom apps on one standardised pipeline",
-    },
+/** The section's heading. */
+const heading: SectionHeading = {
+    title: "the universal software engine",
+    highlight: ["software engine"],
+    sentence: "make serious custom apps on one standardised pipeline",
 };
 
-/** Show the noun at work: your piano app built on one engine, its parts x-rayed beside its code. */
+/** Show the engine at work: your piano app, its parts x-rayed beside its code. */
 export function Engine() {
     // follow the motion the section shows, and whether it is on screen
     const [section, setSection] = createSignal<HTMLElement>();
     const isReduced = createReducedMotion(section);
     const isShown = createVisibilityObserver(section, { initialValue: true });
 
-    // run your agent's chat, then show the code it wrote, then the next assistant
+    // run your agent's chat once, then show the code it wrote and hold there
     const beat = createBeat(
         () => !isReduced() && isShown(),
         () => scene,
     );
     const cycle = scene.length + CODE_BEATS;
-    const step = () => (isReduced() ? undefined : beat() % cycle);
+    const played = () => Math.min(beat(), cycle - 1);
+    const step = () => (isReduced() ? undefined : played());
     const moment = () =>
         scene.at(step() === undefined ? undefined : Math.min(step() ?? 0, scene.length - 1));
-    const { look, choose } = createAssistantTurn("ChatGPT", beat, () => cycle);
+    const { look, choose } = createAssistantTurn("ChatGPT", played, () => cycle);
 
     // show the pane the reader opened, or else the code once the chat is done
     const [pinned, setPinned] = createSignal<"chat" | "code" | undefined>(undefined);
@@ -86,7 +82,7 @@ export function Engine() {
         }
     };
 
-    // light the service pointed at, or else the next one each second while the code shows
+    // light the service pointed at, or else the next one every few beats while the code shows
     const [pointed, setPointed] = createSignal<number | undefined>(undefined);
     const lit = () =>
         pointed() ??
@@ -100,8 +96,15 @@ export function Engine() {
             {...style.attrs(lattice.span, lattice.ruled, lattice.section, lattice.docked)}
         >
             <AssistantContext value={look}>
-                <Entry form={noun} isTitle />
-                <div {...style.attrs(lattice.cell, lattice.figureCell, styles.key)}>
+                <Heading heading={heading} />
+                <div
+                    {...style.attrs(
+                        lattice.cell,
+                        lattice.figureCell,
+                        styles.key,
+                        isCode() && styles.keyWide,
+                    )}
+                >
                     <Show
                         when={isCode()}
                         fallback={<AgentChat title="Piano app" moment={moment()} />}
@@ -109,7 +112,14 @@ export function Engine() {
                         <Source lit={lit()} onLight={setPointed} />
                     </Show>
                 </div>
-                <div {...style.attrs(lattice.cell, lattice.figureCell, styles.stage)}>
+                <div
+                    {...style.attrs(
+                        lattice.cell,
+                        lattice.figureCell,
+                        styles.stage,
+                        isCode() && styles.stageNarrow,
+                    )}
+                >
                     <div {...style.attrs(styles.window)}>
                         <XRay lit={lit()} onLight={setPointed} />
                     </div>
@@ -148,6 +158,12 @@ const styles = style.create({
             [media.maxLg]: "34rem",
             [media.maxMd]: "36rem",
         },
+    },
+    keyWide: {
+        gridColumn: { default: "1 / 7", [media.maxLg]: "1 / -1" },
+    },
+    stageNarrow: {
+        gridColumn: { default: "7 / -1", [media.maxLg]: "1 / -1" },
     },
     window: {
         minHeight: 0,

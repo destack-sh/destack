@@ -1,7 +1,6 @@
 import * as style from "@destack/style";
 import { frame } from "@destack/style/frame.stylex";
 import { screen } from "./screen.stylex";
-import { typeScale } from "./type.stylex";
 
 /** The frame's width: the window less its margins, at most the frame's widest. */
 const WIDTH = `min(${frame.max}, 100vw - 2 * ${frame.margin})`;
@@ -34,8 +33,6 @@ export const measure = style.defineVars({
     bar: BAR,
     /** The height of one homepage section on desktop. */
     section: SECTION,
-    /** The headword column's width: the longest headword, de·stack·a·bil·i·ty, at display size. */
-    word: `calc(${typeScale.display} * 8.4)`,
     /** The text inset inside a lattice cell. */
     inset: { default: "2rem", [screen.phone]: "20px", [screen.smallPhone]: "20px" },
 });

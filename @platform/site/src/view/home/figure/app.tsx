@@ -76,8 +76,8 @@ export function AppHeader(properties: { trail: readonly JSX.Element[]; children?
             <Icon icon={sidebarSimple} xstyle={styles.quiet} />
             <Breadcrumb data-component="PageTitle">
                 <BreadcrumbList>
-                    {properties.trail.map((step, index) =>
-                        index < properties.trail.length - 1 ? (
+                    {properties.trail.map((step, index, trail) =>
+                        index < trail.length - 1 ? (
                             <>
                                 <BreadcrumbItem>{step}</BreadcrumbItem>
                                 <BreadcrumbSeparator />

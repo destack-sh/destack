@@ -9,7 +9,7 @@ import { For } from "@destack/view";
 
 import { allowance, currencies, plans } from "../content/generated/pricing";
 import { product } from "../content/site";
-import { FigureLabel } from "../home/entry/entry";
+import { FigureLabel } from "../home/heading/heading";
 import { Glyph } from "../home/figure/glyph";
 import { lattice } from "../layout/lattice.stylex";
 import { type Feature, features } from "./feature";

@@ -105,21 +105,6 @@ export const lattice = style.create({
         minWidth: 0,
     },
 
-    /** A dictionary entry's grid: a hairline between the word and its meaning, in the gap. */
-    divided: {
-        position: "relative",
-        "::after": {
-            backgroundColor: color.border,
-            bottom: measure.inset,
-            content: '""',
-            display: { default: "block", [media.maxLg]: "none" },
-            left: `calc(${measure.inset} + ${measure.word} + 1rem)`,
-            position: "absolute",
-            top: measure.inset,
-            width: "1px",
-        },
-    },
-
     /** The open sky between two sheets, which carries the next section's running head. */
     interval: {
         height: "3.5rem",

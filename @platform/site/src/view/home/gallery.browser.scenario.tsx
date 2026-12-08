@@ -41,7 +41,7 @@ function Gallery(properties: { theme: string; scheme: ColorScheme }) {
                     <XRay lit={undefined} onLight={() => undefined} />
                 </div>
                 <div {...style.attrs(styles.cell)}>
-                    <AgentChat title="Notes in my mail" moment={scene.at(undefined)} />
+                    <AgentChat title="Receipts in my books" moment={scene.at(undefined)} />
                 </div>
             </div>
         </StoryContext>

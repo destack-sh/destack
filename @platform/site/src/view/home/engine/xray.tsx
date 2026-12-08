@@ -1,8 +1,8 @@
 import * as style from "@destack/style";
-import { color, font, motion, stroke, swatch } from "@destack/theme/tokens.stylex";
-import { createEffect, createSignal, onSettled, useEnvironment } from "@destack/view";
+import { color, font, motion, swatch } from "@destack/theme/tokens.stylex";
+import { createEffect, createSignal, For, useEnvironment } from "@destack/view";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
-import { makeResizeObserver } from "@destack/view/primitives/resize-observer";
+import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { requestFrame } from "@destack/view/primitives/raf";
 import { present } from "@destack/schema";
 
@@ -32,9 +32,6 @@ const TAG_INSET = 8;
 /** The width in pixels a tag takes per character of its text, to estimate its size. */
 const TAG_CHARACTER = 6.2;
 
-/** The width in pixels a tag takes with its mark alone. */
-const TAG_MARK = 20;
-
 /** The width in pixels a tag's mark and padding take, beside its text. */
 const TAG_FRAME = 30;
 
@@ -53,7 +50,7 @@ type Box = {
 /** A rectangle in the browser's own coordinates. */
 type Rectangle = { left: number; top: number; right: number; bottom: number };
 
-/** Draw your space in a browser, x-rayed: each part outlined with its service. */
+/** Draw your space in a browser, x-rayed: the parts of the lit service outlined and tagged. */
 export function XRay(properties: {
     lit: number | undefined;
     onLight: (index: number | undefined) => void;
@@ -66,10 +63,6 @@ export function XRay(properties: {
 
     // hold the app the browser shows
     const [app, setApp] = createSignal<App>(appOf("Piano"));
-
-    // list each service the shown parts use once, in the services' order
-    const shownServices = () =>
-        [...new Set(boxes().map((box) => box.index))].toSorted((first, second) => first - second);
 
     // measure every marked element against the browser, only while it shows
     const isShown = createVisibilityObserver(root, { initialValue: false });
@@ -108,7 +101,7 @@ export function XRay(properties: {
         setBoxes(
             measured.map(({ index, source, x, y, width, height }) => {
                 // find the tag's spot, and keep later tags clear of it
-                const tagWidth = tagWidthOf(index, source, index === lit());
+                const tagWidth = tagWidthOf(index, source);
                 const spot = spotOf({ x, y, width, height }, tagWidth, bounds, [
                     ...obstacles,
                     ...placed,
@@ -125,19 +118,12 @@ export function XRay(properties: {
         );
     };
 
-    // measure again as the browser resizes, comes on screen, shows another app or lights a part
-    const resizes = makeResizeObserver(measure);
+    // measure again as the browser resizes, comes on screen or shows another app
+    createResizeObserver(root, measure);
     createEffect(
-        () => [isShown(), app(), lit()],
+        () => [isShown(), app()],
         () => requestFrame(measure, environment.display),
     );
-    onSettled(() => {
-        const browser = root();
-        if (browser) {
-            resizes.observe(browser);
-        }
-        measure();
-    });
 
     return (
         <Cast>
@@ -178,29 +164,15 @@ export function XRay(properties: {
 
                 {/* X-ray */}
                 <div aria-hidden="true" {...style.attrs(styles.overlay)}>
-                    {boxes().map((box) => (
-                        <Mark box={box} isLit={box.index === lit()} onLight={properties.onLight} />
-                    ))}
-                </div>
-
-                {/* Services the app runs on, each lighting its parts */}
-                <div data-component="XRayBar" {...style.attrs(styles.bar)}>
-                    <span {...style.attrs(styles.barTitle)}>{app().name} runs on</span>
-                    {shownServices().map((index) => (
-                        <span
-                            onPointerEnter={() => properties.onLight(index)}
-                            onPointerLeave={() => properties.onLight(undefined)}
-                            {...style.attrs(styles.chip, index === lit() && styles.chipLit)}
-                        >
-                            <span
-                                style={{
-                                    "mask-image": `url(/diagram/${present(services[index], "service").glyph}.svg)`,
-                                }}
-                                {...style.attrs(styles.chipGlyph)}
+                    <For each={boxes()}>
+                        {(box) => (
+                            <Mark
+                                box={box}
+                                isLit={box.index === lit()}
+                                onLight={properties.onLight}
                             />
-                            {present(services[index], "service").name}
-                        </span>
-                    ))}
+                        )}
+                    </For>
                 </div>
             </div>
         </Cast>
@@ -344,11 +316,8 @@ function isOverlap(first: Rectangle, second: Rectangle): boolean {
 }
 
 /** Estimate a tag's width from its text: the service, then its source app. */
-function tagWidthOf(index: number, source: string | undefined, isLit: boolean): number {
-    // size an unlit tag to its mark alone, and a lit one to its mark and text
-    if (!isLit) {
-        return TAG_MARK;
-    }
+function tagWidthOf(index: number, source: string | undefined): number {
+    // size the tag to its mark and text, as it shows once lit
     const service: Service = present(services[index], "service");
     const text = `${service.name} ${source ?? ""}`;
 
@@ -368,54 +337,6 @@ const styles = style.create({
     },
     push: {
         flexGrow: 1,
-    },
-    bar: {
-        alignItems: "center",
-        gridRow: "3",
-        backgroundColor: color.muted,
-        borderTopColor: color.border,
-        borderTopStyle: "solid",
-        borderTopWidth: stroke.border,
-        display: "flex",
-        flexShrink: 0,
-        flexWrap: "wrap",
-        gap: "0.375rem",
-        paddingBlock: "0.5rem",
-        paddingInline: "0.75rem",
-    },
-    barTitle: {
-        color: color.mutedForeground,
-        fontSize: typeScale.label,
-        marginInlineEnd: "0.25rem",
-    },
-    chip: {
-        alignItems: "center",
-        borderColor: `color-mix(in srgb, ${swatch.accentSolid} 40%, transparent)`,
-        borderRadius: "4px",
-        borderStyle: "solid",
-        borderWidth: stroke.border,
-        color: color.foreground,
-        display: "inline-flex",
-        fontSize: typeScale.label,
-        gap: "0.25rem",
-        paddingBlock: "0.125rem",
-        paddingInline: "0.375rem",
-        transitionDuration: motion.durationShort,
-        transitionProperty: "background-color, color",
-        transitionTimingFunction: motion.easingStandard,
-    },
-    chipLit: {
-        backgroundColor: swatch.accentSolid,
-        color: swatch.accentLabel,
-    },
-    chipGlyph: {
-        backgroundColor: "currentColor",
-        flexShrink: 0,
-        height: "12px",
-        maskPosition: "center",
-        maskRepeat: "no-repeat",
-        maskSize: "contain",
-        width: "12px",
     },
     overlay: {
         inset: 0,
@@ -441,8 +362,7 @@ const styles = style.create({
     },
     markQuiet: {
         backgroundColor: "transparent",
-        borderColor: `color-mix(in srgb, ${swatch.accentSolid} 60%, transparent)`,
-        opacity: 0.45,
+        borderColor: "transparent",
     },
     tag: {
         alignItems: "center",
@@ -473,10 +393,11 @@ const styles = style.create({
         zIndex: 1,
     },
     tagQuiet: {
-        opacity: 0.75,
+        opacity: 0,
     },
     tagHidden: {
-        display: "none",
+        maxWidth: 0,
+        opacity: 0,
     },
     tagGlyph: {
         backgroundColor: swatch.accentLabel,
@@ -489,12 +410,24 @@ const styles = style.create({
         width: "12px",
     },
     tagName: {
-        display: { default: "inline", [NARROW]: "none" },
+        display: { default: "inline-block", [NARROW]: "none" },
+        maxWidth: "10rem",
+        overflow: "hidden",
+        transitionDuration: motion.durationMedium,
+        transitionProperty: "max-width, opacity",
+        transitionTimingFunction: motion.easingStandard,
+        whiteSpace: "nowrap",
     },
     tagSource: {
         color: `color-mix(in srgb, ${swatch.accentLabel} 78%, transparent)`,
-        display: { default: "inline", [NARROW]: "none" },
+        display: { default: "inline-block", [NARROW]: "none" },
         fontFamily: font.text,
+        maxWidth: "8rem",
+        overflow: "hidden",
+        transitionDuration: motion.durationMedium,
+        transitionProperty: "max-width, opacity",
+        transitionTimingFunction: motion.easingStandard,
+        whiteSpace: "nowrap",
         fontVariantNumeric: "tabular-nums",
         fontSize: typeScale.label,
         fontWeight: 400,

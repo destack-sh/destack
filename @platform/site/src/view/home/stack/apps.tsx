@@ -63,7 +63,6 @@ import { swatches } from "@destack/theme/swatch";
 import { AgentAvatar } from "../figure/agent";
 import { AppHeader } from "../figure/app";
 import {
-    ines,
     messages,
     pieces,
     type PieceState,
@@ -74,7 +73,9 @@ import {
     wallTimeOf,
     week,
     welcome,
-    letter,
+    receipt,
+    drills,
+    notes,
 } from "./story";
 
 /** The welcome page's rich text, read from its Markdown, its callout waving in orange. */
@@ -120,11 +121,11 @@ const NEXT_FREE = present(
 /** The height of the practice chart in pixels, about a third of the figure's view. */
 const CHART_HEIGHT = 96;
 
-/** Ines's mail about phase 2, as rich text. */
-const LETTER = Markdown.parse(letter);
+/** This morning's receipt from Figma, as rich text. */
+const RECEIPT = Markdown.parse(receipt);
 
-/** The file Ines attached to her mail. */
-const ATTACHMENT = new File([new Uint8Array(184_320)], "booking-notes.pdf", {
+/** The receipt's PDF, attached to its mail. */
+const ATTACHMENT = new File([new Uint8Array(48_128)], "figma-receipt.pdf", {
     type: "application/pdf",
 });
 
@@ -219,11 +220,11 @@ export function Tasks() {
     );
 }
 
-/** Draw Mail on Ines's thread beside the inbox, her person card on it once your agent adds it. */
+/** Draw Mail on a receipt beside the inbox, filed to your books once your agent adds it. */
 export function Mail(properties: { isChanged: boolean }) {
-    // read the inbox, Ines's thread first
+    // read the inbox, the receipt first
     const story = useStory();
-    const thread = () => present(story().mails[0], "Ines's mail");
+    const thread = () => present(story().mails[0], "the receipt's mail");
 
     return (
         <View
@@ -255,16 +256,16 @@ export function Mail(properties: { isChanged: boolean }) {
                     ))}
                 </ItemGroup>
 
-                {/* her thread, her person card on top once your agent adds it */}
+                {/* the receipt, where it was filed on top once your agent adds it */}
                 <Page>
                     <PageMain>
                         <Stack space="6">
                             <Show when={properties.isChanged}>
                                 <Card size="sm">
                                     <CardHeader>
-                                        <CardTitle>{ines.name}</CardTitle>
+                                        <CardTitle>Filed to Books</CardTitle>
                                         <CardDescription>
-                                            {ines.relation} · next review {story().label(2)}
+                                            {story().month} · software · matches #16
                                         </CardDescription>
                                     </CardHeader>
                                 </Card>
@@ -273,12 +274,12 @@ export function Mail(properties: { isChanged: boolean }) {
                                 <PageTitle>{thread()[1]}</PageTitle>
                                 <PageDescription>
                                     <span {...style.attrs(styles.inline)}>
-                                        <Person initial="I" hue={ines.hue} />
+                                        <Person initial="F" hue="purple" />
                                         {thread()[0]} to you · {thread()[3]}
                                     </span>
                                 </PageDescription>
                             </PageHeader>
-                            <Text blocks={LETTER} />
+                            <Text blocks={RECEIPT} />
                             <FileItem file={ATTACHMENT} size="sm" />
                         </Stack>
                     </PageMain>
@@ -288,7 +289,7 @@ export function Mail(properties: { isChanged: boolean }) {
     );
 }
 
-/** Draw Chat in the channel you share with Ines. */
+/** Draw Chat in the books channel you share with Mia. */
 export function Chat() {
     return (
         <View
@@ -296,7 +297,7 @@ export function Chat() {
                 "Chat",
                 <span {...style.attrs(styles.inline)}>
                     <Icon icon={hash} />
-                    ines-booking
+                    books
                 </span>,
             ]}
             actions={<Tool icon={magnifyingGlass} label="Search" />}
@@ -312,7 +313,7 @@ export function Chat() {
                                 ) : (
                                     <Person
                                         initial={author.slice(0, 1)}
-                                        hue={author === "Ines" ? ines.hue : "cyan"}
+                                        hue={author === "Mia" ? "pink" : "cyan"}
                                     />
                                 )}
                             </MessageAvatar>
@@ -330,7 +331,7 @@ export function Chat() {
                 {/* composer */}
                 <Composer xstyle={styles.composer}>
                     <ComposerFrame>
-                        <ComposerInput placeholder="Message #ines-booking" />
+                        <ComposerInput placeholder="Message #books" />
                         <ComposerFooter>
                             <ComposerSubmit />
                         </ComposerFooter>
@@ -436,6 +437,31 @@ export function Piano() {
                     })}
                 />
 
+                {/* today's practice, booked into a gap of your calendar */}
+                <div {...style.attrs(text.sm, styles.group)}>
+                    <Icon icon={calendarBlank} />
+                    <b>Today</b>
+                    <span data-xray="Jobs" data-source="Calendar" {...style.attrs(styles.quiet)}>
+                        {wallTimeOf(NEXT_FREE[1])} – {wallTimeOf(NEXT_FREE[2])}
+                    </span>
+                </div>
+                <div data-xray="Code" {...style.attrs(styles.rows)}>
+                    {drills.map(([focus, drilled, isDone]) => (
+                        <div {...style.attrs(text.sm, styles.row)}>
+                            <Icon
+                                icon={isDone ? checkCircle : circleDashed}
+                                xstyle={isDone ? styles.hue(swatches.green.mark) : styles.quiet}
+                            />
+                            <span {...style.attrs(styles.title, isDone && styles.quiet)}>
+                                {focus}
+                            </span>
+                            <span {...style.attrs(text.xs, styles.quiet, styles.figure)}>
+                                {drilled} min
+                            </span>
+                        </div>
+                    ))}
+                </div>
+
                 {/* the pieces, and how far along each is */}
                 <div {...style.attrs(text.sm, styles.group)}>
                     <Icon icon={musicNotes} />
@@ -443,12 +469,22 @@ export function Piano() {
                     <span {...style.attrs(styles.quiet)}>{pieces.length}</span>
                 </div>
                 <div data-xray="Database" {...style.attrs(styles.rows)}>
-                    {pieces.map(([title, composer, bars, total, pieceState]) => (
+                    {pieces.map(([title, composer, bars, total, pieceState, tempo, target]) => (
                         <div {...style.attrs(text.sm, styles.row)}>
                             <span {...style.attrs(styles.title)}>
                                 {title} <span {...style.attrs(styles.quiet)}>{composer}</span>
                             </span>
                             <span {...style.attrs(styles.meta)}>
+                                <span
+                                    {...style.attrs(
+                                        text.xs,
+                                        styles.quiet,
+                                        styles.figure,
+                                        styles.wide,
+                                    )}
+                                >
+                                    ♩ {tempo === target ? tempo : `${tempo} → ${target}`}
+                                </span>
                                 <Progress
                                     value={bars}
                                     max={total}
@@ -467,22 +503,21 @@ export function Piano() {
                     ))}
                 </div>
 
-                {/* the next practice, in a gap of your calendar */}
-                <div data-xray="Jobs" data-source="Calendar" {...style.attrs(text.sm, styles.row)}>
-                    <Icon icon={calendarBlank} />
-                    <span {...style.attrs(styles.title)}>
-                        Next practice {story().label(NEXT_FREE[0], { weekday: "long" })},{" "}
-                        {wallTimeOf(NEXT_FREE[1])} – {wallTimeOf(NEXT_FREE[2])}
-                    </span>
-                </div>
-
-                {/* your teacher's note */}
-                <div data-xray="Messaging" {...style.attrs(text.sm, styles.row)}>
+                {/* your teacher's notes from the last lesson */}
+                <div {...style.attrs(text.sm, styles.group)}>
                     <Person initial="A" hue="pink" />
-                    <span {...style.attrs(styles.title)}>
-                        Slow down from bar 15, and pedal less.
-                    </span>
-                    <span {...style.attrs(text.xs, styles.quiet, styles.wide)}>Anna · lesson</span>
+                    <b>Anna's notes</b>
+                    <span {...style.attrs(styles.quiet)}>{notes.length}</span>
+                </div>
+                <div data-xray="Messaging" {...style.attrs(styles.rows)}>
+                    {notes.map(([piece, bars, said]) => (
+                        <div {...style.attrs(text.sm, styles.row)}>
+                            <span {...style.attrs(styles.title)}>{said}</span>
+                            <span {...style.attrs(text.xs, styles.quiet, styles.wide)}>
+                                {piece} · {bars}
+                            </span>
+                        </div>
+                    ))}
                 </div>
             </div>
         </View>
@@ -665,6 +700,11 @@ const styles = style.create({
     key: {
         fontVariantNumeric: "tabular-nums",
         width: "2.25rem",
+    },
+    figure: {
+        flexShrink: 0,
+        fontVariantNumeric: "tabular-nums",
+        whiteSpace: "nowrap",
     },
     title: {
         flexGrow: 1,
