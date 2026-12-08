@@ -380,9 +380,10 @@ export class MemorySpace {
         );
         const home = present(this.homes.get(scope), `the home of scope '${scope}'`);
 
-        // call it there as the person, binding its answer under the step's name
+        // call it there as the person, or as the store without one, binding its answer under the step's name
         const input = CallStep.input(step.input, outputs, () => this.person);
-        const remote = home.asRemote(Caller.of(this.person));
+        const caller = step.as === undefined ? home.principal : this.person;
+        const remote = home.asRemote(Caller.of(caller));
         const answer = await ObjectRemote.run(
             remote,
             object,
