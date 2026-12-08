@@ -965,7 +965,7 @@ test("launch a view", async () => {
             Sandbox.policy({ "clipboard-write": {}, camera: {} }),
         ],
         root: [200, "home"],
-        missing: [404, "text/html; charset=utf-8"],
+        missing: [404, null],
         strongest: ["/editor/groceries", "editor", { note: groceries }],
         asked: ["/home/groceries", "home", { note: groceries }],
         ambiguous: [
@@ -1169,6 +1169,16 @@ test("launch a view of the page's space for its person", async () => {
     );
     const location = new URL(header(launched, "location"));
 
+    // open it through a call, as the page's frame does
+    const called = await page.fetch(
+        new Request(`${page.origin}${OpenPath.of(address)}`, {
+            headers: { accept: "application/json" },
+        }),
+    );
+    const located = new URL(
+        schema.object({ location: schema.url() }).parse(await called.json()).location,
+    );
+
     // exchange the launch for a cookie, then load the board
     const [label] = location.hostname.split(".");
     const local = `http://${label}.space.localhost:${new URL(page.origin).port}`;
@@ -1189,12 +1199,14 @@ test("launch a view of the page's space for its person", async () => {
             [...location.searchParams.keys()],
             location.searchParams.get("host"),
         ],
+        called: [called.status, located.origin, located.pathname, [...located.searchParams.keys()]],
         exchanged: [exchanged.status, loaded.pathname, [...loaded.searchParams.keys()]],
         document: [document.status, document.headers.get("content-security-policy")],
         granted: granted?.permissions,
     }).toEqual({
         // launch the board for the owner
         launched: [303, "/board", ["host", "token"], page.origin],
+        called: [200, location.origin, "/board", ["host", "token"]],
         exchanged: [303, "/board", ["host"]],
         // framed by notes as host
         document: [200, `frame-ancestors 'self' ${page.origin}`],

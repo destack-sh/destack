@@ -17,7 +17,6 @@ import {
     CallFrame,
     CONNECTION_PATH,
     RequestBody,
-    CallError,
 } from "@destack/object";
 import {
     Build,
@@ -181,7 +180,7 @@ export class InstallationOriginServer {
     /** The space whose installations' origins it serves. */
     readonly #space: GatewaySpace;
     /** The gateway routing a page's calls into the space, exchanging its person's tokens. */
-    readonly #gateway: Pick<Gateway, "serve" | "record" | "exchange" | "act" | "render">;
+    readonly #gateway: Pick<Gateway, "serve" | "record" | "exchange" | "act" | "render" | "refuse">;
     /** The static site of each build served so far, none for a build without, by build and view. */
     readonly #sites = new Memo<StaticHost | undefined>();
     /** The build of each revision served so far, which a revision never changes, by revision. */
@@ -206,7 +205,7 @@ export class InstallationOriginServer {
     /** Serve the origins of a space's installations through its gateway. */
     constructor(
         space: GatewaySpace,
-        gateway: Pick<Gateway, "serve" | "record" | "exchange" | "act" | "render">,
+        gateway: Pick<Gateway, "serve" | "record" | "exchange" | "act" | "render" | "refuse">,
     ) {
         this.#space = space;
         this.#gateway = gateway;
@@ -294,7 +293,7 @@ export class InstallationOriginServer {
             }
             // open another installation's view, or a space's front, at its own origin
             else if (url.pathname === OriginPath.open && url.searchParams.has(ADDRESS_PARAMETER)) {
-                return await this.#open(url, page);
+                return await this.#open(request, url, page);
             }
 
             // send a path naming a child to the child's origin, the installation's own views first
@@ -310,7 +309,7 @@ export class InstallationOriginServer {
             return await this.#view(request, url, page);
         } catch (error) {
             // refuse, clearing a session cookie the space did not sign
-            const refused = CallError.response(error, this.#space.machine.environment.telemetry);
+            const refused = this.#gateway.refuse(given, error);
             if (MachineError.is(error, "SESSION_UNAUTHENTICATED")) {
                 const url = new URL(given.url);
                 for (const [name, value] of new OriginCookie(SESSION_COOKIE, url).clear()) {
@@ -318,14 +317,12 @@ export class InstallationOriginServer {
                 }
             }
 
-            return ViewState.navigation(given) !== undefined
-                ? await ViewState.document(refused)
-                : refused;
+            return refused;
         }
     }
 
-    /** Redirect a page load to its origin. */
-    async #open(url: URL, page: Page): Promise<Response> {
+    /** Answer the address of a view at its origin, launched for the page's person. */
+    async #open(request: Request, url: URL, page: Page): Promise<Response> {
         // read the installation's view, else the space, the path's address names
         const address = OpenPath.read(url);
         const view = address === undefined ? undefined : ViewAddress.parts(address);
@@ -363,11 +360,12 @@ export class InstallationOriginServer {
             opened.searchParams.set(TOKEN_PARAMETER, await this.#launch(view, session, visitor));
         }
         const location = opened.href;
+        const headers = { "cache-control": "no-store" };
 
-        return new Response(null, {
-            status: 303,
-            headers: { location, "cache-control": "no-store" },
-        });
+        // answer a call with the address, and redirect a page load to it
+        return request.headers.get("accept") === "application/json"
+            ? Response.json({ location }, { headers })
+            : new Response(null, { status: 303, headers: { ...headers, location } });
     }
 
     // TODO #Cleanup: share the launch flow with Device.launch

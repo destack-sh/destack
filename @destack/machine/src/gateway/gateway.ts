@@ -351,13 +351,22 @@ export class Gateway {
                   })
                 : error;
 
-            // answer a refused page load with its state's page
-            const refused = CallError.response(failure, this.#space.machine.environment.telemetry);
-
-            return ViewState.navigation(request) !== undefined
-                ? await ViewState.document(refused)
-                : refused;
+            return this.refuse(request, failure);
         }
+    }
+
+    /** Refuse a request with a failure's call error, a page load with its status alone. */
+    refuse(request: Request, failure: unknown): Response {
+        // answer a call with the error
+        const refused = CallError.response(failure, this.#space.machine.environment.telemetry);
+        if (ViewState.navigation(request) === undefined) {
+            return refused;
+        }
+
+        // leave a page load's body empty, which the browser draws
+        refused.headers.delete("content-type");
+
+        return new Response(null, refused);
     }
 
     /** Serve a routed request by its rule: a response, its views, its mount or another site. */
