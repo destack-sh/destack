@@ -52,7 +52,7 @@ export function TextCodeBlock(properties: TextBlockProperties): JSX.Element {
     const title = () => language() ?? plain();
 
     return (
-        <CodeBlock xstyle={isNew && textStyles.fading}>
+        <CodeBlock data-framed="" xstyle={isNew && textStyles.fading}>
             <CodeBlockHeader data-decoration="" contenteditable="false">
                 {/* Language picker, if the owner handles changes */}
                 <Show when={onValueChange()} fallback={<CodeBlockTitle>{title()}</CodeBlockTitle>}>

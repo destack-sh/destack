@@ -49,7 +49,7 @@ export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
     const revealed = () => (reveal.isWaiting() || reveal.isFading()) && textStyles.fading;
 
     return (
-        <div {...editing.attributes(properties.block)}>
+        <div data-framed="" {...editing.attributes(properties.block)}>
             <Table>
                 <colgroup>
                     <For each={columns()} keyed={(column) => column.id}>

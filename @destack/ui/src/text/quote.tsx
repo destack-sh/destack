@@ -67,7 +67,7 @@ export function TextCalloutBlock(properties: TextBlockProperties): JSX.Element {
     };
 
     return (
-        <div {...style.attrs(styles.callout, tint())}>
+        <div data-framed="" {...style.attrs(styles.callout, tint())}>
             {/* Icon picker, if the owner handles changes */}
             <Show when={callout().icon}>
                 {(icon) => (

@@ -9,6 +9,11 @@
         margin-block-start: var(--destack-space-2);
     }
 
+    /* space framed blocks further apart, as they have no leading around them */
+    :where([data-slot="prose"], [data-chunk]) > :where(* + [data-framed], [data-framed] + *) {
+        margin-block-start: var(--destack-space-4);
+    }
+
     :where([data-slot="prose"], [data-chunk]) > :where(* + h1, * + h2) {
         margin-block-start: var(--destack-space-6);
     }
