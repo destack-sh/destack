@@ -868,6 +868,48 @@ export function Shuffle(properties: { readonly words: readonly string[] }) {
 }
 ```
 
+### Morph an item into its next place
+
+`TransitionKey` marks what an element shows, and the element showing a key before a change morphs into the one showing it after.
+A region gives its parts one `Transition` through `TransitionContext`, so a group of panes moves as one.
+
+```tsx
+import { createSignal, For } from "@destack/view";
+import { startViewTransition, TransitionKey } from "@destack/view/motion";
+
+export function Basket(properties: { readonly fruits: readonly string[] }) {
+    const [shelf, setShelf] = createSignal(properties.fruits);
+    const [basket, setBasket] = createSignal<readonly string[]>([]);
+    let root!: HTMLDivElement;
+
+    // move a fruit from the shelf to the basket, its item morphing across
+    const pick = (fruit: string) =>
+        void startViewTransition(root, () => {
+            setShelf((all) => all.filter((each) => each !== fruit));
+            setBasket((all) => [...all, fruit]);
+        }, []);
+
+    return (
+        <div ref={root}>
+            <ul>
+                <For each={shelf()}>
+                    {(fruit) => (
+                        <li {...TransitionKey.of(() => fruit)} onClick={() => pick(fruit)}>
+                            {fruit}
+                        </li>
+                    )}
+                </For>
+            </ul>
+            <ul>
+                <For each={basket()}>
+                    {(fruit) => <li {...TransitionKey.of(() => fruit)}>{fruit}</li>}
+                </For>
+            </ul>
+        </div>
+    );
+}
+```
+
 ### Hold with a finger in a browser
 
 Set the `pointer` global to `touch` to play a scenario with a finger.
@@ -996,3 +1038,13 @@ Views, documents, fonts, images and metadata follow Next.js, on Solid 2.
 | `fetch` and server data | `useClient`, `useQuery`      | Queries stay current as the objects change.    |
 | server actions          | `client.<type>.<method>`     | Writes show at once, and settle at their home. |
 | static export           | `render: { mode: "static" }` | Hydrates only islands.                         |
+
+### View transitions
+
+Motion follows the View Transitions API, sharing elements by key as React's `ViewTransition` and Framer Motion's `layoutId` do.
+
+| Prior art                                                 | `@destack/view/motion` | Difference                                                        |
+| --------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------- |
+| `document.startViewTransition`                            | `startViewTransition`  | Runs in one element where the browser can, at the theme's timing. |
+| React's `ViewTransition` name, Framer Motion's `layoutId` | `TransitionKey`        | The last element with a key in document order shows it.           |
+| Framer Motion's `LayoutGroup`                             | `TransitionContext`    | Runs its parts' changes as one transition.                        |
