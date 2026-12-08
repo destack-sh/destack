@@ -40,6 +40,8 @@ import { useLocale } from "../page/locale.ts";
 
 /** The span attribute with the items a query's value shows, one for a value of another shape. */
 const ITEMS_ATTRIBUTE = "destack.view.items";
+/** The message of the reason a followed query stops with. */
+const STOPPED_REASON = "query is stopped: its reader built it again or went";
 /** The mark a followed query takes once the replica has it whole or goes offline. */
 const ANSWERED: unique symbol = Symbol("answered");
 
@@ -92,7 +94,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             const { plain } = built().query;
             const mount = mounted();
             const stopping = new AbortController();
-            onCleanup(() => stopping.abort());
+            onCleanup(() => stopping.abort(new DOMException(STOPPED_REASON, "AbortError")));
             const signal = AbortSignal.any([stopping.signal, mount.signal]);
             const { view } = mount.context;
 
@@ -272,7 +274,7 @@ function contextOf(
 }
 
 /** Follow one query until the signal aborts, or read it once complete in a server render. */
-async function* follow<Value>(
+export async function* follow<Value>(
     query: ObjectQuery<Value>,
     view: string,
     signal: AbortSignal,
@@ -300,7 +302,15 @@ async function* follow<Value>(
         const values = live.watch(signal);
         let isAnswered = false;
         let latest: { readonly value: Value } | undefined;
-        let next = values.next();
+
+        // read each value ahead, leaving a read its reader stopped waiting for to the abort
+        const read = () => {
+            const reading = values.next();
+            reading.catch(() => undefined);
+
+            return reading;
+        };
+        let next = read();
         try {
             // take each value, and the answer once it comes
             for (;;) {
@@ -324,7 +334,7 @@ async function* follow<Value>(
                 }
                 // show rows as they arrive, and nothing only once it is known
                 else {
-                    next = values.next();
+                    next = read();
                     latest = { value: step.value };
                     if (isAnswered || !isNone(step.value)) {
                         render(step.value);
@@ -338,8 +348,7 @@ async function* follow<Value>(
                 throw error;
             }
         } finally {
-            // drop the read the reader left, then close the query
-            next.catch(() => undefined);
+            // close the query
             await live.close();
         }
     }
