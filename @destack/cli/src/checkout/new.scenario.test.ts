@@ -84,6 +84,7 @@ test("make a package from a template", async () => {
             description: "Start a package of Example's.",
             exports: { "./package": "./src/package.ts" },
             dependencies: { "@destack/locale": "latest", "@destack/object": "latest" },
+            devDependencies: { "@destack/package": "latest" },
         },
         definition: {
             $schema: "https://destack.app/schemas/destack.json",
