@@ -107,6 +107,14 @@ export const LogPosition = Object.assign(logPositionSchema, {
             : position.epoch > other.epoch;
     },
 
+    /** Take the earliest of some positions of the same log. */
+    earliest(position: LogPosition, ...others: readonly LogPosition[]): LogPosition {
+        return others.reduce(
+            (earliest, other) => (LogPosition.isAfter(earliest, other) ? other : earliest),
+            position,
+        );
+    },
+
     /** Report whether two positions name the same place in the same log. */
     same(position: LogPosition, other: LogPosition): boolean {
         return (
