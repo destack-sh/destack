@@ -20,13 +20,22 @@ const SERVER_ERROR_STATUS = 500;
 /** The JWT type of a request object (RFC 9101 10.8). */
 export const REQUEST_OBJECT_TYPE = "oauth-authz-req+jwt";
 
-/** What a person must grant before a token carries it: the grant an installation asks, if any. */
-export const ConsentRequest = schema.object({
+/** The schema of what a person must grant before a token carries it. */
+const consentRequest = schema.object({
     /** The part of the installation's grant no live grant gives, none for a sign-in's consent. */
     authorization_details: schema.array(GrantDetail).max(1),
 });
+/** What a person must grant before a token carries it: the grant an installation asks, if any. */
+export const ConsentRequest = Object.assign(consentRequest, {
+    /** Read the grant a refused exchange asks its person for, absent for any other failure. */
+    grant(error: unknown): GrantDetail | undefined {
+        return OAuthError.is(error, "CONSENT_REQUIRED")
+            ? error.data.authorization_details[0]
+            : undefined;
+    },
+});
 /** The permissions a person must grant before a delegate's token carries them. */
-export type ConsentRequest = schema.Infer<typeof ConsentRequest>;
+export type ConsentRequest = schema.Infer<typeof consentRequest>;
 
 /** The OAuth refusals, each reason the wire code its RFC spells, transcribed in upper case. */
 export const OAuthError = defineErrorFamily(
@@ -50,7 +59,7 @@ export const OAuthError = defineErrorFamily(
             TOKEN_TYPE_INVALID: {},
 
             // required
-            CONSENT_REQUIRED: { data: ConsentRequest },
+            CONSENT_REQUIRED: { data: consentRequest },
             LOGIN_REQUIRED: {},
 
             // unauthenticated
