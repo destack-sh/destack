@@ -833,9 +833,19 @@ export class ObjectStore {
         start: CompileStart,
     ): void {
         // compare the declared types by reference with the previous catalog's
-        const isChanged =
-            previous === undefined ||
-            previous.references.symmetricDifference(catalog.references).size > 0;
+        const earlier: ReadonlySet<string> = previous?.references ?? new Set();
+        const added = [...catalog.references.difference(earlier)];
+        const removed = [...earlier.difference(catalog.references)];
+        const isChanged = previous === undefined || added.length + removed.length > 0;
+
+        // log a change of the declared types, with the types added and removed
+        if (added.length + removed.length > 0) {
+            this.#instruments.log.info("destack.object.catalog.changed", {
+                "destack.object.catalog.cause": cause,
+                "destack.object.catalog.added": added,
+                "destack.object.catalog.removed": removed,
+            });
+        }
 
         // record it as a span over its time
         this.#instruments.span.record(
