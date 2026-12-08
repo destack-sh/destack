@@ -1,4 +1,5 @@
 import { present, schema, Uuid } from "@destack/schema";
+import { SeverityNumber } from "@opentelemetry/api";
 import { expect, test, refusal } from "@destack/test";
 import { LONGEST_DELAY, Random, type ServerSocket, type Socket, Crypto } from "../index.ts";
 import {
@@ -151,28 +152,33 @@ test("log unfinished work", async () => {
     simulation.logUnfinished();
     span.end();
 
-    // expect one warn record listing the span, its host time left out
+    // expect the warn record with its counts, then the span's own record in the span's trace
+    const context = span.spanContext();
     const records = simulation.telemetry.logs.map((record) => ({
         name: record.eventName,
-        severity: record.severityText,
-        attributes: schema
-            .unknown()
-            .parse(
-                JSON.parse(
-                    JSON.stringify(record.attributes).replaceAll(
-                        / running \d+ ms/gu,
-                        " running N ms",
-                    ),
-                ),
-            ),
+        severity: record.severityNumber,
+        span: record.spanContext?.spanId,
+        attributes: { ...record.attributes, duration_ms: undefined },
     }));
     expect(records).toEqual([
         {
             name: "destack.simulation.unfinished",
-            severity: undefined,
+            severity: SeverityNumber.WARN,
+            span: undefined,
             attributes: {
-                "destack.simulation.pending": [],
-                "destack.simulation.running": ['note.read {"step":3} running N ms'],
+                "destack.simulation.pending.count": 0,
+                "destack.simulation.running.count": 1,
+                duration_ms: undefined,
+            },
+        },
+        {
+            name: "destack.simulation.span.running",
+            severity: SeverityNumber.WARN,
+            span: context.spanId,
+            attributes: {
+                step: 3,
+                "destack.simulation.span.name": "note.read",
+                duration_ms: undefined,
             },
         },
     ]);

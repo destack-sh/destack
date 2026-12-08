@@ -8,7 +8,7 @@ import { SimulatedTelemetry } from "../telemetry/simulated.ts";
 import { STATE_ATTRIBUTE } from "../telemetry/state.ts";
 import { type ProcessOptions, SimulatedProcess } from "../process/simulated.ts";
 import { SimulatedClock } from "../clock/simulated.ts";
-import { SeverityNumber } from "@opentelemetry/api";
+import { type LogRecord, ROOT_CONTEXT, SeverityNumber, trace } from "@opentelemetry/api";
 import { SIMULATION_SCOPE, SITES_VARIABLE, SimulatedScheduler } from "../scheduler/simulated.ts";
 import { SimulatedNetwork } from "../network/simulated.ts";
 import type { SimulationBridge, SimulationFiles, SimulationRuntime } from "./runtime.ts";
@@ -520,13 +520,9 @@ export class Simulation {
     /** Release the nodes' locks, stop the world's loop, remove its files and stop its telemetry. */
     async #dispose(): Promise<void> {
         // record the waits and work it stops mid-way, which a test that timed out abandoned
-        const waits = this.waiting().map((site) => `wait ${site}`);
-        const pending = [...waits, ...this.scheduler.pending()];
-        if (pending.length > 0) {
-            this.telemetry.loggers.getLogger(SIMULATION_SCOPE).emit({
-                eventName: `${SIMULATION_SCOPE}.abandoned`,
-                timestamp: this.clock.now(),
-                attributes: { [STATE_ATTRIBUTE]: "world", "destack.simulation.pending": pending },
+        if (this.#waits.size > 0 || this.scheduler.inFlight > 0) {
+            this.#logInFlight("abandoned", SeverityNumber.INFO, {
+                attributes: { [STATE_ATTRIBUTE]: "world" },
             });
         }
 
@@ -752,15 +748,7 @@ export class Simulation {
     #warnStalled(signal: AbortSignal, stall: () => string): void {
         // record the stall
         const timer = setTimeout(() => {
-            const at = this.clock.now();
-            this.telemetry.loggers.getLogger(SIMULATION_SCOPE).emit({
-                eventName: `${SIMULATION_SCOPE}.stalled`,
-                timestamp: at,
-                observedTimestamp: at,
-                severityNumber: SeverityNumber.WARN,
-                body: stall(),
-                attributes: this.#inFlight(),
-            });
+            this.#logInFlight("stalled", SeverityNumber.WARN, { body: stall() });
         }, STALL_TIMEOUT);
 
         // clear it once work comes
@@ -769,22 +757,71 @@ export class Simulation {
 
     /** Log the unfinished work at warn: the pending work and the running spans. */
     logUnfinished(): void {
-        const at = this.clock.now();
-        this.telemetry.loggers.getLogger(SIMULATION_SCOPE).emit({
-            eventName: `${SIMULATION_SCOPE}.unfinished`,
-            timestamp: at,
-            observedTimestamp: at,
-            severityNumber: SeverityNumber.WARN,
-            attributes: this.#inFlight(),
-        });
+        this.#logInFlight("unfinished", SeverityNumber.WARN);
     }
 
-    /** List the pending work and the running spans. */
-    #inFlight(): Record<string, string[]> {
-        return {
-            [`${SIMULATION_SCOPE}.pending`]: this.scheduler.pending(),
-            [`${SIMULATION_SCOPE}.running`]: this.telemetry.running(),
-        };
+    /** Log an event of the world, then one record per wait, work in flight and running span. */
+    #logInFlight(
+        event: string,
+        severityNumber: SeverityNumber,
+        record: Pick<LogRecord, "body" | "exception" | "attributes"> = {},
+    ): void {
+        // log the event with the counts of what is in flight
+        const at = this.clock.now();
+        const logger = this.telemetry.loggers.getLogger(SIMULATION_SCOPE);
+        const waits = this.waiting();
+        const pending = this.scheduler.pendingAttributes();
+        const running = this.telemetry.running();
+        logger.emit({
+            ...record,
+            eventName: `${SIMULATION_SCOPE}.${event}`,
+            timestamp: at,
+            observedTimestamp: at,
+            severityNumber,
+            attributes: {
+                ...record.attributes,
+                [`${SIMULATION_SCOPE}.pending.count`]: waits.length + pending.length,
+                [`${SIMULATION_SCOPE}.running.count`]: running.length,
+            },
+        });
+
+        // log each wait on the world with where it began
+        for (const site of waits) {
+            logger.emit({
+                eventName: `${SIMULATION_SCOPE}.wait.pending`,
+                timestamp: at,
+                observedTimestamp: at,
+                severityNumber,
+                attributes: { "code.stacktrace": site },
+            });
+        }
+
+        // log each work in flight with what it is, whether it settled and where it began
+        for (const attributes of pending) {
+            logger.emit({
+                eventName: `${SIMULATION_SCOPE}.work.pending`,
+                timestamp: at,
+                observedTimestamp: at,
+                severityNumber,
+                attributes,
+            });
+        }
+
+        // log each running span in its own trace, with its attributes and its host time so far
+        for (const { span, elapsed } of running) {
+            logger.emit({
+                eventName: `${SIMULATION_SCOPE}.span.running`,
+                timestamp: at,
+                observedTimestamp: at,
+                severityNumber,
+                context: trace.setSpan(ROOT_CONTEXT, span),
+                attributes: {
+                    ...span.attributes,
+                    [`${SIMULATION_SCOPE}.span.name`]: span.name,
+                    duration_ms: elapsed,
+                },
+            });
+        }
     }
 
     /** Wait for the world's next idle point: nothing left to do before its next timer. */
@@ -966,15 +1003,7 @@ export class Simulation {
             }
         } catch (error) {
             // record the failure with the work in flight into the world's telemetry
-            const at = this.clock.now();
-            this.telemetry.loggers.getLogger(SIMULATION_SCOPE).emit({
-                eventName: `${SIMULATION_SCOPE}.failure`,
-                timestamp: at,
-                observedTimestamp: at,
-                severityNumber: SeverityNumber.ERROR,
-                exception: error,
-                attributes: this.#inFlight(),
-            });
+            this.#logInFlight("failure", SeverityNumber.ERROR, { exception: error });
 
             // fail the clock's waits, the idle waits and the jump with the loop, keeping the failure
             const failed = this.clock.fail(error) + this.scheduler.fail(error);
@@ -1068,7 +1097,10 @@ export class Simulation {
                     const realCount = scheduler.real;
                     const shortCount = scheduler.running.short;
                     throw new Error(
-                        `work stayed in flight for ${stalled} ms without settling, ${runningCount} of ${realCount} real work running (${shortCount} short):\n${this.scheduler.pending().join("\n")}`,
+                        `work stayed in flight for ${stalled} ms without settling, ${runningCount} of ${realCount} real work running (${shortCount} short):\n${this.scheduler
+                            .pending()
+
+                            .join("\n")}`,
                     );
                 }
 
@@ -1077,14 +1109,18 @@ export class Simulation {
                     scheduler.inFlight > 0 && scheduler.real === 0 && clock.next !== undefined;
                 if (isWaitingOnTime && stalled >= stallTimeout) {
                     throw new Error(
-                        `the world's work waits on simulated time, which cannot move while it is in flight:\n${this.scheduler.pending().join("\n")}`,
+                        `the world's work waits on simulated time, which cannot move while it is in flight:\n${this.scheduler
+                            .pending()
+
+                            .join("\n")}`,
                     );
                 }
 
                 // refuse the world's own work spinning between completions without moving time, listing its call sites
                 busy += scheduler.real === 0 ? 1 : 0;
                 if (busy >= livelockTurns) {
-                    const sites = [...(await this.#busy()), ...this.scheduler.pending()];
+                    const pending = this.scheduler.pending();
+                    const sites = [...(await this.#busy()), ...pending];
                     throw new Error(
                         `the simulation kept busy for ${busy} turns without moving time:\n${sites.join("\n")}`,
                     );

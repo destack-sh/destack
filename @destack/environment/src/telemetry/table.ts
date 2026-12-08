@@ -152,17 +152,14 @@ export class SpanTable implements SpanProcessor {
         return this.#indexes.get(spanId);
     }
 
-    /** List the running spans, oldest first, with their attributes and host time so far. */
-    running(): string[] {
-        // label each span by its name and attributes, with the host time since its start
+    /** List the running spans, oldest first, each with its host time so far in milliseconds. */
+    running(): { readonly span: Span; readonly elapsed: number }[] {
         const now = SpanTable.#now();
 
-        return [...this.#running.values()].map(({ span, start }) => {
-            const { name, attributes } = span;
-            const elapsed = Math.round(now - start);
-
-            return `${name} ${JSON.stringify(attributes)} running ${elapsed} ms`;
-        });
+        return [...this.#running.values()].map(({ span, start }) => ({
+            span,
+            elapsed: Math.round(now - start),
+        }));
     }
 
     /** Flush nothing, as the spans stay in memory. */

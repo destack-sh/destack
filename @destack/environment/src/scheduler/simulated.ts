@@ -297,6 +297,15 @@ export class SimulatedScheduler implements Scheduler {
         );
     }
 
+    /** List the work in flight as a log record's attributes: its kind, settling and call sites. */
+    pendingAttributes(): Record<string, string | boolean>[] {
+        return [...this.#flights].map(({ kind, began, isSettled }) => ({
+            [`${SIMULATION_SCOPE}.kind`]: kind,
+            [`${SIMULATION_SCOPE}.settled`]: isSettled,
+            "code.stacktrace": SimulatedScheduler.#site(began),
+        }));
+    }
+
     /** The work in flight. */
     get inFlight(): number {
         return this.#flights.size;

@@ -13,7 +13,7 @@ import {
     MetricReader,
     type ResourceMetrics,
 } from "@opentelemetry/sdk-metrics";
-import { type ReadableSpan, TracerProvider } from "@opentelemetry/sdk-trace";
+import { type ReadableSpan, type Span, TracerProvider } from "@opentelemetry/sdk-trace";
 import type { ContextManager, TextMapPropagator } from "@opentelemetry/api";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
@@ -235,8 +235,8 @@ export class SimulatedTelemetry implements Telemetry {
         return SimulatedTelemetry.#busy(this.#hostTimes());
     }
 
-    /** List the running spans, oldest first, with their attributes and host time so far. */
-    running(): string[] {
+    /** List the running spans, oldest first, each with its host time so far in milliseconds. */
+    running(): { readonly span: Span; readonly elapsed: number }[] {
         return this.#spans.running();
     }
 
