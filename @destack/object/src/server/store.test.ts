@@ -1755,6 +1755,9 @@ const addressesPackage = definePackage(
 /** The module an app's editor view mounts. */
 const EDITOR_ENTRY = "browser/editor.js";
 
+/** The module of the editor view's client render. */
+const EDITOR_MODULE = "browser/editor-module.js";
+
 /** Serve an app installed under a name, whose build compiles an editor of memos at a screen. */
 async function editorApp(
     name: string,
@@ -1778,10 +1781,15 @@ async function editorApp(
         categories: [...categories],
         audience: "person" as const,
         packages: [],
-        render: { mode: "client" as const, module: "browser/editor-module.js" },
+        render: { mode: "client" as const, module: EDITOR_MODULE },
     };
     const build = await MemoryBuild.of(version, [], environment.crypto, {
-        files: new Map([[EDITOR_ENTRY, new TextEncoder().encode("export {};\n")]]),
+        files: new Map(
+            [EDITOR_ENTRY, EDITOR_MODULE].map((path) => [
+                path,
+                new TextEncoder().encode("export {};\n"),
+            ]),
+        ),
         outputs: {
             browser: {
                 runtime: "browser",
