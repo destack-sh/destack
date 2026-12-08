@@ -85,10 +85,10 @@ export type StackSuppliedOf<Object extends ObjectType> =
 export type StackTarget = ObjectType | "object" | "subject";
 
 /** The key of the target an input field's schema declares. */
-const TARGET: unique symbol = Symbol("target");
+const TARGET_KEY = "~target";
 
 /** The target an input field's schema declares, resolved on first read. */
-class StackTargetTag<Target extends StackTarget> {
+export class StackTargetTag<Target extends StackTarget> {
     /** Resolve the target, a type once its module has loaded. */
     readonly resolve: () => StackTarget;
     /** The target's type, as declarations read it. */
@@ -106,15 +106,15 @@ export const StackTarget = {
     on<Input extends schema.Schema, const Target extends StackTarget>(
         input: Input,
         target: () => Target,
-    ): Input & { readonly [TARGET]: StackTargetTag<Target> } {
-        return Object.assign(input.clone(), { [TARGET]: new StackTargetTag(target) });
+    ): Input & { readonly "~target": StackTargetTag<Target> } {
+        return Object.assign(input.clone(), { [TARGET_KEY]: new StackTargetTag(target) });
     },
 
     /** Read what a schema declares its values refer to, through optional and nullable wrappers. */
     of(input: schema.Schema): StackTarget | undefined {
         // read the tag the schema carries, or the schema it wraps, none for an untagged one
         const tag: unknown =
-            Reflect.get(input, TARGET) ?? Reflect.get(schema.unwrap(input), TARGET);
+            Reflect.get(input, TARGET_KEY) ?? Reflect.get(schema.unwrap(input), TARGET_KEY);
 
         return tag instanceof StackTargetTag ? tag.resolve() : undefined;
     },
