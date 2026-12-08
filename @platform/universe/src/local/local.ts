@@ -262,11 +262,8 @@ export class LocalUniverse {
 
         // serve the stage until a signal, rolling it onto each distribution a publish writes
         while (!signal.aborted) {
-            // build the checkout at the distribution's version
-            await using build = await PlatformBuild.build(CHECKOUT, environment, {
-                version: await this.#version(),
-            });
-            await using stage = await this.#stage(build, definition, custody, mail);
+            // start the stage on the distribution
+            await using stage = await this.#stage(definition, custody, mail);
 
             // set a fresh stage up, then wait until every machine serves
             await this.#setUp(signal);
@@ -291,7 +288,6 @@ export class LocalUniverse {
 
     /** Start the universe, its machines and this computer's machine on the distribution. */
     async #stage(
-        build: PlatformBuild,
         definition: UniverseDefinition,
         custody: Custody,
         mail: LocalTransport,
@@ -300,8 +296,8 @@ export class LocalUniverse {
         await using stack = new AsyncDisposableStack();
         stack.use(
             this.stage.runtime === "bun"
-                ? await this.#startBun(build, definition, custody, mail)
-                : await this.#startWorkerd(build, definition, custody, mail),
+                ? await this.#startBun(definition, custody, mail)
+                : await this.#startWorkerd(definition, custody, mail),
         );
 
         // start this computer's machine against the universe
@@ -583,7 +579,6 @@ export class LocalUniverse {
 
     /** Start the universe and the managed machines on Bun in this process. */
     async #startBun(
-        build: PlatformBuild,
         definition: UniverseDefinition,
         custody: Custody,
         mail: LocalTransport,
@@ -723,13 +718,17 @@ export class LocalUniverse {
 
     /** Start the universe and managed machines as Workers under workerd, as production does. */
     async #startWorkerd(
-        build: PlatformBuild,
         definition: UniverseDefinition,
         custody: Custody,
         mail: LocalTransport,
     ): Promise<AsyncDisposableStack> {
-        // serve the universe's files from a local bucket over S3
+        // build the checkout at the distribution's version, which the Workers bundle and ship
         const { deployment, environment } = this;
+        await using build = await PlatformBuild.build(CHECKOUT, environment, {
+            version: await this.#version(),
+        });
+
+        // serve the universe's files from a local bucket over S3
         await using stack = new AsyncDisposableStack();
         const directory = join(this.stage.directory, WORKERD_DIRECTORY);
         const files = stack.use(
