@@ -27,6 +27,8 @@ const MACHINE_NAME_LENGTH = 37;
 
 /** Whether a machine hosts new work, drains its existing work, or refuses work. */
 const MACHINE_STATUSES = ["enabled", "draining", "disabled"] as const;
+/** Whether a machine hosts new work, drains its existing work, or refuses work. */
+export type MachineStatus = (typeof MACHINE_STATUSES)[number];
 
 /** The columns only a self-hosted machine has. */
 const SELF_COLUMNS = ["platform", "architecture", "model"] as const;
