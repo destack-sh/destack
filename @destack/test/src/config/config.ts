@@ -2,7 +2,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as vitest from "vitest/config";
 import type { TestProjectInlineConfiguration, ViteUserConfig } from "vitest/config";
-import type { Plugin, PluginOption } from "vite";
+import { type Plugin, type PluginOption, searchForWorkspaceRoot } from "vite";
 import { modulePlugin } from "@destack/package/vite";
 import { ModuleTransformer } from "@destack/package/transform";
 import {
@@ -461,6 +461,7 @@ export function defineConfiguration(
         plugins: [
             modulePlugin(new ModuleTransformer(environment, { source })),
             cachePlugin(source, environment),
+            linkPlugin(environment),
             watchdog.plugin(),
             ...(rest.plugins ?? []).map(withoutServer),
         ],
@@ -628,6 +629,24 @@ function cachePlugin(source: Version, environment: Environment<"files" | "proces
         },
         configureVitest({ defineCacheKeyGenerator }) {
             defineCacheKeyGenerator(() => present(fingerprint, "the definitions' fingerprint"));
+        },
+    };
+}
+
+/** Let a DOM test's server read the workspaces of the packages a package links. */
+function linkPlugin(environment: Environment<"files" | "process">): Plugin {
+    return {
+        name: "destack-linked-packages",
+        async config(configuration) {
+            // take the package's own workspace, as Vite does, then each linked package's
+            const root = configuration.root ?? environment.process.workingDirectory;
+            const packages = await linked(root, environment.files);
+            const real = await Promise.all(
+                packages.map(async (path) => await environment.files.realPath(path)),
+            );
+            const roots = [root, ...real].map((path) => searchForWorkspaceRoot(path));
+
+            return { server: { fs: { allow: [...new Set(roots)] } } };
         },
     };
 }
