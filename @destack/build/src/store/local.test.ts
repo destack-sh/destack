@@ -1,7 +1,6 @@
-import { TEST_START, testSimulationOptions } from "@destack/test/world";
+import { TEST_START } from "@destack/test/world";
 import type { Crypto } from "@destack/environment";
 import { dirname, join } from "node:path";
-import { Simulation } from "@destack/environment/simulation";
 import { PackageVersion, type PackageRole } from "@destack/package";
 import {
     BuildReader,
@@ -118,7 +117,7 @@ function entryOf(reader: BuildReader, manifest: Digest) {
 
 test("reopen one store", async () => {
     // store a blob, then reopen the store, as a process of another toolchain does
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -148,7 +147,7 @@ test("reopen one store", async () => {
 
 test("evict laid-out trees with their builds", async () => {
     // store two builds a minute apart, and lay out the older one's tree
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const directory = await environment.files.makeTemporaryDirectory("test-stores-");
     await using store = await LocalBuildStore.open(directory, environment);
@@ -178,7 +177,7 @@ test("evict laid-out trees with their builds", async () => {
 
 test("release every lease when nothing may stay", async () => {
     // store three files leased until three different days
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const directory = await environment.files.makeTemporaryDirectory("test-stores-");
     await using store = await LocalBuildStore.open(directory, environment);
@@ -205,7 +204,7 @@ test("release every lease when nothing may stay", async () => {
 
 test("place stored and layered files", async () => {
     // store a blob, and layer a build another store wrote to a distribution over the same store
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -255,7 +254,7 @@ test("place stored and layered files", async () => {
 
 test("keep copied-up images", async () => {
     // lay out an image whose build comes only from a layer
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -298,7 +297,7 @@ test("keep copied-up images", async () => {
 
 test("keep attached files once their layer is gone", async () => {
     // lay out a build's files in a layer
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -355,7 +354,7 @@ test("keep attached files once their layer is gone", async () => {
 
 test("keep images of owned builds once their layer is gone", async () => {
     // lay out an image whose build comes only from a layer
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -393,7 +392,7 @@ test("keep images of owned builds once their layer is gone", async () => {
 
 test("keep overlay images while mounted", async () => {
     // put an image whose build a store has only through its layer
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -428,7 +427,7 @@ test("keep overlay images while mounted", async () => {
 
 test("pull the outputs a runtime loads once a layer is gone", async () => {
     // layer an image of an application beside a library it never imports
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -476,7 +475,7 @@ test("pull the outputs a runtime loads once a layer is gone", async () => {
 
 test("pull partial layers whole", async () => {
     // layer a release with a Bun output for the cloud, in a store whose own blobs have none of it
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -528,7 +527,7 @@ test("pull partial layers whole", async () => {
 
 test("ship a cloud layer's served files alone", async () => {
     // write a release with a static site, a module, an asset and a public file in its browser output
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -611,7 +610,7 @@ test("ship a cloud layer's served files alone", async () => {
 
 test("rewrite a layer's missing blobs alone", async () => {
     // write a computer layer of one release
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -658,7 +657,7 @@ test("rewrite a layer's missing blobs alone", async () => {
 
 test("read cloud layers by digest", async () => {
     // write a cloud layer of a release whose build has a Bun output
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -714,7 +713,7 @@ test("read cloud layers by digest", async () => {
 
 test("link closures only", async () => {
     // store an app requiring a library it runs with
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     await using store = await LocalBuildStore.temporary(environment);
@@ -769,7 +768,7 @@ test("link closures only", async () => {
 
 test("move trees after links", async () => {
     // record each tree the store moves into its trees
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const base = simulation.environment("test");
     const moved: string[] = [];
     const rename = async (from: string, to: string) => {
@@ -821,7 +820,7 @@ test("move trees after links", async () => {
 
 test("leave builtins out of runs", async () => {
     // store an app importing a library and a builtin
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { crypto } = environment;
     await using store = await LocalBuildStore.temporary(environment);
@@ -848,7 +847,7 @@ test("leave builtins out of runs", async () => {
 
 test("reopen realized trees in a moved store", async () => {
     // realize an app's tree in a store
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const parent = await files.realPath(await files.makeTemporaryDirectory("test-stores-"));
@@ -876,7 +875,7 @@ test("reopen realized trees in a moved store", async () => {
 
 test("open a realized tree from its record alone", async () => {
     // realize an app's tree, then open it again
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.realPath(await files.makeTemporaryDirectory("test-store-"));
@@ -898,7 +897,7 @@ test("open a realized tree from its record alone", async () => {
 
 test("keep realized trees across a prune", async () => {
     // realize an app's tree, then prune the store
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
     const directory = await files.realPath(await files.makeTemporaryDirectory("test-store-"));
@@ -918,7 +917,7 @@ test("keep realized trees across a prune", async () => {
 
 test("share between opens", async () => {
     // open the store twice at once, as two test processes do
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -941,7 +940,7 @@ test("share between opens", async () => {
 
 test("retain during concurrent opens", async () => {
     // put the files of a build in flight, as a compiler stores them before the manifest
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -967,7 +966,7 @@ test("retain during concurrent opens", async () => {
 
 test("delete dead processes' temp dirs", async () => {
     // write in a live store's temporary directory, and leave one behind as an ended process does
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -990,7 +989,7 @@ test("delete dead processes' temp dirs", async () => {
 
 test("delete imageless temp dirs", async () => {
     // leave a directory without an image behind
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -1006,7 +1005,7 @@ test("delete imageless temp dirs", async () => {
 
 test("remove temp dirs on close", async () => {
     // write in the temporary directory, then close the store
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -1023,7 +1022,7 @@ test("remove temp dirs on close", async () => {
 
 test("finish placements before close", async () => {
     // stage a root in the temporary directory, then close the store while it places
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -1046,7 +1045,7 @@ test("finish placements before close", async () => {
 
 test("collect unrooted builds weekly", async () => {
     // store a rooted build and an unrooted one with its tree
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -1087,7 +1086,7 @@ test("collect unrooted builds weekly", async () => {
 
 test("collect cached layers and their blobs", async () => {
     // store a rooted build and an unrooted one, each in a cached layer of its own
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -1132,7 +1131,7 @@ test("collect cached layers and their blobs", async () => {
 
 test("retain recently used builds", async () => {
     // store an unrooted build, and use it six days later
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("test-stores-");
@@ -1171,7 +1170,7 @@ test("retain recently used builds", async () => {
 
 test("renew builds after views", async () => {
     // store an unrooted build, and use it six days later through a view another node opens
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const directory = await environment.files.makeTemporaryDirectory("test-stores-");
     const { clock } = simulation;
@@ -1203,8 +1202,7 @@ test("renew builds after views", async () => {
 test("refuse empty cache directories", async () => {
     // run in a world whose cache directory variable is empty
     const host = testHost();
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
+    const simulation = testSimulation({
         seed: 1,
         start: TEST_START,
         host: host.host,

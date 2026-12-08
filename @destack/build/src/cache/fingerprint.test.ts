@@ -1,11 +1,9 @@
-import { Simulation } from "@destack/environment/simulation";
 import { Install } from "@destack/update";
 import { expect, test } from "@destack/test";
 import { CompilerFingerprint } from "./fingerprint.ts";
 import { testSimulation } from "../test/world.ts";
 import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
-import { testSimulationOptions } from "@destack/test/world";
 
 /** The resources of a release's application, beside its helpers. */
 const RESOURCES = "/Applications/Destack.app/Contents/Resources";
@@ -16,8 +14,7 @@ const SCRIPT = "/$bunfs/root/destack";
 /** Identify a release compiler by its runtime build, its bundle and its toolchain manifest. */
 async function identify(revision: string, bundle: string, manifest: string): Promise<string> {
     // start a release's compiler process on the runtime build, its bundle written in place in memory
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
+    const simulation = testSimulation({
         seed: 1,
         start: 0,
         files: "memory",
@@ -76,7 +73,7 @@ async function writeFiles(
 
 test("list loaded npm releases", async () => {
     // write an application importing a module and a linked workspace library, which imports an npm release
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const root = await files.realPath(await files.makeTemporaryDirectory("destack-closure-"));
