@@ -100,7 +100,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             : schema.string().parse(nth(Claim.values(claimed), 0));
     }
 
-    /** Find the account claiming an object's identifier, none for an object no account claims. */
+    /** Find the account claiming an object's identifier, absent for an unclaimed object. */
     async owner(type: ObjectType, id: string): Promise<Identifier<"account"> | undefined> {
         const claims = ClaimLookup.of(this.snapshot.read(claimTable));
         const found = await Claim.lookup(type, claims, "id", [id]);
