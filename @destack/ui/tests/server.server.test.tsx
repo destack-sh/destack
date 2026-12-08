@@ -205,6 +205,7 @@ test("render every scenario to strings", async () => {
                     open: ActionHost.closed,
                     scope: SPACE,
                     person: PERSON,
+                    installation: "installation-1",
                 },
                 new AbortController().signal,
             );

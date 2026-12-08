@@ -154,6 +154,7 @@ test("find and open objects by search", async () => {
             clients: new Map([[BOARD, client]]),
             scope: BOARD,
             person: PERSON,
+            installation: "installation-1",
         },
         attaching.signal,
     );
