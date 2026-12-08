@@ -88,14 +88,22 @@ Host: relay.eu.destack.space
 
 The token renews through the session at 80% of its lifetime, with a `PUT` to the tunnel URL.
 
-| Step                                                     | What it carries                                                             |
-| -------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `GET /.well-known/oauth-protected-resource/tunnel`       | the relay's RFC 9728 `resource`, whose package the token is for             |
-| WebSocket to the tunnel URL                              | the subprotocols `destack.tunnel` and `destack.bearer.<token in base64url>` |
-| the text messages `ping` and `pong`                      | the machine's liveness probe each heartbeat, and the relay's answer         |
-| `PUT` to the tunnel URL with a bearer token, on a stream | a renewal, answered with `{ name, lapsesAt }`                               |
-| binary messages                                          | the session's frames                                                        |
-| a stream whose head is a WebSocket upgrade               | the socket's messages as unmasked RFC 6455 frames, by RFC 8441              |
+| Step                                                     | What it carries                                                                              |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `GET /.well-known/oauth-protected-resource/tunnel`       | the relay's RFC 9728 `resource`, whose package the token is for                              |
+| WebSocket to the tunnel URL                              | the subprotocols `destack.tunnel.session.<number>` and `destack.bearer.<token in base64url>` |
+| the text messages `ping` and `pong`                      | the machine's liveness probe each heartbeat, and the relay's answer                          |
+| `PUT` to the tunnel URL with a bearer token, on a stream | a renewal, answered with `{ name, lapsesAt }`                                                |
+| binary messages                                          | the session's frames                                                                         |
+| a stream whose head is a WebSocket upgrade               | the socket's messages as unmasked RFC 6455 frames, by RFC 8441                               |
+
+#### Formats
+
+A machine offers the [format](../schema#format) of the tunnel as a subprotocol, and the relay selects it or refuses the upgrade.
+
+| Format                   | Declared as      | What it covers                                                           | What another number does                       |
+| ------------------------ | ---------------- | ------------------------------------------------------------------------ | ---------------------------------------------- |
+| `destack.tunnel.session` | `SESSION_FORMAT` | the frames, the heads, the liveness texts, the renewal and its handshake | the relay refuses with `tunnel is unavailable` |
 
 ### Sessions
 

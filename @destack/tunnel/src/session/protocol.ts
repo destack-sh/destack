@@ -1,8 +1,8 @@
 import { BearerProtocol, type WebSocketUpgrade } from "@destack/environment";
-import { schema } from "@destack/schema";
+import { Format, type FormatToken, schema } from "@destack/schema";
 
-/** The WebSocket subprotocol of a machine's tunnel, the only one the relay answers with. */
-export const TUNNEL_PROTOCOL = "destack.tunnel";
+/** The format of a machine's tunnel, offered and selected as a WebSocket subprotocol. */
+export const SESSION_FORMAT = new Format("@destack/tunnel", "session", { current: 1, oldest: 1 });
 
 /** The text message a machine probes its tunnel's liveness with. */
 export const PING_MESSAGE = "ping";
@@ -12,16 +12,19 @@ export const PONG_MESSAGE = "pong";
 
 /** The subprotocols a machine opens its tunnel with. */
 export const TunnelProtocol = {
-    /** List the tunnel protocol and the bearer token a machine offers. */
+    /** List the tunnel format and the bearer token a machine offers. */
     offer(token: string): string[] {
-        return [TUNNEL_PROTOCOL, BearerProtocol.write(token)];
+        return [SESSION_FORMAT.token, BearerProtocol.write(token)];
     },
 
-    /** Read the bearer token an upgrade offers beside the tunnel protocol. */
+    /** Select the tunnel format among an upgrade's offers, refusing one without it. */
+    select(upgrade: WebSocketUpgrade): FormatToken {
+        return SESSION_FORMAT.select(upgrade.protocols);
+    },
+
+    /** Read the bearer token an upgrade offers. */
     token(upgrade: WebSocketUpgrade): string | undefined {
-        return upgrade.protocols.includes(TUNNEL_PROTOCOL)
-            ? BearerProtocol.read(upgrade.request.headers)
-            : undefined;
+        return BearerProtocol.read(upgrade.request.headers);
     },
 };
 

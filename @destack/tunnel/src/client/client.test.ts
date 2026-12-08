@@ -10,7 +10,7 @@ import {
     FrameType,
     Head,
     PING_MESSAGE,
-    TUNNEL_PROTOCOL,
+    SESSION_FORMAT,
 } from "../session/index.ts";
 import { PackageId } from "@destack/package";
 import { TUNNEL_METADATA_PATH, TunnelClient, type TunnelStatus } from "./client.ts";
@@ -65,7 +65,7 @@ function silentRelay(simulation: Simulation) {
 
             return {
                 attachment: connection,
-                headers: { "sec-websocket-protocol": TUNNEL_PROTOCOL },
+                headers: { "sec-websocket-protocol": SESSION_FORMAT.token },
             };
         },
         websocket: {
@@ -97,7 +97,7 @@ function answeringRelay(simulation: Simulation, dropped = 0) {
 
             return {
                 attachment: undefined,
-                headers: { "sec-websocket-protocol": TUNNEL_PROTOCOL },
+                headers: { "sec-websocket-protocol": SESSION_FORMAT.token },
             };
         },
         websocket: {
@@ -139,7 +139,7 @@ function forwardingRelay(simulation: Simulation) {
         fetch: (request) =>
             metadata(request) ?? {
                 attachment: undefined,
-                headers: { "sec-websocket-protocol": TUNNEL_PROTOCOL },
+                headers: { "sec-websocket-protocol": SESSION_FORMAT.token },
             },
         websocket: {
             message: (socket, message) => {
@@ -322,12 +322,12 @@ test("drop silent relays", async () => {
     expect([relay.connections, telemetry.records(), statuses]).toEqual([
         [
             {
-                protocols: `${TUNNEL_PROTOCOL}, destack.bearer.dG9rZW4`,
+                protocols: `${SESSION_FORMAT.token}, destack.bearer.dG9rZW4`,
                 messages: [ping, PING_MESSAGE],
                 closed: WebSocketClosure.normal,
             },
             {
-                protocols: `${TUNNEL_PROTOCOL}, destack.bearer.dG9rZW4`,
+                protocols: `${SESSION_FORMAT.token}, destack.bearer.dG9rZW4`,
                 messages: [ping],
                 closed: WebSocketClosure.normal,
             },
