@@ -149,10 +149,16 @@ export class Health {
             }
 
             // read the status and reason of a refusal
-            const [status = "", ...reason] = body.split(": ");
-            const state = { status: HealthStatus.parse(status), reason: reason.join(": ") };
+            const [line = ""] = body.split("\n");
+            const [named = "", ...reason] = line.split(": ");
+            const status = HealthStatus.safeParse(named);
+            if (!status.success) {
+                throw new TypeError(
+                    `probe answer is invalid: status ${answered.status} with '${line}'`,
+                );
+            }
 
-            return { state, pause };
+            return { state: { status: status.data, reason: reason.join(": ") }, pause };
         } catch (error) {
             // read a server that does not listen yet as starting
             if (!Failure.isUnavailable(error)) {
@@ -169,11 +175,18 @@ export class Health {
         return Health.probe(request, this.#state.value);
     }
 
+    /** Report whether a request asks a liveness or readiness probe. */
+    static isProbe(request: Request): boolean {
+        const path = new URL(request.url).pathname;
+
+        return path === "/livez" || path === "/readyz";
+    }
+
     /** Answer liveness and readiness probes for a state. */
     static probe(request: Request, state: HealthState): Response | undefined {
         // match the probe paths
         const path = new URL(request.url).pathname;
-        if (path !== "/livez" && path !== "/readyz") {
+        if (!Health.isProbe(request)) {
             return;
         }
 

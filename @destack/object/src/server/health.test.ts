@@ -147,6 +147,20 @@ test("poll a server until it is up", async () => {
     });
 });
 
+test("refuse an answer that is no probe's", async () => {
+    // answer as a router that knows no probe does
+    const clock = { now: () => 0, sleep: async () => undefined };
+    const polled = Health.poll(
+        async () => new Response('{"code":"NOT_FOUND"}', { status: 404 }),
+        clock,
+        1000,
+    );
+
+    await expect(polled).rejects.toThrow(
+        new TypeError(`probe answer is invalid: status 404 with '{"code":"NOT_FOUND"}'`),
+    );
+});
+
 /** Probe a server's readiness, as its status and its Retry-After. */
 function answer(readiness: Health) {
     const answered = readiness.probe(new Request("https://test.local/readyz"));
