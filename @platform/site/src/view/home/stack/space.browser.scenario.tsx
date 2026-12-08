@@ -7,6 +7,9 @@ import { viewInteraction } from "@destack/view/scenario";
 import { type App, appOf, SpaceBrowser } from "./space";
 import { Story, StoryContext } from "./story";
 
+/** How far the scrolled welcome page turns, in CSS pixels: past its first two sections. */
+const SCROLLED = 720;
+
 /** Draw your space at a figure's size, an app shown, its story told from the scenario's today. */
 function Figure(properties: { app: App }) {
     // tell the story from the scenario's clock
@@ -32,6 +35,25 @@ export const pages = defineScenario({
     render: () => <Figure app={appOf("Pages")} />,
     parameters: {},
     when: [{ wait: 300 }],
+});
+
+/** Scroll the welcome page in Pages down to its kinds of software and moving in. */
+export const pagesScrolled = defineScenario({
+    of: SpaceBrowser,
+    interaction: viewInteraction,
+    name: "pagesScrolled",
+    description: t`Scroll the welcome page in Pages down to its kinds of software and moving in.`,
+    layout: "padded",
+    render: () => <Figure app={appOf("Pages")} />,
+    parameters: {},
+    when: [
+        { pointerMove: { role: "heading", name: "Welcome to your Destack" } },
+        {
+            wheel: { deltaY: SCROLLED },
+            then: [{ count: { role: "heading", name: "Move in" }, is: 1 }],
+        },
+        { wait: 300 },
+    ],
 });
 
 /** Show Tasks in your space. */
@@ -78,18 +100,6 @@ export const calendar = defineScenario({
     description: t`Show Calendar in your space.`,
     layout: "padded",
     render: () => <Figure app={appOf("Calendar")} />,
-    parameters: {},
-    when: [{ wait: 300 }],
-});
-
-/** Show Canvas in your space. */
-export const canvas = defineScenario({
-    of: SpaceBrowser,
-    interaction: viewInteraction,
-    name: "canvas",
-    description: t`Show Canvas in your space.`,
-    layout: "padded",
-    render: () => <Figure app={appOf("Canvas")} />,
     parameters: {},
     when: [{ wait: 300 }],
 });

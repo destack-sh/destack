@@ -1,5 +1,4 @@
 import type { IconDrawing } from "@destack/icon";
-import at from "@destack/icon/phosphor/at";
 import calendarBlank from "@destack/icon/phosphor/calendar-blank";
 import calendarCheck from "@destack/icon/phosphor/calendar-check";
 import calendarDot from "@destack/icon/phosphor/calendar-dot";
@@ -11,31 +10,25 @@ import checkCircle from "@destack/icon/phosphor/check-circle";
 import circleDashed from "@destack/icon/phosphor/circle-dashed";
 import circleHalf from "@destack/icon/phosphor/circle-half";
 import circleHalfTilt from "@destack/icon/phosphor/circle-half-tilt";
-import cloud from "@destack/icon/phosphor/cloud";
-import envelopeSimple from "@destack/icon/phosphor/envelope-simple";
+import dotsThree from "@destack/icon/phosphor/dots-three";
 import funnelSimple from "@destack/icon/phosphor/funnel-simple";
 import hash from "@destack/icon/phosphor/hash";
 import magnifyingGlass from "@destack/icon/phosphor/magnifying-glass";
 import metronome from "@destack/icon/phosphor/metronome";
 import musicNotes from "@destack/icon/phosphor/music-notes";
-import pianoKeys from "@destack/icon/phosphor/piano-keys";
-import paperclip from "@destack/icon/phosphor/paperclip";
 import pencilSimple from "@destack/icon/phosphor/pencil-simple";
 import plus from "@destack/icon/phosphor/plus";
-import shareNetwork from "@destack/icon/phosphor/share-network";
 import slidersHorizontal from "@destack/icon/phosphor/sliders-horizontal";
-import tag from "@destack/icon/phosphor/tag";
-import user from "@destack/icon/phosphor/user";
 import userCircle from "@destack/icon/phosphor/user-circle";
+import { Markdown } from "@destack/object/markdown";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, radius, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { Avatar, AvatarFallback } from "@destack/ui/avatar";
 import { Badge } from "@destack/ui/badge";
 import { Button } from "@destack/ui/button";
-import { Checkbox } from "@destack/ui/checkbox";
 import { EventCalendar, EventCalendarBody, EventCalendarTime } from "@destack/ui/event-calendar";
 import { Icon } from "@destack/ui/icon";
 import {
@@ -45,41 +38,52 @@ import {
     MessageContent,
     MessageHeader,
 } from "@destack/ui/message";
-import { PageTitle } from "@destack/ui/page";
+import { Glyph } from "@destack/ui/glyph";
+import { Page, PageDescription, PageHeader, PageIcon, PageMain, PageTitle } from "@destack/ui/page";
+import { Stack } from "@destack/ui/stack";
+import { Text } from "@destack/ui/text";
 import { Show, type JSX } from "@destack/view";
+import { Card, CardDescription, CardHeader, CardTitle } from "@destack/ui/card";
+import { barY, Chart, defineChart } from "@destack/ui/chart";
+import { scaleBand } from "@destack/ui/chart/scales/band";
+import { scaleLinear } from "@destack/ui/chart/scales/linear";
+import {
+    Composer,
+    ComposerFooter,
+    ComposerFrame,
+    ComposerInput,
+    ComposerSubmit,
+} from "@destack/ui/composer";
+import { FileItem } from "@destack/ui/file-item";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@destack/ui/item";
+import { Progress, ProgressRange, ProgressTrack } from "@destack/ui/progress";
+import { Tabs, TabsList, TabsTrigger } from "@destack/ui/tabs";
+import { ViewBar, ViewBarActions } from "@destack/ui/view-bar";
+import { swatches } from "@destack/theme/swatch";
 import { AgentAvatar } from "../figure/agent";
 import { AppHeader } from "../figure/app";
 import {
-    board,
     ines,
     messages,
-    moveIn,
     pieces,
     type PieceState,
     practice,
+    type Task,
     type TaskState,
     useStory,
     wallTimeOf,
     week,
+    welcome,
+    letter,
 } from "./story";
+
+/** The welcome page's rich text, read from its Markdown, its callout waving in orange. */
+const WELCOME = Markdown.parse(welcome).map((block) =>
+    block.type === "callout" ? { ...block, value: { icon: "👋", color: "orange" } } : block,
+);
 
 /** A view narrower than a laptop's window, which then drops its asides. */
 const NARROW = "@container (max-width: 639px)";
-
-/** Where your space runs on the welcome page: its head, then each place and what runs there. */
-const WHERE: readonly (readonly string[])[] = [
-    ["Where", "What runs there"],
-    ["Destack cloud", "your space, always on"],
-    ["This laptop", "a local copy, also offline"],
-    ["Your own server", "one command away"],
-];
-
-/** The kinds of software on the welcome page: durable or ephemeral, pre-made or custom. */
-const KINDS: readonly (readonly string[])[] = [
-    ["", "Pre-made", "Custom"],
-    ["Durable", "docs and tasks", "your custom tools, like Piano"],
-    ["Ephemeral", "a poll, a booking page", "an artifact your agent makes"],
-];
 
 /** The time the calendar opens on, so the first events of the day show at the top. */
 const DAY_START = "08:30";
@@ -88,11 +92,16 @@ const DAY_START = "08:30";
 const HOUR_HEIGHT = "2.75rem";
 
 /** Each task state's name and icon, in the order the list groups them. */
-const TASK_STATES: readonly (readonly [state: TaskState, name: string, icon: IconDrawing])[] = [
-    ["started", "Started", circleHalf],
-    ["review", "In review", circleHalfTilt],
-    ["todo", "Todo", circleDashed],
-    ["done", "Done", checkCircle],
+const TASK_STATES: readonly (readonly [
+    state: TaskState,
+    name: string,
+    icon: IconDrawing,
+    hue: Hue | null,
+])[] = [
+    ["started", "Started", circleHalf, "yellow"],
+    ["review", "In review", circleHalfTilt, "blue"],
+    ["todo", "Todo", circleDashed, null],
+    ["done", "Done", checkCircle, "green"],
 ];
 
 /** Each piece state's name and badge colour. */
@@ -108,145 +117,48 @@ const NEXT_FREE = present(
     "free block",
 );
 
+/** The height of the practice chart in pixels, about a third of the figure's view. */
+const CHART_HEIGHT = 96;
+
+/** Ines's mail about phase 2, as rich text. */
+const LETTER = Markdown.parse(letter);
+
+/** The file Ines attached to her mail. */
+const ATTACHMENT = new File([new Uint8Array(184_320)], "booking-notes.pdf", {
+    type: "application/pdf",
+});
+
 /** The priority icons tasks cycle through, from urgent to low. */
 const PRIORITIES: readonly IconDrawing[] = [cellSignalHigh, cellSignalMedium, cellSignalLow];
 
-/** Draw Pages on your welcome page: what Destack is, its three promises, then moving in. */
+/** Draw Pages on your welcome page: its icon, title and description, then its rich text. */
 export function Pages() {
     return (
         <View
-            title="Home › Welcome"
+            trail={["Pages", "Welcome"]}
             actions={
-                <>
-                    <span
-                        data-xray="Messaging"
-                        {...style.attrs(text.xs, styles.quiet, styles.wide)}
-                    >
-                        Edited just now
-                    </span>
-                    <Tool icon={shareNetwork} label="Share" />
-                </>
+                <Button size="sm" variant="ghost" isIconOnly aria-label="Actions">
+                    <Icon icon={dotsThree} />
+                </Button>
             }
         >
-            <article data-xray="Database" {...style.attrs(styles.document)}>
-                {/* head: title and properties */}
-                <header {...style.attrs(styles.pageHead)}>
-                    <PageTitle>Welcome to your Destack</PageTitle>
-                    <dl {...style.attrs(text.sm, styles.properties, styles.pageProperties)}>
-                        <dt {...style.attrs(styles.quiet, styles.inline)}>
-                            <Icon icon={user} />
-                            Owner
-                        </dt>
-                        <dd {...style.attrs(styles.value)}>
-                            <Person initial="F" hue="cyan" />
-                            Florian
-                        </dd>
-                        <dt {...style.attrs(styles.quiet, styles.inline)}>
-                            <Icon icon={cloud} />
-                            Runs on
-                        </dt>
-                        <dd data-xray="Hosting" {...style.attrs(styles.value)}>
-                            Destack cloud
-                        </dd>
-                        <dt {...style.attrs(styles.quiet, styles.inline)}>
-                            <Icon icon={tag} />
-                            Tags
-                        </dt>
-                        <dd {...style.attrs(styles.value)}>
-                            <Badge variant="soft" color="orange">
-                                start here
-                            </Badge>
-                        </dd>
-                    </dl>
-                </header>
+            <Page>
+                <PageMain data-xray="Database">
+                    <Stack space="6">
+                        {/* head: icon, title and description */}
+                        <PageHeader>
+                            <PageIcon>
+                                <Glyph glyph={{ emoji: "🏡" }} size="lg" />
+                            </PageIcon>
+                            <PageTitle>Welcome to your Destack</PageTitle>
+                            <PageDescription>What Destack is, and how to move in.</PageDescription>
+                        </PageHeader>
 
-                {/* what Destack is */}
-                <aside {...style.attrs(text.sm, styles.callout)}>
-                    <span aria-hidden="true">👋</span>
-                    <span>
-                        Destack is an <b>open-source software engine</b> for general purpose apps,
-                        just like Unity and Unreal are engines for games.
-                    </span>
-                </aside>
-                <p {...style.attrs(text.base, styles.prose)}>
-                    Think <b>GitHub + NPM + Convex + Vercel + Sentry in one</b>, with all the boring
-                    decisions already made: auth, migrations, multiplayer, permissions, workflows,
-                    telemetry, testing.
-                </p>
-
-                {/* build */}
-                <section {...style.attrs(styles.block)}>
-                    <h2 {...style.attrs(text.lg, styles.heading)}>
-                        Build first-class custom software
-                    </h2>
-                    <p {...style.attrs(text.base, styles.prose)}>
-                        With your AI, in a standardised pipeline. Piano started as one prompt.
-                    </p>
-                    <span data-xray="Code" {...style.attrs(text.sm, styles.embed)}>
-                        <Icon icon={pianoKeys} />
-                        <b>Piano</b>
-                        <span {...style.attrs(styles.quiet)}>
-                            made by you · {pieces.length} pieces
-                        </span>
-                    </span>
-                </section>
-
-                {/* integrate */}
-                <section {...style.attrs(styles.block)}>
-                    <h2 {...style.attrs(text.lg, styles.heading)}>Integrate every app and agent</h2>
-                    <p {...style.attrs(text.base, styles.prose)}>
-                        One account, one database, no walls. Ines's mail, task and channel are the
-                        same objects in every app:{" "}
-                        <span data-xray="Messaging" {...style.attrs(text.sm, styles.mention)}>
-                            <Icon icon={envelopeSimple} />
-                            Re: Phase 2
-                        </span>{" "}
-                        <span {...style.attrs(text.sm, styles.mention)}>
-                            <Icon icon={circleHalf} />
-                            T-14
-                        </span>{" "}
-                        <span data-xray="Messaging" {...style.attrs(text.sm, styles.mention)}>
-                            <Icon icon={hash} />
-                            ines-booking
-                        </span>
-                    </p>
-                </section>
-
-                {/* control */}
-                <section {...style.attrs(styles.block)}>
-                    <h2 {...style.attrs(text.lg, styles.heading)}>Control your whole stack</h2>
-                    <p {...style.attrs(text.base, styles.prose)}>
-                        Your data, your context, your machine.
-                    </p>
-                    <Table rows={WHERE} />
-                </section>
-
-                {/* the kinds of software it holds */}
-                <section {...style.attrs(styles.block)}>
-                    <h2 {...style.attrs(text.lg, styles.heading)}>Every kind of software</h2>
-                    <p {...style.attrs(text.base, styles.prose)}>
-                        The platform core for building malleable software, and standard apps for
-                        common use cases.
-                    </p>
-                    <Table rows={KINDS} />
-                </section>
-
-                {/* moving in */}
-                <section {...style.attrs(styles.block)}>
-                    <h2 {...style.attrs(text.lg, styles.heading)}>Move in</h2>
-                    <p {...style.attrs(text.base, styles.prose)}>
-                        Moving in to your Destack is a single prompt.
-                    </p>
-                    <ul {...style.attrs(styles.checklist)}>
-                        {moveIn.map(([step, isDone]) => (
-                            <li {...style.attrs(text.base, styles.check)}>
-                                <Checkbox checked={isDone} aria-label={step} />
-                                <span {...style.attrs(isDone && styles.struck)}>{step}</span>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            </article>
+                        {/* body: the page's rich text */}
+                        <Text blocks={WELCOME} />
+                    </Stack>
+                </PageMain>
+            </Page>
         </View>
     );
 }
@@ -258,9 +170,9 @@ export function Tasks() {
 
     return (
         <View
-            title="Tasks"
+            trail={["Tasks"]}
             bar={
-                <ViewBar
+                <ListBar
                     tabs={[
                         [userCircle, "My tasks"],
                         [circleHalf, "Active"],
@@ -271,14 +183,14 @@ export function Tasks() {
                         <>
                             <Tool icon={funnelSimple} label="Filter" />
                             <Tool icon={slidersHorizontal} label="Display" />
-                            <Primary icon={plus} label="New task" />
+                            <Tool icon={plus} label="New task" />
                         </>
                     }
                 />
             }
         >
             <div data-xray="Database" {...style.attrs(styles.list)}>
-                {TASK_STATES.map(([taskState, name, icon]) => {
+                {TASK_STATES.map(([taskState, name, icon, hue]) => {
                     // list the state's tasks under its heading
                     const tasks = story().tasks.filter((task) => task[2] === taskState);
 
@@ -286,9 +198,15 @@ export function Tasks() {
                         <Show when={tasks.length > 0}>
                             <div {...style.attrs(text.sm, styles.group)}>
                                 <Icon icon={caretDown} xstyle={styles.quiet} />
-                                <Icon icon={icon} />
+                                <Icon
+                                    icon={icon}
+                                    xstyle={
+                                        hue === null ? styles.quiet : styles.hue(swatches[hue].mark)
+                                    }
+                                />
                                 <b>{name}</b>
                                 <span {...style.attrs(styles.quiet)}>{tasks.length}</span>
+                                <Icon icon={plus} xstyle={[styles.quiet, styles.end]} />
                             </div>
                             {tasks.map((task, index) => (
                                 <TaskRow task={task} index={index} />
@@ -309,65 +227,62 @@ export function Mail(properties: { isChanged: boolean }) {
 
     return (
         <View
-            title="Inbox"
+            trail={["Mail", "Inbox"]}
             actions={
                 <>
                     <Tool icon={magnifyingGlass} label="Search" />
-                    <Primary icon={pencilSimple} label="Compose" />
+                    <Tool icon={pencilSimple} label="Compose" />
                 </>
             }
         >
             <div {...style.attrs(styles.mail)}>
                 {/* inbox */}
-                <div data-xray="Messaging" {...style.attrs(styles.inbox)}>
+                <ItemGroup data-xray="Messaging" xstyle={styles.inbox}>
                     {story().mails.map(([sender, subject, preview, time, isUnread], index) => (
-                        <div {...style.attrs(text.sm, styles.mailRow, index === 0 && styles.on)}>
-                            <span {...style.attrs(styles.mailHead)}>
-                                <b {...style.attrs(isUnread ? styles.strong : styles.quiet)}>
-                                    {sender}
-                                </b>
-                                <span {...style.attrs(text.xs, styles.quiet)}>{time}</span>
-                            </span>
-                            <span {...style.attrs(styles.clip)}>{subject}</span>
-                            <span {...style.attrs(text.xs, styles.quiet, styles.clip)}>
-                                {preview}
-                            </span>
-                        </div>
+                        <Item size="xs" variant={index === 0 ? "muted" : "default"}>
+                            <ItemContent>
+                                <ItemTitle xstyle={styles.mailHead}>
+                                    <span {...style.attrs(!isUnread && styles.quiet)}>
+                                        {sender}
+                                    </span>
+                                    <span {...style.attrs(text.xs, styles.quiet)}>{time}</span>
+                                </ItemTitle>
+                                <ItemDescription>
+                                    {subject} · {preview}
+                                </ItemDescription>
+                            </ItemContent>
+                        </Item>
                     ))}
-                </div>
+                </ItemGroup>
 
                 {/* her thread, her person card on top once your agent adds it */}
-                <article {...style.attrs(styles.thread)}>
-                    <Show when={properties.isChanged}>
-                        <aside {...style.attrs(text.sm, styles.card)}>
-                            <Person initial="I" hue={ines.hue} />
-                            <span {...style.attrs(styles.cardName)}>
-                                <b>{ines.name}</b>
-                                <span {...style.attrs(text.xs, styles.quiet)}>{ines.relation}</span>
-                            </span>
-                            <span {...style.attrs(styles.cardFacts)}>
-                                <span {...style.attrs(text.xs, styles.quiet)}>Last</span>
-                                <span>Call · {story().label(0)}</span>
-                                <span {...style.attrs(text.xs, styles.quiet)}>Next</span>
-                                <span>Review · {story().label(2)}</span>
-                            </span>
-                        </aside>
-                    </Show>
-                    <h2 {...style.attrs(text.xl, styles.heading)}>{thread()[1]}</h2>
-                    <span {...style.attrs(text.sm, styles.inline)}>
-                        <Person initial="I" hue={ines.hue} />
-                        <b>{thread()[0]}</b>
-                        <span {...style.attrs(styles.quiet)}>to you · {thread()[3]}</span>
-                    </span>
-                    <p {...style.attrs(text.base, styles.prose)}>
-                        Hi Florian, {thread()[2]} I'd also like to talk about taking cards at
-                        booking, half my clients ask for it.
-                    </p>
-                    <span {...style.attrs(text.sm, styles.inline, styles.quiet)}>
-                        <Icon icon={paperclip} />
-                        booking-notes.pdf
-                    </span>
-                </article>
+                <Page>
+                    <PageMain>
+                        <Stack space="6">
+                            <Show when={properties.isChanged}>
+                                <Card size="sm">
+                                    <CardHeader>
+                                        <CardTitle>{ines.name}</CardTitle>
+                                        <CardDescription>
+                                            {ines.relation} · next review {story().label(2)}
+                                        </CardDescription>
+                                    </CardHeader>
+                                </Card>
+                            </Show>
+                            <PageHeader>
+                                <PageTitle>{thread()[1]}</PageTitle>
+                                <PageDescription>
+                                    <span {...style.attrs(styles.inline)}>
+                                        <Person initial="I" hue={ines.hue} />
+                                        {thread()[0]} to you · {thread()[3]}
+                                    </span>
+                                </PageDescription>
+                            </PageHeader>
+                            <Text blocks={LETTER} />
+                            <FileItem file={ATTACHMENT} size="sm" />
+                        </Stack>
+                    </PageMain>
+                </Page>
             </div>
         </View>
     );
@@ -377,12 +292,13 @@ export function Mail(properties: { isChanged: boolean }) {
 export function Chat() {
     return (
         <View
-            title={
+            trail={[
+                "Chat",
                 <span {...style.attrs(styles.inline)}>
                     <Icon icon={hash} />
                     ines-booking
-                </span>
-            }
+                </span>,
+            ]}
             actions={<Tool icon={magnifyingGlass} label="Search" />}
         >
             <div {...style.attrs(styles.chat)}>
@@ -405,20 +321,21 @@ export function Chat() {
                                     <MessageAuthor>{author}</MessageAuthor>
                                     <span {...style.attrs(text.xs, styles.quiet)}>{time}</span>
                                 </MessageHeader>
-                                <div {...style.attrs(text.sm)}>{line}</div>
+                                <Text blocks={Markdown.parse(line)} />
                             </MessageContent>
                         </Message>
                     ))}
                 </div>
 
                 {/* composer */}
-                <div {...style.attrs(text.sm, styles.composer)}>
-                    <span {...style.attrs(styles.quiet)}>Message #ines-booking</span>
-                    <span {...style.attrs(styles.end, styles.quiet)}>
-                        <Icon icon={at} />
-                        <Icon icon={paperclip} />
-                    </span>
-                </div>
+                <Composer xstyle={styles.composer}>
+                    <ComposerFrame>
+                        <ComposerInput placeholder="Message #ines-booking" />
+                        <ComposerFooter>
+                            <ComposerSubmit />
+                        </ComposerFooter>
+                    </ComposerFrame>
+                </Composer>
             </div>
         </View>
     );
@@ -431,17 +348,17 @@ export function Calendar() {
 
     return (
         <View
-            title="Calendar"
+            trail={["Calendar"]}
             actions={
                 <>
                     <Tool icon={calendarDot} label="Today" />
-                    <Primary icon={plus} label="New event" />
+                    <Tool icon={plus} label="New event" />
                 </>
             }
         >
             <Show when={story()} keyed>
                 {(current) => (
-                    <div data-xray="Jobs" {...style.attrs(styles.calendar)}>
+                    <div data-xray="Jobs" {...style.attrs(styles.fill)}>
                         <EventCalendar
                             events={current.events}
                             defaultView="week"
@@ -463,47 +380,15 @@ export function Calendar() {
     );
 }
 
-/** Draw Canvas on your week's board: a column of notes for each part of the week. */
-export function Canvas() {
-    // read the task a note links to
-    const story = useStory();
-    const titleOf = (note: string) => story().tasks.find(([id]) => id === note)?.[1] ?? note;
-
-    return (
-        <View title="Boards › This week" actions={<Primary icon={plus} label="New note" />}>
-            <div data-xray="Database" {...style.attrs(styles.canvas)}>
-                {board.map(([column, notes]) => (
-                    <section {...style.attrs(styles.column)}>
-                        <div {...style.attrs(text.sm, styles.group)}>
-                            <b>{column}</b>
-                            <span {...style.attrs(styles.quiet)}>{notes.length}</span>
-                        </div>
-                        {notes.map((note) => (
-                            <div {...style.attrs(text.sm, styles.note)}>
-                                {titleOf(note)}
-                                {note.startsWith("T-") ? (
-                                    <span {...style.attrs(text.xs, styles.quiet)}>{note}</span>
-                                ) : undefined}
-                            </div>
-                        ))}
-                    </section>
-                ))}
-            </div>
-        </View>
-    );
-}
-
 /** Draw Piano, the app you made: your pieces, your practice, and your teacher's notes. */
 export function Piano() {
     // read the week, and the minutes practised in it
     const story = useStory();
     const minutes = practice.reduce((sum, each) => sum + each, 0);
-    const longest = Math.max(...practice);
-    const next = NEXT_FREE;
 
     return (
         <View
-            title={<span data-xray="Code">Piano</span>}
+            trail={[<span data-xray="Code">Piano</span>]}
             actions={
                 <>
                     <span
@@ -514,7 +399,7 @@ export function Piano() {
                         <span {...style.attrs(styles.wide)}>Anna can see this</span>
                     </span>
                     <span data-xray="Jobs">
-                        <Primary icon={calendarCheck} label="Book practice" />
+                        <Tool icon={calendarCheck} label="Book practice" />
                     </span>
                 </>
             }
@@ -528,18 +413,28 @@ export function Piano() {
                         {Math.floor(minutes / 60)}h {minutes % 60}m this week
                     </span>
                 </div>
-                <div data-xray="Analytics" {...style.attrs(styles.chart)}>
-                    {practice.map((each) => (
-                        <span
-                            {...style.attributes(
-                                [styles.chartBar, each === 0 && styles.chartRest],
-                                {
-                                    height: `${Math.max(each / longest, 0.04) * 100}%`,
-                                },
-                            )}
-                        />
-                    ))}
-                </div>
+                <Chart
+                    data-xray="Analytics"
+                    label="Minutes practised on each of the last seven days"
+                    height={CHART_HEIGHT}
+                    definition={defineChart({
+                        marks: [
+                            barY(
+                                practice.map((practised, index) => ({
+                                    day: story().label(index - practice.length + 1, {
+                                        weekday: "short",
+                                    }),
+                                    minutes: practised,
+                                })),
+                                { x: "day", y: "minutes", radius: { end: 4 } },
+                            ),
+                        ],
+                        scales: {
+                            x: { scale: () => scaleBand().padding(0.4) },
+                            y: { scale: scaleLinear, nice: true },
+                        },
+                    })}
+                />
 
                 {/* the pieces, and how far along each is */}
                 <div {...style.attrs(text.sm, styles.group)}>
@@ -554,9 +449,16 @@ export function Piano() {
                                 {title} <span {...style.attrs(styles.quiet)}>{composer}</span>
                             </span>
                             <span {...style.attrs(styles.meta)}>
-                                <span {...style.attrs(text.xs, styles.quiet, styles.wide)}>
-                                    bar {bars} of {total}
-                                </span>
+                                <Progress
+                                    value={bars}
+                                    max={total}
+                                    aria-label={`${title}: bar ${bars} of ${total}`}
+                                    xstyle={[styles.progress, styles.wide]}
+                                >
+                                    <ProgressTrack>
+                                        <ProgressRange />
+                                    </ProgressTrack>
+                                </Progress>
                                 <Badge variant="soft" color={PIECE_STATES[pieceState][1]}>
                                     {PIECE_STATES[pieceState][0]}
                                 </Badge>
@@ -569,8 +471,8 @@ export function Piano() {
                 <div data-xray="Jobs" data-source="Calendar" {...style.attrs(text.sm, styles.row)}>
                     <Icon icon={calendarBlank} />
                     <span {...style.attrs(styles.title)}>
-                        Next practice {story().label(next[0], { weekday: "long" })},{" "}
-                        {wallTimeOf(next[1])} – {wallTimeOf(next[2])}
+                        Next practice {story().label(NEXT_FREE[0], { weekday: "long" })},{" "}
+                        {wallTimeOf(NEXT_FREE[1])} – {wallTimeOf(NEXT_FREE[2])}
                     </span>
                 </div>
 
@@ -587,38 +489,51 @@ export function Piano() {
     );
 }
 
-/** Draw an app's view: its header bar, its view bar when it has one, then its content. */
+/** Draw an app's view: its header, its view bar when it has one, then its content. */
 function View(properties: {
-    title: JSX.Element;
+    trail: readonly JSX.Element[];
     actions?: JSX.Element;
     bar?: JSX.Element;
     children: JSX.Element;
 }) {
     return (
-        <article inert {...style.attrs(text.sm, styles.view)}>
-            <AppHeader title={properties.title}>{properties.actions}</AppHeader>
-            {properties.bar}
-            <div {...style.attrs(styles.body)}>{properties.children}</div>
+        <article {...style.attrs(text.sm, styles.view)}>
+            {/* header and bar, still */}
+            <div inert>
+                <AppHeader trail={properties.trail}>{properties.actions}</AppHeader>
+                {properties.bar}
+            </div>
+
+            {/* content, scrolled by the body around it as it ignores the pointer */}
+            <div {...style.attrs(styles.body)}>
+                <div inert {...style.attrs(styles.content)}>
+                    {properties.children}
+                </div>
+            </div>
         </article>
     );
 }
 
 /** Draw a list's view bar: its saved views as tabs, then its actions. */
-function ViewBar(properties: {
+function ListBar(properties: {
     tabs: readonly (readonly [icon: IconDrawing, name: string])[];
     active: string;
     actions: JSX.Element;
 }) {
     return (
-        <div {...style.attrs(styles.bar)}>
-            {properties.tabs.map(([icon, name]) => (
-                <Button size="sm" variant={name === properties.active ? "secondary" : "ghost"}>
-                    <Icon icon={icon} />
-                    {name}
-                </Button>
-            ))}
-            <span {...style.attrs(styles.end)}>{properties.actions}</span>
-        </div>
+        <ViewBar>
+            <Tabs defaultValue={properties.active}>
+                <TabsList aria-label="Views">
+                    {properties.tabs.map(([icon, name]) => (
+                        <TabsTrigger value={name}>
+                            <Icon icon={icon} />
+                            {name}
+                        </TabsTrigger>
+                    ))}
+                </TabsList>
+            </Tabs>
+            <ViewBarActions>{properties.actions}</ViewBarActions>
+        </ViewBar>
     );
 }
 
@@ -632,49 +547,15 @@ function Tool(properties: { icon: IconDrawing; label: string }) {
     );
 }
 
-/** Draw a table in a page: its first row as the head, each row's first cell as its name. */
-function Table(properties: { rows: readonly (readonly string[])[] }) {
-    return (
-        <div role="table" {...style.attrs(text.sm, styles.table)}>
-            {properties.rows.map((row, index) => (
-                <div
-                    role="row"
-                    style={{ "grid-template-columns": `repeat(${row.length}, minmax(0, 1fr))` }}
-                    {...style.attrs(styles.tableRow, index === 0 && styles.tableHead)}
-                >
-                    {row.map((cell, column) => (
-                        <span role="cell" {...style.attrs(column === 0 && styles.tableName)}>
-                            {cell}
-                        </span>
-                    ))}
-                </div>
-            ))}
-        </div>
-    );
-}
-
-/** Draw an app's main action: its icon and name, solid in the accent. */
-function Primary(properties: { icon: IconDrawing; label: string }) {
-    return (
-        <Button size="sm">
-            <Icon icon={properties.icon} />
-            {properties.label}
-        </Button>
-    );
-}
-
-/** Draw a task as a list row: its priority, key, state and title, then its due day and owner. */
-function TaskRow(properties: {
-    task: readonly [string, string, TaskState, string, Hue, number];
-    index: number;
-}) {
+/** Draw a task as a list row: priority, key, state, title, project, due day and owner. */
+function TaskRow(properties: { task: Task; index: number }) {
     // read the task's state icon and due day
     const story = useStory();
-    const [id, title, taskState, owner, hue, due] = properties.task;
-    const stateIcon = present(
+    const [id, title, taskState, owner, hue, due, project] = properties.task;
+    const [, , stateIcon, stateHue] = present(
         TASK_STATES.find(([candidate]) => candidate === taskState),
         `task state ${taskState}`,
-    )[2];
+    );
 
     return (
         <div {...style.attrs(text.sm, styles.row)}>
@@ -683,11 +564,17 @@ function TaskRow(properties: {
                 xstyle={styles.quiet}
             />
             <span {...style.attrs(text.xs, styles.quiet, styles.key)}>{id}</span>
-            <Icon icon={stateIcon} />
-            <span {...style.attrs(styles.title, taskState === "done" && styles.struck)}>
-                {title}
-            </span>
+            <Icon
+                icon={stateIcon}
+                xstyle={stateHue === null ? styles.quiet : styles.hue(swatches[stateHue].mark)}
+            />
+            <span {...style.attrs(styles.title)}>{title}</span>
             <span {...style.attrs(styles.meta)}>
+                <Show when={project}>
+                    {(name) => (
+                        <span {...style.attrs(text.xs, styles.quiet, styles.wide)}>{name()}</span>
+                    )}
+                </Show>
                 <span {...style.attrs(text.xs, styles.quiet)}>{story().label(due)}</span>
                 {owner === "A" ? (
                     <AgentAvatar size="small" />
@@ -723,22 +610,15 @@ const styles = style.create({
     body: {
         flexGrow: 1,
         minHeight: 0,
-        overflow: "hidden",
+        overflowY: "auto",
+        scrollbarWidth: "thin",
     },
-    bar: {
-        alignItems: "center",
-        borderBlockEndColor: color.border,
-        borderBlockEndStyle: "solid",
-        borderBlockEndWidth: stroke.border,
+    content: {
         display: "flex",
-        gap: "0.25rem",
-        paddingBlock: "0.375rem",
-        paddingInline: "0.5rem",
+        flexDirection: "column",
+        minHeight: "100%",
     },
     end: {
-        alignItems: "center",
-        display: "flex",
-        gap: "0.25rem",
         marginInlineStart: "auto",
     },
     inline: {
@@ -749,134 +629,12 @@ const styles = style.create({
     quiet: {
         color: color.mutedForeground,
     },
-    strong: {
-        fontWeight: 600,
+    progress: {
+        width: "6rem",
     },
-    struck: {
-        color: color.mutedForeground,
-        textDecorationLine: "line-through",
-    },
-    clip: {
-        minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-    },
-    heading: {
-        fontWeight: 600,
-        margin: 0,
-    },
-
-    // pages
-    document: {
-        alignContent: "start",
-        display: "grid",
-        gap: "1.75rem",
-        paddingBlock: "1.75rem",
-        paddingInline: { default: "2.5rem", [NARROW]: "1.5rem" },
-    },
-    checklist: {
-        display: "grid",
-        gap: "0.5rem",
-        listStyleType: "none",
-        margin: 0,
-        padding: 0,
-    },
-    check: {
-        alignItems: "center",
-        display: "flex",
-        gap: "0.625rem",
-    },
-    properties: {
-        alignItems: "center",
-        columnGap: "1rem",
-        display: "grid",
-        gridTemplateColumns: "auto minmax(0, 1fr)",
-        margin: 0,
-        rowGap: "0.75rem",
-    },
-    pageProperties: {
-        columnGap: "2rem",
-        gridAutoRows: "2rem",
-        rowGap: 0,
-    },
-    pageHead: {
-        display: "grid",
-        gap: "0.75rem",
-    },
-    prose: {
-        margin: 0,
-    },
-    block: {
-        display: "grid",
-        gap: "0.5rem",
-    },
-    mention: {
-        alignItems: "center",
-        backgroundColor: color.muted,
-        borderRadius: radius["2"],
-        display: "inline-flex",
-        gap: "0.25rem",
-        paddingBlock: "0.0625rem",
-        paddingInline: "0.375rem",
-        verticalAlign: "baseline",
-    },
-    embed: {
-        alignItems: "center",
-        borderColor: color.border,
-        borderRadius: radius["2"],
-        borderStyle: "solid",
-        borderWidth: stroke.border,
-        display: "flex",
-        gap: "0.5rem",
-        height: "2.75rem",
-        paddingInline: "0.75rem",
-    },
-    callout: {
-        alignItems: "start",
-        backgroundColor: swatch.accentTint,
-        borderRadius: radius["3"],
-        color: swatch.accentTintText,
-        display: "flex",
-        gap: "0.625rem",
-        paddingBlock: "0.75rem",
-        paddingInline: "0.875rem",
-    },
-    table: {
-        borderColor: color.border,
-        borderRadius: radius["2"],
-        borderStyle: "solid",
-        borderWidth: stroke.border,
-        display: "grid",
-        overflow: "hidden",
-    },
-    tableRow: {
-        alignItems: "center",
-        borderBlockStartColor: color.border,
-        borderBlockStartStyle: "solid",
-        borderBlockStartWidth: { default: stroke.border, ":first-child": 0 },
-        display: "grid",
-        gap: "1rem",
-        height: "2.25rem",
-        paddingInline: "0.75rem",
-    },
-    tableHead: {
-        backgroundColor: color.muted,
-        color: color.mutedForeground,
-        fontWeight: 500,
-    },
-    tableName: {
-        fontWeight: 500,
-    },
-    flush: {
-        marginInline: "-0.75rem",
-    },
-    value: {
-        alignItems: "center",
-        display: "flex",
-        gap: "0.5rem",
-        margin: 0,
-    },
+    hue: (mark: string) => ({
+        color: mark,
+    }),
 
     // lists
     list: {
@@ -925,24 +683,6 @@ const styles = style.create({
     wide: {
         display: { default: "inline", [NARROW]: "none" },
     },
-    chart: {
-        alignItems: "end",
-        display: "grid",
-        gap: "0.5rem",
-        gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
-        height: "5rem",
-        justifyItems: "center",
-        paddingBlock: "0.75rem",
-        paddingInline: "0.75rem",
-    },
-    chartBar: {
-        backgroundColor: swatch.accentSolid,
-        borderRadius: radius["1"],
-        width: "1.25rem",
-    },
-    chartRest: {
-        backgroundColor: color.border,
-    },
 
     // mail
     mail: {
@@ -951,7 +691,7 @@ const styles = style.create({
             default: "13rem minmax(0, 1fr)",
             [NARROW]: "minmax(0, 1fr)",
         },
-        height: "100%",
+        flexGrow: 1,
     },
     inbox: {
         alignContent: "start",
@@ -959,110 +699,38 @@ const styles = style.create({
         borderInlineEndStyle: "solid",
         borderInlineEndWidth: stroke.border,
         display: { default: "grid", [NARROW]: "none" },
-        gap: "0.125rem",
-        padding: "0.5rem",
-    },
-    mailRow: {
-        borderRadius: radius["2"],
-        display: "grid",
-        gap: "0.125rem",
-        paddingBlock: "0.625rem",
-        paddingInline: "0.75rem",
-    },
-    on: {
-        backgroundColor: color.muted,
+        minWidth: 0,
+        overflow: "hidden",
+        padding: space[2],
     },
     mailHead: {
         alignItems: "baseline",
         display: "flex",
         justifyContent: "space-between",
     },
-    thread: {
-        alignContent: "start",
-        display: "grid",
-        gap: "1rem",
-        paddingBlock: "1.5rem",
-        paddingInline: "1.5rem",
-    },
-    card: {
-        alignItems: "center",
-        backgroundColor: color.muted,
-        borderRadius: radius["3"],
-        display: "flex",
-        gap: "0.75rem",
-        paddingBlock: "0.625rem",
-        paddingInline: "0.75rem",
-    },
-    cardName: {
-        display: "grid",
-        flexGrow: 1,
-        minWidth: 0,
-    },
-    cardFacts: {
-        alignItems: "baseline",
-        columnGap: "0.5rem",
-        display: { default: "grid", [NARROW]: "none" },
-        gridTemplateColumns: "auto auto",
-        rowGap: "0.125rem",
-    },
 
     // chat
     chat: {
         display: "grid",
+        flexGrow: 1,
         gridTemplateRows: "minmax(0, 1fr) auto",
-        height: "100%",
     },
     messages: {
         alignContent: "end",
         display: "grid",
-        gap: "1rem",
-        overflow: "hidden",
-        padding: "1.5rem",
+        gap: space[4],
+        padding: space[6],
     },
+
     composer: {
-        alignItems: "center",
-        borderColor: color.border,
-        borderRadius: radius["3"],
-        borderStyle: "solid",
-        borderWidth: stroke.border,
-        display: "flex",
-        marginBlockEnd: "1rem",
-        marginInline: "1rem",
-        paddingBlock: "0.75rem",
-        paddingInline: "1rem",
+        paddingBlockEnd: space[4],
+        paddingInline: space[4],
     },
 
     // calendar
-    calendar: {
-        height: "100%",
-        padding: "0.5rem",
-    },
-
-    // canvas
-    canvas: {
-        alignItems: "start",
-        backgroundImage: `radial-gradient(${color.border} 1px, transparent 1px)`,
-        backgroundSize: "1.25rem 1.25rem",
-        display: "grid",
-        gap: "1.5rem",
-        gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-        height: "100%",
-        padding: "2rem",
-    },
-    column: {
-        alignContent: "start",
-        display: "grid",
-        gap: "0.5rem",
-    },
-    note: {
-        backgroundColor: color.card,
-        borderColor: color.border,
-        borderRadius: radius["2"],
-        borderStyle: "solid",
-        borderWidth: stroke.border,
-        boxShadow: `0 1px 2px color-mix(in oklab, ${color.foreground} 8%, transparent)`,
-        display: "grid",
-        gap: "0.375rem",
-        padding: "0.875rem",
+    fill: {
+        flexGrow: 1,
+        minHeight: 0,
+        padding: space[2],
     },
 });

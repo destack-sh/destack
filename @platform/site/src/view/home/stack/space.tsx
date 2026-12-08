@@ -1,10 +1,9 @@
 import type { IconDrawing } from "@destack/icon";
 import calendarBlank from "@destack/icon/phosphor/calendar-blank";
 import chatCircle from "@destack/icon/phosphor/chat-circle";
-import checkSquare from "@destack/icon/phosphor/check-square";
+import listChecks from "@destack/icon/phosphor/list-checks";
 import envelopeSimple from "@destack/icon/phosphor/envelope-simple";
-import notebook from "@destack/icon/phosphor/notebook";
-import paintBrush from "@destack/icon/phosphor/paint-brush";
+import fileText from "@destack/icon/phosphor/file-text";
 import pianoKeys from "@destack/icon/phosphor/piano-keys";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
@@ -14,7 +13,7 @@ import { browserStyles } from "../figure/browser";
 import { TrafficLights } from "../../layout/window";
 import { Cast } from "../figure/cast";
 import { Glyph } from "../figure/glyph";
-import { Calendar, Canvas, Chat, Mail, Pages, Piano, Tasks } from "./apps";
+import { Calendar, Chat, Mail, Pages, Piano, Tasks } from "./apps";
 
 /** An app of your space: its name, icon, address and view. */
 export type App = {
@@ -32,13 +31,13 @@ export type App = {
 export const apps: readonly App[] = [
     {
         name: "Pages",
-        icon: notebook,
+        icon: fileText,
         path: "/pages/welcome",
         view: () => <Pages />,
     },
     {
         name: "Tasks",
-        icon: checkSquare,
+        icon: listChecks,
         path: "/tasks",
         view: () => <Tasks />,
     },
@@ -59,12 +58,6 @@ export const apps: readonly App[] = [
         icon: calendarBlank,
         path: "/calendar",
         view: () => <Calendar />,
-    },
-    {
-        name: "Canvas",
-        icon: paintBrush,
-        path: "/boards/week",
-        view: () => <Canvas />,
     },
     {
         name: "Piano",

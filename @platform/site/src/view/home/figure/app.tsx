@@ -1,12 +1,20 @@
 import type { IconDrawing } from "@destack/icon";
 import house from "@destack/icon/phosphor/house";
+import plus from "@destack/icon/phosphor/plus";
 import sidebarSimple from "@destack/icon/phosphor/sidebar-simple";
 import { Icon } from "@destack/ui/icon";
-import { Rail, RailContent, RailHeader, RailItem } from "@destack/ui/rail";
+import {
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbList,
+    BreadcrumbPage,
+    BreadcrumbSeparator,
+} from "@destack/ui/breadcrumb";
+import { Header, HeaderActions } from "@destack/ui/header";
+import { Rail, RailContent, RailFooter, RailHeader, RailItem } from "@destack/ui/rail";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
 import { Avatar, AvatarFallback } from "@destack/ui/avatar";
-import { color, stroke } from "@destack/theme/tokens.stylex";
+import { color } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
 
 /** A space narrower than a phone screen, which then hides its rail. */
@@ -45,20 +53,45 @@ export function AppRail<App extends { name: string; icon: IconDrawing }>(propert
                     </RailItem>
                 ))}
             </RailContent>
+
+            {/* adding an app, then your account */}
+            <RailFooter>
+                <RailItem aria-label="Add an app">
+                    <Icon icon={plus} />
+                </RailItem>
+                <RailItem aria-label="Account">
+                    <Avatar size="sm" color="cyan">
+                        <AvatarFallback>F</AvatarFallback>
+                    </Avatar>
+                </RailItem>
+            </RailFooter>
         </Rail>
     );
 }
 
-/** Draw a page's header. */
-export function AppHeader(properties: { title: JSX.Element; children?: JSX.Element }) {
+/** Draw a page's header: where you are as a trail, the page last, then its actions. */
+export function AppHeader(properties: { trail: readonly JSX.Element[]; children?: JSX.Element }) {
     return (
-        <div data-component="PageHeader" {...style.attrs(styles.toolbar)}>
+        <Header data-component="PageHeader">
             <Icon icon={sidebarSimple} xstyle={styles.quiet} />
-            <span data-component="PageTitle" {...style.attrs(text.sm, styles.title)}>
-                {properties.title}
-            </span>
-            <div {...style.attrs(styles.tools)}>{properties.children}</div>
-        </div>
+            <Breadcrumb data-component="PageTitle">
+                <BreadcrumbList>
+                    {properties.trail.map((step, index) =>
+                        index < properties.trail.length - 1 ? (
+                            <>
+                                <BreadcrumbItem>{step}</BreadcrumbItem>
+                                <BreadcrumbSeparator />
+                            </>
+                        ) : (
+                            <BreadcrumbItem>
+                                <BreadcrumbPage>{step}</BreadcrumbPage>
+                            </BreadcrumbItem>
+                        ),
+                    )}
+                </BreadcrumbList>
+            </Breadcrumb>
+            <HeaderActions>{properties.children}</HeaderActions>
+        </Header>
     );
 }
 
@@ -67,30 +100,6 @@ const styles = style.create({
     rail: {
         display: { default: "flex", [NARROW]: "none" },
         minHeight: 0,
-    },
-    toolbar: {
-        alignItems: "center",
-        borderBlockEndColor: color.border,
-        borderBlockEndStyle: "solid",
-        borderBlockEndWidth: stroke.border,
-        columnGap: "0.75rem",
-        display: "flex",
-        flexShrink: 0,
-        height: "2.5rem",
-        paddingInline: "1rem",
-    },
-    title: {
-        fontWeight: 600,
-        minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-    },
-    tools: {
-        alignItems: "center",
-        display: "flex",
-        gap: "0.75rem",
-        marginLeft: "auto",
     },
     quiet: {
         color: color.mutedForeground,

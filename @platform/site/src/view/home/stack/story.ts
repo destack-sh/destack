@@ -15,20 +15,72 @@ const NOW = PlainTime.parse("10:36");
 /** The days the books trail the week, so early in a month the receipts are the month before's. */
 const BOOKS_LAG = 10;
 
-/** The steps of moving into Destack on the welcome page: the step and whether it is done. */
-export const moveIn: readonly (readonly [step: string, isDone: boolean])[] = [
-    ["Bring my mail", true],
-    ["Import my tasks", true],
-    ["Connect my agent", true],
-    ["Use and customise the built-in apps", true],
-    ["Make my first app", true],
-    ["Move my clients in", false],
-];
+/** The welcome page, in Markdown: what Destack is, where it runs, what it holds, then moving in. */
+export const welcome = `> [!NOTE]
+> Destack is an **open-source software engine** for building and deploying general purpose applications, much like what Unreal Engine is for games.
+
+Think **GitHub + NPM + Convex + Vercel + Sentry in one**, with all the boring decisions already made: auth, migrations, services, multiplayer, workflows, telemetry, testing, and hosting.
+
+Destack **standardises software production and deployment**:
+
+1. **Build first-class custom software** with your AI, in a standardised pipeline.
+2. **Integrate every app and agent**: one account, one database, no walls.
+3. **Control your whole stack**: your data, context and code, on any machine you choose.
+
+## Where your Destack runs
+
+_Your_ entire Destack - your own superapp, your personal context, your standardised apps, your custom tools - runs on a _single_ machine wherever you want: on your laptop, or on your server, or on our cloud.
+
+| Where | What runs there |
+| :-- | :-- |
+| Destack cloud | your space, always on |
+| This laptop | a local copy, also offline |
+| Your own server | one command away |
+
+## Every kind of software
+
+Destack integrates software along the matrix of durability and customisation:
+
+1. **"Category 1"**: Durable, pre-made, maybe lightly customised (e.g., docs and tasks like Notion and Linear)
+2. **"Category 2"**: Durable, custom made (e.g., internal tools, a dashboard for your shop)
+3. **"Category 3"**: Ephemeral, pre-made (e.g., a poll, a booking page, a sign-up sheet)
+4. **"Category 4"**: Ephemeral, custom made (e.g., a one-off visualisation, an artifact your agent makes)
+
+The Destack comprises both the platform core for building malleable software _and_ standard apps for common use cases (like Notion or Linear).
+All apps built on Destack get the advantages of standardisation and integration out of the box and are thus fully hackable and programmable by your agents.
+
+## Move in
+
+Moving in to your Destack is a single prompt - just ask your agent:
+
+\`\`\`md
+Set up my Destack: https://destack.me
+\`\`\`
+
+- [x] Bring my mail
+- [x] Import my tasks
+- [x] Connect my agent
+- [x] Use and customise the built-in apps
+- [x] Make my first app
+- [ ] Move my clients in
+`;
+
+/** Ines's mail about phase 2, in Markdown. */
+export const letter = `Hi Florian,
+
+Wednesday at 11 works. Can you bring **the estimate**?
+
+I'd also like to talk about taking cards at booking: half my clients ask for it.
+
+> Phase 2 adds the waiting list and reminders. I'll send the estimate on Monday.
+
+Ines
+`;
 
 /** A task's state, from not started to done. */
 export type TaskState = "todo" | "started" | "review" | "done";
 
-/** A task: its key, title, state, owner, owner's colour, and the day it is due. */
+/** A task: its key, title, state, owner, owner's colour, the day it is due, and its project. */
 export type Task = readonly [
     id: string,
     title: string,
@@ -36,6 +88,7 @@ export type Task = readonly [
     owner: string,
     tint: Hue,
     due: number,
+    project: string | null,
 ];
 
 /** A message in the channel you share with Ines: who wrote it, when, and what they said. */
@@ -44,7 +97,7 @@ export type Message = readonly [author: "Florian" | "Agent" | "Ines", time: stri
 /** The messages in the channel you share with Ines. */
 export const messages: readonly Message[] = [
     ["Ines", "09:12", "Could we take cards at booking? Half my clients ask for it."],
-    ["Agent", "09:13", "Added it to T-14 and her page: card payments, to decide Wednesday."],
+    ["Agent", "09:13", "Added it to #14 and her page: card payments, to decide Wednesday."],
     ["Agent", "09:40", "Drafted the estimate for phase 2. Two options, the second adds cards."],
     ["Florian", "10:02", "The second one. Send it after our call."],
 ];
@@ -63,21 +116,21 @@ export const week: readonly WeekBlock[] = [
     [0, 9, 11, "Focus", false],
     [0, 11.5, 12, "Call · Ines", false],
     [0, 12.5, 13.5, "Run", false],
-    [0, 14, 15, "Booking fix · T-12", false],
+    [0, 14, 15, "Booking fix · #12", false],
     [0, 15.5, 16.5, "Bookable", true],
     [1, 9, 11, "Focus", false],
     [1, 11.5, 12.5, "Lunch · Jonas", false],
-    [1, 14, 15.5, "Estimate · T-14", false],
+    [1, 14, 15.5, "Estimate · #14", false],
     [1, 15.5, 16.5, "Bookable", true],
     [2, 9, 11, "Focus", false],
     [2, 11, 12, "Review · Ines", false],
     [2, 13, 14, "Bookable", true],
-    [2, 15, 16, "Receipts · T-16", false],
-    [3, 8.5, 9.5, "Passport · T-17", false],
+    [2, 15, 16, "Receipts · #16", false],
+    [3, 8.5, 9.5, "Passport · #17", false],
     [3, 10, 12, "Focus", false],
     [3, 12.5, 13.5, "Run", false],
     [3, 16, 17, "Bookable", true],
-    [4, 9, 10, "Invoices · T-13", false],
+    [4, 9, 10, "Invoices · #13", false],
     [4, 11, 12, "Bookable", true],
     [4, 13, 14, "Accounts · Mia", false],
     [4, 16, 17, "Weekly review", false],
@@ -126,13 +179,6 @@ export const ines = {
     hue: Hue;
 };
 
-/** Your week's board: each column and its notes, a task's id or a plain note. */
-export const board: readonly (readonly [column: string, notes: readonly string[]])[] = [
-    ["This week", ["T-14", "T-16", "T-13"]],
-    ["Waiting on", ["Kai's sketch", "Ines on cards"]],
-    ["Later", ["T-19", "Plan the winter trip"]],
-];
-
 /** The week the home page's apps tell, from its Monday morning, with every date in it. */
 export class Story {
     /** The Monday the story plays on. */
@@ -159,14 +205,14 @@ export class Story {
         // date the tasks within the week, the receipts and invoices in the month the books close
         const month = this.monthName(-BOOKS_LAG);
         this.tasks = [
-            ["T-12", "Ship the booking fix", "done", "F", "cyan", 0],
-            ["T-14", "Send Ines the estimate", "started", "F", "cyan", 2],
-            ["T-16", `Match ${month}'s receipts`, "review", "A", "purple", 3],
-            ["T-13", `Invoice ${month}`, "todo", "F", "cyan", 4],
-            ["T-15", "Draft the reply to Jonas", "todo", "A", "purple", 1],
-            ["T-17", "Renew my passport", "todo", "F", "cyan", 3],
-            ["T-18", "Find out what the £19 charge is", "todo", "A", "purple", 4],
-            ["T-19", "Cancel the subscriptions I don't use", "todo", "F", "cyan", 7],
+            ["#12", "Ship the booking fix", "done", "F", "cyan", 0, "Booking"],
+            ["#14", "Send Ines the estimate", "started", "F", "cyan", 2, "Booking"],
+            ["#16", `Match ${month}'s receipts`, "review", "A", "purple", 3, "Books"],
+            ["#13", `Invoice ${month}`, "todo", "F", "cyan", 4, "Books"],
+            ["#15", "Draft the reply to Jonas", "todo", "A", "purple", 1, null],
+            ["#17", "Renew my passport", "todo", "F", "cyan", 3, null],
+            ["#18", "Find out what the £19 charge is", "todo", "A", "purple", 4, "Books"],
+            ["#19", "Cancel the subscriptions I don't use", "todo", "F", "cyan", 7, null],
         ];
 
         // date the inbox: this morning's mail by its time, older mail by its day
