@@ -405,21 +405,32 @@ export class InstallationOriginServer {
             }),
         );
 
-        // exchange as the installation for the person
+        // request the installation's grant
         const delegate = principal.installation.reference(spaceId, found.id);
         const audience = PackageId.parse(found.packageId);
-        const token = await this.#space.identityOf(delegate).exchange(audience, {
-            subject: person.subject,
-            partition: spaceId,
-            credential: person.credential,
-            requested: {
-                delegate,
-                installation: view.installation,
-                package: opened.package,
-                space: view.space,
-                permissions: opened.permissions,
-            },
-        });
+        const requested = {
+            delegate,
+            installation: view.installation,
+            package: opened.package,
+            space: view.space,
+            permissions: opened.permissions,
+        };
+        const { credential } = session;
+        let token: string;
+
+        // exchange the person's token
+        if (credential instanceof UserIdentity) {
+            token = await credential.token(audience, { partition: spaceId, requested });
+        }
+        // exchange as the installation for the person
+        else {
+            token = await this.#space.identityOf(delegate).exchange(audience, {
+                subject: person.subject,
+                partition: spaceId,
+                credential: person.credential,
+                requested,
+            });
+        }
         const now = machine.clock.now();
         const verified = await machine.verifier.verify(token, {
             audience,

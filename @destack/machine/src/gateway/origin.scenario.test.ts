@@ -1034,19 +1034,11 @@ test("serve notes' origin by session", async () => {
     const back = new URL(
         await computer.world.universe.approve(authorize.href, computer.world.owner),
     );
-    const asked = await listener.fetch(new Request(back.href, { headers: { cookie: attempt } }));
-
-    // consent to notes' permissions on its first launch
-    const consent = nth(header(asked, "set-cookie").split(";"), 0);
-    const consented = await computer.world.universe.approve(
-        header(asked, "location"),
-        computer.world.owner,
-    );
     const completed = await listener.fetch(
-        new Request(consented, { headers: { cookie: consent } }),
+        new Request(back.href, { headers: { cookie: attempt } }),
     );
 
-    // expect the completion to set the origin's session, then load the page as the owner
+    // load the page as the owner
     const cookie = nth(header(completed, "set-cookie").split(";"), 0);
     const page = await listener.fetch(
         new Request(new URL(header(completed, "location"), origin).href, { headers: { cookie } }),
