@@ -300,6 +300,20 @@ export class Computer implements AsyncDisposable {
                 const releases = DistributionManifest.distribution(options.manifest, platform);
                 const { builtins } = releases;
 
+                // refuse a layered distribution listing a release its layer lacks
+                const missing = options.manifest.isLayered
+                    ? DistributionManifest.releases(options.manifest, platform).filter(
+                          (release) => options.layer.image(release.image) === undefined,
+                      )
+                    : [];
+                if (missing.length > 0) {
+                    const names = missing.map((release) => release.package.name).join(", ");
+                    throw MachineError.of(
+                        "DISTRIBUTION_INVALID",
+                        `distribution is invalid: its layer lacks the images of '${names}'`,
+                    );
+                }
+
                 // run at the Destack version the distribution ships the machine at, as a deployed machine does
                 const shipped = present(
                     builtins.get(MACHINE_PACKAGE.id),

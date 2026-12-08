@@ -30,6 +30,7 @@ const machineError = defineErrorFamily({
 
         // invalid
         DEVICE_INVALID: {},
+        DISTRIBUTION_INVALID: {},
         ENDPOINT_INVALID: {},
         MACHINE_INVALID: {},
         METRIC_INVALID: {},
