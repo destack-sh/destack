@@ -518,9 +518,15 @@ class ObjectConnectionSocket {
                       "error.message": Failure.of(failure).message,
                   }),
         };
-        if (failure === undefined) {
+
+        // log a change, or a failure with a stated wait
+        const isWaitStated =
+            failure !== undefined && Failure.retryAfter(Failure.of(failure)) !== undefined;
+        if (failure === undefined || isWaitStated) {
             scope.log.info("destack.connection.changed", attributes);
-        } else {
+        }
+        // warn of any other failure
+        else {
             scope.log.warn("destack.connection.changed", attributes);
         }
     }
