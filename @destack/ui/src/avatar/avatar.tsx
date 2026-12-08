@@ -65,6 +65,7 @@ const styles = style.create({
     loading: {
         display: "none",
     },
+    // edge the plate with a hairline, so it shows on a muted surface such as a rail
     fallback: {
         display: "flex",
         alignItems: "center",
@@ -74,6 +75,7 @@ const styles = style.create({
         borderRadius: "inherit",
         backgroundColor: color.muted,
         color: color.mutedForeground,
+        boxShadow: `inset 0 0 0 ${stroke.border} ${color.border}`,
     },
     tinted: (background: string, foreground: string) => ({
         backgroundColor: background,
