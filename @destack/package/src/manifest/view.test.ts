@@ -120,6 +120,22 @@ test("match and write screen paths", () => {
         [null, null, null, null, null],
     ]);
 
+    // show a path a screen matches, and only the root without screens
+    const blog = {
+        screens: ["/", "/blog/:slug"].map((path) => ({
+            path,
+            objects: {},
+            priority: "default" as const,
+        })),
+    };
+    const bare = { screens: [] };
+    expect([
+        ViewDescription.shows(blog, "/blog/hello"),
+        ViewDescription.shows(blog, "/contact/"),
+        ViewDescription.shows(bare, "/"),
+        ViewDescription.shows(bare, "/contact/"),
+    ]).toEqual([true, false, true, false]);
+
     // write each pattern's path back, encoding parameters and keeping a rest's slashes
     expect([
         ViewScreen.write({ path: "/" }, {}),

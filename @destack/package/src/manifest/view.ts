@@ -243,6 +243,13 @@ export const ViewDescription = Object.assign(viewDescription, {
         return views;
     },
 
+    /** Report whether a view shows a path below it: one a screen matches, else only its root. */
+    shows(view: Pick<ViewDescription, "screens">, path: string): boolean {
+        return view.screens.length === 0
+            ? path === "/"
+            : view.screens.some((screen) => ViewScreen.match(screen, path) !== null);
+    },
+
     /** Find the view the package's origin opens at its root, refusing two, none without one. */
     main(views: Readonly<Record<string, Pick<ViewDescription, "categories">>>): string | undefined {
         const mains = Object.entries(views)
