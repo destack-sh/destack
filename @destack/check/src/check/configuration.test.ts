@@ -5,7 +5,6 @@ import { CatalogSource, Message } from "@destack/locale";
 import { expect, refusal, test } from "@destack/test";
 import { join } from "node:path";
 import { testHost } from "@destack/test/host";
-import { TYPESCRIPT_OPTIONS } from "@destack/package/build";
 import {
     agentsFile,
     checkConfiguration,
@@ -76,13 +75,10 @@ test("compile browser packages", async () => {
         { "src/app.tsx": "export {};\n" },
     );
     expect(await typescriptConfiguration(directory, files)).toEqual({
+        extends: "@destack/package/typescript.json",
         compilerOptions: {
-            ...TYPESCRIPT_OPTIONS,
             incremental: true,
             tsBuildInfoFile: "node_modules/.cache/destack/tsc.tsbuildinfo",
-            lib: [...LANGUAGE, "DOM", "DOM.Iterable"],
-            jsx: "preserve",
-            jsxImportSource: "@destack/view",
             types: ["@destack/view/client"],
         },
         include: ["**/*"],
@@ -101,7 +97,6 @@ test("compile Bun-only packages", async () => {
     );
     const { compilerOptions } = await typescriptConfiguration(directory, files);
     expect(compilerOptions).toEqual({
-        ...TYPESCRIPT_OPTIONS,
         incremental: true,
         tsBuildInfoFile: "node_modules/.cache/destack/tsc.tsbuildinfo",
         lib: [...LANGUAGE],
@@ -124,10 +119,8 @@ test("compile terminal renderer packages", async () => {
     );
     const { compilerOptions } = await typescriptConfiguration(directory, files);
     expect(compilerOptions).toEqual({
-        ...TYPESCRIPT_OPTIONS,
         incremental: true,
         tsBuildInfoFile: "node_modules/.cache/destack/tsc.tsbuildinfo",
-        lib: [...LANGUAGE, "DOM", "DOM.Iterable"],
         types: ["bun"],
         jsx: "preserve",
         jsxImportSource: "@opentui/solid",
@@ -143,7 +136,7 @@ test("refuse a hand-edited tsconfig.json", async () => {
     await checkConfiguration(directory, files);
     const path = join(directory, "tsconfig.json");
     const source = await files.readTextFile(path);
-    await files.writeTextFile(path, source.replace('"strict": true', '"strict": false'));
+    await files.writeTextFile(path, source.replace('"incremental": true', '"incremental": false'));
     expect(await refusal(checkConfiguration(directory, files))).toEqual([
         "BAD_REQUEST",
         "CONFIGURATION_INVALID",

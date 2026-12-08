@@ -2,7 +2,7 @@ import type { FileSystem } from "@destack/environment";
 import { isDeepStrictEqual } from "node:util";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { Definition, type PackageDefinition, type PackageRole } from "@destack/package";
-import { DOM_LIBRARIES, TYPESCRIPT_LIBRARIES, TYPESCRIPT_OPTIONS } from "@destack/package/build";
+import { TYPESCRIPT_CONFIGURATION, TYPESCRIPT_LIBRARIES } from "@destack/package/build";
 import * as lint from "../lint/plugin.ts";
 import type { Plugin } from "../lint/plugin.ts";
 import type { LintSettings } from "../lint/package.ts";
@@ -377,18 +377,24 @@ export async function typescriptConfiguration(directory: string, files: FileSyst
         ...(names.has("vite") ? ["vite/client"] : []),
     ];
 
-    // compile JSX for the view library or the terminal renderer
-    const jsx = jsxOptions(names, hasViews);
+    // compile JSX for the terminal renderer in place of the view library
+    const jsx = names.has("@opentui/solid")
+        ? { jsx: "preserve", jsxImportSource: "@opentui/solid" }
+        : {};
+
+    // extend the shared configuration, which its own package reads beside itself
+    const { file } = TYPESCRIPT_CONFIGURATION;
+    const shared = `${TYPESCRIPT_CONFIGURATION.package}/${file}`;
 
     // declare web globals through DOM unless Bun's types declare them for server-only code
     const isDom = runtimes.has("browser") || hasViews || uses("@opentui/solid") || !isBun;
 
     return {
+        extends: manifest.name === TYPESCRIPT_CONFIGURATION.package ? `./${file}` : shared,
         compilerOptions: {
-            ...TYPESCRIPT_OPTIONS,
             incremental: true,
             tsBuildInfoFile: BUILD_INFO,
-            lib: [...TYPESCRIPT_LIBRARIES, ...(isDom ? DOM_LIBRARIES : [])],
+            ...(isDom ? {} : { lib: [...TYPESCRIPT_LIBRARIES] }),
             ...(types.length > 0 ? { types } : {}),
             ...jsx,
         },
@@ -410,25 +416,6 @@ function runtimeTypes(names: ReadonlySet<string>): string[] {
     // declare no runtime types
     else {
         return [];
-    }
-}
-
-/** Select the JSX compiler options: the terminal renderer's, else the view library's. */
-function jsxOptions(
-    names: ReadonlySet<string>,
-    hasViews: boolean,
-): { readonly jsx?: string; readonly jsxImportSource?: string } {
-    // compile JSX for the terminal renderer
-    if (names.has("@opentui/solid")) {
-        return { jsx: "preserve", jsxImportSource: "@opentui/solid" };
-    }
-    // compile JSX for the view library
-    else if (hasViews) {
-        return { jsx: "preserve", jsxImportSource: "@destack/view" };
-    }
-    // compile no JSX
-    else {
-        return {};
     }
 }
 

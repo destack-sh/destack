@@ -1,6 +1,5 @@
 import { join, relative, sep } from "node:path";
 import { type Environment, FileSystemError } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { Digest, schema } from "@destack/schema";
 import { CheckError } from "../error/index.ts";
