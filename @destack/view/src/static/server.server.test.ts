@@ -376,20 +376,26 @@ test("end a render without a mount at its deadline", async () => {
     ]);
 });
 
-test("fail a read of a type the home does not describe", async () => {
-    // open the space with notes alone, at a home that describes no cards
+test("show a type the home does not describe as not found", async () => {
+    // open the space with notes alone, at a home that describes no cards, keeping the lines the host logs
     const reported = captureReports();
-    const environment = testHost();
+    const host = testHost();
+    const lines: string[] = [];
+    const exporter = new LineExporter((line) => lines.push(line), {
+        level: "info",
+        format: "line",
+    });
+    const telemetry = exporter.telemetry(host.clock, host.telemetry.context);
     const objects = ObjectType.keyed([note]);
     const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
-        environment,
+        environment: host,
     });
     const client = await DeviceReplica.open({
         database,
         objects,
         scope: CONTEXT.space,
         caller: CONTEXT.user,
-        environment,
+        environment: host,
         remote: ObjectRemote.local(() =>
             ObjectError.of("TYPE_NOT_FOUND", "object type card of 'tasks' not found"),
         ),
@@ -397,16 +403,18 @@ test("fail a read of a type the home does not describe", async () => {
     onTestFinished(() => client.$close());
     const response = await renderTasks(
         Cards,
-        environment,
+        { ...host, telemetry },
         unreachable,
         new Map([[CONTEXT.space, client]]),
     );
     const html = await response.text();
 
-    // expect the page ended and the missing type reported
-    expect([html.endsWith("</html>"), reported.map(String)]).toEqual([
-        true,
-        ["FamilyError: object type card of 'tasks' not found"],
+    // expect the page to say so, the refusal logged at info and none reported
+    const logged = lines.map((line) => line.split(/\s+/u).slice(1, 5));
+    expect([/<h1[^>]*>([^<]*)<\/h1>/u.exec(html)?.[1], logged, reported]).toEqual([
+        "Nothing here",
+        [["INFO", "exception", "error.type=NOT_FOUND", "destack.error.reason=TYPE_NOT_FOUND"]],
+        [],
     ]);
 });
 
