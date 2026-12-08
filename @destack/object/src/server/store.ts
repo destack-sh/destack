@@ -111,6 +111,7 @@ import type { ServerAccess, RequestContext } from "./context.ts";
 import type { PackageHandler } from "./http.ts";
 import type { ProcedureContext } from "./procedure.ts";
 import { Egress } from "../declare/egress.ts";
+import { ObjectStorePath } from "../declare/store.ts";
 import { type MountDeclaration, Package } from "../declare/package.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
@@ -5405,6 +5406,8 @@ export class ObjectStore {
         return new Set([
             ...types.map((type) => `${type.route.prefix}/${Casing.kebab(type.plural)}`),
             ...mounts.map((mount) => mount.path),
+            ObjectStorePath.connect,
+            ObjectStorePath.file,
         ]);
     }
 
