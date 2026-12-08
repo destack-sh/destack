@@ -2,7 +2,7 @@ import type { RevisionOptions } from "./target.ts";
 import { Caller, principal } from "@destack/access";
 import { setting, SettingValue } from "@destack/setting/object";
 import { buildRetention } from "@destack/installation/setting";
-import { BuildStore } from "@destack/build/store";
+import { BuildStore, BuildStoreServer } from "@destack/build/store";
 import {
     type MethodContextOf,
     type NextOf,
@@ -70,10 +70,9 @@ export function pushMount(builds: BuildStore): MountFetch {
             );
         }
 
-        // take its files, builds and images, leased until a build references them, serving no pulls
+        // take its files, builds and images, serving no pulls
         const mount = new URL(`${new URL(request.url).origin}/`);
-
-        return await builds.fetch(request, mount, {
+        const server = new BuildStoreServer(builds, mount, {
             pull: async () => {
                 throw InstallationError.of(
                     "BUILD_NOT_FOUND",
@@ -82,6 +81,8 @@ export function pushMount(builds: BuildStore): MountFetch {
             },
             push: async () => {},
         });
+
+        return await server.fetch(request);
     };
 }
 
