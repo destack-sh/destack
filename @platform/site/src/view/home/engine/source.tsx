@@ -137,7 +137,7 @@ export function Source(properties: {
                                         service === undefined ? undefined : services[service]?.name;
                                     const isLit = () =>
                                         service !== undefined && service === properties.lit;
-                                    const isFirst =
+                                    const isFirst = () =>
                                         label !== undefined &&
                                         shown.lines[index() - 1]?.[1] !== label;
 
@@ -153,7 +153,7 @@ export function Source(properties: {
                                             <span {...style.attrs(styles.text)}>
                                                 {tokensOf(text)}
                                             </span>
-                                            {isLit() && isFirst ? (
+                                            {isLit() && isFirst() ? (
                                                 <span {...style.attrs(styles.tag)}>{name}</span>
                                             ) : undefined}
                                         </div>

@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { createEffect, createSignal, Show } from "@destack/view";
+import { createEffect, createSignal, Show, untrack } from "@destack/view";
 import { createReducedMotion, startViewTransition } from "@destack/view/motion";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
 
@@ -75,22 +75,27 @@ export function Engine() {
     // show the wanted pane, morphing the split between the two cells
     const [key, setKey] = createSignal<HTMLElement>();
     const [stage, setStage] = createSignal<HTMLElement>();
-    const [isCode, setIsCode] = createSignal(isCodeWanted());
-    createEffect(isCodeWanted, (isWanted) => {
-        const scope = section();
-        const cells = [key(), stage()].filter((cell) => cell !== undefined);
-
-        // morph to it on the page
-        if (isWanted !== isCode() && scope !== undefined) {
-            startViewTransition(scope, () => setIsCode(isWanted), cells).catch((error: unknown) =>
-                globalThis.reportError(error),
-            );
-        }
-        // switch at once before the page draws
-        else if (isWanted !== isCode()) {
-            setIsCode(isWanted);
-        }
-    });
+    const [isCode, setIsCode] = createSignal(untrack(isCodeWanted));
+    createEffect(
+        () => ({
+            isWanted: isCodeWanted(),
+            isCodeShown: isCode(),
+            scope: section(),
+            cells: [key(), stage()].filter((cell) => cell !== undefined),
+        }),
+        ({ isWanted, isCodeShown, scope, cells }) => {
+            // morph to it on the page
+            if (isWanted !== isCodeShown && scope !== undefined) {
+                startViewTransition(scope, () => setIsCode(isWanted), cells).catch(
+                    (error: unknown) => globalThis.reportError(error),
+                );
+            }
+            // switch at once before the page draws
+            else if (isWanted !== isCodeShown) {
+                setIsCode(isWanted);
+            }
+        },
+    );
     const open = (name: string) => {
         // open the code
         if (name === CODE) {
