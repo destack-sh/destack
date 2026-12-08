@@ -39,7 +39,7 @@ import { graph, PackageVersion, Distribution } from "@destack/package";
 import { OBJECT_KIND, PACKAGE_KIND, type PackageIdentity, defineMount } from "@destack/object";
 import { describePackage } from "@destack/object/inspect";
 import { testCallKey, testServerContext, testKeys } from "@destack/object/test";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { implementPackage, ObjectStore, type MountFetch, type ObjectPackage } from "./index.ts";
 import { spaceId } from "../../tests/fixture/device.ts";
 import { Environment, TaskGroup } from "@destack/environment";

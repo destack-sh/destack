@@ -1,7 +1,7 @@
 import { LineExporter } from "@destack/environment/line";
 import { Simulation } from "@destack/environment/simulation";
 import { PackageVersion, type PackageId, WorkloadPath } from "@destack/package";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { afterAll, expect, onTestFinished, test } from "@destack/test";
 import { Caller, principal } from "@destack/access";
 import { Exchange } from "@destack/access/token";

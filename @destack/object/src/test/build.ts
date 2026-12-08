@@ -2,7 +2,7 @@ import type { DatabaseState } from "@destack/db";
 import type { Crypto } from "@destack/environment";
 import { type PackageId, PackageVersion } from "@destack/package";
 import { type BuildReader, type PackageOutput, BuildManifest } from "@destack/package/manifest";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild, type MemoryDeclaration } from "@destack/package/manifest";
 import { ResourceDeclaration } from "@destack/resource";
 import {
     PACKAGE_KIND,
@@ -11,9 +11,8 @@ import {
     type PackageIdentity,
     SERVER_EXPORT,
 } from "../declare/index.ts";
-import { ACTION_KIND } from "../declare/description.ts";
 import { describePackage } from "../inspect/index.ts";
-import type { ObjectPackage } from "../server/implementation.ts";
+import { ObjectPackage } from "../server/implementation.ts";
 import {
     type KnownDeclaration,
     OBJECT_KIND,
@@ -34,16 +33,13 @@ const SERVER_OUTPUT: PackageOutput = {
     peers: {},
 };
 
-/** A declaration a test build declares beside its package and object types. */
-export type TestDeclaration = Parameters<typeof MemoryBuild.of>[1][number];
-
 /** What a test build has beside its package and object types. */
 export type TestBuildOptions = Omit<
     NonNullable<Parameters<typeof MemoryBuild.of>[3]>,
     "requires"
 > & {
     /** The further declarations, such as settings or notifications, none by default. */
-    readonly declared?: readonly TestDeclaration[];
+    readonly declared?: readonly MemoryDeclaration[];
     /** The builds of the packages it requires, which its types may refer to, none by default. */
     readonly dependencies?: readonly BuildReader[];
 };
@@ -56,13 +52,13 @@ export async function testBuild(
 ): Promise<BuildReader> {
     // declare the package, each of its object types and resources, as every installable package's build does
     const { declared = [], dependencies = [], ...contents } = options;
-    const described: TestDeclaration[] = [
+    const described: MemoryDeclaration[] = [
         {
             ...PACKAGE_KIND.identity,
             name: PACKAGE_EXPORT,
             description: describePackage(handle),
         },
-        ...testDeclarations(handle),
+        ...ObjectPackage.declarations(handle),
         ...Object.values(handle.resources)
             .filter((resource) => ResourceDeclaration.is(resource))
             .map((resource) => ({
@@ -92,22 +88,6 @@ export async function testBuild(
         ...contents,
         requires,
     });
-}
-
-/** Declare a package's object types and actions, as its compiler does. */
-export function testDeclarations(handle: ObjectPackage): TestDeclaration[] {
-    return [
-        ...Object.values(handle.objects).map((type) => ({
-            ...OBJECT_KIND.identity,
-            name: type.name,
-            description: ObjectDescription.of(type),
-        })),
-        ...Object.values(handle.actions).map((action) => ({
-            ...ACTION_KIND.identity,
-            name: action.name,
-            description: action.describe(),
-        })),
-    ];
 }
 
 /** List the tables a package's stored types keep, with its protocols', as its compiler does. */

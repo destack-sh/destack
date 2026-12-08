@@ -4,7 +4,7 @@ import { schema } from "@destack/schema";
 import type { Deriver } from "@destack/identity";
 import { ResourceContext } from "@destack/resource/context";
 import { InstallationRoot } from "../workload/root.ts";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import type { PackageVersion } from "@destack/package";
 import { TestRemote } from "./publisher.ts";
 import type { ServerContext } from "../workload/workload.ts";

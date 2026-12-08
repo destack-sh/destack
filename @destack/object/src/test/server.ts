@@ -6,13 +6,10 @@ import {
     implementPackage,
     type PackageImplementation,
     type PackageServer,
-    type ObjectPackage,
+    ObjectPackage,
     type ImplementationInput,
 } from "../server/implementation.ts";
-import { PackageVersion } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { MemoryBuild } from "@destack/package/test";
-import { testDeclarations } from "./build.ts";
 import type { ServerContext } from "../workload/workload.ts";
 
 /** Serve object types through one server per package, the first one taking the other options. */
@@ -66,5 +63,5 @@ export async function testBuiltin(implementation: PackageImplementation): Promis
 
 /** Write a package's build in memory with its object types and actions, as its compiler would. */
 export function testPackageBuild(handle: ObjectPackage): Promise<BuildReader> {
-    return MemoryBuild.of(PackageVersion.of(handle), testDeclarations(handle), testHost().crypto);
+    return ObjectPackage.build(handle, testHost().crypto);
 }

@@ -1,7 +1,7 @@
 import { BuildLayer } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { ResourceContext } from "@destack/resource/context";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { defineTable, text, Table, TABLE } from "@destack/db";
 import { ControlLoop, type Controller, type DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";

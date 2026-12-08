@@ -24,7 +24,7 @@ import { relationship, tablesOf, defineObject, field } from "../index.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
 import objectPackage from "../package.ts";
 import { BuildLayer } from "@destack/package/manifest";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { ResourceContext } from "@destack/resource/context";
 import { definePackage } from "@destack/object";
 import type { ServerContext } from "@destack/object/workload";

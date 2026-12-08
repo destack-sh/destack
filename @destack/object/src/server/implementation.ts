@@ -9,7 +9,11 @@ import type { ExternalStorage } from "./external.ts";
 import type { ResourceControllerOptions } from "./provisioned.ts";
 import type { ObjectStore } from "./store.ts";
 import type { BindingKind } from "../installation/bindable.ts";
-import type { BuildReader } from "@destack/package/manifest";
+import type { Crypto } from "@destack/environment";
+import { PackageVersion } from "@destack/package";
+import { type BuildReader, MemoryBuild, type MemoryDeclaration } from "@destack/package/manifest";
+import { ACTION_KIND } from "../declare/description.ts";
+import { OBJECT_KIND, ObjectDescription } from "../object/description.ts";
 
 /** Answer a request below a mount's path over the package's store, as the authorized caller. */
 export type MountFetch = (
@@ -23,6 +27,34 @@ export type MountFetch = (
 export type ObjectPackage = Package & {
     /** The object types the package declares, by name. */
     readonly objects: Readonly<Record<string, ObjectType>>;
+};
+
+/** Packages of object types, as stores serve them. */
+export const ObjectPackage = {
+    /** List a package's object types and actions as its build declares them. */
+    declarations(handle: ObjectPackage): MemoryDeclaration[] {
+        return [
+            ...Object.values(handle.objects).map((type) => ({
+                ...OBJECT_KIND.identity,
+                name: type.name,
+                description: ObjectDescription.of(type),
+            })),
+            ...Object.values(handle.actions).map((action) => ({
+                ...ACTION_KIND.identity,
+                name: action.name,
+                description: action.describe(),
+            })),
+        ];
+    },
+
+    /** Write a package's build in memory with its object types and actions. */
+    async build(handle: ObjectPackage, crypto: Crypto): Promise<BuildReader> {
+        return await MemoryBuild.of(
+            PackageVersion.of(handle),
+            ObjectPackage.declarations(handle),
+            crypto,
+        );
+    },
 };
 
 /** The code behind what a package's handle declares, mirroring the handle key for key. */
