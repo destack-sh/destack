@@ -22,6 +22,7 @@ import { Device, type MachineEnrollment } from "@destack/machine/device";
 import { UniverseHome } from "@destack/machine/home";
 import { PrintTransport } from "@destack/mail/print";
 import { RetryAfter } from "@destack/object";
+import { Failure } from "@destack/error";
 import { Bookmark } from "@destack/object/client";
 import type { HostListening } from "@destack/object/workload";
 import {
@@ -119,6 +120,9 @@ const READINESS = "/readyz";
 
 /** How long the stage's machines may take to serve every space. */
 const READY_MILLISECONDS = 60_000;
+
+/** How long the wait pauses before probing a machine that does not listen yet: a second. */
+const LISTEN_RETRY_MILLISECONDS = 1000;
 
 /** How long a started managed machine may take to replicate its enabled status, in milliseconds. */
 const MACHINE_SERVE_MILLISECONDS = 5_000;
@@ -422,7 +426,19 @@ export class LocalUniverse {
         const deadline = clock.now() + READY_MILLISECONDS;
         for (const origin of origins) {
             // print why a machine does not answer, and serve anyway
-            const send = () => network.fetch(new Request(`${origin}${probe}`, { signal }));
+            const send = () =>
+                network
+                    .fetch(new Request(`${origin}${probe}`, { signal }))
+                    .catch((error: unknown) => {
+                        // ask again of a machine that does not listen yet, as of a starting one
+                        if (!Failure.isUnavailable(error)) {
+                            throw error;
+                        }
+                        const headers = new Headers();
+                        RetryAfter.write(headers, { retryAfter: LISTEN_RETRY_MILLISECONDS });
+
+                        return new Response("does not listen yet", { status: 503, headers });
+                    });
             const answered = await RetryAfter.wait(send, clock, deadline, signal);
             const reason = (await answered.text()).trim();
             if (!answered.ok) {
