@@ -159,7 +159,7 @@ export class Setup {
     /** Stage the profile's latest release through this computer's distribution. */
     async update(options: { readonly isStaging: boolean; readonly json: boolean }): Promise<void> {
         // find this computer's distribution, which development builds have none of
-        const { scope: deviceId } = await this.machine.loopback.computer();
+        const { device: deviceId } = await this.machine.loopback.read();
         const client = this.machine.loopback.connect(updatePackage);
         const [row, other] = await client.distribution.findMany({ scope: deviceId });
         if (row === undefined) {

@@ -64,7 +64,7 @@ export const newCommand: CommandBody = {
                 ? UniverseHome.current(context.environment).checkout(remote)
                 : resolve(directory);
         const created = await device.machine().checkout.create({
-            machineId: (await device.loopback.computer()).machine.id,
+            machineId: (await device.loopback.read()).machine,
             directory: target,
             source: {
                 kind: "template",
