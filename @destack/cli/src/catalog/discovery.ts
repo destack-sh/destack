@@ -20,7 +20,7 @@ import {
 } from "@destack/object";
 import registryPackage from "@destack/registry/package";
 import { DiscoveryStore, ObjectStoreDescription, ObjectConnection } from "@destack/object/client";
-import { type Environment, FileSystemError } from "@destack/environment";
+import { type Environment, FileSystemError, TaskGroup } from "@destack/environment";
 import { Digest, nth, present, schema, Uuid } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import installationPackage from "@destack/installation/package";
@@ -344,17 +344,25 @@ export class Discovery {
                 description,
             ]),
         );
-        const described = await Promise.all(
-            [...keys.keys()].map(async (store) => {
+        const stores = [...keys.keys()];
+        const answers: DiscoveryRow[] = [];
+        const describing = new TaskGroup();
+        for (const store of stores) {
+            describing.run(async () => {
                 // describe the account's registry only where its home serves one
                 const known = listed.get(store) ?? null;
                 const description =
                     store === "registry"
                         ? await Discovery.#registry(context, known)
                         : await Discovery.#describe(context, store, known);
+                answers.push({ store, description });
+            });
+        }
 
-                return { store, description };
-            }),
+        // end every store's describe before one's failure closes the command and its connections
+        await describing.join();
+        const described = answers.toSorted(
+            (left, right) => stores.indexOf(left.store) - stores.indexOf(right.store),
         );
 
         // list the changed descriptions for the next command
