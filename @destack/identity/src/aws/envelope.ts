@@ -62,7 +62,7 @@ export class Envelope {
         }
     }
 
-    /** Write the owner of a cloud machine's sealed keys, which its KMS key policy matches. */
+    /** Write the owner of a managed machine's sealed keys, which its KMS key policy matches. */
     static machine(id: string): string {
         return `machine ${id}`;
     }

@@ -227,7 +227,7 @@ const UNITS: readonly (readonly [Meter, Sku])[] = [
     [meters.inferenceCost, inferenceCostUnit],
 ];
 
-/** The units every cloud machine rates its spaces' usage by, one per meter and attribute values. */
+/** The units a managed machine rates its spaces' usage by, one per meter and attribute values. */
 export const UNIT_SKUS: readonly Sku[] = UNITS.map(([, sku]) => sku);
 
 /** Destack's pricing model, each meter at its one unit. */

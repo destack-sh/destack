@@ -409,7 +409,7 @@ export class TestFinance {
         return this.space.environment.clock;
     }
 
-    /** Declare dedicated cloud machines of an account, as the platform does under its plan. */
+    /** Declare dedicated managed machines of an account, as the platform does under its plan. */
     async declareMachines(
         accountId: Identifier<"account">,
         count: number,

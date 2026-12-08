@@ -184,7 +184,7 @@ async function open() {
     return { finance, offer };
 }
 
-/** Route uses to the buyer's account as a cloud machine would, by identity, and rate them. */
+/** Route uses to the buyer's account as a managed machine would, by identity, and rate them. */
 async function append(
     finance: Finance,
     events: Readonly<Record<string, { meter: string; value: number; time: number }>>,

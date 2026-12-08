@@ -440,7 +440,7 @@ test("invoice metered usage", async () => {
     );
     await finance.derive();
 
-    // route 72 requests as a cloud machine would, twice
+    // route 72 requests as a managed machine would, twice
     const requested = {
         name: "1",
         space: spaces.notes,

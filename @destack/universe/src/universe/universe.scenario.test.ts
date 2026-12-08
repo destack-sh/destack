@@ -13,7 +13,7 @@ import { Account, Placement } from "@destack/account/object";
 import { TEST_UNIVERSE } from "../test/universe.ts";
 
 test("start a universe", async () => {
-    // start the universe with a cloud machine serving its region
+    // start the universe with a managed machine serving its region
     await using started = await TestUniverse.open();
     const { universe, origin } = started;
 
