@@ -612,7 +612,7 @@ export const RecordExecution = {
                 ? undefined
                 : await Orderable.place(
                       object,
-                      { ...decoded, scope: context.scope },
+                      { ...decoded, ...callers, scope: context.scope },
                       "last",
                       context,
                   );

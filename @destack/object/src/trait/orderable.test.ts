@@ -45,7 +45,7 @@ const item = defineObject(
     }),
 );
 
-/** Cards ordered within the column their status refers to. */
+/** Cards ordered within their owner's column, the owner filled from the caller. */
 const card = defineObject(
     {
         name: "card",
@@ -60,7 +60,7 @@ const card = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [orderable({ within: "status", move: "write" })],
+        traits: [orderable({ within: ["owner", "status"], move: "write" })],
     },
     (method) => ({
         create: method.create("write"),

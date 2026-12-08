@@ -54,11 +54,11 @@ type MoveParentOf<Nested, Ordered> = Nested extends { readonly move: string }
         : "optional"
     : "none";
 
-/** The field of an ordering that callers write. */
+/** The fields of an ordering that callers write. */
 type MoveField<Fields extends Readonly<Record<string, Field>>, Ordered> = Ordered extends {
-    readonly within: infer Within extends string;
+    readonly within: infer Within extends string | readonly string[];
 }
-    ? Extract<Within, UpdatedField<Fields>>
+    ? Extract<Within extends readonly (infer Each)[] ? Each : Within, UpdatedField<Fields>>
     : never;
 
 /** The method moving objects between parents and among siblings. */
