@@ -5,10 +5,10 @@ import { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
+    createMemo,
     type JSX,
     Loading,
     Show,
-    untrack,
     useActionContext,
     useLocale,
     useObject,
@@ -70,7 +70,7 @@ function Found(properties: {
     /** How large it shows. */
     readonly size: AvatarSize | undefined;
 }): JSX.Element {
-    const choice = useChoice(properties.reference);
+    const choice = useChoice(() => properties.reference);
 
     return (
         <Show
@@ -91,19 +91,22 @@ function Titled(properties: {
     /** The object. */
     readonly reference: ObjectReference;
 }): JSX.Element {
-    const choice = useChoice(properties.reference);
+    const choice = useChoice(() => properties.reference);
 
     return <span data-slot="object-title">{choice()?.title}</span>;
 }
 
 /** Follow how an object's type presents it now: its title, icon and color, absent while unread. */
-export function useChoice(given: ObjectReference): Accessor<Choice | undefined> {
+export function useChoice(given: Accessor<ObjectReference>): Accessor<Choice | undefined> {
     // follow the object by its reference alone, as a subject's relation is no part of it
     const locale = useLocale();
     const context = useActionContext();
-    const { packageId, type, scope, id } = untrack(() => given);
-    const reference = { packageId, type, scope, id };
-    const found = useObject(() => reference);
+    const reference = createMemo(() => {
+        const { packageId, type, scope, id } = given();
+
+        return { packageId, type, scope, id };
+    });
+    const found = useObject(reference);
 
     // follow the object that titles it, such as a tagging's tag
     const titling = useObject(() => {
@@ -127,11 +130,11 @@ export function useChoice(given: ObjectReference): Accessor<Choice | undefined> 
         }
         // the object titling it
         else if (titled !== undefined) {
-            return Choice.object(titled.type, reference, titled.row, context(), locale);
+            return Choice.object(titled.type, reference(), titled.row, context(), locale);
         }
         // the object itself
         else if (object.type.titledBy === undefined) {
-            return Choice.object(object.type, reference, object.row, context(), locale);
+            return Choice.object(object.type, reference(), object.row, context(), locale);
         }
         // none while the object titling it loads
         else {
