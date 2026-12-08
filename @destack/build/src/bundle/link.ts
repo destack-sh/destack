@@ -1,7 +1,7 @@
 import MagicString, { type SourceMap } from "magic-string";
 import { type ESTree, parseSync } from "rolldown/utils";
 import { type OutputChunk, type Plugin, rolldown } from "rolldown";
-import { DependencyName, PackageModule, SideEffects } from "@destack/package";
+import { DependencyName, PackageModule, SideEffects, OriginPath } from "@destack/package";
 import { isHostModule, isRuntimeModule } from "@destack/package/build";
 import {
     BuildImage,
@@ -26,7 +26,7 @@ import {
 } from "./bundle.ts";
 
 /** The URL prefixes of builds and modules. */
-const PREFIXES = { builds: "/.destack/build/", modules: "/.destack/module/" };
+const PREFIXES = { builds: `${OriginPath.build}/`, modules: `${OriginPath.module}/` };
 
 /** A build's URL in an import map, by the build's digest. */
 const BUILD_URL = /\/\.destack\/build\/(?<digest>[0-9a-f]{64})\//gu;

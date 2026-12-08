@@ -2,7 +2,7 @@ import { Failure } from "@destack/error";
 import { schema } from "@destack/schema";
 import { DependencyName } from "../definition/package.ts";
 import { PackageError } from "../error/index.ts";
-import { DevelopmentPath } from "../origin/origin.ts";
+import { DevelopmentPath } from "../path/origin.ts";
 import { dirname, join } from "node:path/posix";
 import { pathToFileURL } from "node:url";
 import type { Program } from "./program.ts";
