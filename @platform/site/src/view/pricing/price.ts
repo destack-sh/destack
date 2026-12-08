@@ -42,24 +42,22 @@ const FILE_SIZE = MB;
 /** The reads each file write brings, as @platform/pricing's storage workload. */
 const FILE_READS_PER_WRITE = 10;
 
-/** What a tool costs a team a month: its own fee, or a share of a suite billed in another row. */
-export type Price =
-    | { kind: "fee"; monthlyAt: (people: number) => number; basis: string }
-    | { kind: "bundled"; basis: string };
+/** What a tool costs a team a month, by the people on it, and the plan it bills under. */
+export type Price = { monthlyAt: (people: number) => number; basis: string };
 
 /** Return a monthly fee charged for every person on the plan. */
 function seat(monthly: number, basis: string): Price {
-    return { kind: "fee", monthlyAt: (people) => monthly * people, basis };
+    return { monthlyAt: (people) => monthly * people, basis };
 }
 
 /** Return a monthly fee charged once, however many people use it. */
 function flat(monthly: number, basis: string): Price {
-    return { kind: "fee", monthlyAt: () => monthly, basis };
+    return { monthlyAt: () => monthly, basis };
 }
 
 /** Return a monthly fee for one person's plan, or the team plan from a second person on. */
 function personal(single: number, team: number, basis: string): Price {
-    return { kind: "fee", monthlyAt: (people) => (people === 1 ? single : team), basis };
+    return { monthlyAt: (people) => (people === 1 ? single : team), basis };
 }
 
 /** The list prices of each tool's least plan that does its job for the team, by date checked. */

@@ -4,7 +4,7 @@ import { color, font, stroke, weight } from "@destack/theme/tokens.stylex";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@destack/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
 import { Icon } from "@destack/ui/icon";
-import users from "@destack/icon/phosphor/users";
+import usersThree from "@destack/icon/phosphor/users-three";
 import { createMemo, createSignal, For } from "@destack/view";
 
 import { rates } from "../content/generated/pricing";
@@ -71,6 +71,8 @@ type Line = {
     tool: Tool;
     /** What the tool costs a month. */
     rent: Price;
+    /** Whether the total counts the rent, false for a subscription a row above bills. */
+    isCounted: boolean;
     /** What the job's work costs a month in your space, in US dollars. */
     usage: number;
 };
@@ -81,28 +83,28 @@ export function Tally(properties: { currency: Currency }) {
     const [picks, setPicks] = createSignal(firstPicks);
     const [people, setPeople] = createSignal<number>(1);
 
-    // price each row, a subscription billed once in the first row that rents it
+    // price each row, a subscription counted once in the first row that rents it
     const lines = createMemo((): readonly Line[] => {
         const billed = new Set<string>();
 
         return rows.map((row) => {
-            // bill the tool's subscription, or point to the row above that bills it
+            // price the tool's subscription, counted unless a row above bills it
             const tool = picks()[row.job];
-            const rent: Price = billed.has(tool.subscription)
-                ? { kind: "bundled", basis: `in ${tool.subscription}` }
-                : priceOf(tool.subscription);
+            const rent = priceOf(tool.subscription);
+            const isCounted = !billed.has(tool.subscription);
             billed.add(tool.subscription);
 
             // price the job's work at your space's rates
             const usage = usageCostOf(usageAt(jobWorkloads[row.job], people()), rates);
 
-            return { row, tool, rent, usage };
+            return { row, tool, rent, isCounted, usage };
         });
     });
 
     // sum the rents and the usage across the rows
-    const rentOf = (line: Line) => (line.rent.kind === "fee" ? line.rent.monthlyAt(people()) : 0);
-    const rentTotal = () => lines().reduce((sum, line) => sum + rentOf(line), 0);
+    const rentOf = (line: Line) => line.rent.monthlyAt(people());
+    const rentTotal = () =>
+        lines().reduce((sum, line) => sum + (line.isCounted ? rentOf(line) : 0), 0);
     const usageTotal = () => lines().reduce((sum, line) => sum + line.usage, 0);
 
     // show an amount in the reader's currency
@@ -117,7 +119,7 @@ export function Tally(properties: { currency: Currency }) {
                     <TrafficLights />
                     <span {...style.attrs(styles.title, styles.wide)}>your bill a month</span>
                     <span {...style.attrs(styles.dial)} title="People in your team">
-                        <Icon icon={users} />
+                        <Icon icon={usersThree} />
                         <ToggleGroup
                             variant="segmented"
                             aria-label="people"
@@ -138,12 +140,29 @@ export function Tally(properties: { currency: Currency }) {
                 <table {...style.attrs(styles.table)}>
                     <thead>
                         <tr>
-                            <th {...style.attrs(styles.head, styles.wide)}>job</th>
-                            <th {...style.attrs(styles.head)}>you rent</th>
-                            <th {...style.attrs(styles.head, styles.wide)}>your space</th>
-                            <th {...style.attrs(styles.head, styles.end)}>rent</th>
-                            <th {...style.attrs(styles.head, styles.end)}>usage</th>
-                            <th {...style.attrs(styles.head, styles.end, styles.wide)}>saving</th>
+                            <th {...style.attrs(styles.head, styles.jobColumn, styles.wide)}>
+                                job
+                            </th>
+                            <th {...style.attrs(styles.head, styles.toolColumn)}>you rent</th>
+                            <th {...style.attrs(styles.head, styles.spaceColumn, styles.wide)}>
+                                your space
+                            </th>
+                            <th {...style.attrs(styles.head, styles.figureColumn, styles.end)}>
+                                rent
+                            </th>
+                            <th {...style.attrs(styles.head, styles.figureColumn, styles.end)}>
+                                usage
+                            </th>
+                            <th
+                                {...style.attrs(
+                                    styles.head,
+                                    styles.figureColumn,
+                                    styles.end,
+                                    styles.wide,
+                                )}
+                            >
+                                saving
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -172,16 +191,14 @@ export function Tally(properties: { currency: Currency }) {
                                         </span>
                                     </td>
                                     <td
-                                        title={line.rent.basis}
+                                        title={
+                                            line.isCounted
+                                                ? line.rent.basis
+                                                : `${line.rent.basis}, ${line.tool.subscription} counted once`
+                                        }
                                         {...style.attrs(styles.cell, styles.end, styles.figure)}
                                     >
-                                        {line.rent.kind === "fee" ? (
-                                            shown(rentOf(line))
-                                        ) : (
-                                            <span {...style.attrs(styles.quiet)}>
-                                                {line.rent.basis}
-                                            </span>
-                                        )}
+                                        {shown(rentOf(line))}
                                     </td>
                                     <td {...style.attrs(styles.cell, styles.end, styles.figure)}>
                                         {shown(line.usage)}
@@ -314,7 +331,21 @@ const styles = style.create({
     table: {
         borderCollapse: "collapse",
         fontSize: typeScale.body,
+        // size the columns by their heads alone, so dialing a team moves nothing
+        tableLayout: "fixed",
         width: "100%",
+    },
+    jobColumn: {
+        width: "13%",
+    },
+    toolColumn: {
+        width: "22%",
+    },
+    spaceColumn: {
+        width: "17%",
+    },
+    figureColumn: {
+        width: "16%",
     },
     head: {
         color: color.mutedForeground,
