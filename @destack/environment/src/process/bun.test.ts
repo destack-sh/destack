@@ -1,9 +1,8 @@
 import { totalmem } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@destack/test";
-import { Simulation } from "../simulation/index.ts";
 import { BunProcess } from "./bun.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The start of the simulated clock. */
 const START = Date.UTC(2026, 9, 24);
@@ -42,11 +41,7 @@ new BunProcess().stdout.writeSync("x".repeat(4 * 1024 * 1024));
 
 test("report an error without ending the process", async () => {
     // run a child that reports an error while it listens for failures
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const { files } = simulation.environment("host");
     const directory = await files.makeTemporaryDirectory("report-");
     const script = join(directory, "report.ts");
@@ -70,11 +65,7 @@ test("report an error without ending the process", async () => {
 
 test("echo through a connected child", async () => {
     // start the echoing child connected
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const { files } = simulation.environment("host");
     const directory = await files.makeTemporaryDirectory("channel-");
     const script = join(directory, "echo.ts");
@@ -98,11 +89,7 @@ test("echo through a connected child", async () => {
 
 test("write past a full pipe while its reader waits", async () => {
     // start a child flooding its piped output
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const { files } = simulation.environment("host");
     const directory = await files.makeTemporaryDirectory("flood-");
     const script = join(directory, "flood.ts");

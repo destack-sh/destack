@@ -2,8 +2,7 @@ import { expect, test } from "@destack/test";
 import { join } from "node:path";
 import { BunEnvironment } from "../bun.ts";
 import { BunNetwork } from "./bun.ts";
-import { Simulation } from "../simulation/index.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The host's network, with no proxy variables. */
 const NETWORK = new BunNetwork({});
@@ -21,11 +20,7 @@ test("fetch over Unix sockets", async () => {
     // fetch it at any host, then through a simulation, which sends it to the host's socket
     try {
         const response = await NETWORK.fetch(new Request("http://localhost/"), { unix });
-        await using simulation = new Simulation({
-            ...testSimulationOptions(),
-            seed: 1,
-            start: START,
-        });
+        const simulation = testSimulation({ seed: 1, start: START });
         const simulated = await simulation
             .environment("node")
             .network.fetch(new Request("http://localhost/"), { unix });

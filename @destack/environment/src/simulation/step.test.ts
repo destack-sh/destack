@@ -1,7 +1,6 @@
 import { expect, test } from "@destack/test";
-import { Simulation } from "./simulation.ts";
 import { SimulationStep } from "./step.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The start of the worlds, in UTC epoch milliseconds. */
 const START = Date.UTC(2026, 9, 1);
@@ -29,11 +28,7 @@ const STEPS: readonly (SimulationStep | FetchStep)[] = [
 /** Play steps from the seed, the simulation's own by the simulation and the fetches by hand. */
 async function play(steps: readonly (SimulationStep | FetchStep)[]) {
     // serve each path back
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: SEED,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: SEED, start: START });
     simulation.network.server("server").http({
         hostname: "server.test",
         port: 443,

@@ -1,6 +1,5 @@
 import { expect, test } from "@destack/test";
-import { Simulation } from "../simulation/simulation.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The start of the world, in UTC epoch milliseconds. */
 const START = Date.UTC(2026, 9, 1);
@@ -10,11 +9,7 @@ const MODULE = new URL("https://app.test/echo.worker.js");
 
 test("run a worker on its node", async () => {
     // define a body echoing each message with its node's time
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     simulation.workers.define(MODULE, (scope, environment) => {
         scope.addEventListener("message", (event) => {
             const echo: unknown = event.data;
@@ -46,11 +41,7 @@ test("run a worker on its node", async () => {
 
 test("report a failing worker", async () => {
     // define a body failing as it starts, as a worker failing to load does
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const failing = new URL("https://app.test/failing.worker.js");
     simulation.workers.define(failing, () => {
         throw new Error("the database cannot open");

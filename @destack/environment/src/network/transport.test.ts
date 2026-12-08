@@ -1,7 +1,6 @@
 import { expect, test } from "@destack/test";
 import { SpanKind } from "@opentelemetry/api";
-import { Simulation } from "../simulation/simulation.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 import { Network } from "./network.ts";
 import { HttpTransport } from "./transport.ts";
 
@@ -12,11 +11,7 @@ function kindOf(kind: SpanKind): string {
 
 test("trace requests at both ends", async () => {
     // serve a path back and a missing one as not found, then fetch both across the world
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: Date.UTC(2026, 0, 1),
-    });
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
     const server = simulation.environment("server");
     server.server.http({
         hostname: "server.test",
@@ -68,11 +63,7 @@ test("trace requests at both ends", async () => {
 
 test("report unknown methods as _OTHER", async () => {
     // serve anything, then send a WebDAV method across the world
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: Date.UTC(2026, 0, 1),
-    });
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
     simulation.environment("server").server.http({
         hostname: "server.test",
         port: 443,
@@ -96,11 +87,7 @@ test("report unknown methods as _OTHER", async () => {
 
 test("propagate trace headers selectively", async () => {
     // trace a page's network and a server's, each noting the trace header it sends
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: Date.UTC(2026, 0, 1),
-    });
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
     const { telemetry } = simulation.environment("client");
     const sent: boolean[] = [];
     const fetch = (request: Request) => {

@@ -1,9 +1,8 @@
 import { join } from "node:path";
 import { expect, test } from "@destack/test";
 import type { FileEvent } from "./file.ts";
-import { Simulation } from "../simulation/index.ts";
 import { BunFileSystem } from "./bun.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** How often the host watch test writes its warm-up file until the watcher reports it. */
 const WARM_MILLISECONDS = 250;
@@ -65,11 +64,7 @@ test("watch a host directory", async () => {
 
 test("watch a world directory", async () => {
     // watch a temporary directory of the world's host files
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const { files } = simulation.environment("host");
     const directory = await files.makeTemporaryDirectory("watch-");
     const stopping = new AbortController();

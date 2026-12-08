@@ -1,9 +1,8 @@
 import { join } from "node:path";
 import { expect, refusal, test } from "@destack/test";
 import type { DirectoryEntry } from "./file.ts";
-import { Simulation } from "../simulation/index.ts";
 import { BunFileSystem } from "./bun.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The simulations' start: 2026-10-24 at midnight UTC. */
 const START = Date.UTC(2026, 9, 24);
@@ -18,11 +17,7 @@ function sorted(entries: readonly DirectoryEntry[]): DirectoryEntry[] {
 
 test("classify file errors", async () => {
     // write a file in a temporary directory of a world
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const { files } = simulation.environment("host");
     const directory = await files.makeTemporaryDirectory("files-");
     await files.writeTextFile(join(directory, "present.json"), "{}");
@@ -54,11 +49,7 @@ test("classify file errors", async () => {
 
 test("create a private runtime directory", async () => {
     // create the user's directory twice, and prepare another's, an opened one and a link
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const { files } = simulation.environment("host");
     const parent = await files.makeTemporaryDirectory("runtime-");
     const own = join(parent, "own");
@@ -156,11 +147,7 @@ test("clone directories and refuse taken targets", async () => {
 
 test("force-remove missing paths", async () => {
     // remove a path that never existed, forced and then not
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const { files } = simulation.environment("host");
     const missing = join(await files.makeTemporaryDirectory("remove-"), "missing");
 
@@ -175,11 +162,7 @@ test("force-remove missing paths", async () => {
 
 test("list entries recursively", async () => {
     // write a file beside a subdirectory with a file inside
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const { files } = simulation.environment("host");
     const directory = await files.makeTemporaryDirectory("list-");
     await files.mkdir(join(directory, "nested"));
@@ -204,11 +187,7 @@ test("list entries recursively", async () => {
 
 test("read and write at the cursor", async () => {
     // write a file, then overwrite one byte at an offset and append after it
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const { files } = simulation.environment("host");
     const directory = await files.makeTemporaryDirectory("cursor-");
     const path = join(directory, "note.txt");
@@ -252,11 +231,7 @@ test("read and write at the cursor", async () => {
 
 test("create a temporary directory", async () => {
     // create one directory inside another temporary one
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const { files } = simulation.environment("host");
     const parent = await files.makeTemporaryDirectory("parent-");
     const child = await files.makeTemporaryDirectory("child-", { directory: parent });
@@ -268,11 +243,7 @@ test("create a temporary directory", async () => {
 
 test("refuse unreadable directories", async () => {
     // write a file into a directory, then take every permission from the directory
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const { files } = simulation.environment("host");
     const directory = await files.makeTemporaryDirectory("denied-");
     const locked = join(directory, "locked");
