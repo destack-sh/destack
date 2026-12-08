@@ -14,7 +14,7 @@ test("answer an exchanged token's expiry", async () => {
     await using accounts = await TestAccount.open();
     const person = await accounts.signIn("ada@example.test");
     await accounts.simulation.jump(accounts.clock.now() + AHEAD_MILLISECONDS);
-    const exchanged = await person.exchange(accountPackage.id);
+    const exchanged = await accounts.issuer.exchange(await person.token(), accountPackage.id, {});
 
     // answer the signed token's expiry, in milliseconds
     const { exp } = Jwt.claims(exchanged.accessToken);

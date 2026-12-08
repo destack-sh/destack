@@ -1,5 +1,7 @@
 import type { Environment } from "@destack/environment";
 import { principal } from "@destack/access";
+import { TokenCache } from "@destack/access/token";
+import { Jwt } from "@destack/identity";
 import { type Fetch, PackageMount, type Package } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import {
@@ -22,6 +24,9 @@ import type { RegionCode } from "../object/index.ts";
 import type { LocalTransport } from "@destack/mail/local";
 import { ACCESS_TOKEN_TYPE, type SubjectToken } from "../oauth/exchange.ts";
 import accountPackage from "../package.ts";
+
+/** The milliseconds of a second, the unit of a JWT's times (RFC 7519 2). */
+const SECOND_MILLISECONDS = 1000;
 
 /** A token exchanged for a package (RFC 8693), and when it expires. */
 interface TestToken {
@@ -90,8 +95,8 @@ export class TestPerson implements Credential {
     #client: Promise<TokenSet>;
     /** Where the person signed in. */
     readonly #signIn: TestSignIn;
-    /** The tokens exchanged for packages, by package and binding, stored until they expire. */
-    readonly #tokens = new Map<string, Promise<TestToken>>();
+    /** The tokens exchanged for packages, by package and binding, reused as clients reuse them. */
+    readonly #tokens = new TokenCache();
 
     /** Describe a signed-in person. */
     constructor(signIn: TestSignIn, person: PersonSignIn) {
@@ -233,25 +238,25 @@ export class TestPerson implements Credential {
         return { token: accessToken, type: ACCESS_TOKEN_TYPE };
     }
 
-    /** Exchange the person's token for a package's, reusing one until it expires. */
-    exchange(audience: PackageId, bound: TokenBinding = {}): Promise<TestToken> {
-        // reuse a live token for the package and binding
+    /** Exchange the person's token for a package's, reusing it as clients do. */
+    async exchange(audience: PackageId, bound: TokenBinding = {}): Promise<TestToken> {
+        // reuse a token for the package and binding, else exchange one
         const key = JSON.stringify([audience, bound]);
-        const kept = this.#tokens.get(key);
-        const exchanging = (async () => {
-            const current = await kept;
-            if (current !== undefined && current.expiresAt > this.#signIn.environment.clock.now()) {
-                return current;
-            }
+        const now = this.#signIn.environment.clock.now();
+        const accessToken = await this.#tokens.token(key, now, async () => {
+            const exchanged = await this.#signIn.issuer.exchange(
+                await this.token(),
+                audience,
+                bound,
+            );
 
-            return this.#signIn.issuer.exchange(await this.token(), audience, bound);
-        })();
+            return exchanged.accessToken;
+        });
 
-        // store it, forgetting a refused exchange
-        this.#tokens.set(key, exchanging);
-        exchanging.catch(() => this.#tokens.delete(key));
+        // read its expiry from its claims
+        const { exp } = Jwt.claims(accessToken);
 
-        return exchanging;
+        return { accessToken, expiresAt: present(exp, "the token's expiry") * SECOND_MILLISECONDS };
     }
 }
 
