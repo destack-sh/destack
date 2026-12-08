@@ -209,6 +209,17 @@ test("refuse permanent failures", () => {
     ).toEqual([true, true, false, false, false, false]);
 });
 
+test("tell failures for callers from a host's own", () => {
+    const host = Object.assign(new NoteError("disk broken"), { audience: "host" });
+    const internal = Object.assign(new Error("broken"), { code: "INTERNAL_SERVER_ERROR" });
+
+    expect(
+        [new NoteError("missing"), host, internal, new TypeError("x is undefined")].map((error) =>
+            Failure.isForCaller(error),
+        ),
+    ).toEqual([true, false, false, false]);
+});
+
 test("describe reasonless failures", () => {
     expect(Failure.http("NOT_FOUND", "no note")).toEqual({
         code: "NOT_FOUND",
