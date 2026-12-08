@@ -44,9 +44,11 @@ export interface ViewMount {
 
 /** The verbs of mounted views. */
 export const ViewMount = {
-    /** Refuse a call for a mount without a device. */
+    /** Refuse to describe the store, for a mount rendering apart from one. */
     refuse: async (): Promise<never> => {
-        throw new TypeError("the mount has no device");
+        throw new TypeError(
+            "store description is unavailable: the mount renders apart from a store",
+        );
     },
 };
 

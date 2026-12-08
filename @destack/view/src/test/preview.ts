@@ -157,7 +157,8 @@ class PreviewPage {
             outputs: outputsOf(workspace.root.packageJson),
             isUnreleased: true,
         });
-        const image = await store.image(await workspace.image(await reader.digest()));
+        const imageDigest = await workspace.image(await reader.digest());
+        const image = await store.image(imageDigest);
         const built = clock.now();
 
         // resolve the package's modules, builtins at their linked builds
@@ -186,7 +187,7 @@ class PreviewPage {
             address: PREVIEW_ADDRESS,
             view: PREVIEW_VIEW,
             objects: {},
-            build: image.root,
+            build: imageDigest,
             base: "",
             user: Caller.anonymous().subject,
             universe: UNIVERSE,

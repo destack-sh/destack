@@ -10,7 +10,7 @@ import objectPackage from "@destack/object/package";
 import {
     EphemeralStorage,
     implementPackage,
-    type ObjectPackage,
+    ObjectPackage,
     ObjectStore,
     type PackageServer,
     RemoteStore,
@@ -22,7 +22,7 @@ import { BlobStore } from "@destack/db/database";
 import { MemoryBlobStorage } from "@destack/resource";
 import { SqliteDatabase } from "@destack/db/sqlite";
 import { call, CallKey, CallStep, ObjectType, Package, Published } from "@destack/object";
-import { ObjectConnection, ObjectRemote } from "@destack/object/client";
+import { ObjectConnection, ObjectRemote, ObjectStoreDescription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Digest, type JsonValue, nth, present, type schema } from "@destack/schema";
 import { type ObjectReference, ReplicaSet, Scope, Subject } from "@destack/sync";
@@ -34,7 +34,7 @@ import { type Component, type JSX, createComponent } from "../solid/component.ts
 import { Loading } from "../solid/loading.ts";
 import { createMemo, onCleanup } from "../solid/reactive.ts";
 import { useContext } from "solid-js";
-import { useEnvironment, ViewMount } from "../page/context.ts";
+import { useEnvironment, type ViewMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { ViewRoot } from "../page/mount.ts";
 import { ComponentDefaultsContext } from "../declare/component.ts";
@@ -302,7 +302,7 @@ export class Preview {
         return {
             component,
             mount: {
-                describe: ViewMount.refuse,
+                describe: async () => await preview.describe(context.space),
                 context: { ...context, objects },
                 clients: () => preview.clients,
                 signal,
@@ -438,6 +438,16 @@ export class Preview {
         return client;
     }
 
+    /** Describe what a scope's home serves the person, as a browser describes its machine. */
+    async describe(scope: string): Promise<ObjectStoreDescription> {
+        const home = present(this.homes.get(scope), `the home of scope '${scope}'`);
+
+        return await ObjectStoreDescription.read(
+            home.asRemote(Caller.of(this.person)),
+            this.objects,
+        );
+    }
+
     /** Open the home of a scope born owned by the person, following the universe's home. */
     async #home(
         scope: string,
@@ -540,11 +550,14 @@ export class Preview {
         readonly callKey: CallKey;
         readonly ephemeral?: EphemeralStorage;
     }> {
-        // migrate the database in memory, as the core and the packages declare it, with the scope types' rows
-        const servers = packages.map((each): PackageServer => ({
-            kind: "local",
-            implementation: implementPackage(each, {}),
-        }));
+        // serve each package with its build, then migrate the database in memory with the scope types' rows
+        const servers = await Promise.all(
+            packages.map(async (each): Promise<PackageServer> => ({
+                kind: "builtin",
+                implementation: implementPackage(each, {}),
+                build: await ObjectPackage.build(each, environment.crypto),
+            })),
+        );
         const declared = ObjectStore.declare(packages, [account.table, space.table]);
         const stored = await WasmClient.memory(environment);
         const database = new SqliteDatabase(stored, declared, "embedded", "writer", {
