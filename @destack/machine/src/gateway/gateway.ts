@@ -363,6 +363,15 @@ export class Gateway {
             return refused;
         }
 
+        // log a page load's refusal, whose reason its empty body leaves out
+        const reported = Failure.of(failure);
+        this.#space.machine.scope.log.info("destack.gateway.refused", {
+            "http.response.status_code": refused.status,
+            "url.path": new URL(request.url).pathname,
+            "destack.failure.reason": reported.reason,
+            "error.message": reported.message,
+        });
+
         // leave a page load's body empty, which the browser draws
         refused.headers.delete("content-type");
 
