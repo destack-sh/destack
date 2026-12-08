@@ -1,3 +1,4 @@
+import type {} from "../definition/import-meta.ts";
 import type { Crypto } from "@destack/environment";
 import { found } from "@destack/schema";
 import type { PackageVersion } from "../definition/package.ts";
