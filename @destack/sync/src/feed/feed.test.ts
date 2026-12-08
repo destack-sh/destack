@@ -40,8 +40,7 @@ import {
 import { Random } from "./test/random.ts";
 import { Workload } from "./test/workload.ts";
 import type { Item, Query } from "../query/query.ts";
-import { Simulation } from "@destack/environment/simulation";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 import { followRuns, seededRuns, followAtScale } from "./test/run.ts";
 
 /** The commits the stress test writes. */
@@ -52,11 +51,7 @@ const STRESS_STREAMS = 50;
 
 test("repeat positions at heartbeats", async () => {
     // follow the notes of a scope to their snapshot on a stopped clock
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const { clock } = simulation;
     const database = await open({ simulation });
     const feed = new Feed(database, [note], { heartbeat: 60_000 });
@@ -80,11 +75,7 @@ test("repeat positions at heartbeats", async () => {
 });
 
 test("report drained streams closed", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // follow the inbox's notes, draining the stream before it starts
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
@@ -116,11 +107,7 @@ test("report drained streams closed", async () => {
 
 test("hold outside commits until heartbeat", async () => {
     // follow the inbox's notes to their snapshot
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const { clock } = simulation;
     const database = await open({ simulation });
     const feed = new Feed(database, [note], { heartbeat: 60_000 });
@@ -161,11 +148,7 @@ test("hold outside commits until heartbeat", async () => {
 
 test("publish positions to waiters", async () => {
     // follow the inbox's notes to their snapshot, under a follower's request
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const { clock } = simulation;
     const database = await open({ simulation });
     const feed = new Feed(database, [note], { heartbeat: 60_000 });
@@ -231,11 +214,7 @@ test("publish positions to waiters", async () => {
 });
 
 test("maintain a scope query", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = { table: note, scopes: ["inbox"], where: { title: "Open" } };
@@ -305,11 +284,7 @@ test("maintain a scope query", async () => {
 
 test("feed tables declared while reading", async () => {
     // read notes for a caught-up stream, then feed tasks as well
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const signal = AbortSignal.timeout(5000);
@@ -347,11 +322,7 @@ test("feed tables declared while reading", async () => {
 });
 
 test("page large snapshots", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note], { pageSize: 4 });
     const ids = Array.from({ length: 10 }, (_, index) => `n${String(index).padStart(2, "0")}`);
@@ -376,11 +347,7 @@ test("page large snapshots", async () => {
 });
 
 test("serve old and current subscribers", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = { notes: { table: note, scopes: ["inbox"] } };
@@ -405,11 +372,7 @@ test("serve old and current subscribers", async () => {
 });
 
 test("snapshot on a new epoch", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = { notes: { table: note, scopes: ["inbox"] } };
@@ -440,11 +403,7 @@ test("snapshot on a new epoch", async () => {
 });
 
 test("follow the head in merged pages", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     await database.transaction(
@@ -499,11 +458,7 @@ test("follow the head in merged pages", async () => {
 });
 
 test("continue past stopped readers", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = { table: note, scopes: ["inbox"] };
@@ -524,11 +479,7 @@ test("continue past stopped readers", async () => {
 });
 
 test("end subscribers on close", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = { table: note, scopes: ["inbox"] };
@@ -559,11 +510,7 @@ test("end subscribers on close", async () => {
 });
 
 test("reuse unchanged ordered rows", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = {
@@ -582,12 +529,12 @@ test("reuse unchanged ordered rows", async () => {
 
     // read the rows and rename the first one past the others
     const watching = feed.watch("notes", query, AbortSignal.timeout(5000));
-    const initial = await nextValue(watching);
+    const { value: initial } = await nextValue(watching);
     await database.transaction(
         async (transaction) =>
             await transaction.update(note).set({ title: "Dates" }).where(eq(note.id, "a")),
     );
-    const renamed = await nextValue(watching);
+    const { value: renamed } = await nextValue(watching);
     await watching.return(undefined);
 
     // reuse the unchanged rows as the same objects, and place the renamed one last
@@ -609,18 +556,14 @@ test("reuse unchanged ordered rows", async () => {
 });
 
 test("read commits at once", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = { table: note, scopes: ["inbox"], orderBy: { title: "asc" } } satisfies Query;
 
     // keep the feed following the log through a watcher
     const watching = feed.watch("notes", query, AbortSignal.timeout(5000));
-    expect(await nextValue(watching)).toEqual([]);
+    expect((await nextValue(watching)).value).toEqual([]);
 
     // commit a note, then read the query at once, before the watcher's next value
     await database.transaction(
@@ -636,12 +579,31 @@ test("read commits at once", async () => {
     expect(read.map((item) => item.row["title"])).toEqual(["Apples"]);
 });
 
+test("decide a watch again at a beat", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    const query = { table: note, scopes: ["inbox"], orderBy: { title: "asc" } } satisfies Query;
+
+    // watch the inbox, then commit a note elsewhere and beat
+    const watching = feed.watch("notes", query, AbortSignal.timeout(5000));
+    const initial = await nextValue(watching);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(note).values([{ ...first, id: "a", scope: "archive" }]),
+    );
+    const committed = await database.log.position();
+    await feed.next(committed.sequence - 1, AbortSignal.timeout(5000));
+    feed.beat();
+    const beaten = await nextValue(watching);
+    await watching.return(undefined);
+
+    // yield the same items again at the commit's position
+    expect([beaten.value === initial.value, beaten.position]).toEqual([true, committed]);
+});
+
 test("reuse lists until changed", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = { table: note, scopes: ["inbox"], orderBy: { title: "asc" } } satisfies Query;
@@ -670,11 +632,7 @@ test("reuse lists until changed", async () => {
 });
 
 test("watch nested includes", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [project, task]);
     const query = {
@@ -704,12 +662,12 @@ test("watch nested includes", async () => {
 
     // read both projects and move the first home task last
     const watching = feed.watch("projects", query, AbortSignal.timeout(5000));
-    const initial = await nextValue(watching);
+    const { value: initial } = await nextValue(watching);
     await database.transaction(
         async (transaction) =>
             await transaction.update(task).set({ rank: 3 }).where(eq(task.id, "dishes")),
     );
-    const moved = await nextValue(watching);
+    const { value: moved } = await nextValue(watching);
     await watching.return(undefined);
 
     // reorder the home project's tasks, and reuse the work project and its tasks as before
@@ -722,11 +680,7 @@ test("watch nested includes", async () => {
 });
 
 test("watch JSON column objects", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation, tables: [board, card] });
     const feed = new Feed(database, [board, card]);
     const query = {
@@ -754,7 +708,9 @@ test("watch JSON column objects", async () => {
 
     // read the board with its cards
     const watching = feed.watch("boards", query, AbortSignal.timeout(5000));
-    const [read] = await nextValue(watching);
+    const {
+        value: [read],
+    } = await nextValue(watching);
     await watching.return(undefined);
 
     // store the JSON values in the row and the cards apart from them
@@ -775,11 +731,7 @@ test("watch JSON column objects", async () => {
 });
 
 test("resume past unfed commits", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = { table: note, scopes: ["inbox"] };
@@ -812,11 +764,7 @@ test("resume past unfed commits", async () => {
 });
 
 test("serve many streams from one read", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // count a sole writer's statements, which knows each commit's head without reading it
     const database = await open({ simulation, dialect: "sqlite" });
     const query = { table: note, scopes: ["inbox"] };
@@ -968,11 +916,7 @@ function failureOf(read: Promise<unknown>): Promise<unknown> {
 }
 
 test("end drained waiting streams", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // follow the inbox's notes to their snapshot, then resume from its position with a drain
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
@@ -1012,11 +956,7 @@ test("end drained waiting streams", async () => {
 
 test("place head-resumed streams", async () => {
     // commit a note, then resume the inbox's notes at the head with a heartbeat a minute away
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const database = await open({ simulation });
     const feed = new Feed(database, [note], { heartbeat: 60_000 });
     await database.transaction(async (transaction) => await transaction.insert(note).values(first));
@@ -1036,11 +976,7 @@ test("place head-resumed streams", async () => {
 });
 
 test("reshape an open stream", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     await database.transaction(
@@ -1097,11 +1033,7 @@ test("reshape an open stream", async () => {
 });
 
 test("reshape before opening", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     await database.transaction(
@@ -1168,11 +1100,7 @@ async function notesQueries(parameters: JsonObject) {
 }
 
 test("resume without resending", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const feed = new Feed(source, Workload.tables);
     await new Workload(new Random(13)).seed(source, 1500);

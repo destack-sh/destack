@@ -509,27 +509,34 @@ export class Feed implements Cache {
             : { ...followed, sequence: this.#sequence };
     }
 
-    /** Follow one query's items until the signal aborts. */
-    watch(name: string, query: Query, signal: AbortSignal): AsyncGenerator<readonly Item[]> {
+    /** Follow one query's items at each decided position until the signal aborts. */
+    watch(
+        name: string,
+        query: Query,
+        signal: AbortSignal,
+    ): AsyncGenerator<{ readonly value: readonly Item[]; readonly position: LogPosition }> {
         return this.#watched(name, query, signal, (dataflow) => dataflow.read(name));
     }
 
-    /** Follow one aggregate query's groups until the signal aborts. */
+    /** Follow one aggregate query's groups at each decided position until the signal aborts. */
     watchResults(
         name: string,
         query: Query,
         signal: AbortSignal,
-    ): AsyncGenerator<readonly AggregateGroup[]> {
+    ): AsyncGenerator<{
+        readonly value: readonly AggregateGroup[];
+        readonly position: LogPosition;
+    }> {
         return this.#watched(name, query, signal, (dataflow) => dataflow.results(name));
     }
 
-    /** Follow one query's result through the shared dataflow, read again after each change. */
+    /** Follow one query's result through the shared dataflow, deciding at each change or beat. */
     async *#watched<Result>(
         name: string,
         query: Query,
         signal: AbortSignal,
         resultOf: (dataflow: Dataflow) => Promise<Result>,
-    ): AsyncGenerator<Result> {
+    ): AsyncGenerator<{ readonly value: Result; readonly position: LogPosition }> {
         // refuse watchers beyond the limit
         if (this.#subscribers >= this.#limit) {
             throw SyncError.of(
@@ -539,10 +546,17 @@ export class Feed implements Cache {
         }
         this.#join();
         try {
-            let yielded: number | undefined;
+            let last:
+                | {
+                      readonly changed: number;
+                      readonly value: Result;
+                      readonly position: LogPosition;
+                  }
+                | undefined;
             while (!signal.aborted) {
-                // read the result once its rows changed since the last one yielded, alone on the dataflow
-                const since = yielded;
+                // decide at the head, reading the result once its rows changed since the last one
+                const since = last?.changed;
+                const beats = this.beats.signal;
                 const read = await this.#useShared(
                     { [name]: query },
                     EVERYONE,
@@ -550,8 +564,7 @@ export class Feed implements Cache {
                     async () => this.#head(),
                     async (shared) => ({
                         changed: shared.changed,
-                        sequence: present(shared.dataflow.position, "the dataflow's position")
-                            .sequence,
+                        position: present(shared.dataflow.position, "the dataflow's position"),
                         routes: Watch.routes(
                             [...shared.dataflow.watches(), ...shared.audience.watches],
                             [],
@@ -562,13 +575,22 @@ export class Feed implements Cache {
                                 : undefined,
                     }),
                 );
-                if (read.result !== undefined) {
-                    yielded = read.changed;
-                    yield read.result.value;
+
+                // yield a changed result, or the same result again at a later position
+                const isMoved =
+                    last !== undefined && read.position.sequence > last.position.sequence;
+                if (read.result !== undefined || isMoved) {
+                    const value =
+                        read.result === undefined
+                            ? present(last, "the last result").value
+                            : read.result.value;
+                    last = { changed: read.changed, value, position: read.position };
+                    yield { value, position: read.position };
                 }
 
-                // wait for a change of the rows it reads or the rows deciding them
-                await this.next(read.sequence, signal, read.routes);
+                // wait for a change of the rows it reads or the rows deciding them, or a beat
+                const woken = AbortSignal.any([signal, beats]);
+                await this.next(read.position.sequence, woken, read.routes);
             }
             signal.throwIfAborted();
         } finally {

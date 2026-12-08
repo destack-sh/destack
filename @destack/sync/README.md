@@ -34,7 +34,7 @@ export async function printOpenTasks(
     // watch the query
     const feed = new Feed(database, [task]);
     const query = { table: task, scopes: [space], where: { state: "open" } };
-    for await (const items of feed.watch("open", query, signal)) {
+    for await (const { value: items } of feed.watch("open", query, signal)) {
         console.log(items.map((item) => item.row));
     }
 }
@@ -98,19 +98,21 @@ import type { Feed } from "@destack/sync/dataflow";
 
 /** Count the items of a query each time they change, until stopped. */
 export async function count(feed: Feed, query: Query, signal: AbortSignal) {
-    for await (const items of feed.watch("count", query, signal)) {
+    for await (const { value: items } of feed.watch("count", query, signal)) {
         console.log(items.length);
     }
 }
 ```
 
 `Feed.subscribe` serves the pages a replica follows.
+A watch yields its value with the log position it reflects, and the same value again at a later position after a beat.
 
 | Verb                                     | What it does                                                        |
 | ---------------------------------------- | ------------------------------------------------------------------- |
-| `Feed.watch(name, query, signal)`        | follows one query's items until stopped                             |
+| `Feed.watch(name, query, signal)`        | follows one query's items at each decided position until stopped    |
 | `Feed.watchResults(name, query, signal)` | follows one aggregate query's groups                                |
 | `Feed.subscribe(queries, after, signal)` | follows queries from a position for an audience in pages of changes |
+| `Feed.beat()`                            | makes every watch and caught-up stream publish its position now     |
 | `Feed.declare(tables)`                   | serves more logged tables                                           |
 | `Feed.changes(watches, sequence)`        | reads the changes after a sequence, absent once compacted           |
 
@@ -279,7 +281,7 @@ export async function printProjects(
         orderBy: { name: "asc" },
         with: { tasks: { orderBy: { rank: "asc" } } },
     } satisfies Query;
-    for await (const items of feed.watch("projects", query, signal)) {
+    for await (const { value: items } of feed.watch("projects", query, signal)) {
         console.log(items.map((item) => [item.row["name"], item.with["tasks"]?.length]));
     }
 }
