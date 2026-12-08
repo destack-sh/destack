@@ -152,7 +152,11 @@ const styles = style.create({
     main: {
         display: "grid",
         gridColumn: "2",
+        // fade the app off the window's bottom edge, beside the rail running to it
+        maskImage: "linear-gradient(to bottom, black calc(100% - 1rem), transparent)",
         minHeight: 0,
         minWidth: 0,
+        // fade on the app's own layer, so the mask is never redrawn as the app scrolls
+        willChange: "transform",
     },
 });

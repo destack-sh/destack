@@ -90,11 +90,8 @@ export const browserStyles = style.create({
     viewport: {
         gridColumn: "1 / -1",
         gridRow: "2",
-        maskImage: "linear-gradient(to bottom, black calc(100% - 1rem), transparent)",
         minHeight: 0,
         overflow: "clip",
         position: "relative",
-        // fade on the viewport's own layer, so the mask is never redrawn as the site scrolls
-        willChange: "transform",
     },
 });
