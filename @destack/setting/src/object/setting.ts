@@ -252,38 +252,46 @@ export const SettingValue = {
         }));
         const placing = { scopes: "every", where: { OR: named } } as const;
 
-        return new ObjectQuery(setting, placing, node.$connection, (options) => {
-            // follow the settings' values, and the device's own
-            const { scope, device } = at;
-            const values = node.$collection(setting).findMany(placing).subscribe(options);
-            const devices =
-                device === undefined
-                    ? undefined
-                    : node
-                          .$collection(deviceSetting)
-                          .findMany({ where: { scope: device, OR: named } })
-                          .subscribe(options);
-            const followed = devices === undefined ? [values] : [values, devices];
+        return new ObjectQuery(
+            setting,
+            placing,
+            node.$connection,
+            (options) => {
+                // follow the settings' values, and the device's own
+                const { scope, device } = at;
+                const values = node.$collection(setting).findMany(placing).subscribe(options);
+                const devices =
+                    device === undefined
+                        ? undefined
+                        : node
+                              .$collection(deviceSetting)
+                              .findMany({ where: { scope: device, OR: named } })
+                              .subscribe(options);
+                const followed = devices === undefined ? [values] : [values, devices];
 
-            // read the chain as it stands with the values it places and the device's own
-            const read = async (): Promise<SettingChain> => {
-                // read the chain, then the values it places and the device's own
-                const chain = [...(await node.$chain(scope))];
-                const placed = (await values.read()).filter((value) => chain.includes(value.scope));
-                const own = devices === undefined ? [] : [...(await devices.read())];
+                // read the chain as it stands with the values it places and the device's own
+                const read = async (): Promise<SettingChain> => {
+                    // read the chain, then the values it places and the device's own
+                    const chain = [...(await node.$chain(scope))];
+                    const placed = (await values.read()).filter((value) =>
+                        chain.includes(value.scope),
+                    );
+                    const own = devices === undefined ? [] : [...(await devices.read())];
 
-                return { chain, values: placed, device: own };
-            };
+                    return { chain, values: placed, device: own };
+                };
 
-            return {
-                ready: Promise.all(followed.map((live) => live.ready)).then(() => {}),
-                read,
-                watch: (signal) => watchChain(followed, node.$ready, read, signal),
-                close: async () => {
-                    await Promise.all(followed.map((live) => live.close()));
-                },
-            };
-        });
+                return {
+                    ready: Promise.all(followed.map((live) => live.ready)).then(() => {}),
+                    read,
+                    watch: (signal) => watchChain(followed, node.$ready, read, signal),
+                    close: async () => {
+                        await Promise.all(followed.map((live) => live.close()));
+                    },
+                };
+            },
+            (read) => read,
+        );
     },
 
     /** Read a setting's value for a selection, the device's value first, once or live. */
@@ -295,10 +303,8 @@ export const SettingValue = {
     ): ObjectQuery<SettingResolution<schema.Infer<Value>>> {
         const values = SettingValue.values(node, [declared.reference], at);
 
-        return new ObjectQuery(setting, values.options, values.connection, (options) =>
-            Subscription.presented(values.subscribe(options), ({ chain, values: placed, device }) =>
-                declared.resolve(selection, placed, chain, device),
-            ),
+        return values.presented(({ chain, values: placed, device }) =>
+            declared.resolve(selection, placed, chain, device),
         );
     },
 };

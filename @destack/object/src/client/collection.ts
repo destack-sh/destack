@@ -229,6 +229,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
                 return Subscription.presented(live, (items) => items.map(typed));
             },
+            (read) => read,
             async () => (await this.#source.find(this.object, opened, options?.scope)).map(typed),
         );
     }
@@ -258,6 +259,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                     item === undefined ? undefined : typed(item),
                 );
             },
+            (read) => read,
             async () => {
                 const [item] = await this.#source.find(this.object, first, options?.scope);
 
@@ -307,6 +309,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
                 return Subscription.presented(live, ([item]) => typed(require(item)));
             },
+            (read) => read,
             async () => {
                 const [item] = await this.#source.get(this.object, opened, [reference]);
 
@@ -346,6 +349,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
                 return Subscription.presented(live, (items) => items.map(typed));
             },
+            (read) => read,
             async () => (await this.#source.get(this.object, opened, references)).map(typed),
         );
     }
@@ -375,36 +379,40 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         });
 
         // join the rows with each level's listing, its objects read live, then group them
-        return new ObjectQuery(this.object, rows.options, this.#source.connection, (subscribed) => {
-            const start = Subscription.presented(rows.subscribe(subscribed), (items) => ({
-                items,
-                listings: new Array<ObjectGroupListing>(),
-            }));
-            const joined = levels.reduce(
-                (read, level) =>
-                    level instanceof ObjectQuery
-                        ? Subscription.joined(
-                              read,
-                              level.subscribe(subscribed),
-                              (earlier, found) => ({
-                                  items: earlier.items,
-                                  listings: earlier.listings.concat([found]),
-                              }),
-                          )
-                        : Subscription.presented(read, (earlier) => ({
-                              items: earlier.items,
-                              listings: earlier.listings.concat([level]),
-                          })),
-                start,
-            );
+        return new ObjectQuery(
+            this.object,
+            rows.options,
+            this.#source.connection,
+            (subscribed) => {
+                const start = Subscription.presented(rows.subscribe(subscribed), (items) => ({
+                    items,
+                    listings: new Array<ObjectGroupListing>(),
+                }));
 
+                return levels.reduce(
+                    (read, level) =>
+                        level instanceof ObjectQuery
+                            ? Subscription.joined(
+                                  read,
+                                  level.subscribe(subscribed),
+                                  (earlier, found) => ({
+                                      items: earlier.items,
+                                      listings: earlier.listings.concat([found]),
+                                  }),
+                              )
+                            : Subscription.presented(read, (earlier) => ({
+                                  items: earlier.items,
+                                  listings: earlier.listings.concat([level]),
+                              })),
+                    start,
+                );
+            },
             // group them, all in one group for a view grouping none
-            return Subscription.presented(joined, ({ items, listings }) =>
+            ({ items, listings }) =>
                 levels.length === 0
                     ? [ObjectGroup.all(items)]
                     : object.groups(view, items, listings, properties),
-            );
-        });
+        );
     }
 
     /** Measure a view's totals for the whole view and each group, one grouped read per depth. */
@@ -443,19 +451,16 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                     whole.subscribe(subscribed),
                     (groups): readonly (readonly ObjectAggregateGroup[])[] => [groups],
                 );
-                const joined = rest.reduce(
+
+                return rest.reduce(
                     (read, level) =>
                         Subscription.joined(read, level.subscribe(subscribed), (earlier, groups) =>
                             earlier.concat([groups]),
                         ),
                     start,
                 );
-
-                return Subscription.presented(
-                    joined,
-                    (read) => new ObjectTotals(object, view, read),
-                );
             },
+            (read) => new ObjectTotals(object, view, read),
         );
     }
 
@@ -480,16 +485,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // read the counts as the facet's values, live
         const object: ObjectType = this.object;
 
-        return new ObjectQuery(
-            this.object,
-            counted.options,
-            this.#source.connection,
-            (subscribed) =>
-                Subscription.presented(
-                    counted.subscribe(subscribed),
-                    (groups) => new ObjectFacet(object, view, name, groups),
-                ),
-        );
+        return counted.presented((groups) => new ObjectFacet(object, view, name, groups));
     }
 
     /** Measure the objects per group, narrowed by a view when given. */
@@ -533,6 +529,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                     this.#source.results(this.object, scoped, subscribed),
                     shape,
                 ),
+            (read) => read,
             async () => shape(await this.#source.measure(this.object, asked, scope)),
         );
     }
