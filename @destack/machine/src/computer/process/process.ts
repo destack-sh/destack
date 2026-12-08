@@ -238,9 +238,20 @@ export class MachineProcess {
         // notify a starting client listening at the ready socket, which none may be
         const ready = join(this.directory, READY_SOCKET);
         if (await files.exists(ready)) {
-            const socket = this.environment.network.connect({ unix: ready });
+            await this.#notify(ready);
+        }
+    }
+
+    /** Notify the client listening at a ready socket, noting one that left its socket behind. */
+    async #notify(ready: string): Promise<void> {
+        const socket = this.environment.network.connect({ unix: ready });
+        try {
             await socket.opened;
             await socket.close();
+        } catch (error) {
+            this.#scope.log.info("destack.machine.ready.unheard", {
+                "error.message": error instanceof Error ? error.message : String(error),
+            });
         }
     }
 
@@ -306,8 +317,8 @@ export class MachineProcess {
         const listener = await server.socket({
             unix: path,
             accept: (socket) => {
-                ready.resolve();
-                socket.close().catch(reportError);
+                // hear the machine once it closes its end, which it does right after it connects
+                socket.closed.then(() => ready.resolve(), reportError);
             },
         });
 
