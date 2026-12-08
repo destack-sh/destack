@@ -1,0 +1,108 @@
+import { principal } from "@destack/access";
+import { Failure } from "@destack/error";
+import { SpaceAddress } from "@destack/account/address";
+import { Digest } from "@destack/schema";
+import { Scope } from "@destack/sync";
+import { expect, test } from "@destack/test";
+import { OpenPath, ViewAddress } from "../declare/address.ts";
+import type { ViewContext } from "../declare/context.ts";
+import { type ViewMount, ViewMountContext } from "../page/context.ts";
+import { changed, render } from "../test/dom.ts";
+import { FrameElement } from "./element.tsx";
+import { Frame } from "./frame.ts";
+
+/** The longest a test waits for a render, far above the few microtasks a launch takes. */
+const RENDER_MILLISECONDS = 2000;
+
+/** The origin of the page framing the board. */
+const ORIGIN = "http://home--example.localhost";
+
+/** The board's address. */
+const BOARD = ViewAddress.of({
+    space: SpaceAddress.parse("@example"),
+    installation: "tasks",
+    view: "board",
+    path: "/",
+});
+
+/** What a host gives the page framing the board. */
+const CONTEXT: ViewContext = {
+    installation: "installation-home",
+    space: "space-personal",
+    account: "account-example",
+    address: "@example",
+    view: "main",
+    objects: {},
+    build: Digest.parse("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+    base: "",
+    universe: "https://destack.app",
+    catalogs: [],
+    user: principal.user.reference(Scope.universe.id, "user-01996ab0-0000-7000-8000-000000000001"),
+};
+
+/** Refuse what the frame's page does not reach. */
+function unreached(what: string): never {
+    throw new TypeError(`the frame's page reaches no '${what}'`);
+}
+
+/** Frame the board on a page whose origin answers its launches in order. */
+function frameBoard(answers: readonly Response[]) {
+    // answer each call of the page's origin with the next answer
+    const calls: string[] = [];
+    const mount: ViewMount = {
+        context: CONTEXT,
+        signal: new AbortController().signal,
+        clients: () => new Map(),
+        packages: new Map(),
+        open: unreached,
+        origin: (path) => ({
+            url: `${ORIGIN}${path}`,
+            fetch: async (request) => {
+                calls.push(request.url);
+
+                return answers[calls.length - 1] ?? unreached(request.url);
+            },
+        }),
+        connect: unreached,
+        host: null,
+        attach: null,
+    };
+
+    // frame the board under the page's mount
+    const frame = new Frame({ open: () => {}, run: () => {}, blur: () => {} });
+    const { container } = render(() => (
+        <ViewMountContext value={() => mount}>
+            <FrameElement address={BOARD} title="Tasks" frame={frame} />
+        </ViewMountContext>
+    ));
+
+    return { container, calls };
+}
+
+test("frame a launched view", async () => {
+    // launch the board at its origin
+    const location = "http://tasks--home--example.localhost/board?token=launch";
+    const { container, calls } = frameBoard([Response.json({ location })]);
+    await changed(container, () => container.querySelector("iframe") !== null, RENDER_MILLISECONDS);
+    const framed = container.querySelector("iframe");
+
+    // call the page's open path once, and frame the address it answers
+    expect({ calls, source: framed?.getAttribute("src"), title: framed?.title }).toEqual({
+        calls: [`${ORIGIN}${OpenPath.of(BOARD)}`],
+        source: location,
+        title: "Tasks",
+    });
+});
+
+test("draw a refused launch", async () => {
+    // refuse the launch as a space does a person without access
+    const refusal = Failure.http("FORBIDDEN", "view 'board' is forbidden");
+    const { container } = frameBoard([Response.json(refusal, { status: 403 })]);
+    await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
+
+    // draw the state in the frame's place
+    expect([container.querySelector("iframe"), container.textContent]).toEqual([
+        null,
+        "You don't have accessAsk whoever runs this space to share it with you.",
+    ]);
+});

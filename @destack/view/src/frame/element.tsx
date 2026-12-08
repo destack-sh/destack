@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import * as style from "@destack/style";
 import { present, schema } from "@destack/schema";
 import type { JSX } from "../solid/component.ts";
@@ -6,11 +7,16 @@ import { OpenPath } from "../declare/address.ts";
 import { ComponentDefaultsContext } from "../declare/component.ts";
 import { ViewContext } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
-import { useEnvironment, useMount } from "../page/context.ts";
+import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
+import { ErrorFallback } from "../page/fallback.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useContext } from "../solid/context.ts";
-import { createEffect, onCleanup, untrack } from "../solid/reactive.ts";
+import { Show } from "../solid/flow.ts";
+import { createEffect, createSignal, onCleanup, untrack } from "../solid/reactive.ts";
 import type { Frame } from "./frame.ts";
+
+/** A page origin's answer to an open call: the view's address at its origin, with its launch. */
+const Opened = schema.object({ location: schema.url() });
 
 /** A view origin's answer to a JSON launch. */
 const Launched = schema.object({ session: schema.string().min(1) });
@@ -49,31 +55,47 @@ export function FrameElement(properties: {
     const closing = new AbortController();
     onCleanup(() => closing.abort());
 
-    // open the address once, and again at each new revision the installation serves,
-    //  the app moving itself and its shell moving it through the frame in between
-    let element: HTMLIFrameElement | undefined;
-    let opened = properties.revision;
-    createEffect(
-        () => properties.revision,
-        (revision) => {
-            if (element !== undefined && revision !== opened) {
-                opened = revision;
-                element.src = OpenPath.of(untrack(() => properties.address));
+    // open the address, keeping where its view is or how the page's origin refused it
+    const mount = useMount();
+    const [location, setLocation] = createSignal<string>();
+    const [failure, setFailure] = createSignal<Failure>();
+    const load = () => {
+        setFailure(undefined);
+        launch(
+            mount().origin,
+            untrack(() => properties.address),
+            closing.signal,
+        ).then(setLocation, (error: unknown) => {
+            if (!closing.signal.aborted) {
+                setLocation(undefined);
+                setFailure(Failure.of(error));
             }
-        },
-    );
+        });
+    };
+
+    // open it once, and again at each new revision the installation serves,
+    //  the app moving itself and its shell moving it through the frame in between
+    createEffect(() => properties.revision, load);
 
     return (
-        <iframe
-            ref={(framing) => {
-                element = framing;
-                properties.frame.attach(framing, closing.signal);
-            }}
-            src={untrack(() => OpenPath.of(properties.address))}
-            title={properties.title}
-            allow="clipboard-read; clipboard-write; fullscreen"
-            {...style.attrs([styles.frame, properties.xstyle])}
-        />
+        <Show
+            when={failure()}
+            fallback={
+                <Show when={location()}>
+                    {(at) => (
+                        <iframe
+                            ref={(framing) => properties.frame.attach(framing, closing.signal)}
+                            src={at()}
+                            title={properties.title}
+                            allow="clipboard-read; clipboard-write; fullscreen"
+                            {...style.attrs([styles.frame, properties.xstyle])}
+                        />
+                    )}
+                </Show>
+            }
+        >
+            {(refused) => <ErrorFallback failure={refused()} retry={load} />}
+        </Show>
     );
 }
 
@@ -103,13 +125,13 @@ export function MountElement(properties: {
         // launch the view for a session
         const json = { accept: "application/json" };
         const address = untrack(() => properties.address);
+        const at = new URL(await launch(mount().origin, address, signal));
         const launched = await environment.network.fetch(
-            new Request(new URL(OpenPath.of(address), document.baseURI), { headers: json, signal }),
+            new Request(at, { headers: json, signal }),
         );
         const { session } = Launched.parse(await launched.json());
 
         // read the view's page
-        const at = new URL(launched.url);
         at.search = "";
         const authorized = { ...json, authorization: `Bearer ${session}` };
         const answered = await environment.network.fetch(
@@ -160,4 +182,21 @@ export function MountElement(properties: {
             {...style.attrs([styles.frame, properties.xstyle])}
         />
     );
+}
+
+/** Launch an address through the page's origin, answering its view's address at its origin. */
+async function launch(
+    origin: ViewMount["origin"],
+    address: Address,
+    signal: AbortSignal,
+): Promise<string> {
+    // call the open path as the page
+    const endpoint = origin(OpenPath.of(address));
+    const json = { accept: "application/json" };
+    const response = await endpoint.fetch(new Request(endpoint.url, { headers: json, signal }));
+    if (!response.ok) {
+        throw Failure.error(await Failure.read(response));
+    }
+
+    return Opened.parse(await response.json()).location;
 }
