@@ -8,7 +8,7 @@ import {
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import type { ReadableLogRecord } from "@opentelemetry/sdk-logs";
 import type { ResourceMetrics } from "@opentelemetry/sdk-metrics";
-import type { ReadableSpan } from "@opentelemetry/sdk-trace";
+import type { ReadableSpan, SpanProcessor } from "@opentelemetry/sdk-trace";
 import { schema } from "@destack/schema";
 import { StackFrame } from "@destack/package/stack";
 import { TelemetryError } from "../error/error.ts";
@@ -279,6 +279,35 @@ export const OtlpMetricsRequest = schema.looseObject({
 });
 /** An OTLP/JSON metrics export request. */
 export type OtlpMetricsRequest = schema.Infer<typeof OtlpMetricsRequest>;
+
+/** The ended spans of a process, kept until a reader takes them as one traces request. */
+export class SpanBuffer implements SpanProcessor {
+    /** The spans ended since the last take. */
+    readonly #ended: ReadableSpan[] = [];
+
+    /** Start nothing with a span. */
+    onStart(): void {}
+
+    /** Keep an ended span. */
+    onEnd(span: ReadableSpan): void {
+        this.#ended.push(span);
+    }
+
+    /** Take the spans ended since the last take as an OTLP/JSON traces request. */
+    take(): OtlpExport {
+        return OtlpExport.traces(this.#ended.splice(0));
+    }
+
+    /** Flush nothing, as a reader takes the spans. */
+    forceFlush(): Promise<void> {
+        return Promise.resolve();
+    }
+
+    /** Stop nothing. */
+    shutdown(): Promise<void> {
+        return Promise.resolve();
+    }
+}
 
 /** An OTLP/JSON export request of one signal. */
 export class OtlpExport {
