@@ -30,6 +30,7 @@ import { Feed } from "@destack/sync/dataflow";
 import { defineObject, field, propagated, tablesOf, shareable, ViewSource } from "../index.ts";
 import { ObjectConnection, type ObjectRemote } from "./index.ts";
 import { DeviceReplica } from "../device/index.ts";
+import { ObjectError } from "../error/error.ts";
 import { ObjectStore } from "../server/index.ts";
 import { Bookmark } from "../procedure/bookmark.ts";
 import { spacePrincipal, space, openSpace } from "../test/space.ts";
@@ -2473,7 +2474,27 @@ test("back off after dropped connections", async () => {
     ]);
 });
 
-test("reject a step-up refusal once", async () => {
+test.for([
+    {
+        refusal: "a step-up",
+        message: "authentication required: authentication assurance is too low",
+        refuse: (message: string) =>
+            AccessError.of("ASSURANCE_UNAUTHENTICATED", message, { data: { assurance: 2 } }),
+    },
+    {
+        refusal: "a grant's",
+        message:
+            "'write' on note 'ideas' is forbidden: outside grant 'grant-00000000-0000-7000-8000-000000000001'",
+        refuse: (message: string) =>
+            ObjectError.of("GRANT_DENIED", message, {
+                data: {
+                    permission: note.permission("write"),
+                    object: note.reference(spaceId, "ideas"),
+                    grant: "grant-00000000-0000-7000-8000-000000000001",
+                },
+            }),
+    },
+])("reject $refusal refusal once", async ({ message, refuse }) => {
     await using simulation = new Simulation({
         ...testSimulationOptions(),
         seed: 1,
@@ -2482,7 +2503,7 @@ test("reject a step-up refusal once", async () => {
     const { connection, environment } = await serveNotes({ simulation });
     const alice = connection(users.alice);
 
-    // refuse the first push as a call needing a step-up does, counting each push
+    // refuse the first push as a call only the person lifts, counting each push
     let pushes = 0;
     const remote: ObjectRemote = {
         connection: alice.connection,
@@ -2491,11 +2512,7 @@ test("reject a step-up refusal once", async () => {
         push: async (home, push, signal) => {
             pushes += 1;
             if (pushes === 1) {
-                throw AccessError.of(
-                    "ASSURANCE_UNAUTHENTICATED",
-                    "authentication required: authentication assurance is too low",
-                    { data: { assurance: 2 } },
-                );
+                throw refuse(message);
             }
 
             return await alice.push(home, push, signal);
@@ -2538,11 +2555,7 @@ test("reject a step-up refusal once", async () => {
     const created = client.note.create({ title: "Plans" });
     await simulation.wait(created);
     const noteTitles = (await client.note.findMany()).map((each) => each.title);
-    expect([rejection, pushes, noteTitles]).toEqual([
-        "authentication required: authentication assurance is too low",
-        2,
-        ["Plans"],
-    ]);
+    expect([rejection, pushes, noteTitles]).toEqual([message, 2, ["Plans"]]);
 });
 
 /** Read some named columns of each row, in order. */
