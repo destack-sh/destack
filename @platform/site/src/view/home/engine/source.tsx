@@ -1,6 +1,11 @@
 import fileCode from "@destack/icon/phosphor/file-code";
+import files from "@destack/icon/phosphor/files";
+import gitBranch from "@destack/icon/phosphor/git-branch";
+import magnifyingGlass from "@destack/icon/phosphor/magnifying-glass";
+import puzzlePiece from "@destack/icon/phosphor/puzzle-piece";
+import x from "@destack/icon/phosphor/x";
 import * as style from "@destack/style";
-import { color, font, motion, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { font, motion, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { Icon } from "@destack/ui/icon";
 
 import { typeScale } from "../../layout/type.stylex";
@@ -47,6 +52,12 @@ const LINES: readonly Line[] = [
     ["});", "Code"],
 ];
 
+/** The file the editor shows. */
+const FILE = "package.ts";
+
+/** The activity bar's views: files, search, source control, extensions. */
+const ACTIVITIES = [files, magnifyingGlass, gitBranch, puzzlePiece];
+
 /** The services the app runs on without a line of its own code. */
 const BUILT_IN: readonly string[] = ["Analytics", "Messaging", "Hosting"];
 
@@ -62,48 +73,69 @@ export const LIT_ORDER: readonly number[] = [
 /** Find the tokens of a line to colour: strings, keywords and calls. */
 const TOKEN = /("[^"]*"|`[^`]*`|\b(?:export|const|default)\b|\b[a-zA-Z]+(?=\())/gu;
 
-/** Draw the piano app's source in an editor, each block lit with the service it runs on. */
+/** Draw the piano app's source in a code editor, each block lit with the service it runs on. */
 export function Source(properties: {
     lit: number | undefined;
     onLight: (index: number | undefined) => void;
 }) {
     return (
         <div data-component="Source" {...style.attrs(browserStyles.browser, styles.editor)}>
-            {/* the file */}
-            <div {...style.attrs(styles.head)}>
+            {/* title bar */}
+            <div {...style.attrs(styles.titleBar)}>
                 <TrafficLights />
-                <Icon icon={fileCode} />
-                <span>piano › src › package.ts</span>
-                <span {...style.attrs(styles.quiet)}>{LINES.length} lines</span>
+                <span {...style.attrs(styles.title)}>package.ts — piano</span>
             </div>
 
-            {/* the code, a line at a time */}
-            <div {...style.attrs(styles.code)}>
-                {LINES.map(([code, label], index) => {
-                    // light the line with its block, and tag the block's first line
-                    const service = label === undefined ? undefined : serviceIndexOf(label);
-                    const isLit = service !== undefined && service === properties.lit;
-                    const isFirst = label !== undefined && LINES[index - 1]?.[1] !== label;
-
-                    return (
-                        <div
-                            onPointerEnter={() => properties.onLight(service)}
-                            onPointerLeave={() => properties.onLight(undefined)}
-                            {...style.attrs(styles.line, isLit && styles.lineLit)}
-                        >
-                            <span {...style.attrs(styles.number)}>{index + 1}</span>
-                            <span {...style.attrs(styles.text)}>{tokensOf(code)}</span>
-                            {isLit && isFirst ? (
-                                <span {...style.attrs(styles.tag)}>{services[service]?.name}</span>
-                            ) : undefined}
-                        </div>
-                    );
-                })}
+            {/* activity bar */}
+            <div {...style.attrs(styles.activity)}>
+                {ACTIVITIES.map((icon, index) => (
+                    <Icon icon={icon} xstyle={[styles.activityIcon, index === 0 && styles.on]} />
+                ))}
             </div>
 
-            {/* the services the engine runs without code of the app's own */}
-            <div {...style.attrs(styles.foot)}>
-                <span {...style.attrs(styles.note)}>the engine runs</span>
+            {/* the open file: its tab, its path, then the code a line at a time */}
+            <div {...style.attrs(styles.pane)}>
+                <div {...style.attrs(styles.tabs)}>
+                    <span {...style.attrs(styles.tab)}>
+                        <Icon icon={fileCode} xstyle={styles.ts} />
+                        {FILE}
+                        <Icon icon={x} xstyle={styles.dim} />
+                    </span>
+                </div>
+                <div {...style.attrs(styles.crumbs)}>piano › src › {FILE}</div>
+                <div {...style.attrs(styles.code)}>
+                    {LINES.map(([code, label], index) => {
+                        // light the line with its block, and tag the block's first line
+                        const service = label === undefined ? undefined : serviceIndexOf(label);
+                        const isLit = service !== undefined && service === properties.lit;
+                        const isFirst = label !== undefined && LINES[index - 1]?.[1] !== label;
+
+                        return (
+                            <div
+                                onPointerEnter={() => properties.onLight(service)}
+                                onPointerLeave={() => properties.onLight(undefined)}
+                                {...style.attrs(styles.line, isLit && styles.lineLit)}
+                            >
+                                <span {...style.attrs(styles.number)}>{index + 1}</span>
+                                <span {...style.attrs(styles.text)}>{tokensOf(code)}</span>
+                                {isLit && isFirst ? (
+                                    <span {...style.attrs(styles.tag)}>
+                                        {services[service]?.name}
+                                    </span>
+                                ) : undefined}
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {/* status bar: the branch, then the services the engine runs without code of the app's own */}
+            <div {...style.attrs(styles.status)}>
+                <span {...style.attrs(styles.branch)}>
+                    <Icon icon={gitBranch} />
+                    main
+                </span>
+                <span>the engine runs</span>
                 {BUILT_IN.map(serviceIndexOf).map((index) => (
                     <span
                         onPointerEnter={() => properties.onLight(index)}
@@ -113,6 +145,7 @@ export function Source(properties: {
                         {services[index]?.name}
                     </span>
                 ))}
+                <span {...style.attrs(styles.language)}>TypeScript</span>
             </div>
         </div>
     );
@@ -135,36 +168,109 @@ function tokensOf(code: string) {
         );
 }
 
+/** The editor's colours, a dark theme in either appearance, as code editors ship by default. */
+const ink = {
+    editor: "#1f1f1f",
+    side: "#181818",
+    border: "#2b2b2b",
+    text: "#cccccc",
+    dim: "#868686",
+    status: "#007acc",
+    keyword: "#569cd6",
+    string: "#ce9178",
+    method: "#dcdcaa",
+    label: "#ffffff",
+    ts: "#3178c6",
+    lit: "#264f78",
+};
+
 /** The source styles. */
 const styles = style.create({
     editor: {
+        backgroundColor: ink.editor,
+        color: ink.text,
+        display: "grid",
+        gridTemplateColumns: "2.75rem minmax(0, 1fr)",
         gridTemplateRows: "auto minmax(0, 1fr) auto",
+        fontSize: "0.75rem",
     },
-    head: {
+    titleBar: {
         alignItems: "center",
-        borderBlockEndColor: color.border,
+        backgroundColor: ink.side,
+        borderBlockEndColor: ink.border,
         borderBlockEndStyle: "solid",
         borderBlockEndWidth: stroke.border,
-        display: "flex",
-        gap: "0.5rem",
-        height: "2.5rem",
+        display: "grid",
+        gridColumn: "1 / -1",
+        gridTemplateColumns: "auto 1fr auto",
+        height: "2.25rem",
         paddingInline: "0.75rem",
     },
-    quiet: {
-        color: color.mutedForeground,
-        marginInlineStart: "auto",
+    title: {
+        color: ink.dim,
+        textAlign: "center",
     },
-    note: {
-        color: color.mutedForeground,
+
+    // activity bar
+    activity: {
+        backgroundColor: ink.side,
+        borderInlineEndColor: ink.border,
+        borderInlineEndStyle: "solid",
+        borderInlineEndWidth: stroke.border,
+        display: "grid",
+        alignContent: "start",
+        justifyItems: "center",
+        gap: "1rem",
+        paddingBlock: "0.75rem",
+    },
+    activityIcon: {
+        color: ink.dim,
+        height: "1.375rem",
+        width: "1.375rem",
+    },
+    on: {
+        color: ink.text,
+    },
+    dim: {
+        color: ink.dim,
+    },
+    ts: {
+        color: ink.ts,
+    },
+
+    // the open file
+    pane: {
+        display: "grid",
+        gridTemplateRows: "auto auto minmax(0, 1fr)",
+        minWidth: 0,
+    },
+    tabs: {
+        backgroundColor: ink.side,
+        display: "flex",
+    },
+    tab: {
+        alignItems: "center",
+        backgroundColor: ink.editor,
+        borderBlockStartColor: ink.status,
+        borderBlockStartStyle: "solid",
+        borderBlockStartWidth: "1px",
+        display: "flex",
+        gap: "0.375rem",
+        height: "2.125rem",
+        paddingInline: "0.75rem",
+    },
+    crumbs: {
+        color: ink.dim,
+        paddingBlock: "0.25rem",
+        paddingInline: "0.75rem",
     },
     code: {
         alignContent: "start",
         display: "grid",
         fontFamily: font.code,
-        fontSize: "0.75rem",
         lineHeight: 1.7,
         overflow: "hidden",
-        paddingBlock: "0.75rem",
+        paddingBlockEnd: "0.75rem",
     },
     line: {
         alignItems: "center",
@@ -180,11 +286,11 @@ const styles = style.create({
         whiteSpace: "pre",
     },
     lineLit: {
-        backgroundColor: `color-mix(in srgb, ${swatch.accentSolid} 14%, transparent)`,
+        backgroundColor: ink.lit,
         borderInlineStartColor: swatch.accentSolid,
     },
     number: {
-        color: color.mutedForeground,
+        color: ink.dim,
         flexShrink: 0,
         fontVariantNumeric: "tabular-nums",
         textAlign: "end",
@@ -197,13 +303,13 @@ const styles = style.create({
         textOverflow: "ellipsis",
     },
     string: {
-        color: swatch.accentText,
+        color: ink.string,
     },
     keyword: {
-        color: color.mutedForeground,
+        color: ink.keyword,
     },
     call: {
-        fontWeight: 600,
+        color: ink.method,
     },
     tag: {
         backgroundColor: swatch.accentSolid,
@@ -217,32 +323,42 @@ const styles = style.create({
         paddingBlock: "0.25rem",
         paddingInline: "0.375rem",
     },
-    foot: {
+
+    // status bar
+    status: {
         alignItems: "center",
-        backgroundColor: color.muted,
-        borderBlockStartColor: color.border,
-        borderBlockStartStyle: "solid",
-        borderBlockStartWidth: stroke.border,
+        backgroundColor: ink.status,
+        color: ink.label,
         display: "flex",
         flexWrap: "wrap",
         fontSize: typeScale.label,
-        gap: "0.375rem",
-        paddingBlock: "0.5rem",
-        paddingInline: "0.75rem",
+        gap: "0.5rem",
+        gridColumn: "1 / -1",
+        paddingBlock: "0.25rem",
+        paddingInline: "0.625rem",
+    },
+    branch: {
+        alignItems: "center",
+        display: "flex",
+        gap: "0.25rem",
+        marginInlineEnd: "0.5rem",
+    },
+    language: {
+        marginInlineStart: "auto",
     },
     chip: {
-        borderColor: `color-mix(in srgb, ${swatch.accentSolid} 40%, transparent)`,
+        borderColor: "color-mix(in srgb, white 45%, transparent)",
         borderRadius: "4px",
         borderStyle: "solid",
         borderWidth: stroke.border,
-        paddingBlock: "0.125rem",
+        paddingBlock: "0.0625rem",
         paddingInline: "0.375rem",
         transitionDuration: motion.durationShort,
         transitionProperty: "background-color, color",
         transitionTimingFunction: motion.easingStandard,
     },
     chipLit: {
-        backgroundColor: swatch.accentSolid,
-        color: swatch.accentLabel,
+        backgroundColor: ink.label,
+        color: ink.status,
     },
 });

@@ -116,13 +116,13 @@ export function Engine() {
                 </div>
                 <div {...style.attrs(lattice.cell, lattice.dock)}>
                     <Dock open={isCode() ? CODE : look()} onChoose={open}>
-                        <AssistantItems open={isCode() ? CODE : look()} />
-                        <DockDivider />
                         <DockItem name={CODE} ground={CODE_GROUND} isOpen={isCode()}>
                             <span {...style.attributes([], { color: CODE_INK })}>
                                 <Icon icon={codeIcon} xstyle={styles.codeIcon} />
                             </span>
                         </DockItem>
+                        <DockDivider />
+                        <AssistantItems open={isCode() ? CODE : look()} />
                     </Dock>
                 </div>
             </AssistantContext>
