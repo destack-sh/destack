@@ -9,7 +9,7 @@ import { Scope } from "@destack/sync";
 import { testHost } from "@destack/test/host";
 import type { ViewContext } from "../declare/context.ts";
 import { defineView } from "../declare/view.ts";
-import type { ViewMount } from "../page/context.ts";
+import { ViewMount } from "../page/context.ts";
 import { Loading } from "../solid/loading.ts";
 import { ViewServer } from "../static/server.ts";
 import { useQuery } from "./query.ts";
@@ -105,6 +105,8 @@ export function mount(signal: AbortSignal): ViewMount {
         signal,
         clients: () => new Map(),
         open: unreachable,
+        describe: ViewMount.refuse,
+        at: ViewMount.refuse,
         packages: new Map(),
         origin: unreachable,
         connect: unreachable,

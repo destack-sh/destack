@@ -1,3 +1,4 @@
+import { ViewMount } from "../page/context.ts";
 import { principal } from "@destack/access";
 import { Digest } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
@@ -39,6 +40,8 @@ function never(): never {
 test("address an object's file in the store keeping it", () => {
     // look objects up below the test origin
     const lookup = new ObjectLookup({
+        describe: ViewMount.refuse,
+        at: ViewMount.refuse,
         context: CONTEXT,
         signal: new AbortController().signal,
         clients: () => new Map(),

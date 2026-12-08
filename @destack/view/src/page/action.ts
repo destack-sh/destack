@@ -180,6 +180,8 @@ export interface ActionHost {
     readonly open: (scope: string, signal: AbortSignal) => Promise<ObjectReplica>;
     /** The space the page is in. */
     readonly scope: string;
+    /** The installation serving the page. */
+    readonly installation: string;
     /** The person the page runs actions for. */
     readonly person: ObjectReference;
 }
@@ -1207,6 +1209,7 @@ export class ActionRegistry {
         return {
             subject: { packageId, type, scope, id },
             scope: host.scope,
+            installation: host.installation,
             moment: Moment.of(environment),
         };
     }

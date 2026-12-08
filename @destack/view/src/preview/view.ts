@@ -34,7 +34,7 @@ import { type Component, type JSX, createComponent } from "../solid/component.ts
 import { Loading } from "../solid/loading.ts";
 import { createMemo, onCleanup } from "../solid/reactive.ts";
 import { useContext } from "solid-js";
-import { useEnvironment, type ViewMount } from "../page/context.ts";
+import { useEnvironment, ViewMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { ViewRoot } from "../page/mount.ts";
 import { ComponentDefaultsContext } from "../declare/component.ts";
@@ -72,7 +72,7 @@ const PREVIEW_EMAIL = "example@example.test";
 const PREVIEW_TIME_ZONE = "Europe/Vienna";
 
 /** The installation serving the previewed view. */
-const PREVIEW_INSTALLATION = "installation-01996ab0-0000-7000-8000-00000000e005";
+export const PREVIEW_INSTALLATION = "installation-01996ab0-0000-7000-8000-00000000e005";
 
 /** The person's device in every preview, which keeps their settings for this device. */
 const PREVIEW_DEVICE = "device-01996ab0-0000-7000-8000-00000000e006";
@@ -288,6 +288,7 @@ export class Preview {
                 open: async (scope, closing) => await preview.reach(scope, closing),
                 clients: preview.clients,
                 scope: PREVIEW_SPACE,
+                installation: PREVIEW_INSTALLATION,
                 person: context.user,
             },
             signal,
@@ -301,6 +302,8 @@ export class Preview {
         return {
             component,
             mount: {
+                describe: ViewMount.refuse,
+                at: ViewMount.refuse,
                 context: { ...context, objects },
                 clients: () => preview.clients,
                 signal,

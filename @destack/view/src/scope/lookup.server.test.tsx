@@ -1,3 +1,4 @@
+import { ViewMount } from "../page/context.ts";
 import { principal, through } from "@destack/access";
 import { connectBunSqlite } from "@destack/db/bun";
 import { t } from "@destack/locale";
@@ -104,6 +105,8 @@ test("show a mention in a server render", async () => {
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
         (lifetime) => ({
+            describe: ViewMount.refuse,
+            at: ViewMount.refuse,
             context: CONTEXT,
             signal: lifetime,
             clients: () => new Map([[caller.id, client]]),

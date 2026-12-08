@@ -1,3 +1,4 @@
+import { ViewMount } from "../page/context.ts";
 import { testWorld } from "../test/browser.ts";
 import { IconLibrary } from "@destack/icon";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
@@ -70,6 +71,8 @@ test("keep a draft after a pause", async () => {
             components: () => [],
             icons: new IconLibrary([]),
             mount: {
+                describe: ViewMount.refuse,
+                at: ViewMount.refuse,
                 context: {
                     installation: INSTALLATION,
                     space: "space-01996ab0-0000-7000-8000-000000000005",

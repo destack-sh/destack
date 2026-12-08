@@ -1,3 +1,4 @@
+import { ViewMount } from "../page/context.ts";
 import { testWorld } from "../test/browser.ts";
 import { IconLibrary } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
@@ -119,6 +120,7 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
             open: ActionHost.closed,
             clients: new Map([[SCOPE, client]]),
             scope: SCOPE,
+            installation: "installation-1",
             person: USER,
         },
         stopping.signal,
@@ -141,6 +143,8 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
             components: () => [],
             icons: new IconLibrary([]),
             mount: {
+                describe: ViewMount.refuse,
+                at: ViewMount.refuse,
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
                     space: "space-01996ab0-0000-7000-8000-000000000005",

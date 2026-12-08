@@ -136,6 +136,7 @@ test("undo an action where it ran", async () => {
             open: ActionHost.closed,
             clients: new Map([[BOARD_ID, client]]),
             scope: BOARD_ID,
+            installation: "installation-1",
             person: USER,
         },
         stopping.signal,

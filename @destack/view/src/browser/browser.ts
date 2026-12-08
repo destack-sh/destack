@@ -149,6 +149,8 @@ class BrowserMount {
 
                 return opened.tabs.get(scope) ?? (await opened.open(scope, closing));
             },
+            describe: async () => await (await tabs).describe(),
+            at: async (scope, objects, closing) => await (await tabs).at(scope, objects, closing),
             packages: mountPackages(view.packages, context.space, call),
             origin: call,
             connect,
@@ -166,7 +168,13 @@ class BrowserMount {
         const opened = await this.tabs;
         const { context } = this.mount;
         actions.attach(
-            { clients: opened.tabs, open: opened.open, scope: context.space, person: context.user },
+            {
+                clients: opened.tabs,
+                open: opened.open,
+                scope: context.space,
+                installation: context.installation,
+                person: context.user,
+            },
             signal,
         );
 
@@ -759,6 +767,8 @@ async function openTabs(
 ): Promise<{
     readonly tabs: Map<string, ChannelReplica>;
     readonly open: ViewMount["open"];
+    readonly describe: ViewMount["describe"];
+    readonly at: ViewMount["at"];
     readonly ready: Promise<void>;
     readonly close: () => Promise<void>;
 }> {
@@ -820,11 +830,23 @@ async function openTabs(
 
     // open another space of the person while a component asks, closing its tab once it stops
     const open = async (scope: string, signal: AbortSignal) => {
-        // open its tab, closed with the asking component
+        // open its tab, and close it on abort
         const { tab, ready } = openTab(scope, ["space"]);
         signal.addEventListener("abort", () => void tab.$close(), { once: true });
 
-        // hand it out once ready
+        // return it once ready
+        await ready;
+
+        return tab;
+    };
+
+    // open a scope's tab of other apps' types
+    const at: ViewMount["at"] = async (scope, objects, signal) => {
+        // open its tab, and close it on abort
+        const { tab, ready } = traced(base.$at(scope, objects));
+        signal.addEventListener("abort", () => void tab.$close(), { once: true });
+
+        // return it once ready
         await ready;
 
         return tab;
@@ -842,7 +864,14 @@ async function openTabs(
     const synced = own === undefined ? [] : [syncOwn(own, context.user.id)];
     const ready = Promise.all([...opened.map((each) => each.ready), ...synced]).then(() => {});
 
-    return { tabs, open, ready, close: () => base.$close() };
+    return {
+        tabs,
+        open,
+        describe: async () => await base.$describe(),
+        at,
+        ready,
+        close: () => base.$close(),
+    };
 }
 
 /** Follow the person's settings and profile in their tab, settling once their first rows arrive. */

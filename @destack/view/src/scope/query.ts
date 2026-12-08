@@ -271,8 +271,14 @@ function contextOf(
     environment: BrowserEnvironment,
 ): ActionContext {
     const { packageId, type, scope: home, id } = mount.context.user;
+    const { installation } = mount.context;
 
-    return { subject: { packageId, type, scope: home, id }, scope, moment: Moment.of(environment) };
+    return {
+        subject: { packageId, type, scope: home, id },
+        scope,
+        installation,
+        moment: Moment.of(environment),
+    };
 }
 
 /** Follow one query until the signal aborts, or read it once complete in a server render. */

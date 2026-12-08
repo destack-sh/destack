@@ -6,7 +6,7 @@ import { Digest } from "@destack/schema";
 import { testHost } from "@destack/test/host";
 import type { ViewContext } from "../declare/context.ts";
 import { defineView } from "../declare/view.ts";
-import type { ViewMount } from "../page/context.ts";
+import { ViewMount } from "../page/context.ts";
 import { useMount } from "../page/context.ts";
 import { firstOnServer } from "../scope/query.ts";
 import { Loading } from "../solid/loading.ts";
@@ -67,6 +67,8 @@ export const view = defineView(
 /** Mount the view on a lifetime, reaching no origin or store. */
 export function mount(signal: AbortSignal): ViewMount {
     return {
+        describe: ViewMount.refuse,
+        at: ViewMount.refuse,
         context: CONTEXT,
         signal,
         clients: () => new Map(),

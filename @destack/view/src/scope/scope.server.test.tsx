@@ -1,3 +1,4 @@
+import { ViewMount } from "../page/context.ts";
 import { ANONYMOUS, principal } from "@destack/access";
 import { connectBunSqlite } from "@destack/db/bun";
 import { t } from "@destack/locale";
@@ -88,6 +89,8 @@ test("end a server render reading a setting", async () => {
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
         (lifetime) => ({
+            describe: ViewMount.refuse,
+            at: ViewMount.refuse,
             context: CONTEXT,
             signal: lifetime,
             clients: () => new Map([[ADA, client]]),
@@ -123,6 +126,8 @@ test("end a visitor's server render with a user setting's default", async () => 
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: visitor },
         (lifetime) => ({
+            describe: ViewMount.refuse,
+            at: ViewMount.refuse,
             context: visitor,
             signal: lifetime,
             clients: () => new Map(),

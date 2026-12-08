@@ -50,7 +50,7 @@ function refusing<Value>(read: () => Value): Promise<Value> {
     }
 }
 
-/** Take the open replica of a scope, else open it, refusing one without the type. */
+/** Take the open replica of a scope with the type, else open one. */
 async function open(
     mount: ViewMount,
     object: ObjectType,
@@ -60,10 +60,8 @@ async function open(
     // take the open replica of the scope, else open it
     const replica = mount.clients().get(scope) ?? (await mount.open(scope, signal));
 
-    // refuse a replica without the type
-    if (!replica.$objects.some((type) => type.same(object))) {
-        throw new TypeError(`the replica has no object ${object.name}`);
-    }
-
-    return replica;
+    // take a replica with the type, else open one
+    return replica.$objects.some((type) => type.same(object))
+        ? replica
+        : await mount.at(scope, { [object.name]: object }, signal);
 }

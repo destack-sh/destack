@@ -6,6 +6,7 @@ export {
     useEnvironment,
     useTelemetry,
     useView,
+    ViewMount,
 } from "./context.ts";
 export { PageRoot, type PageRootProperties } from "./root.ts";
 export { type ActionPlace, type ActionState, useAction } from "./state.ts";

@@ -1,3 +1,4 @@
+import { ViewMount } from "../page/context.ts";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import { abortable, type Environment } from "@destack/environment";
@@ -380,7 +381,7 @@ test("fail a read of a type the open replica lacks", async () => {
     // expect the page ended and the missing type reported
     expect([html.endsWith("</html>"), reported.map(String)]).toEqual([
         true,
-        ["TypeError: the replica has no object card"],
+        ["TypeError: the mount has no device"],
     ]);
 });
 
@@ -505,6 +506,8 @@ async function renderTasks(
     // render it under a mount reaching nothing but the given scopes
     const server = await ViewServer.open(view, { actions: [], icons: [] }, environment);
     const mount = (lifetime: AbortSignal) => ({
+        describe: ViewMount.refuse,
+        at: ViewMount.refuse,
         context: CONTEXT,
         signal: lifetime,
         clients: () => clients,

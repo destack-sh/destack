@@ -1,3 +1,4 @@
+import { ViewMount } from "../page/context.ts";
 import { testWorld } from "../test/browser.ts";
 import { IconLibrary } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
@@ -177,6 +178,8 @@ test("show and rerender rows", async () => {
                 components: () => [],
                 icons: new IconLibrary([]),
                 mount: {
+                    describe: ViewMount.refuse,
+                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -244,6 +247,8 @@ test("tell of a refused change", async () => {
             components: () => [],
             icons: new IconLibrary([]),
             mount: {
+                describe: ViewMount.refuse,
+                at: ViewMount.refuse,
                 context: CONTEXT,
                 signal: new AbortController().signal,
                 clients: () => new Map([[BOARD_ID, client]]),
@@ -296,6 +301,8 @@ test("show the connection and waiting changes", async () => {
                 components: () => [],
                 icons: new IconLibrary([]),
                 mount: {
+                    describe: ViewMount.refuse,
+                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -352,6 +359,8 @@ test("follow a changing filter", async () => {
                 components: () => [],
                 icons: new IconLibrary([]),
                 mount: {
+                    describe: ViewMount.refuse,
+                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -441,6 +450,8 @@ test("end a query quietly once its scope stops opening", async () => {
             components: () => [],
             icons: new IconLibrary([]),
             mount: {
+                describe: ViewMount.refuse,
+                at: ViewMount.refuse,
                 context: CONTEXT,
                 signal: new AbortController().signal,
                 clients: () => new Map(),
@@ -489,6 +500,8 @@ test("follow objects by reference", async () => {
                 components: () => [],
                 icons: new IconLibrary([]),
                 mount: {
+                    describe: ViewMount.refuse,
+                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -568,6 +581,8 @@ test("open and close a space", async () => {
             components: () => [],
             icons: new IconLibrary([]),
             mount: {
+                describe: ViewMount.refuse,
+                at: ViewMount.refuse,
                 context: CONTEXT,
                 signal: new AbortController().signal,
                 clients: () => new Map(),
@@ -626,6 +641,8 @@ test("keep an opened space as the page's tabs arrive", async () => {
                 components: () => [],
                 icons: new IconLibrary([]),
                 mount: {
+                    describe: ViewMount.refuse,
+                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients,
@@ -677,6 +694,8 @@ test("fail unheld types", async () => {
                 components: () => [],
                 icons: new IconLibrary([]),
                 mount: {
+                    describe: ViewMount.refuse,
+                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -692,7 +711,7 @@ test("fail unheld types", async () => {
             },
         ),
     );
-    await expect.poll(() => element.textContent).toBe("the replica has no object board");
+    await expect.poll(() => element.textContent).toBe("the mount has no device");
 });
 
 /** An editor mode the person sets, which a device may override. */
@@ -745,6 +764,8 @@ test("show a setting's value", async () => {
             components: () => [],
             icons: new IconLibrary([]),
             mount: {
+                describe: ViewMount.refuse,
+                at: ViewMount.refuse,
                 context: {
                     ...CONTEXT,
                     space: "space-01996ab0-0000-7000-8000-000000000005",
@@ -808,6 +829,8 @@ test("refuse a device setting", async () => {
                 components: () => [],
                 icons: new IconLibrary([]),
                 mount: {
+                    describe: ViewMount.refuse,
+                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),

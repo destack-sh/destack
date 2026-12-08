@@ -1,3 +1,4 @@
+import { ViewMount } from "./context.ts";
 import { testIdentity } from "@destack/object/test";
 import { IconLibrary } from "@destack/icon";
 import { testSimulation } from "@destack/test/world";
@@ -86,6 +87,8 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
         components: () => [],
         icons: new IconLibrary([]),
         mount: {
+            describe: ViewMount.refuse,
+            at: ViewMount.refuse,
             context: CONTEXT,
             signal: new AbortController().signal,
             clients: () => new Map(),
@@ -192,6 +195,8 @@ test("call declared packages only", async () => {
         components: () => [],
         icons: new IconLibrary([]),
         mount: {
+            describe: ViewMount.refuse,
+            at: ViewMount.refuse,
             context: CONTEXT,
             signal: new AbortController().signal,
             clients: () => new Map(),
@@ -230,6 +235,8 @@ test("call declared packages only", async () => {
             components: () => [],
             icons: new IconLibrary([]),
             mount: {
+                describe: ViewMount.refuse,
+                at: ViewMount.refuse,
                 context: CONTEXT,
                 signal: new AbortController().signal,
                 clients: () => new Map(),
@@ -269,6 +276,8 @@ test("tick the view's clock", async () => {
         components: () => [],
         icons: new IconLibrary([]),
         mount: {
+            describe: ViewMount.refuse,
+            at: ViewMount.refuse,
             context: CONTEXT,
             signal: new AbortController().signal,
             clients: () => new Map(),

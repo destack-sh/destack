@@ -12,7 +12,7 @@ import { Operation, type PropertiesOf, Scenario } from "@destack/scenario";
 import { CallStep } from "@destack/object";
 import type { Globals } from "../scenario/interaction.ts";
 import { View } from "../declare/view.ts";
-import { PREVIEW_SPACE, PREVIEW_USER, ViewPreview } from "./view.ts";
+import { PREVIEW_INSTALLATION, PREVIEW_SPACE, PREVIEW_USER, ViewPreview } from "./view.ts";
 import { type JsonObject, present, schema } from "@destack/schema";
 import {
     Accent,
@@ -180,6 +180,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                 open: ActionHost.closed,
                 clients: new Map(),
                 scope: PREVIEW_SPACE,
+                installation: PREVIEW_INSTALLATION,
                 person,
             },
             closing.signal,

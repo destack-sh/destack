@@ -13,7 +13,7 @@ import { CONTEXT_ELEMENT } from "../declare/context.ts";
 import { type PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render.ts";
 import { type RouteTable, Site } from "../declare/site.ts";
 import { ViewError } from "../error/error.ts";
-import type { ViewMount } from "../page/context.ts";
+import { ViewMount } from "../page/context.ts";
 import { ActionHost } from "../page/action.ts";
 import { createRequestEvent, createSSRResponse, renderToStream } from "@solidjs/web";
 import { TELEMETRY_META, ViewPage } from "./page.ts";
@@ -152,6 +152,7 @@ export class ViewServer {
                     clients: mounted.clients(),
                     open: ActionHost.closed,
                     scope: mounted.context.space,
+                    installation: mounted.context.installation,
                     person: mounted.context.user,
                 },
                 deadline.signal,
@@ -352,6 +353,8 @@ export class ViewServer {
         );
 
         return {
+            describe: ViewMount.refuse,
+            at: ViewMount.refuse,
             context: asked.context,
             clients: () => new Map(),
             open,

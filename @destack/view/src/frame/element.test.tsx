@@ -6,7 +6,7 @@ import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { OpenPath, ViewAddress } from "../declare/address.ts";
 import type { ViewContext } from "../declare/context.ts";
-import { type ViewMount, ViewMountContext } from "../page/context.ts";
+import { ViewMount, ViewMountContext } from "../page/context.ts";
 import { changed, render } from "../test/dom.ts";
 import { FrameElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
@@ -55,6 +55,8 @@ function frameBoard(answers: readonly Response[]) {
         clients: () => new Map(),
         packages: new Map(),
         open: unreached,
+        describe: ViewMount.refuse,
+        at: ViewMount.refuse,
         origin: (path) => ({
             url: `${ORIGIN}${path}`,
             fetch: async (request) => {
