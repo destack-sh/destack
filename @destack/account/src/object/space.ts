@@ -93,7 +93,7 @@ export const space = defineObject(
                 .default({}),
         },
         indexes: { name: { on: ["name"], across: () => account, renamed: "former" } },
-        presentable: { card: ["name", "tenancy"] },
+        presentable: { title: "title", icon: true, color: true, card: ["name", "tenancy"] },
         retention: "history",
         constraints: {
             account: {
@@ -160,7 +160,9 @@ export const space = defineObject(
                 ).exactOptional(),
             }),
         }),
-        update: method.update("update", { fields: ["title", "approval", "tenancy"] }),
+        update: method.update("update", {
+            fields: ["title", "icon", "color", "approval", "tenancy"],
+        }),
 
         /** Move a space to another address within its account. */
         rename: method.mutation({
