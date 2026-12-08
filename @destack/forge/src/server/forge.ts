@@ -1,5 +1,5 @@
 import { Caller, principal } from "@destack/access";
-import { BuildStore } from "@destack/build/store";
+import { BuildStore, BuildStoreServer } from "@destack/build/store";
 import type { BuildLayer } from "@destack/package/manifest";
 import type { Environment } from "@destack/environment";
 import type {} from "@destack/package/import-meta";
@@ -331,12 +331,14 @@ export class Forge {
         context: RequestContext,
         objects: ObjectStore,
     ): Promise<Response> {
-        return this.store.fetch(request, new URL("/", this.#options.endpoint), {
+        const server = new BuildStoreServer(this.store, new URL("/", this.#options.endpoint), {
             pull: async (_request, digest) => {
                 await this.#readable(digest, context, objects);
             },
             push: async (upload, scope) => this.#authorizeUpload(upload, scope, context, objects),
         });
+
+        return await server.fetch(request);
     }
 
     /** Answer a package's npm listing, or one release's tarball, to the package's readers. */
