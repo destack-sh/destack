@@ -19,7 +19,6 @@ import {
     type Decision,
     GrantDetail,
     GrantRequest,
-    RequestedPermission,
 } from "../authentication/request.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { Session } from "../object/session.ts";
@@ -270,9 +269,7 @@ export class AuthorizationEndpoint {
             return true;
         }
         const standing = await this.#standing(session, stored.grant.delegate);
-        const asked = stored.grant.permissions.map((permission) =>
-            RequestedPermission.permission(permission),
-        );
+        const asked = stored.grant.permissions.map((prompt) => prompt.entry);
 
         return GrantPermission.includes(standing?.permissions ?? [], asked);
     }
@@ -303,9 +300,7 @@ export class AuthorizationEndpoint {
         // create the grant as the person, replacing the standing one with both's permissions
         const { objects, environment } = this.#options;
         const person = principal.user.reference(Scope.universe.id, session.user.id);
-        const permissions = asked.permissions.map((permission) =>
-            RequestedPermission.permission(permission),
-        );
+        const permissions = asked.permissions.map((prompt) => prompt.entry);
         await objects.mutate(
             AccessContext.of(Caller.of(person), environment.clock.now()),
             {
@@ -814,11 +809,9 @@ export class AuthorizationRequestEndpoint {
             ? null
             : {
                   ...asked,
-                  permissions: asked.permissions.map((permission) => ({
-                      ...permission,
-                      isGranted: GrantPermission.includes(review.granted, [
-                          RequestedPermission.permission(permission),
-                      ]),
+                  permissions: asked.permissions.map((prompt) => ({
+                      ...prompt,
+                      isGranted: GrantPermission.includes(review.granted, [prompt.entry]),
                   })),
               };
     }

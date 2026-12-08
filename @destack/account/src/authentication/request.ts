@@ -21,25 +21,17 @@ export const Decision = schema.enum(["approve", "approve-once", "deny"]);
 /** A person's answer to a client's request. */
 export type Decision = schema.Infer<typeof Decision>;
 
-/** A permission a client asks a person to grant, with the sentence they read for it. */
-export const RequestedPermission = Object.assign(
-    GrantPermission.schema.extend({
-        /** Where it applies: the space, the person's home, their account, or everywhere. */
-        within: PermissionScope,
-        /** What the permission lets the client do, as its declaring package describes it. */
-        description: Message,
-    }),
-    {
-        /** Read the permission a grant keeps, without how the person reads it. */
-        permission(requested: RequestedPermission): GrantPermission {
-            const { within: _within, description: _description, ...permission } = requested;
-
-            return permission;
-        },
-    },
-);
-/** A permission a client asks a person to grant. */
-export type RequestedPermission = schema.Infer<typeof RequestedPermission>;
+/** A permission a client asks a person for, with its description. */
+export const PermissionPrompt = schema.object({
+    /** The grant permission asked for. */
+    entry: GrantPermission.schema,
+    /** Where it applies: the space, the person's home, their account, or everywhere. */
+    within: PermissionScope,
+    /** What the permission lets the client do, as its declaring package describes it. */
+    description: Message,
+});
+/** A permission a client asks a person for. */
+export type PermissionPrompt = schema.Infer<typeof PermissionPrompt>;
 
 /** The schema of a grant an installation asks a person for. */
 const grantRequestSchema = schema.object({
@@ -52,7 +44,7 @@ const grantRequestSchema = schema.object({
     /** The address of the installation's space. */
     space: schema.string().min(1),
     /** The permissions it asks for, none for a view that lends nothing. */
-    permissions: schema.array(RequestedPermission),
+    permissions: schema.array(PermissionPrompt),
 });
 /** The grant an installation asks a person for, signed by its space (RFC 9396). */
 export const GrantRequest = Object.assign(grantRequestSchema, {
@@ -62,10 +54,7 @@ export const GrantRequest = Object.assign(grantRequestSchema, {
         const kept = (standing?.permissions ?? []).filter(
             (permission) =>
                 !granted.permissions.some((each) =>
-                    GrantPermission.includes(
-                        [RequestedPermission.permission(each)],
-                        [RequestedPermission.permission(permission)],
-                    ),
+                    GrantPermission.includes([each.entry], [permission.entry]),
                 ),
         );
 
@@ -102,7 +91,7 @@ export const AuthorizationRequestReview = schema.object({
     /** The grant it asks for, its permissions marked once granted before, null for none. */
     grant: GrantRequest.extend({
         /** The permissions, each marked once the person granted it before. */
-        permissions: schema.array(RequestedPermission.extend({ isGranted: schema.boolean() })),
+        permissions: schema.array(PermissionPrompt.extend({ isGranted: schema.boolean() })),
     }).nullable(),
 });
 /** A stored authorization request as a consent page reviews it. */

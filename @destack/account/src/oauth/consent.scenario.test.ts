@@ -43,7 +43,7 @@ test("act under a person's grant", async () => {
     const granted = await owner.client(objectPackage).grant.create({
         scope: owner.id,
         delegate: inbox,
-        permissions: [{ ...client.permission("unsubscribe"), scope: owner.id }],
+        permissions: [{ permission: client.permission("unsubscribe"), scope: owner.id }],
     });
 
     // exchange the installation's token for the owner's under a named or the only grant
@@ -82,7 +82,13 @@ test("act under a person's grant", async () => {
         unlinked,
         exchanged: await refusal(exchange()),
     }).toEqual({
-        listed: [[granted.id, inbox, [{ ...client.permission("unsubscribe"), scope: owner.id }]]],
+        listed: [
+            [
+                granted.id,
+                inbox,
+                [{ permission: client.permission("unsubscribe"), scope: owner.id }],
+            ],
+        ],
         forgotten: [{ push: null }],
         unlinked: [
             "BAD_REQUEST",
@@ -110,7 +116,7 @@ test("bind grant tokens to the session", async () => {
     await owner.client(objectPackage).grant.create({
         scope: owner.id,
         delegate: inbox,
-        permissions: [{ ...client.permission("read"), scope: owner.id }],
+        permissions: [{ permission: client.permission("read"), scope: owner.id }],
     });
 
     // exchange the installation's token for the owner's within their session
@@ -165,7 +171,7 @@ async function grantInbox(fixture: TestAccount) {
     await owner.client(objectPackage).grant.create({
         scope: owner.id,
         delegate: inbox,
-        permissions: [{ ...client.permission("read"), scope: owner.id }],
+        permissions: [{ permission: client.permission("read"), scope: owner.id }],
     });
 
     return { owner, inbox };
@@ -252,7 +258,9 @@ test("grow a grant without consent within its space or home", async () => {
         installation: "app",
         package: "@example/app",
         space: `@${owner.handle}`,
-        permissions: [{ ...client.permission("read"), scope, within, description }],
+        permissions: [
+            { entry: { permission: client.permission("read"), scope }, within, description },
+        ],
     });
     const asDelegate = (
         [delegate, spaceId]: readonly [typeof notes, Identifier<"space">],
@@ -304,11 +312,11 @@ test("grow a grant without consent within its space or home", async () => {
         grants: [
             {
                 delegate: inbox.id,
-                permissions: [{ ...client.permission("read"), scope: shared.spaceId }],
+                permissions: [{ permission: client.permission("read"), scope: shared.spaceId }],
             },
             {
                 delegate: notes.id,
-                permissions: [{ ...client.permission("read"), scope: owner.id }],
+                permissions: [{ permission: client.permission("read"), scope: owner.id }],
             },
         ],
     });

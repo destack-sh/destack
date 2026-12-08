@@ -22,12 +22,7 @@ import { type Identifier, present, schema } from "@destack/schema";
 import { SpaceAddress, SpaceName } from "../address/address.ts";
 import { AccountError } from "../error/index.ts";
 import type { Subject } from "@destack/sync";
-import {
-    ConsentRequest,
-    type Decision,
-    type GrantRequest,
-    RequestedPermission,
-} from "../authentication/index.ts";
+import { ConsentRequest, type Decision, type GrantRequest } from "../authentication/index.ts";
 import { PlacementEndpoint } from "../object/placement.ts";
 import { Account, account } from "../object/account.ts";
 import { space } from "../object/space.ts";
@@ -267,7 +262,7 @@ export class Session<Principal extends Credential = Credential> {
         }
 
         // grant the delegate what it asks
-        const permissions = asked.permissions.map((each) => RequestedPermission.permission(each));
+        const permissions = asked.permissions.map((prompt) => prompt.entry);
         await this.grant(asked.delegate, permissions);
 
         return { session: this };

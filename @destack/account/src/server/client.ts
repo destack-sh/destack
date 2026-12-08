@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { principal, WILDCARD } from "@destack/access";
 import {
     grant,
     type MethodContext,
@@ -242,14 +242,22 @@ async function requireIssuable(context: MethodContextOf<typeof client, "issue">)
         );
     }
 
-    // require permissions in one scope each, declared by the served objects
-    for (const permission of issued.permissions) {
-        if (permission.scope === undefined) {
-            throw AccountError.of(
-                "PERMISSION_SCOPE_REQUIRED",
-                `scope of token permission '${permission.type}.${permission.name}' is required`,
-            );
-        }
+    // require each permission in one scope, the wildcard's too
+    const unscoped = issued.permissions.find((entry) => entry.scope === undefined);
+    if (unscoped !== undefined) {
+        const { permission } = unscoped;
+        const named = permission === WILDCARD ? WILDCARD : `${permission.type}.${permission.name}`;
+        throw AccountError.of(
+            "PERMISSION_SCOPE_REQUIRED",
+            `scope of token permission '${named}' is required`,
+        );
+    }
+
+    // require each listed permission declared by the served objects
+    const listed = issued.permissions.flatMap(({ permission }) =>
+        permission === WILDCARD ? [] : [permission],
+    );
+    for (const permission of listed) {
         const served = context.objects.filter(
             (object) => object.typeReference.packageId === permission.packageId,
         );

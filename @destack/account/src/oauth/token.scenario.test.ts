@@ -209,8 +209,8 @@ test("issue and revoke a token client", async () => {
     // ask for a token reading the account and one space's secrets
     const credential = await Credential.create("personal-access-token", fixture.environment);
     const permissions: GrantPermission[] = [
-        { ...account.permission("read"), scope: accountId },
-        { packageId: VAULT, type: "version", name: "read", scope: spaceId },
+        { permission: account.permission("read"), scope: accountId },
+        { permission: { packageId: VAULT, type: "version", name: "read" }, scope: spaceId },
     ];
     const expiresAt = fixture.store.clock.now() + DAY;
     const issuing = {
@@ -361,10 +361,20 @@ test("issue and revoke a token client", async () => {
     // refuse unknown account permissions, unknown scopes and unbounded expiries
     const refusals = await Promise.all(
         [
-            { permissions: [{ ...account.permission("read"), name: "fly", scope: accountId }] },
             {
                 permissions: [
-                    { packageId: VAULT, type: "version", name: "read", scope: "elsewhere" },
+                    {
+                        permission: { ...account.permission("read"), name: "fly" },
+                        scope: accountId,
+                    },
+                ],
+            },
+            {
+                permissions: [
+                    {
+                        permission: { packageId: VAULT, type: "version", name: "read" },
+                        scope: "elsewhere",
+                    },
                 ],
             },
             { expiresAt: fixture.store.clock.now() - 1 },
@@ -459,7 +469,7 @@ test("lapse personal access tokens", async () => {
         scope: owner.id,
         name: "agent",
         digest: credential.digest,
-        permissions: [{ ...account.permission("read"), scope: accountId }],
+        permissions: [{ permission: account.permission("read"), scope: accountId }],
         expiresAt,
     });
     const exchange = async () =>

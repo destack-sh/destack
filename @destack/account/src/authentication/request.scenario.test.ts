@@ -502,7 +502,7 @@ test("grant signed installation requests", async () => {
                 installation: "notes",
                 package: "@example/notes",
                 space: `@${owner.handle}`,
-                permissions: [{ ...asked, within: "home", description, isGranted: false }],
+                permissions: [{ entry: asked, within: "home", description, isGranted: false }],
             },
         },
         callback: [`${origin}/.destack/open`, "state-1", true],
@@ -561,7 +561,7 @@ test("list and revoke consents", async () => {
             installation: "notes",
             package: "@example/notes",
             space: `@${owner.handle}`,
-            permissions: [{ ...asked, within: "home", description }],
+            permissions: [{ entry: asked, within: "home", description }],
             lifetime: "lasting",
         },
     };
@@ -597,7 +597,7 @@ test("remove a sign-in grant", async () => {
             installation: "notes",
             package: "@example/notes",
             space: `@${owner.handle}`,
-            permissions: [{ ...asked, within: "home", description }],
+            permissions: [{ entry: asked, within: "home", description }],
             lifetime: "sign-in",
         },
         grants: [],
@@ -697,7 +697,7 @@ async function askGrant(
             DOMAINS.space,
         ),
     );
-    const asked = { ...session.permission("read"), scope: owner.id };
+    const asked = { permission: session.permission("read"), scope: owner.id };
     const description = {
         package: accountPackage.id,
         id: "permission.session.read",
@@ -730,7 +730,7 @@ async function askGrant(
                     installation: named,
                     package: "@example/notes",
                     space: `@${owner.handle}`,
-                    permissions: [{ ...asked, within: "home", description }],
+                    permissions: [{ entry: asked, within: "home", description }],
                 },
             ],
         });

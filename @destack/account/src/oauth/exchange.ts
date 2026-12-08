@@ -29,12 +29,7 @@ import { machine } from "../object/machine.ts";
 import { space } from "../object/space.ts";
 import accountPackage from "../package.ts";
 import { OAuthError } from "../authentication/token.ts";
-import {
-    GRANT_DETAIL,
-    GrantDetail,
-    RequestedPermission,
-    type GrantRequest,
-} from "../authentication/request.ts";
+import { GRANT_DETAIL, GrantDetail, type GrantRequest } from "../authentication/request.ts";
 import { TokenEndpoint, type GrantType } from "./token.ts";
 import { PackageResource } from "./resource.ts";
 import type { Environment } from "@destack/environment";
@@ -705,16 +700,14 @@ async function growImplicit(
         .read(user.table)
         .findFirst({ where: { id: user.identifier(person.id) } });
     const isHome = isPerson && found !== undefined && found.home.id === spaceId;
-    const isWithin = requested.permissions.every((permission) => permission.scope === spaceId);
+    const isWithin = requested.permissions.every((prompt) => prompt.entry.scope === spaceId);
     if (!isHome && !isWithin) {
         return;
     }
 
     // leave a standing grant that covers the request
     const standing = await Grant.find(snapshot, parties, now);
-    const permissions = requested.permissions.map((permission) =>
-        RequestedPermission.permission(permission),
-    );
+    const permissions = requested.permissions.map((prompt) => prompt.entry);
     if (standing !== undefined && GrantPermission.includes(standing.permissions, permissions)) {
         return;
     }
@@ -779,11 +772,8 @@ async function readGrants(
 
         // ask the person's consent for the asked permissions no live grant gives
         const uncovered = (requested?.permissions ?? []).filter(
-            (permission) =>
-                only === undefined ||
-                !GrantPermission.includes(only.permissions, [
-                    RequestedPermission.permission(permission),
-                ]),
+            (prompt) =>
+                only === undefined || !GrantPermission.includes(only.permissions, [prompt.entry]),
         );
         const [first, ...rest] = uncovered;
         if (requested !== undefined && others.length === 0 && first !== undefined) {

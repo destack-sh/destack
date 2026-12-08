@@ -276,6 +276,11 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                 (await connect(await located())).call(at, call, signer),
             broadcast: async (at, object, event, signer) =>
                 (await connect(await located())).broadcast(at, object, event, signer),
+            // describe the store where the space is placed now
+            describe: async (signal) => (await connect(await located())).describe(signal),
+            declarations: async (build, kind, signal) =>
+                (await connect(await located())).declarations(build, kind, signal),
+            types: async (types, signal) => (await connect(await located())).types(types, signal),
             // close the connection to where the space is
             [Symbol.dispose]: () => {
                 tasks.close().catch(reportError);
