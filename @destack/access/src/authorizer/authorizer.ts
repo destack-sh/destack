@@ -310,9 +310,12 @@ export class Authorizer {
         links?: readonly ScopeLink[],
         assumed?: number,
     ): Promise<Access> {
-        // resolve at a position, or while the watch misses commits, every time
+        // start the commit watch, which kept accesses need
         const { database } = snapshot;
         const { commits } = database.state;
+        commits.listen();
+
+        // resolve at a position, or while the watch misses commits, every time
         if (snapshot.position !== undefined || !commits.isComplete) {
             return Access.resolve(snapshot, scope, context, this, links, assumed);
         }
