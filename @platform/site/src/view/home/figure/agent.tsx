@@ -8,7 +8,7 @@ const AGENT = "agent";
 export const chatApps = ["Claude", "ChatGPT", "Gemini", "Grok", "Muse"] as const;
 
 /** The assistants that run in a terminal, in the order the dock shows them. */
-export const terminals = ["Claude Code", "opencode"] as const;
+export const terminals = ["Claude Code", "Codex", "opencode"] as const;
 
 /** The assistants your agent can be, in the dock's order: chat apps, then terminals. */
 export const assistants = [...chatApps, ...terminals] as const;
@@ -32,6 +32,7 @@ const ICONS: Readonly<
     Grok: ["grok", "#ffffff", "#0d0d0d"],
     Muse: ["muse", null, "#ffffff"],
     "Claude Code": ["claude", "#d97757", "#1f1e1d"],
+    Codex: ["codex", "#ffffff", "#4b53e8"],
     opencode: ["opencode", "#ffffff", "#0d0d0d"],
 };
 

@@ -1,6 +1,7 @@
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { font } from "@destack/theme/tokens.stylex";
+import { codex, ink, opencode } from "./terminal.stylex";
 import { For, type JSX, Show, useContext } from "@destack/view";
 
 import { browserStyles } from "../figure/browser";
@@ -11,13 +12,18 @@ import { useStory } from "../stack/story";
 import { Streamed, Typed } from "./chat";
 import type { Item, Moment } from "./scene";
 
-/** Each terminal's own words and marks: its command, work line, footer, and accent bars. */
+/** Each terminal's own words and marks: its command, lines, approval, footer, and accent bars. */
 const TERMINALS: Readonly<
     Record<
         Terminal,
         {
             readonly command: string;
             readonly working: string;
+            readonly prompt: string;
+            readonly step: string;
+            readonly result: string;
+            readonly question: string;
+            readonly choices: readonly [yes: string, session: string, never: string, no: string];
             readonly footer: readonly string[];
             readonly isBarred: boolean;
         }
@@ -26,12 +32,38 @@ const TERMINALS: Readonly<
     "Claude Code": {
         command: "claude",
         working: "✻ Building… (esc to interrupt)",
+        prompt: ">",
+        step: "⏺",
+        result: "⎿",
+        question: "Do you want to proceed?",
+        choices: ["Yes", "Yes, and allow for this session", "Yes, and don't ask again", "No"],
         footer: ["? for shortcuts", "destack connected"],
+        isBarred: false,
+    },
+    Codex: {
+        command: "codex",
+        working: "• Working (esc to interrupt)",
+        prompt: "›",
+        step: "•",
+        result: "└",
+        question: "Would you like to make the following call?",
+        choices: [
+            "Yes, proceed",
+            "Yes, for this session",
+            "Yes, and don't ask again for this call",
+            "No, and tell Codex what to do differently",
+        ],
+        footer: ["⏎ send   ⌃J newline   ⌃T transcript", "100% context left"],
         isBarred: false,
     },
     opencode: {
         command: "opencode",
         working: "⠋ Working… (esc to interrupt)",
+        prompt: "┃",
+        step: "⚙",
+        result: "→",
+        question: "Permission required",
+        choices: ["Allow once", "Allow for this session", "Allow always", "Reject"],
         footer: ["build · Opus 5.5", "ctrl+p commands"],
         isBarred: true,
     },
@@ -53,7 +85,7 @@ export function AgentTerminal(properties: { moment: Moment }) {
             <div
                 data-component="AgentTerminal"
                 data-assistant={terminal()}
-                {...style.attrs(browserStyles.browser, styles.window)}
+                {...style.attrs(browserStyles.browser, styles.window, themes[terminal()])}
             >
                 {/* title bar */}
                 <span {...style.attrs(styles.bar)}>
@@ -68,7 +100,6 @@ export function AgentTerminal(properties: { moment: Moment }) {
                             <TerminalItem
                                 item={item}
                                 terminal={terminal()}
-                                isBarred={words().isBarred}
                                 isRunning={item === properties.moment.running}
                                 isDeciding={item === properties.moment.deciding}
                                 isPressed={item === properties.moment.pressed}
@@ -88,7 +119,7 @@ export function AgentTerminal(properties: { moment: Moment }) {
 
                 {/* prompt, then the footer */}
                 <span {...style.attrs(styles.prompt, words().isBarred && styles.promptBarred)}>
-                    <span {...style.attrs(styles.muted)}>{">"}</span>
+                    <span {...style.attrs(styles.muted)}>{words().prompt}</span>
                     <Typed text={properties.moment.typing} placeholder="" />
                 </span>
                 <span {...style.attrs(styles.footer)}>
@@ -103,7 +134,6 @@ export function AgentTerminal(properties: { moment: Moment }) {
 function TerminalItem(properties: {
     item: Item;
     terminal: Terminal;
-    isBarred: boolean;
     isRunning: boolean;
     isDeciding: boolean;
     isPressed: boolean;
@@ -113,12 +143,13 @@ function TerminalItem(properties: {
     // read the story the app's rows tell
     const story = useStory();
     const item = properties.item;
+    const words = TERMINALS[properties.terminal];
 
     // your message
     if (item.kind === "ask") {
         return (
-            <span {...style.attrs(styles.ask, properties.isBarred && styles.askBarred)}>
-                {`> ${item.text}`}
+            <span {...style.attrs(styles.ask, words.isBarred && styles.askBarred)}>
+                {`${words.prompt} ${item.text}`}
             </span>
         );
     }
@@ -128,12 +159,14 @@ function TerminalItem(properties: {
             <span {...style.attrs(styles.block)}>
                 <span>
                     <span {...style.attrs(properties.isRunning ? styles.muted : styles.done)}>
-                        ⏺
+                        {words.step}
                     </span>{" "}
                     <b>destack</b> {properties.isRunning ? item.running : item.title}
                 </span>
                 <Show when={!properties.isRunning}>
-                    <span {...style.attrs(styles.result)}>⎿ {item.response}</span>
+                    <span {...style.attrs(styles.result)}>
+                        {words.result} {item.response}
+                    </span>
                 </Show>
             </span>
         );
@@ -146,10 +179,12 @@ function TerminalItem(properties: {
                 fallback={
                     <span {...style.attrs(styles.block)}>
                         <span>
-                            <span {...style.attrs(styles.done)}>⏺</span> {properties.terminal}{" "}
-                            {item.text}
+                            <span {...style.attrs(styles.done)}>{words.step}</span>{" "}
+                            {properties.terminal} {item.text}
                         </span>
-                        <span {...style.attrs(styles.result)}>⎿ {item.outcome}</span>
+                        <span {...style.attrs(styles.result)}>
+                            {words.result} {item.outcome}
+                        </span>
                     </span>
                 }
             >
@@ -157,16 +192,14 @@ function TerminalItem(properties: {
                     <span>
                         {properties.terminal} {item.text}
                     </span>
-                    <span {...style.attrs(styles.muted)}>Do you want to proceed?</span>
+                    <span {...style.attrs(styles.muted)}>{words.question}</span>
                     <span {...style.attrs(styles.accent)}>
-                        {properties.isPressed ? "❯ 1. Yes" : "  1. Yes"}
+                        {`${properties.isPressed ? "❯" : " "} 1. ${words.choices[0]}`}
                     </span>
                     <span>
-                        {item.grant === "chat"
-                            ? "  2. Yes, and allow for this session"
-                            : "  2. Yes, and don't ask again"}
+                        {`  2. ${item.grant === "chat" ? words.choices[1] : words.choices[2]}`}
                     </span>
-                    <span> 3. No</span>
+                    <span>{`  3. ${words.choices[3]}`}</span>
                 </span>
             </Show>
         );
@@ -176,12 +209,12 @@ function TerminalItem(properties: {
         return (
             <span {...style.attrs(styles.block)}>
                 <span>
-                    <span {...style.attrs(styles.done)}>⏺</span> <b>{item.title}</b>{" "}
+                    <span {...style.attrs(styles.done)}>{words.step}</span> <b>{item.title}</b>{" "}
                     <span {...style.attrs(styles.live)}>● {item.badge}</span>
                 </span>
                 {item.rows(story()).map(([name, asked, state]) => (
                     <span {...style.attrs(styles.result)}>
-                        ⎿ {name}{" "}
+                        {words.result} {name}{" "}
                         <span {...style.attrs(styles.muted)}>
                             {asked} · {state}
                         </span>
@@ -195,7 +228,7 @@ function TerminalItem(properties: {
         return (
             <span {...style.attrs(styles.block)}>
                 <span>
-                    <span {...style.attrs(styles.reply)}>⏺</span>{" "}
+                    <span {...style.attrs(styles.reply)}>{words.step}</span>{" "}
                     <Streamed text={item.text} words={properties.words} />
                 </span>
             </span>
@@ -203,16 +236,28 @@ function TerminalItem(properties: {
     }
 }
 
-/** The colours of the terminal, a dark one in either appearance. */
-const ink = {
-    ground: "#1f1e1d",
-    text: "#e8e6dc",
-    muted: "#aeaca2",
-    border: "#4a4945",
-    accent: "#d97757",
-    done: "#7fc493",
-    ask: "#2c2b29",
-};
+/** Each terminal's colours, dark in either appearance, as it ships. */
+const themes = style.create({
+    "Claude Code": {},
+    Codex: {
+        [ink.ground]: codex.ground,
+        [ink.text]: codex.text,
+        [ink.muted]: codex.muted,
+        [ink.border]: codex.border,
+        [ink.accent]: codex.accent,
+        [ink.done]: codex.done,
+        [ink.ask]: codex.ask,
+    },
+    opencode: {
+        [ink.ground]: opencode.ground,
+        [ink.text]: opencode.text,
+        [ink.muted]: opencode.muted,
+        [ink.border]: opencode.border,
+        [ink.accent]: opencode.accent,
+        [ink.done]: opencode.done,
+        [ink.ask]: opencode.ask,
+    },
+});
 
 /** The terminal styles. */
 const styles = style.create({
