@@ -4,7 +4,7 @@ import { defineObject, field, OBJECT_KIND, ObjectDescription } from "@destack/ob
 import { graph, PackageVersion } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
 import { Attribution, StackFrame, Symbolicator } from "@destack/package/stack";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { Digest } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 
