@@ -1234,12 +1234,21 @@ export class Replica {
                 }
             }
         } catch (error) {
+            // log a follow its signal stopped with the reason
+            if (signal.aborted) {
+                this.#scope(database).log.info("destack.replica.unfollowed", {
+                    ...followed,
+                    "destack.replica.reason": Failure.of(signal.reason).message,
+                });
+            }
             // log a failed follow with its failure and stack
-            this.#scope(database).log.warn("destack.replica.unfollowed", {
-                ...followed,
-                "error.message": Failure.of(error).message,
-                ...exceptionAttributes(error, true),
-            });
+            else {
+                this.#scope(database).log.warn("destack.replica.unfollowed", {
+                    ...followed,
+                    "error.message": Failure.of(error).message,
+                    ...exceptionAttributes(error, true),
+                });
+            }
             throw error;
         } finally {
             // stop the silence timer when the follow ends, also when it fails
