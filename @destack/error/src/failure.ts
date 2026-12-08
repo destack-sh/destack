@@ -26,6 +26,9 @@ const UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
     "FailedToOpenSocket",
 ]);
 
+/** The lowest status of a failed response: a client error (RFC 9110 15.5). */
+const FAILURE_STATUS = 400;
+
 /** The domain of failures without a package's reason: HTTP, whose status code is their reason. */
 export const HTTP_DOMAIN = "http";
 
@@ -223,8 +226,18 @@ export const Failure = Object.assign(failureSchema, {
         return CALL_ERROR_STATUSES[failure.code];
     },
 
+    /** Whether a response failed: its status is a client or server error. */
+    isFailed(response: Pick<Response, "status">): boolean {
+        return response.status >= FAILURE_STATUS;
+    },
+
     /** Read the failure a failed response answers: its body's, else its status's with the text. */
     async read(response: Pick<Response, "text" | "status">): Promise<Failure> {
+        // refuse a response that did not fail
+        if (!Failure.isFailed(response)) {
+            throw new TypeError(`response is not a failure: its status is ${response.status}`);
+        }
+
         // read the body's failure
         const text = await response.text();
         const answered = failureSchema

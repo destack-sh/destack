@@ -113,6 +113,12 @@ test("read response failures", async () => {
     ]);
 });
 
+test("refuse to read a response that did not fail", async () => {
+    await expect(Failure.read(Response.json({ location: "/board" }))).rejects.toThrow(
+        new TypeError("response is not a failure: its status is 200"),
+    );
+});
+
 test("read suppressed failures", () => {
     // suppress a declared and an undeclared failure with a failed disposal
     const closing = new Error("sandbox gone");
