@@ -163,7 +163,7 @@ test("search rows live", async () => {
 
         return next.done === true
             ? undefined
-            : [next.value.text, next.value.isCorrected, next.value.hits.length];
+            : [next.value.value.text, next.value.value.isCorrected, next.value.value.hits.length];
     };
     const followed = [await nextText(), await nextText()];
     await client.note.create({ title: "Odrer" }).predicted;
@@ -290,11 +290,12 @@ test("stop a reader between values", async () => {
     // yield one value, then fail on abort
     const reason = new Error("stopped");
     const stopping = new AbortController();
+    const position = { log: "test", epoch: "0", sequence: 1 };
     const live: Subscription<number> = {
         ready: Promise.resolve(),
         read: () => Promise.resolve(1),
         async *watch(signal) {
-            yield 1;
+            yield { value: 1, position };
             signal.throwIfAborted();
         },
         close: () => Promise.resolve(),
@@ -307,7 +308,7 @@ test("stop a reader between values", async () => {
         () => Promise.resolve(undefined),
     );
     const values = either.watch(stopping.signal);
-    expect(await values.next()).toEqual({ done: false, value: 1 });
+    expect(await values.next()).toEqual({ done: false, value: { value: 1, position } });
     stopping.abort(reason);
 
     // expect the reason

@@ -17,7 +17,6 @@ import {
     TABLE,
 } from "@destack/db";
 import { present } from "@destack/schema";
-import { waitAborted } from "@destack/environment";
 import { included, type Item, Node, type Query } from "@destack/sync";
 import { Tally } from "@destack/sync/dataflow";
 import { ObjectQuery, Subscription } from "../client/query.ts";
@@ -76,7 +75,7 @@ export class ViewSource implements ObjectSource {
         return ObjectCollection.each(new ViewSource(relations, read), objects, context);
     }
 
-    /** Follow a query's objects in the view, read once since the view stays the same. */
+    /** Follow a query's objects in the view, which a call reads once. */
     rows(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
@@ -90,7 +89,7 @@ export class ViewSource implements ObjectSource {
         const items: Subscription<readonly Item[]> = {
             ready: Promise.resolve(),
             read,
-            watch: (signal) => ViewSource.#once(read, signal),
+            watch: () => ViewSource.#refuse(),
             close: async () => {},
         };
 
@@ -127,13 +126,9 @@ export class ViewSource implements ObjectSource {
         return this.results();
     }
 
-    /** Yield the view's one read, then wait out the follow, which sees no change. */
-    static async *#once(
-        read: () => Promise<readonly Item[]>,
-        signal: AbortSignal,
-    ): AsyncGenerator<readonly Item[]> {
-        yield await read();
-        await waitAborted(signal);
+    /** Refuse a watch, as a call's view is read once and stands at no log position. */
+    static #refuse(): never {
+        throw ObjectError.of("READ_INVALID", "method read is invalid: a method reads once");
     }
 
     /** Read a level's items meeting a condition too, with their computed values and includes. */

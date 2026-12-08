@@ -799,12 +799,13 @@ controlled({ conditions: ["deploy"], finalizers: ["deploy"] });
 A client calls the same methods on a device, over HTTP and on a server.
 It follows reads live, and answers writes twice: once predicted locally, and once from the home.
 
-| Call                                        | What it gives                           |
-| ------------------------------------------- | --------------------------------------- |
-| `await client.task.findMany(query)`         | the matching objects, once              |
-| `client.task.findMany(query).subscribe()`   | the matching objects, after each change |
-| `await client.task.update(input)`           | the answer of the home                  |
-| `await client.task.update(input).predicted` | the predicted answer, at once           |
+| Call                                        | What it gives                                          |
+| ------------------------------------------- | ------------------------------------------------------ |
+| `await client.task.findMany(query)`         | the matching objects, once                             |
+| `client.task.findMany(query).watch(signal)` | the matching objects, after each change                |
+| `client.task.findMany(query).subscribe()`   | the matching objects and their log position, each time |
+| `await client.task.update(input)`           | the answer of the home                                 |
+| `await client.task.update(input).predicted` | the predicted answer, once its reads show it           |
 
 `field.text(types)` declares a collaborative text, and `client.$text` opens it as a `TextDocument`.
 The document shows each change at once, and sends it through the `edit` method of the object.
@@ -1758,7 +1759,7 @@ With `typos: "correct"`, an empty search runs again with the likely intended tex
 
 ```ts
 import type { ObjectType } from "@destack/object";
-import type { ObjectReplica } from "@destack/object/client";
+import { type ObjectReplica, Subscription } from "@destack/object/client";
 
 /** Print the ten best matches as they change. */
 export async function printMatches(
@@ -1768,7 +1769,7 @@ export async function printMatches(
     signal: AbortSignal,
 ) {
     const live = node.$search(text, { types, limit: 10, typos: "correct" });
-    for await (const { text: found, isCorrected, hits } of live.watch(signal)) {
+    for await (const { text: found, isCorrected, hits } of Subscription.values(live, signal)) {
         console.log(isCorrected ? `results for ${found}` : "results");
         console.log(hits.map(({ reference, row }) => [reference.id, row["title"]]));
     }

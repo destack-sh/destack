@@ -117,7 +117,7 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         try {
             // wait for the replica to have the query
             await abortable(live.ready, signal);
-            yield* live.watch(signal);
+            yield* Subscription.values(live, signal);
         } finally {
             await live.close();
         }
@@ -198,8 +198,11 @@ export interface Subscription<Value> {
     readonly ready: Promise<void>;
     /** Read the query's value: its items with their includes, or its groups when aggregating. */
     readonly read: () => Promise<Value>;
-    /** Read the query again after every local commit until the signal aborts. */
-    readonly watch: (signal: AbortSignal) => AsyncGenerator<Value>;
+    /** Yield the query's value at each decision, with the position it reflects, until aborted. */
+    readonly watch: (signal: AbortSignal) => AsyncGenerator<{
+        readonly value: Value;
+        readonly position: db.LogPosition;
+    }>;
     /** Stop following the query. */
     readonly close: () => Promise<void>;
 }
@@ -240,6 +243,17 @@ export const Subscription = {
             return await live.read();
         } finally {
             await live.close();
+        }
+    },
+
+    /** Yield a subscription's value at each change, without its positions, until aborted. */
+    async *values<Value>(live: Subscription<Value>, signal: AbortSignal): AsyncGenerator<Value> {
+        let last: { readonly value: Value } | undefined;
+        for await (const { value } of live.watch(signal)) {
+            if (last === undefined || value !== last.value) {
+                last = { value };
+                yield value;
+            }
         }
     },
 
@@ -367,20 +381,33 @@ export const Subscription = {
         right: Subscription<Right>,
         shape: (left: Left, right: Right) => Value,
         signal: AbortSignal,
-    ): AsyncGenerator<Value> {
+    ): AsyncGenerator<{ readonly value: Value; readonly position: db.LogPosition }> {
+        // shape again only once either read changed, at the earlier of both positions
+        let last: { readonly left: Left; readonly right: Right; readonly value: Value } | undefined;
         for await (const latest of Subscription.latest({ left, right }, signal)) {
-            yield shape(latest.left, latest.right);
+            const value =
+                last !== undefined &&
+                latest.left.value === last.left &&
+                latest.right.value === last.right
+                    ? last.value
+                    : shape(latest.left.value, latest.right.value);
+            last = { left: latest.left.value, right: latest.right.value, value };
+            const position = db.LogPosition.earliest(latest.left.position, latest.right.position);
+            yield { value, position };
         }
     },
 
-    /** Shape each watched read of a subscription into a value. */
+    /** Shape each watched read of a subscription into a value, again only once the read changed. */
     async *watched<Read, Value>(
         live: Subscription<Read>,
         shape: (read: Read) => Value,
         signal: AbortSignal,
-    ): AsyncGenerator<Value> {
-        for await (const read of live.watch(signal)) {
-            yield shape(read);
+    ): AsyncGenerator<{ readonly value: Value; readonly position: db.LogPosition }> {
+        let last: { readonly read: Read; readonly value: Value } | undefined;
+        for await (const { value: read, position } of live.watch(signal)) {
+            const value = last !== undefined && read === last.read ? last.value : shape(read);
+            last = { read, value };
+            yield { value, position };
         }
     },
 };
@@ -391,13 +418,17 @@ async function* watchEither<Value>(
     isNothing: (value: Value) => boolean,
     open: () => Promise<Subscription<Value> | undefined>,
     signal: AbortSignal,
-): AsyncGenerator<Value> {
+): AsyncGenerator<{ readonly value: Value; readonly position: db.LogPosition }> {
     // read each stream on only once the reader does, the other until the first changes
     const stream = live.watch(signal);
     let first = stream.next();
     let stopping = new AbortController();
-    let other: AsyncGenerator<Value> | undefined;
-    let second: Promise<IteratorResult<Value>> | undefined;
+    let other:
+        | AsyncGenerator<{ readonly value: Value; readonly position: db.LogPosition }>
+        | undefined;
+    let second:
+        | Promise<IteratorResult<{ readonly value: Value; readonly position: db.LogPosition }>>
+        | undefined;
     try {
         while (!signal.aborted) {
             const { isFirst, result } = await Promise.race([
@@ -417,7 +448,7 @@ async function* watchEither<Value>(
                 stopping = new AbortController();
                 second = undefined;
                 yield result.value;
-                if (isNothing(result.value)) {
+                if (isNothing(result.value.value)) {
                     other = opened(open, AbortSignal.any([signal, stopping.signal]));
                     second = other.next();
                 }
@@ -446,7 +477,7 @@ async function* watchEither<Value>(
 async function* opened<Value>(
     open: () => Promise<Subscription<Value> | undefined>,
     signal: AbortSignal,
-): AsyncGenerator<Value> {
+): AsyncGenerator<{ readonly value: Value; readonly position: db.LogPosition }> {
     try {
         const live = await open();
         if (live !== undefined && !signal.aborted) {

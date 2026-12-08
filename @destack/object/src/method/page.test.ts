@@ -500,7 +500,7 @@ test("follow a growing tree", async () => {
             throw new TypeError("the watched pages ended");
         }
 
-        return shelf(read.value);
+        return shelf(read.value.value);
     };
     expect(await next()).toEqual([["Handbook", []]]);
 

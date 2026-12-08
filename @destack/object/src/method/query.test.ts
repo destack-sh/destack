@@ -6,8 +6,7 @@ import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { note, notebook } from "../test/note.ts";
 import { QueriesParameters } from "../replica/replica.ts";
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
-import { Simulation } from "@destack/environment/simulation";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The rows an include adds, read for their titles. */
 const TITLED_ROWS = schema.array(schema.looseObject({ title: schema.string() }));
@@ -92,7 +91,7 @@ test("watch local changes", async () => {
             throw new TypeError("the watch ended");
         }
 
-        return next.value.map((book) => [
+        return next.value.value.map((book) => [
             book.name,
             book.notes.map((entry) => entry.title),
             { notes: book.size },
@@ -289,11 +288,7 @@ test("filter by related rows", async () => {
 });
 
 test("follow a merged feed", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: Date.UTC(2026, 9, 1),
-    });
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
     const { clock } = simulation;
     const { openDevice } = await serveNotes({ simulation });
     const device = await openDevice(users.alice, []);
@@ -311,7 +306,7 @@ test("follow a merged feed", async () => {
             throw new TypeError("the watched activity ended");
         }
 
-        return unionNames(read.value);
+        return unionNames(read.value.value);
     };
 
     // file a notebook with two notes, a millisecond apart, and read the newest three
@@ -587,7 +582,7 @@ test("reuse unchanged row objects", async () => {
             throw new Error("the watch ended");
         }
 
-        return read.value;
+        return read.value.value;
     };
     const initial = await next();
 

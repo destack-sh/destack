@@ -25,6 +25,7 @@ import {
     type Scalar,
     Expression,
     declareState,
+    LogPosition,
     Search,
 } from "@destack/db";
 import { BlobStore, type DatabaseConnection, Transaction } from "@destack/db/database";
@@ -988,18 +989,13 @@ class Replica<
             ready: rows.ready,
             read,
             async *watch(signal) {
-                // read the changes again after each change of the rows
-                const changes = rows.watch(signal);
-                try {
-                    for (
-                        let next = await changes.next();
-                        next.done !== true;
-                        next = await changes.next()
-                    ) {
-                        yield await read();
-                    }
-                } finally {
-                    await changes.return(undefined);
+                // read again only once the rows changed, at the rows' position
+                let last: { readonly rows: readonly Item[]; readonly value: Value } | undefined;
+                for await (const { value: changed, position } of rows.watch(signal)) {
+                    const value =
+                        last !== undefined && changed === last.rows ? last.value : await read();
+                    last = { rows: changed, value };
+                    yield { value, position };
                 }
             },
             close: () => rows.close(),
@@ -1533,6 +1529,13 @@ class Replica<
         return isReplicating ? this.#access() : Promise.resolve();
     }
 
+    /** Make every watch of the replica decide again once its feed passes a position. */
+    async $beat(position: LogPosition, signal: AbortSignal): Promise<void> {
+        // wait until the feed has the position's commit, then beat
+        await this.#local.next(position.sequence - 1, signal);
+        this.#local.beat();
+    }
+
     /** Describe the client for inspection. */
     async $inspect(): Promise<ClientInspection> {
         // count rows per object type
@@ -1633,15 +1636,54 @@ class Replica<
                 return Promise.all(followed.map(({ live }) => live.ready)).then(() => {});
             },
             read: async () => merge(await Promise.all(followed.map(({ live }) => live.read()))),
-            watch: (signal) =>
-                Observable.latest(
+            watch: (signal) => {
+                // yield an empty union once, at the latest commit's position
+                if (followed.length === 0) {
+                    return Replica.#nothing(this.$database);
+                }
+
+                // merge again only once a member's rows changed, at the earliest member's position
+                let last:
+                    | {
+                          readonly lists: readonly (readonly Item[])[];
+                          readonly value: UnionEntry<Members>[];
+                      }
+                    | undefined;
+
+                return Observable.latest(
                     followed.map(({ live }) => live.watch(signal)),
-                    merge,
-                ),
+                    (watched) => {
+                        // merge the members' lists unless each is the one merged last
+                        const earlier = last;
+                        const lists = watched.map(({ value }) => value);
+                        const isSame =
+                            earlier !== undefined &&
+                            lists.every((list, index) => list === earlier.lists[index]);
+                        const value = isSame ? earlier.value : merge(lists);
+                        last = { lists, value };
+
+                        // stand at the earliest member's position
+                        const [first, ...rest] = watched.map(({ position }) => position);
+                        const position = LogPosition.earliest(
+                            present(first, "a member's position"),
+                            ...rest,
+                        );
+
+                        return { value, position };
+                    },
+                );
+            },
             close: async () => {
                 await Promise.all(followed.map(({ live }) => live.close()));
             },
         };
+    }
+
+    /** Yield an empty list once, at a database's latest commit's position. */
+    static async *#nothing(
+        database: DatabaseConnection,
+    ): AsyncGenerator<{ readonly value: readonly never[]; readonly position: LogPosition }> {
+        yield { value: [], position: await database.log.position() };
     }
 
     /** Watch a query's items through the local feed until aborted. */
@@ -1649,12 +1691,19 @@ class Replica<
         named: Promise<string>,
         query: sync.Query,
         signal: AbortSignal,
-    ): AsyncGenerator<readonly Item[]> {
+    ): AsyncGenerator<{ readonly value: readonly Item[]; readonly position: LogPosition }> {
+        // present the items again only once they changed
         const watched = this.#rescoped(named, query, signal, (name, read, stop) =>
             this.#local.watch(name, read, stop),
         );
-        for await (const items of watched) {
-            yield this.#presenter.present(items, query, this.$objects.value);
+        let last: { readonly items: readonly Item[]; readonly value: readonly Item[] } | undefined;
+        for await (const { value: items, position } of watched) {
+            const value =
+                last !== undefined && items === last.items
+                    ? last.value
+                    : this.#presenter.present(items, query, this.$objects.value);
+            last = { items, value };
+            yield { value, position };
         }
     }
 
@@ -1671,7 +1720,10 @@ class Replica<
         named: Promise<string>,
         query: sync.Query,
         signal: AbortSignal,
-    ): AsyncGenerator<readonly sync.AggregateGroup[]> {
+    ): AsyncGenerator<{
+        readonly value: readonly sync.AggregateGroup[];
+        readonly position: LogPosition;
+    }> {
         return this.#rescoped(named, query, signal, (name, read, stop) =>
             this.#local.watchResults(name, read, stop),
         );
@@ -1955,15 +2007,23 @@ class Replica<
         const name = await named;
         let isFirst = true;
         try {
-            for await (const rows of this.#local.watch(name, await this.#read(compiled), signal)) {
-                // replace each lookup whose keys changed
-                for (const lookup of split.lookups) {
-                    await this.#replaceLookup(
-                        lookup,
-                        Replica.#keysOf(rows, lookup),
-                        lookups,
-                        signal,
-                    );
+            let last: readonly Item[] | undefined;
+            for await (const { value: rows } of this.#local.watch(
+                name,
+                await this.#read(compiled),
+                signal,
+            )) {
+                // replace each lookup whose keys changed, once the rows changed
+                if (rows !== last) {
+                    last = rows;
+                    for (const lookup of split.lookups) {
+                        await this.#replaceLookup(
+                            lookup,
+                            Replica.#keysOf(rows, lookup),
+                            lookups,
+                            signal,
+                        );
+                    }
                 }
 
                 // signal ready after the first lookups

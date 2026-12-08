@@ -262,7 +262,7 @@ test("follow junction labels live", async () => {
 
         return next.done === true
             ? []
-            : next.value.map((row) => row.labels.map((each) => each.name));
+            : next.value.value.map((row) => row.labels.map((each) => each.name));
     };
 
     // read the task bare, then labelled through a new junction row, then with the label renamed

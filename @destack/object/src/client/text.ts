@@ -91,10 +91,14 @@ export class TextDocument {
 
         // take every change the replica sees until closed
         this.#following = (async () => {
-            for await (const rows of query.watch(this.#stop.signal)) {
-                // take them over every read started before them
-                this.#taken = this.#reads;
-                this.#rebase(rows);
+            let last: readonly TextRow[] | undefined;
+            for await (const { value: rows } of query.watch(this.#stop.signal)) {
+                // take changed rows over every read started before them
+                if (rows !== last) {
+                    last = rows;
+                    this.#taken = this.#reads;
+                    this.#rebase(rows);
+                }
             }
         })().catch((error: unknown) => {
             // end once closed
