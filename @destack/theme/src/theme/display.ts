@@ -51,7 +51,6 @@ export type Contrast = schema.Infer<typeof Contrast>;
 export const Typeface = schema.enum([
     "plex",
     "inter",
-    "geist",
     "system",
     "atkinson",
     "newsreader",
@@ -64,7 +63,6 @@ export type Typeface = schema.Infer<typeof Typeface>;
 export const TYPEFACES: Readonly<Record<Typeface, string>> = {
     plex: '"IBM Plex Sans", "Helvetica", "Arial", sans-serif',
     inter: '"Inter", "Helvetica", "Arial", sans-serif',
-    geist: '"Geist", "Helvetica", "Arial", sans-serif',
     system: 'system-ui, -apple-system, "Segoe UI", "Roboto", "Helvetica Neue", sans-serif',
     atkinson: '"Atkinson Hyperlegible Next", "Helvetica", "Arial", sans-serif',
     newsreader: '"Newsreader", "Georgia", serif',
