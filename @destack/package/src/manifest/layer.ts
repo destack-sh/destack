@@ -3,7 +3,10 @@ import { PackageFile } from "../file/index.ts";
 import { PackageError } from "../error/index.ts";
 import { BuildImage } from "./image.ts";
 import { BuildManifest } from "./manifest.ts";
-import { BuildListCache, BuildReader, MANIFEST_PATH } from "./reader.ts";
+import type { PackageOutput } from "./output.ts";
+import { ViewDescription } from "./view.ts";
+import { Runtime } from "../runtime/index.ts";
+import { BuildListCache, BuildReader, MANIFEST_PATH, MAP_SUFFIX } from "./reader.ts";
 import { Digest, present, schema } from "@destack/schema";
 
 /** The file of a layer directory indexing its releases, builds and files. */
@@ -15,14 +18,33 @@ export const LAYER_FILES = "files.bin";
 /** The file of a layer directory listing the files each build distributes, sorted by build. */
 export const LAYER_REFERENCES = "references.bin";
 
-/** How a layer's file table finds a file: by its recorded path, or by its offset in the packs. */
-const LAYER_ADDRESSINGS = ["path", "pack"] as const;
+/** How a layer's file table finds a file: by its recorded path, or by its digest. */
+export type BuildLayerAddressing = "path" | "digest";
 
-/** How a layer's file table finds a file. */
-export type BuildLayerAddressing = (typeof LAYER_ADDRESSINGS)[number];
+/**
+ * How a layer ships its builds, which decides what it dropped.
+ *
+ * A linked layer links whole builds by path, for development and tests.
+ * A computer layer ships each file by digest, with the outputs a computer runs.
+ * A cloud layer ships each file by digest, with browser pages, public files and stylesheets alone.
+ */
+const LAYER_LAYOUTS = ["linked", "computer", "cloud"] as const;
+
+/** How a layer ships its builds. */
+export type BuildLayerLayout = (typeof LAYER_LAYOUTS)[number];
+
+/** The runtimes a computer runs builds on, Bun for its instances and browsers for its views. */
+export const COMPUTER_RUNTIMES = ["bun", "browser"] as const satisfies readonly Runtime[];
+
+/** The runtimes whose outputs each layout ships. */
+const LAYOUT_RUNTIMES: Readonly<Record<BuildLayerLayout, readonly Runtime[]>> = {
+    linked: Runtime.options,
+    computer: COMPUTER_RUNTIMES,
+    cloud: ["browser"],
+};
 
 /** The cache key of a layer's layout: a raise makes every written layer stale. */
-export const LAYER_CACHE_KEY = 12;
+export const LAYER_CACHE_KEY = 13;
 
 /** The bytes of a file table's header: the row count, a little-endian u32. */
 const FILES_HEADER = 4;
@@ -30,7 +52,7 @@ const FILES_HEADER = 4;
 /** The bytes of a SHA-256 digest, the first field of a file table's row. */
 const DIGEST_BYTES = 32;
 
-/** The bytes of a file table's row: the digest, the byte count and the path's end or offset. */
+/** The bytes of a file table's row: the digest, the byte count and the path's end. */
 const FILE_ROW = DIGEST_BYTES + 8;
 
 /** The bytes of a reference row: the build's digest, the file's digest and its byte count. */
@@ -42,14 +64,8 @@ const MAXIMUM_FILE_BYTES = 0xff_ff_ff_ff;
 /** The directory of a layer with its releases' dependency trees, laid out once on writing. */
 export const LAYER_TREES = "trees";
 
-/** The directory of a packed layer's manifests, each named by its digest. */
+/** The directory of a layer's files and manifests, each named by its digest. */
 export const LAYER_BLOBS = "blobs";
-
-/** The directory of a packed layer's packs, each named by its number. */
-export const LAYER_PACKS = "packs";
-
-/** The most bytes of packs a layer keeps read: 64 MiB, half of a Worker isolate's 128 MB. */
-const KEPT_PACK_BYTES = 64 * 1024 * 1024;
 
 /** The index of a layer directory, written once with it, so opening it reads one file. */
 export const BuildLayerIndex = schema.object({
@@ -65,15 +81,13 @@ export const BuildLayerIndex = schema.object({
     attachments: schema.record(Digest, schema.array(PackageFile)),
     /** The byte count of each layered build's manifest, by the manifest's digest. */
     builds: schema.record(Digest, schema.int()),
-    /** How the file table finds a file: by its recorded path, or by its offset in the packs. */
-    addressing: schema.enum(LAYER_ADDRESSINGS),
-    /** The byte count of each pack in order, none for a layer finding files by path. */
-    packs: schema.array(schema.int()),
+    /** How the layer ships its builds, which decides what it dropped. */
+    layout: schema.enum(LAYER_LAYOUTS),
 });
 /** The index of a layer directory. */
 export type BuildLayerIndex = schema.Infer<typeof BuildLayerIndex>;
 
-/** A layered file, found at a path below the layer or at an offset in its packs. */
+/** A layered file, found at a path below the layer or by its digest below its files. */
 export type BuildLayerFile =
     | {
           /** The file's digest. */
@@ -90,10 +104,8 @@ export type BuildLayerFile =
           readonly digest: Digest;
           /** The file's byte count. */
           readonly size: number;
-          /** A file inside a pack. */
-          readonly addressing: "pack";
-          /** The file's offset in the packs laid end to end. */
-          readonly offset: number;
+          /** A file below the layer's files, named by its digest. */
+          readonly addressing: "digest";
       };
 
 /** A layer's files as one table sorted by digest, searched in place as git's pack indexes are. */
@@ -104,7 +116,7 @@ export class BuildLayerTable {
     readonly #view: DataView;
     /** The number of rows. */
     readonly #count: number;
-    /** How the table finds a file: by its recorded path, or by its offset in the packs. */
+    /** How the table finds a file: by its recorded path, or by its digest below the files. */
     readonly #addressing: BuildLayerAddressing;
 
     /** Read a table a layer wrote. */
@@ -116,7 +128,7 @@ export class BuildLayerTable {
         this.#addressing = addressing;
     }
 
-    /** Write a table of files sorted by digest: each row's offset, or its path after the rows. */
+    /** Write a table of files sorted by digest, each recorded path after the rows. */
     static encode(files: readonly BuildLayerFile[]): Uint8Array<ArrayBuffer> {
         // order the rows by digest, whose hexadecimal order is its bytes' order
         const sorted = files.toSorted((left, right) => (left.digest < right.digest ? -1 : 1));
@@ -132,24 +144,23 @@ export class BuildLayerTable {
         view.setUint32(0, sorted.length, true);
         let end = 0;
         for (const [index, file] of sorted.entries()) {
-            // read where the row points: a packed file's offset, else where its path ends
+            // read where the row's path ends
             const path = present(paths[index], `the path of row ${String(index)}`);
             end += path.byteLength;
-            const pointer = file.addressing === "pack" ? file.offset : end;
 
-            // refuse a byte count or an offset a row cannot hold
-            if (file.size > MAXIMUM_FILE_BYTES || pointer > MAXIMUM_FILE_BYTES) {
+            // refuse a byte count or a path end a row cannot hold
+            if (file.size > MAXIMUM_FILE_BYTES || end > MAXIMUM_FILE_BYTES) {
                 throw PackageError.of(
                     "LAYER_FILE_BROKEN",
-                    `the layer cannot list file '${file.digest}': its '${String(file.size)}' bytes at '${String(pointer)}' exceed a row's u32`,
+                    `the layer cannot list file '${file.digest}': its '${String(file.size)}' bytes at '${String(end)}' exceed a row's u32`,
                 );
             }
 
-            // write the digest, the byte count, the pointer and the path
+            // write the digest, the byte count, the path's end and the path
             const row = FILES_HEADER + index * FILE_ROW;
             bytes.set(Uint8Array.fromHex(file.digest), row);
             view.setUint32(row + DIGEST_BYTES, file.size, true);
-            view.setUint32(row + DIGEST_BYTES + 4, pointer, true);
+            view.setUint32(row + DIGEST_BYTES + 4, end, true);
             bytes.set(path, FILES_HEADER + sorted.length * FILE_ROW + end - path.byteLength);
         }
 
@@ -177,14 +188,14 @@ export class BuildLayerTable {
         return undefined;
     }
 
-    /** Read a row's file: its byte count, with its offset in the packs or its path. */
+    /** Read a row's file: its byte count, with its path for a table finding files by path. */
     #row(index: number, digest: Digest): BuildLayerFile {
-        // read the byte count, and a packed file's offset
+        // read the byte count, enough for a file named by its digest
         const row = FILES_HEADER + index * FILE_ROW;
         const size = this.#view.getUint32(row + DIGEST_BYTES, true);
         const end = this.#view.getUint32(row + DIGEST_BYTES + 4, true);
-        if (this.#addressing === "pack") {
-            return { digest, size, addressing: "pack", offset: end };
+        if (this.#addressing === "digest") {
+            return { digest, size, addressing: "digest" };
         }
 
         // read the path between the previous row's end and this row's
@@ -222,7 +233,7 @@ type BuildLayerSource =
           readonly environment: Pick<Environment<"files">, "files" | "crypto">;
       }
     | {
-          /** The static assets a Worker version ships, a packed layer. */
+          /** The static assets a Worker version ships, a layer finding files by digest. */
           readonly kind: "assets";
           /** The assets' binding. */
           readonly assets: AssetBinding;
@@ -248,10 +259,12 @@ export class BuildLayer {
     readonly #references: Uint8Array;
     /** The digest of the index naming the builds the layer ships, absent for an empty layer. */
     readonly digest: Digest | undefined;
-    /** The packs read last, by number, the least recently read first. */
-    readonly #packs = new Map<number, Promise<Uint8Array<ArrayBuffer>>>();
-    /** The parsed lists of the layer's builds, shared by the readers it opens. */
-    readonly #lists = new BuildListCache();
+    /** The parsed lists of the layer's builds, shared by every reader of them. */
+    readonly lists = new BuildListCache();
+    /** The parsed manifests of the layer's builds, each read once. */
+    readonly #manifests = new Map<Digest, Promise<BuildManifest>>();
+    /** The values derived from the layer's files, by the file's digest, then by deriver. */
+    readonly #derived = new Map<Digest, WeakMap<object, Promise<unknown>>>();
 
     /** Create a layer from where its files lie and its index. */
     private constructor(
@@ -280,8 +293,7 @@ export class BuildLayer {
                 bundles: [],
                 attachments: {},
                 builds: {},
-                addressing: "path",
-                packs: [],
+                layout: "linked",
             },
             new BuildLayerTable(new Uint8Array(), "path"),
             new Uint8Array(),
@@ -300,7 +312,7 @@ export class BuildLayer {
         return new BuildLayer(
             { kind: "assets", assets, crypto },
             index,
-            new BuildLayerTable(new Uint8Array(table), index.addressing),
+            new BuildLayerTable(new Uint8Array(table), BuildLayer.addressing(index.layout)),
             new Uint8Array(references),
             await Digest.of(text, crypto),
         );
@@ -321,13 +333,13 @@ export class BuildLayer {
         return new BuildLayer(
             { kind: "directory", directory, environment },
             index,
-            new BuildLayerTable(table, index.addressing),
+            new BuildLayerTable(table, BuildLayer.addressing(index.layout)),
             references,
             await Digest.of(text, environment.crypto),
         );
     }
 
-    /** Write a layer directory's two tables, then its index of its images, builds and packs. */
+    /** Write a layer directory's two tables, then its index of its images and builds. */
     static async writeIndex(
         directory: string,
         images: ReadonlyMap<Digest, BuildImage>,
@@ -335,9 +347,8 @@ export class BuildLayer {
         attachments: ReadonlyMap<Digest, readonly PackageFile[]>,
         builds: BuildLayerIndex["builds"],
         references: ReadonlyMap<Digest, readonly Pick<PackageFile, "digest" | "size">[]>,
-        addressing: BuildLayerAddressing,
+        layout: BuildLayerLayout,
         placed: readonly BuildLayerFile[],
-        packs: readonly number[],
         files: FileSystem,
     ): Promise<void> {
         // write each build's distinct referenced files as rows sorted by build, then by file
@@ -379,8 +390,7 @@ export class BuildLayer {
                 [...attachments].map(([image, attached]) => [image, [...attached]] as const),
             ),
             builds,
-            addressing,
-            packs: [...packs],
+            layout,
         };
         await files.writeTextFile(files.join(directory, LAYER_INDEX), JSON.stringify(index));
     }
@@ -398,6 +408,53 @@ export class BuildLayer {
     /** List the shipped bundles by digest. */
     get bundles(): readonly Digest[] {
         return this.#index.bundles;
+    }
+
+    /** Refuse a build's file the layer dropped: a source map, or an output file. */
+    #requireFile(manifest: BuildManifest, path: string): void {
+        // refuse a dropped source map
+        if (path.endsWith(MAP_SUFFIX)) {
+            this.requireMaps(path);
+        }
+
+        // refuse an output file the layout drops
+        const { layout } = this.#index;
+        const output = Object.values(manifest.outputs).find((each) =>
+            path.startsWith(`${each.directory}/`),
+        );
+        if (output !== undefined && !BuildLayer.ships(layout, output, path)) {
+            throw PackageError.of(
+                "OUTPUT_NOT_FOUND",
+                `output file '${path}' not found: layout '${layout}' drops it`,
+            );
+        }
+    }
+
+    /** Refuse a source map at a path when the layer dropped its source maps. */
+    requireMaps(path: string): void {
+        if (this.#index.layout === "cloud") {
+            throw PackageError.of(
+                "SOURCE_MAP_NOT_FOUND",
+                `source map '${path}' not found: the cloud layer dropped its source maps`,
+            );
+        }
+    }
+
+    /** Report whether a layout ships an output's file. */
+    static ships(layout: BuildLayerLayout, output: PackageOutput, path: string): boolean {
+        const isShipped = BuildLayer.runtimes(layout).includes(output.runtime);
+
+        return isShipped && (layout !== "cloud" || ViewDescription.isServed(output, path));
+    }
+
+    /** List the runtimes whose outputs a layout ships. */
+    static runtimes(layout: BuildLayerLayout): readonly Runtime[] {
+        return LAYOUT_RUNTIMES[layout];
+    }
+
+    /** Read how a layout's file table finds a file: by its path when linked, else by its digest. */
+    static addressing(layout: BuildLayerLayout): BuildLayerAddressing {
+        return layout === "linked" ? "path" : "digest";
     }
 
     /** List a shipped image's attached files. */
@@ -514,10 +571,10 @@ export class BuildLayer {
         return this.#open(digest, missing);
     }
 
-    /** Find where a layered build lies whole on disk, absent outside the layer or packed. */
+    /** Find where a layered build lies whole on disk, absent unless the layer links it whole. */
     directory(digest: Digest): string | undefined {
         const source = this.#source;
-        const isWhole = source?.kind === "directory" && this.#index.addressing === "path";
+        const isWhole = source?.kind === "directory" && this.#index.layout === "linked";
 
         return isWhole && this.hasBuild(digest)
             ? source.environment.files.join(source.directory, digest)
@@ -529,8 +586,8 @@ export class BuildLayer {
         const source = this.#source;
         const located = this.#files.find(digest);
 
-        return source?.kind === "directory" && located?.addressing === "path"
-            ? source.environment.files.join(source.directory, located.path)
+        return source?.kind === "directory" && located !== undefined
+            ? source.environment.files.join(source.directory, BuildLayer.#path(located))
             : undefined;
     }
 
@@ -553,6 +610,52 @@ export class BuildLayer {
         return image === undefined
             ? (this.#index.builds[digest] ?? this.#files.find(digest)?.size)
             : BuildImage.serialize(image).byteLength;
+    }
+
+    /** Read a layered build's manifest once, absent for a build outside the layer. */
+    manifest(digest: Digest): Promise<BuildManifest> | undefined {
+        // answer nothing outside the layer, else take the parse once, forgetting a failed one
+        if (!this.hasBuild(digest)) {
+            return undefined;
+        }
+        const known = this.#manifests.get(digest);
+        if (known !== undefined) {
+            return known;
+        }
+        const reading = this.#read(this.#manifestPath(digest)).then((bytes) =>
+            BuildManifest.deserialize(bytes),
+        );
+        this.#manifests.set(digest, reading);
+        reading.catch(() => this.#manifests.delete(digest));
+
+        return reading;
+    }
+
+    /** Derive a value from a layered blob once per deriver, absent for a blob outside the layer. */
+    derive<Value, Context>(
+        digest: Digest,
+        deriver: (bytes: Uint8Array<ArrayBuffer>, context: Context) => Promise<Value>,
+        context: Context,
+    ): Promise<Value> | undefined {
+        // answer nothing outside the layer
+        const reading = this.read(digest);
+        if (reading === undefined) {
+            return undefined;
+        }
+
+        // take the deriver's value, deriving it once and forgetting a failed derive
+        const byDeriver = this.#derived.get(digest) ?? new WeakMap<object, Promise<unknown>>();
+        this.#derived.set(digest, byDeriver);
+        const known = byDeriver.get(deriver);
+        if (known !== undefined) {
+            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the deriver keeps one value type under its digest
+            return known as Promise<Value>;
+        }
+        const derived = reading.then((bytes) => deriver(bytes, context));
+        byDeriver.set(deriver, derived);
+        derived.catch(() => byDeriver.delete(deriver));
+
+        return derived;
     }
 
     /** Read a layered blob whole, absent for one outside the layer. */
@@ -591,17 +694,16 @@ export class BuildLayer {
     async #open(digest: Digest, missing: BuildReader["stream"] | undefined): Promise<BuildReader> {
         // open a whole build on disk from its directory
         const source = present(this.#source, "the files of an empty layer");
-        if (source.kind === "directory" && this.#index.addressing === "path") {
+        if (source.kind === "directory" && this.#index.layout === "linked") {
             const { files, crypto } = source.environment;
             const directory = files.join(source.directory, digest);
 
-            return await BuildReader.openDirectory(directory, files, crypto, this.#lists, missing);
+            return await BuildReader.openDirectory(directory, files, crypto, this.lists, missing);
         }
 
-        // open a packed one by its manifest
+        // open one found by digest through its manifest
         const crypto = source.kind === "directory" ? source.environment.crypto : source.crypto;
-        const text = new TextDecoder().decode(await this.#read(this.#manifestPath(digest)));
-        const manifest = BuildManifest.parse(JSON.parse(text));
+        const manifest = await present(this.manifest(digest), `the layered build ${digest}`);
         const reader: BuildReader = new BuildReader(
             manifest,
             async (path, signal) => {
@@ -609,6 +711,9 @@ export class BuildLayer {
                 const listed = await reader.file(path);
                 const located = this.#files.find(listed.digest);
                 if (located === undefined) {
+                    // refuse a file the layer dropped, else stream it from elsewhere
+                    this.#requireFile(manifest, path);
+
                     return present(missing, `the layered file ${path}`)(path, signal);
                 }
                 const bytes = await this.#located(located);
@@ -616,100 +721,27 @@ export class BuildLayer {
                 return new Blob([bytes]).stream();
             },
             crypto,
-            this.#lists,
+            this.lists,
         );
 
         return reader;
     }
 
-    /** Read a file where the table finds it: a file of its own, or a slice of its pack. */
+    /** Read a file where the table finds it: at its recorded path, or by its digest. */
     async #located(located: BuildLayerFile): Promise<Uint8Array<ArrayBuffer>> {
-        // read a file of its own whole, and an empty packed file from no pack
-        if (located.addressing === "path") {
-            return await this.#read(located.path);
-        } else if (located.size === 0) {
-            return new Uint8Array();
-        }
-
-        // find the pack the file lies in, by the packs' byte counts in order
-        const { packs } = this.#index;
-        let number = 0;
-        let start = 0;
-        while (number < packs.length && located.offset >= start + (packs[number] ?? 0)) {
-            start += packs[number] ?? 0;
-            number += 1;
-        }
-        if (located.offset + located.size > start + (packs[number] ?? 0)) {
-            throw PackageError.of(
-                "LAYER_FILE_BROKEN",
-                `the layer has no pack for '${String(located.size)}' bytes at '${String(located.offset)}'`,
-            );
-        }
-
-        // copy the file's bytes out of its pack
-        const pack = await this.#pack(number);
-        const from = located.offset - start;
-
-        return pack.slice(from, from + located.size);
+        return await this.#read(BuildLayer.#path(located));
     }
 
-    /** Read a pack whole once, keeping the packs read last within the kept bytes. */
-    #pack(number: number): Promise<Uint8Array<ArrayBuffer>> {
-        // read the pack unless it is kept, mark it read last, and forget a read that fails
-        const reading = this.#packs.get(number) ?? this.#read(`${LAYER_PACKS}/${String(number)}`);
-        this.#packs.delete(number);
-        this.#packs.set(number, reading);
-        reading.catch(() => this.#packs.delete(number));
-
-        // drop the packs read longest ago past the kept bytes, keeping the one just read
-        const sizes = this.#index.packs;
-        let kept = [...this.#packs.keys()].reduce((sum, each) => sum + (sizes[each] ?? 0), 0);
-        for (const earlier of this.#packs.keys()) {
-            if (kept <= KEPT_PACK_BYTES || earlier === number) {
-                break;
-            }
-            this.#packs.delete(earlier);
-            kept -= sizes[earlier] ?? 0;
-        }
-
-        return reading;
+    /** Find a layered file's path below the layer. */
+    static #path(located: BuildLayerFile): string {
+        return located.addressing === "path" ? located.path : `${LAYER_BLOBS}/${located.digest}`;
     }
 
-    /** Lay groups of files out into packs: a group's files together, a new pack at the limit. */
-    static pack(
-        groups: readonly (readonly Pick<BuildLayerFile, "digest" | "size">[])[],
-        limit: number,
-    ): BuildLayerFile[][] {
-        // place each file after the one before it, closing a pack at a group's end or the limit
-        const packs: BuildLayerFile[][] = [];
-        let offset = 0;
-        for (const group of groups) {
-            let pack: BuildLayerFile[] = [];
-            let packed = 0;
-            for (const file of group) {
-                // start the next pack once this file passes the limit
-                if (pack.length > 0 && packed + file.size > limit) {
-                    packs.push(pack);
-                    pack = [];
-                    packed = 0;
-                }
-                pack.push({ digest: file.digest, size: file.size, addressing: "pack", offset });
-                packed += file.size;
-                offset += file.size;
-            }
-            if (pack.length > 0) {
-                packs.push(pack);
-            }
-        }
-
-        return packs;
-    }
-
-    /** Find a layered build's manifest: a blob in a packed layer, else in its build. */
+    /** Find a layered build's manifest: by its digest below the files, else in its build. */
     #manifestPath(digest: Digest): string {
-        return this.#index.addressing === "pack"
-            ? `${LAYER_BLOBS}/${digest}`
-            : `${digest}/${MANIFEST_PATH}`;
+        return this.#index.layout === "linked"
+            ? `${digest}/${MANIFEST_PATH}`
+            : `${LAYER_BLOBS}/${digest}`;
     }
 
     /** Read a file below the layer whole. */

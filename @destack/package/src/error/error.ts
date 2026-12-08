@@ -34,6 +34,10 @@ export const PackageError = defineErrorFamily(
             VIEW_MAIN_INVALID: {},
             VIEW_SITE_INVALID: {},
 
+            // not found
+            OUTPUT_NOT_FOUND: {},
+            SOURCE_MAP_NOT_FOUND: {},
+
             // required
             VERSION_REQUIRED: {},
 

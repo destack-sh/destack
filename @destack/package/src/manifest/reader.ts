@@ -22,7 +22,7 @@ export const LOADED_RUNTIMES: ReadonlySet<Runtime> = new Set<Runtime>(["workerd"
 const BARE_SPECIFIER = /^(?![./]|[a-z][a-z0-9+.-]*:)/u;
 
 /** The suffix of a module's source map beside it. */
-const MAP_SUFFIX = ".map";
+export const MAP_SUFFIX = ".map";
 
 /** The path of a JavaScript module. */
 const MODULE_PATH = /\.m?js$/u;

@@ -12,10 +12,10 @@ const RESOLUTION_LENGTH = 16;
 export const MODULE_TYPE = "text/javascript";
 
 /** A module script element: its attributes and its inline code. */
-const MODULE_SCRIPT = /<script\b([^>]*\btype=["']module["'][^>]*)>([\s\S]*?)<\/script>/gu;
+export const MODULE_SCRIPT = /<script\b([^>]*\btype=["']module["'][^>]*)>([\s\S]*?)<\/script>/gu;
 
 /** The source attribute of a script element. */
-const SOURCE_ATTRIBUTE = /\bsrc=["']([^"']+)["']/u;
+export const SOURCE_ATTRIBUTE = /\bsrc=["']([^"']+)["']/u;
 
 /** The URL prefixes of an image's builds and modules. */
 export interface ModulePrefixes {

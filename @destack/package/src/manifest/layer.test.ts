@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { Digest } from "@destack/schema";
-import { BuildLayer, BuildLayerTable, type BuildLayerFile } from "./layer.ts";
+import { BuildLayerTable, type BuildLayerFile } from "./layer.ts";
 
 /** Draw a digest from a seed, as a layer keys its files. */
 function digestOf(seed: number): Digest {
@@ -35,18 +35,17 @@ test("find linked table files", () => {
     });
 });
 
-test("find packed files by offset", () => {
-    // write a packed table of three files laid end to end
+test("find files by digest", () => {
+    // write a table of three files found by their digests
     const placed: BuildLayerFile[] = [0, 1, 2].map((seed) => ({
         digest: digestOf(seed),
         size: seed + 1,
-        addressing: "pack",
-        offset: seed * 100,
+        addressing: "digest",
     }));
     const bytes = BuildLayerTable.encode(placed);
-    const files = new BuildLayerTable(bytes, "pack");
+    const files = new BuildLayerTable(bytes, "digest");
 
-    // expect the count and the rows alone, and each file at its offset
+    // expect the count and the rows alone, and each file by its digest
     expect({
         bytes: bytes.byteLength,
         found: placed.map((file) => files.find(file.digest)),
@@ -56,19 +55,4 @@ test("find packed files by offset", () => {
         found: placed,
         empty: undefined,
     });
-});
-
-test("lay out packs", () => {
-    // lay out two groups under a limit of ten bytes: the first fills two packs
-    const file = (seed: number, size: number) => ({ digest: digestOf(seed), size });
-    const packs = BuildLayer.pack([[file(1, 6), file(2, 6), file(3, 2)], [file(4, 1)], []], 10);
-
-    expect(packs).toEqual([
-        [{ digest: digestOf(1), size: 6, addressing: "pack", offset: 0 }],
-        [
-            { digest: digestOf(2), size: 6, addressing: "pack", offset: 6 },
-            { digest: digestOf(3), size: 2, addressing: "pack", offset: 12 },
-        ],
-        [{ digest: digestOf(4), size: 1, addressing: "pack", offset: 14 }],
-    ]);
 });

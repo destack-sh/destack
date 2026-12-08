@@ -102,6 +102,41 @@ test("find the static site", async () => {
     });
 });
 
+test("tell the files an origin serves as is", () => {
+    // describe a browser output with a static site and a client view, each with a stylesheet
+    const output = {
+        directory: "output/browser",
+        views: {
+            site: {
+                ...VIEW,
+                stylesheets: ["output/browser/asset/site.css"],
+                render: { mode: "static" as const },
+            },
+            home: { ...VIEW, stylesheets: ["output/browser/asset/home.css"] },
+        },
+    };
+    const paths = [
+        "output/browser/view/site/index.html",
+        "output/browser/public/robots.txt",
+        "output/browser/asset/site.css",
+        "output/browser/asset/home.css",
+        "output/browser/view/home/index.html",
+        "output/browser/view-site.js",
+        "output/browser/asset/font.woff2",
+    ];
+
+    // serve the site's pages, the public files and the views' stylesheets, and no module or asset
+    expect(paths.map((path) => ViewDescription.isServed(output, path))).toEqual([
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+    ]);
+});
+
 test("match and write screen paths", () => {
     // read paths through the root, a literal, a parameter and a rest, missing the others
     const patterns = ["/", "/about", "/blog/:slug", "/docs/*path", "/:task"];

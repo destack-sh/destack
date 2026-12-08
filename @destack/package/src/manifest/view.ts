@@ -350,6 +350,28 @@ export const ViewDescription = Object.assign(viewDescription, {
         return `${output.directory}/asset`;
     },
 
+    /** Report whether an origin serves an output's file as is. */
+    isServed(
+        output: {
+            readonly directory: string;
+            readonly views: Readonly<
+                Record<string, Pick<ViewDescription, "render" | "stylesheets">>
+            >;
+        },
+        path: string,
+    ): boolean {
+        // find the static views' pages, the public files and the views' stylesheets
+        const directories = [
+            ...Object.entries(output.views)
+                .filter(([, view]) => view.render.mode === "static")
+                .map(([name]) => `${ViewDescription.pages(output, name)}/`),
+            `${ViewDescription.public(output)}/`,
+        ];
+        const stylesheets = Object.values(output.views).flatMap((view) => view.stylesheets);
+
+        return directories.some((each) => path.startsWith(each)) || stylesheets.includes(path);
+    },
+
     /** Read the directory of the chunks a browser output's entries share. */
     chunks(output: { readonly directory: string }): string {
         return `${output.directory}/chunk`;
