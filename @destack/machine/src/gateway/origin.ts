@@ -72,7 +72,7 @@ import {
     ViewAddress,
     type ViewAddressParts,
     PageHead,
-    PREVIEW_VIEW,
+    SCENARIO_VIEW,
     ViewContext,
     ViewEntry,
     AUTHORIZE_WINDOW,
@@ -86,7 +86,7 @@ import { Memo } from "./memo.ts";
 import machinePackage from "../package.ts";
 import { DEVELOPMENT_PATH } from "../computer/checkout/index.ts";
 import { OriginCookie } from "./cookie.ts";
-import { StaticHost, AssetIndex } from "./host.ts";
+import { StaticHost, AssetIndex } from "@destack/view/static/host";
 
 /** The cookie with the origin's session, as a backend for frontend. */
 export const SESSION_COOKIE = "destack-session";
@@ -1596,24 +1596,24 @@ export class InstallationOriginServer {
             );
         }
 
-        // answer a development build's preview page at its reserved path, as a view serving people
+        // answer a development build's scenario page at its reserved path, as a view serving people
         const opened = { request, url, page, policy, builds };
-        if (pathname === OriginPath.preview) {
-            const preview = reader.manifest.outputs["browser"]?.preview;
-            if (preview === undefined) {
+        if (pathname === OriginPath.scenario) {
+            const scenario = reader.manifest.outputs["browser"]?.scenario;
+            if (scenario === undefined) {
                 throw MachineError.of(
                     "VIEW_NOT_FOUND",
-                    `preview page of '${found.name}' not found: it runs no development build`,
+                    `scenario page of '${found.name}' not found: it runs no development build`,
                 );
             }
 
             return this.#document(opened, {
-                name: PREVIEW_VIEW,
+                name: SCENARIO_VIEW,
                 audience: "person",
                 screens: [],
                 path: "/",
                 module: null,
-                ...preview,
+                ...scenario,
             });
         }
 
@@ -1699,7 +1699,7 @@ export class InstallationOriginServer {
         });
     }
 
-    /** Answer a view's or an preview page's document in its context, signing a visitor in first. */
+    /** Answer a view's or a scenario page's document, signing a visitor in first. */
     async #document(
         opened: {
             readonly request: Request;
@@ -1727,7 +1727,7 @@ export class InstallationOriginServer {
 
         // send a person's own page load of an app to its address in the space's Home, which frames it
         const navigation = ViewState.navigation(request);
-        const isApp = found.name !== accountObject.HOME_INSTALLATION && name !== PREVIEW_VIEW;
+        const isApp = found.name !== accountObject.HOME_INSTALLATION && name !== SCENARIO_VIEW;
         if (
             view.audience === "person" &&
             navigation === "document" &&
@@ -1819,9 +1819,9 @@ export class InstallationOriginServer {
             );
         }
 
-        // render the preview page on the device
+        // render the scenario page on the device
         let rendered: Response;
-        if (name === PREVIEW_VIEW) {
+        if (name === SCENARIO_VIEW) {
             rendered = ViewContext.document(context, head);
         }
         // render the view on the server as its visitor

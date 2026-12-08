@@ -42,7 +42,6 @@ const machineError = defineErrorFamily({
         REQUEST_INVALID: {},
         SETTING_SCOPE_INVALID: {},
         SITE_INVALID: {},
-        SITE_RULE_INVALID: {},
         SPACE_INVALID: {},
         TARGET_INVALID: {},
         VERSION_INVALID: {},

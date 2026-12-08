@@ -54,8 +54,8 @@ export const TestViewBuild = {
             readonly dependencies?: readonly BuildReader[];
             /** The other declarations it makes, such as commands, each at an export. */
             readonly declarations?: readonly Omit<graph.Declaration, "moniker" | "symbol">[];
-            /** The preview page of a development build, which its origin serves. */
-            readonly preview?: PackageOutput["preview"];
+            /** The scenario page of a development build, which its origin serves. */
+            readonly scenario?: PackageOutput["scenario"];
         },
         crypto: Crypto,
     ): Promise<BuildReader> {
@@ -68,7 +68,7 @@ export const TestViewBuild = {
                 view.entrypoint,
                 ...(view.render.mode === "client" ? [view.render.module] : []),
             ]),
-            ...(options.preview === undefined ? [] : [options.preview.entrypoint]),
+            ...(options.scenario === undefined ? [] : [options.scenario.entrypoint]),
         ];
         for (const entry of entries.filter((path) => !files.has(path))) {
             files.set(entry, module);
@@ -139,9 +139,9 @@ export const TestViewBuild = {
                 exports[`./${name}/module`] = exported;
             }
         }
-        if (options.preview !== undefined) {
-            exports["./preview"] = {
-                path: options.preview.entrypoint,
+        if (options.scenario !== undefined) {
+            exports["./scenario"] = {
+                path: options.scenario.entrypoint,
                 imports,
                 stylesheets: [],
                 assets: [],
@@ -165,7 +165,7 @@ export const TestViewBuild = {
                     emit: true,
                     workloads: {},
                     views,
-                    ...(options.preview === undefined ? {} : { preview: options.preview }),
+                    ...(options.scenario === undefined ? {} : { scenario: options.scenario }),
                     directory: "browser",
                     exports,
                     peers: {},

@@ -15,7 +15,7 @@ import {
 import { OriginPath, Sandbox } from "@destack/package";
 import type { Digest } from "@destack/schema";
 import { MachineError } from "../error/index.ts";
-import { HEADERS_FILE, StaticHost, AssetIndex } from "./host.ts";
+import { HEADERS_FILE, StaticHost, AssetIndex } from "@destack/view/static/host";
 
 /** The headers of an image's modules, which never change. */
 const BUILD_HEADERS = "  Cache-Control: public, max-age=31536000, immutable";

@@ -55,7 +55,7 @@ import installationPackage from "@destack/installation/package";
 import { expect, refusal, test } from "@destack/test";
 import {
     BUILD_PARAMETER,
-    PREVIEW_VIEW,
+    SCENARIO_VIEW,
     OpenPath,
     RELOAD_EVENT,
     ScopePath,
@@ -2418,8 +2418,8 @@ test("serve a view's modules and assets", async () => {
     });
 });
 
-test("serve development previews", async () => {
-    // install a development build with an preview page and a build without one
+test("serve development scenario pages", async () => {
+    // install a development build with a scenario page and a build without one
     const { crypto } = testHost();
     const greeting = await TestViewBuild.of(
         GREETING,
@@ -2437,8 +2437,8 @@ test("serve development previews", async () => {
             },
         },
         {
-            files: new Map([["browser/preview.css", new TextEncoder().encode(".preview {}\n")]]),
-            preview: { entrypoint: "browser/preview.js", stylesheets: ["browser/preview.css"] },
+            files: new Map([["browser/scenario.css", new TextEncoder().encode(".scenario {}\n")]]),
+            scenario: { entrypoint: "browser/scenario.js", stylesheets: ["browser/scenario.css"] },
         },
         crypto,
     );
@@ -2446,9 +2446,9 @@ test("serve development previews", async () => {
     await install(opened, greeting, "greeting");
     await install(opened, await notesBuild(crypto), "notes");
 
-    // open the preview page at each installation's origin, hosted by an origin of the space or one elsewhere
+    // open the scenario page at each installation's origin, hosted by an origin of the space or one elsewhere
     const query = new URLSearchParams({ module: "src/greeting.scenario.tsx", name: "hello" });
-    const previewOf = async (
+    const scenarioOf = async (
         installation: string,
         view: string,
         host?: (origin: string) => string,
@@ -2464,18 +2464,18 @@ test("serve development previews", async () => {
         }
 
         return await page.fetch(
-            new Request(`${page.origin}${OriginPath.preview}?${hosted.toString()}`),
+            new Request(`${page.origin}${OriginPath.scenario}?${hosted.toString()}`),
         );
     };
-    const served = await previewOf("greeting", "greeting");
-    const besideNotes = await previewOf("greeting", "greeting", (origin) =>
+    const served = await scenarioOf("greeting", "greeting");
+    const besideNotes = await scenarioOf("greeting", "greeting", (origin) =>
         origin.replace("//greeting--", "//notes--"),
     );
-    const elsewhere = await previewOf("greeting", "greeting", () => "http://evil.example");
+    const elsewhere = await scenarioOf("greeting", "greeting", () => "http://evil.example");
     const text = await served.clone().text();
     const context = schema.looseObject({ view: schema.string() }).parse(await contextOf(served));
     const loaded = [...text.matchAll(/(?:src|href)="([^"]+)"/gu)].map((match) => match[1]);
-    const refused = await previewOf("notes", "home");
+    const refused = await scenarioOf("notes", "home");
 
     // load the page's module and styles in its context, and refuse a build without one
     expect({
@@ -2488,7 +2488,7 @@ test("serve development previews", async () => {
         loaded: loaded.map((path) => path?.replace(MODULE_PREFIX, "/.destack/module/<build>/")),
         refused: await summary(refused),
     }).toEqual({
-        served: [200, PREVIEW_VIEW],
+        served: [200, SCENARIO_VIEW],
         framed: [
             "frame-ancestors 'self'",
             "frame-ancestors 'self' http://<notes>",
@@ -2496,14 +2496,14 @@ test("serve development previews", async () => {
         ],
         loaded: [
             "data:,",
-            "/.destack/chunk/asset/2e5da3094ab88307a6c95cd8a0662a5830d4647e9a9eeae38400c4083a1846eb/browser/preview.css",
+            "/.destack/chunk/asset/721d27dc6fd2977a71078959e454d6db580612e8f82e91f19772a8d50082c91f/browser/scenario.css",
             "/.destack/chunk/9452eb1c6d4e44aa2cc11d8c52b79c3311b4096897e2c20319404fd647e9daab.js",
         ],
         refused: answered(
             "NOT_FOUND",
             "VIEW_NOT_FOUND",
             404,
-            "preview page of 'notes' not found: it runs no development build",
+            "scenario page of 'notes' not found: it runs no development build",
         ),
     });
 });
