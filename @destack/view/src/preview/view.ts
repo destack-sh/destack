@@ -438,13 +438,14 @@ export class Preview {
         return client;
     }
 
-    /** Describe what a scope's home serves the person, as a browser describes its machine. */
+    /** Describe the types a scope's replica declared so far, as a browser does. */
     async describe(scope: string): Promise<ObjectStoreDescription> {
         const home = present(this.homes.get(scope), `the home of scope '${scope}'`);
+        const client = present(this.clients.get(scope), `the replica of scope '${scope}'`);
 
         return await ObjectStoreDescription.read(
             home.asRemote(Caller.of(this.person)),
-            this.objects,
+            client.$objects.value,
         );
     }
 
