@@ -130,13 +130,15 @@ export class TestEventStore implements AsyncDisposable {
         });
         this.store = open(this);
 
-        // run the store's and the blobs' controllers, failing the world on a failure no test took
+        // run the store's and the blobs' controllers until the stop, failing the world on any other end
         const controllers = [...this.store.controllers(), ...this.blobs.controllers()];
         const loop = new ControlLoop(this.store.database, [
             { controllers, projections: [], cursors: this.store.cursors() },
         ]);
         this.#running = loop.run(this.#stop.signal).catch((error: unknown) => {
-            simulation.scheduler.fail(error);
+            if (error !== this.#stop.signal.reason) {
+                simulation.scheduler.fail(error);
+            }
         });
     }
 
