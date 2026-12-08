@@ -7,14 +7,19 @@ import { ViewState } from "@destack/view/declare";
 import * as accountObject from "@destack/account/object";
 import {
     type WorkloadInstance,
-    HOST_PATHS,
     ROUTE_HEADER,
     SOCKET_HEADER,
     SOCKET_INSTANCE_HEADER,
-    SOCKET_PATH,
 } from "@destack/object/workload";
 import { OTLP_EXPORT_BYTES, OtlpExport, OtlpSignal } from "@destack/telemetry/otlp";
-import { DeclarationName, OriginPath, PackageId, PackageName } from "@destack/package";
+import {
+    DeclarationName,
+    OriginPath,
+    SpacePath,
+    PackageId,
+    PackageName,
+    WorkloadPath,
+} from "@destack/package";
 import {
     canonicalize,
     type Digest,
@@ -85,9 +90,6 @@ const DEPLOYMENT_RETRY_MILLISECONDS = 1000;
 
 /** How long a call waits for a starting instance, a stalled start's bound as Bun boots in 0.1 s. */
 const START_WAIT_MILLISECONDS = 30_000;
-
-/** The path below which a person's own tools call through the space's connections. */
-const CONNECTION_PATH = "/.destack/connection";
 
 /** The limit of the calls of spaces past a throttling entitlement, keyed by space. */
 const EXCEEDED_LIMIT = "gateway:exceeded";
@@ -474,7 +476,10 @@ export class Gateway {
             return await this.#development(request, url);
         }
         // answer an instance about its space's sockets
-        else if (url.pathname === SOCKET_PATH || url.pathname.startsWith(`${SOCKET_PATH}/`)) {
+        else if (
+            url.pathname === WorkloadPath.socket ||
+            url.pathname.startsWith(`${WorkloadPath.socket}/`)
+        ) {
             return await this.#sockets(request);
         }
         // take telemetry: an instance's by its secret, a page's or a machine's by its verified caller
@@ -484,7 +489,7 @@ export class Gateway {
             return await this.#telemetry(request, verified?.caller.subject);
         }
         // send a person's own tool's call through one of their connections, its credential applied
-        else if (url.pathname.startsWith(`${CONNECTION_PATH}/`)) {
+        else if (url.pathname.startsWith(`${SpacePath.connection}/`)) {
             return await this.#connect(url, request, await voucher?.(request));
         }
         // serve the buckets over S3 at the host their client signed, which a front door forwards
@@ -514,7 +519,9 @@ export class Gateway {
                 "authentication required: a call through a connection needs its caller",
             );
         }
-        const [named = "", ...rest] = url.pathname.slice(CONNECTION_PATH.length + 1).split("/");
+        const [named = "", ...rest] = url.pathname
+            .slice(SpacePath.connection.length + 1)
+            .split("/");
         const id = schema.identifier("connection").parse(named);
 
         // borrow its credential and resource at its home as the person, applied below the resource
@@ -838,14 +845,14 @@ export class Gateway {
         const newest = await this.#newest(installationId, (endpoint) => endpoint.kind === "hook");
 
         // send the request and read its answer, throwing a refusal
-        const sent = new Request(`http://localhost${HOST_PATHS.hook}`, {
+        const sent = new Request(`http://localhost${WorkloadPath.hook}`, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(request),
         });
         const answered = await this.#runtime(newest.runtime).deliver(
             newest.instanceId,
-            HOST_PATHS.hook,
+            WorkloadPath.hook,
             sent,
         );
         if (!answered.ok) {
@@ -861,7 +868,7 @@ export class Gateway {
         render: RenderRequest,
     ): Promise<Response> {
         // send the render to the store's process for an installation it serves there
-        const sent = new Request(`http://localhost${HOST_PATHS.view}`, {
+        const sent = new Request(`http://localhost${WorkloadPath.view}`, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(render),
@@ -877,7 +884,7 @@ export class Gateway {
         // send the render and stream its page back
         return await this.#runtime(newest.runtime).deliver(
             newest.instanceId,
-            HOST_PATHS.view,
+            WorkloadPath.view,
             sent,
         );
     }

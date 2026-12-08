@@ -2,12 +2,12 @@ import { Environment } from "@destack/environment";
 import { relation, TABLE, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import {
-    DATABASE_PATH,
     DurableObjectDatabaseHost,
     DurableObjectReader,
     type DurableObjectNamespace,
     type DurableObjectStorage,
     type DurableObjectStub,
+    CloudflarePath,
 } from "@destack/db/cloudflare";
 import type { ObjectType } from "@destack/object";
 import type { BuildStore } from "@destack/build/store";
@@ -18,9 +18,6 @@ import { BuildGraph } from "@destack/installation/workload";
 
 /** The origin of the requests to an index object, which its stub routes by path alone. */
 const OBJECT_ORIGIN = "https://graph.invalid";
-
-/** The path an index object answers its own operations at, next to the database reads. */
-const GRAPH_PATH = "/.destack/graph";
 
 /** The most parameters Durable Object SQLite binds to a statement, as Cloudflare limits it. */
 const OBJECT_PARAMETERS = 100;
@@ -204,11 +201,11 @@ export class GraphIndexObject {
     async fetch(request: Request): Promise<Response> {
         // answer a build's reads of its namespace
         const { pathname } = new URL(request.url);
-        if (pathname === DATABASE_PATH) {
+        if (pathname === CloudflarePath.database) {
             return this.#host.read(request);
         }
         // refuse every other path
-        else if (pathname !== GRAPH_PATH) {
+        else if (pathname !== CloudflarePath.graph) {
             return new Response(`no index operation at ${pathname}`, { status: 404 });
         }
 
@@ -338,7 +335,7 @@ interface IndexStorage extends DurableObjectStorage {
 /** Send an index object an operation, refusing one it fails. */
 async function send(object: DurableObjectStub, operation: GraphOperation): Promise<unknown> {
     const response = await object.fetch(
-        new Request(`${OBJECT_ORIGIN}${GRAPH_PATH}`, {
+        new Request(`${OBJECT_ORIGIN}${CloudflarePath.graph}`, {
             method: "POST",
             body: JSON.stringify(operation),
         }),

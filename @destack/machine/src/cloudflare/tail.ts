@@ -1,7 +1,11 @@
-import { type DurableObjectDatabaseBindings, Jurisdiction } from "@destack/db/cloudflare";
+import {
+    type DurableObjectDatabaseBindings,
+    Jurisdiction,
+    CloudflarePath,
+} from "@destack/db/cloudflare";
 import type { Identifier } from "@destack/schema";
 import type { TraceCount } from "../gateway/index.ts";
-import { Attribution, TRACES_PATH, type Trace } from "./attribution.ts";
+import { Attribution, type Trace } from "./attribution.ts";
 import { PartitionName } from "./runtime/index.ts";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../error/index.ts";
@@ -29,7 +33,7 @@ export class MachineTail {
 
         // post the counts, refusing a failed answer
         const response = await object.fetch(
-            new Request(`https://space${TRACES_PATH}`, {
+            new Request(`https://space${CloudflarePath.traces}`, {
                 method: "POST",
                 body: JSON.stringify(counts),
             }),

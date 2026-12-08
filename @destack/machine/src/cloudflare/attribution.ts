@@ -7,9 +7,6 @@ import type { TraceCount } from "../gateway/index.ts";
 /** The diagnostics channel an invocation publishes the space it works for on, in its trace. */
 export const ATTRIBUTION_CHANNEL = "destack.attribution";
 
-/** The path of a space's object that takes the work its traces measured. */
-export const TRACES_PATH = "/.destack/traces";
-
 /** The space an invocation works for, with the installation it runs. */
 const attributionSchema = schema.object({
     /** The space. */

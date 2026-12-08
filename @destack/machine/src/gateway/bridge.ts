@@ -1,3 +1,4 @@
+import { WorkloadPath } from "@destack/package";
 import { Bearer } from "@destack/access/token";
 import {
     BearerProtocol,
@@ -11,7 +12,6 @@ import {
     type HibernationHost,
     SOCKET_HEADER,
     SOCKET_INSTANCE_HEADER,
-    SOCKET_PATH,
     SocketAcceptance,
     SocketMessage,
 } from "@destack/object/workload";
@@ -72,7 +72,7 @@ export class SocketBridge {
 
         // relay the other end's messages and close to the client's socket in order, reporting a failed relay
         const id = Identifier.create("bridge", this.#environment);
-        const url = `http://bridge${SOCKET_PATH}/${encodeURIComponent(id)}`;
+        const url = `http://bridge${WorkloadPath.socket}/${encodeURIComponent(id)}`;
         let relaying = Promise.resolve();
         const deliver = (request: RequestInit) => {
             relaying = relaying

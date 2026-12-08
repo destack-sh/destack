@@ -7,7 +7,7 @@ import {
 import { Directory } from "@destack/account/client";
 import * as accountObject from "@destack/account/object";
 import { type Identifier, present, schema } from "@destack/schema";
-import { Egress, InstallationMount, RequestBody, SpaceMount } from "@destack/object";
+import { Egress, InstallationMount, RequestBody, SpaceMount, StorePath } from "@destack/object";
 import { type Clock, copyRequest, Forwarded } from "@destack/environment";
 import { MachineError } from "../error/index.ts";
 import { SPACE_RETRY_MILLISECONDS } from "./space.ts";
@@ -29,11 +29,14 @@ const MACHINE_HEADERS = [ROUTE_HEADER, CLIENT_HEAD_HEADER, CALLER_HEADER] as con
 /** The path of the stack service's spaces below an account. */
 const SPACES = /\/accounts\/[^/]+\/spaces$/u;
 
-/** The path of the replica's stream, which the follower's space answers for one below it. */
-const STREAM_PATH = "/store/stream";
-
 /** The paths of the procedures whose bodies have the scope they act in. */
-const BODY_SCOPED = /\/store\/(?:stream|push|watermark|call|broadcast)$/u;
+const BODY_SCOPED: readonly string[] = [
+    StorePath.stream,
+    StorePath.push,
+    StorePath.watermark,
+    StorePath.call,
+    StorePath.broadcast,
+];
 
 /** The partition in a scoped route's path: a space, a device or a machine. */
 const SCOPED = /\/(?:spaces|devices|machines)\/((?:space|device|machine)-[0-9a-f-]+)(?=\/|$)/gu;
@@ -97,7 +100,10 @@ export const PartitionRequest = {
     async body(request: Request, pathname: string): Promise<string | undefined> {
         // read no body of other requests
         const isJson = request.headers.get("content-type")?.includes("json") === true;
-        if (request.method !== "POST" || (!isJson && !BODY_SCOPED.test(pathname))) {
+        if (
+            request.method !== "POST" ||
+            (!isJson && !BODY_SCOPED.some((path) => pathname.endsWith(path)))
+        ) {
             return undefined;
         }
 
@@ -106,7 +112,8 @@ export const PartitionRequest = {
         const { data: parsed } = schema
             .looseObject({ scope: schema.string(), target: schema.string().exactOptional() })
             .safeParse(body);
-        const isStream = pathname.endsWith(STREAM_PATH) && PARTITION.test(parsed?.target ?? "");
+        const isStream =
+            pathname.endsWith(StorePath.stream) && PARTITION.test(parsed?.target ?? "");
 
         return isStream ? parsed?.target : parsed?.scope;
     },
@@ -361,7 +368,7 @@ async function bodySpace(
         return created.success ? created.data.id : undefined;
     }
     // take the follower's space for a stream, else the scope of a scoped procedure's or a JSON body
-    else if (isJson || BODY_SCOPED.test(pathname)) {
+    else if (isJson || BODY_SCOPED.some((path) => pathname.endsWith(path))) {
         const space = await PartitionRequest.body(request, pathname);
 
         return isSpace(space) ? space : undefined;

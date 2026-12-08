@@ -4,7 +4,7 @@ import type { Random, Telemetry } from "@destack/environment";
 import { Authentication } from "@destack/access";
 import { Digest, type Identifier, JsonValue, present } from "@destack/schema";
 import { Bundle } from "@destack/build/bundle";
-import { START_PATH, STOP_PATH } from "@destack/object/cloudflare";
+import { WorkloadPath } from "@destack/package";
 import type { Deriver } from "@destack/identity";
 import {
     type InstanceExit,
@@ -180,7 +180,7 @@ export class WorkerdRuntime implements Runtime {
         for (const object of objects) {
             await WorkerdRuntime.#requireAnswer(
                 await object.fetch(
-                    new Request(`${INSTANCE_ORIGIN}${STOP_PATH}`, { method: "POST" }),
+                    new Request(`${INSTANCE_ORIGIN}${WorkloadPath.stop}`, { method: "POST" }),
                 ),
                 `stop ${running.spec.instanceId}`,
             );
@@ -363,7 +363,7 @@ export class WorkerdRuntime implements Runtime {
         };
         const started = object
             .fetch(
-                new Request(`${INSTANCE_ORIGIN}${START_PATH}`, {
+                new Request(`${INSTANCE_ORIGIN}${WorkloadPath.start}`, {
                     method: "POST",
                     body: JSON.stringify(body),
                 }),
@@ -413,7 +413,7 @@ export class WorkerdRuntime implements Runtime {
         };
         identify(start.secret);
         const response = await object.fetch(
-            new Request(`${INSTANCE_ORIGIN}${START_PATH}`, {
+            new Request(`${INSTANCE_ORIGIN}${WorkloadPath.start}`, {
                 method: "POST",
                 body: JSON.stringify(body),
             }),

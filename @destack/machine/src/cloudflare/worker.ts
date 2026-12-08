@@ -6,7 +6,7 @@ import {
     CONNECTING_IP_HEADER,
     type MachineBindings,
 } from "./cloud.ts";
-import { DistributionManifest } from "@destack/package";
+import { DistributionManifest, WorkloadPath } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
 import { traceSampling } from "@destack/installation/setting";
 import type { SpaceAddress } from "@destack/account/address";
@@ -17,14 +17,13 @@ import {
     type DurableObjectStorage,
     DurableObjectDatabaseHost,
     Jurisdiction,
-    CONTENT_PATH,
+    CloudflarePath,
 } from "@destack/db/cloudflare";
 import { Forwarded, Once, WebSocketUpgrade } from "@destack/environment";
 import { WorkerdEnvironment } from "@destack/environment/workerd";
 import { ClaimLookup, claimTable, InstallationMount, Egress, CallError } from "@destack/object";
 import {
     ALARM_MILLISECONDS,
-    BUILD_PATH,
     DurableObjectHibernation,
     type DurableObjectWorkloadInstance,
     type Upgrade,
@@ -56,7 +55,7 @@ import {
     SPACE_RETRY_MILLISECONDS,
     SpaceRequest,
 } from "../space/index.ts";
-import { Attribution, TRACES_PATH } from "./attribution.ts";
+import { Attribution } from "./attribution.ts";
 import { TraceCount } from "../gateway/index.ts";
 import { DurableObjectSpaceStorage } from "./storage.ts";
 import type {} from "@destack/package/import-meta";
@@ -67,9 +66,6 @@ export { GraphIndexObject } from "./graph.ts";
 
 /** The key of the space an object serves, which it resumes after an eviction. */
 const SPACE_KEY = "space";
-
-/** The path the machine's directory starts a placed space at, as a space starts on a request. */
-const START_PATH = "/.destack/space/start";
 
 /** The party of the object's alarm that runs the machine's directory controllers. */
 const DIRECTORY_PARTY = "directory";
@@ -208,7 +204,7 @@ export class PartitionObject {
 
         // add the work the tail traced to the space's traffic
         const url = new URL(request.url);
-        if (url.pathname === TRACES_PATH) {
+        if (url.pathname === CloudflarePath.traces) {
             return this.#count(request);
         }
 
@@ -226,7 +222,7 @@ export class PartitionObject {
         try {
             // hand a workload's call to its own facet, and serve a partition's facet in an object serving no space
             const served = await starting;
-            if (url.pathname === START_PATH) {
+            if (url.pathname === CloudflarePath.start) {
                 return new Response(null, { status: 204 });
             }
             const routed = this.#facets.route(request);
@@ -246,11 +242,11 @@ export class PartitionObject {
             }
 
             // read every module of an instance's build and its dependencies, their imports resolved
-            if (url.pathname === BUILD_PATH) {
+            if (url.pathname === WorkloadPath.build) {
                 return Response.json(await served.runtime.modules(Bearer.require(request.headers)));
             }
             // serve a page of a database replica an installation's facet copies
-            else if (url.pathname.startsWith(`${CONTENT_PATH}/`)) {
+            else if (url.pathname.startsWith(`${CloudflarePath.content}/`)) {
                 return await served.host.content(request);
             }
             // answer the universe's own paths, else serve the space, keeping the socket of an upgrade its store accepts
@@ -449,7 +445,7 @@ export class PartitionObject {
         const bindings = this.#bindings;
         const namespace = Jurisdiction.narrow(bindings.PARTITION, bindings.DESTACK_JURISDICTION);
         const object = namespace.get(namespace.idFromName(PartitionName.of({ space })));
-        const request = new Request(`${bindings.DESTACK_ORIGIN}${START_PATH}`, {
+        const request = new Request(`${bindings.DESTACK_ORIGIN}${CloudflarePath.start}`, {
             method: "POST",
             headers: { [SPACE_HEADER]: space },
         });
@@ -684,7 +680,7 @@ export class MachineWorker {
             return (await this.#machine(bindings)).relayObject(undefined).fetch(request);
         }
         // refuse the path the tail posts traced work at
-        else if (new URL(routed.request.url).pathname === TRACES_PATH) {
+        else if (new URL(routed.request.url).pathname === CloudflarePath.traces) {
             return new Response(null, { status: 404 });
         }
 

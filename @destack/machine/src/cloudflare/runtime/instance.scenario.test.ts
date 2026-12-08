@@ -3,7 +3,7 @@ import { Miniflare } from "miniflare";
 import { MemoryBuild } from "@destack/package/test";
 import { schema } from "@destack/schema";
 import { PackageMount } from "@destack/object";
-import { ALARM_PATH, BUILD_PATH, START_PATH } from "@destack/object/cloudflare";
+import { WorkloadPath } from "@destack/package";
 import type { WorkloadStart } from "@destack/object/workload";
 import { testSimulation } from "@destack/object/test";
 import { testHost } from "@destack/test/host";
@@ -94,7 +94,7 @@ async function startEcho(
         settings: {},
         capabilities: [],
         secret: placed.secret,
-        egress: "https://space/.destack/egress",
+        egress: "https://space/.destack/workload/egress",
         url: "https://space/installation",
         telemetry: { sampling: 0, delay: 5000 },
         root: "00".repeat(32),
@@ -111,7 +111,7 @@ async function startEcho(
     };
 
     // post the start, reading the answer to its end
-    const startup = await worker.dispatchFetch(`https://partition/${path}${START_PATH}`, {
+    const startup = await worker.dispatchFetch(`https://partition/${path}${WorkloadPath.start}`, {
         method: "POST",
         body: JSON.stringify(started),
     });
@@ -210,7 +210,7 @@ test("host installations in a space object", async () => {
     // move the first installation's wake-up with its own secret, then with the second's
     const move = async (secret: string) => {
         const response = await worker.dispatchFetch(
-            `https://partition/${SPACE}/${INSTALLATION}${ALARM_PATH}`,
+            `https://partition/${SPACE}/${INSTALLATION}${WorkloadPath.alarm}`,
             {
                 method: "POST",
                 headers: { authorization: `Bearer ${secret}` },
@@ -335,7 +335,7 @@ test("end a stored start on wake-up", async () => {
     const first = new Miniflare(await describe({ storage }));
     try {
         await startEcho(first, path, { installation: INSTALLATION, secret: old });
-        const moved = await first.dispatchFetch(`https://partition/${path}${ALARM_PATH}`, {
+        const moved = await first.dispatchFetch(`https://partition/${path}${WorkloadPath.alarm}`, {
             method: "POST",
             headers: { authorization: `Bearer ${old}` },
             body: JSON.stringify({ at: clock.now() + 1000 }),
@@ -351,7 +351,9 @@ test("end a stored start on wake-up", async () => {
 
     // read the stored start without loading its code, until the ringing wake-up ended it
     const stored = async () => {
-        const response = await second.dispatchFetch(`https://partition/${path}${BUILD_PATH}/x`);
+        const response = await second.dispatchFetch(
+            `https://partition/${path}${WorkloadPath.build}/x`,
+        );
 
         return schema.looseObject({ message: schema.string() }).parse(await response.json())
             .message;

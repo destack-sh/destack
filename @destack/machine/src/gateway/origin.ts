@@ -15,8 +15,8 @@ import {
     PackageMount,
     SpaceMount,
     CallFrame,
-    CONNECTION_PATH,
     RequestBody,
+    StorePath,
 } from "@destack/object";
 import {
     Build,
@@ -1020,7 +1020,7 @@ export class InstallationOriginServer {
         const mounted = PackageMount.of(installed?.request ?? called);
 
         // connect to the space's store, vouching for the visitor anew at each call
-        if (path === CONNECTION_PATH) {
+        if (path === StorePath.connect) {
             return this.#space.call(installationPackage.id, called, async () =>
                 this.#authentication(page, installationPackage.id, request),
             );
@@ -1152,13 +1152,13 @@ export class InstallationOriginServer {
         const userId = schema.identifier("user").parse(visitor.subject.id);
 
         // bind the origin's session to a client by a proof of its key, which has no body
-        if (url.pathname === `${OriginPath.session}/bind`) {
+        if (url.pathname === OriginPath.bind) {
             return await this.#bind(request, url, accounts, userId);
         }
 
         // register a client or its key
         const body = await RequestBody.json(request, "a client registration", REGISTRATION_BYTES);
-        if (url.pathname === `${OriginPath.session}/key`) {
+        if (url.pathname === OriginPath.key) {
             const {
                 client: parent,
                 publicKey,

@@ -4,10 +4,10 @@ import { WorkerdEnvironment } from "@destack/environment/workerd";
 import { principal } from "@destack/access";
 import { defineDatabase, defineTable, text, Table } from "@destack/db";
 import {
-    CONTENT_PATH,
     type DurableObjectDatabaseBindings,
     DurableObjectDatabaseHost,
     type DurableObjectStorage,
+    CloudflarePath,
 } from "@destack/db/cloudflare";
 import { DurableObjectDatabase } from "@destack/db/cloudflare/durable";
 import { ModuleMetadata, PackageId } from "@destack/package";
@@ -173,7 +173,7 @@ class Space {
         const { pathname } = new URL(request.url);
         try {
             // serve a page to the installation's object running a copy
-            if (pathname.startsWith(`${CONTENT_PATH}/`)) {
+            if (pathname.startsWith(`${CloudflarePath.content}/`)) {
                 return await this.databases.content(request);
             }
             // copy a database from one installation's object into another's
@@ -217,7 +217,7 @@ class Space {
 
         // refuse a page outside any copy in flight
         const stray = await this.fetch(
-            new Request(`https://space${CONTENT_PATH}/${digest}`, {
+            new Request(`https://space${CloudflarePath.content}/${digest}`, {
                 headers: { authorization: "Bearer stray" },
             }),
         );

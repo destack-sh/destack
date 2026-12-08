@@ -1,22 +1,14 @@
+import { WorkloadPath } from "@destack/package";
 import { type Environment, WebSocketClosure } from "@destack/environment";
 import type { Alarm, AlarmClock } from "@destack/db/database";
 import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
-import {
-    CONTENT_PATH,
-    DATABASE_PATH,
-    type DurableObjectNamespace,
-    Jurisdiction,
-} from "@destack/db/cloudflare";
+import { type DurableObjectNamespace, Jurisdiction, CloudflarePath } from "@destack/db/cloudflare";
 import { Digest, present, schema } from "@destack/schema";
 import { Bearer } from "@destack/access/token";
 import {
     ALARM_MILLISECONDS,
-    ALARM_PATH,
-    BUILD_PATH,
     DurableObjectAlarm,
     DurableObjectStart,
-    START_PATH,
-    STOP_PATH,
     type HibernatingSocket,
     type Upgrade,
 } from "@destack/object/cloudflare";
@@ -24,7 +16,6 @@ import {
     WORKLOAD_EXPORT,
     SocketDescription,
     SOCKET_HEADER,
-    SOCKET_PATH,
     SocketAcceptance,
     SocketMessage,
 } from "@destack/object/workload";
@@ -218,27 +209,27 @@ export class InstallationFacet {
             await this.#attribute();
 
             // store a start and load its workload's code
-            if (pathname === START_PATH) {
+            if (pathname === WorkloadPath.start) {
                 const started = DurableObjectInstanceStart.parse(await request.json());
                 await this.#stop();
                 await this.#state.storage.put(`${START_PREFIX}${this.installation}`, started);
                 this.#start = Promise.resolve(started);
 
                 return await this.#facet(started).fetch(
-                    new Request(`https://workload${START_PATH}`, {
+                    new Request(`https://workload${WorkloadPath.start}`, {
                         method: "POST",
                         body: JSON.stringify(started.workload),
                     }),
                 );
             }
             // drain the workload and forget its start
-            else if (pathname === STOP_PATH) {
+            else if (pathname === WorkloadPath.stop) {
                 await this.#stop();
 
                 return Response.json({});
             }
             // move the wake-up the workload asks for
-            else if (pathname === ALARM_PATH) {
+            else if (pathname === WorkloadPath.alarm) {
                 await this.#requireWorkload(request);
                 const { at } = DurableObjectAlarm.parse(await request.json());
                 await (at === null ? this.#alarm.deleteAlarm() : this.#alarm.setAlarm(at));
@@ -246,15 +237,18 @@ export class InstallationFacet {
                 return Response.json({});
             }
             // answer the workload's sends, closes and listing of its accepted sockets
-            else if (pathname === SOCKET_PATH || pathname.startsWith(`${SOCKET_PATH}/`)) {
+            else if (
+                pathname === WorkloadPath.socket ||
+                pathname.startsWith(`${WorkloadPath.socket}/`)
+            ) {
                 await this.#requireWorkload(request);
 
                 return await this.#answerSockets(request, pathname);
             }
             // read a build file or a database copy's content through the space serving it
             else if (
-                pathname.startsWith(`${BUILD_PATH}/`) ||
-                pathname.startsWith(`${CONTENT_PATH}/`)
+                pathname.startsWith(`${WorkloadPath.build}/`) ||
+                pathname.startsWith(`${CloudflarePath.content}/`)
             ) {
                 const started = await this.#started();
                 if (started === undefined) {
@@ -269,7 +263,7 @@ export class InstallationFacet {
 
             // hand a database operation or a request to the facet
             const started = await this.#started();
-            if (started === undefined && pathname !== DATABASE_PATH) {
+            if (started === undefined && pathname !== CloudflarePath.database) {
                 throw MachineError.of(
                     "WORKLOAD_UNAVAILABLE",
                     "workload is unavailable: no workload runs here",
@@ -359,7 +353,7 @@ export class InstallationFacet {
         // hand the event over below the socket's path
         const id = encodeURIComponent(description.id);
         const response = await this.#facet(started).fetch(
-            new Request(`https://workload${SOCKET_PATH}/${id}`, {
+            new Request(`https://workload${WorkloadPath.socket}/${id}`, {
                 ...request,
                 headers: {
                     ...Object.fromEntries(new Headers(request.headers)),
@@ -388,8 +382,8 @@ export class InstallationFacet {
         }
 
         // list every accepted socket's description
-        const id = decodeURIComponent(pathname.slice(SOCKET_PATH.length + 1));
-        if (pathname === SOCKET_PATH) {
+        const id = decodeURIComponent(pathname.slice(WorkloadPath.socket.length + 1));
+        if (pathname === WorkloadPath.socket) {
             return Response.json(
                 this.#state
                     .getWebSockets(this.installation)
@@ -434,7 +428,7 @@ export class InstallationFacet {
         const ring: DurableObjectAlarm = { at: this.#environment.clock.now() + ALARM_MILLISECONDS };
         const response = await this.#facet(started)
             .fetch(
-                new Request(`https://workload${ALARM_PATH}`, {
+                new Request(`https://workload${WorkloadPath.alarm}`, {
                     method: "POST",
                     body: JSON.stringify(ring),
                 }),
@@ -478,7 +472,7 @@ export class InstallationFacet {
         const started = await this.#started();
         if (started !== undefined && this.#isRunning) {
             const response = await this.#facet(started).fetch(
-                new Request(`https://workload${STOP_PATH}`, { method: "POST" }),
+                new Request(`https://workload${WorkloadPath.stop}`, { method: "POST" }),
             );
             await response.arrayBuffer();
         }
@@ -609,7 +603,7 @@ export class InstallationFacet {
     ): Promise<Record<string, { readonly js: string }>> {
         // read every module the start reaches, refusing an answer of a failure
         const response = await space.fetch(
-            new Request(`https://space${BUILD_PATH}`, {
+            new Request(`https://space${WorkloadPath.build}`, {
                 headers: { authorization: `Bearer ${secret}` },
             }),
         );

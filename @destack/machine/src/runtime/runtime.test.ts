@@ -10,7 +10,7 @@ import { InstanceRegistry, InstanceSpec } from "./runtime.ts";
 const IMAGE = Digest.parse("1".repeat(64));
 
 /** The egress the instances call addresses below. */
-const EGRESS = "http://127.0.0.1:7470/.destack/egress";
+const EGRESS = "http://127.0.0.1:7470/.destack/workload/egress";
 
 /** The package the instance runs. */
 const notes = {

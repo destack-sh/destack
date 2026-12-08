@@ -91,7 +91,7 @@ const host: BunWorkloadSandboxOptions = {
     },
     runner: "bun/workload.js",
     runtime: "/run/user/501",
-    egress: "http://127.0.0.1:7470/.destack/egress",
+    egress: "http://127.0.0.1:7470/.destack/workload/egress",
     environment: { PATH: "/usr/bin:/bin", GITHUB_TOKEN: "token", HOME: "/Users/person" },
     which: (command) => (command === "git" ? "/opt/homebrew/bin/git" : undefined),
 };

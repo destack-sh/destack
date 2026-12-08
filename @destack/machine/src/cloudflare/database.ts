@@ -8,11 +8,10 @@ import {
     gathered,
 } from "@destack/db/database";
 import {
-    CONTENT_PATH,
-    DATABASE_PATH,
     DURABLE_OBJECT_PROVIDER,
     DurableObjectDatabaseHost,
     DurableObjectMeasurement,
+    CloudflarePath,
 } from "@destack/db/cloudflare";
 import { PartitionName } from "./runtime/index.ts";
 import {
@@ -198,7 +197,7 @@ export class DurableObjectSpaceDatabaseHost
 
         // read the page of the path
         const { pathname } = new URL(request.url);
-        const digest = Digest.parse(pathname.slice(CONTENT_PATH.length + 1));
+        const digest = Digest.parse(pathname.slice(CloudflarePath.content.length + 1));
         if (request.method === "GET") {
             return new Response(await gathered(store.read(digest)));
         }
@@ -289,7 +288,7 @@ export class DurableObjectSpaceDatabaseHost
     ): Promise<unknown> {
         // post the operation and require the object's answer
         const response = await object.fetch(
-            new Request(`https://instance${DATABASE_PATH}`, {
+            new Request(`https://instance${CloudflarePath.database}`, {
                 method: "POST",
                 body: JSON.stringify(operation),
                 ...(authorization === undefined ? {} : { headers: { authorization } }),

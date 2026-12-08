@@ -17,7 +17,7 @@ import {
     PackageMount,
     SpaceMount,
     VERSION_HEADER,
-    CONNECTION_PATH,
+    StorePath,
 } from "@destack/object";
 import { PARTITION_HEADER, ROUTE_HEADER } from "@destack/object/workload";
 import { Scope, ReplicaSet, RequestId } from "@destack/sync";
@@ -78,7 +78,7 @@ const CERTIFICATE_CONNECTION = schema
     .parse("connection-01996ab0-0000-7000-8000-0000000000d2");
 
 /** The egress the calling instance sends its calls below. */
-const EGRESS = "http://127.0.0.1:7470/.destack/egress";
+const EGRESS = "http://127.0.0.1:7470/.destack/workload/egress";
 
 /** A resource of the calling workload, such as a binding of an installation. */
 function resource(
@@ -670,7 +670,7 @@ test("send notes' egress", async () => {
         });
 
         // call through the connection as the person, then anonymously
-        const path = `/.destack/connection/${TOKEN_CONNECTION}/items?page=2`;
+        const path = `/.destack/space/connection/${TOKEN_CONNECTION}/items?page=2`;
         const call = async (authentication?: Authentication) =>
             (
                 await gateway.serve(
@@ -1379,13 +1379,13 @@ test("resolve workload addresses", async () => {
     const notesMount = PackageMount.path(ids.package);
     const boardMount = PackageMount.path(OTHER_PACKAGE);
     expect([
-        await resolve(`notes--${ids.space}`, `${notesMount}${CONNECTION_PATH}`, []),
+        await resolve(`notes--${ids.space}`, `${notesMount}${StorePath.connect}`, []),
         await resolve(`notes--${ids.space}`, `${notesMount}/notes/list`, []),
         await resolve(`${peer}--${example}`, `${boardMount}/notes/list`),
         await resolve(`${peer}--${example}`, "/notes/list"),
         await resolve(`${unbound}--${example}`, `${boardMount}/notes/list`),
-        await resolve(`${unbound}--${example}`, `${boardMount}${CONNECTION_PATH}`),
-        await resolve(`${peer}--${ids.space}`, `${boardMount}${CONNECTION_PATH}`),
+        await resolve(`${unbound}--${example}`, `${boardMount}${StorePath.connect}`),
+        await resolve(`${peer}--${ids.space}`, `${boardMount}${StorePath.connect}`),
         await resolve("@destack/object"),
         await resolve(example, `/${ACCOUNT_PACKAGE}/accounts/list`),
         await resolve("notes"),
@@ -1399,7 +1399,7 @@ test("resolve workload addresses", async () => {
             scope: ids.space,
             installationId: notes,
             audience: ids.package,
-            path: `${notesMount}${CONNECTION_PATH}`,
+            path: `${notesMount}${StorePath.connect}`,
         },
         {
             kind: "installation",

@@ -1,5 +1,5 @@
 import { WorkerdEnvironment } from "@destack/environment/workerd";
-import { BUILD_PATH } from "@destack/object/cloudflare";
+import { WorkloadPath } from "@destack/package";
 import { Egress } from "@destack/object";
 import { AlarmClock } from "@destack/db/database";
 import {
@@ -61,7 +61,7 @@ export class Partition {
             return this.#facets.facet(installation).fetch(request);
         }
         // serve the space's build to the secrets it knows, as a space restarted since a start knows none of before
-        else if (url.pathname === BUILD_PATH) {
+        else if (url.pathname === WorkloadPath.build) {
             const { SERVED } = this.#bindings;
             const isKnown =
                 SERVED === "" || request.headers.get("authorization") === `Bearer ${SERVED}`;

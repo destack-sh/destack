@@ -49,7 +49,7 @@ test("route by S3 target", async () => {
             headers: { forwarded: `host=s3--${SPACE}.destack.space;proto=https` },
         }),
         new Request(
-            `https://eu.destack.cloud/spaces/${SPACE}/.destack/egress/@destack/vault/ingest`,
+            `https://eu.destack.cloud/spaces/${SPACE}/.destack/workload/egress/@destack/vault/ingest`,
         ),
         new Request(`${MOUNT}/spaces/${SPACE}/installations`),
         new Request(`${MOUNT}/accounts/${ACCOUNT}/spaces`, {
@@ -98,7 +98,7 @@ test("route by S3 target", async () => {
     expect(routed).toEqual([
         [SPACE, SPACE, "/bucket-1/notes.txt"],
         [SPACE, SPACE, "/bucket-1/notes.txt"],
-        [SPACE, SPACE, "/.destack/egress/@destack/vault/ingest"],
+        [SPACE, SPACE, "/.destack/workload/egress/@destack/vault/ingest"],
         [SPACE, SPACE, `${SERVICE}/spaces/${SPACE}/installations`],
         [SPACE, SPACE, `${SERVICE}/accounts/${ACCOUNT}/spaces`],
         undefined,
