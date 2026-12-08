@@ -290,7 +290,7 @@ export class Machine {
     readonly #universeId = new Once<Identifier<"universe">>();
     /** The mirror of public npm packages its universe's npm address answers. */
     readonly #mirror: NpmMirror;
-    /** The URL the machine answers at: a cloud machine's declared origin, else its local one. */
+    /** The URL the machine answers at: a managed machine's declared origin, else its local one. */
     readonly endpoint: string;
     /** The origin the machine answers at: its endpoint, else its relayed name once renewed. */
     #origin: string;
@@ -1758,22 +1758,33 @@ export class Machine {
         };
     }
 
+    /** Read a machine's health from its enrollment and the status the universe declares. */
+    static health(
+        enrollment: MachineEnrollment | undefined,
+        status: accountObject.MachineStatus | undefined,
+    ): HealthState {
+        // wait for both, serve while enabled, and refuse with the status otherwise
+        if (enrollment === undefined) {
+            return { status: "down", reason: "it is not enrolled" };
+        } else if (status === undefined) {
+            return {
+                status: "starting",
+                reason: "its status has not replicated from the universe yet",
+            };
+        } else if (status === "enabled") {
+            return { status: "up", reason: "its account enables it" };
+        } else {
+            return { status: "down", reason: `its account set its status to ${status}` };
+        }
+    }
+
     /** Update the machine's health from its directory copy: up while enrolled and enabled. */
     async updateHealth(): Promise<void> {
         // read the enrollment and the status the universe declares
         const enrollment = await this.#enrollment();
         const { status } = await this.#replicated();
-
-        // wait for both, serve while enabled, and refuse with the status otherwise
-        if (enrollment === undefined) {
-            this.health.set("down", "it is not enrolled");
-        } else if (status === undefined) {
-            this.health.set("starting", "its status has not replicated from the universe yet");
-        } else if (status === "enabled") {
-            this.health.set("up", "its account enables it");
-        } else {
-            this.health.set("down", `its account set its status to ${status}`);
-        }
+        const state = Machine.health(enrollment, status);
+        this.health.set(state.status, state.reason);
     }
 
     /** Serve the spaces while the account enables the machine, until it is revoked or stops. */
@@ -2088,7 +2099,7 @@ export class Machine {
 
     /** Open a personal machine's tunnel to its relay, dialing until closed. */
     async #openTunnel(): Promise<AsyncDisposable> {
-        // open none for a cloud machine, which answers at its declared origin, nor for a personal one without a relay
+        // open none for a managed machine, which answers at its declared origin, nor for a personal one without a relay
         const enrollment = await this.enrolled("opening its tunnel");
         const relayed = this.#tunnel;
         if (enrollment.kind === "managed" || relayed === undefined) {

@@ -1,3 +1,4 @@
+import type { HealthState } from "@destack/object/server";
 import type * as Cloudflare from "@cloudflare/workers-types";
 import { MachineKey } from "@destack/account/client";
 import * as accountObject from "@destack/account/object";
@@ -51,7 +52,7 @@ export const CONNECTING_IP_HEADER = "cf-connecting-ip";
 /** The name of the object running the region's relay's root, and below it each tunnel's. */
 const RELAY_OBJECT = "relay";
 
-/** The bindings of a cloud machine's spaces' storage. */
+/** The bindings of a managed machine's spaces' storage. */
 export interface CloudflareStorageBindings {
     /** The region's R2 bucket, by owner: `spaces/<space>/` and `directory/`. */
     readonly BUCKET: Cloudflare.R2Bucket;
@@ -69,11 +70,11 @@ export interface CloudflareStorageBindings {
     readonly AWS_SECRET_ACCESS_KEY: string;
 }
 
-/** The bindings of a cloud machine's Worker. */
+/** The bindings of a managed machine's Worker. */
 export interface MachineBindings extends PartitionBindings, CloudflareStorageBindings {
     /** The universe's Worker, through a service binding. */
     readonly UNIVERSE: { readonly fetch: (request: Request) => Promise<Response> };
-    /** The cloud machine the Worker runs as. */
+    /** The managed machine the Worker runs as. */
     readonly DESTACK_MACHINE_ID: string;
     /** How the machine's root keys and key are sealed, as `EnvelopeConfiguration` JSON. */
     readonly DESTACK_ENVELOPE: string;
@@ -91,11 +92,11 @@ export interface MachineBindings extends PartitionBindings, CloudflareStorageBin
     readonly DESTACK_SPACE_DOMAIN: string;
     /** The machine's own origin, whose paths address its spaces directly. */
     readonly DESTACK_ORIGIN: string;
-    /** The binding of each cloud machine, by the hosts of it and its relay, as JSON. */
+    /** The binding of each managed machine, by the hosts of it and its relay, as JSON. */
     readonly DESTACK_PEERS: string;
 }
 
-/** The bindings of the cloud machines and their relays, by host, refusing a missing binding. */
+/** The bindings of the managed machines and their relays, by host, refusing a missing binding. */
 function peersOf(bindings: MachineBindings): ReadonlyMap<string, Fetcher> {
     const declared = schema
         .record(schema.string(), schema.string())
@@ -140,9 +141,9 @@ function isFetcher(value: unknown): value is Fetcher {
     );
 }
 
-/** The cloud machine a Worker runs as: its bindings, keys, identity and directory replica. */
-export class CloudMachine {
-    /** The database of a cloud machine's object: its directory replica. */
+/** The managed machine a Worker runs as: its bindings, keys, identity and directory replica. */
+export class CloudflareMachine {
+    /** The database of a managed machine's object: its directory replica. */
     static readonly database = defineDatabase({
         name: "directory",
         ...tablesOf({ packages: [], follows: [], tables: [] }),
@@ -164,10 +165,10 @@ export class CloudMachine {
     /** The universe's OAuth issuer. */
     readonly issuer: string;
 
-    /** Create a cloud machine from its parts. */
+    /** Create a managed machine from its parts. */
     constructor(
         fields: Pick<
-            CloudMachine,
+            CloudflareMachine,
             "bindings" | "id" | "keyring" | "identity" | "environment" | "replica" | "issuer"
         >,
     ) {
@@ -188,10 +189,10 @@ export class CloudMachine {
         );
     }
 
-    /** Read the cloud machine of a Worker's bindings in the isolate's system environment. */
-    static async read(bindings: MachineBindings, system: Environment): Promise<CloudMachine> {
+    /** Read the managed machine of a Worker's bindings in the isolate's system environment. */
+    static async read(bindings: MachineBindings, system: Environment): Promise<CloudflareMachine> {
         // send the universe's and peers' requests through their bindings, others out
-        const universe = CloudMachine.universe(bindings);
+        const universe = CloudflareMachine.universe(bindings);
         const peers = peersOf(bindings);
         const source = HttpTransport.sourceOf(system.network);
         const environment: Environment = {
@@ -235,11 +236,11 @@ export class CloudMachine {
         const objects = Jurisdiction.narrow(bindings.PARTITION, bindings.DESTACK_JURISDICTION);
         const replica = DurableObjectReader.connect(
             { fetch: (request) => objects.get(objects.idFromName(id)).fetch(request) },
-            CloudMachine.database.tables,
+            CloudflareMachine.database.tables,
             environment,
         );
 
-        return new CloudMachine({
+        return new CloudflareMachine({
             bindings,
             id,
             keyring,
@@ -255,22 +256,31 @@ export class CloudMachine {
         return BuildLayer.assets(this.bindings.RELEASES, this.environment.crypto);
     }
 
+    /** Read the machine's row in the directory replica, absent before it is declared. */
+    async #row(view: Pick<Snapshot, "read">) {
+        return await view.read(accountObject.machine.table).findFirst({ where: { id: this.id } });
+    }
+
     /** Read the machine's enrollment from its directory row, absent before it is declared. */
     async enrollment(view: Pick<Snapshot, "read">): Promise<MachineEnrollment | undefined> {
-        // read the machine's row in the directory replica
-        const row = await view
-            .read(accountObject.machine.table)
-            .findFirst({ where: { id: this.id } });
-        if (row === undefined) {
-            return undefined;
-        }
+        const row = await this.#row(view);
 
-        return {
-            kind: "managed",
-            accountId: row.scope,
-            universe: CloudMachine.universe(this.bindings).toJSON(),
-            status: "enrolled",
-        };
+        return row === undefined ? undefined : this.#enrolled(row.scope);
+    }
+
+    /** Write the enrollment of a managed machine its account declared. */
+    #enrolled(accountId: MachineEnrollment["accountId"]): MachineEnrollment {
+        const universe = CloudflareMachine.universe(this.bindings).toJSON();
+
+        return { kind: "managed", accountId, universe, status: "enrolled" };
+    }
+
+    /** Read the machine's health from its directory row: up while declared and enabled. */
+    async health(view: Pick<Snapshot, "read">): Promise<HealthState> {
+        const row = await this.#row(view);
+        const enrollment = row === undefined ? undefined : this.#enrolled(row.scope);
+
+        return Machine.health(enrollment, row?.status);
     }
 
     /** Open the connector sending the spaces' mail where the deployment directs it. */
@@ -303,8 +313,8 @@ export class CloudMachine {
     ): Promise<DurableObjectWorkloadInstance> {
         // store the replicas in the object's own storage, in the isolate's environment
         const host = new DurableObjectDatabaseHost(storage, this.environment);
-        const database = host.connect(CloudMachine.database);
-        await database.migrate(CloudMachine.database.tables);
+        const database = host.connect(CloudflareMachine.database);
+        await database.migrate(CloudflareMachine.database.tables);
 
         // follow them as the machine through the universe's account package
         const publisher = this.publisher();
@@ -326,8 +336,8 @@ export class CloudMachine {
             alarm,
             serverOptions: () => ({
                 environment: this.environment,
-                authenticate: () => Promise.reject(CloudMachine.#refusal()),
-                authorizeMachine: () => Promise.reject(CloudMachine.#refusal()),
+                authenticate: () => Promise.reject(CloudflareMachine.#refusal()),
+                authorizeMachine: () => Promise.reject(CloudflareMachine.#refusal()),
                 drainTimeout: DRAIN_TIMEOUT_MILLISECONDS,
             }),
         });
@@ -343,7 +353,10 @@ export class CloudMachine {
     publisher(): ObjectConnection {
         return ObjectConnection.open({
             url: ObjectConnection.url(
-                PackageMount.url(CloudMachine.universe(this.bindings).origin, accountPackage.id),
+                PackageMount.url(
+                    CloudflareMachine.universe(this.bindings).origin,
+                    accountPackage.id,
+                ),
             ),
             authorize: (request) =>
                 this.identity
@@ -381,7 +394,7 @@ export class CloudMachine {
         return new RelayHost({
             origin: region.relay,
             region: region.code,
-            universe: CloudMachine.universe(this.bindings),
+            universe: CloudflareMachine.universe(this.bindings),
             principal: principal.machine.reference(Scope.universe.id, this.id),
             publisher: () => publisher,
             tunnels: (request) => this.relayObject(RelayHost.partition(request)).fetch(request),
@@ -422,7 +435,7 @@ export class CloudMachine {
     static #refusal() {
         return MachineError.of(
             "CALLS_NOT_FOUND",
-            "call not found: a cloud machine object does not accept calls",
+            "call not found: a managed machine object does not accept calls",
         );
     }
 }

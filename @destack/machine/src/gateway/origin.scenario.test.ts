@@ -2626,7 +2626,7 @@ async function openSite(views: readonly string[]): Promise<{
     readonly installationId: Identifier<"installation">;
     readonly visit: (path: string, init?: RequestInit) => Promise<[number, string]>;
 }> {
-    // serve a space of the owner's account on the region's cloud machine, which its hostnames reach
+    // serve a space of the owner's account on the region's managed machine, which its hostnames reach
     const home = await openHome();
     const { computer } = home;
     const { owner } = computer.world;

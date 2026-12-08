@@ -1,11 +1,12 @@
+import { Health } from "@destack/object/server";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TokenVerifier, Bearer } from "@destack/access/token";
 import {
     CLOUD_RUNTIMES,
-    CloudMachine,
+    CloudflareMachine,
     CONNECTING_IP_HEADER,
     type MachineBindings,
-} from "./cloud.ts";
+} from "./machine.ts";
 import { DistributionManifest, WorkloadPath } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
 import { traceSampling } from "@destack/installation/setting";
@@ -134,8 +135,8 @@ export class PartitionObject {
     readonly #bindings: MachineBindings;
     /** The object's one alarm, shared by the directory, the space and each installation's facet. */
     readonly #alarms: AlarmClock;
-    /** The cloud machine the object runs as, once read. */
-    readonly #cloud = new Once<CloudMachine>();
+    /** The managed machine the object runs as, once read. */
+    readonly #cloud = new Once<CloudflareMachine>();
     /** The machine's directory replica, in the machine partition's object alone. */
     readonly #directory: Promise<DurableObjectWorkloadInstance> | undefined;
     /** The space the object serves, once its partition started. */
@@ -163,7 +164,7 @@ export class PartitionObject {
         this.#tunnelHibernation = new DurableObjectHibernation(state, TUNNEL_SOCKET_TAG);
 
         // read the relay partition
-        this.#relayPartition = CloudMachine.relayPartition(state.id.name);
+        this.#relayPartition = CloudflareMachine.relayPartition(state.id.name);
         this.#relay = Promise.resolve(undefined);
 
         // follow the directory in the machine partition's object
@@ -410,9 +411,11 @@ export class PartitionObject {
         return this.#facets.facet(present(installation, "the partition's installation"));
     }
 
-    /** Read the cloud machine the object runs as, deriving it again after a failed derivation. */
-    #machine(): Promise<CloudMachine> {
-        return this.#cloud.get(() => CloudMachine.read(this.#bindings, WorkerdEnvironment.system));
+    /** Read the managed machine the object runs as, deriving it again after a failed derivation. */
+    #machine(): Promise<CloudflareMachine> {
+        return this.#cloud.get(() =>
+            CloudflareMachine.read(this.#bindings, WorkerdEnvironment.system),
+        );
     }
 
     /** Add the work a space's traces measured, as the machine's tail posts it, to its traffic. */
@@ -461,9 +464,9 @@ export class PartitionObject {
         }
     }
 
-    /** Start the space on the cloud machine over the object's storage. */
+    /** Start the space on the managed machine over the object's storage. */
     async #start(spaceId: string): Promise<ServedSpace> {
-        // open the space's storage in the object as the cloud machine
+        // open the space's storage in the object as the managed machine
         const space = schema.identifier("space").parse(spaceId);
         const bindings = this.#bindings;
         const cloud = await this.#machine();
@@ -591,7 +594,7 @@ export class PartitionObject {
                 if (access.authentication === "machine") {
                     throw MachineError.of(
                         "OWNER_DENIED",
-                        "machine procedure is forbidden: owner calls unsupported on cloud machines",
+                        "machine procedure is forbidden: owner calls unsupported on managed machines",
                     );
                 }
             },
@@ -606,8 +609,8 @@ export class PartitionObject {
 
 /** The machine Worker's handler in an isolate, handing each request to the object of its space. */
 export class MachineWorker {
-    /** The cloud machine the isolate resolves origins' spaces as, once derived. */
-    readonly #cloud = new Once<CloudMachine>();
+    /** The managed machine the isolate resolves origins' spaces as, once derived. */
+    readonly #cloud = new Once<CloudflareMachine>();
 
     /** Serve a request in the object of its space, stating a refused upgrade on a socket. */
     async fetch(given: Request, bindings: MachineBindings): Promise<Response> {
@@ -640,12 +643,20 @@ export class MachineWorker {
         const request = client === null ? given : Forwarded.replace(given, { for: client });
 
         // hand the universe its issuer and package mounts at its origin, which it serves behind the machines
-        if (CloudMachine.universe(bindings).serves(request.url) !== undefined) {
+        if (CloudflareMachine.universe(bindings).serves(request.url) !== undefined) {
             return bindings.UNIVERSE.fetch(request);
         }
 
-        // find the spaces served here alone, by a request to the machine's own host or a name
+        // answer the machine's probes at its own host
         const isOwn = new URL(request.url).host === new URL(bindings.DESTACK_ORIGIN).host;
+        if (isOwn && Health.isProbe(request)) {
+            const machine = await this.#machine(bindings);
+            const state = await machine.health(machine.replica.snapshot());
+
+            return present(Health.probe(request, state), "the probe's answer");
+        }
+
+        // find the spaces served here alone, by a request to the machine's own host or a name
         const served = async () => {
             const { replica, id, environment } = await this.#machine(bindings);
 
@@ -697,9 +708,9 @@ export class MachineWorker {
         return namespace.get(namespace.idFromName(name)).fetch(routed.request);
     }
 
-    /** Read the isolate's cloud machine, deriving it again after a failed derivation. */
-    #machine(bindings: MachineBindings): Promise<CloudMachine> {
-        return this.#cloud.get(() => CloudMachine.read(bindings, WorkerdEnvironment.system));
+    /** Read the isolate's managed machine, deriving it again after a failed derivation. */
+    #machine(bindings: MachineBindings): Promise<CloudflareMachine> {
+        return this.#cloud.get(() => CloudflareMachine.read(bindings, WorkerdEnvironment.system));
     }
 }
 

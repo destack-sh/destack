@@ -90,7 +90,7 @@ export class ComputerServer {
     readonly localObjects: readonly ObjectType[];
     /** The running process the computer's record describes. */
     readonly process: Parameters<typeof ComputerServer.record>[2];
-    /** The enrollment the universe declares for a cloud machine, none for a person's machine. */
+    /** The enrollment the universe declares for a managed machine, none for a person's machine. */
     readonly enrollment: MachineEnrollment | undefined;
     /** Receive each partition's store once it starts, as the computer waits for its device's. */
     readonly receive: {

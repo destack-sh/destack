@@ -160,7 +160,7 @@ export interface ComputerOptions {
     readonly keychain: (service: string) => Keychain;
     /** The machine to run, the stored one or a new one by default. */
     readonly machineId?: Identifier<"machine">;
-    /** The enrollment the universe declares for a cloud machine. */
+    /** The enrollment the universe declares for a managed machine. */
     readonly enrollment?: MachineEnrollment;
     /** The running process the computer's record describes. */
     readonly process: {
@@ -636,7 +636,7 @@ export class Computer implements AsyncDisposable {
                 ? null
                 : { installed: row.installed, staged: row.staged ?? null, status: row.status };
 
-        // report the host's system, release and architecture, none for a cloud machine
+        // report the host's system, release and architecture, none for a managed machine
         const { host } = options.environment;
 
         return {

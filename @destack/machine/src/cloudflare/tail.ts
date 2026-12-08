@@ -10,7 +10,7 @@ import { PartitionName } from "./runtime/index.ts";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../error/index.ts";
 
-/** The cloud machine's Tail Worker, posting each space's traced work to the space's object. */
+/** The managed machine's Tail Worker, posting each space's traced work to the space's object. */
 export class MachineTail {
     /** Post the CPU time of the machine's traces to their spaces. */
     async tail(traces: Trace[], bindings: DurableObjectDatabaseBindings): Promise<void> {
@@ -48,5 +48,5 @@ export class MachineTail {
     }
 }
 
-/** The cloud machine's Tail Worker, one per isolate. */
+/** The managed machine's Tail Worker, one per isolate. */
 export default new MachineTail();

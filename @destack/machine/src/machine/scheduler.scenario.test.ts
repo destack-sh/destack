@@ -12,7 +12,7 @@ import { causeOf, ids, TestSpace } from "../test/index.ts";
 /** The endpoint the laptop's machine publishes. */
 const LAPTOP_ENDPOINT = "https://laptop.test";
 
-/** Open the space on its cloud machine next to the account's laptop, under a plan's tenancies. */
+/** Open the space on its managed machine next to the account's laptop, under a plan's tenancies. */
 async function open(classes: readonly Tenancy[]) {
     // grant the account the plan's tenancies at the universe and refuse the others
     const fixture = await TestSpace.open();
@@ -24,7 +24,7 @@ async function open(classes: readonly Tenancy[]) {
         resource: "tenancy",
     });
 
-    // serve the space on its region's cloud machine next to the owner's laptop, placing it as each change settles
+    // serve the space on its region's managed machine next to the owner's laptop, placing it as each change settles
     const laptop = await fixture.universe.enroll(fixture.owner, ids.account, LAPTOP_ENDPOINT);
     await fixture.serve();
     await fixture.simulation.idle();
@@ -46,7 +46,7 @@ async function choose(fixture: TestSpace, chosen: Tenancy | null): Promise<void>
     });
 }
 
-/** Read the space's placement reason and the transfers started from the cloud machine. */
+/** Read the space's placement reason and the transfers started from the managed machine. */
 async function placement(fixture: TestSpace) {
     const [row] = await fixture.database
         .select()

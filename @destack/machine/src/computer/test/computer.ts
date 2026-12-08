@@ -86,7 +86,7 @@ const HTTPS_PORT = 443;
 /** The node the region's relay runs as in the simulated network. */
 export const RELAY_NODE = "relay";
 
-/** The region the owner and the cloud machine live in. */
+/** The region the owner and the managed machine live in. */
 export const REGION: RegionCode = "eu";
 
 /** The characters of a machine identifier a test name uses: its UUID's last group. */
@@ -190,7 +190,7 @@ export interface TestWorld {
 export interface TestComputerOptions {
     /** The node the computer runs as on the simulated network, a new one by default. */
     readonly node?: string;
-    /** The region whose cloud machine the computer runs, a personal machine by default. */
+    /** The region whose managed machine the computer runs, a personal machine by default. */
     readonly region?: RegionCode;
     /** The relay the computer tunnels through once enrolled, none by default. */
     readonly relay?: ComputerOptions["relay"];
@@ -463,7 +463,7 @@ export class TestComputer implements AsyncDisposable {
             options.directory ??
             (await TestComputer.#directory(simulation.environment(FILES_NODE).files, defer));
 
-        // store every keychain in memory, a cloud machine's key in the universe's
+        // store every keychain in memory, a managed machine's key in the universe's
         const keychains = new Map(
             Object.entries(options.keychains ?? {}).map(
                 ([service, secrets]) => [service, TestComputer.#keychain(secrets)] as const,
@@ -523,7 +523,7 @@ export class TestComputer implements AsyncDisposable {
         stack.defer(() => listener.stop(true));
         const port = Number(listener.url.port);
 
-        // answer a cloud machine at the origin the universe declared it at as well
+        // answer a managed machine at the origin the universe declared it at as well
         const declared =
             cloud === undefined
                 ? undefined

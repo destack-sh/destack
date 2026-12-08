@@ -35,7 +35,7 @@ export const CACHE_NAMESPACE = "cache";
 /** The bytes of the credential of a copy's pages: 256 bits, unguessable for the copy's lifetime. */
 const COPY_TOKEN_BYTES = 32;
 
-/** The databases a cloud machine stores for a space. */
+/** The databases a managed machine stores for a space. */
 export class DurableObjectSpaceDatabaseHost
     implements DatabaseHost, Snapshotter<typeof DatabaseKind>
 {

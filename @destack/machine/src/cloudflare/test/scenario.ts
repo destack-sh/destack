@@ -20,7 +20,7 @@ import { release } from "@destack/registry/object";
 import { SpaceStorage } from "../../space/storage.ts";
 import { DurableObjectSpaceDatabaseHost } from "../database.ts";
 
-/** The space's main database on a cloud machine. */
+/** The space's main database on a managed machine. */
 const MAIN = SpaceStorage.declare().main;
 
 /** The space whose object stores the installations' databases' copies. */

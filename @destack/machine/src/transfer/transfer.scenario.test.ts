@@ -651,7 +651,7 @@ const pin = defineTable(
 );
 
 test("move a space and back", async () => {
-    // place the space on the fixture's cloud machine, serving a build of its own
+    // place the space on the fixture's managed machine, serving a build of its own
     const { source: sourceMachine, target, targetId, universe } = await openMove();
     const built = await sourceMachine.recordBuild(
         await fixtureBuild(ids.package, "2026.9.0", sourceMachine.environment.crypto),
@@ -779,7 +779,7 @@ test("release sockets after a move", async () => {
 });
 
 test("refuse unauthorized transfers", async () => {
-    // replicate one machine of another account next to the fixture's cloud machine
+    // replicate one machine of another account next to the fixture's managed machine
     const fixture = await TestSpace.open();
     const foreign = schema
         .identifier("machine")

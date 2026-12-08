@@ -14,7 +14,7 @@ import type { MachineKey } from "@destack/account/client";
 import type {} from "@destack/package/import-meta";
 import { Machine } from "../machine/index.ts";
 
-/** What a cloud machine's object follows its replicas with. */
+/** What a managed machine's object follows its replicas with. */
 interface DirectoryConfiguration {
     /** The object's database of the replicas. */
     readonly database: DatabaseConnection;
@@ -28,16 +28,16 @@ interface DirectoryConfiguration {
     readonly start: (space: Identifier<"space">) => Promise<void>;
 }
 
-/** The prefix of a cloud machine's directory blobs in the region's bucket. */
+/** The prefix of a managed machine's directory blobs in the region's bucket. */
 export const DIRECTORY_PREFIX = "directory/";
 
-/** The configuration a cloud machine's object binds. */
+/** The configuration a managed machine's object binds. */
 export const directoryConfiguration = new ResourceHandle<DirectoryConfiguration>(
     import.meta.destack.package,
     "directory",
 );
 
-/** The replicas of the directory and of a cloud machine's placements, followed as the machine. */
+/** The replicas of the directory and of a managed machine's placements, followed as the machine. */
 export const directoryWorkload = defineWorkload({
     name: "directory",
     start: async (context) => {
