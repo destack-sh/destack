@@ -70,6 +70,7 @@
         "destack/deterministic-handler": "error",
         "destack/error-message-style": "error",
         "destack/exact-optional": "error",
+        "destack/format-declaration": "error",
         "destack/jsdoc-sentence": "error",
         "destack/method-signature-style": "error",
         "destack/no-class-name": "error",
@@ -656,6 +657,7 @@
                 "@platform/site/scripts/generate-pricing.ts",
                 "@platform/site/scripts/generate-icons.ts",
                 "@platform/universe/src/main.ts",
+                "@platform/universe/src/local/wrangler.ts",
                 "@platform/universe/src/universe/worker.ts"
             ],
             "roles": {
