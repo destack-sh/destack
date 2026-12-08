@@ -32,8 +32,8 @@ const output = schema.object({
     workloads: schema.record(DeclarationName, WorkloadDescription),
     /** The views this output mounts, keyed by their declared names. */
     views: schema.record(DeclarationName, ViewDescription),
-    /** The preview page of a browser development build, which its origin serves at its path. */
-    preview: ViewDescription.pick({ entrypoint: true, stylesheets: true }).exactOptional(),
+    /** The scenario page of a browser development build, which its origin serves at its path. */
+    scenario: ViewDescription.pick({ entrypoint: true, stylesheets: true }).exactOptional(),
     /** The output directory within the build. */
     directory: PackagePath,
     /** Generated entrypoints keyed by their exported names. */
@@ -46,7 +46,7 @@ const output = schema.object({
 
 /** Compiled files and dependencies for one runtime. */
 export const PackageOutput = Object.assign(output, {
-    /** List the files of each page: its entry and mounted module, and the preview's. */
+    /** List the files of each page: its entry and mounted module, and the scenario page's. */
     pages(value: PackageOutput): { readonly name: string; readonly paths: readonly string[] }[] {
         return [
             ...Object.entries(value.views).map(([name, view]) => ({
@@ -56,9 +56,9 @@ export const PackageOutput = Object.assign(output, {
                         ? [view.entrypoint, view.render.module]
                         : [view.entrypoint],
             })),
-            ...(value.preview === undefined
+            ...(value.scenario === undefined
                 ? []
-                : [{ name: "preview", paths: [value.preview.entrypoint] }]),
+                : [{ name: "scenario", paths: [value.scenario.entrypoint] }]),
         ];
     },
 });

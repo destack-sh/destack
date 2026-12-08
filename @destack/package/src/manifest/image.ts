@@ -248,7 +248,7 @@ export const BuildImage = Object.assign(image, {
         read: (manifest: Digest) => Promise<BuildManifest | undefined>,
         entries: "run" | "export" = "run",
     ): Promise<ReadonlySet<Digest>> {
-        // start at each output's workloads and the exports its views and preview page mount, or at every export
+        // start at each output's workloads and the exports its views and scenario page mount, or at every export
         const manifests = new Map<Digest, Promise<BuildManifest | undefined>>();
         const once = (digest: Digest) => {
             const reading = manifests.get(digest) ?? read(digest);
@@ -264,7 +264,7 @@ export const BuildImage = Object.assign(image, {
             const mounted = new Set(
                 [
                     ...Object.values(output.views),
-                    ...(output.preview === undefined ? [] : [output.preview]),
+                    ...(output.scenario === undefined ? [] : [output.scenario]),
                 ].map((view) => view.entrypoint),
             );
             const started =

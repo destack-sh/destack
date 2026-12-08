@@ -21,7 +21,7 @@ export const OriginPath = {
     /** Take the page's OTLP exports, each signal below at `/v1/<signal>`. */
     telemetry: "/.destack/telemetry",
     /** Show one scenario of a development build, which the query gives. */
-    preview: "/.destack/preview",
+    scenario: "/.destack/scenario",
 
     /** Serve the build's content-addressed files, each below its digest. */
     build: "/.destack/build",

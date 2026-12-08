@@ -146,8 +146,8 @@ export interface Bundle {
     readonly stylesheets: (entrypoint: string) => string[];
 }
 
-/** The workloads, views and preview page an extension describes in one output. */
-export type OutputDescription = Partial<Pick<PackageOutput, "workloads" | "views" | "preview">>;
+/** The workloads, views and scenario page an extension describes in one output. */
+export type OutputDescription = Partial<Pick<PackageOutput, "workloads" | "views" | "scenario">>;
 
 /** A package's own declaration, located by the module exporting it. */
 export interface DeclarationModule {
