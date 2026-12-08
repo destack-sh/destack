@@ -16,6 +16,7 @@ import {
     Platform,
     type Region,
     type SpaceRole,
+    HOME_INSTALLATION,
 } from "@destack/account/object";
 import {
     Issuer,
@@ -794,7 +795,7 @@ export class Device<
         );
     }
 
-    /** Resolve an address to its page's URL at its origin. */
+    /** Resolve an address to its page's URL at its space's origin, which Home serves. */
     async url(
         session: Session<UserIdentity>,
         address: Address,
@@ -803,9 +804,16 @@ export class Device<
         const location = await session.resolve(address, undefined, (space) => this.locate(space));
         const place = await this.locate(Device.#scope(location));
         const view = await this.#view(session, location, place);
-        const origin = await Device.#origin(session, view, place);
+        const home = { ...view, installation: HOME_INSTALLATION };
+        const origin = await Device.#origin(session, home, place);
 
-        return { url: ViewAddress.url(view, origin), space: place.placement.space };
+        // write Home's own view at its origin, and another installation's below its name
+        const url =
+            view.installation === HOME_INSTALLATION
+                ? ViewAddress.url(view, origin)
+                : new URL(`${origin}${ViewAddress.path(view)}`).href;
+
+        return { url, space: place.placement.space };
     }
 
     /** Launch a location's view as a person. */
@@ -823,39 +831,17 @@ export class Device<
         const spaceId = place.placement.space;
         const view = await this.#view(session, location, place);
         const stack = session.client(installationPackage, PlacementEndpoint.host(place));
-        const [found] = await stack.installation.findMany({
-            scope: spaceId,
-            where: { name: view.installation },
-        });
-        if (found === undefined) {
-            throw InstallationError.of(
-                "INSTALLATION_NOT_FOUND",
-                `installation '${view.installation}' of '${view.space}' not found`,
-            );
-        }
-
-        // open the view
-        const opened = InstallationView.parse(
-            await stack.installation.open({
-                scope: spaceId,
-                id: found.id,
-                view: view.view,
-                path: view.path,
-                requested: [...further],
-            }),
+        const { installation: found, grant: requested } = await InstallationView.open(
+            stack,
+            spaceId,
+            view,
+            further,
         );
 
         // exchange the person's token
-        const delegate = principal.installation.reference(spaceId, found.id);
         const token = await session.credential.token(PackageId.parse(found.packageId), {
             partition: spaceId,
-            requested: {
-                delegate,
-                installation: view.installation,
-                package: opened.package,
-                space: view.space,
-                permissions: opened.permissions,
-            },
+            requested,
         });
         const origin = await Device.#origin(session, view, place);
         const url = new URL(ViewAddress.url(view, origin));
