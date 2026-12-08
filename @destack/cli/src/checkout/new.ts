@@ -5,11 +5,7 @@ import { PackageName } from "@destack/package";
 import { present } from "@destack/schema";
 import { CommandOption, type CommandBody } from "../command/command.ts";
 import { PackageSpecifier } from "../catalog/installation.ts";
-import { readPackageJson } from "@destack/build/local";
 import { CliError } from "../error/index.ts";
-
-/** The toolchain package a package pins to check and configure itself. */
-const CHECK_PACKAGE = "@destack/check";
 
 /** The template a package is made from unless another is asked for. */
 const DEFAULT_TEMPLATE = "@destack/template-blank";
@@ -76,14 +72,6 @@ export const newCommand: CommandBody = {
                 author: GitAuthor.of(await session.personal(session.credential.userId)),
             },
         });
-
-        // write the editor and tool settings with the toolchain the package pins, as its install skips package scripts
-        const { files } = context.environment;
-        const manifest = await readPackageJson(await files.realPath(created.directory), files);
-        if (manifest.devDependencies?.[CHECK_PACKAGE] !== undefined) {
-            const project = await context.project(created.directory);
-            await project.configure();
-        }
 
         // print the package and the next step
         const { terminal } = context;
