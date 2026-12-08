@@ -8,7 +8,7 @@ import { ObjectType } from "@destack/object";
 import { DeviceReplica } from "@destack/object/device";
 import { type TestCaller, testBuild } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { nth, schema } from "@destack/schema";
 import { ids, TestPackage, TestSpace } from "@destack/machine/test";
 import { type Call, Scope, type Subject } from "@destack/sync";
