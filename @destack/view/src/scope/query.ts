@@ -332,6 +332,11 @@ async function* follow<Value>(
                     }
                 }
             }
+        } catch (error) {
+            // end a follow its reader stopped, and fail any other
+            if (!signal.aborted) {
+                throw error;
+            }
         } finally {
             // drop the read the reader left, then close the query
             next.catch(() => undefined);
