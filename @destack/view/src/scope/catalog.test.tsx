@@ -128,7 +128,6 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
-                at: ViewMount.refuse,
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000013",
                     space: SPACE_ID,

@@ -56,7 +56,6 @@ function frameBoard(answers: readonly Response[]) {
         packages: new Map(),
         open: unreached,
         describe: ViewMount.refuse,
-        at: ViewMount.refuse,
         origin: (path) => ({
             url: `${ORIGIN}${path}`,
             fetch: async (request) => {

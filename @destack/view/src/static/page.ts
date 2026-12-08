@@ -76,11 +76,11 @@ export class ViewPage {
         mount: ViewMount | null,
         root: Pick<
             ViewRootProperties,
-            "actions" | "localization" | "environment" | "components" | "icons" | "hostless"
+            "actions" | "localization" | "environment" | "components" | "icons" | "hostWait"
         >,
     ): JSX.Element {
         const { component } = this;
-        const { actions, localization, environment, components, icons, hostless } = root;
+        const { actions, localization, environment, components, icons, hostWait } = root;
 
         return createComponent(ViewRoot, {
             package: this.view.package,
@@ -89,7 +89,7 @@ export class ViewPage {
             localization,
             components,
             icons,
-            ...(hostless === undefined ? {} : { hostless }),
+            ...(hostWait === undefined ? {} : { hostWait }),
             ...(mount === null ? {} : { mount }),
             get children() {
                 return createComponent(component, {});
@@ -102,7 +102,7 @@ export class ViewPage {
         mount: ViewMount | null,
         root: Pick<
             ViewRootProperties,
-            "actions" | "localization" | "environment" | "components" | "icons" | "hostless"
+            "actions" | "localization" | "environment" | "components" | "icons" | "hostWait"
         >,
     ): JSX.Element {
         // render the content inside the shell
@@ -138,11 +138,11 @@ export class ViewPage {
         lifetime?: AbortSignal,
     ): Pick<
         ViewRootProperties,
-        "actions" | "localization" | "environment" | "components" | "icons" | "hostless"
+        "actions" | "localization" | "environment" | "components" | "icons" | "hostWait"
     > {
         // wait for a host until the render's lifetime ends
         const { name } = this.view;
-        const hostless = new HostWait(
+        const hostWait = new HostWait(
             lifetime === undefined
                 ? undefined
                 : {
@@ -156,8 +156,8 @@ export class ViewPage {
         );
 
         return {
-            actions: new ActionRegistry({ keys: this.view.keys, hostless }),
-            hostless,
+            actions: new ActionRegistry({ keys: this.view.keys, hostWait }),
+            hostWait,
             localization: Localization.of(SOURCE_LOCALE, []),
             environment,
             components: () => this.theme.components,

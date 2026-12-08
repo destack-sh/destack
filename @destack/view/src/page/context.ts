@@ -15,7 +15,7 @@ import type { ViewContext } from "../declare/context.ts";
 import type { View } from "../declare/view.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import type { ActionRegistry } from "./action.ts";
-import type { Action, ObjectType } from "@destack/object";
+import type { Action } from "@destack/object";
 import type { PageDeclarations } from "./view.ts";
 
 /** A mounted view. */
@@ -28,12 +28,6 @@ export interface ViewMount {
     readonly open: (scope: string, signal: AbortSignal) => Promise<ObjectReplica>;
     /** Describe what the machine serves. */
     readonly describe: () => Promise<ObjectStoreDescription>;
-    /** Open a scope's replica of some types until the signal aborts. */
-    readonly at: (
-        scope: string,
-        objects: Readonly<Record<string, ObjectType>>,
-        signal: AbortSignal,
-    ) => Promise<ObjectReplica>;
     /** How the view calls the packages it declares, by package identifier. */
     readonly packages: ReadonlyMap<string, ClientOptions>;
     /** Address a path below the page's origin with the page's credential. */

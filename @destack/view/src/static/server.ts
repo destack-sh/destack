@@ -382,7 +382,6 @@ export class ViewServer {
 
         return {
             describe: ViewMount.refuse,
-            at: ViewMount.refuse,
             context: asked.context,
             clients: () => new Map(),
             open,

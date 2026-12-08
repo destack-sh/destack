@@ -11,7 +11,14 @@ import { Digest, present, schema } from "@destack/schema";
 import type { ViewContext } from "../declare/context.ts";
 import { defineScreen, defineView } from "../declare/view.ts";
 import { none, principal } from "@destack/access";
-import { defineObject, device, field, ObjectType, type ObjectView } from "@destack/object";
+import {
+    defineObject,
+    device,
+    field,
+    ObjectError,
+    ObjectType,
+    type ObjectView,
+} from "@destack/object";
 import { Scope } from "@destack/sync";
 import { firstOnServer } from "../scope/query.ts";
 import { useActionContext, useClient, useQuery } from "../scope/index.ts";
@@ -369,24 +376,25 @@ test("end a render without a mount at its deadline", async () => {
     ]);
 });
 
-test("fail a read of a type the open replica lacks", async () => {
-    // open the space with notes alone, before the page reads its cards
+test("fail a read of a type the home does not describe", async () => {
+    // open the space with notes alone, at a home that describes no cards
     const reported = captureReports();
     const environment = testHost();
     const objects = ObjectType.keyed([note]);
     const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
         environment,
     });
-    const remote = ObjectConnection.open({
+    const client = await DeviceReplica.open({
+        database,
+        objects,
         scope: CONTEXT.space,
-        locate: () => Promise.withResolvers<string>().promise,
+        caller: CONTEXT.user,
         environment,
+        remote: ObjectRemote.local(() =>
+            ObjectError.of("TYPE_NOT_FOUND", "object type card of 'tasks' not found"),
+        ),
     });
-    await using opened = new AsyncDisposableStack();
-    const client = await DeviceReplica.start(
-        { database, objects, scope: CONTEXT.space, caller: CONTEXT.user, environment, remote },
-        opened,
-    );
+    onTestFinished(() => client.$close());
     const response = await renderTasks(
         Cards,
         environment,
@@ -398,7 +406,7 @@ test("fail a read of a type the open replica lacks", async () => {
     // expect the page ended and the missing type reported
     expect([html.endsWith("</html>"), reported.map(String)]).toEqual([
         true,
-        ["TypeError: the mount has no device"],
+        ["FamilyError: object type card of 'tasks' not found"],
     ]);
 });
 
@@ -553,7 +561,6 @@ async function renderTasks(
     const server = await ViewServer.open(view, { actions: [], icons: [] }, environment);
     const mount = (lifetime: AbortSignal) => ({
         describe: ViewMount.refuse,
-        at: ViewMount.refuse,
         context: CONTEXT,
         signal: lifetime,
         clients: () => clients,

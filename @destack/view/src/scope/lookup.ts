@@ -237,7 +237,7 @@ async function openType(
     const replica =
         mount.clients().get(reference.scope) ?? (await mount.open(reference.scope, signal));
     const key = ObjectTypeReference.key(reference);
-    const type = replica.$objects.find(
+    const type = replica.$objects.value.find(
         (each) => ObjectTypeReference.key(each.typeReference) === key,
     );
 

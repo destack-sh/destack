@@ -68,7 +68,6 @@ export const view = defineView(
 export function mount(signal: AbortSignal): ViewMount {
     return {
         describe: ViewMount.refuse,
-        at: ViewMount.refuse,
         context: CONTEXT,
         signal,
         clients: () => new Map(),

@@ -90,7 +90,6 @@ test("end a server render reading a setting", async () => {
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
         (lifetime) => ({
             describe: ViewMount.refuse,
-            at: ViewMount.refuse,
             context: CONTEXT,
             signal: lifetime,
             clients: () => new Map([[ADA, client]]),
@@ -127,7 +126,6 @@ test("end a visitor's server render with a user setting's default", async () => 
         { script: "/view.js", stylesheets: [], preloads: [], context: visitor },
         (lifetime) => ({
             describe: ViewMount.refuse,
-            at: ViewMount.refuse,
             context: visitor,
             signal: lifetime,
             clients: () => new Map(),

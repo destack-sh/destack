@@ -150,7 +150,6 @@ class BrowserMount {
                 return opened.tabs.get(scope) ?? (await opened.open(scope, closing));
             },
             describe: async () => await (await tabs).describe(),
-            at: async (scope, objects, closing) => await (await tabs).at(scope, objects, closing),
             packages: mountPackages(view.packages, context.space, call),
             origin: call,
             connect,
@@ -763,7 +762,6 @@ async function openTabs(
     readonly tabs: Map<string, ChannelReplica>;
     readonly open: ViewMount["open"];
     readonly describe: ViewMount["describe"];
-    readonly at: ViewMount["at"];
     readonly ready: Promise<void>;
     readonly close: () => Promise<void>;
 }> {
@@ -835,18 +833,6 @@ async function openTabs(
         return tab;
     };
 
-    // open a scope's tab of other apps' types
-    const at: ViewMount["at"] = async (scope, objects, signal) => {
-        // open its tab, and close it on abort
-        const { tab, ready } = traced(base.$at(scope, objects));
-        signal.addEventListener("abort", () => void tab.$close(), { once: true });
-
-        // return it once ready
-        await ready;
-
-        return tab;
-    };
-
     // open the context's scopes, each in the parts it plays
     const opened = [
         ...(roles.size === 0 ? [] : [{ scope: first, ...traced(base) }]),
@@ -863,7 +849,6 @@ async function openTabs(
         tabs,
         open,
         describe: async () => await base.$describe(),
-        at,
         ready,
         close: () => base.$close(),
     };

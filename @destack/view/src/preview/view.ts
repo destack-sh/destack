@@ -303,7 +303,6 @@ export class Preview {
             component,
             mount: {
                 describe: ViewMount.refuse,
-                at: ViewMount.refuse,
                 context: { ...context, objects },
                 clients: () => preview.clients,
                 signal,
@@ -372,7 +371,9 @@ export class Preview {
         const { type, method } = CallStep.target(step.call);
         const [scope, object] = present(
             [...this.homes.keys()].flatMap((key) => {
-                const isHeld = this.clients.get(key)?.$objects.some((each) => each.name === type);
+                const isHeld = this.clients
+                    .get(key)
+                    ?.$objects.value.some((each) => each.name === type);
                 const found =
                     isHeld === true ? this.objects.find((each) => each.name === type) : undefined;
 

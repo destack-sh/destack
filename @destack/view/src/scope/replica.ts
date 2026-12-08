@@ -50,7 +50,7 @@ function refusing<Value>(read: () => Value): Promise<Value> {
     }
 }
 
-/** Take the open replica of a scope with the type, else open one. */
+/** Take the open replica of a scope, else open it, holding the type. */
 async function open(
     mount: ViewMount,
     object: ObjectType,
@@ -60,8 +60,8 @@ async function open(
     // take the open replica of the scope, else open it
     const replica = mount.clients().get(scope) ?? (await mount.open(scope, signal));
 
-    // take a replica with the type, else open one
-    return replica.$objects.some((type) => type.same(object))
-        ? replica
-        : await mount.at(scope, { [object.name]: object }, signal);
+    // hold the type, as another app's types are held once a view reads them
+    await replica.$declare([object.typeReference]);
+
+    return replica;
 }

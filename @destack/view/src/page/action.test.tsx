@@ -14,6 +14,7 @@ import {
     picked,
     searchable,
     selected,
+    type ObjectType,
 } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
@@ -28,7 +29,7 @@ import {
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import type { Environment } from "@destack/environment";
-import { ObjectRemote } from "@destack/object/client";
+import { ObjectRemote, Observable } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
@@ -1163,7 +1164,10 @@ test("take stored types people search at a replica's level for any object", () =
         },
         (method) => ({ list: method.list() }),
     );
-    const replica = { $scope: "board-1", $objects: [card, entry, cursor, deck, board] };
+    const replica = {
+        $scope: "board-1",
+        $objects: new Observable<readonly ObjectType[]>([card, entry, cursor, deck, board]),
+    };
     const actions = new ActionRegistry();
 
     expect(

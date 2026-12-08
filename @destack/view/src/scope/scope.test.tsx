@@ -4,7 +4,7 @@ import { IconLibrary } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, ObjectError } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Digest, present, schema } from "@destack/schema";
@@ -179,7 +179,6 @@ test("show and rerender rows", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
-                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -248,7 +247,6 @@ test("tell of a refused change", async () => {
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
-                at: ViewMount.refuse,
                 context: CONTEXT,
                 signal: new AbortController().signal,
                 clients: () => new Map([[BOARD_ID, client]]),
@@ -302,7 +300,6 @@ test("show the connection and waiting changes", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
-                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -360,7 +357,6 @@ test("follow a changing filter", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
-                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -451,7 +447,6 @@ test("end a query quietly once its scope stops opening", async () => {
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
-                at: ViewMount.refuse,
                 context: CONTEXT,
                 signal: new AbortController().signal,
                 clients: () => new Map(),
@@ -501,7 +496,6 @@ test("follow objects by reference", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
-                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -582,7 +576,6 @@ test("open and close a space", async () => {
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
-                at: ViewMount.refuse,
                 context: CONTEXT,
                 signal: new AbortController().signal,
                 clients: () => new Map(),
@@ -642,7 +635,6 @@ test("keep an opened space as the page's tabs arrive", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
-                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients,
@@ -670,10 +662,15 @@ test("keep an opened space as the page's tabs arrive", async () => {
     }).toEqual({ text: "Apples", opens: 1, isClosed: false });
 });
 
-test("fail unheld types", async () => {
-    // render a query of boards, which live outside every scope of the view, reading it
+test("fail types the home does not describe", async () => {
+    // render a query of boards, whose type the scope's home does not describe
     const { simulation, tab } = testWorld();
-    const client = await openClient(simulation.environment("view"));
+    const client = await openClient(
+        simulation.environment("view"),
+        ObjectRemote.local(() =>
+            ObjectError.of("TYPE_NOT_FOUND", "object type board of 'boards' not found"),
+        ),
+    );
     const element = document.createElement("main");
     onTestFinished(
         renderView(
@@ -695,7 +692,6 @@ test("fail unheld types", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
-                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -711,7 +707,7 @@ test("fail unheld types", async () => {
             },
         ),
     );
-    await expect.poll(() => element.textContent).toBe("the mount has no device");
+    await expect.poll(() => element.textContent).toBe("object type board of 'boards' not found");
 });
 
 /** An editor mode the person sets, which a device may override. */
@@ -765,7 +761,6 @@ test("show a setting's value", async () => {
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
-                at: ViewMount.refuse,
                 context: {
                     ...CONTEXT,
                     space: "space-01996ab0-0000-7000-8000-000000000005",
@@ -830,7 +825,6 @@ test("refuse a device setting", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
-                    at: ViewMount.refuse,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),

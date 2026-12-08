@@ -40,7 +40,7 @@ export interface ViewRootProperties {
     /** The mounted view, absent on a static page. */
     readonly mount?: ViewMount;
     /** The render's wait for a host. */
-    readonly hostless?: HostWait;
+    readonly hostWait?: HostWait;
     /** The view's components. */
     readonly children: JSX.Element;
 }
@@ -66,7 +66,7 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                 });
             },
         });
-    const { mount, hostless } = properties;
+    const { mount, hostWait } = properties;
 
     // read a page without a mount through the render's wait for a host
     const unmounted = (wait: HostWait) =>
@@ -85,9 +85,9 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                 value: telemetry,
                 get children() {
                     return mount === undefined
-                        ? hostless === undefined
+                        ? hostWait === undefined
                             ? localized()
-                            : unmounted(hostless)
+                            : unmounted(hostWait)
                         : createComponent(MountRoot, {
                               mount,
                               get children() {

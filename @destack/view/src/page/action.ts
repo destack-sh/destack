@@ -241,7 +241,7 @@ export interface ActionRegistryOptions {
     /** The page's environment, whose display paints each run's result, absent off a page. */
     readonly environment?: BrowserEnvironment;
     /** The render's wait for a host. */
-    readonly hostless?: HostWait;
+    readonly hostWait?: HostWait;
 }
 
 /** The actions a running page's components handle, and the objects the person selects in it. */
@@ -255,7 +255,7 @@ export class ActionRegistry {
     /** What each element of the page that gives actions anything gives them. */
     readonly #elements = new WeakMap<Element, ActionElement>();
     /** The actions calling methods that the page offers, by setting key. */
-    readonly #offered = new Map<string, Action>();
+    readonly #offers = new Map<string, Action>();
     /** The registries of the views the page mounts, by their element. */
     readonly #adopted = new Map<Element, ActionRegistry>();
     /** What the page calls methods with, absent until the page attaches its clients. */
@@ -273,7 +273,7 @@ export class ActionRegistry {
     /** Replace where the person last was. */
     readonly #setLast: Setter<Element | null>;
     /** What the pointer rests on, null off the page. */
-    #pointed: Element | null = null;
+    #pointer: Element | null = null;
     /** The parts of the page prompting the person, the latest last. */
     #prompts: readonly ActionPrompt[] = [];
     /** The parts of the page reporting failures to the person, the latest last. */
@@ -285,7 +285,7 @@ export class ActionRegistry {
     /** The page's environment, which spans each run, absent off a page. */
     readonly #environment: BrowserEnvironment | undefined;
     /** The wait for a host before one attaches, ending with the render's lifetime. */
-    readonly #hostless: HostWait;
+    readonly #hostWait: HostWait;
     /** The strokes a person types of shortcuts pressed after one another. */
     readonly sequence = new ShortcutSequence();
     /** Another page's keybindings, which this page runs there after its own. */
@@ -310,7 +310,7 @@ export class ActionRegistry {
         this.#keybindings = options.keybindings ?? (() => ({}));
         this.#keys = options.keys ?? {};
         this.#environment = options.environment;
-        this.#hostless = options.hostless ?? new HostWait();
+        this.#hostWait = options.hostWait ?? new HostWait();
         this.#attachment = new AbortController();
         const [revision, setRevision] = createSignal(0, { ownedWrite: true });
         this.#revision = revision;
@@ -408,7 +408,7 @@ export class ActionRegistry {
         const ordered = handled.toSorted((one, other) => other.depth - one.depth);
 
         // add the calls of methods on objects around, and those on the page's space
-        const offered = [...this.#offered.values()].filter(
+        const offered = [...this.#offers.values()].filter(
             (action) =>
                 action.call !== undefined &&
                 this.#client(action.call) !== undefined &&
@@ -436,7 +436,7 @@ export class ActionRegistry {
 
     /** List every action at an element, each titled method of the objects around too. */
     async at(element: Element | null): Promise<Action[]> {
-        return this.#listed(this.actions(element), this.places(element));
+        return this.#allowed(this.actions(element), this.places(element));
     }
 
     /** List the actions on what is nearest around an element, before its rows are read. */
@@ -449,7 +449,7 @@ export class ActionRegistry {
     /** List the actions on what is nearest around an element, as its rows allow. */
     async on(element: Element | null): Promise<Action[]> {
         // list those the rows allow, leaving out those with nothing under the objects to pick
-        const listed = await this.#listed(
+        const listed = await this.#allowed(
             this.actionsOn(element),
             this.targetAt(element)?.places ?? [],
         );
@@ -461,7 +461,7 @@ export class ActionRegistry {
 
                 return (
                     under === undefined ||
-                    (await this.#attached(action, under, element)).rows.length > 0
+                    (await this.#children(action, under, element)).rows.length > 0
                 );
             }),
         );
@@ -487,10 +487,12 @@ export class ActionRegistry {
     }
 
     /** List running actions as the rows of some places allow, and those rows' methods. */
-    async #listed(running: readonly Action[], places: readonly Place[]): Promise<Action[]> {
+    async #allowed(running: readonly Action[], places: readonly Place[]): Promise<Action[]> {
         // read the rows of the nearest objects of each type the page opens
         const types = new Set(
-            [...(this.#host?.clients.values() ?? [])].flatMap(({ $objects: objects }) => objects),
+            [...(this.#host?.clients.values() ?? [])].flatMap(
+                ({ $objects: objects }) => objects.value,
+            ),
         );
         const lists: Action[] = [];
         const listed = new Set<ObjectType>();
@@ -640,7 +642,7 @@ export class ActionRegistry {
         const listed =
             handled.length > 0
                 ? handled
-                : await this.#declared(action, input, element, localization);
+                : await this.#candidates(action, input, element, localization);
 
         return search.isEmpty
             ? listed
@@ -648,7 +650,7 @@ export class ActionRegistry {
     }
 
     /** List the values an input declares: its active choices, the people, or related objects. */
-    async #declared(
+    async #candidates(
         action: Action,
         input: ActionInput,
         element: Element | null,
@@ -657,7 +659,7 @@ export class ActionRegistry {
         // take the active choices the input declares
         const { value } = input;
         if (value.kind === "choice") {
-            const states = await this.#states(action, input, element);
+            const states = await this.#next(action, input, element);
 
             return value.choices
                 .filter(
@@ -681,7 +683,7 @@ export class ActionRegistry {
     }
 
     /** List the states all objects an action is on move to, undefined where nothing limits them. */
-    async #states(
+    async #next(
         action: Action,
         input: ActionInput,
         element: Element | null,
@@ -794,7 +796,7 @@ export class ActionRegistry {
         localization: Localization,
     ): Promise<Choice[]> {
         // read them, then title each by itself, or by the object titling it
-        const { type, rows, client } = await this.#attached(action, input, element);
+        const { type, rows, client } = await this.#children(action, input, element);
         if (type === undefined || client === undefined) {
             return [];
         }
@@ -816,7 +818,7 @@ export class ActionRegistry {
     }
 
     /** Read the objects an input takes under those an action is on, in their space. */
-    async #attached(
+    async #children(
         action: Action,
         input: ActionInput,
         element: Element | null,
@@ -870,7 +872,7 @@ export class ActionRegistry {
         // find its type in the replica of its scope
         const reference = ObjectReference.parse(value);
         const key = ObjectTypeReference.key(reference);
-        const type = client?.$objects.find(
+        const type = client?.$objects.value.find(
             (each) => ObjectTypeReference.key(each.typeReference) === key,
         );
         if (client === undefined || type === undefined) {
@@ -978,7 +980,7 @@ export class ActionRegistry {
         const isGlobal = client.$scope === Scope.universe.id;
 
         return value.types === "any"
-            ? client.$objects.filter(
+            ? client.$objects.value.filter(
                   (type) =>
                       type.storage === "durable" &&
                       type.search !== undefined &&
@@ -1154,11 +1156,11 @@ export class ActionRegistry {
     offer(action: Action): () => void {
         // offer it until it stops
         const key = DeclarationReference.key(action.reference);
-        this.#offered.set(key, action);
+        this.#offers.set(key, action);
         this.#changed();
 
         return () => {
-            this.#offered.delete(key);
+            this.#offers.delete(key);
             this.#changed();
         };
     }
@@ -1179,6 +1181,11 @@ export class ActionRegistry {
             this.#undo = pageUndo;
             pageUndo.listen(lifetime);
 
+            // offer the actions on types views declare later
+            for (const client of host.clients.values()) {
+                this.#watchTypes(client, lifetime).catch(reportError);
+            }
+
             // run undo and redo through it
             const stops = [
                 this.handle(undo, {
@@ -1196,13 +1203,21 @@ export class ActionRegistry {
         }
     }
 
+    /** Tell the page's readers of each change of a client's types until the lifetime ends. */
+    async #watchTypes(client: ObjectReplica, lifetime: AbortSignal): Promise<void> {
+        const watched = client.$objects.watch(lifetime);
+        for (let step = await watched.next(); step.done !== true; step = await watched.next()) {
+            this.#changed();
+        }
+    }
+
     /** Read where actions run now: for the person, in the page's space. */
     context(environment: BrowserEnvironment): ActionContext {
         // wait for a host, as a page's reads wait for its mount
         this.#attachments();
         const host = this.#host;
         if (host === undefined) {
-            this.#hostless.fail();
+            this.#hostWait.fail();
         }
         const { packageId, type, scope, id } = host.person;
 
@@ -1248,7 +1263,7 @@ export class ActionRegistry {
     find(reference: DeclarationReference): Action | undefined {
         const key = DeclarationReference.key(reference);
 
-        return this.#actions.get(key) ?? this.#offered.get(key);
+        return this.#actions.get(key) ?? this.#offers.get(key);
     }
 
     /** Give a place to the actions in an element, else the whole page, until it stops. */
@@ -1349,7 +1364,7 @@ export class ActionRegistry {
         const { target } = event;
         const isLoose =
             target === null || target === document.body || target === document.documentElement;
-        const focus = isLoose ? this.#pointed : target instanceof Element ? target : null;
+        const focus = isLoose ? this.#pointer : target instanceof Element ? target : null;
         const isField = isTextField(event.target);
         const bindings = this.actions(focus).flatMap((action) => {
             // take one handled in the part, where its focus may be
@@ -1492,14 +1507,14 @@ export class ActionRegistry {
             "pointerover",
             ({ target }) => {
                 const pointed = target instanceof Element ? target : null;
-                this.nearest(target).#pointed = pointed;
+                this.nearest(target).#pointer = pointed;
             },
             { signal, passive: true },
         );
         document.documentElement.addEventListener(
             "pointerleave",
             () => {
-                this.#pointed = null;
+                this.#pointer = null;
             },
             { signal, passive: true },
         );
@@ -1797,7 +1812,7 @@ export class ActionRegistry {
         return ordered.find(
             (client) =>
                 client !== undefined &&
-                (type === undefined || client.$objects.some((each) => each.same(type))),
+                (type === undefined || client.$objects.value.some((each) => each.same(type))),
         );
     }
 

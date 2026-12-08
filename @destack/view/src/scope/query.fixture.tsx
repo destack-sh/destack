@@ -106,7 +106,6 @@ export function mount(signal: AbortSignal): ViewMount {
         clients: () => new Map(),
         open: unreachable,
         describe: ViewMount.refuse,
-        at: ViewMount.refuse,
         packages: new Map(),
         origin: unreachable,
         connect: unreachable,

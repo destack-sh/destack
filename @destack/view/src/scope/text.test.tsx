@@ -144,7 +144,6 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
-                at: ViewMount.refuse,
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
                     space: "space-01996ab0-0000-7000-8000-000000000005",

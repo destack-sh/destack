@@ -91,7 +91,9 @@ export function useSearch(
         // search each scope for the types it has
         const { typed, replicas, where: condition } = search;
         const searches = replicas.map((replica) => {
-            const held = types.filter((type) => replica.$objects.some((each) => each.same(type)));
+            const held = types.filter((type) =>
+                replica.$objects.value.some((each) => each.same(type)),
+            );
 
             return {
                 replica,
