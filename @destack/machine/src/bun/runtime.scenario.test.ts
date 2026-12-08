@@ -10,6 +10,7 @@ import { Caller, CALLER_HEADER, principal } from "@destack/access";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { PackageMount } from "@destack/object";
+import { WORKLOAD_FORMAT } from "@destack/object/workload";
 import { Scope } from "@destack/sync";
 import { BunRuntime } from "./runtime.ts";
 import type { InstanceSpec } from "../runtime/runtime.ts";
@@ -61,7 +62,7 @@ const server = Bun.serve({
         });
     },
 });
-console.log(JSON.stringify({}));
+console.log(JSON.stringify({ format: "${WORKLOAD_FORMAT.tag}" }));
 `;
 
 /** Write a fixture build's authored package.json, which a placed tree reads. */
@@ -425,7 +426,7 @@ const server = Bun.serve({
         return Response.json({ status: response.status, text: response.ok ? await response.text() : null });
     },
 });
-console.log(JSON.stringify({}));
+console.log(JSON.stringify({ format: "${WORKLOAD_FORMAT.tag}" }));
 `;
 
 /** The answer of the fetching runner. */
