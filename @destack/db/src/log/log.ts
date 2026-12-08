@@ -222,7 +222,7 @@ export class Log {
             const read = await this.#readTraced(
                 "own",
                 reached,
-                () => this.#read({ ...selection, after: reached }, rewound),
+                () => this.#read({ ...selection, after: reached }, rewound, through),
                 (page) => page.changes.length,
             );
             changes.push(...read.changes.filter((change) => change.sequence <= through));
@@ -456,7 +456,7 @@ export class Log {
         return this.#readTraced(
             "own",
             selection.after,
-            () => this.#read(selection, undefined),
+            () => this.#read(selection, undefined, undefined),
             (page) => page.changes.length,
         );
     }
@@ -465,13 +465,15 @@ export class Log {
     async #read<Definition extends Table>(
         selection: ChangeSelection<Definition>,
         rewound: number | undefined,
+        through: number | undefined,
     ): Promise<ChangePage<Definition>> {
-        // answer an empty page when no commit since wrote the tables
+        // answer an empty page when the watch has the read's end and no commit since wrote the tables
         const tables = new Map(selection.tables.map((table) => [table[TABLE].sqlName, table]));
         const { watched } = await this.#watched();
         const { commits } = this.database.state;
         const isUnwritten =
             watched !== undefined &&
+            (through === undefined || through <= watched.sequence) &&
             (selection.after >= watched.sequence ||
                 !commits.isWritten([...tables.keys()], selection.after));
         if (isUnwritten) {
