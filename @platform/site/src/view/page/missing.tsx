@@ -9,7 +9,7 @@ import * as style from "@destack/style";
 import { Metadata } from "@destack/view/document";
 
 import { lattice } from "../layout/lattice.stylex";
-import { TrafficLights } from "../layout/window";
+import { menu } from "../layout/navigation";
 import { typography } from "../layout/type";
 import { typeScale } from "../layout/type.stylex";
 
@@ -40,22 +40,28 @@ export function MissingPage(properties: MissingPageProperties) {
             <Metadata title="404" description={properties.description} robots={{ index: false }} />
 
             <section {...style.attrs(lattice.span, styles.page)}>
-                <div {...style.attrs(lattice.card, styles.window)}>
-                    {/* the window's bar, titled with what is missing */}
-                    <div {...style.attrs(styles.bar)}>
-                        <TrafficLights />
-                        <p {...style.attrs(styles.label)}>{properties.label}</p>
-                    </div>
+                <div {...style.attrs(styles.body)}>
+                    {/* the status, large, then what happened */}
+                    <p aria-hidden="true" {...style.attrs(typography.display, styles.code)}>
+                        {properties.label}
+                    </p>
+                    <h1 {...style.attrs(typography.display, styles.title)}>{properties.title}</h1>
+                    <p {...style.attrs(styles.description)}>{properties.description}</p>
 
-                    {/* the notice and the way back */}
-                    <div {...style.attrs(styles.message)}>
-                        <h1 {...style.attrs(typography.display, styles.title)}>
-                            {properties.title}
-                        </h1>
-                        <a {...style.attrs(text.sm, styles.action)} href={properties.backHref}>
+                    {/* the way back, then the site's other places */}
+                    <nav aria-label="places" {...style.attrs(styles.links)}>
+                        <a
+                            href={properties.backHref}
+                            {...style.attrs(text.sm, styles.link, styles.primary)}
+                        >
                             ← {properties.backLabel}
                         </a>
-                    </div>
+                        {menu.map((destination) => (
+                            <a href={destination.href} {...style.attrs(text.sm, styles.link)}>
+                                {destination.label}
+                            </a>
+                        ))}
+                    </nav>
                 </div>
             </section>
         </>
@@ -81,43 +87,55 @@ export default function Missing() {
 /** The missing page styles. */
 const styles = style.create({
     page: {
-        alignContent: "start",
+        alignContent: "center",
         flexGrow: 1,
-        paddingBlockEnd: measure.inset,
+        minHeight: "70svh",
+        paddingBlock: measure.inset,
     },
-    window: {
+    body: {
         display: "grid",
-        gridColumn: { default: "3 / span 8", [media.maxLg]: "1 / -1" },
-        gridTemplateRows: "auto 1fr",
-        minHeight: `calc(${measure.column} * 3)`,
+        gridColumn: "1 / -1",
+        justifyItems: "center",
+        rowGap: "1rem",
+        textAlign: "center",
     },
-    bar: {
-        alignItems: "center",
-        display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
-        height: measure.bar,
-        paddingInline: "1rem",
-    },
-    label: {
-        color: color.mutedForeground,
-        fontSize: typeScale.small,
+    code: {
+        color: swatch.accentSolid,
+        fontSize: "clamp(7rem, 24vw, 16rem)",
+        letterSpacing: "-0.04em",
+        lineHeight: 0.8,
         margin: 0,
-    },
-    message: {
-        alignContent: "end",
-        display: "grid",
-        gap: "1.25rem",
-        padding: measure.inset,
     },
     title: {
         margin: 0,
     },
-    action: {
-        color: {
-            default: color.foreground,
-            ":hover": { default: null, [media.hover]: swatch.accentSolid },
+    description: {
+        color: color.mutedForeground,
+        fontSize: typeScale.body,
+        margin: 0,
+        maxWidth: "36ch",
+    },
+    links: {
+        display: "flex",
+        flexWrap: "wrap",
+        gap: "0.5rem",
+        justifyContent: "center",
+        marginBlockStart: "1rem",
+    },
+    link: {
+        backgroundColor: {
+            default: `color-mix(in srgb, ${color.background} 70%, transparent)`,
+            ":hover": { default: null, [media.hover]: color.background },
         },
+        borderRadius: "999px",
+        color: color.foreground,
         fontWeight: weight.semibold,
-        width: "max-content",
+        paddingBlock: "0.5rem",
+        paddingInline: "1rem",
+        textDecorationLine: "none",
+    },
+    primary: {
+        backgroundColor: swatch.accentSolid,
+        color: swatch.accentLabel,
     },
 });
