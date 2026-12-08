@@ -1313,7 +1313,7 @@ class Replica<
     /** Search the objects of some types live, the best and newest first, all for an empty text. */
     $search(text: string, options: SearchOptions): Subscription<SearchResult> {
         // search the text as it is
-        const search = Subscription.presented(this.#search(text, options), (result) => ({
+        const search = Subscription.map(this.#search(text, options), (result) => ({
             ...result,
             isCorrected: false,
         }));
@@ -1330,7 +1330,7 @@ class Replica<
 
                 return meant === undefined
                     ? undefined
-                    : Subscription.presented(this.#search(meant, options), (result) => ({
+                    : Subscription.map(this.#search(meant, options), (result) => ({
                           ...result,
                           isCorrected: true,
                       }));
@@ -1358,7 +1358,7 @@ class Replica<
             limit: options.limit,
         });
 
-        return Subscription.presented(union, (entries) => ({
+        return Subscription.map(union, (entries) => ({
             text,
             hits: entries.map(({ name, row: read }) => {
                 // reference the object

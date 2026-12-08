@@ -26,37 +26,79 @@ export interface Watched<Value> {
 }
 
 /** A lazy read of an object type's objects: read once when awaited, live when subscribed. */
-export class ObjectQuery<Value> implements PromiseLike<Value> {
+export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
     /** The queried object type. */
     readonly object: ObjectType;
     /** The query in its open form. */
     readonly options: Omit<ObjectQueryInput, "object" | "package">;
     /** Whether the remote that makes the query whole answers now. */
     readonly connection: Observable<ObjectConnectionState>;
-    /** Follow the read live, its reads shaped into its value. */
-    readonly #follow: (options: SubscribeOptions) => Subscription<Value>;
-    /** Read the value once. */
-    readonly #once: () => Promise<Value>;
+    /** The shape of a plain read into the value. */
+    readonly #shape: ObjectQueryShape<Value, Read>;
+    /** Follow the plain reads live. */
+    readonly #follow: (options: SubscribeOptions) => Subscription<Read>;
+    /** Read once, plain. */
+    readonly #once: () => Promise<Read>;
 
-    /** Describe a read of one type by how it follows live and reads once, by default once ready. */
-    constructor(
+    /** Describe a read of one type: its plain reads live and once, and the shape of each. */
+    private constructor(
         object: ObjectType,
         options: Omit<ObjectQueryInput, "object" | "package">,
         connection: Observable<ObjectConnectionState>,
-        follow: (options: SubscribeOptions) => Subscription<Value>,
-        once?: () => Promise<Value>,
+        follow: (options: SubscribeOptions) => Subscription<Read>,
+        shape: (read: Read) => Value,
+        once: () => Promise<Read>,
     ) {
-        // keep what the read reads, through which remote, and how it reads live and once
+        // keep what the query reads, through which remote, and how it reads and shapes
         this.object = object;
         this.options = options;
         this.connection = connection;
+        this.#shape = { of: shape };
         this.#follow = follow;
-        this.#once = once ?? (async () => await Subscription.read(follow({})));
+        this.#once = once;
+    }
+
+    /** Describe a read of one type by how it follows live and reads once, by default once ready. */
+    static of<Read>(
+        object: ObjectType,
+        options: Omit<ObjectQueryInput, "object" | "package">,
+        connection: Observable<ObjectConnectionState>,
+        follow: (options: SubscribeOptions) => Subscription<Read>,
+        once: () => Promise<Read> = async () => await Subscription.read(follow({})),
+    ): ObjectQuery<Read, Read> {
+        return new ObjectQuery(object, options, connection, follow, (read) => read, once);
+    }
+
+    /** The query of the plain reads alone, which cross from a server render to its page. */
+    get plain(): ObjectQuery<Read, Read> {
+        const { object, options, connection } = this;
+
+        return new ObjectQuery(
+            object,
+            options,
+            connection,
+            this.#follow,
+            (read) => read,
+            this.#once,
+        );
+    }
+
+    /** Shape the query's value further, over the same plain reads. */
+    map<Shaped>(shape: (value: Value) => Shaped): ObjectQuery<Shaped, Read> {
+        const { object, options, connection } = this;
+        const shaped = (read: Read) => shape(this.shape(read));
+
+        return new ObjectQuery(object, options, connection, this.#follow, shaped, this.#once);
+    }
+
+    /** Shape a plain read of the query into its value. */
+    shape(read: Read): Value {
+        return this.#shape.of(read);
     }
 
     /** Follow the query live until closed. */
     subscribe(options: SubscribeOptions = {}): Subscription<Value> {
-        return this.#follow(options);
+        return Subscription.map(this.#follow(options), (read) => this.shape(read));
     }
 
     /** Read the query once. */
@@ -64,7 +106,9 @@ export class ObjectQuery<Value> implements PromiseLike<Value> {
         fulfilled?: ((value: Value) => Fulfilled | PromiseLike<Fulfilled>) | null,
         rejected?: ((reason: unknown) => Rejected | PromiseLike<Rejected>) | null,
     ): PromiseLike<Fulfilled | Rejected> {
-        return this.#once().then(fulfilled, rejected);
+        return this.#once()
+            .then((read) => this.shape(read))
+            .then(fulfilled, rejected);
     }
 
     /** Read the query's value once it is ready, then at every change until aborted. */
@@ -87,7 +131,7 @@ export class ObjectQuery<Value> implements PromiseLike<Value> {
     ): Subscription<readonly FindResult[]> {
         const select = ObjectQuery.selecting(options);
 
-        return Subscription.presented(items, (read) => read.map((item) => select(item, compiled)));
+        return Subscription.map(items, (read) => read.map((item) => select(item, compiled)));
     }
 
     /** Select a query's items, reusing each unchanged item's object across reads. */
@@ -140,6 +184,12 @@ export class ObjectQuery<Value> implements PromiseLike<Value> {
 
         return Object.fromEntries([...fields, ...relations]);
     }
+}
+
+/** A query's shape of its plain reads, a method so a query of narrower reads stays assignable. */
+interface ObjectQueryShape<Value, Read> {
+    /** Shape a plain read into the value. */
+    of(read: Read): Value;
 }
 
 /** A query a client follows on its replica until closed, predictions included. */
@@ -286,10 +336,7 @@ export const Subscription = {
     },
 
     /** Shape each read of a subscription into a value. */
-    presented<Read, Value>(
-        live: Subscription<Read>,
-        shape: (read: Read) => Value,
-    ): Subscription<Value> {
+    map<Read, Value>(live: Subscription<Read>, shape: (read: Read) => Value): Subscription<Value> {
         return {
             ready: live.ready,
             read: async () => shape(await live.read()),
@@ -299,7 +346,7 @@ export const Subscription = {
     },
 
     /** Shape the reads of two subscriptions into one value, at either one's change. */
-    joined<Left, Right, Value>(
+    join<Left, Right, Value>(
         left: Subscription<Left>,
         right: Subscription<Right>,
         shape: (left: Left, right: Right) => Value,
@@ -307,7 +354,7 @@ export const Subscription = {
         return {
             ready: Promise.all([left.ready, right.ready]).then(() => undefined),
             read: async () => shape(await left.read(), await right.read()),
-            watch: (signal) => Subscription.joinedWatch(left, right, shape, signal),
+            watch: (signal) => Subscription.joinWatch(left, right, shape, signal),
             close: async () => {
                 await Promise.all([left.close(), right.close()]);
             },
@@ -315,7 +362,7 @@ export const Subscription = {
     },
 
     /** Shape the latest reads of two live queries into one value at each change, until aborted. */
-    async *joinedWatch<Left, Right, Value>(
+    async *joinWatch<Left, Right, Value>(
         left: Subscription<Left>,
         right: Subscription<Right>,
         shape: (left: Left, right: Right) => Value,

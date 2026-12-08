@@ -1434,7 +1434,7 @@ export class ChannelRemote implements ObjectRemote {
                 ),
             });
 
-            return Subscription.presented(searched, (result) =>
+            return Subscription.map(searched, (result) =>
                 SEARCH_RESULT.parse({
                     ...result,
                     hits: result.hits.map((hit) => ({

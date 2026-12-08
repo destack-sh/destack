@@ -220,14 +220,14 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
         const typed = (row: FindResult) => row as FindResult<Object, Objects, Options>;
 
-        return new ObjectQuery(
+        return ObjectQuery.of(
             this.object,
             scoped,
             this.#source.connection,
             (subscribed) => {
                 const live = this.#source.rows(this.object, scoped, subscribed);
 
-                return Subscription.presented(live, (items) => items.map(typed));
+                return Subscription.map(live, (items) => items.map(typed));
             },
             async () => (await this.#source.find(this.object, opened, options?.scope)).map(typed),
         );
@@ -247,14 +247,14 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
         const typed = (row: FindResult) => row as FindResult<Object, Objects, Options>;
 
-        return new ObjectQuery(
+        return ObjectQuery.of(
             this.object,
             scoped,
             this.#source.connection,
             (subscribed) => {
                 const live = this.#source.rows(this.object, scoped, subscribed);
 
-                return Subscription.presented(live, ([item]) =>
+                return Subscription.map(live, ([item]) =>
                     item === undefined ? undefined : typed(item),
                 );
             },
@@ -298,14 +298,14 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             return item;
         };
 
-        return new ObjectQuery(
+        return ObjectQuery.of(
             this.object,
             opened,
             this.#source.connection,
             (subscribed) => {
                 const live = this.#source.rows(this.object, opened, subscribed);
 
-                return Subscription.presented(live, ([item]) => typed(require(item)));
+                return Subscription.map(live, ([item]) => typed(require(item)));
             },
             async () => {
                 const [item] = await this.#source.get(this.object, opened, [reference]);
@@ -337,14 +337,14 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
         const typed = (row: FindResult) => row as FindResult<Object, Objects, Options>;
 
-        return new ObjectQuery(
+        return ObjectQuery.of(
             this.object,
             opened,
             this.#source.connection,
             (subscribed) => {
                 const live = this.#source.rows(this.object, opened, subscribed);
 
-                return Subscription.presented(live, (items) => items.map(typed));
+                return Subscription.map(live, (items) => items.map(typed));
             },
             async () => (await this.#source.get(this.object, opened, references)).map(typed),
         );
@@ -375,15 +375,16 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         });
 
         // join the rows with each level's listing, its objects read live, then group them
-        return new ObjectQuery(this.object, rows.options, this.#source.connection, (subscribed) => {
-            const start = Subscription.presented(rows.subscribe(subscribed), (items) => ({
+        return ObjectQuery.of(this.object, rows.options, this.#source.connection, (subscribed) => {
+            const start = Subscription.map(rows.subscribe(subscribed), (items) => ({
                 items,
                 listings: new Array<ObjectGroupListing>(),
             }));
-            const joined = levels.reduce(
+
+            return levels.reduce(
                 (read, level) =>
                     level instanceof ObjectQuery
-                        ? Subscription.joined(
+                        ? Subscription.join(
                               read,
                               level.subscribe(subscribed),
                               (earlier, found) => ({
@@ -391,20 +392,18 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                                   listings: earlier.listings.concat([found]),
                               }),
                           )
-                        : Subscription.presented(read, (earlier) => ({
+                        : Subscription.map(read, (earlier) => ({
                               items: earlier.items,
                               listings: earlier.listings.concat([level]),
                           })),
                 start,
             );
-
+        }).map(({ items, listings }) =>
             // group them, all in one group for a view grouping none
-            return Subscription.presented(joined, ({ items, listings }) =>
-                levels.length === 0
-                    ? [ObjectGroup.all(items)]
-                    : object.groups(view, items, listings, properties),
-            );
-        });
+            levels.length === 0
+                ? [ObjectGroup.all(items)]
+                : object.groups(view, items, listings, properties),
+        );
     }
 
     /** Measure a view's totals for the whole view and each group, one grouped read per depth. */
@@ -434,29 +433,20 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const [first, ...rest] = levels;
         const whole = present(first, "the measure of the whole view");
 
-        return new ObjectQuery(
-            this.object,
-            whole.options,
-            this.#source.connection,
-            (subscribed) => {
-                const start = Subscription.presented(
-                    whole.subscribe(subscribed),
-                    (groups): readonly (readonly ObjectAggregateGroup[])[] => [groups],
-                );
-                const joined = rest.reduce(
-                    (read, level) =>
-                        Subscription.joined(read, level.subscribe(subscribed), (earlier, groups) =>
-                            earlier.concat([groups]),
-                        ),
-                    start,
-                );
+        return ObjectQuery.of(this.object, whole.options, this.#source.connection, (subscribed) => {
+            const start = Subscription.map(
+                whole.subscribe(subscribed),
+                (groups): readonly (readonly ObjectAggregateGroup[])[] => [groups],
+            );
 
-                return Subscription.presented(
-                    joined,
-                    (read) => new ObjectTotals(object, view, read),
-                );
-            },
-        );
+            return rest.reduce(
+                (read, level) =>
+                    Subscription.join(read, level.subscribe(subscribed), (earlier, groups) =>
+                        earlier.concat([groups]),
+                    ),
+                start,
+            );
+        }).map((read) => new ObjectTotals(object, view, read));
     }
 
     /** Count a view's objects by each value of a field, as a facet beside them shows. */
@@ -480,16 +470,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // read the counts as the facet's values, live
         const object: ObjectType = this.object;
 
-        return new ObjectQuery(
-            this.object,
-            counted.options,
-            this.#source.connection,
-            (subscribed) =>
-                Subscription.presented(
-                    counted.subscribe(subscribed),
-                    (groups) => new ObjectFacet(object, view, name, groups),
-                ),
-        );
+        return counted.map((groups) => new ObjectFacet(object, view, name, groups));
     }
 
     /** Measure the objects per group, narrowed by a view when given. */
@@ -524,15 +505,12 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // measure live groups by the scope's rows, and once through the source, which reads the scope its own way
         const scoped = Collection.scoped(asked, scope);
 
-        return new ObjectQuery(
+        return ObjectQuery.of(
             this.object,
             scoped,
             this.#source.connection,
             (subscribed) =>
-                Subscription.presented(
-                    this.#source.results(this.object, scoped, subscribed),
-                    shape,
-                ),
+                Subscription.map(this.#source.results(this.object, scoped, subscribed), shape),
             async () => shape(await this.#source.measure(this.object, asked, scope)),
         );
     }
