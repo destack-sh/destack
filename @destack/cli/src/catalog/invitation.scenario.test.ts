@@ -44,7 +44,7 @@ test("share a space", async () => {
         shared: [0, ""],
         pending: [invitation.id],
         accepted: [0, ""],
-        none: "\n",
+        none: "",
         switched: [1, `Switched  to space '${terminal.address("desk")}'\n`],
     });
 });
