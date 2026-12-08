@@ -17,7 +17,7 @@ import { useReplica } from "./replica.ts";
 
 /** A setting where the page stands: its value, and how to place another. */
 export type SettingState<Value extends schema.Schema> = readonly [
-    value: Accessor<schema.Infer<Value> | undefined>,
+    value: Accessor<schema.Infer<Value>>,
     set: (
         value: schema.Infer<Value>,
         place?: Omit<SettingPlacement, "scope"> | "device",
@@ -101,7 +101,7 @@ async function* follow<Value>(
     replica: Promise<ObjectReplica>,
     query: (replica: ObjectReplica) => ObjectQuery<SettingResolution<Value>>,
     signal: AbortSignal,
-): AsyncGenerator<Value | undefined> {
+): AsyncGenerator<Value> {
     // yield each resolution, closing the query as the follow ends
     const live = query(await replica).subscribe();
     try {

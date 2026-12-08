@@ -37,7 +37,7 @@ export class ObjectViewCatalog {
     /** The type's key, which saved views and arrangements refer to it by. */
     readonly #key: string;
     /** How the person arranges each view, by key. */
-    readonly #arrangements: Accessor<Readonly<Record<string, ObjectViewArrangement>> | undefined>;
+    readonly #arrangements: Accessor<Readonly<Record<string, ObjectViewArrangement>>>;
     /** Set the person's values of settings, as their own scope keeps them. */
     readonly #set: SettingState<typeof objectViews.definition.schema>[1];
     /** The page's installation, where the person's arrangement of its views applies. */
@@ -92,7 +92,7 @@ export class ObjectViewCatalog {
             const listed = type.viewsWith(stored);
 
             // arrange each as the person did, else as it is
-            const arrangements = this.#arrangements() ?? {};
+            const arrangements = this.#arrangements();
 
             return listed.map((view) => {
                 const arrangement = arrangements[this.#keyOf(view.name)];
@@ -114,13 +114,13 @@ export class ObjectViewCatalog {
 
     /** Report whether the person arranged a view their own way. */
     isArranged(name: string): boolean {
-        return (this.#arrangements() ?? {})[this.#keyOf(name)] !== undefined;
+        return this.#arrangements()[this.#keyOf(name)] !== undefined;
     }
 
     /** Arrange a view as the person changed it, for them alone, in the page's installation. */
     arrange(view: ObjectView): Submission<unknown> {
         // set every arrangement again in the page's installation, this view's replaced whole
-        const arrangements = this.#arrangements() ?? {};
+        const arrangements = this.#arrangements();
         const changed = {
             ...arrangements,
             [this.#keyOf(view.name)]: ObjectViewArrangement.of(view),
@@ -134,7 +134,7 @@ export class ObjectViewCatalog {
         // set every other arrangement again in the page's installation
         const key = this.#keyOf(name);
         const others = Object.fromEntries(
-            Object.entries(this.#arrangements() ?? {}).filter(([each]) => each !== key),
+            Object.entries(this.#arrangements()).filter(([each]) => each !== key),
         );
 
         return this.#set(others, { installation: this.#installation() });
