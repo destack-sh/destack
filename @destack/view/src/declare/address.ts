@@ -62,6 +62,14 @@ export const ViewAddress = {
         return parsed.success ? parsed.data : undefined;
     },
 
+    /** Write the path of a view's page at its space's origin: its installation, view and path. */
+    path(parts: Pick<ViewAddressParts, "installation" | "view" | "path">): string {
+        const view = parts.view === undefined ? "" : `/${parts.view}`;
+        const path = parts.path === "/" ? "" : parts.path;
+
+        return `/${parts.installation}${view}${path}`;
+    },
+
     /** Write the URL of a view's page at its installation's origin. */
     url(parts: Pick<ViewAddressParts, "view" | "path">, origin: string): string {
         const view = parts.view === undefined ? "" : `/${parts.view}`;

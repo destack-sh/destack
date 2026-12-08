@@ -57,6 +57,13 @@ test("write a view's page at its origin", () => {
     ]).toEqual([`${origin}/board/task/42`, `${origin}/`]);
 });
 
+test("write a view's page at its space's origin", () => {
+    expect([
+        ViewAddress.path({ installation: "tasks", view: "board", path: "/task/42" }),
+        ViewAddress.path({ installation: "tasks", path: "/" }),
+    ]).toEqual(["/tasks/board/task/42", "/tasks"]);
+});
+
 test("write the path showing an object at Home's origin", () => {
     const task = ObjectReference.parse({
         packageId: "package-01996ab0-0000-7000-8000-000000000009",
