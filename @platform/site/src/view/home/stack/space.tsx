@@ -8,6 +8,7 @@ import pianoKeys from "@destack/icon/phosphor/piano-keys";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { Show, type JSX } from "@destack/view";
+import { Shell, ShellContent } from "@destack/ui/shell";
 import { AppRail } from "../figure/app";
 import { browserStyles } from "../figure/browser";
 import { TrafficLights } from "../../layout/window";
@@ -126,34 +127,23 @@ export function SpaceBrowser(properties: {
 /** Draw your space: its rail of apps, then the app shown. */
 export function Space(properties: { shown: App; isChanged: boolean; onShow: (app: App) => void }) {
     return (
-        <div {...style.attrs(styles.space)}>
+        <Shell>
             <AppRail open={properties.shown.name} apps={apps} onOpen={properties.onShow} />
             {/* mount the shown app once, updating whether it changed in place */}
-            <main {...style.attrs(styles.main)}>
+            <ShellContent xstyle={styles.content}>
                 <Show when={properties.shown} keyed>
                     {(app) => <app.view isChanged={properties.isChanged} />}
                 </Show>
-            </main>
-        </div>
+            </ShellContent>
+        </Shell>
     );
 }
 
 /** The space styles. */
 const styles = style.create({
-    space: {
-        display: "grid",
-        gridTemplateColumns: "auto minmax(0, 1fr)",
-        gridTemplateRows: "minmax(0, 1fr)",
-        inset: 0,
-        position: "absolute",
-    },
-    main: {
-        display: "grid",
-        gridColumn: "2",
-        // fade the app off the window's bottom edge, beside the rail running to it
+    // fade the app off the window's bottom edge, beside the rail running to it
+    content: {
         maskImage: "linear-gradient(to bottom, black calc(100% - 1rem), transparent)",
-        minHeight: 0,
-        minWidth: 0,
         // fade on the app's own layer, so the mask is never redrawn as the app scrolls
         willChange: "transform",
     },

@@ -24,7 +24,7 @@ export function AppRail<App extends { name: string; icon: IconDrawing }>(propert
     onOpen: (app: App) => void;
 }) {
     return (
-        <Rail aria-label="Apps" data-component="AppRail" xstyle={styles.rail}>
+        <Rail aria-label="Apps" data-component="AppRail">
             {/* space */}
             <RailHeader>
                 <RailItem aria-label="Your space" data-xray="Identity">
@@ -34,7 +34,7 @@ export function AppRail<App extends { name: string; icon: IconDrawing }>(propert
                 </RailItem>
             </RailHeader>
 
-            {/* home, then each app */}
+            {/* home, each app, then adding an app */}
             <RailContent>
                 <RailItem aria-label="Home" count={3}>
                     <Icon icon={house} />
@@ -49,13 +49,15 @@ export function AppRail<App extends { name: string; icon: IconDrawing }>(propert
                         <Icon icon={app.icon} />
                     </RailItem>
                 ))}
-            </RailContent>
 
-            {/* adding an app, then your account */}
-            <RailFooter>
+                {/* adding an app */}
                 <RailItem aria-label="Add an app">
                     <Icon icon={plus} />
                 </RailItem>
+            </RailContent>
+
+            {/* your account */}
+            <RailFooter>
                 <RailItem aria-label="Account">
                     <Avatar size="sm" color="cyan">
                         <AvatarFallback>F</AvatarFallback>
@@ -94,10 +96,6 @@ export function AppHeader(properties: { trail: readonly JSX.Element[]; children?
 
 /** The app shell styles. */
 const styles = style.create({
-    rail: {
-        display: "flex",
-        minHeight: 0,
-    },
     quiet: {
         color: color.mutedForeground,
         flexShrink: 0,

@@ -87,9 +87,11 @@ export const browserStyles = style.create({
     host: {
         color: color.foreground,
     },
+    // measure the space inside as its size container
     viewport: {
         gridColumn: "1 / -1",
         gridRow: "2",
+        containerType: "size",
         minHeight: 0,
         overflow: "clip",
         position: "relative",
