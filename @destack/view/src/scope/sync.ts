@@ -13,25 +13,28 @@ export interface ViewSync {
 
 /** Follow the connection of the view's replicas and the changes waiting for their homes. */
 export function useSync(): ViewSync {
-    // follow each distinct connection and count of the replicas the view opened
+    // follow each connection and count of the view's replicas, in the browser only
     const mount = useMount();
     const follow = <Value, Combined>(
         read: (replica: ObjectReplica) => Observable<Value>,
         combine: (values: readonly Value[]) => Combined,
     ): Accessor<Combined> =>
-        createMemo(() => {
-            // follow anew whenever the view opens or closes a replica
-            const stopping = new AbortController();
-            onCleanup(() => stopping.abort());
-            const { signal: ending, clients } = mount();
-            const signal = AbortSignal.any([stopping.signal, ending]);
-            const observed = new Set([...clients().values()].map(read));
+        createMemo<Combined>(
+            () => {
+                // follow anew whenever the view opens or closes a replica
+                const stopping = new AbortController();
+                onCleanup(() => stopping.abort());
+                const { signal: ending, clients } = mount();
+                const signal = AbortSignal.any([stopping.signal, ending]);
+                const observed = new Set([...clients().values()].map(read));
 
-            return Observable.latest(
-                [...observed].map((each) => each.watch(signal)),
-                combine,
-            );
-        });
+                return Observable.latest(
+                    [...observed].map((each) => each.watch(signal)),
+                    combine,
+                );
+            },
+            { ssrSource: "client", loadingValue: combine([]) },
+        );
 
     return {
         connection: follow(
