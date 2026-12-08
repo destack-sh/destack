@@ -250,12 +250,8 @@ export class PartitionObject {
             else if (url.pathname.startsWith(`${CloudflarePath.content}/`)) {
                 return await served.host.content(request);
             }
-            // answer the universe's own paths, else serve the space, keeping the socket of an upgrade its store accepts
+            // serve the space, keeping the socket of an upgrade its store accepts
             else {
-                const universal = await machine.serveUniverse(request);
-                if (universal !== undefined) {
-                    return universal;
-                }
                 const answer = await served.space.fetch(request);
                 const isAccepted =
                     WebSocketUpgrade.of(request) !== undefined && answer.headers.has(SOCKET_HEADER);

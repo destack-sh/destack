@@ -1,8 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { CLIENT_KEYS, SESSIONS } from "@destack/account/native";
-import { account, Account, endpoint } from "@destack/account/object";
+import { endpoint } from "@destack/account/object";
 import { present, schema } from "@destack/schema";
-import registryPackage from "@destack/registry/package";
 import { expect, test, refusal } from "@destack/test";
 import machinePackage from "../package.ts";
 import { Computer, MACHINE_KEYS, ROOT_KEYS } from "./computer.ts";
@@ -122,65 +121,6 @@ test("list checkouts across computers", async () => {
     const items = await client.checkout.findMany({ scope: relayed.machine.id });
     expect(items.map((item) => item.id)).toEqual([registered.id]);
 });
-
-test("forward npm clients by handle", async () => {
-    // enroll a computer of the owner, whose handle the universe's directory lists
-    const world = await TestComputer.world();
-    const computer = await TestComputer.open({ world });
-    const login = await computer.signIn(OWNER_EMAIL);
-    await computer.enroll(login, world.owner.account);
-    const universe = world.universe.storage.database;
-    const owner = await universe
-        .snapshot()
-        .read(account.table)
-        .findFirst({ where: { id: world.owner.account } });
-    const handle = present(owner, "the owner's account").handle;
-
-    // ask for a package below the owner's handle, its tarball, and one below a handle nobody holds, at the universe's registry
-    const registry = new URL((await computer.machine.registry()).url).pathname;
-    const ask = async (path: string, origin = world.universe.origin, below = registry) =>
-        answer(await computer.machine.serve(new Request(`${origin}${below}${path}`)));
-    const named = async (path: string) =>
-        answer(
-            await computer.machine.serveHost(
-                new Request(`https://universe.test${registry}${path}`),
-            ),
-        );
-
-    // forward to the owner's forge, refused as unreachable since no machine serves the home here
-    const { machine } = computer;
-    const home = Account.home(world.owner.account);
-    const mount = await machine.directory.package(home, registryPackage.id, machine.clock.now());
-    const unreachable = JSON.stringify({
-        defined: false,
-        code: "BAD_GATEWAY",
-        status: 502,
-        message: `could not reach the registry at '${mount}'`,
-        reason: "REGISTRY_UNREACHABLE",
-        domain: "@destack/machine",
-    });
-
-    // expect the forwarded asks refused at the forge's machine, and the universe's own refusals elsewhere
-    expect([
-        await ask(`@${handle}%2fnotes?write=true`),
-        await ask(`@${handle}/notes/-/notes-2026.10.0.tgz`),
-        await ask("@nobody%2fnotes"),
-        await named(`@${handle}%2fnotes`),
-        await ask(`@${handle}%2fnotes`, "http://127.0.0.1"),
-    ]).toEqual([
-        [502, unreachable],
-        [502, unreachable],
-        [404, ""],
-        [502, unreachable],
-        // leave the path to the machine at any other origin, as an app's own paths are its own
-        [404, ""],
-    ]);
-});
-
-/** Read an answer's status and its body. */
-async function answer(response: Response): Promise<[number, string]> {
-    return [response.status, await response.text()];
-}
 
 /** The label a change after the restart sets on the home's start installation. */
 const RESUMED = { resumed: "yes" };
@@ -329,14 +269,6 @@ test("serve a home's probes, schema and registries", async () => {
     const listed = NpmListing.parse(await atUniverse.json());
     const npm = UniverseOrigin.npm(universe.origin, await home.machine.universeId());
 
-    // ask for a public package at the mirror, without a token and with the machine's
-    const mirror = `${universe.origin}${below}npmjs`;
-    const anonymous = await home.browse(new Request(`${mirror}/zod`));
-    const authorized = await home.browse(
-        new Request(`${mirror}/zod`, { headers: { authorization: `Bearer ${registry.token}` } }),
-    );
-    const mirrored = NpmListing.parse(await authorized.json());
-
     // close the machine, then refuse to start the space again, as no stop would close it
     await home.close();
     const restarted = await refusal(home.machine.space(spaceId));
@@ -357,12 +289,6 @@ test("serve a home's probes, schema and registries", async () => {
         ],
         atMachine: atMachine.status,
         atStale: atStale.status,
-        anonymous: [anonymous.status, anonymous.headers.get("www-authenticate")],
-        authorized: [
-            authorized.status,
-            mirrored.name,
-            Object.values(mirrored.versions).map((each) => each.dist.tarball),
-        ],
         restarted,
     }).toEqual({
         probes: [
@@ -385,13 +311,6 @@ test("serve a home's probes, schema and registries", async () => {
         ],
         atMachine: 404,
         atStale: 404,
-        // refuse the anonymous caller, and point the machine's install at the mirror's tarballs
-        anonymous: [401, "Bearer"],
-        authorized: [
-            200,
-            "zod",
-            Object.keys(mirrored.versions).map((version) => `${mirror}/zod/-/zod-${version}.tgz`),
-        ],
         restarted: [
             "SERVICE_UNAVAILABLE",
             "SERVER_UNAVAILABLE",

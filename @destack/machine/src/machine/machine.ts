@@ -49,7 +49,6 @@ import {
 import { Release, packageObject, release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { RegistryError } from "@destack/registry/error";
-import { NPM_PREFIX_HEADER, NpmMirror } from "@destack/registry/npm";
 import type { Keyring } from "@destack/identity";
 import {
     CallError,
@@ -147,21 +146,6 @@ const MACHINE_CALL_MILLISECONDS = 60_000;
 
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
-
-/** The path of a public package below the universe's npm address, which its mirror answers. */
-const MIRROR_PATH = /^\/\.npm\/(universe-[^/]+)\/npmjs\/(.+)$/u;
-
-/** The path of a tarball below the mirror: its package and its file. */
-const MIRROR_TARBALL = /^(.+)\/-\/([^/]+\.tgz)$/u;
-
-/** The path of a handle's packages below the universe's origin and identifier. */
-const NPM_PATH = /^\/\.npm\/(universe-[^/]+)(\/@([^/%]+)(?:\/|%2[fF]).+)$/u;
-
-/** The path of destack.json's JSON Schema at the universe's origin. */
-const SCHEMA_PATH = "/schemas/destack.json";
-
-/** The package shipping destack.json's JSON Schema, and the schema's path in its build. */
-const SCHEMA_SOURCE = { name: "@destack/package", path: "schemas/destack.json" };
 
 /** The oldest Destack version whose releases a machine runs. */
 export const OLDEST_DESTACK = "2026.11.0";
@@ -288,8 +272,6 @@ export class Machine {
     readonly #types: Cache<Promise<readonly ObjectType[]>>;
     /** Its universe's identifier, read from the issuer's metadata once. */
     readonly #universeId = new Once<Identifier<"universe">>();
-    /** The mirror of public npm packages its universe's npm address answers. */
-    readonly #mirror: NpmMirror;
     /** The URL the machine answers at: a managed machine's declared origin, else its local one. */
     readonly endpoint: string;
     /** The origin the machine answers at: its endpoint, else its relayed name once renewed. */
@@ -384,12 +366,6 @@ export class Machine {
         this.import = options.import;
         this.memory = options.memory;
         this.distribution = options.distribution;
-        this.#mirror = new NpmMirror(
-            options.builds.cache,
-            (request, sent) => this.send(request, sent),
-            options.environment,
-        );
-
         // set where peers call the machine and how it verifies and reports
         this.endpoint = options.endpoint;
         this.#origin = options.endpoint;
@@ -872,12 +848,7 @@ export class Machine {
         const enrollment = await this.enrolled("resolving Destack packages");
         const npm = UniverseOrigin.npm(enrollment.universe.origin, await this.universeId());
 
-        // read the token its installs show the npm mirror
-        const send: Fetch = (request) => this.send(request);
-        const identity = this.identity.at(Machine.#issuer(enrollment), send);
-        const token = await identity.token(registryPackage.id, {});
-
-        return { url: `${npm}/`, scopes: [...new Set(scopes)], token };
+        return { url: `${npm}/`, scopes: [...new Set(scopes)] };
     }
 
     /** Read its universe's identifier from the issuer's metadata, once. */
@@ -1538,8 +1509,8 @@ export class Machine {
             return probed;
         }
 
-        // refuse while not serving, and answer the universe's own paths
-        const refused = this.#refusal(request) ?? (await this.serveUniverse(request));
+        // refuse while not serving
+        const refused = this.#refusal(request);
         if (refused !== undefined) {
             return refused;
         }
@@ -1557,125 +1528,12 @@ export class Machine {
         return relay === undefined ? this.#serve(routed, voucher) : relay.fetch(request);
     }
 
-    /** Answer the universe's own paths: npm clients to their forge, and destack.json's schema. */
-    async serveUniverse(request: Request): Promise<Response | undefined> {
-        // take a request at the universe's origin, leaving every other origin's paths to it
-        const url = new URL(request.url);
-        const [, id, path, handle] = NPM_PATH.exec(url.pathname) ?? [];
-        const [, mirrorId, mirrorPath] = MIRROR_PATH.exec(url.pathname) ?? [];
-        const isUniverse = url.origin === (await this.universe()).origin;
-        if (!isUniverse) {
-            return undefined;
-        }
-        // answer destack.json's schema from the bundled package declaring it
-        else if (url.pathname === SCHEMA_PATH) {
-            return await this.#schema();
-        }
-        // answer a public package from the npm mirror
-        else if (mirrorId !== undefined && mirrorPath !== undefined) {
-            return await this.#serveMirror(request, mirrorId, mirrorPath);
-        }
-        // leave every other path but npm's
-        else if (path === undefined || handle === undefined) {
-            return undefined;
-        }
-
-        // answer 404 for another universe's npm address, as a reset universe is a new registry
-        if (id !== (await this.universeId())) {
-            return new Response(null, { status: 404 });
-        }
-
-        // answer 404 for a handle no account holds, as npm clients expect
-        const account = await this.directory.account(handle);
-        if (account === undefined) {
-            return new Response(null, { status: 404 });
-        }
-
-        // forward it to the npm mount of the registry in the account's home, the caller's token staying on this origin
-        const home = Account.home(account);
-        const mount = await this.#registryUrl(home);
-        const target = `${mount}${registryPackage.mounts.npm.path}${path}${url.search}`;
-
-        // forward reads alone, as npm clients only read, keeping the universe's session cookie on this origin
-        if (request.method !== "GET" && request.method !== "HEAD") {
-            return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
-        }
-        const headers = new Headers(request.headers);
-        headers.delete("cookie");
-        headers.set(
-            NPM_PREFIX_HEADER,
-            new URL(UniverseOrigin.npm(url.origin, await this.universeId())).pathname,
-        );
-        const forwarded = new Request(target, { method: request.method, headers });
-
-        // refuse as a gateway does when the network cannot reach the forge's machine, rethrowing any other failure
-        return await this.send(forwarded).catch((cause: unknown) => {
-            if (!(cause instanceof TypeError)) {
-                throw cause;
-            }
-            const message = `could not reach the registry at '${mount}'`;
-
-            return CallError.response(
-                MachineError.of("REGISTRY_UNREACHABLE", message, { cause }),
-                this.environment.telemetry,
-            );
-        });
-    }
-
-    /** Answer a public package's listing or tarball from the npm mirror. */
-    async #serveMirror(request: Request, id: string, mirrorPath: string): Promise<Response> {
-        // answer 404 for another universe's npm address
-        const universeId = await this.universeId();
-        if (id !== universeId) {
-            return new Response(null, { status: 404 });
-        }
-        // refuse anything but reads
-        else if (request.method !== "GET" && request.method !== "HEAD") {
-            return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
-        }
-        // refuse a caller without a machine's token
-        else if ((await this.authenticate(request, registryPackage.id)) === undefined) {
-            return new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
-        }
-
-        // answer a tarball, else the package's listing
-        const path = decodeURIComponent(mirrorPath);
-        const [, name, file] = MIRROR_TARBALL.exec(path) ?? [];
-        const origin = new URL(request.url).origin;
-
-        return name !== undefined && file !== undefined
-            ? await this.#mirror.tarball(name, file)
-            : await this.#mirror.listing(path, `${UniverseOrigin.npm(origin, universeId)}/npmjs`);
-    }
-
-    /** Answer destack.json's JSON Schema from the package that declares it. */
-    async #schema(): Promise<Response> {
-        // answer the schema file of the distribution's release of that package
-        const found = present(
-            [...this.distribution.releases.values()].find(
-                (each) => each.package.name === SCHEMA_SOURCE.name,
-            ),
-            `the distribution's release of '${SCHEMA_SOURCE.name}'`,
-        );
-        const build = await this.builds.root(found.image);
-
-        return new Response(await build.load(SCHEMA_SOURCE.path), {
-            headers: { "content-type": "application/schema+json", "cache-control": "no-cache" },
-        });
-    }
-
     /** Serve a request at a host the machine takes: an installation origin or a route's host. */
     async serveHost(request: Request): Promise<Response> {
         // refuse before the machine enrolls and while it is paused
         const refused = this.#refusal(request);
         if (refused !== undefined) {
             return refused;
-        }
-
-        // answer the universe's own paths, whose encoded package names no route's path takes
-        const sent = await this.serveUniverse(request);
-        if (sent !== undefined) {
-            return sent;
         }
 
         // find the space of the name, refusing one not placed yet
