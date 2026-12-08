@@ -759,7 +759,7 @@ export class Simulation {
                 observedTimestamp: at,
                 severityNumber: SeverityNumber.WARN,
                 body: stall(),
-                attributes: this.#inFlight(),
+                attributes: this.inFlight(),
             });
         }, STALL_TIMEOUT);
 
@@ -767,8 +767,8 @@ export class Simulation {
         signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
     }
 
-    /** List the work in flight and the running spans, as a stall or a failure records them. */
-    #inFlight(): Record<string, string[]> {
+    /** List the pending work and the running spans, as a stall or a failure records them. */
+    inFlight(): Record<string, string[]> {
         return {
             [`${SIMULATION_SCOPE}.pending`]: this.scheduler.pending(),
             [`${SIMULATION_SCOPE}.running`]: this.telemetry.running(),
@@ -961,7 +961,7 @@ export class Simulation {
                 observedTimestamp: at,
                 severityNumber: SeverityNumber.ERROR,
                 exception: error,
-                attributes: this.#inFlight(),
+                attributes: this.inFlight(),
             });
 
             // fail the clock's waits, the idle waits and the jump with the loop, keeping the failure
