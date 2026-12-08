@@ -1,5 +1,5 @@
 import { blobTable, sql } from "@destack/db";
-import { testSimulation, testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 import { present, Uuid, nth } from "@destack/schema";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,6 @@ import { runR2 } from "../../tests/cloudflare/local.ts";
 import { connectBunSqlite } from "@destack/db/bun";
 import { part, upload } from "../catalogue/stack/db.ts";
 import { CatalogueStorage } from "../catalogue/storage.ts";
-import { Simulation } from "@destack/environment/simulation";
 import { UPLOAD_RETENTION } from "../catalogue/multipart.ts";
 import { exerciseMultipart } from "../../tests/scenario/multipart.ts";
 
@@ -27,7 +26,7 @@ import { exerciseMultipart } from "../../tests/scenario/multipart.ts";
 const STRESS_FILES = 25;
 
 test("put read and delete files", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-stress-");
     await using bucket = await LocalBucket.open(directory, "space-test", world);
@@ -60,7 +59,7 @@ test("put read and delete files", async () => {
 });
 
 test("retain across reopen", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-reopen-");
     // refuse creating a bucket without the scope it belongs to
@@ -102,7 +101,7 @@ test("retain across reopen", async () => {
 
 test("recover after termination", async () => {
     // start a child that commits a file, then stalls inside a second upload
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-crash-");
     const module = new URL("./index.ts", import.meta.url).href;
@@ -159,7 +158,7 @@ test("recover after termination", async () => {
 
 test("close after consuming", async () => {
     // write a two-chunk file, and read it whole in one open and cancel its body in the next
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-close-");
     const written = new Uint8Array(128 * 1024).map((_, index) => index % 251);
@@ -181,7 +180,7 @@ test("close after consuming", async () => {
 });
 
 test("prune abandoned files", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-recovery-");
     let uploadId: string;
@@ -221,7 +220,7 @@ test("prune abandoned files", async () => {
 });
 
 test("report reclamation failures", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-collect-");
     await using bucket = await LocalBucket.open(directory, "space-test", world);
@@ -255,7 +254,7 @@ test("report reclamation failures", async () => {
 });
 
 test("share copied contents", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-copy-");
     await using bucket = await LocalBucket.open(directory, "space-test", world);
@@ -315,7 +314,7 @@ test("share copied contents", async () => {
 });
 
 test("record storage classes", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-class-");
     await using bucket = await LocalBucket.open(directory, "space-test", world);
@@ -339,7 +338,7 @@ test("record storage classes", async () => {
 });
 
 test("encrypt under customer keys", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-customer-");
     await using bucket = await LocalBucket.open(directory, "space-test", world);
@@ -422,7 +421,7 @@ function digestOf(text: string): string {
 }
 
 test("count published bytes", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-bytes-");
     // publish two files, replace one and delete the other
@@ -443,7 +442,7 @@ test("count published bytes", async () => {
 });
 
 test("enforce object locks", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-lock-");
     // lock a file for a moment beside an unlocked one
@@ -487,7 +486,7 @@ test("enforce object locks", async () => {
 });
 
 test("share between processes", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-shared-");
     // write a file, then open the bucket in a second process writing its own and reading this one
@@ -545,7 +544,7 @@ test("share between processes", async () => {
 });
 
 test("clone plain files", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-clone-");
     await using bucket = await LocalBucket.open(join(directory, "bucket"), "space-test", world);
@@ -602,7 +601,7 @@ const cases = [
 ];
 
 test.each(cases)("$name through local and R2 buckets", async ({ run }) => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-");
     await using local = await LocalBucket.open(join(directory, "local"), "space-test", world);
@@ -615,7 +614,7 @@ test("count R2 operations", async () => {
 });
 
 test("resume multipart uploads", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("multipart-restart-");
     let uploadId: string;
@@ -674,7 +673,7 @@ test("resume multipart uploads", async () => {
 });
 
 test("reject undersized completions", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("multipart-abort-");
     {
@@ -726,7 +725,7 @@ test("reject undersized completions", async () => {
 });
 
 test("reclaim expired uploads", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("multipart-expire-");
     {
@@ -762,7 +761,7 @@ test("reclaim expired uploads", async () => {
 });
 
 test("read across parts", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("multipart-segments-");
     await using bucket = await LocalBucket.open(directory, "space-test", world);
@@ -805,7 +804,7 @@ test("read across parts", async () => {
 });
 
 test("list and copy parts", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("multipart-list-");
     await using bucket = await LocalBucket.open(directory, "space-test", world);
@@ -873,11 +872,7 @@ test("list and copy parts", async () => {
 
 test("expire uploads after a week", async () => {
     // start an upload with a part
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: Date.parse("2026-10-01T00:00:00Z"),
-    });
+    const simulation = testSimulation({ seed: 1, start: Date.parse("2026-10-01T00:00:00Z") });
     const { clock } = simulation;
     const world = simulation.environment("bucket");
     const directory = await world.files.makeTemporaryDirectory("multipart-expiry-");
@@ -919,7 +914,7 @@ async function uploadsOf(bucket: LocalBucket): Promise<[number, number]> {
 }
 
 test("publish identical files", async () => {
-    await using simulation = testSimulation();
+    const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("multipart-");
     await using local = await LocalBucket.open(join(directory, "local"), "space-test", world);

@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { S3Client } from "@aws-sdk/client-s3";
 import { LocalBucket } from "../../bun/index.ts";
 import { S3Server } from "../server.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The credentials the test server accepts. */
 export const CREDENTIALS = { accessKeyId: "AKIDLOCAL", secretAccessKey: "local-secret" };
@@ -61,11 +61,7 @@ export class TestS3 implements AsyncDisposable {
         // start the world at the host's time, disposing it and every opened bucket if an open fails
         await using opening = new AsyncDisposableStack();
         const simulation = opening.use(
-            new Simulation({
-                ...testSimulationOptions(),
-                seed: 1,
-                start: Clock.system.now() + offset,
-            }),
+            testSimulation({ seed: 1, start: Clock.system.now() + offset }),
         );
         const environment = simulation.environment("host");
         const directory = await environment.files.makeTemporaryDirectory("s3-");
