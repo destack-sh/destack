@@ -15,44 +15,26 @@ function digestOf(seed: number): Digest {
     return Digest.parse(bytes.toHex());
 }
 
-test("find linked table files", () => {
-    // write a thousand files in shuffled order, with multibyte paths
+test("find files by digest", () => {
+    // write a thousand files in shuffled order
     const placed: BuildLayerFile[] = Array.from({ length: 1000 }, (_, index) => ({
         digest: digestOf(index),
         size: index * 13,
-        addressing: "path",
-        path: `build-${String(index % 7)}/src/ünïcode/${String(index)}.js`,
     }));
     const shuffled = placed.toSorted((left, right) => (left.size % 97) - (right.size % 97));
-    const files = new BuildLayerTable(BuildLayerTable.encode(shuffled), "path");
+    const bytes = BuildLayerTable.encode(shuffled);
+    const files = new BuildLayerTable(bytes);
 
-    // expect each file's path and size back, and nothing for digests outside the table
-    const found = placed.map((file) => files.find(file.digest));
-    const outside = [1000, 1001, 1002].map((seed) => files.find(digestOf(seed)));
-    expect({ found, outside }).toEqual({
-        found: placed,
-        outside: [undefined, undefined, undefined],
-    });
-});
-
-test("find files by digest", () => {
-    // write a table of three files found by their digests
-    const placed: BuildLayerFile[] = [0, 1, 2].map((seed) => ({
-        digest: digestOf(seed),
-        size: seed + 1,
-        addressing: "digest",
-    }));
-    const bytes = BuildLayerTable.encode(placed);
-    const files = new BuildLayerTable(bytes, "digest");
-
-    // expect the count and the rows alone, and each file by its digest
+    // expect the count and the rows alone, each file back, and none outside the table or in an empty one
     expect({
         bytes: bytes.byteLength,
         found: placed.map((file) => files.find(file.digest)),
-        empty: new BuildLayerTable(new Uint8Array(), "path").find(digestOf(0)),
+        outside: [1000, 1001].map((seed) => files.find(digestOf(seed))),
+        empty: new BuildLayerTable(new Uint8Array()).find(digestOf(0)),
     }).toEqual({
-        bytes: 4 + 3 * 40,
+        bytes: 4 + 1000 * 36,
         found: placed,
+        outside: [undefined, undefined],
         empty: undefined,
     });
 });
