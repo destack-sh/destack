@@ -15,7 +15,7 @@ import type { TestPerson } from "@destack/account/test";
 import { SimulatedClock } from "@destack/environment/simulation";
 import type { TestCaller } from "@destack/object/test";
 import { type BuildReader, PackageVersion } from "@destack/package";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import type { Identifier } from "@destack/schema";
 import { Binding } from "@destack/installation/object";
 import { type Call, RequestId } from "@destack/sync";
