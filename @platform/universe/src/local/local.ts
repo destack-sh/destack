@@ -916,9 +916,14 @@ export class LocalUniverse {
 
     /** Start this computer's machine on loopback against the universe, until it answers. */
     async #startMachine(): Promise<LocalProcess> {
-        // run the checkout's program as its machine against the universe, printing its lines
+        // stop a machine a client started on the stage's directory, which outlives a stage that stopped hard
         const { environment } = this;
         const { home } = this.stage;
+        if ((await Device.inspect(home.directory, environment)).kind === "running") {
+            await new MachineProcess(home.directory, environment).stop();
+        }
+
+        // run the checkout's program as its machine against the universe, printing its lines
         const inherited = INHERITED.flatMap((variable) => {
             const value = environment.process.variables[variable];
 
