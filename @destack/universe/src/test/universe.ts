@@ -281,7 +281,7 @@ export class TestUniverse implements AsyncDisposable {
         const directory = await environment.files.makeTemporaryDirectory("test-universe-");
         opening.defer(() => environment.files.remove(directory, { recursive: true }));
         const images = distribution.map((release) => release.image);
-        await store.writeLayer(images, [], ["bun"], directory, "linked");
+        await store.writeLayer(images, [], directory, "linked");
 
         return { distribution, layer: await BuildLayer.open(directory, environment) };
     }
