@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { dirname } from "node:path";
 import type {} from "@destack/package/import-meta";
 import { OtlpExport, OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryScope } from "@destack/telemetry";
@@ -12,6 +12,7 @@ import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 import { afterAll, afterEach, inject, onTestFinished, TestRunner } from "vitest";
 import { type JsonValue, present } from "@destack/schema";
 import { TEST_TIERS } from "../config/tier.ts";
+import { tracePath } from "../config/trace.ts";
 import { TRACE_VARIABLE } from "../config/variable.ts";
 import { testHost } from "../host/index.ts";
 
@@ -20,9 +21,6 @@ export const SEED = 1;
 
 /** The moment a test's own world starts at unless it names another: 2026-10-01T00:00:00Z. */
 export const TEST_START = Date.UTC(2026, 9, 1);
-
-/** The directory below the package a failed test's world writes its trace to. */
-const TRACE_DIRECTORY = ".destack/test/trace";
 
 /** The label a restored world splits its image's seed by. */
 const RESTORE_LABEL = "copy";
@@ -125,6 +123,13 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
     // leave a concurrent test's world to its own disposal, as Vitest's current test may be a neighbour
     else if (current.concurrent !== true) {
         onTestFinished(dispose);
+
+        // trace a failed test before the disposal, which a hung world does not finish
+        onTestFinished(async ({ task }) => {
+            if (task.result?.state === "fail") {
+                await traceFailure(simulation, task.name, task.meta.worlds?.length ?? 0);
+            }
+        });
     }
 
     return simulation;
@@ -201,6 +206,19 @@ async function summarize(
     meta.worlds = [...(meta.worlds ?? []), summary];
 }
 
+/** Write a failed test's trace with its world's work in flight, answering the file. */
+export async function traceFailure(
+    simulation: Simulation,
+    test: string,
+    index: number,
+): Promise<string> {
+    // record the pending work and the running spans, which show what a hung world waits on
+    const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
+    scope.log.warn("destack.test.failed", simulation.inFlight());
+
+    return await writeTrace(simulation.telemetry, test, index);
+}
+
 /** Write a world's spans and logs as OTLP/JSON lines, answering the file. */
 export async function writeTrace(
     telemetry: SimulatedTelemetry,
@@ -218,13 +236,10 @@ export async function writeTrace(
 
 /** Write a file into the trace directory under a name made safe for paths, returning its path. */
 async function writeTraceFile(name: string, text: string): Promise<string> {
-    // make the file's name safe for paths, inside the trace directory
+    // write it at its path in the trace directory, making the directory first
     const { files, process } = testHost();
-    const directory = join(process.workingDirectory, TRACE_DIRECTORY);
-    const path = join(directory, name.toLowerCase().replaceAll(/[^a-z0-9.]+/gu, "-"));
-
-    // write it, making the directory first
-    await files.mkdir(directory, { recursive: true });
+    const path = tracePath(process.workingDirectory, name);
+    await files.mkdir(dirname(path), { recursive: true });
     await files.writeTextFile(path, text);
 
     return path;
