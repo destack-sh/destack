@@ -25,6 +25,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
 
     "custody seal": Command.load(deployment, "sealCustody"),
 
+    "site export": Command.load(site, "exportSite"),
     "site deploy": Command.load(site, "deploySite"),
 
     "local serve": Command.load(local, "serveLocal"),
