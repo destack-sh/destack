@@ -256,12 +256,12 @@ export class Universe implements AsyncDisposable {
                     return await present(options.layer.build(image.root), `build ${image.root}`);
                 }
 
-                // find the forge in the home of the package's publisher, refusing a package none claims
+                // find the forge in the home of the package's publisher, refusing an unclaimed package
                 const owner = await directory.owner(packageObject, packageId);
                 if (owner === undefined) {
                     throw RegistryError.of(
                         "PUBLISHER_NOT_FOUND",
-                        `package '${packageId}' not found: no account claims it`,
+                        `publisher of package '${packageId}' not found`,
                     );
                 }
                 const home = Account.home(owner);
