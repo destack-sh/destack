@@ -1185,6 +1185,80 @@ test("refuse a newer builtin", async () => {
     });
 });
 
+test("apply a revision once across restarts shipping other builtins", async () => {
+    // link boxes at 2026.10.0, with a newer and an older release in the machine's layer
+    const { crypto } = testHost();
+    const boxes = PackageVersion.parse({
+        id: "package-01996ab0-0000-7000-8000-0000000000e2",
+        name: "@example/boxes",
+        version: "2026.10.0",
+    });
+    const builtin = (version: string) =>
+        MemoryBuild.of({ ...boxes, version }, [], crypto, { role: "builtin" });
+    const linked = await builtin("2026.10.0");
+    const newerBoxes = await builtin("2026.11.0");
+    const olderBoxes = await builtin("2026.9.0");
+    const fixture = await TestSpace.open({ builtins: [newerBoxes, olderBoxes, linked] });
+    const { database } = fixture;
+    await serveControllers(fixture);
+
+    // deploy notes requiring that release of boxes
+    const requires = { [boxes.name]: "2026.10.0" };
+    const notes = await installNotes(
+        fixture,
+        ids.notes,
+        await notesBuild([main], fixture.environment.crypto, {}, ["main"], requires),
+    );
+    await fixture.simulation.idle();
+
+    // read what deploy applied and the deployments it runs, as each restart leaves them
+    const applied = async () => {
+        const installed = await readInstalled(database, notes.id);
+
+        return {
+            builtins: installed.inputs?.image.builtins,
+            boxes: fixture.machine.distribution.builtins.get(boxes.id)?.image,
+            synced: Object.values(causeOf(installation, installed)),
+            deployments: (await deployments(fixture)).map((entry) => [entry.id, entry.status]),
+        };
+    };
+    const first = await applied();
+
+    // ship the same boxes, then a newer one, then an older one, whose restart reports the refusal
+    const restart = async (shipped: BuildReader) => {
+        await fixture.simulation.sleep(1);
+        const refused = await TestSpace.refusals(fixture.restart({ builtins: [shipped] }));
+        await fixture.simulation.idle();
+
+        return { ...(await applied()), refused };
+    };
+    const same = await restart(linked);
+    const newer = await restart(newerBoxes);
+    const older = await restart(olderBoxes);
+
+    // keep the applied revision and its deployments, record a linked builtin's image, and refuse an older one
+    const message =
+        "cannot deploy '@example/notes@2026.9.0': needs @example/boxes 2026.10.0 or newer, and this machine runs 2026.9.0";
+    expect({
+        first: [first.builtins, first.synced],
+        same,
+        newer: [newer.builtins, newer.synced, newer.deployments, newer.refused],
+        older: [older.builtins, older.synced, older.deployments, older.refused],
+        isMoved: newer.boxes !== first.boxes && older.boxes !== newer.boxes,
+    }).toEqual({
+        first: [{ [boxes.name]: first.boxes }, [null, ""]],
+        same: { ...first, refused: [] },
+        newer: [{ [boxes.name]: newer.boxes }, [null, ""], first.deployments, []],
+        older: [
+            { [boxes.name]: newer.boxes },
+            refusedWith("RELEASE_BLOCKED", message),
+            first.deployments,
+            [["PRECONDITION_FAILED", "RELEASE_BLOCKED", message]],
+        ],
+        isMoved: true,
+    });
+});
+
 /** Declare the notes package with some objects and mounts, as the object package describes it. */
 function declaring(objects: object, mounts: object): Declaration {
     return {
