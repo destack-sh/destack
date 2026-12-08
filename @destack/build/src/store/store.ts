@@ -1158,9 +1158,10 @@ export class BuildStore<
             return;
         }
 
-        // require the subject and blobs
+        // require the subject and blobs, storing those of the layer, which the next layer may lack
         await this.head(subject);
         await this.#requireStored(subject, files);
+        await this.#copyUpFiles(files.map((file) => file.digest));
 
         // record the attachments in one transaction, which splits a long insert, keeping those another writer recorded the same
         await this.database.transaction(async (transaction) => {
@@ -1566,6 +1567,32 @@ export class BuildStore<
         return this.scope.span("destack.build.copy_up", {}, () => this.#copyUp(roots));
     }
 
+    /** Store the files the store has only through the layer, each read as its pack reaches it. */
+    async #copyUpFiles(digests: readonly Digest[]): Promise<void> {
+        // find the layered files without a pack
+        const layered = digests.filter((digest) => this.layer.size(digest) !== undefined);
+        const placements = await this.blobs.placements(layered);
+        const packed = new Set(placements.map(({ digest }) => digest));
+        const copied = [...new Set(layered)].filter((digest) => !packed.has(digest));
+
+        // store them from the layer
+        await this.blobs.put(
+            copied.map((digest) => ({
+                digest,
+                size: present(this.layer.size(digest), `the layered blob ${digest}`),
+                open: async () => {
+                    const bytes = await present(
+                        this.layer.read(digest),
+                        `the layered blob ${digest}`,
+                    );
+
+                    return BuildStore.#chunks(bytes);
+                },
+            })),
+            this.#lease,
+        );
+    }
+
     /** Store the layered objects of the roots the store lacks, trusted as the host's own. */
     async #copyUp(roots: readonly Pick<BuildObject, "kind" | "digest">[]): Promise<void> {
         // copy nothing without a layer
@@ -1597,39 +1624,19 @@ export class BuildStore<
                 ? this.layer.size(object.digest) !== undefined
                 : this.layer.head(object.digest) !== undefined,
         );
-        const files = layered
-            .filter((object) => object.kind === "file")
-            .map((object) => object.digest);
-        const packed = new Set((await this.blobs.placements(files)).map(({ digest }) => digest));
         const records = layered
             .filter((object) => object.kind !== "file")
             .map((object) => object.digest);
         const rows = await this.#complete(records, isNull(buildManifest.layer));
-        const copied = layered.filter((object) =>
-            object.kind === "file" ? !packed.has(object.digest) : !rows.has(object.digest),
-        );
 
-        // store the files from the layer, each read as its pack reaches it
-        await this.blobs.put(
-            copied
-                .filter((object) => object.kind === "file")
-                .map(({ digest }) => ({
-                    digest,
-                    size: present(this.layer.size(digest), `the layered blob ${digest}`),
-                    open: async () => {
-                        const bytes = await present(
-                            this.layer.read(digest),
-                            `the layered blob ${digest}`,
-                        );
-
-                        return BuildStore.#chunks(bytes);
-                    },
-                })),
-            this.#lease,
-        );
+        // store the files from the layer
+        const files = layered.filter((object) => object.kind === "file");
+        await this.#copyUpFiles(files.map((object) => object.digest));
 
         // record the manifests and images from the layer, trusted as the host's own
-        const recorded = copied.filter((object) => object.kind !== "file");
+        const recorded = layered.filter(
+            (object) => object.kind !== "file" && !rows.has(object.digest),
+        );
         await this.#pack(this.#readLayered(recorded), "trust");
     }
 
