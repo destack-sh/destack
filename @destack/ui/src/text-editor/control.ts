@@ -9,6 +9,7 @@ import {
     TextRange,
     TextState,
 } from "@destack/object";
+import { TaskGroup } from "@destack/environment";
 import { Markdown } from "@destack/object/markdown";
 import { canonicalize, nth, present, schema } from "@destack/schema";
 import type { Direction } from "@destack/locale";
@@ -132,14 +133,9 @@ export class TextEditorControl {
         });
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
-        void (async () => {
-            for await (const rope of text.watch(stopping.signal)) {
+        TaskGroup.detached(stopping.signal).run(async (signal) => {
+            for await (const rope of text.watch(signal)) {
                 setChanged(rope);
-            }
-        })().catch((error: unknown) => {
-            // report failures
-            if (error !== stopping.signal.reason) {
-                globalThis.reportError(error);
             }
         });
         this.rope = createMemo(() => {
