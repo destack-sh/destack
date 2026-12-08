@@ -318,7 +318,7 @@ export class TestFollower {
         this.#resources = resources;
         this.#settle = settle;
         this.#running = client.$run(this.#stopping.signal);
-        this.#values = client.presence.findMany().subscribe().watch(this.#stopping.signal);
+        this.#values = client.presence.findMany().watch(this.#stopping.signal);
     }
 
     /** Read the rows once they differ from the rows read last, under the simulation. */
