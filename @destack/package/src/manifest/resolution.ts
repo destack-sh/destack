@@ -260,16 +260,28 @@ export class ModuleResolution {
         entry: string,
         load: (url: string) => Promise<string | undefined>,
     ): Promise<PageLinks> {
-        // reach each module of the image the entry imports, statically or on demand
+        // parse each module the entry imports, statically or on demand, in parallel per import depth
         const reached = new Map<string, ModuleImports>();
-        const pending = [entry];
-        for (let index = 0; index < pending.length; index += 1) {
-            const url = present(pending[index], `module ${index}`);
-            const imported = reached.has(url) ? undefined : await this.#parse(url, load);
-            if (imported !== undefined) {
-                reached.set(url, imported);
-                pending.push(...imported.statics, ...imported.dynamics);
+        const seen = new Set([entry]);
+        let depth = [entry];
+        while (depth.length > 0) {
+            const parsed = await Promise.all(
+                depth.map(async (url) => [url, await this.#parse(url, load)] as const),
+            );
+            const next: string[] = [];
+            for (const [url, imported] of parsed) {
+                // keep a parsed module, and queue each import not seen before
+                if (imported !== undefined) {
+                    reached.set(url, imported);
+                    for (const each of [...imported.statics, ...imported.dynamics]) {
+                        if (!seen.has(each)) {
+                            seen.add(each);
+                            next.push(each);
+                        }
+                    }
+                }
             }
+            depth = next;
         }
 
         // preload the modules a chain of static imports reaches from the entry
