@@ -31,8 +31,8 @@ export const VISIBILITIES = ["public", "unlisted", "private"] as const;
 /** Who can read a package or a repository, and whether a package is listed to them. */
 export type Visibility = (typeof VISIBILITIES)[number];
 
-/** A pushed image checked for its release, before the release's transaction. */
-export const Candidate = schema.object({
+/** The fields of a pushed image checked for its release. */
+const candidateFields = {
     /** The digest of the image. */
     image: Digest,
     /** The commit its root compiled. */
@@ -54,7 +54,11 @@ export const Candidate = schema.object({
         icon: true,
         color: true,
     }).nullable(),
-});
+};
+/** The schema of a pushed image checked for its release. */
+export interface CandidateSchema extends schema.Object<typeof candidateFields> {}
+/** A pushed image checked for its release, before the release's transaction. */
+export const Candidate: CandidateSchema = schema.object(candidateFields);
 /** A pushed image checked for its release, before the release's transaction. */
 export type Candidate = schema.Infer<typeof Candidate>;
 
