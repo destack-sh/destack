@@ -166,13 +166,22 @@ export class ViewServer {
         const stream = provideRequestEvent(event, () =>
             renderToStream(() => page.render(mounted, root), {
                 // report each render error and send the page a declared one
-                onError: (error: unknown) => {
-                    // keep the first and report each
-                    failure ??= { error };
-                    globalThis.reportError(error);
+                onError: (error: unknown, site) => {
+                    // describe a value that does not serialize, and keep the first error
+                    const met = site.handling === "serialize" ? this.#describe(error) : error;
+                    failure ??= { error: met };
+
+                    // record a refusal for the caller at info
+                    if (Failure.isRefusal(met) && Failure.isExposed(met)) {
+                        instruments.captureException(met, { level: "info" });
+                    }
+                    // report every other failure
+                    else {
+                        globalThis.reportError(met);
+                    }
 
                     // send a declared failure to the page and mask the rest
-                    return Failure.isDeclared(error) ? error : undefined;
+                    return Failure.isDeclared(met) ? met : undefined;
                 },
                 onHead: () => {
                     throw ViewError.of(
@@ -309,6 +318,25 @@ export class ViewServer {
             await opened.disposeAsync();
             throw error;
         }
+    }
+
+    /** Describe a value's failure to serialize for the page by the value's type. */
+    #describe(error: unknown): unknown {
+        // leave a failure that carries no value as it is
+        if (!(error instanceof Error && "value" in error)) {
+            return error;
+        }
+
+        // read the type as the value's class, else as its primitive type
+        const { value } = error;
+        const isObject = typeof value === "object" && value !== null;
+        const type = isObject ? value.constructor.name : typeof value;
+        const { name } = this.page.view;
+
+        return new TypeError(
+            `render of view '${name}' is invalid: a value of type ${type} does not serialize for its page`,
+            { cause: error },
+        );
     }
 
     /** Load the view's pages module once. */
