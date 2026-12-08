@@ -2,7 +2,7 @@ import { Catalog } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
 import { AccountError } from "@destack/account/error";
 import { Failure, HTTP_DOMAIN } from "@destack/error";
-import { OriginPath, PackageId, PackageVersion, Sandbox } from "@destack/package";
+import { OriginPath, PackageId, PackageModule, PackageVersion, Sandbox } from "@destack/package";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
@@ -1467,8 +1467,17 @@ export class InstallationOriginServer {
             return await this.#developmentFile(request, url, found, policy);
         }
 
+        // serve the release's package module beside its bundle's files, revalidated as releases change
+        if (pathname === `${OriginPath.chunk}/${PackageModule.path}`) {
+            const file = await reader.file(PackageModule.path);
+
+            return this.#file(request, file, () => reader.load(file.path), {
+                "cache-control": "no-cache",
+                "permissions-policy": policy,
+            });
+        }
         // serve a bundle's file
-        if (pathname.startsWith(`${OriginPath.chunk}/`)) {
+        else if (pathname.startsWith(`${OriginPath.chunk}/`)) {
             const path = pathname.slice(`${OriginPath.chunk}/`.length);
             const { file, load } = await this.#describe(page.image, path);
 
