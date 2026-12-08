@@ -2,13 +2,13 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { type Channel, channelHub } from "../channel/index.ts";
 import { Tracker, TRACKER_CHANNEL, type TrackerEvent, type TrackerMessage } from "./tracker.ts";
 import { Simulation } from "@destack/environment/simulation";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The heartbeat interval of the test trackers, in milliseconds of their clocks. */
 const HEARTBEAT = 5;
 
 test("replicate tracked owners", async () => {
-    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: 0 });
+    const simulation = testSimulation({ seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);
     const west = open(join(TRACKER_CHANNEL), simulation);
@@ -39,7 +39,7 @@ test("replicate tracked owners", async () => {
 });
 
 test("hand over and expire instances", async () => {
-    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: 0 });
+    const simulation = testSimulation({ seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);
     east.track("alice");
@@ -76,7 +76,7 @@ test("hand over and expire instances", async () => {
 });
 
 test("count unknown instances briefly", async () => {
-    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: 0 });
+    const simulation = testSimulation({ seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);
     const west = open(join(TRACKER_CHANNEL), simulation);
@@ -103,7 +103,7 @@ test("count unknown instances briefly", async () => {
 });
 
 test("broadcast with the sender", async () => {
-    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: 0 });
+    const simulation = testSimulation({ seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);
     const west = open(join(TRACKER_CHANNEL), simulation);
@@ -136,7 +136,7 @@ test("broadcast with the sender", async () => {
 });
 
 test("skip echoed messages", async () => {
-    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: 0 });
+    const simulation = testSimulation({ seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);
     const echo = join(TRACKER_CHANNEL);
@@ -155,7 +155,7 @@ test("skip echoed messages", async () => {
 });
 
 test("announce and expire marks", async () => {
-    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: 0 });
+    const simulation = testSimulation({ seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);
     const west = open(join(TRACKER_CHANNEL), simulation);

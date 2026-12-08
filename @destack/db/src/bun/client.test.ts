@@ -1,6 +1,5 @@
-import { TEST_START, testSimulation, testSimulationOptions } from "@destack/test/world";
+import { TEST_START, testSimulation } from "@destack/test/world";
 import { join } from "node:path";
-import { Simulation } from "@destack/environment/simulation";
 import { expect, testOn } from "@destack/test";
 import { text } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";
@@ -20,12 +19,8 @@ onSqlite(
     "serialize two worlds' writes to one file in the process, the second once the first commits",
     async () => {
         // open one file from two worlds, each on its own clock
-        await using first = testSimulation();
-        await using second = new Simulation({
-            ...testSimulationOptions(),
-            seed: 2,
-            start: TEST_START,
-        });
+        const first = testSimulation();
+        const second = testSimulation({ seed: 2, start: TEST_START });
         const { files } = first.environment("first");
         const directory = await files.makeTemporaryDirectory("destack-sqlite-worlds-");
         const path = join(directory, "database.db");

@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulationOptions, testSimulation } from "@destack/test/world";
 import { Simulation } from "@destack/environment/simulation";
 import { testHost } from "@destack/test/host";
 import { integer, text } from "../table/column.ts";
@@ -20,7 +20,7 @@ const tally = defineTable("image_tally", {
 
 /** Open a fresh world, disposed once the test finishes. */
 function world(): Simulation {
-    const simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    const simulation = testSimulation({ seed: 1, start: START });
     onTestFinished(() => simulation[Symbol.asyncDispose]());
 
     return simulation;
