@@ -6,7 +6,7 @@ import { t } from "@destack/locale";
 export const start = defineView({
     name: "start",
     title: t`Start`,
-    categories: ["home"],
+    categories: ["main", "home"],
     objects: [space],
     component: () => import("./start.tsx"),
 });
