@@ -79,6 +79,12 @@ const HANG_GRACE = 10_000;
 /** How often the hang limits are checked outside the workers, in milliseconds. */
 const HANG_INTERVAL = 1_000;
 
+/** How long a hung run's workers are measured, past the one second `ps` resolves on Linux. */
+const USAGE_INTERVAL = 3_000;
+
+/** The seconds in a day. */
+const SECONDS_PER_DAY = 86_400;
+
 /** A watchdog on each test file's hang limit, run outside the worker that a hang blocks. */
 class Watchdog {
     /** The run's clock and process, which a hang ends. */
@@ -189,6 +195,9 @@ class Watchdog {
             return;
         }
 
+        // stop following files, as the run ends with this one
+        this.#running.clear();
+
         // measure the stall
         const stalled = `no progress for ${now - hung.at} ms, past its ${hung.limit} ms limit`;
         const { test } = hung;
@@ -208,9 +217,47 @@ class Watchdog {
             );
         }
 
-        // end the workers
+        // say whether each worker spins or waits, then end them
+        process.stderr.writeSync(`${await this.#usage()}\n`);
         await process.run(["pkill", "-KILL", "-P", String(process.id)]);
         process.exit(1);
+    }
+
+    /** Describe the CPU each worker used lately: all when it spins, none when it waits. */
+    async #usage(): Promise<string> {
+        // read the workers' CPU time twice, an interval apart
+        const { clock } = this.#environment;
+        const before = await this.#workerTimes();
+        await clock.sleep(USAGE_INTERVAL);
+        const after = await this.#workerTimes();
+
+        // describe each worker that ran through both readings
+        const used = [...after].flatMap(([id, seconds]) => {
+            const earlier = before.get(id);
+
+            return earlier === undefined ? [] : [`worker ${id} used ${seconds - earlier} s`];
+        });
+
+        return `CPU over the last ${USAGE_INTERVAL / 1000} s: ${used.join(", ")}`;
+    }
+
+    /** Read the CPU seconds each worker used so far, by process id. */
+    async #workerTimes(): Promise<Map<number, number>> {
+        // list every process with its parent and CPU time
+        const { process } = this.#environment;
+        const listed = await process.run(["ps", "-A", "-o", "pid=,ppid=,time="]);
+        const lines = new TextDecoder().decode(listed.stdout).trim().split("\n");
+
+        // keep this process's children
+        const times = new Map<number, number>();
+        for (const line of lines) {
+            const [id, parent, time] = line.trim().split(/\s+/u);
+            if (Number(parent) === process.id && id !== undefined && time !== undefined) {
+                times.set(Number(id), cpuSeconds(time));
+            }
+        }
+
+        return times;
     }
 
     /** Describe a file's setup. */
@@ -246,6 +293,20 @@ interface TestFile {
     readonly queuedAt: number;
     /** The modules the server had transformed when its setup began. */
     readonly transformed: number;
+}
+
+/** Read a `ps` CPU time, `[DD-][HH:]MM:SS[.CC]`, in whole seconds. */
+function cpuSeconds(time: string): number {
+    // split off the days, then add each colon field at its weight
+    const dash = time.indexOf("-");
+    const days = dash === -1 ? 0 : Number(time.slice(0, dash));
+    const fields = time
+        .slice(dash + 1)
+        .split(":")
+        .map((field) => Math.floor(Number(field)));
+    const seconds = fields.reduce((total, field) => total * 60 + field, 0);
+
+    return days * SECONDS_PER_DAY + seconds;
 }
 
 /** Print what each slow or failed test's worlds spent, with each failed world's description. */
