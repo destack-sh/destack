@@ -7,7 +7,7 @@ Define Destack's portable values: validation schemas, identifiers, versions, tim
 `@destack/schema` is Zod 4 with the limits a value needs to travel: a schema that is sent or stored converts to JSON Schema and back without loss.
 
 1. **Schemas**: describe values with `schema`, Zod 4's builders, and mark sensitive fields with `schema.sensitive`.
-2. **Values**: give values a shared shape with `Identifier`, `Version` and the time values such as `Instant`.
+2. **Values**: give values a shared shape with `Identifier`, `Version`, `Format` and the time values such as `Instant`.
 3. **JSON**: send a schema as JSON Schema with `toJsonSchema`, and a value as canonical JSON with `canonicalize`.
 4. **Digests**: address bytes or a value by its SHA-256 with `Digest`.
 
@@ -135,12 +135,61 @@ export const day: PlainDate = "2026-12-03";
 | `Segment`   | an event cut to a week or a day                                  |
 | `TimeScale` | a window of time, `{ start, end }`                               |
 
+#### Format
+
+A `Format` is the version of a stored file or a live protocol: the package that declares it, its name, the number this code writes, and the oldest number it reads.
+
+```ts
+import { Format, schema } from "@destack/schema";
+
+// declare a format, and a stored value that states it
+export const NOTE_FORMAT = new Format("@example/notes", "note", { current: 2, oldest: 1 });
+export const StoredNote = schema.object({ format: NOTE_FORMAT.field(), text: schema.string() });
+
+// write the current tag, and read a note an older release stored
+export const written = { format: NOTE_FORMAT.tag, text: "milk" }; // example.notes.note/2
+export const read = StoredNote.parse({ format: "example.notes.note/1", text: "eggs" });
+```
+
+A format is written in one of two forms, and each transport uses one.
+
+| Form  | Shape                               | Where it travels                                           |
+| ----- | ----------------------------------- | ---------------------------------------------------------- |
+| tag   | `<scope>.<package>.<name>/<number>` | a field of a stored value or of a protocol's first message |
+| token | `<scope>.<package>.<name>.<number>` | an HTTP token, such as a WebSocket subprotocol             |
+
+Its verbs write the current number, or read a number in the range.
+
+| Verb                             | What it does                                                       |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `format.tag`, `format.token`     | writes the current number                                          |
+| `format.field()`                 | gives the schema of a field whose tag is in the range              |
+| `format.select(offered)`         | selects the newest offered token in the range                      |
+| `format.describe(shape, crypto)` | digests a shape beside the tag and the oldest number, for its test |
+
+A field and a selection refuse every other value with one message, which states the range.
+
+| What it is given                      | Refusal                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| a number out of the range             | `format 'example.notes.note/3' is not supported: this reads 'example.notes.note/1' to 'example.notes.note/2'` |
+| another format's tag, or another text | `format 'destack.view.frame/2' is invalid: this reads 'example.notes.note/1' to 'example.notes.note/2'`       |
+| nothing                               | `format 'example.notes.note' is required: this reads 'example.notes.note/1' to 'example.notes.note/2'`        |
+| an offer of tokens out of the range   | `format 'example.notes.note.3' is not supported: this reads 'example.notes.note.1' to 'example.notes.note.2'` |
+
+Each number covers one shape, and the owner's test compares `format.describe(shape)` with the digest it expects.
+
+| Change                                                | What its author does                                                 |
+| ----------------------------------------------------- | -------------------------------------------------------------------- |
+| adds a field that older readers leave out             | keeps the number, and expects the new digest                         |
+| changes or removes a field, or changes a meaning      | raises `current`, and `oldest` to the oldest it reads                |
+| changes work derived from it, such as compiled output | raises the cache key of that work, a plain number nothing reads back |
+
 ### JSON
 
 #### JSON Schema
 
 `toJsonSchema` turns a schema into JSON Schema, and `fromJsonSchema` turns JSON Schema back into a schema that validates the same values.
-`compareJsonSchemas(before, after)` compares the values two schemas accept.
+`compareJsonSchemas(before, after)` compares the values two schemas accept, and `toJsonShape` describes any schema's shape without its custom checks.
 
 ```ts
 import { compareJsonSchemas, schema, toJsonSchema } from "@destack/schema";
@@ -295,6 +344,40 @@ export function firstWeek(week: Week, events: readonly DateSpan[]) {
     return Segment.stack(events, days);
 }
 ```
+
+## Conventions
+
+### Formats
+
+Declare each format in the module of the shape it covers, with its package and as an exported constant named after it, and describe the shape in that module's test.
+The lint rule `destack/format-declaration` checks the name.
+
+```ts
+import { Format, schema, toJsonShape } from "@destack/schema";
+import { expect, test } from "@destack/test";
+import { testSimulation } from "@destack/test/world";
+
+// note.ts: the format beside its shape
+export const NOTE_FORMAT = new Format("@example/notes", "note", { current: 1, oldest: 1 });
+export const StoredNote = schema.object({ format: NOTE_FORMAT.field(), text: schema.string() });
+
+// note.test.ts: the digest of the shape beside the format
+test("digest the note beside its format", async () => {
+    const { crypto } = testSimulation().environment("test");
+    expect(await NOTE_FORMAT.describe(toJsonShape(StoredNote), crypto)).toEqual({
+        format: "example.notes.note/1",
+        oldest: 1,
+        digest: "<the digest the test reports>",
+    });
+});
+```
+
+Name a cache key after the work it marks, and declare it as a number beside the code that derives that work.
+
+| Constant  | Example           | Where it lives                   |
+| --------- | ----------------- | -------------------------------- |
+| format    | `MANIFEST_FORMAT` | the module of the shape          |
+| cache key | `TREE_CACHE_KEY`  | the module that derives the work |
 
 ## Comparison
 

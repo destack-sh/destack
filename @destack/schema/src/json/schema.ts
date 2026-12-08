@@ -164,6 +164,11 @@ export const SchemaReference = {
     },
 };
 
+/** Describe any schema's shape as JSON Schema Draft 2020-12, which leaves its custom checks out. */
+export function toJsonShape(schema: z.ZodType): JsonSchema {
+    return describe(schema);
+}
+
 /** Describe a schema as JSON Schema Draft 2020-12, referring to registered ones by their ids. */
 export function toJsonSchema(schema: z.ZodType, registry: SchemaRegistry = {}): JsonSchema {
     // describe a declarable schema once, frozen for every caller sharing it
