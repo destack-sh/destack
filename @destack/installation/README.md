@@ -10,7 +10,8 @@ Install packages in a space with their dependencies, and apply their resources, 
 2. **Dependencies**: install what an installation requires as `automatic` installations, and remove what nothing requires.
 3. **Plans**: apply the resources a package declares, and approve the plans that need it.
 4. **Builds**: compile a package from a commit as a `build`, and push its image.
-5. **Deployments**: switch the `installation-revision`s a space serves together in a `deployment`.
+5. **Journeys**: list an app's first steps, each done at a count of objects.
+6. **Deployments**: switch the `installation-revision`s a space serves together in a `deployment`.
 
 ## Reference
 
@@ -113,6 +114,43 @@ export async function buildCommit(
     // push the build's image
     await client.build.push({ spaceId, id: build.id, account });
 }
+```
+
+### Journeys
+
+A journey lists an app's first steps, each done once `count` objects of its `type` match `where`.
+Home shows each journey as a card until it is done or the person hides it.
+
+```ts
+import { t } from "@destack/locale";
+import { defineJourney } from "@destack/installation/declare";
+import { PackageId } from "@destack/package";
+
+/** The package declaring projects and tasks. */
+const TASKS = PackageId.parse("package-01996ab0-0000-7000-8000-000000000002");
+
+/** The journey from an empty space to a planned project. */
+export const firstProject = defineJourney({
+    name: "firstProject",
+    title: t`Plan your first project`,
+    description: t`Make a project and plan its work as tasks.`,
+    steps: [
+        {
+            name: "project",
+            title: t`Make a project`,
+            description: t`A project groups the work toward one goal.`,
+            type: { packageId: TASKS, type: "project" },
+            count: 1,
+        },
+        {
+            name: "plan",
+            title: t`Plan its tasks`,
+            description: t`Add a task for each piece of work.`,
+            type: { packageId: TASKS, type: "task" },
+            count: 3,
+        },
+    ],
+});
 ```
 
 ### Deployments

@@ -27,5 +27,20 @@
             "kind": "secret",
             "function": "./inspect#describeSecret"
         }
-    ]
+    ],
+    "declarations": {
+        "defineJourney": {
+            "describes": [
+                {
+                    "kind": "journey",
+                    "function": "./inspect#describeJourney"
+                }
+            ]
+        }
+    },
+    "stamps": {
+        "defineJourney": {
+            "module": 1
+        }
+    }
 }
