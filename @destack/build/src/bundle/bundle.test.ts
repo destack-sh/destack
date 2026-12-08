@@ -1,5 +1,5 @@
 import type { Crypto } from "@destack/environment";
-import { PackageId } from "@destack/package";
+import { PackageId, PackageModule } from "@destack/package";
 import {
     BuildImage,
     BuildListCache,
@@ -187,7 +187,13 @@ async function platform(
 }
 
 /** Store an app importing names of the view library and answer its image. */
-async function app(store: BuildStore, code: string, platformImage: Digest, crypto: Crypto) {
+async function app(
+    store: BuildStore,
+    code: string,
+    platformImage: Digest,
+    crypto: Crypto,
+    files: Readonly<Record<string, string>> = {},
+) {
     const { root, builds } = await store.image(platformImage);
     const reactive = present(builds[root]?.["reactive"], "the reactive build");
     const appBuild = await stored(
@@ -195,7 +201,7 @@ async function app(store: BuildStore, code: string, platformImage: Digest, crypt
         {
             name: APP.name,
             version: "1.0.0",
-            modules: { "browser/index.js": code },
+            modules: { "browser/index.js": code, ...files },
             exports: { ".": "browser/index.js" },
             imports: ["view", "reactive"],
             stylesheets: [],
@@ -255,15 +261,15 @@ test("link an app over the platform", async () => {
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const platformImage = await platform(store, VIEW, crypto);
     const base = await new Linker(store).link("browser", [platformImage], []);
-    const code =
-        'import { ViewModule } from "view";\nimport { signal } from "reactive";\nexport const app = [ViewModule, signal];\n';
+    const release = JSON.stringify(PackageModule.specifier(APP.id));
+    const code = `import release from ${release};\nimport { ViewModule } from "view";\nimport { signal } from "reactive";\nexport const app = [release, ViewModule, signal];\n`;
     const linked = await new Linker(store).link(
         "browser",
         [await app(store, code, platformImage, crypto)],
         [base],
     );
 
-    // expect the platform's exports and the app's imports
+    // expect the platform's exports, and the app's imports with its package module beside its chunks
     const view = found(base.exports, "view");
     const reactive = found(base.exports, "reactive");
     const entry = found(linked.exports, "@example/app").chunk;
@@ -281,7 +287,9 @@ test("link an app over the platform", async () => {
             view: { chunk: view.chunk, names: ["ViewModule"] },
         },
         below: [base.digest],
-        chunks: { [entry]: [`./${view.chunk}.js`, `./${reactive.chunk}.js`] },
+        chunks: {
+            [entry]: [`./${PackageModule.path}`, `./${view.chunk}.js`, `./${reactive.chunk}.js`],
+        },
     });
 });
 
@@ -746,6 +754,31 @@ test("serve an app's page over the platform", async () => {
         stylesheet: [undefined, ".view { color: red; }\n"],
         other: undefined,
     });
+});
+
+test("link the modules a page's URLs load", async () => {
+    // link an app whose module starts a worker with an entry, as a built view does
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const platformImage = await platform(store, VIEW, crypto);
+    const base = await new Linker(store).link("browser", [platformImage], []);
+    const code =
+        'export const worker = new URL("asset/worker.js", import.meta.url).href;\nexport const entry = new URL(`./device.js`, ``+import.meta.url).href;\n';
+    const image = await app(store, code, platformImage, crypto, {
+        "browser/asset/worker.js": "self.onmessage = () => {};\n",
+        "browser/device.js": "export const serve = 1;\n",
+    });
+    const linked = await new Linker(store).link("browser", [image], [base]);
+
+    // expect each URL to load its module's chunk
+    const entry = found(linked.exports, "@example/app").chunk;
+    const urls = found(linked.chunks, entry).code.matchAll(/new URL\("\.\/(?<path>[^"]+)"/gu);
+    const loaded = [...urls].map((url) => text(linked.file(url.groups?.["path"] ?? "")));
+    expect(loaded.map((chunk) => chunk?.split("\n")[0])).toEqual([
+        "self.onmessage=()=>{};",
+        "const e=1;export{e as serve};",
+    ]);
 });
 
 test("leave a stylesheet off a page importing an empty module", async () => {
