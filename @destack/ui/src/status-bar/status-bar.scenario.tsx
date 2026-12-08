@@ -16,8 +16,8 @@ import {
 /** The height of the scenario's page: its frame's size container. */
 const VIEWPORT_HEIGHT = "100cqh";
 
-/** The size of a status's icon, ring and spinner: a little above the bar's text. */
-const MARK_SIZE = "14px";
+/** The size of a status's icon, ring and spinner: a tab's icon's. */
+const MARK_SIZE = "16px";
 
 /** The styles of the scenario: a window with the bar at its foot, as Home shows it. */
 const styles = style.create({

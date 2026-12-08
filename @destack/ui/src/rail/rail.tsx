@@ -2,6 +2,7 @@ import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
+import { railMarker } from "./rail.stylex.ts";
 import { media } from "@destack/style/media.stylex";
 import { createUniqueId, type JSX, omit, Show, untrack } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -30,15 +31,10 @@ const styles = style.create({
         flexShrink: 0,
         height: VIEWPORT_HEIGHT,
         backgroundColor: color.sidebar,
-        // sit flush on the chrome before a sidebar that insets the main content
-        borderInlineEndWidth: {
-            default: stroke.border,
-            [style.when.siblingAfter(':is([data-slot="sidebar"][data-variant="inset"])')]: 0,
-        },
-        borderInlineEndStyle: "solid",
-        borderInlineEndColor: color.border,
+        // take the shell's rail column, its whole height
+        gridArea: "rail",
     },
-    // stand as high as a pane's header, so its line runs on across the rail
+    // stand as high as a pane's header, its content level with the header's
     header: {
         display: "flex",
         alignItems: "center",
@@ -46,14 +42,23 @@ const styles = style.create({
         alignSelf: "stretch",
         flexShrink: 0,
         blockSize: size[3],
-        borderBlockEndWidth: stroke.border,
-        borderBlockEndStyle: "solid",
-        borderBlockEndColor: color.border,
     },
+    // draw the rail's edge beside its places alone, so the header's and footer's rows end at it
     content: {
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
+        alignSelf: "stretch",
+        borderInlineEndStyle: "solid",
+        borderInlineEndColor: color.border,
+        // sit flush on the chrome before a sidebar that insets the main content
+        borderInlineEndWidth: {
+            default: stroke.border,
+            [style.when.ancestor(
+                ':has(+ [data-slot="sidebar"][data-variant="inset"])',
+                railMarker,
+            )]: 0,
+        },
         gap: space[1],
         flexGrow: 1,
         minBlockSize: 0,
@@ -61,13 +66,14 @@ const styles = style.create({
         overflowY: "auto",
         scrollbarWidth: "none",
     },
+    // stand as high as the status bar, its content level with the bar's
     footer: {
         display: "flex",
-        flexDirection: "column",
         alignItems: "center",
-        gap: space[1],
-        paddingInline: space[2],
-        paddingBlockEnd: space[2],
+        justifyContent: "center",
+        alignSelf: "stretch",
+        flexShrink: 0,
+        blockSize: size[3],
     },
     item: {
         position: "relative",
@@ -112,7 +118,7 @@ export type RailElementProperties<Element extends HTMLElement> = Omit<
 
 /** Render a narrow column of places, such as a space's apps, beside a sidebar. */
 export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Element {
-    return renderElement("nav", "rail", properties, styles.rail);
+    return renderElement("nav", "rail", properties, [railMarker, styles.rail]);
 }
 
 /** Render the top of a rail, as high as a pane's header, such as a space's mark. */
@@ -125,7 +131,7 @@ export function RailContent(properties: RailElementProperties<HTMLDivElement>): 
     return renderElement("div", "rail-content", properties, styles.content);
 }
 
-/** Render the places at a rail's foot, such as settings and the person's account. */
+/** Render the foot of a rail, as high as the status bar, such as the person's account. */
 export function RailFooter(properties: RailElementProperties<HTMLDivElement>): JSX.Element {
     return renderElement("div", "rail-footer", properties, styles.footer);
 }

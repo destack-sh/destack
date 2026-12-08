@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
 import {
     Overflow,
@@ -14,24 +14,22 @@ import {
 } from "../overflow/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
-/** The height of a status bar, an editor's: shorter than any control, as it only tells. */
-const BAR_HEIGHT = "26px";
-
-/** The gap between an item and the bar's edges, so a focused item's ring shows whole. */
-const ITEM_INSET = "3px";
-
-/** The styles of a status bar: one short row on the window's chrome at its foot, its ends apart. */
+/** The styles of a status bar: one row on the window's chrome at its foot, its ends apart. */
 const styles = style.create({
+    // stand as high as a pane's header, its items as high as the header's tabs
     bar: {
         flexShrink: 0,
-        blockSize: BAR_HEIGHT,
-        paddingBlock: ITEM_INSET,
+        boxSizing: "border-box",
+        blockSize: size[3],
+        paddingBlock: `calc((${size[3]} - ${size[2]} - ${stroke.border}) / 2)`,
         paddingInline: space[1],
         borderBlockStartWidth: stroke.border,
         borderBlockStartStyle: "solid",
         borderBlockStartColor: color.border,
         color: color.mutedForeground,
         backgroundColor: color.sidebar,
+        // take the shell's status row, under its content
+        gridArea: "status",
         userSelect: "none",
     },
     group: {
@@ -50,16 +48,19 @@ const styles = style.create({
         gap: "6px",
         blockSize: "100%",
         paddingInline: space[2],
-        borderRadius: radius[1],
+        borderRadius: radius[3],
         color: "inherit",
         fontSize: "inherit",
         lineHeight: 1,
     },
     button: {
         borderWidth: 0,
-        backgroundColor: "transparent",
         cursor: "default",
         color: { default: "inherit", ":hover": { default: null, [media.hover]: color.foreground } },
+        backgroundColor: {
+            default: "transparent",
+            ":hover": { default: null, [media.hover]: color.hover },
+        },
     },
 });
 
@@ -101,7 +102,7 @@ export function StatusBar(properties: OverflowAttributes): JSX.Element {
             {...properties}
             render={(attributes) => <footer {...attributes} />}
             data-slot="status-bar"
-            xstyle={[text.xs, styles.bar, properties.xstyle]}
+            xstyle={[text.sm, styles.bar, properties.xstyle]}
         />
     );
 }

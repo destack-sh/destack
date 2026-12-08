@@ -41,14 +41,14 @@ import {
 import type { RenderAttributes } from "../render/index.ts";
 import { StatusBarButton, StatusBarItem } from "./status-bar.tsx";
 
-/** The size of a status's mark, its icon or progress ring: a little above the bar's text. */
-const MARK_SIZE = "14px";
+/** The size of a status's mark, its icon or progress ring: a tab's icon's. */
+const MARK_SIZE = "16px";
 
 /** The stroke of a ring with a share, in its 20 unit view box: about 3px at the mark's size. */
 const RING_WIDTH = 4;
 
-/** The drop of a row's mark, centring the 14px mark on the title's 20px line. */
-const MARK_OFFSET = "3px";
+/** The drop of a row's mark, centring the 16px mark on the title's 20px line. */
+const MARK_OFFSET = "2px";
 
 /** The width of a status's panel: room for a task's name, its value and its bar. */
 const PANEL_WIDTH = "320px";
