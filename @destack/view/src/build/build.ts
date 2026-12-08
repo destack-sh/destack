@@ -200,8 +200,8 @@ export const viewExtension: BuildExtension = {
             };
         }
 
-        // refuse a second main view, which the package's origin opens at its root
-        ViewDescription.main(views);
+        // refuse a second main view and a screen the origin cannot serve
+        ViewDescription.validate(views);
 
         // describe the preview page a development build emits, which its origin serves at its reserved path
         const entrypoint = bundle.exports[PREVIEW_ENTRYPOINT];
