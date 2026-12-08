@@ -1,0 +1,131 @@
+import { none } from "@destack/access";
+import { abortable } from "@destack/environment";
+import { t } from "@destack/locale";
+import { defineObject, field, type ObjectConnectionState } from "@destack/object";
+import { ObjectQuery, Observable, type Subscription } from "@destack/object/client";
+import { PackageVersion } from "@destack/package";
+import { Digest } from "@destack/schema";
+import { Scope } from "@destack/sync";
+import { testHost } from "@destack/test/host";
+import type { ViewContext } from "../declare/context.ts";
+import { defineView } from "../declare/view.ts";
+import type { ViewMount } from "../page/context.ts";
+import { Loading } from "../solid/loading.ts";
+import { ViewServer } from "../static/server.ts";
+import { useQuery } from "./query.ts";
+
+/** The package of the served view. */
+const NOTES_PACKAGE = PackageVersion.parse({
+    id: "package-01a0c80b-614e-739e-a21a-66fd749e17cc",
+    name: "@example/notes",
+    version: "2026.12.0",
+});
+
+/** What the host gives the served view. */
+const CONTEXT: ViewContext = {
+    installation: "installation-notes",
+    space: "space-home",
+    account: "account-ada",
+    address: "@example",
+    view: "notes",
+    objects: {},
+    build: Digest.parse("b".repeat(64)),
+    base: "",
+    user: { packageId: NOTES_PACKAGE.id, type: "anonymous", scope: "universe", id: "anonymous" },
+    universe: "https://destack.example",
+    catalogs: [],
+};
+
+/** The titles every read of the notes finds. */
+const TITLES: readonly string[] = ["bread", "milk"];
+
+/** A note the view lists. */
+const note = defineObject({
+    name: "note",
+    plural: "notes",
+    title: t.context("title")`Views`,
+    scope: Scope.universe.id,
+    fields: { title: field.string() },
+    access: { permissions: { read: none() } },
+});
+
+/** How many times the page followed the notes, and how many of those follows it closed. */
+export const follows = { opened: 0, closed: 0 };
+
+/** Follow the titles: ready at once, then unchanged until aborted. */
+function followTitles(): Subscription<readonly string[]> {
+    follows.opened += 1;
+
+    return {
+        ready: Promise.resolve(),
+        read: async () => TITLES,
+        watch: async function* (signal) {
+            yield TITLES;
+            await abortable(Promise.withResolvers<never>().promise, signal);
+        },
+        close: async () => {
+            follows.closed += 1;
+        },
+    };
+}
+
+/** The notes' titles, read through a remote that answers. */
+const titles = ObjectQuery.of(
+    note,
+    {},
+    new Observable<ObjectConnectionState>("online"),
+    followTitles,
+);
+
+/** List the titles, while they load. */
+function Notes() {
+    const listed = useQuery(() => titles);
+
+    return (
+        <Loading fallback={<p>loading</p>}>
+            <p>{listed().join(", ")}</p>
+        </Loading>
+    );
+}
+
+/** A view of notes its server reads before the page follows them. */
+export const view = defineView(
+    {
+        name: "notes",
+        title: t.context("title")`Views`,
+        component: async () => ({ default: Notes }),
+    },
+    { package: NOTES_PACKAGE },
+);
+
+/** Mount the view on a lifetime, reaching no origin or store. */
+export function mount(signal: AbortSignal): ViewMount {
+    return {
+        context: CONTEXT,
+        signal,
+        clients: () => new Map(),
+        open: unreachable,
+        packages: new Map(),
+        origin: unreachable,
+        connect: unreachable,
+        host: null,
+        attach: null,
+    };
+}
+
+/** Serve the view's page with the titles its server read. */
+export async function serve(): Promise<string> {
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost());
+    const response = await server.respond(
+        new Request("https://notes--home--ada.space.example/notes"),
+        { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
+        mount,
+    );
+
+    return await response.text();
+}
+
+/** Refuse a reach the page makes. */
+function unreachable(): never {
+    throw new TypeError("a render reaches no origin or store");
+}

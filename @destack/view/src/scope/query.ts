@@ -40,6 +40,8 @@ import { useLocale } from "../page/locale.ts";
 
 /** The span attribute with the items a query's value shows, one for a value of another shape. */
 const ITEMS_ATTRIBUTE = "destack.view.items";
+/** The message of the reason a followed query stops with. */
+const STOPPED_REASON = "query is stopped: its reader built it again or went";
 /** The mark a followed query takes once the replica has it whole or goes offline. */
 const ANSWERED: unique symbol = Symbol("answered");
 
@@ -61,7 +63,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     const mounted = useMount();
     const environment = useEnvironment();
     const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-    const render = (value: Value) => {
+    const render = (value: unknown) => {
         const items = Array.isArray(value) ? value.length : 1;
         instruments
             .span("destack.view.render", { [ITEMS_ATTRIBUTE]: items }, () =>
@@ -82,17 +84,30 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         );
     };
 
-    // follow the query anew whenever it or what it reads changes, until the component or mount goes
-    const value = createMemo(() => {
-        // build the query, tracking what it reads, and stop following it on its next build
-        const built = query();
-        const mount = mounted();
-        const stopping = new AbortController();
-        onCleanup(() => stopping.abort());
-        const signal = AbortSignal.any([stopping.signal, mount.signal]);
+    // build the query in a box, as a memo awaits a bare thenable
+    const built = createMemo(() => ({ query: query() }));
 
-        return follow(built, mount.context.view, signal, render, complete, environment.scheduler);
-    });
+    // follow its plain reads until the next build or the mount's end
+    const read = createMemo(
+        () => {
+            // stop the follow at the next build
+            const { plain } = built().query;
+            const mount = mounted();
+            const stopping = new AbortController();
+            onCleanup(() => stopping.abort(new DOMException(STOPPED_REASON, "AbortError")));
+            const signal = AbortSignal.any([stopping.signal, mount.signal]);
+            const { view } = mount.context;
+
+            return startOnRead(
+                follow(plain, view, signal, render, complete, environment.scheduler),
+            );
+        },
+        // show the server's read first, then follow the query in the browser
+        { ssrSource: "hybrid" },
+    );
+
+    // shape each read on its own side, as only plain reads cross to the page
+    const value = createMemo(() => built().query.shape(read()));
 
     return Object.assign(value, { isComplete });
 }
@@ -261,7 +276,7 @@ function contextOf(
 }
 
 /** Follow one query until the signal aborts, or read it once complete in a server render. */
-async function* follow<Value>(
+export async function* follow<Value>(
     query: ObjectQuery<Value>,
     view: string,
     signal: AbortSignal,
@@ -289,7 +304,15 @@ async function* follow<Value>(
         const values = live.watch(signal);
         let isAnswered = false;
         let latest: { readonly value: Value } | undefined;
-        let next = values.next();
+
+        // read ahead, catching a read left pending at a stop
+        const read = () => {
+            const reading = values.next();
+            reading.catch(() => undefined);
+
+            return reading;
+        };
+        let next = read();
         try {
             // take each value, and the answer once it comes
             for (;;) {
@@ -313,7 +336,7 @@ async function* follow<Value>(
                 }
                 // show rows as they arrive, and nothing only once it is known
                 else {
-                    next = values.next();
+                    next = read();
                     latest = { value: step.value };
                     if (isAnswered || !isNone(step.value)) {
                         render(step.value);
@@ -321,9 +344,13 @@ async function* follow<Value>(
                     }
                 }
             }
+        } catch (error) {
+            // fail unless the reader stopped
+            if (!signal.aborted) {
+                throw error;
+            }
         } finally {
-            // drop the read the reader left, then close the query
-            next.catch(() => undefined);
+            // close the query
             await live.close();
         }
     }
@@ -339,6 +366,11 @@ function isNone(value: unknown): boolean {
     return Array.isArray(value) ? value.length === 0 : value === undefined || value === null;
 }
 
+/** Start followed values at their first read, as hydration steps a generator once then drops it. */
+export function startOnRead<Value>(values: AsyncIterable<Value>): AsyncIterable<Value> {
+    return { [Symbol.asyncIterator]: () => values[Symbol.asyncIterator]() };
+}
+
 /** Follow every value in the browser, and take the first on the server by the render's deadline. */
 export function firstOnServer<Value>(
     values: AsyncIterable<Value>,
@@ -347,7 +379,7 @@ export function firstOnServer<Value>(
 ): AsyncIterable<Value> | Promise<Value> {
     // follow every value in the browser
     if (!isServer) {
-        return values;
+        return startOnRead(values);
     }
 
     // take the first value and close the rest
