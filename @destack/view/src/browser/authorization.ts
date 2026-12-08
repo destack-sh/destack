@@ -1,17 +1,11 @@
 import { OriginPath } from "@destack/package";
-import { PermissionReference, StepUp } from "@destack/access";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { Failure } from "@destack/error";
 import { schema } from "@destack/schema";
+import { AUTHORIZE_WINDOW, ViewState } from "../declare/state.ts";
 
-/** The name of the window a page authorizes its person's calls again in, and of its channel. */
-export const AUTHORIZE_WINDOW = "destack-authorize";
-
-/** The message an authorization window sends its opener. */
-const Answer = schema.object({ destack: schema.literal(AUTHORIZE_WINDOW) });
-
-/** The data of a refusal a grant would lift: the permission the call needs. */
-const GrantRefusal = schema.looseObject({ permission: PermissionReference });
+/** The message a request's window sends its opener as it closes. */
+const Closing = schema.object({ destack: schema.literal(AUTHORIZE_WINDOW) });
 
 /** The browser a page reaches its person through: its network and navigation. */
 type AuthorizeEnvironment = Pick<BrowserEnvironment, "network" | "navigation">;
@@ -48,42 +42,14 @@ export class PageAuthorization {
 
     /** Write the address requesting what lifts a refusal from the page's person, if any. */
     static url(refusal: Failure, root: string, back: string): string | undefined {
-        // request a permission a grant lacks by its package, type and name
-        const query = new URLSearchParams({ return: back });
-        const grant = GrantRefusal.safeParse(refusal.data);
-        const stepUp = StepUp.schema.safeParse(refusal.data);
-        if (refusal.reason === "GRANT_DENIED" && grant.success) {
-            const { packageId, type, name } = grant.data.permission;
-            query.set("package", packageId);
-            query.set("type", type);
-            query.set("name", name);
-        }
-        // request a fresh sign-in at an assurance, within an age
-        else if (refusal.reason === "ASSURANCE_UNAUTHENTICATED" && stepUp.success) {
-            query.set("assurance", String(stepUp.data.assurance));
-            if (stepUp.data.maxAge !== undefined) {
-                query.set("max-age", String(stepUp.data.maxAge));
-            }
-        }
-        // leave any other refusal to the call
-        else {
+        // leave a refusal the person does not lift
+        const request = ViewState.request(refusal);
+        if (request === undefined) {
             return undefined;
         }
+        const query = new URLSearchParams({ return: back, ...request });
 
         return `${root}${OriginPath.request}?${query.toString()}`;
-    }
-
-    /** Tell the page its authorization returned, reporting whether this is the window it opened. */
-    static answer(): boolean {
-        // tell the opener
-        const opener: unknown = window.opener;
-        if (window.name === AUTHORIZE_WINDOW && isWindow(opener)) {
-            opener.postMessage({ destack: AUTHORIZE_WINDOW }, "*");
-
-            return true;
-        }
-
-        return false;
     }
 
     /** Send a call, and again once its person authorized what its refusal asks. */
@@ -99,43 +65,44 @@ export class PageAuthorization {
         return isLifted ? network.fetch(again) : response;
     }
 
-    /** Request what lifts a refusal from the page's person, answering whether they gave it. */
+    /** Request what lifts a refusal from the page's person, returning whether they gave it. */
     async request(refusal: Failure): Promise<boolean> {
         // leave a refusal the person does not lift
         const { navigation } = this.#environment;
         const current = new URL(navigation.currentEntry.url);
         const back = `${current.pathname}${current.search}`;
-        const url = PageAuthorization.url(refusal, this.root, back);
-        if (url === undefined) {
+        const here = PageAuthorization.url(refusal, this.root, back);
+        const closing = PageAuthorization.url(refusal, this.root, OriginPath.close);
+        if (here === undefined || closing === undefined) {
             return false;
         }
 
-        // request it in a window, else in the page itself
-        const requesting = window.open(url, AUTHORIZE_WINDOW, "popup");
+        // request it in a window that closes itself after, else in the page itself
+        const requesting = window.open(closing, AUTHORIZE_WINDOW, "popup");
         if (requesting === null) {
-            navigation.assign(url);
+            navigation.assign(here);
 
             return false;
         }
 
-        return this.#answered(requesting);
+        return this.#settle(requesting);
     }
 
-    /** Wait until the authorization's window answers, closing it, or the person closes it. */
-    #answered(requesting: Window): Promise<boolean> {
+    /** Wait until the request's window closes: by itself once done, or by its person. */
+    #settle(requesting: Window): Promise<boolean> {
         // settle once, closing the window and leaving both listeners
         const { promise, resolve } = Promise.withResolvers<boolean>();
-        const settle = (isAnswered: boolean) => {
-            // stop listening, close the window, and answer
-            window.removeEventListener("message", answered);
+        const settle = (isLifted: boolean) => {
+            // stop listening, close the window, and resolve
+            window.removeEventListener("message", done);
             window.removeEventListener("focus", closed);
             requesting.close();
-            resolve(isAnswered);
+            resolve(isLifted);
         };
 
-        // settle on the answer, or once the person closes the window
-        const answered = (event: MessageEvent) => {
-            if (event.source === requesting && Answer.safeParse(event.data).success) {
+        // settle on the window's message, or once the person closes the window
+        const done = (event: MessageEvent) => {
+            if (event.source === requesting && Closing.safeParse(event.data).success) {
                 settle(true);
             }
         };
@@ -144,14 +111,9 @@ export class PageAuthorization {
                 settle(false);
             }
         };
-        window.addEventListener("message", answered);
+        window.addEventListener("message", done);
         window.addEventListener("focus", closed);
 
         return promise;
     }
-}
-
-/** Report whether a value is a window, of this page's realm or another's. */
-function isWindow(value: unknown): value is Window {
-    return typeof value === "object" && value !== null && "postMessage" in value;
 }

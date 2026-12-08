@@ -3,7 +3,8 @@ import { testSimulation } from "@destack/test/world";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { Failure } from "@destack/error";
 import type { JsonValue } from "@destack/schema";
-import { AUTHORIZE_WINDOW, PageAuthorization } from "./authorization.ts";
+import { AUTHORIZE_WINDOW } from "../declare/state.ts";
+import { PageAuthorization } from "./authorization.ts";
 
 /** The page's origin, which serves the request. */
 const ROOT = "https://notes--home--ada.destack.space";
@@ -19,8 +20,8 @@ function refused(reason: string, data?: JsonValue): Failure {
     });
 }
 
-test("request a missing permission or sign-in", () => {
-    // refuse a call for a grant, a step-up, and another reason
+test("request a missing permission, sign-in or consent", () => {
+    // refuse a call for a grant, a step-up, a launch's consent, and another reason
     const permission = {
         packageId: "package-01996ab0-0000-7000-8000-000000000001",
         type: "setting",
@@ -29,6 +30,7 @@ test("request a missing permission or sign-in", () => {
     const asks = [
         refused("GRANT_DENIED", { permission, object: {}, grant: "grant-1" }),
         refused("ASSURANCE_UNAUTHENTICATED", { assurance: 2, maxAge: 900_000 }),
+        refused("VIEW_GRANT_DENIED", { installation: "tasks" }),
         refused("PERMISSION_DENIED"),
     ].map((refusal) => PageAuthorization.url(refusal, ROOT, "/editor?note=1"));
 
@@ -36,6 +38,7 @@ test("request a missing permission or sign-in", () => {
     expect(asks).toEqual([
         `${ROOT}/.destack/request?return=%2Feditor%3Fnote%3D1&package=${permission.packageId}&type=setting&name=write`,
         `${ROOT}/.destack/request?return=%2Feditor%3Fnote%3D1&assurance=2&max-age=900000`,
+        `${ROOT}/.destack/request?return=%2Feditor%3Fnote%3D1&installation=tasks`,
         undefined,
     ]);
 });
@@ -63,7 +66,9 @@ test("send a refused call again once authorized", async () => {
     onTestFinished(() => frame.remove());
     const open = window.open.bind(window);
     onTestFinished(() => void (window.open = open));
-    window.open = () => {
+    const opened: string[] = [];
+    window.open = (url) => {
+        opened.push(String(url));
         document.body.append(frame);
         const source = frame.contentWindow;
         const data = { destack: AUTHORIZE_WINDOW };
@@ -76,8 +81,10 @@ test("send a refused call again once authorized", async () => {
     const authorization = new PageAuthorization(ROOT, "session", { ...tab, network });
     const response = await authorization.fetch(new Request(`${ROOT}/call`));
 
-    expect({ status: response.status, sent }).toEqual({
+    // open the request in a window that closes itself after
+    expect({ status: response.status, sent, opened }).toEqual({
         status: 200,
         sent: ["Bearer session", "Bearer session"],
+        opened: [`${ROOT}/.destack/request?return=%2F.destack%2Frequest%2Fclose&assurance=2`],
     });
 });

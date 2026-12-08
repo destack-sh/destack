@@ -273,13 +273,8 @@ export async function mount(
     module: ViewModule,
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<() => Promise<void>> {
-    // answer the page that authorizes in this window, rendering nothing
-    const { view, declared } = module;
-    if (PageAuthorization.answer()) {
-        return async () => {};
-    }
-
     // read the view's context from the page, and the release its package's build serves
+    const { view, declared } = module;
     const element = document.getElementById(CONTEXT_ELEMENT);
     if (element === null) {
         throw ViewError.of("PAGE_CONTEXT_BROKEN", `the page has no '${CONTEXT_ELEMENT}' context`);
