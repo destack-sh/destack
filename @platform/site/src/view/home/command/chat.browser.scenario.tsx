@@ -17,6 +17,7 @@ function Figure() {
 
     // show the assistant picked from the dock
     const [shown, setShown] = createSignal<Assistant>("Claude");
+    const [figure, setFigure] = createSignal<HTMLElement>();
     const choose = (name: string) => {
         const picked = assistants.find((candidate) => candidate === name);
         if (picked !== undefined) {
@@ -26,10 +27,10 @@ function Figure() {
 
     return (
         <StoryContext value={() => story}>
-            <div {...style.attrs(styles.figure)}>
+            <div ref={setFigure} {...style.attrs(styles.figure)}>
                 <AssistantContext value={shown}>
                     <AgentChat title="Receipts in my books" moment={scene.at(undefined)} />
-                    <Dock open={shown()} onChoose={choose}>
+                    <Dock open={shown()} destack={figure()} onChoose={choose}>
                         <DockDivider />
                         <AssistantItems open={shown()} />
                     </Dock>

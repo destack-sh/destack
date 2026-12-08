@@ -12,6 +12,7 @@ import {
     useContext,
 } from "@destack/view";
 import { createTimer } from "@destack/view/primitives/timer";
+import { createReducedMotion } from "@destack/view/motion";
 
 import { browserStyles } from "../figure/browser";
 import { TrafficLights } from "../../layout/window";
@@ -45,6 +46,9 @@ import { useStory } from "../stack/story";
 
 /** The sans the assistants' chrome and your messages set in. */
 const SANS = 'ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif';
+
+/** The milliseconds a raised window pulses, as long as a short motion. */
+const RAISE_DURATION = 320;
 
 /** Count a chat's beats while it runs, carried through the steps two scenes share on a switch. */
 export function createBeat(isRunning: () => boolean, scene: () => Scene) {
@@ -422,18 +426,30 @@ function Connectors() {
     );
 }
 
-/** Draw a dock: Destack always open, then the items the reader switches between, beside it. */
+/** Draw a dock: Destack always open, raising its window, then the items the reader switches. */
 export function Dock(properties: {
     open: string;
+    destack: HTMLElement | undefined;
     onChoose: (name: string) => void;
     children: JSX.Element;
 }) {
+    // follow the motion the reader asks for
+    const [dock, setDock] = createSignal<HTMLElement>();
+    const isReduced = createReducedMotion(dock);
+
     return (
-        <div data-component="Dock" {...style.attrs(styles.dock)}>
+        <div ref={setDock} data-component="Dock" {...style.attrs(styles.dock)}>
             {/* Destack, always open */}
-            <span title="Destack" {...style.attrs(styles.dockItem, styles.dockItemOpen)}>
+            <button
+                type="button"
+                title="Destack"
+                onClick={() =>
+                    raise(present(properties.destack, "the Destack window"), isReduced())
+                }
+                {...style.attrs(styles.dockItem, styles.dockItemOpen)}
+            >
                 <img alt="Destack" src={brand.favicon} {...style.attrs(styles.dockIcon)} />
-            </span>
+            </button>
 
             {/* the items, one open at a time */}
             <ToggleGroup
@@ -472,6 +488,22 @@ export function DockItem(properties: {
             </span>
         </ToggleGroupItem>
     );
+}
+
+/** Raise a window: scroll it into view and pulse it, as a dock brings an open app forward. */
+function raise(target: HTMLElement, isReduced: boolean): void {
+    // scroll to it, at once when the reader asks for less motion
+    target.scrollIntoView({ behavior: isReduced ? "instant" : "smooth", block: "nearest" });
+
+    // pulse it once, unless the reader asks for less motion
+    if (!isReduced) {
+        const frames = [
+            { transform: "none" },
+            { transform: "scale(1.015)" },
+            { transform: "none" },
+        ];
+        target.animate(frames, { duration: RAISE_DURATION, easing: "ease-out" });
+    }
 }
 
 /** Draw the line between groups of a dock. */
@@ -908,6 +940,7 @@ const styles = style.create({
     dockItem: {
         backgroundColor: "transparent",
         borderRadius: 0,
+        cursor: "pointer",
         display: "flex",
         flexShrink: 0,
         height: "auto",
@@ -918,6 +951,7 @@ const styles = style.create({
         transform: {
             default: "none",
             ":hover": { default: null, [media.hover]: "translateY(-4px)" },
+            ":active": "scale(0.92)",
         },
         transitionDuration: motion.durationShort,
         transitionProperty: "transform",

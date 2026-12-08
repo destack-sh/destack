@@ -1,7 +1,7 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { createSignal, Show } from "@destack/view";
-import { createReducedMotion } from "@destack/view/motion";
+import { createEffect, createSignal, Show } from "@destack/view";
+import { createReducedMotion, startViewTransition } from "@destack/view/motion";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
 
 import { lattice } from "../../layout/lattice.stylex";
@@ -50,6 +50,7 @@ export function Engine() {
     const [section, setSection] = createSignal<HTMLElement>();
     const isReduced = createReducedMotion(section);
     const isShown = createVisibilityObserver(section, { initialValue: true });
+    const [destack, setDestack] = createSignal<HTMLElement>();
 
     // run your agent's chat once, then show the code it wrote and hold there
     const beat = createBeat(
@@ -63,13 +64,33 @@ export function Engine() {
         scene.at(step() === undefined ? undefined : Math.min(step() ?? 0, scene.length - 1));
     const { look, choose } = createAssistantTurn("ChatGPT", played, () => cycle);
 
-    // show the pane the reader opened, or else the code once the chat is done
+    // want the pane the reader opened, or else the code once the chat is done
     const [pinned, setPinned] = createSignal<"chat" | "code" | undefined>(undefined);
-    const isCode = () => {
+    const isCodeWanted = () => {
         const pane = pinned();
 
         return pane === undefined ? (step() ?? 0) >= scene.length : pane === "code";
     };
+
+    // show the wanted pane, morphing the split between the two cells
+    const [key, setKey] = createSignal<HTMLElement>();
+    const [stage, setStage] = createSignal<HTMLElement>();
+    const [isCode, setIsCode] = createSignal(isCodeWanted());
+    createEffect(isCodeWanted, (isWanted) => {
+        const scope = section();
+        const cells = [key(), stage()].filter((cell) => cell !== undefined);
+
+        // morph to it on the page
+        if (isWanted !== isCode() && scope !== undefined) {
+            startViewTransition(scope, () => setIsCode(isWanted), cells).catch((error: unknown) =>
+                globalThis.reportError(error),
+            );
+        }
+        // switch at once before the page draws
+        else if (isWanted !== isCode()) {
+            setIsCode(isWanted);
+        }
+    });
     const open = (name: string) => {
         // open the code
         if (name === CODE) {
@@ -98,6 +119,7 @@ export function Engine() {
             <AssistantContext value={look}>
                 <Heading heading={heading} />
                 <div
+                    ref={setKey}
                     {...style.attrs(
                         lattice.cell,
                         lattice.figureCell,
@@ -113,6 +135,7 @@ export function Engine() {
                     </Show>
                 </div>
                 <div
+                    ref={setStage}
                     {...style.attrs(
                         lattice.cell,
                         lattice.figureCell,
@@ -120,12 +143,12 @@ export function Engine() {
                         isCode() && styles.stageNarrow,
                     )}
                 >
-                    <div {...style.attrs(styles.window)}>
+                    <div ref={setDestack} {...style.attrs(styles.window)}>
                         <XRay lit={lit()} onLight={setPointed} />
                     </div>
                 </div>
                 <div {...style.attrs(lattice.cell, lattice.dock)}>
-                    <Dock open={isCode() ? CODE : look()} onChoose={open}>
+                    <Dock open={isCode() ? CODE : look()} destack={destack()} onChoose={open}>
                         <DockItem name={CODE} ground={CODE_GROUND} isOpen={isCode()}>
                             <span {...style.attributes([], { color: CODE_INK })}>
                                 <Icon icon={codeIcon} xstyle={styles.codeIcon} />

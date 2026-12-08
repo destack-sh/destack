@@ -35,6 +35,7 @@ export function Stack() {
     const [section, setSection] = createSignal<HTMLElement>();
     const isReduced = createReducedMotion(section);
     const isShown = createVisibilityObserver(section, { initialValue: true });
+    const [stage, setStage] = createSignal<HTMLElement>();
 
     // run your agent's chat beside the browser once while it shows, then hold its end
     const beat = createBeat(
@@ -56,14 +57,17 @@ export function Stack() {
         >
             <AssistantContext value={look}>
                 <Heading heading={heading} isTitle />
-                <div {...style.attrs(lattice.cell, lattice.figureCell, styles.stage)}>
+                <div
+                    ref={setStage}
+                    {...style.attrs(lattice.cell, lattice.figureCell, styles.stage)}
+                >
                     <SpaceBrowser shown={shown()} isChanged={isChanged()} onShow={setChosen} />
                 </div>
                 <div {...style.attrs(lattice.cell, lattice.figureCell, styles.key)}>
                     <AgentChat title="Receipts in my books" moment={moment()} />
                 </div>
                 <div {...style.attrs(lattice.cell, lattice.dock)}>
-                    <Dock open={look()} onChoose={choose}>
+                    <Dock open={look()} destack={stage()} onChoose={choose}>
                         <DockDivider />
                         <AssistantItems open={look()} />
                     </Dock>
