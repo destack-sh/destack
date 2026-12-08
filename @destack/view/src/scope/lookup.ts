@@ -6,7 +6,7 @@ import { useContext } from "solid-js";
 import { ScopePath } from "../declare/context.ts";
 import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
 import { isServer } from "../solid/component.ts";
-import { readOnce } from "./query.ts";
+import { readOnce, startOnRead } from "./query.ts";
 import {
     type Accessor,
     createMemo,
@@ -136,8 +136,9 @@ class LookupGroup {
             const held = ids();
             const stopping = new AbortController();
             onCleanup(() => stopping.abort());
+            const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
-            return follow(mount, type, held, AbortSignal.any([stopping.signal, mount.signal]));
+            return startOnRead(follow(mount, type, held, signal));
         });
     }
 

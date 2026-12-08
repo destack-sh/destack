@@ -98,7 +98,9 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             const signal = AbortSignal.any([stopping.signal, mount.signal]);
             const { view } = mount.context;
 
-            return follow(plain, view, signal, render, complete, environment.scheduler);
+            return startOnRead(
+                follow(plain, view, signal, render, complete, environment.scheduler),
+            );
         },
         // show the server's read first, then follow the query in the browser
         { ssrSource: "hybrid" },
@@ -364,6 +366,11 @@ function isNone(value: unknown): boolean {
     return Array.isArray(value) ? value.length === 0 : value === undefined || value === null;
 }
 
+/** Start followed values at their first read, as hydration steps a generator once and leaves it. */
+export function startOnRead<Value>(values: AsyncIterable<Value>): AsyncIterable<Value> {
+    return { [Symbol.asyncIterator]: () => values[Symbol.asyncIterator]() };
+}
+
 /** Follow every value in the browser, and take the first on the server by the render's deadline. */
 export function firstOnServer<Value>(
     values: AsyncIterable<Value>,
@@ -372,7 +379,7 @@ export function firstOnServer<Value>(
 ): AsyncIterable<Value> | Promise<Value> {
     // follow every value in the browser
     if (!isServer) {
-        return values;
+        return startOnRead(values);
     }
 
     // take the first value and close the rest
