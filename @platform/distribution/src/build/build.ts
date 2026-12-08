@@ -2,6 +2,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { join, resolve } from "node:path";
 import { Account, account } from "@destack/account/object";
 import type { Session } from "@destack/account/client";
+import { AccountError } from "@destack/account/error";
 import { LATEST_CHANNEL, Claim, PackageMount, RetryAfter, SpaceMount } from "@destack/object";
 import {
     CompilerPool,
@@ -415,7 +416,7 @@ export class PlatformBuild implements AsyncDisposable {
         const accounts = session.client(accountPackage);
         const claimed = await accounts.claim.owner(Claim.key(account, "handle", [handle]));
         if (claimed === null) {
-            throw new Error(`no account claims '@${handle}'`);
+            throw AccountError.of("ACCOUNT_NOT_FOUND", `account '@${handle}' not found`);
         }
         const owner = account.reference(claimed.owner, account.identifier(claimed.objectId));
         const home = Account.home(owner.id);
