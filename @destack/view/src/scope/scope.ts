@@ -2,7 +2,12 @@ import { principal } from "@destack/access";
 import { schema } from "@destack/schema";
 import type { Setting, SettingPlacement, SettingResolution } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
-import type { ObjectQuery, ObjectReplica, Submission } from "@destack/object/client";
+import {
+    type ObjectQuery,
+    type ObjectReplica,
+    type Submission,
+    Subscription,
+} from "@destack/object/client";
 import { type Accessor, createMemo, onCleanup } from "solid-js";
 import { ViewContext } from "../declare/context.ts";
 import { useMount, useView } from "../page/context.ts";
@@ -100,7 +105,7 @@ async function* follow<Value>(
     // yield each resolution, closing the query as the follow ends
     const live = query(await replica).subscribe();
     try {
-        for await (const resolution of live.watch(signal)) {
+        for await (const resolution of Subscription.values(live, signal)) {
             yield resolution.value;
         }
     } finally {

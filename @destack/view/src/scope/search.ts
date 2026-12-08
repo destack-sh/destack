@@ -1,7 +1,7 @@
 import { type Localization, t } from "@destack/locale";
 import { Choice } from "@destack/object";
 import {
-    type Subscription,
+    Subscription,
     type ObjectReplica,
     Observable,
     type SearchOptions,
@@ -162,7 +162,7 @@ async function* follow(
     try {
         // read every search's latest result at each change
         const watched = Observable.latest(
-            searches.map(({ live }) => live.watch(signal)),
+            searches.map(({ live }) => Subscription.values(live, signal)),
             (results) =>
                 zip(results, searches).map(([result, search]) => ({ ...result, ...search })),
         );

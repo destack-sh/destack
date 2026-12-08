@@ -39,6 +39,9 @@ const CONTEXT: ViewContext = {
 /** The titles every read of the notes finds. */
 const TITLES: readonly string[] = ["bread", "milk"];
 
+/** The position the titles stand at, in a log of their own. */
+const TITLES_POSITION = { log: "titles", epoch: "0", sequence: 1 };
+
 /** A note the view lists. */
 const note = defineObject({
     name: "note",
@@ -60,7 +63,7 @@ function followTitles(): Subscription<readonly string[]> {
         ready: Promise.resolve(),
         read: async () => TITLES,
         watch: async function* (signal) {
-            yield TITLES;
+            yield { value: TITLES, position: TITLES_POSITION };
             await abortable(Promise.withResolvers<never>().promise, signal);
         },
         close: async () => {

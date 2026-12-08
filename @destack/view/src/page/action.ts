@@ -1085,7 +1085,7 @@ export class ActionRegistry {
             const followed = client.$collection(call.object).findMany({ where }).subscribe();
             const live = Subscription.counted(followed, client.$environment.scheduler);
             try {
-                for await (const rows of live.watch(stopping)) {
+                for await (const rows of Subscription.values(live, stopping)) {
                     const values = rows.map((row) => call.chosen(input, JsonValue.object(row)));
                     read.set(scope, values);
                     const all = [...read.values()].flat();

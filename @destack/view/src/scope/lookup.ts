@@ -1,5 +1,5 @@
 import { ObjectFile, type ObjectType } from "@destack/object";
-import type { ObjectReplica } from "@destack/object/client";
+import { type ObjectReplica, Subscription } from "@destack/object/client";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
@@ -199,7 +199,7 @@ async function* follow(
         const where = { id: { in: [...ids] } };
         const live = replica.$collection(type).findMany({ where }).subscribe();
         try {
-            for await (const rows of live.watch(signal)) {
+            for await (const rows of Subscription.values(live, signal)) {
                 const byId = new Map(rows.map((row) => [schema.string().parse(row["id"]), row]));
                 yield { type, rows: byId };
             }

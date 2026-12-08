@@ -12,7 +12,12 @@ import { ChannelReplica, DeviceElection } from "@destack/object/client/browser";
 import { BrowserClient } from "@destack/account/browser";
 import type { Subject } from "@destack/sync";
 import { principal } from "@destack/access";
-import { type Endpoint, ObjectConnection, type ObjectReplica } from "@destack/object/client";
+import {
+    type Endpoint,
+    ObjectConnection,
+    type ObjectReplica,
+    Subscription,
+} from "@destack/object/client";
 import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
@@ -614,7 +619,7 @@ async function* follow(
         .$collection(user)
         .findFirst({ scopes: "every", where: { id: person } })
         .subscribe();
-    const locales = profile.watch(signal)[Symbol.asyncIterator]();
+    const locales = Subscription.values(profile, signal)[Symbol.asyncIterator]();
 
     // present the page from the latest of each, again after either changes
     try {

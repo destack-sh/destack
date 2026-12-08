@@ -307,7 +307,7 @@ export async function* follow<Value>(
             () => ANSWERED,
             () => ANSWERED,
         );
-        const values = live.watch(signal);
+        const values = Subscription.values(live, signal);
         let isAnswered = false;
         let latest: { readonly value: Value } | undefined;
 
