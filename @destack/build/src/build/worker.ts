@@ -489,6 +489,7 @@ export class CompilerWorker {
             declarations: described.list(),
             relationships: described.relationships(),
             tables,
+            interface: opened.extensions.flatMap((extension) => extension.interface ?? []),
             ...(opened.packageJson.definition.build === undefined
                 ? {}
                 : {
