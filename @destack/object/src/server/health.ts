@@ -1,4 +1,5 @@
-import { type Environment, STATE_ATTRIBUTE } from "@destack/environment";
+import { type Clock, type Environment, STATE_ATTRIBUTE } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { implement } from "./handler.ts";
 import { health, HealthDescription, HealthStatus } from "../health/index.ts";
@@ -114,6 +115,53 @@ export class Health {
             `server '${this.name}' is unavailable: ${status}: ${detail}`,
             { data: status === "starting" ? { retryAfter: STARTING_RETRY_MILLISECONDS } : {} },
         );
+    }
+
+    /** Poll a server's probe until it is up or a deadline passes. */
+    static async poll(
+        send: () => Promise<Response>,
+        clock: Pick<Clock, "now" | "sleep">,
+        deadline: number,
+        signal?: AbortSignal,
+    ): Promise<HealthState> {
+        // ask again after each pause that ends before the deadline
+        let asked = await Health.#ask(send, clock.now());
+        while (asked.pause !== undefined && clock.now() + asked.pause <= deadline) {
+            await clock.sleep(asked.pause, signal);
+            asked = await Health.#ask(send, clock.now());
+        }
+
+        return asked.state;
+    }
+
+    /** Ask a server's probe once, with the pause a starting server asks for. */
+    static async #ask(
+        send: () => Promise<Response>,
+        now: number,
+    ): Promise<{ readonly state: HealthState; readonly pause: number | undefined }> {
+        try {
+            // read an accepted probe as up
+            const answered = await send();
+            const pause = RetryAfter.pause(answered, now);
+            const body = (await answered.text()).trim();
+            if (answered.ok) {
+                return { state: { status: "up", reason: body }, pause: undefined };
+            }
+
+            // read the status and reason of a refusal
+            const [status = "", ...reason] = body.split(": ");
+            const state = { status: HealthStatus.parse(status), reason: reason.join(": ") };
+
+            return { state, pause };
+        } catch (error) {
+            // read a server that does not listen yet as starting
+            if (!Failure.isUnavailable(error)) {
+                throw error;
+            }
+            const state = { status: "starting", reason: "the server does not listen yet" } as const;
+
+            return { state, pause: STARTING_RETRY_MILLISECONDS };
+        }
     }
 
     /** Answer liveness and readiness probes, a refused readiness with its reason. */

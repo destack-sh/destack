@@ -1,5 +1,6 @@
 import { testSimulation } from "../test/world.ts";
 import { expect, refusal, test } from "@destack/test";
+import { present } from "@destack/schema";
 import { createClient } from "../client/index.ts";
 import { health } from "../health/index.ts";
 import { Health } from "./health.ts";
@@ -110,6 +111,40 @@ test("answer starting readiness probes", () => {
         [503, "1"],
         [503, null],
     ]);
+});
+
+test("poll a server until it is up", async () => {
+    // refuse the connection, then answer as starting, then as up
+    const world = testSimulation().environment("test");
+    const readiness = new Health("notes", world.telemetry);
+    readiness.set("starting", "the notes open");
+    const refused = Object.assign(new Error("connection refused"), { code: "ECONNREFUSED" });
+    let sent = 0;
+    const send = async () => {
+        sent += 1;
+        if (sent === 1) {
+            throw refused;
+        } else if (sent === 3) {
+            readiness.set("up", "the notes are open");
+        }
+
+        return present(readiness.probe(new Request("https://test.local/readyz")), "the probe");
+    };
+
+    // poll past both pauses of a second, and stop at a deadline before the first pause ends
+    let now = 0;
+    const clock = {
+        now: () => now,
+        sleep: async (milliseconds: number) => void (now += milliseconds),
+    };
+    const polled = await Health.poll(send, clock, 5000);
+    sent = 0;
+    const late = await Health.poll(send, clock, now + 500);
+    expect({ polled, late, now }).toEqual({
+        polled: { status: "up", reason: "ok" },
+        late: { status: "starting", reason: "the server does not listen yet" },
+        now: 2000,
+    });
 });
 
 /** Probe a server's readiness, as its status and its Retry-After. */
