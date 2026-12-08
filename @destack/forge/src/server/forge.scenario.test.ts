@@ -10,7 +10,7 @@ import { account } from "@destack/account/object";
 import forgePackage from "../package.ts";
 import { ACCOUNT_ID, TestForge } from "../test/index.ts";
 import { fixtureBuild } from "../../tests/fixture/build.ts";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { PackageName, PackageVersion } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 

@@ -7,7 +7,7 @@ import { Digest, found, Identifier, present } from "@destack/schema";
 import { PackageVersion, PackageId } from "@destack/package";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { TestBuildStore } from "@destack/build/test";
-import { MemoryBuild } from "@destack/package/test";
+import { MemoryBuild } from "@destack/package/manifest";
 import { RemoteBuildStore } from "@destack/build/store";
 import registryPackage from "@destack/registry/package";
 import { packageObject, Release } from "@destack/registry/object";
