@@ -1,5 +1,6 @@
 import type { ObjectReference } from "@destack/sync";
 import type { Localization } from "@destack/locale";
+import { present } from "@destack/schema";
 import {
     type Accessor,
     createContext,
@@ -12,6 +13,7 @@ import {
     untrack,
     useContext,
 } from "@destack/view";
+import { startViewTransition } from "@destack/view/motion";
 import type { DragItem, DragManager } from "../drag/index.ts";
 import type { Axis } from "../position/index.ts";
 import { tabbablesIn } from "../focus/index.ts";
@@ -28,6 +30,9 @@ import {
     type PanePlace,
     type PanePlacement,
 } from "./layout.ts";
+
+/** The elements a change of the layout morphs: the panes, their tabs and what the tabs show. */
+const MORPHED = "[data-slot=pane], [data-slot=tabs-item], [data-slot=pane-host]";
 
 /** The size of a window of an item whose pane has none, about a small laptop's page. */
 const WINDOW = { width: 1024, height: 720 };
@@ -109,6 +114,14 @@ export interface PaneInset {
     readonly bottom: number;
 }
 
+/** A change of a layout, and the owner's layout it was made of. */
+interface PaneChange {
+    /** The owner's layout the change was made of. */
+    readonly given: PaneLayout;
+    /** The layout after the change. */
+    readonly next: PaneLayout;
+}
+
 /** An item that was closed, and where it stood. */
 export interface PaneClosed {
     /** The item. */
@@ -123,14 +136,14 @@ export interface PaneClosed {
 export interface PaneGroupOptions {
     /** Where each pane is, and what it has open. */
     readonly layout: PaneLayout;
-    /** Handle the layout changing. */
-    readonly onLayoutChange?: (layout: PaneLayout) => void;
+    /** Save a changed layout, a refusal of a promise it gives reported. */
+    readonly onLayoutChange?: (layout: PaneLayout) => unknown;
     /** What an item is called, its value by default. */
     readonly label?: (item: PaneItem) => JSX.Element;
     /** Read the address an item opens at in a window of its own, none without one. */
     readonly href?: (item: PaneItem) => string;
-    /** Handle a move in place of making it, such as to refuse it. */
-    readonly onMove?: (move: PaneMove) => void;
+    /** Handle a move in place of making it, its promise settled once rendered. */
+    readonly onMove?: (move: PaneMove) => unknown;
     /** Read the object an item stands for, which actions on its type take, absent for none. */
     readonly reference?: (item: string) => ObjectReference | undefined;
 }
@@ -181,8 +194,12 @@ export class PaneGroupControl {
     readonly #setInsets: (
         change: (insets: ReadonlyMap<string, PaneInset>) => ReadonlyMap<string, PaneInset>,
     ) => void;
-    /** The last change, and the layout it was made of. */
-    #latest: { readonly given: PaneLayout; readonly next: PaneLayout } | undefined;
+    /** Read the last change and the layout it was made of, shown until the owner gives another. */
+    readonly #pending: Accessor<PaneChange | undefined>;
+    /** Replace the last change. */
+    readonly #setPending: (change: PaneChange) => void;
+    /** The last change, at once for the next one, as signals show writes after a flush. */
+    #latest: PaneChange | undefined;
     /** The element of the group. */
     #element: HTMLElement | undefined;
 
@@ -192,6 +209,11 @@ export class PaneGroupControl {
         this.options = options;
         this.manager = manager;
         this.prefix = createUniqueId();
+        const [pending, setPending] = createSignal<PaneChange | undefined>(undefined, {
+            ownedWrite: true,
+        });
+        this.#pending = pending;
+        this.#setPending = (change) => void setPending(change);
         // show one pane where they do not fit, none before they are laid out
         const [size, setSize] = createSignal<PaneSize | undefined>(undefined, {
             ownedWrite: true,
@@ -200,8 +222,8 @@ export class PaneGroupControl {
         this.isSingle = createMemo(() => {
             // fit them all before they are laid out, and where two panes fit side by side
             const width = size()?.width;
-            const { root, floats } = options.layout;
-            const panes = PaneLayout.panes(options.layout);
+            const { root, floats } = this.layout();
+            const panes = PaneLayout.panes(this.layout());
             const least = Math.max(...panes.map((pane) => this.leastOf(pane, "horizontal")));
             if (width === undefined || panes.length < 2 || width >= 2 * least) {
                 return false;
@@ -245,14 +267,17 @@ export class PaneGroupControl {
                 return () => resizes.disconnect();
             },
         );
-        const shown = (): PaneLayout =>
-            this.isSingle() && options.layout.active !== undefined
-                ? PaneLayout.maximize(options.layout, options.layout.active)
-                : options.layout;
+        const shown = (): PaneLayout => {
+            const layout = this.layout();
+
+            return this.isSingle() && layout.active !== undefined
+                ? PaneLayout.maximize(layout, layout.active)
+                : layout;
+        };
         this.placements = createMemo(() => PaneLayout.placements(shown()));
         this.edges = createMemo(() => PaneLayout.edges(shown()));
         this.drawn = createMemo<readonly string[]>((before) => {
-            const open = new Set(PaneLayout.panes(options.layout).flatMap(({ recent }) => recent));
+            const open = new Set(PaneLayout.panes(this.layout()).flatMap(({ recent }) => recent));
             const standing = (before ?? []).filter((id) => open.has(id));
 
             return [...standing, ...[...open].filter((id) => !standing.includes(id))];
@@ -273,9 +298,12 @@ export class PaneGroupControl {
         return handlePanes(this, locale);
     }
 
-    /** Read the layout. */
+    /** Read the layout: the last change until the owner gives another, else the owner's. */
     layout(): PaneLayout {
-        return this.options.layout;
+        const pending = this.#pending();
+        const given = this.options.layout;
+
+        return pending?.given === given ? pending.next : given;
     }
 
     /** Report whether a person changes nothing here, as nothing handles a change. */
@@ -283,42 +311,51 @@ export class PaneGroupControl {
         return this.options.onLayoutChange === undefined && this.options.onMove === undefined;
     }
 
-    /** Change the layout. */
+    /** Change the layout, shown at once while the owner saves it. */
     change(change: (layout: PaneLayout) => PaneLayout): void {
-        // follow a change of the same moment, which the owner has not given back yet
+        // show the change until the owner gives another layout, reporting the owner's failure
         const given = untrack(() => this.options.layout);
         const before = this.#latest?.given === given ? this.#latest.next : given;
         const next = change(before);
         if (next !== before) {
             this.#latest = { given, next };
-            this.options.onLayoutChange?.(next);
+            this.#setPending(this.#latest);
+            Promise.resolve(this.options.onLayoutChange?.(next)).catch(reportError);
         }
+    }
+
+    /**
+     * Run a change as a view transition, each pane, tab and content morphing to its new place.
+     *
+     * A drop's aim grows into the pane the dropped tab is in, and its preview into the tab.
+     */
+    animate(change: () => unknown): void {
+        const root = present(this.#element, "a group of panes");
+        const elements = [...root.querySelectorAll<HTMLElement>(MORPHED)];
+        startViewTransition(root, change, elements).catch(reportError);
     }
 
     /** Select an item, the focus going with it where its pane takes another's place. */
     select(item: string): void {
         // follow a tab that another list draws from now on
-        const pane = untrack(() => PaneLayout.paneOf(this.options.layout, item))?.id;
-        const isTaken = untrack(() => this.isSingle() && this.options.layout.active !== pane);
+        const pane = untrack(() => PaneLayout.paneOf(this.layout(), item))?.id;
+        const isTaken = untrack(() => this.isSingle() && this.layout().active !== pane);
         this.change((layout) => PaneLayout.select(layout, item));
         if (isTaken && pane !== undefined) {
             this.focus(pane);
         }
     }
 
-    /** Make a move, or hand it on. */
-    move(move: PaneMove): void {
+    /** Make a move, or hand it on, settled once an owner making it renders it. */
+    async move(move: PaneMove): Promise<void> {
         // make it, unless the owner does, once its window opened
         const before = this.#latest;
-        if (this.options.onMove === undefined && move.place.kind === "window") {
-            if (this.#open(move.id, move.place)) {
-                this.change((layout) => PaneMove.apply(layout, move));
-            }
-        } else if (this.options.onMove === undefined) {
-            this.change((layout) => PaneMove.apply(layout, move));
-        } else {
-            this.options.onMove(move);
-        }
+        const settled =
+            this.options.onMove !== undefined
+                ? this.options.onMove(move)
+                : move.place.kind !== "window" || this.#open(move.id, move.place)
+                  ? this.change((layout) => PaneMove.apply(layout, move))
+                  : undefined;
 
         // go on where it landed, once a menu it came from gave the focus back
         const landed = this.#latest === before ? undefined : this.#latest?.next.active;
@@ -328,6 +365,7 @@ export class PaneGroupControl {
                 .then(() => this.focus(landed))
                 .catch(reportError);
         }
+        await settled;
     }
 
     /** Report whether an item opens in a window of its own. */
@@ -344,7 +382,7 @@ export class PaneGroupControl {
         if (href === undefined || view === undefined || view === null) {
             return false;
         }
-        const pane = untrack(() => PaneLayout.paneOf(this.options.layout, id));
+        const pane = untrack(() => PaneLayout.paneOf(this.layout(), id));
         const box = this.#entries
             .get(pane?.id ?? "")
             ?.element()
@@ -359,13 +397,13 @@ export class PaneGroupControl {
         return view.open(href, "_blank", features.join(",")) !== null;
     }
 
-    /** Make a move of a list of tabs. */
-    moveTab(move: SortableMove): void {
+    /** Make a move of a list of tabs, settled once rendered. */
+    async moveTab(move: SortableMove): Promise<void> {
         // find the place among the pane's other items
-        const pane = untrack(() => PaneLayout.pane(this.options.layout, move.container));
+        const pane = untrack(() => PaneLayout.pane(this.layout(), move.container));
         const others = pane?.items.filter(({ id }) => id !== move.id) ?? [];
         const at = others.findIndex(({ id }) => id === move.next);
-        this.move({
+        await this.move({
             id: move.id,
             type: move.type,
             place: {
@@ -381,7 +419,7 @@ export class PaneGroupControl {
     /** Close an item, remembered to open again. */
     close(item: string): void {
         // remember where it stood
-        const pane = untrack(() => PaneLayout.paneOf(this.options.layout, item));
+        const pane = untrack(() => PaneLayout.paneOf(this.layout(), item));
         const at = pane?.items.findIndex(({ id }) => id === item) ?? -1;
         const closed = pane?.items[at];
         if (pane !== undefined && closed !== undefined) {
@@ -393,7 +431,7 @@ export class PaneGroupControl {
     /** Close a pane with every item in it, each remembered to open again. */
     remove(pane: string): void {
         // remember them in order
-        const items = untrack(() => PaneLayout.pane(this.options.layout, pane))?.items ?? [];
+        const items = untrack(() => PaneLayout.pane(this.layout(), pane))?.items ?? [];
         this.#setClosed((all) => [...all, ...items.map((item, index) => ({ item, pane, index }))]);
         this.change((layout) => PaneLayout.remove(layout, pane));
     }
@@ -434,7 +472,7 @@ export class PaneGroupControl {
                 // find what takes the focus: the tab, else the content, else the pane
                 const entry = this.#entries.get(pane);
                 const selected = untrack(() => {
-                    const current = PaneLayout.pane(this.options.layout, pane);
+                    const current = PaneLayout.pane(this.layout(), pane);
 
                     return current === undefined ? undefined : PaneLayout.selected(current);
                 });
@@ -459,13 +497,13 @@ export class PaneGroupControl {
         // pass over the panes of a group inside one of these
         for (let each = element?.closest("[data-pane]"); each;) {
             const id = each.getAttribute("data-pane") ?? "";
-            if (PaneLayout.pane(this.options.layout, id) !== undefined) {
+            if (PaneLayout.pane(this.layout(), id) !== undefined) {
                 return id;
             }
             each = each.parentElement?.closest("[data-pane]");
         }
 
-        return this.options.layout.active;
+        return this.layout().active;
     }
 
     /** Take the element of the group. */
@@ -490,7 +528,7 @@ export class PaneGroupControl {
 
     /** Read an item by its id. */
     item(id: string): PaneItem | undefined {
-        return PaneLayout.paneOf(this.options.layout, id)?.items.find((item) => item.id === id);
+        return PaneLayout.paneOf(this.layout(), id)?.items.find((item) => item.id === id);
     }
 
     /** Read the id of an item's content. */

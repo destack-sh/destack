@@ -124,13 +124,10 @@ test("label content by tab", () => {
 test("show empty pane text", () => {
     stubPopovers();
     const start = PaneLayout.of(["a"]);
-    const kept: PaneLayout = {
-        ...start,
-        root:
-            start.root?.kind === "leaf"
-                ? { ...start.root, isKept: true, items: [], recent: [] }
-                : start.root,
-    };
+    const kept: PaneLayout =
+        start.root?.kind === "leaf"
+            ? { ...start, empty: "keep", root: { ...start.root, items: [], recent: [] } }
+            : start;
     const { container } = render(() => (
         <PaneGroup layout={kept}>
             {() => (
@@ -303,7 +300,7 @@ test("pop a tab into a window", () => {
     const states = [openIn(layout())];
     for (const refused of [true, false]) {
         isRefused = refused;
-        control?.move({ ...move, place: { kind: "window" } });
+        void control?.move({ ...move, place: { kind: "window" } });
         flush();
         states.push(openIn(layout()));
     }
@@ -416,7 +413,7 @@ test("offer tab and pane menus", () => {
             "pane.moveTabTo",
             "pane.floatTab",
         ],
-        bar: ["pane.maximize", "pane.close", "pane.even"],
+        bar: ["pane.maximize", "pane.close", "pane.keepEmpty", "pane.even"],
         content: [],
     });
 });

@@ -1,18 +1,19 @@
+import { schema } from "@destack/schema";
 import type { Axis } from "../position/index.ts";
 
 /** A side of a box, in the direction of the text. */
 export type PaneSide = "start" | "end" | "top" | "bottom";
 
 /** Something open in a pane, as one of its tabs. */
-export interface PaneItem {
+export type PaneItem = {
     /** The id, unique in the layout. */
     readonly id: string;
     /** What it shows, which several items may share. */
     readonly value: string;
-}
+};
 
 /** A place that shows one of its items. */
-export interface PaneLeaf {
+export type PaneLeaf = {
     /** A pane, where the tree ends. */
     readonly kind: "leaf";
     /** The id, unique in the layout. */
@@ -21,12 +22,10 @@ export interface PaneLeaf {
     readonly items: readonly PaneItem[];
     /** The ids of the items as they were last selected, the selected one last. */
     readonly recent: readonly string[];
-    /** Whether it stays without items. */
-    readonly isKept: boolean;
-}
+};
 
 /** Panes and further splits side by side. */
-export interface PaneSplit {
+export type PaneSplit = {
     /** A split, around two parts or more. */
     readonly kind: "split";
     /** The axis its parts line up along. */
@@ -35,32 +34,34 @@ export interface PaneSplit {
     readonly children: readonly PaneNode[];
     /** The parts' shares, which add up to one. */
     readonly sizes: readonly number[];
-}
+};
 
 /** A pane, or a split of them. */
 export type PaneNode = PaneLeaf | PaneSplit;
 
 /** Panes that float over the others. */
-export interface PaneFloat {
+export type PaneFloat = {
     /** The id, unique in the layout. */
     readonly id: string;
     /** The panes. */
     readonly root: PaneNode;
     /** Where it is, as shares of the group's size. */
     readonly bounds: PaneBox;
-}
+};
 
-/** Where each pane is, and what it has open. */
-export interface PaneLayout {
-    /** The panes side by side, undefined without any. */
-    readonly root: PaneNode | undefined;
+/** Where each pane is, and what it has open, each member absent for none so it stores as JSON. */
+export type PaneLayout = {
+    /** The panes side by side, absent without any. */
+    readonly root?: PaneNode;
     /** The panes that float over them, the one on top last. */
     readonly floats: readonly PaneFloat[];
-    /** The id of the pane the person is in, undefined without panes. */
-    readonly active: string | undefined;
-    /** The id of the pane that covers the others, undefined while none does. */
-    readonly maximized: string | undefined;
-}
+    /** The id of the pane the person is in, absent without panes. */
+    readonly active?: string;
+    /** The id of the pane that covers the others, absent while none does. */
+    readonly maximized?: string;
+    /** Whether a pane closes once its last item leaves, or stays open empty. */
+    readonly empty: "close" | "keep";
+};
 
 /** A tree of panes: those side by side, or a float's. */
 export interface PaneTree {
@@ -100,7 +101,7 @@ export type PanePlace =
       };
 
 /** A box as shares of the group's size. */
-export interface PaneBox {
+export type PaneBox = {
     /** The share before it along the text. */
     readonly start: number;
     /** The share above it. */
@@ -109,7 +110,7 @@ export interface PaneBox {
     readonly width: number;
     /** The share it is high. */
     readonly height: number;
-}
+};
 
 /** Where a pane is. */
 export interface PanePlacement {
@@ -146,8 +147,60 @@ export interface PaneEdge extends PanePath {
 /** The whole of a group. */
 const WHOLE: PaneBox = { start: 0, top: 0, width: 1, height: 1 };
 
-/** The verbs of layouts, each of which returns another layout. */
+/** The schema of a share of a group's size. */
+const shareSchema = schema.number().min(0).max(1);
+
+/** The schema of an item. */
+const itemSchema: schema.Schema<PaneItem> = schema.object({
+    id: schema.string().min(1),
+    value: schema.string(),
+});
+
+/** The schema of a pane or a split of them. */
+const nodeSchema: schema.Schema<PaneNode> = schema.lazy(() =>
+    schema.union([
+        schema.object({
+            kind: schema.literal("leaf"),
+            id: schema.string().min(1),
+            items: schema.array(itemSchema).readonly(),
+            recent: schema.array(schema.string()).readonly(),
+        }),
+        schema.object({
+            kind: schema.literal("split"),
+            direction: schema.enum(["horizontal", "vertical"]),
+            children: schema.array(nodeSchema).readonly(),
+            sizes: schema.array(shareSchema).readonly(),
+        }),
+    ]),
+);
+
+/** The schema of a layout, which checks one stored as JSON. */
+const layoutSchema: schema.Schema<PaneLayout> = schema.object({
+    root: nodeSchema.exactOptional(),
+    floats: schema
+        .array(
+            schema.object({
+                id: schema.string().min(1),
+                root: nodeSchema,
+                bounds: schema.object({
+                    start: shareSchema,
+                    top: shareSchema,
+                    width: shareSchema,
+                    height: shareSchema,
+                }),
+            }),
+        )
+        .readonly(),
+    active: schema.string().exactOptional(),
+    maximized: schema.string().exactOptional(),
+    empty: schema.enum(["close", "keep"]),
+});
+
+/** The verbs of layouts, each of which returns another layout, and their schema. */
 export const PaneLayout = {
+    /** The schema of a layout, which checks one stored as JSON. */
+    schema: layoutSchema,
+
     /** Lay out panes in a row, each with its items. */
     of(...panes: readonly (readonly (string | PaneItem)[])[]): PaneLayout {
         // select the first item of each, and activate the first pane
@@ -163,7 +216,6 @@ export const PaneLayout = {
                           id: `pane-${String(index + 1)}`,
                           items,
                           recent: [first.id],
-                          isKept: false,
                       },
                   ];
         });
@@ -175,12 +227,7 @@ export const PaneLayout = {
             sizes: evenSizes(leaves.length),
         };
 
-        return {
-            root: leaves.length > 1 ? row : only,
-            floats: [],
-            active: only?.id,
-            maximized: undefined,
-        };
+        return layoutOf(leaves.length > 1 ? row : only, [], only?.id, undefined, "close");
     },
 
     /** List the trees of panes, the one on top last. */
@@ -237,6 +284,16 @@ export const PaneLayout = {
         return number === 1 ? value : `${value}-${String(number)}`;
     },
 
+    /** Change what an item shows, in its place. */
+    update(layout: PaneLayout, item: PaneItem): PaneLayout {
+        return mapTrees(layout, (root) =>
+            mapPanes(root, (pane) => ({
+                ...pane,
+                items: pane.items.map((each) => (each.id === item.id ? item : each)),
+            })),
+        );
+    },
+
     /** Open an item and select it, in the active pane without a place or at one that is gone. */
     open(layout: PaneLayout, item: string | PaneItem, place?: PanePlace): PaneLayout {
         // select one that is open there already, beside nothing
@@ -285,7 +342,7 @@ export const PaneLayout = {
                 ? layout.floats
                 : [...layout.floats.filter((each) => each !== over), over];
 
-        return { ...layout, floats, active: pane, maximized };
+        return layoutOf(layout.root, floats, pane, maximized, layout.empty);
     },
 
     /** Move an item and select it where it lands. */
@@ -293,7 +350,7 @@ export const PaneLayout = {
         // leave an item that is not open, a place that is gone, and a pane's only item beside it
         const from = PaneLayout.paneOf(layout, item);
         const moved = from?.items.find(({ id }) => id === item);
-        const isAlone = from?.items.length === 1 && !from.isKept;
+        const isAlone = from?.items.length === 1 && layout.empty === "close";
         if (
             from === undefined ||
             moved === undefined ||
@@ -386,12 +443,17 @@ export const PaneLayout = {
         // leave a layout without it
         return PaneLayout.pane(layout, pane) === undefined
             ? layout
-            : { ...layout, active: pane, maximized: pane };
+            : layoutOf(layout.root, layout.floats, pane, pane, layout.empty);
     },
 
     /** Uncover the others. */
     restore(layout: PaneLayout): PaneLayout {
-        return { ...layout, maximized: undefined };
+        return layoutOf(layout.root, layout.floats, layout.active, undefined, layout.empty);
+    },
+
+    /** Set whether panes close once their last item leaves, closing the empty ones there are. */
+    empty(layout: PaneLayout, empty: PaneLayout["empty"]): PaneLayout {
+        return settle({ ...layout, empty });
     },
 
     /** Set where a float is. */
@@ -556,15 +618,14 @@ function mapTrees(
     layout: PaneLayout,
     change: (root: PaneNode, float: string | undefined) => PaneNode | undefined,
 ): PaneLayout {
-    return {
-        ...layout,
-        root: layout.root === undefined ? undefined : change(layout.root, undefined),
-        floats: layout.floats.flatMap((float) => {
-            const root = change(float.root, float.id);
+    const root = layout.root === undefined ? undefined : change(layout.root, undefined);
+    const floats = layout.floats.flatMap((float) => {
+        const changed = change(float.root, float.id);
 
-            return root === undefined ? [] : [{ ...float, root }];
-        }),
-    };
+        return changed === undefined ? [] : [{ ...float, root: changed }];
+    });
+
+    return layoutOf(root, floats, layout.active, layout.maximized, layout.empty);
 }
 
 /** Report whether the pane of a place is there. */
@@ -621,7 +682,6 @@ function apart(
         id,
         items: [opened],
         recent: [opened.id],
-        isKept: false,
     };
     const next = put(layout, pane, place ?? { kind: "side", side: "end" });
 
@@ -638,7 +698,13 @@ function put(
     if (place.kind === "float") {
         const float = { id: freeId(layout, "float"), root: pane, bounds: place.bounds };
 
-        return { ...layout, floats: [...layout.floats, float], maximized: undefined };
+        return layoutOf(
+            layout.root,
+            [...layout.floats, float],
+            layout.active,
+            undefined,
+            layout.empty,
+        );
     }
 
     return splitAt(layout, pane, place);
@@ -758,20 +824,42 @@ function simplify(node: PaneNode): PaneNode {
           };
 }
 
+/** Build a layout, leaving out each member without a value. */
+function layoutOf(
+    root: PaneNode | undefined,
+    floats: readonly PaneFloat[],
+    active: string | undefined,
+    maximized: string | undefined,
+    empty: PaneLayout["empty"],
+): PaneLayout {
+    return {
+        ...(root === undefined ? {} : { root }),
+        floats,
+        ...(active === undefined ? {} : { active }),
+        ...(maximized === undefined ? {} : { maximized }),
+        empty,
+    };
+}
+
 /** Leave out panes without items, and activate one that is there. */
 function settle(layout: PaneLayout): PaneLayout {
-    // keep what has items, or stays without
+    // keep what has items, or every pane where empty ones stay
     const kept = mapTrees(layout, (root) =>
-        filterPanes(root, (pane) => pane.items.length > 0 || pane.isKept),
+        filterPanes(root, (pane) => pane.items.length > 0 || layout.empty === "keep"),
     );
     const panes = PaneLayout.panes(kept);
     const has = (id: string | undefined): boolean => panes.some((pane) => pane.id === id);
 
-    return {
-        ...kept,
-        active: has(layout.active) ? layout.active : panes[0]?.id,
-        maximized: has(layout.maximized) ? layout.maximized : undefined,
-    };
+    // keep the active and covering panes that are there, else activate the first
+    const active = has(layout.active) ? layout.active : panes[0]?.id;
+
+    return layoutOf(
+        kept.root,
+        kept.floats,
+        active,
+        has(layout.maximized) ? layout.maximized : undefined,
+        layout.empty,
+    );
 }
 
 /** Read the node at a path. */

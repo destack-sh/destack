@@ -116,11 +116,11 @@ export function PaneTab(properties: PaneTabProperties): JSX.Element {
         >
             {contentOr(properties, () => (
                 <>
-                    <PaneLink item={properties.item}>
+                    <PaneTabLink item={properties.item}>
                         <TabsTitle>
                             {group.options.label?.(properties.item) ?? properties.item.value}
                         </TabsTitle>
-                    </PaneLink>
+                    </PaneTabLink>
                     <TabsClose />
                 </>
             ))}
@@ -128,11 +128,11 @@ export function PaneTab(properties: PaneTabProperties): JSX.Element {
     );
 }
 
-/** Render the words of a tab, a link where its item has an address. */
-function PaneLink(properties: {
+/** Render what a tab shows of its item, a link where its item has an address. */
+export function PaneTabLink(properties: {
     /** The item. */
     readonly item: PaneItem;
-    /** The words. */
+    /** What it shows, such as an icon and a title. */
     readonly children: JSX.Element;
 }): JSX.Element {
     // leave a press with a modifier to the browser, which opens the address elsewhere

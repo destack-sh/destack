@@ -1,18 +1,20 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, motion, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, motion, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
     createMemo,
     For,
     type JSX,
+    merge,
     omit,
     Show,
     untrack,
     useEnvironment,
     useLocale,
 } from "@destack/view";
+import { TransitionContext, TransitionKey } from "@destack/view/motion";
 import { DragAnnouncer, DragContext, useDragManager } from "../drag/index.ts";
 import { tabbablesIn } from "../focus/index.ts";
 import { Move } from "../interaction/index.ts";
@@ -70,6 +72,12 @@ const styles = style.create({
         flexShrink: 0,
         gap: 0,
     },
+    // stand as high as the rail's header, so its line runs on from it
+    header: {
+        boxSizing: "border-box",
+        flexShrink: 0,
+        blockSize: size[3],
+    },
     group: {
         position: "relative",
         width: "100%",
@@ -90,11 +98,11 @@ const styles = style.create({
         minHeight: 0,
         overflow: "hidden",
     },
-    place: (start: string, top: string, width: string, height: string) => ({
+    place: (start: string, top: string, width: string, length: string) => ({
         insetInlineStart: start,
         top,
         width,
-        height,
+        height: length,
     }),
     layer: (layer: number) => ({ zIndex: layer }),
     round: (start: string, end: string, below: string, beyond: string) => ({
@@ -136,13 +144,15 @@ const styles = style.create({
         },
         "::after": { content: "''", position: "absolute" },
     },
+    // tint the aim neutrally, as code editors do, so it reads in every theme
     aim: {
         position: "absolute",
         pointerEvents: "none",
         borderRadius: radius[2],
         borderWidth: { default: 0, [media.forcedColors]: stroke.ring },
         borderColor: "Highlight",
-        backgroundColor: `color-mix(in oklab, ${color.ring} 20%, transparent)`,
+        backgroundColor: `color-mix(in oklab, ${color.foreground} 10%, transparent)`,
+        boxShadow: `inset 0 0 0 ${stroke.border} color-mix(in oklab, ${color.foreground} 20%, transparent)`,
         transitionProperty: "top, inset-inline-start, width, height",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
@@ -154,7 +164,13 @@ const handles = style.create({
     horizontal: {
         width: 0,
         cursor: "col-resize",
-        "::before": { insetBlock: 0, insetInlineStart: 0, width: stroke.border },
+        // start the line below the panes' headers, so their bars run on as one
+        "::before": {
+            insetBlockStart: size[3],
+            insetBlockEnd: 0,
+            insetInlineStart: 0,
+            width: stroke.border,
+        },
         "::after": { insetBlock: 0, insetInline: REACH },
     },
     vertical: {
@@ -195,79 +211,81 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
         "children",
         "fallback",
     );
-    const panes = createMemo(() => PaneLayout.panes(properties.layout));
+    const panes = createMemo(() => PaneLayout.panes(control.layout()));
 
     return (
         <PaneGroupContext value={control}>
-            <DragContext value={drags.manager}>
-                {renderElement("div", "pane-group", rest, styles.group, {
-                    role: "group",
-                    ref: [(element) => control.attach(element), ...control.handlers(locale)],
-                    onKeyDown: (event) => moveFocus(event, control),
-                    get children() {
-                        return (
-                            <Sortable
-                                indicator="gap"
-                                xstyle={styles.sortable}
-                                onMove={(move) => control.moveTab(move)}
-                            >
-                                <For each={panes()} keyed={(pane) => pane.id}>
-                                    {(pane) =>
-                                        properties.children === undefined ? (
-                                            <PaneProvider pane={pane}>
-                                                <Pane />
-                                            </PaneProvider>
-                                        ) : (
-                                            <PaneProvider pane={pane}>
-                                                {properties.children(pane)}
-                                            </PaneProvider>
-                                        )
-                                    }
-                                </For>
-                                <For
-                                    each={
-                                        properties.layout.maximized === undefined &&
-                                        !control.isSingle()
-                                            ? properties.layout.floats
-                                            : []
-                                    }
-                                    keyed={(float) => float.id}
+            <TransitionContext value={(update) => control.animate(update)}>
+                <DragContext value={drags.manager}>
+                    {renderElement("div", "pane-group", rest, styles.group, {
+                        role: "group",
+                        ref: [(element) => control.attach(element), ...control.handlers(locale)],
+                        onKeyDown: (event) => moveFocus(event, control),
+                        get children() {
+                            return (
+                                <Sortable
+                                    indicator="gap"
+                                    xstyle={styles.sortable}
+                                    onMove={(move) => control.moveTab(move)}
                                 >
-                                    {(float) => (
-                                        <PaneFrame
-                                            float={float()}
-                                            height={heightOf(properties.layout, float().id)}
-                                        />
-                                    )}
-                                </For>
-                                <For each={control.drawn()}>
-                                    {(item) => (
-                                        <PaneHost item={item}>
-                                            {(each) => properties.content?.(each)}
-                                        </PaneHost>
-                                    )}
-                                </For>
-                                <For
-                                    each={control.edges()}
-                                    keyed={(edge) =>
-                                        [edge.float ?? "", ...edge.path, edge.index].join(".")
-                                    }
-                                >
-                                    {(edge) => <PaneHandle edge={edge()} />}
-                                </For>
-                                <PaneAim />
-                                <Show when={panes().length === 0}>{properties.fallback}</Show>
-                            </Sortable>
-                        );
-                    },
-                    get "aria-label"() {
-                        return locale.render(t.context("title")`Panes`);
-                    },
-                })}
-                <Show when={!drags.isShared}>
-                    <DragAnnouncer manager={drags.manager} />
-                </Show>
-            </DragContext>
+                                    <For each={panes()} keyed={(pane) => pane.id}>
+                                        {(pane) =>
+                                            properties.children === undefined ? (
+                                                <PaneProvider pane={pane}>
+                                                    <Pane />
+                                                </PaneProvider>
+                                            ) : (
+                                                <PaneProvider pane={pane}>
+                                                    {properties.children(pane)}
+                                                </PaneProvider>
+                                            )
+                                        }
+                                    </For>
+                                    <For
+                                        each={
+                                            control.layout().maximized === undefined &&
+                                            !control.isSingle()
+                                                ? control.layout().floats
+                                                : []
+                                        }
+                                        keyed={(float) => float.id}
+                                    >
+                                        {(float) => (
+                                            <PaneFrame
+                                                float={float()}
+                                                height={heightOf(control.layout(), float().id)}
+                                            />
+                                        )}
+                                    </For>
+                                    <For each={control.drawn()}>
+                                        {(item) => (
+                                            <PaneHost item={item}>
+                                                {(each) => properties.content?.(each)}
+                                            </PaneHost>
+                                        )}
+                                    </For>
+                                    <For
+                                        each={control.edges()}
+                                        keyed={(edge) =>
+                                            [edge.float ?? "", ...edge.path, edge.index].join(".")
+                                        }
+                                    >
+                                        {(edge) => <PaneHandle edge={edge()} />}
+                                    </For>
+                                    <PaneAim />
+                                    <Show when={panes().length === 0}>{properties.fallback}</Show>
+                                </Sortable>
+                            );
+                        },
+                        get "aria-label"() {
+                            return locale.render(t.context("title")`Panes`);
+                        },
+                    })}
+                    <Show when={!drags.isShared}>
+                        <DragAnnouncer manager={drags.manager} />
+                    </Show>
+                </DragContext>
+            </TransitionContext>
         </PaneGroupContext>
     );
 }
@@ -367,44 +385,47 @@ export function Pane(properties: PaneProperties): JSX.Element {
             ];
         },
         mergeProperties(
-            {
-                role: "group" as const,
-                "data-pane": id,
-                ref: (created: HTMLElement) => {
-                    element = created;
-                },
-                get hidden() {
-                    return placement() === undefined;
-                },
-                get "data-active"() {
-                    return isActive() ? "" : undefined;
-                },
-                get "aria-label"() {
-                    const place = PaneLayout.panes(group.layout()).findIndex(
-                        (pane) => pane.id === id,
-                    );
+            merge(
+                TransitionKey.of(() => id),
+                {
+                    role: "group" as const,
+                    "data-pane": id,
+                    ref: (created: HTMLElement) => {
+                        element = created;
+                    },
+                    get hidden() {
+                        return placement() === undefined;
+                    },
+                    get "data-active"() {
+                        return isActive() ? "" : undefined;
+                    },
+                    get "aria-label"() {
+                        const place = PaneLayout.panes(group.layout()).findIndex(
+                            (pane) => pane.id === id,
+                        );
 
-                    return locale.render(t`Pane ${place + 1}`);
-                },
-                get "aria-owns"() {
-                    // have its contents read with it
-                    const selected = PaneLayout.selected(control.pane());
+                        return locale.render(t`Pane ${place + 1}`);
+                    },
+                    get "aria-owns"() {
+                        // have its contents read with it
+                        const selected = PaneLayout.selected(control.pane());
 
-                    return selected !== undefined && group.drawn().includes(selected.id)
-                        ? group.contentId(selected.id)
-                        : undefined;
+                        return selected !== undefined && group.drawn().includes(selected.id)
+                            ? group.contentId(selected.id)
+                            : undefined;
+                    },
+                    onFocusIn: () => {
+                        if (!untrack(isActive)) {
+                            group.change((layout) => PaneLayout.activate(layout, id));
+                        }
+                    },
+                    onPointerDown: () => {
+                        if (!untrack(isActive)) {
+                            group.change((layout) => PaneLayout.activate(layout, id));
+                        }
+                    },
                 },
-                onFocusIn: () => {
-                    if (!untrack(isActive)) {
-                        group.change((layout) => PaneLayout.activate(layout, id));
-                    }
-                },
-                onPointerDown: () => {
-                    if (!untrack(isActive)) {
-                        group.change((layout) => PaneLayout.activate(layout, id));
-                    }
-                },
-            },
+            ),
             {
                 get children() {
                     return contentOr(properties, () => (
@@ -498,7 +519,7 @@ export function PaneHeader(properties: PaneHeaderProperties): JSX.Element {
         "div",
         "pane-header",
         properties,
-        null,
+        styles.header,
         mergeProperties(mergeProperties(draggable.pointerAttributes(), move.attributes()), {
             get tabindex() {
                 return float() === undefined || group.isLocked() ? undefined : 0;
@@ -517,7 +538,7 @@ export function PaneHeader(properties: PaneHeaderProperties): JSX.Element {
             },
             onDblClick: (event: MouseEvent) => {
                 if (!isOnControl(event.target)) {
-                    group.toggleMaximized(id);
+                    group.animate(() => group.toggleMaximized(id));
                 }
             },
         }),
@@ -714,7 +735,7 @@ function PaneHandle(properties: {
             onDblClick: () => {
                 // even out the parts of the split
                 const edge = untrack(() => properties.edge);
-                group.change((layout) => PaneLayout.distribute(layout, edge));
+                group.animate(() => group.change((layout) => PaneLayout.distribute(layout, edge)));
                 element?.focus();
             },
         }),
@@ -747,6 +768,7 @@ function PaneAim(): JSX.Element {
                 <div
                     data-slot="pane-aim"
                     aria-hidden="true"
+                    {...TransitionKey.of(() => group.drag.destination())}
                     {...style.attributes([
                         styles.aim,
                         styles.layer((group.layout().floats.length + 1) * LAYERS),

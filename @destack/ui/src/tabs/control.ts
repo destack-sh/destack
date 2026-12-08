@@ -16,7 +16,7 @@ import {
 import type { Direction } from "@destack/locale";
 import type { Action } from "@destack/object";
 import { present } from "@destack/schema";
-import { startViewTransition } from "@destack/view/motion";
+import { startViewTransition, type Transition, TransitionContext } from "@destack/view/motion";
 import { CollectionBuilder } from "../collection/index.ts";
 import { ListState } from "../focus/index.ts";
 import {
@@ -86,6 +86,8 @@ export class TabsControl {
     readonly #prefix: string;
     /** The element the tabs scroll in, which their moves and closes transition in. */
     #element: HTMLElement | undefined;
+    /** The region that runs their moves and closes as its transitions, none to run them here. */
+    readonly #region: Transition | null;
     /** Replace the selected value and tell the change handler. */
     readonly #setValue: (value: string | undefined) => void;
 
@@ -94,7 +96,8 @@ export class TabsControl {
         properties: RenderProperties<TabsAttributes, typeof Tabs.properties> &
             Required<Pick<TabsAttributes, "activationMode">>,
     ) {
-        // start from the default value with no tabs yet
+        // start from the default value with no tabs yet, in the transition region around them
+        this.#region = useContext(TransitionContext);
         const [value, setValue] = createControllableSignal({
             isControlled: () => properties.value !== undefined,
             value: () => properties.value,
@@ -217,7 +220,7 @@ export class TabsControl {
             onClose(closeAllTabs, "all", 2),
             handle(reopenTab, {
                 isEnabled: () => tabs()?.properties.onReopen !== undefined,
-                run: () => tabs()?.properties.onReopen?.(),
+                run: () => tabs()?.reopen(),
             }),
             onTab(
                 nextTab,
@@ -325,8 +328,8 @@ export class TabsControl {
     move(value: string, by: number): void {
         // moving its element may drop the focus
         const isFocused = this.list.focus.isFocused();
-        this.#transition(() => {
-            this.properties.onMove?.(value, this.values().indexOf(value) + by);
+        this.#transition(async () => {
+            await this.properties.onMove?.(value, this.values().indexOf(value) + by);
             flush();
             if (isFocused) {
                 this.tab(value)?.focus();
@@ -341,13 +344,25 @@ export class TabsControl {
         }
     }
 
+    /** Ask the owner to open the last closed tab again. */
+    reopen(): void {
+        this.#transition(() => this.properties.onReopen?.());
+    }
+
     /** Attach the element the tabs scroll in. */
     setElement(element: HTMLElement): void {
         this.#element = element;
     }
 
     /** Run a change of the tabs as a view transition, each tab morphing to its new place. */
-    #transition(update: () => void): void {
+    #transition(update: () => unknown): void {
+        // hand it to the region they are in
+        if (this.#region !== null) {
+            this.#region(update);
+            return;
+        }
+
+        // morph the tabs in their own list
         const tabs = this.list.items.items().flatMap((tab) => this.element(tab.key) ?? []);
         startViewTransition(present(this.#element, "a tab list"), update, tabs).catch(reportError);
     }

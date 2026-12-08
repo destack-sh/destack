@@ -12,6 +12,7 @@ import {
     focusPaneRight,
     focusPaneUp,
     maximizePane,
+    keepEmptyPanes,
     moveTabTo,
     openWindow,
     currentPane,
@@ -50,7 +51,7 @@ export function handlePanes(
     const onPane = (
         action: Action,
         isEnabled: (pane: string) => boolean,
-        run: (pane: string, element: Element | null) => void,
+        run: (pane: string, element: Element | null) => unknown,
         isOn?: (pane: string) => boolean,
     ) =>
         handle(action, {
@@ -60,9 +61,12 @@ export function handlePanes(
                 return pane !== undefined && !group.isLocked() && isEnabled(pane);
             },
             run: ({ element }) => {
+                // run it as one transition of the panes
                 const pane = untrack(() => group.paneAt(element));
                 if (pane !== undefined) {
-                    untrack(() => run(pane, element));
+                    group.animate(async () => {
+                        await untrack(() => run(pane, element));
+                    });
                 }
             },
             ...(isOn === undefined ? {} : { isOn: (element) => isOn(group.paneAt(element) ?? "") }),
@@ -83,11 +87,12 @@ export function handlePanes(
         element: Element | null,
         to: PanePlace | PaneWindow,
         isCopied = false,
-    ): void => {
+    ): Promise<void> => {
         const item = itemAt(element);
-        if (item !== undefined) {
-            group.move({ id: item.id, type: TAB_TYPE, place: to, isCopied, items: [] });
-        }
+
+        return item === undefined
+            ? Promise.resolve()
+            : group.move({ id: item.id, type: TAB_TYPE, place: to, isCopied, items: [] });
     };
     const split = (side: PaneSide) => (pane: string, element: Element | null) =>
         moveTab(element, { kind: "side", pane, side }, true);
@@ -152,12 +157,14 @@ export function handlePanes(
                 // move the tab to the pane, or to one of its own
                 const pane = untrack(() => group.paneAt(element));
                 const side = SIDES.find((each) => values.place === `side:${each}`);
-                untrack(() =>
-                    moveTab(
-                        element,
-                        side === undefined || pane === undefined
-                            ? { kind: "item", pane: values.place }
-                            : { kind: "side", pane, side },
+                group.animate(() =>
+                    untrack(() =>
+                        moveTab(
+                            element,
+                            side === undefined || pane === undefined
+                                ? { kind: "item", pane: values.place }
+                                : { kind: "side", pane, side },
+                        ),
                     ),
                 );
             },
@@ -205,6 +212,15 @@ export function handlePanes(
             (pane) => group.layout().maximized === pane,
         ),
         onPane(closePane, hasSeveral, (pane) => group.remove(pane)),
+        onPane(
+            keepEmptyPanes,
+            () => true,
+            () =>
+                group.change((layout) =>
+                    PaneLayout.empty(layout, layout.empty === "keep" ? "close" : "keep"),
+                ),
+            () => group.layout().empty === "keep",
+        ),
         onPane(evenPanes, hasSeveral, () =>
             group.change((layout) => PaneLayout.distribute(layout)),
         ),

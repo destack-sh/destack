@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { untrack, useLocale } from "@destack/view";
 import { Draggable, type DragOperation, type DragTarget, Droppable } from "../drag/index.ts";
-import type { PaneEntry, PaneGroupControl, PaneWindow } from "./control.ts";
+import { type PaneEntry, type PaneGroupControl, PaneMove, type PaneWindow } from "./control.ts";
 import { PaneLayout, type PanePlace, type PaneSide } from "./layout.ts";
 
 /** The type of a tab as it is dragged. */
@@ -13,8 +13,11 @@ export const PANE_TYPE = "pane";
 /** The types a pane takes unless it says otherwise. */
 const TYPES: readonly string[] = [TAB_TYPE, PANE_TYPE];
 
-/** The share of a pane's body each of its sides takes drops in, as editors draw it. */
-const SIDE_SHARE = 0.25;
+/** The share of a pane's body each side takes drops in: a third, as code editors have it. */
+const SIDE_SHARE = 1 / 3;
+
+/** The share a side keeps an aim within once it has it, so its border does not flicker. */
+const SIDE_HOLD = 0.4;
 
 /** The pixels along the group's own sides that take drops beside every pane. */
 const GROUP_REACH = 16;
@@ -46,10 +49,10 @@ export class PaneDrag {
                 }),
                 drop: (operation) => {
                     const place = placeOf(operation.target, undefined);
-                    if (place !== undefined) {
-                        this.#drop(operation, place);
-                    }
+
+                    return place === undefined ? undefined : this.#drop(operation, place);
                 },
+                transition: (change) => this.group.animate(change),
             },
             group.manager,
         );
@@ -71,6 +74,7 @@ export class PaneDrag {
                 enter: () => ({ kind: "outside", droppable: outside }),
                 describe: () => ({ kind: "label", label: locale.render(t`A new window`) }),
                 drop: (operation) => this.#drop(operation, this.#window()),
+                transition: (change) => this.group.animate(change),
             },
             group.manager,
         );
@@ -118,10 +122,10 @@ export class PaneDrag {
                 }),
                 drop: (operation) => {
                     const place = placeOf(operation.target, entry.id);
-                    if (place !== undefined) {
-                        this.#drop(operation, place);
-                    }
+
+                    return place === undefined ? undefined : this.#drop(operation, place);
                 },
+                transition: (change) => this.group.animate(change),
             },
             this.group.manager,
         );
@@ -170,6 +174,26 @@ export class PaneDrag {
         return placement === undefined ? undefined : { pane: placement.pane.id, side: target.side };
     }
 
+    /** Read the pane a drop at the aim ends in, as the move the drop makes lays it out. */
+    destination(): string | undefined {
+        // lay out the move a drop there makes, its active pane the one it ends in
+        const operation = this.group.manager.operation();
+        const target = operation?.target;
+        const place = target === undefined ? undefined : placeOf(target, this.aim()?.pane);
+        if (operation === undefined || place === undefined) {
+            return undefined;
+        }
+        const move = {
+            id: operation.item,
+            type: operation.type,
+            place,
+            isCopied: false,
+            items: [],
+        };
+
+        return PaneMove.apply(this.group.layout(), move).active;
+    }
+
     /** Find where a point lands in a pane. */
     #targetAt(
         entry: PaneEntry,
@@ -186,11 +210,21 @@ export class PaneDrag {
                 : physical === "start"
                   ? "end"
                   : "start";
-        const layout = untrack(() => this.group.options.layout);
-        const group = this.group.element()?.getBoundingClientRect();
+        // leave its bar to its tabs
+        const layout = untrack(() => this.group.layout());
+        const bounds = (entry.body() ?? entry.element())?.getBoundingClientRect();
+        if (bounds === undefined || y < bounds.top) {
+            return undefined;
+        }
+
+        // take what comes near the group's own sides beside every pane, its top below the bars
+        const box = this.group.element()?.getBoundingClientRect();
+        const top = entry.element()?.getBoundingClientRect().top;
         const isFloating = PaneLayout.floatOf(layout, entry.id) !== undefined;
         const isBeside = !isFloating && !untrack(this.group.isSingle);
-        if (group !== undefined && layout.root?.kind === "split" && isBeside) {
+        if (box !== undefined && top !== undefined && layout.root?.kind === "split" && isBeside) {
+            const bar = bounds.top - top;
+            const group = new DOMRect(box.x, box.y + bar, box.width, box.height - bar);
             const [outer, distance] = nearestSide(group, x, y, (length) => length);
             if (distance <= GROUP_REACH) {
                 return { kind: "side", droppable: this.group.prefix, side: side(outer) };
@@ -198,28 +232,31 @@ export class PaneDrag {
         }
 
         // take a pane's sides and its middle, where that changes something
-        const bounds = (entry.body() ?? entry.element())?.getBoundingClientRect();
-        if (bounds === undefined || y < bounds.top) {
-            return undefined;
-        }
-        const [near, share] = nearestSide(bounds, x, y, (length, whole) => length / whole);
-        const isSplit = share <= SIDE_SHARE && !untrack(this.group.isSingle);
-        const found = isSplit ? side(near) : "middle";
         const pane = PaneLayout.pane(layout, entry.id);
         const isOwn =
             operation.type === PANE_TYPE
                 ? operation.item === entry.id
                 : pane?.items.some(({ id }) => id === operation.item) === true;
         const isAlone = isOwn && (operation.type === PANE_TYPE || pane?.items.length === 1);
+        if (isAlone || untrack(this.group.isSingle)) {
+            return undefined;
+        }
 
-        return isAlone || (isOwn && found === "middle")
-            ? undefined
-            : { kind: "side", droppable, side: found };
+        // split the own pane at the nearest side everywhere, as its middle changes nothing
+        const [near, share] = nearestSide(bounds, x, y, (length, whole) => length / whole);
+        const previous = operation.target;
+        const isHeld =
+            previous?.kind === "side" &&
+            previous.droppable === droppable &&
+            previous.side === side(near);
+        const isSplit = isOwn || share <= (isHeld ? SIDE_HOLD : SIDE_SHARE);
+
+        return { kind: "side", droppable, side: isSplit ? side(near) : "middle" };
     }
 
-    /** Make the move of a drop. */
-    #drop(operation: DragOperation, place: PanePlace | PaneWindow): void {
-        this.group.move({
+    /** Make the move of a drop, settled once the owner took it. */
+    #drop(operation: DragOperation, place: PanePlace | PaneWindow): Promise<void> {
+        return this.group.move({
             id: operation.item,
             type: operation.type,
             place,

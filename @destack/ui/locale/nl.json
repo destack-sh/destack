@@ -655,6 +655,11 @@
             "locations": ["src/date-segment/date-segment.tsx"],
             "translation": "Uurnotatie"
         },
+        "198pbjsfswcpz": {
+            "source": "A space's frame: its apps down the rail, the shown app beside, and its statuses under it.",
+            "locations": ["src/shell/shell.scenario.tsx"],
+            "translation": "Het kader van een ruimte: de apps in de balk, de getoonde app ernaast en de statussen eronder."
+        },
         "199t7yc5uy8i": {
             "source": "Three actions as icons in the current text color, one bold.",
             "locations": ["src/icon/icon.scenario.tsx"],
@@ -2647,11 +2652,6 @@
             "locations": ["src/value-field/state.tsx"],
             "translation": "{$p0} herstellen"
         },
-        "1x4s6g9trdmby": {
-            "source": "Tabs as the tops of cards, the shown one joined to its panel.",
-            "locations": ["src/tabs/tabs.tsx"],
-            "translation": "Tabbladen als bovenkant van kaarten, het getoonde verbonden met zijn paneel."
-        },
         "1x7kfn7q17a6e": {
             "source": "The photos of a message: one to four of them, and the first five of many.",
             "locations": ["src/gallery/gallery.scenario.tsx"],
@@ -3637,6 +3637,11 @@
             "context": "option",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Weergave"
+        },
+        "28lwip9vbgln2": {
+            "source": "A space's apps as tiles, one with a title longer than its tile.",
+            "locations": ["src/tile/tile.scenario.tsx"],
+            "translation": "De apps van een ruimte als tegels, één met een titel die langer is dan zijn tegel."
         },
         "28pjqjnroo787": {
             "source": "Notes by priority",
@@ -8646,6 +8651,11 @@
             "locations": ["src/value-field/text.tsx"],
             "translation": "Tekstinstellingen"
         },
+        "9lia1ls6qtr4": {
+            "source": "Keep empty panes",
+            "locations": ["src/pane/actions.ts"],
+            "translation": "Lege deelvensters behouden"
+        },
         "9lnrrpsl46h4": {
             "source": "Next change",
             "context": "action",
@@ -10116,6 +10126,11 @@
             "context": "option",
             "locations": ["src/glyph/glyph.tsx"],
             "translation": "Extra groot"
+        },
+        "t4kwv6enmo92": {
+            "source": "Tabs in a strip over their panels, the shown one filled.",
+            "locations": ["src/tabs/tabs.tsx"],
+            "translation": "Tabbladen in een strook boven hun panelen, het getoonde gevuld."
         },
         "t5xao9ns2uig": {
             "source": "Open the launch post by pressing it.",

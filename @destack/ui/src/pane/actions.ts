@@ -105,6 +105,14 @@ export const closePane = defineAction({
     input: { pane: currentPane.exactOptional() },
 });
 
+/** Keep panes open once their last tab leaves, or close them. */
+export const keepEmptyPanes = defineAction({
+    name: "pane.keepEmpty",
+    title: t`Keep empty panes`,
+    category: t.context("title")`Panes`,
+    input: { pane: currentPane.exactOptional() },
+});
+
 /** Give the panes even sizes. */
 export const evenPanes = defineAction({
     name: "pane.even",

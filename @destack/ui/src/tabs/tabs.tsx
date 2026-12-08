@@ -20,7 +20,6 @@ import {
     type Accessor,
     createContext,
     createEffect,
-    createMemo,
     type JSX,
     merge,
     omit,
@@ -79,26 +78,6 @@ const TabsListContext = createContext<{
     readonly sizing: Accessor<TabsSizing>;
 }>({ variant: () => "default", sizing: () => "fit" });
 
-/** The tick after a tab, none beside a selected or hovered one. */
-const TICK = {
-    content: "''",
-    position: "absolute",
-    insetBlock: "25%",
-    insetInlineEnd: 0,
-    width: stroke.border,
-    pointerEvents: "none",
-    backgroundColor: color.border,
-    opacity: {
-        default: 1,
-        ":last-child": 0,
-        ":hover": 0,
-        ":is([data-active])": 0,
-        ":is([data-before-active])": 0,
-        ":is([data-orientation=vertical])": 0,
-        ":has(+ :hover)": 0,
-    },
-} as const;
-
 /** The most width of a tab that is as wide as the others, 200 pixels, as page tabs have it. */
 const FIXED_WIDTH = "12.5rem";
 
@@ -151,12 +130,10 @@ const styles = style.create({
     // narrow with the room, down to the tabs' least widths
     narrow: {
         flexShrink: 1,
-        minWidth: "auto",
+        minWidth: 0,
     },
-    // take the room there is for tabs that share it
+    // take the room its tabs ask for, and less when there is less
     sharing: {
-        flexGrow: 1,
-        width: "100%",
         justifyContent: "flex-start",
     },
     // narrow a tab from the width of its words, at most a few of them
@@ -175,10 +152,11 @@ const styles = style.create({
     },
     // share the room evenly, down to the icon alone
     fixed: {
-        flexGrow: 1,
-        flexBasis: ICON_WIDTH,
+        flexGrow: 0,
+        flexShrink: 1,
+        // ask for the width itself, as the tab's containment hides its words from the list
+        width: FIXED_WIDTH,
         minWidth: ICON_WIDTH,
-        maxWidth: FIXED_WIDTH,
         containerType: "inline-size",
         containerName: "tab",
     },
@@ -362,10 +340,9 @@ const variants = style.create({
     line: {},
     card: {
         alignSelf: "stretch",
-        alignItems: "flex-end",
+        alignItems: "center",
         width: "auto",
         justifyContent: "flex-start",
-        paddingBlockStart: space[1],
         paddingInline: space[1],
         backgroundColor: color.muted,
         boxShadow: `inset 0 calc(-1 * ${stroke.border}) 0 ${color.border}`,
@@ -381,7 +358,9 @@ const contents = style.create({
     line: {
         gap: space[1],
     },
-    card: {},
+    card: {
+        gap: space[1],
+    },
     subtle: {
         gap: space[1],
     },
@@ -391,11 +370,12 @@ const contents = style.create({
 const looks = style.create({
     default: {},
     line: {},
-    // join the panel under them, a tick between those that are not selected
+    // filled under the pointer
     card: {
-        borderEndStartRadius: 0,
-        borderEndEndRadius: 0,
-        "::after": TICK,
+        backgroundColor: {
+            default: null,
+            ":hover": { default: null, [media.hover]: color.hover },
+        },
     },
     // a pill each, filled under the pointer, as a toolbar's toggles are
     subtle: {
@@ -412,7 +392,9 @@ const looks = style.create({
 const words = style.create({
     default: {},
     line: {},
+    // stand a step shorter than a control, so a bar's tabs keep air above and below
     card: {
+        height: `calc(${size[2]} - ${space[1]} - 2 * ${stroke.border})`,
         paddingInline: space[2],
         fontWeight: weight.regular,
     },
@@ -438,9 +420,11 @@ const marks = style.create({
         },
     },
     card: {
-        backgroundColor: { default: color.background, [media.forcedColors]: "Highlight" },
-        borderColor: color.border,
-        borderBlockEndColor: color.background,
+        backgroundColor: {
+            default: color.selected,
+            ":hover": { default: null, [media.hover]: color.selected },
+            [media.forcedColors]: "Highlight",
+        },
     },
     subtle: {
         backgroundColor: { default: color.selected, [media.forcedColors]: "Highlight" },
@@ -508,14 +492,14 @@ export interface TabsAttributes extends Omit<
     readonly onValueChange?: (value: string) => void;
     /** Read the object a tab stands for, which actions on its type take, absent for none. */
     readonly reference?: ((value: string) => ObjectReference | undefined) | undefined;
-    /** Handle a person moving a tab to a place among the others by an action. */
-    readonly onMove?: (value: string, index: number) => void;
+    /** Handle a person moving a tab by an action, its promise settled once rendered. */
+    readonly onMove?: (value: string, index: number) => unknown;
     /** Handle a person opening the tab closed last again. */
     readonly onReopen?: (() => void) | undefined;
     /** What the ids of the tabs and panels start with, one of their own by default. */
     readonly idPrefix?: string;
-    /** Handle a person closing a tab, whose owner then removes it. */
-    readonly onClose?: (value: string) => void;
+    /** Handle a person closing a tab, its promise settled once its owner removes it. */
+    readonly onClose?: (value: string) => unknown;
     /** Whether focusing a tab selects it or Enter and Space do, automatic by default. */
     readonly activationMode?: TabsActivationMode;
     /** The state the parts share, one of the root's own from these properties by default. */
@@ -606,7 +590,7 @@ const TABS_LIST_PROPERTIES = {
             },
             card: {
                 title: t.context("option")`Card`,
-                description: t`Tabs as the tops of cards, the shown one joined to its panel.`,
+                description: t`Tabs in a strip over their panels, the shown one filled.`,
             },
             subtle: {
                 title: t.context("option")`Subtle`,
@@ -778,12 +762,6 @@ export function TabsItem(properties: TabsItemProperties): JSX.Element {
     };
     control.items.add(item);
     const isSelected = (): boolean => control.value() === value;
-    const isBeforeSelected = createMemo(() => {
-        // read whether the tab after it is selected
-        const keys = control.list.items.items().map(({ key }) => key);
-
-        return keys[keys.indexOf(value) + 1] === control.value();
-    });
 
     return (
         <TabsItemContext value={item}>
@@ -811,9 +789,6 @@ export function TabsItem(properties: TabsItemProperties): JSX.Element {
                         "data-tab": value,
                         get "data-active"() {
                             return isSelected() ? "" : undefined;
-                        },
-                        get "data-before-active"() {
-                            return isBeforeSelected() ? "" : undefined;
                         },
                         get "data-orientation"() {
                             return control.properties.orientation;

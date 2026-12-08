@@ -655,6 +655,11 @@
             "locations": ["src/date-segment/date-segment.tsx"],
             "translation": "Ciclo orario"
         },
+        "198pbjsfswcpz": {
+            "source": "A space's frame: its apps down the rail, the shown app beside, and its statuses under it.",
+            "locations": ["src/shell/shell.scenario.tsx"],
+            "translation": "La cornice di uno spazio: le sue app nella barra, l'app mostrata accanto e i suoi stati sotto."
+        },
         "199t7yc5uy8i": {
             "source": "Three actions as icons in the current text color, one bold.",
             "locations": ["src/icon/icon.scenario.tsx"],
@@ -2647,11 +2652,6 @@
             "locations": ["src/value-field/state.tsx"],
             "translation": "Reimposta {$p0}"
         },
-        "1x4s6g9trdmby": {
-            "source": "Tabs as the tops of cards, the shown one joined to its panel.",
-            "locations": ["src/tabs/tabs.tsx"],
-            "translation": "Schede come la parte superiore di carte, quella mostrata unita al suo pannello."
-        },
         "1x7kfn7q17a6e": {
             "source": "The photos of a message: one to four of them, and the first five of many.",
             "locations": ["src/gallery/gallery.scenario.tsx"],
@@ -3637,6 +3637,11 @@
             "context": "option",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Vista"
+        },
+        "28lwip9vbgln2": {
+            "source": "A space's apps as tiles, one with a title longer than its tile.",
+            "locations": ["src/tile/tile.scenario.tsx"],
+            "translation": "Le app di uno spazio come riquadri, una con un titolo più lungo del suo riquadro."
         },
         "28pjqjnroo787": {
             "source": "Notes by priority",
@@ -8646,6 +8651,11 @@
             "locations": ["src/value-field/text.tsx"],
             "translation": "Impostazioni del testo"
         },
+        "9lia1ls6qtr4": {
+            "source": "Keep empty panes",
+            "locations": ["src/pane/actions.ts"],
+            "translation": "Mantieni i riquadri vuoti"
+        },
         "9lnrrpsl46h4": {
             "source": "Next change",
             "context": "action",
@@ -10116,6 +10126,11 @@
             "context": "option",
             "locations": ["src/glyph/glyph.tsx"],
             "translation": "Molto grande"
+        },
+        "t4kwv6enmo92": {
+            "source": "Tabs in a strip over their panels, the shown one filled.",
+            "locations": ["src/tabs/tabs.tsx"],
+            "translation": "Schede in una striscia sopra i loro pannelli, quella mostrata riempita."
         },
         "t5xao9ns2uig": {
             "source": "Open the launch post by pressing it.",

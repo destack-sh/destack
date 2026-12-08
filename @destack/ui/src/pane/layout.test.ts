@@ -1,3 +1,4 @@
+import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { PaneLayout, type PaneNode, type PanePlace, type PaneSide } from "./layout.ts";
 
@@ -97,18 +98,7 @@ test("select after close", () => {
 
 test("keep empty panes", () => {
     const start = PaneLayout.of(["a"], ["b"]);
-    const kept: PaneLayout = {
-        ...start,
-        root:
-            start.root?.kind === "split"
-                ? {
-                      ...start.root,
-                      children: start.root.children.map((child) =>
-                          child.kind === "leaf" ? { ...child, isKept: true } : child,
-                      ),
-                  }
-                : start.root,
-    };
+    const kept = PaneLayout.empty(start, "keep");
 
     expect([
         write(PaneLayout.close(start, "b")),
@@ -359,3 +349,26 @@ function problemsOf(layout: PaneLayout, expected: ReadonlySet<string>): readonly
 
     return problems;
 }
+
+test("store a layout as JSON and read it back", () => {
+    // split, float and maximize, so every member and node kind is there
+    const split = PaneLayout.open(PaneLayout.of(["a", "b"]), "c", { kind: "side", side: "end" });
+    const floated = PaneLayout.open(split, "d", {
+        kind: "float",
+        bounds: { start: 0.1, top: 0.1, width: 0.5, height: 0.5 },
+    });
+    const layout = PaneLayout.maximize(floated, present(floated.active, "the active pane"));
+
+    expect(PaneLayout.schema.parse(JSON.parse(JSON.stringify(layout)))).toEqual(layout);
+});
+
+test("change what an item shows in its place", () => {
+    const layout = PaneLayout.update(PaneLayout.of(["a", "b"]), { id: "a", value: "c" });
+
+    expect(PaneLayout.panes(layout).map((pane) => pane.items)).toEqual([
+        [
+            { id: "a", value: "c" },
+            { id: "b", value: "b" },
+        ],
+    ]);
+});
