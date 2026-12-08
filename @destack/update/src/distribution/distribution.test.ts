@@ -7,9 +7,7 @@ import { createRootKey, TestUpdate } from "../test/index.ts";
 import { SignedRepository, type SigningKey } from "../publish/index.ts";
 import { Manifest } from "../manifest/manifest.ts";
 import { Install, type InstallEnvironment } from "./distribution.ts";
-import { Simulation } from "@destack/environment/simulation";
 import { testSimulation } from "@destack/object/test";
-import { testSimulationOptions } from "@destack/test/world";
 
 /** Offline signers shared as immutable key material. */
 let rootKeys: SigningKey[];
@@ -163,8 +161,7 @@ test("link desktop entries", async () => {
     const directory = await files.makeTemporaryDirectory("destack-menu-");
     onTestFinished(() => files.remove(directory, { recursive: true, force: true }));
     const data = join(directory, "share");
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
+    const simulation = testSimulation({
         seed: 1,
         start: 0,
         host: {
