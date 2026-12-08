@@ -1,5 +1,5 @@
 import * as style from "@destack/style";
-import { type JSX, onSettled, useEnvironment } from "@destack/view";
+import { createSignal, type JSX, onSettled, untrack, useEnvironment } from "@destack/view";
 import { createMutationObserver } from "@destack/view/primitives/mutation-observer";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { type CanvasSize, fit, resolve } from "./host.ts";
@@ -35,12 +35,15 @@ export interface CanvasProperties<Name extends string> {
 export function Canvas<Name extends string>(properties: CanvasProperties<Name>): JSX.Element {
     // fit the canvas to its box and paint it in its colours now, then each interval and on each resize
     const { clock } = useEnvironment();
-    let canvas: HTMLCanvasElement | undefined;
+    const [canvas, setCanvas] = createSignal<HTMLCanvasElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
     const paint = () => {
-        const fitted = canvas === undefined ? undefined : fit(canvas);
-        if (canvas !== undefined && fitted !== undefined) {
+        const painted = untrack(canvas);
+        const fitted = painted === undefined ? undefined : fit(painted);
+        if (painted !== undefined && fitted !== undefined) {
             const { painter } = properties;
-            const colors = resolve(canvas, painter.colors);
+            const colors = resolve(painted, painter.colors);
             painter.paint(fitted.context, fitted.size, clock.now(), colors);
         }
     };
@@ -51,7 +54,7 @@ export function Canvas<Name extends string>(properties: CanvasProperties<Name>):
 
         return () => clock.clearInterval(interval);
     });
-    createResizeObserver(() => canvas, paint);
+    createResizeObserver(canvas, paint);
 
     // paint again as the page's theme or appearance changes its colours
     createMutationObserver(() => document.documentElement, { attributes: true }, paint);
@@ -60,9 +63,7 @@ export function Canvas<Name extends string>(properties: CanvasProperties<Name>):
         <div data-slot="canvas" {...style.attrs(styles.root, properties.xstyle)}>
             {/* The picture */}
             <canvas
-                ref={(created: HTMLCanvasElement) => {
-                    canvas = created;
-                }}
+                ref={(created: HTMLCanvasElement) => setCanvas(created)}
                 aria-hidden="true"
                 data-painter={properties.painter.name}
                 {...style.attrs(styles.canvas)}
