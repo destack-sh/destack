@@ -1,4 +1,5 @@
-import { expect, test } from "@destack/test";
+import { expect, test, vi } from "@destack/test";
+import { MachineError } from "@destack/machine/error";
 import { TerminalFixture } from "../test/terminal.ts";
 import { Discovery } from "./discovery.ts";
 
@@ -67,4 +68,34 @@ test("describe each space once", async () => {
 
     // describe the desk once, then read each space from its listing
     expect(reads).toEqual(["store", "listing", "listing"]);
+});
+
+test("close every store's connection after the machine's partition refuses", async () => {
+    // describe the stores while the machine's partition refuses its connection
+    const terminal = await TerminalFixture.open();
+    const context = terminal.context("home");
+    const { loopback } = terminal.device;
+    const connect = loopback.connection.bind(loopback);
+    vi.spyOn(loopback, "connection").mockImplementation((path, scope, partition) => {
+        if (partition !== undefined) {
+            throw MachineError.unenrolled("storing checkouts");
+        }
+
+        return connect(path, scope);
+    });
+    const deferred = vi.spyOn(context, "defer");
+    const described = terminal.wait(Discovery.describe(context));
+
+    // refuse the command, then close what it opened and let any store still connecting end
+    await expect(described).rejects.toThrow(MachineError.unenrolled("storing checkouts"));
+    await context[Symbol.asyncDispose]();
+    await terminal.computer.world.simulation.idle();
+
+    // expect each other store's connection handed to the command before it closed
+    expect(deferred.mock.results.map((result) => result.type)).toEqual([
+        "return",
+        "return",
+        "return",
+        "return",
+    ]);
 });

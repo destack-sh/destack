@@ -19,7 +19,7 @@ import {
 import { graph } from "@destack/package";
 import registryPackage from "@destack/registry/package";
 import { DiscoveryStore, ObjectStoreDescription, ObjectConnection } from "@destack/object/client";
-import { type Environment, FileSystemError } from "@destack/environment";
+import { type Environment, FileSystemError, TaskGroup } from "@destack/environment";
 import { Digest, nth, present, schema, Uuid } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import installationPackage from "@destack/installation/package";
@@ -343,18 +343,24 @@ export class Discovery {
                 description,
             ]),
         );
-        const described = await Promise.all(
-            [...keys.keys()].map(async (store) => {
+        const stores = [...keys.keys()];
+        const rows = new Map<DiscoveryStore, DiscoveryRow>();
+        const describing = new TaskGroup();
+        for (const store of stores) {
+            describing.run(async () => {
                 // describe the account's registry only where its home serves one
                 const known = listed.get(store) ?? null;
                 const description =
                     store === "registry"
                         ? await Discovery.#registry(context, known)
                         : await Discovery.#describe(context, store, known);
+                rows.set(store, { store, description });
+            });
+        }
 
-                return { store, description };
-            }),
-        );
+        // end every store's describe before a failure closes the command
+        await describing.join();
+        const described = stores.map((store) => present(rows.get(store), `the row of ${store}`));
 
         // list the changed descriptions for the next command
         const { local } = await context.device();
