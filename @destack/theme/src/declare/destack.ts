@@ -25,19 +25,21 @@ export const DESTACK_TEXT = {
     lg: { weight: "medium", font: "display" },
 } as const;
 
-/** Destack's look for every package's views: warm cream by day, soft indigo by night. */
+/** Destack's look: a near-white page in warm chrome by day, soft indigo by night. */
 export const destackTheme = defineTheme({
     name: "destack",
     base: "#8f8789",
     accent: "#f4713f",
     radius: "medium",
     ground: {
-        light: { background: "#f5efe6", foreground: "#2b2742", muted: "#ebe3d6" },
+        light: { background: "#fcfaf8", foreground: "#2b2742", muted: "#f5f0eb" },
         dark: { background: "#18172b", foreground: "#f2ece1", muted: "#222039" },
     },
     fonts: DESTACK_FONTS,
     text: DESTACK_TEXT,
     roles: {
+        // set the chrome a clear warm step below the page
+        sidebar: { light: "#f6f1ec", dark: "#1f1e34" },
         // raise cards and popovers a warm step off the page by day, instead of to white
         card: { from: "background", lightness: { light: 0.008, dark: 0.09 } },
         popover: { from: "background", lightness: { light: 0.008, dark: 0.115 } },
