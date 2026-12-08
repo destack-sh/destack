@@ -86,6 +86,14 @@ export const ViewScreen = Object.assign(viewScreen, {
         path: string,
         find: (type: ViewScreenObject, text: string) => Promise<Found | undefined>,
     ): Promise<Record<string, Found> | null> {
+        // open nothing at a path the screens do not show, and nothing without screens
+        if (!ViewDescription.shows({ screens }, path)) {
+            return null;
+        }
+        if (screens.length === 0) {
+            return {};
+        }
+
         // try each screen whose pattern reads the path, until each of its objects is found
         for (const screen of screens) {
             const texts = ViewScreen.match(screen, path);
@@ -95,8 +103,7 @@ export const ViewScreen = Object.assign(viewScreen, {
             }
         }
 
-        // open nothing at the root of a view without screens, which shows only its root
-        return screens.length === 0 && path === "/" ? {} : null;
+        return null;
     },
 
     /** List the names of the pattern's parameters. */
@@ -244,7 +251,7 @@ export const ViewDescription = Object.assign(viewDescription, {
     },
 
     /** Report whether a view shows a path below it: one a screen matches, else only its root. */
-    shows(view: Pick<ViewDescription, "screens">, path: string): boolean {
+    shows(view: { readonly screens: readonly { readonly path: string }[] }, path: string): boolean {
         return view.screens.length === 0
             ? path === "/"
             : view.screens.some((screen) => ViewScreen.match(screen, path) !== null);
