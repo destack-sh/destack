@@ -5,7 +5,7 @@ import { type Draft, MimeMessage, type Envelope } from "../mime/index.ts";
 import { TestMailServer } from "../test/index.ts";
 import { MailError } from "../error/index.ts";
 import { SmtpClient, type Authentication, type SmtpOptions, type Submission } from "./index.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The PLAIN credentials the test servers accept. */
 const PLAIN = { username: "ada", password: "secret" };
@@ -809,7 +809,7 @@ test("refuse injected envelopes", async () => {
 
 /** Open a simulated world with a mail server's node and a client's. */
 function simulate(): World {
-    const simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    const simulation = testSimulation({ seed: 1, start: START });
 
     return {
         simulation,

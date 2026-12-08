@@ -1,10 +1,9 @@
-import { testSimulation, testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 import { expect, test } from "@destack/test";
 import type { Mail } from "../transport/index.ts";
 import { MimeMessage } from "../mime/index.ts";
 import { MailError, type MailReason, type SmtpReply } from "../error/index.ts";
 import { TestMailServer } from "../test/index.ts";
-import { Simulation } from "@destack/environment/simulation";
 import { SmtpClient } from "./client.ts";
 import { SmtpTransport } from "./transport.ts";
 
@@ -28,7 +27,7 @@ const START = Date.UTC(2026, 9, 5);
 
 /** A simulation with a mail server's server and a client's environment. */
 function simulate() {
-    const simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    const simulation = testSimulation({ seed: 1, start: START });
 
     return { simulation, serve: simulation.network.server("mail") };
 }
