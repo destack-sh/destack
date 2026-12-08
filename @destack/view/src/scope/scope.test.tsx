@@ -14,6 +14,7 @@ import { Errored, For } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { createSignal, onSettled } from "../solid/reactive.ts";
 import { useClient, useObject, useQuery, useSetting, useSync } from "./index.ts";
+import { follow } from "./query.ts";
 import { defineSetting } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { changed, frame } from "../test/dom.ts";
@@ -385,6 +386,32 @@ test("follow a changing filter", async () => {
     setTitle("Bread");
     await settle("Bread");
     expect([...new Set(shown)]).toEqual(["Apples", "Bread"]);
+});
+
+test("leave no read behind a reader that stops between values", async () => {
+    // follow the cards, taking the first value and no more
+    const { simulation } = testWorld();
+    const environment = simulation.environment("view");
+    const client = await openClient(environment);
+    await client.card.create({ title: "Apples" }).predicted;
+    const stopping = new AbortController();
+    const values = follow(
+        client.card.findMany({}).plain,
+        "cards",
+        stopping.signal,
+        () => undefined,
+        (ready) => void ready.catch(() => undefined),
+        environment.scheduler,
+    );
+    const first = await values.next();
+
+    // stop the reader, let the stopped read settle, then end the follow
+    stopping.abort(new DOMException("the reader stopped", "AbortError"));
+    await yieldToEventLoop();
+    const ended = await values.next();
+
+    // end without a value, the run failing on any rejection left unhandled
+    expect([first.done, ended]).toEqual([false, { done: true, value: undefined }]);
 });
 
 test("end a query quietly once its scope stops opening", async () => {
