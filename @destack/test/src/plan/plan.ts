@@ -89,7 +89,7 @@ const SUFFIXES: readonly TestSuffix[] = [
         suffix: /\.browser\.scenario\.tsx$/u,
         tier: "scenario",
         kind: "browser",
-        isBenched: false,
+        isBenched: true,
     },
     { suffix: /\.scenario\.tsx$/u, tier: "scenario", kind: "dom", isBenched: true },
     { suffix: /\.scenario\.ts$/u, tier: "scenario", kind: "bun", isBenched: true },
