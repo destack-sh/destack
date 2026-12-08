@@ -123,7 +123,7 @@ test("list placements to readers", async () => {
         .identifier("account")
         .parse("account-01996ab0-0000-7000-8000-000000000009");
 
-    // list the account's home, placed with the account on the region's cloud machine, beside the space,
+    // list the account's home, placed with the account on the region's managed machine, beside the space,
     //  to every machine, which addresses any account's spaces
     const home = {
         space: Account.home(accountId),

@@ -269,8 +269,8 @@ test("refuse machine self-sharing", async () => {
     });
 });
 
-test("refuse a cloud machine's tunnel", async () => {
-    // declare a dedicated cloud machine of the owner's account
+test("refuse a managed machine's tunnel", async () => {
+    // declare a dedicated managed machine of the owner's account
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
     const { id: accountId } = await fixture.createAccount(owner);

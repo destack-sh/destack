@@ -457,7 +457,7 @@ test("create a home at sign-up", async () => {
         .from(placement.table)
         .where(eq(placement.table.spaceId, read.home.id));
 
-    // read the home's space as the cloud machine serving it, and as its owner
+    // read the home's space as the managed machine serving it, and as its owner
     const { accountId, spaceId, machine: serving } = await fixture.personalHome(owner);
     const asMachine = await serving
         .client(accountPackage)
@@ -488,7 +488,7 @@ test("create a home at sign-up", async () => {
         homes: [await homeOf(owner.account), await homeOf(shared.id)],
     }).toEqual({
         home: Account.home(owner.account),
-        // place the home on the region's cloud machine
+        // place the home on the region's managed machine
         placed: [
             {
                 spaceId: Account.home(owner.account),

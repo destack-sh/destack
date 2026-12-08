@@ -18,7 +18,7 @@ import { principal } from "@destack/access";
 import { AccountError } from "../error/error.ts";
 import { IssuerCredential, type Signer } from "./credential.ts";
 
-/** The label a cloud machine's key derives from its process's keyring under. */
+/** The label a managed machine's key derives from its process's keyring under. */
 const MACHINE_KEY_LABEL = { label: "@destack/account/machine-key", context: "" } as const;
 
 /** What a machine enrolls with beside its key: the shared fields and those of its kind. */

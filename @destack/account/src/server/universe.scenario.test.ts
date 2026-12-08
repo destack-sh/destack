@@ -44,7 +44,7 @@ const ISSUER = "https://issuer.test";
 /** The platform's publishing workflow, as its issuer names it. */
 const WORKFLOW = "repo:destack/destack:environment:production";
 
-/** The platform organization of the fixture's universe, declaring no cloud machines. */
+/** The platform organization of the fixture's universe, declaring no managed machines. */
 const PLATFORM: PlatformDefinition = {
     name: "Destack",
     regionId: "eu",
@@ -63,7 +63,7 @@ const PLATFORM: PlatformDefinition = {
 /** The email of an operator joining the platform's organization after the first. */
 const SUCCESSOR_EMAIL = "successor@example.com";
 
-/** The provider running the declared cloud machines. */
+/** The provider running the declared managed machines. */
 const PROVIDER = "cloudflare";
 
 /** Create a shared account of a person under a handle, as the outcome of the call. */
@@ -85,7 +85,7 @@ async function availability(person: TestPerson, handle: string): Promise<string>
         .availability;
 }
 
-/** Derive a cloud machine's identity from a new keyring, as the universe declares it. */
+/** Derive a managed machine's identity from a new keyring, as the universe declares it. */
 async function declare(environment: Environment): Promise<MachineKey> {
     return MachineKey.derive(
         Identifier.create("machine", environment),
@@ -483,13 +483,13 @@ test("invite an operator", async () => {
     ]);
 });
 
-test("enroll a cloud machine", async () => {
+test("enroll a managed machine", async () => {
     // give a stranger an account beside the platform of the operator
     await using fixture = await TestAccount.open();
     const stranger = await fixture.signIn(STRANGER_EMAIL);
     const { id: accountId } = await fixture.createAccount(stranger);
 
-    // enroll a cloud machine of the eu region as each person
+    // enroll a managed machine of the eu region as each person
     const eu = await fixture.region("eu");
     expect([
         await refusal(

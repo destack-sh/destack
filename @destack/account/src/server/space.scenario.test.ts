@@ -97,7 +97,7 @@ test("place a new space", async () => {
     const person = await fixture.signIn("person@example.com");
     const laptop = await fixture.enroll(person.account, person);
 
-    // place one on the region's cloud machine, one on the person's machine and one on the named cloud machine, a millisecond apart so they order as created
+    // place one on the region's managed machine, one on the person's machine and one on the named managed machine, a millisecond apart so they order as created
     const cloud = await create(fixture, person, "work");
     await fixture.simulation.jump(fixture.clock.now() + 1);
     const local = await create(fixture, person, "notes", laptop.machineId);

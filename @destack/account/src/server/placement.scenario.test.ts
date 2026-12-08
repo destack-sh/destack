@@ -571,7 +571,7 @@ test("refuse self-exchange", async () => {
 });
 
 test("move to a standing machine", async () => {
-    // store a cloud machine of the account, one of another account, and a disabled and a deleted machine of the account
+    // store a managed machine of the account, one of another account, and a disabled and a deleted machine of the account
     const opened = await openPlacement();
     await using fixture = opened.fixture;
     const { owner, accountId, otherId, laptop, local, outsider, placementId } = opened;
@@ -588,7 +588,7 @@ test("move to a standing machine", async () => {
     await owner.client(accountPackage).machine.disable(status(disabled));
     await owner.client(accountPackage).machine.delete(status(deleted));
 
-    // refuse moving it to the other account's machines, the disabled and the deleted one, then move it to the cloud machine
+    // refuse moving it to the other account's machines, the disabled and the deleted one, then move it to the managed machine
     const target = { accountId, id: laptop };
     const refused = [
         await move(fixture, local, target, 1, outsider.subject.id),
@@ -598,7 +598,7 @@ test("move to a standing machine", async () => {
     ];
     await move(fixture, local, target, 1, cloud.subject.id);
 
-    // serve it at the next epoch as the cloud machine alone
+    // serve it at the next epoch as the managed machine alone
     expect([
         refused,
         await serve(fixture, cloud, accountId, laptop, 2),
@@ -987,7 +987,7 @@ test("schedule by tenancy", async () => {
     // refuse any tenancy no plan of the account unlocks
     const unentitled = await schedule("self");
 
-    // keep it on the laptop once the plan unlocks its tenancy, move it to the region's cloud machine, and keep it once unset
+    // keep it on the laptop once the plan unlocks its tenancy, move it to the region's managed machine, and keep it once unset
     for (const tenancy of ["shared", "dedicated", "self"] as const) {
         fixture.entitlement.allow(accountId, { kind: "tenancy", tenancy });
     }

@@ -104,7 +104,7 @@ async function place(
     });
 }
 
-/** Enroll a cloud machine of the platform as the operator, its first key stored apart. */
+/** Enroll a managed machine of the platform as the operator, its first key stored apart. */
 async function enrollCloud(accounts: TestAccount) {
     // enroll the machine with a keychain of its own
     const operator = await accounts.signIn(OPERATOR_EMAIL);
@@ -311,8 +311,8 @@ test("grant a machine token's lifetime", async () => {
     }).toEqual({ seconds: [60, 600, 600], verified: 10 * minute });
 });
 
-test("grant a cloud machine a token", async () => {
-    // enroll a cloud machine of the region and take a token as it
+test("grant a managed machine a token", async () => {
+    // enroll a managed machine of the region and take a token as it
     await using accounts = await TestAccount.open();
     const { identity, enrolled } = await enrollCloud(accounts);
     const fetch = (request: Request) => accounts.fetch(request);
@@ -379,7 +379,7 @@ test("spend each assertion once", async () => {
 });
 
 test("refuse rotated keys", async () => {
-    // rotate the cloud machine's key as the machine
+    // rotate the managed machine's key as the machine
     await using accounts = await TestAccount.open();
     const { identity, first, enrolled } = await enrollCloud(accounts);
     const accountId = accounts.platform;
@@ -399,8 +399,8 @@ test("refuse rotated keys", async () => {
     ]);
 });
 
-test("refuse a disabled cloud machine", async () => {
-    // disable the cloud machine, grant once enabled again, then delete it
+test("refuse a disabled managed machine", async () => {
+    // disable the managed machine, grant once enabled again, then delete it
     await using accounts = await TestAccount.open();
     const { operator, identity } = await enrollCloud(accounts);
     const target = () => ({
@@ -426,7 +426,7 @@ test("issue tokens on the store clock", async () => {
     await using fixture = await TestAccount.open();
     await fixture.simulation.jump(fixture.clock.now() + 10 * 60_000);
 
-    // declare a cloud machine on the same clock and take its token
+    // declare a managed machine on the same clock and take its token
     const identity = await fixture.declareManagedMachine(fixture.platform, "eu");
     const fetch = (request: Request) => fixture.fetch(request);
     const accessToken = await identity.at(ISSUER, fetch).token(AUDIENCE, {});
@@ -523,7 +523,7 @@ test("reuse a machine token", async () => {
 });
 
 test("grant machine tokens anywhere", async () => {
-    // enroll an account's machine, take the region's shared cloud machine and place a space on the cloud
+    // enroll an account's machine, take the region's shared managed machine and place a space on the cloud
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(OWNER_EMAIL);
     const laptop = await accounts.enroll(ids.account, owner);
