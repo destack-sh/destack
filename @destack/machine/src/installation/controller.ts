@@ -9,6 +9,7 @@ import {
     type RevisionDescription,
     instance,
     Installation,
+    type InstallationImage,
     type InstallationInputs,
     type ResourceRequirement,
     InstallationPresentation,
@@ -92,6 +93,8 @@ const OtherDescription = schema.object({ name: DeclarationName }).catchall(schem
 
 /** What a revision deploys: its build, workloads, replaced deployments and requirements. */
 interface DeploymentPlan {
+    /** The revision's image. */
+    readonly image: Digest;
     /** The revision's build. */
     readonly build: BuildReader;
     /** The workloads the machine runs. */
@@ -315,17 +318,22 @@ export class InstallationController {
         store: ObjectStore,
         row: Select<typeof installation.table>,
     ): Promise<boolean> {
-        // require it live and applied at its latest change
+        // require it live and applied at its latest change, on an image the machine has
         const applied = row.inputs;
-        if (row.deletedAt !== null || applied === null) {
+        if (
+            row.deletedAt !== null ||
+            applied === null ||
+            !(await served.isPulled(applied.image.digest))
+        ) {
             return false;
         }
 
-        // read the machine and the required packages' releases now
+        // read the machine, what its image reads of the distribution and the required packages' releases now
         const snapshot = store.database.snapshot();
         const packageIds = Object.keys(applied.requirements).map((id) => PackageId.parse(id));
         const inputs = {
-            machine: await served.machine.describe(),
+            machine: served.machine.describe(),
+            image: await InstallationController.#image(served, applied.image.digest),
             features: applied.features,
             requirements: await served.releases(snapshot, packageIds),
         };
@@ -336,6 +344,33 @@ export class InstallationController {
             (await InstallationController.#isEntitled(served, snapshot, inputs.features));
 
         return Installation.isCurrent(row, inputs) && isEntitled;
+    }
+
+    /** Describe what an image reads of the machine's distribution. */
+    static async #image(
+        served: Pick<Space, "machine" | "builds">,
+        image: Digest,
+    ): Promise<InstallationImage> {
+        // index the image of each builtin the machine runs by package name
+        const { builtins, images } = served.machine.distribution;
+        const shipped = new Map(
+            [...builtins.values()].map((release) => [release.package.name, release.image]),
+        );
+
+        // take the builtins the image's builds require, in name order
+        const required = await served.builds.requirements(image);
+        const names = new Set(required.flatMap(({ requires }) => Object.keys(requires)));
+        const linked = [...names].toSorted().flatMap((name) => {
+            const builtin = shipped.get(name);
+
+            return builtin === undefined ? [] : [[name, builtin] as const];
+        });
+
+        return {
+            digest: image,
+            isShipped: images.has(image),
+            builtins: Object.fromEntries(linked),
+        };
     }
 
     /** Report whether the space's account is entitled to every feature, as its plan decides now. */
@@ -836,6 +871,11 @@ export class InstallationController {
             return;
         }
 
+        // check the image alone for a revision applied against the same machine, features and releases
+        if (await this.#span("relink", () => this.#relink(call, revision, built.image))) {
+            return;
+        }
+
         // read the workloads the machine runs
         const build = await this.#span("open", () => this.#open(call, revision));
         const description = await this.#span("describe", () => PackageDescription.of(build));
@@ -880,7 +920,7 @@ export class InstallationController {
             replaced.length === 0
         ) {
             // skip a revision applied at this generation against what it would apply against now
-            const inputs = await this.#inputs(call, revision, description);
+            const inputs = await this.#inputs(call, revision, description, built.image);
             if (Installation.isCurrent(target, inputs)) {
                 return;
             }
@@ -907,6 +947,7 @@ export class InstallationController {
 
         // attach, drain the replaced deployments and activate the fresh ones
         await this.#deployPlan(call, revision, {
+            image: built.image,
             build,
             workloads,
             fresh,
@@ -914,6 +955,46 @@ export class InstallationController {
             requirements,
             description,
         });
+    }
+
+    /** Apply an applied revision against the builtins its image links now, if they alone moved. */
+    async #relink(
+        call: InstallationCall,
+        revision: InstallationRevision,
+        image: Digest,
+    ): Promise<boolean> {
+        // leave a revision not applied yet, or applied against another machine, features or releases
+        const target = this.#target;
+        const applied = target.inputs;
+        if (applied === null || Installation.revision(target)?.id !== revision.id) {
+            return false;
+        }
+        const served = this.#options.space;
+        const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
+        const packageIds = Object.keys(applied.requirements).map((id) => PackageId.parse(id));
+        const inputs = {
+            machine: served.machine.describe(),
+            image: await InstallationController.#image(served, image),
+            features: applied.features,
+            requirements: await served.releases(reader, packageIds),
+        };
+        if (
+            Installation.isCurrent(target, inputs) ||
+            !Installation.isCurrentRevision(target, inputs)
+        ) {
+            return false;
+        }
+
+        // refuse an image requiring a newer builtin than the machine links now
+        const outdated = await this.#describeOutdated(image);
+        if (outdated !== undefined) {
+            throw outdated;
+        }
+
+        // record the builtins it links now
+        await call.observe(installation, target, { fields: { inputs } }, DEPLOY_CONDITION);
+
+        return true;
     }
 
     /** Attach the application's requirements, wait for its space, grant, drain and activate. */
@@ -1016,7 +1097,7 @@ export class InstallationController {
         await this.#span("declare", () => this.#redeclare(call, revision));
 
         // observe the revision applied, presenting the installation as its build's package does
-        const inputs = await this.#inputs(call, revision, description);
+        const inputs = await this.#inputs(call, revision, description, plan.image);
         await this.#observeApplied(call, inputs, await InstallationPresentation.of(build));
     }
 
@@ -1204,11 +1285,12 @@ export class InstallationController {
         );
     }
 
-    /** Read the inputs a deploy applies against now: machine, features and required releases. */
+    /** Read the inputs a deploy applies against now. */
     async #inputs(
         call: InstallationCall,
         revision: InstallationRevision,
         description: PackageDescription | undefined,
+        image: Digest,
     ): Promise<InstallationInputs> {
         // read the releases of the packages it requires, and the features it needs
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
@@ -1220,7 +1302,12 @@ export class InstallationController {
         );
         const features = this.#features(description).map((each) => each.feature);
 
-        return { machine: await served.machine.describe(), features, requirements: releases };
+        return {
+            machine: served.machine.describe(),
+            image: await InstallationController.#image(served, image),
+            features,
+            requirements: releases,
+        };
     }
 
     /** Refuse a package the application requires at a release outside the range it requires. */
