@@ -44,8 +44,6 @@ import { TestRemote } from "../test/publisher.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { edit, note, notebook } from "../test/note.ts";
 import { EventTime } from "@destack/event";
-import { Simulation } from "@destack/environment/simulation";
-import { testSimulationOptions } from "@destack/test/world";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { ChannelReplica, type BrowserTabWorker, DeviceElection } from "./browser.ts";
 import { type BrowserDevice } from "../device/browser.ts";
@@ -895,11 +893,7 @@ test("forward writes to a moved scope", async () => {
     const world = testSimulation().environment("test");
 
     // serve the space on its source and on the machine it moves to, and fence the source
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: Date.UTC(2026, 9, 1),
-    });
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
     const source = await serveNotes({ simulation, node: "source" });
     const target = await serveNotes({ simulation, node: "target" });
     const { clock, environment } = source;
@@ -953,11 +947,7 @@ test("forward writes to a moved scope", async () => {
 
 test("follow a moved scope separately", async () => {
     // serve the space on its source and on the machine it moves to, and fence the source
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: Date.UTC(2026, 9, 1),
-    });
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
     const source = await serveNotes({ simulation, node: "source" });
     const target = await serveNotes({ simulation, node: "target" });
     const { clock, environment } = source;
@@ -1474,7 +1464,7 @@ test("follow a rollup as its related objects change", async () => {
     const counts = async () => {
         const next = await values.next();
 
-        return next.done === true ? [] : next.value.map((row) => row.noteCount);
+        return next.done === true ? [] : next.value.value.map((row) => row.noteCount);
     };
     const before = await counts();
     await device.client.note.create({ parent: { id: travel.id }, title: "Packing" }).predicted;
@@ -1727,7 +1717,7 @@ test("reject a refused queued write", async () => {
     const plans = await alice.notebook.create({ spaceId, name: "Plans" });
     const live = tab.notebook.findMany({ archived: "include" }).subscribe();
     await live.ready;
-    for await (const notebooks of live.watch(simulation.clock.timeout(5000))) {
+    for await (const { value: notebooks } of live.watch(simulation.clock.timeout(5000))) {
         if (notebooks.length === 1) {
             break;
         }
@@ -2418,11 +2408,7 @@ function openElection(worker: BrowserTabWorker, environment: Environment<"locks"
 }
 
 test("back off after dropped connections", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: Date.UTC(2026, 9, 1),
-    });
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
     const { connection, clock, environment } = await serveNotes({ simulation });
     const alice = connection(users.alice);
 
@@ -2508,11 +2494,7 @@ test.for([
             }),
     },
 ])("reject $refusal refusal once", async ({ message, refuse }) => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: Date.UTC(2026, 9, 1),
-    });
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
     const { connection, environment } = await serveNotes({ simulation });
     const alice = connection(users.alice);
 

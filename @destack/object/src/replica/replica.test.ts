@@ -1,4 +1,4 @@
-import { type Environment, waitAborted, yieldToEventLoop, TaskGroup } from "@destack/environment";
+import { type Environment, waitAborted, abortable, TaskGroup } from "@destack/environment";
 import { worldTelemetry } from "../test/world.ts";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import {
@@ -63,9 +63,6 @@ import type { ServerContext } from "../workload/workload.ts";
 
 /** The lag access allows a replica: 30 s. */
 const LAG_MILLISECONDS = 30_000;
-
-/** The event loop turns a woken store gets to report ready early, ten times one check. */
-const READY_TURNS = 20;
 
 /** The source rows the incremental listing test follows: a thousand. */
 const STRESS_ROWS = 1000;
@@ -1169,24 +1166,13 @@ test("serve woken stores from their synced chain", async () => {
     const ready = present(implemented.ready, "the readiness wait");
     const waking = new AbortController();
     onTestFinished(() => waking.abort());
-    let isReady = false;
-    const readying = ready(waking.signal).then(() => {
-        isReady = true;
-    });
     const following = start(woken, waking.signal);
-    const isListed = async () => (await woken.sink.gates()).length > 0;
-    await installed.database.log.waitUntil(isListed, world.clock.timeout(5000));
-    for (let turn = 0; turn < READY_TURNS; turn++) {
-        await yieldToEventLoop();
-    }
-    const before = isReady;
 
     // serve before the chain's pages arrive, as the chain synced once already
+    await abortable(ready(waking.signal), world.clock.timeout(5000));
     pages.resolve();
-    await readying;
     waking.abort();
     await following.join();
-    expect({ before, after: isReady }).toEqual({ before: true, after: true });
 });
 
 test("follow without methods", async () => {

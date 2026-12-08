@@ -669,7 +669,7 @@ async function passed<Value>(
 ): Promise<void> {
     const stop = new AbortController();
     try {
-        for await (const value of query.watch(stop.signal)) {
+        for await (const { value } of query.watch(stop.signal)) {
             if (check(value)) {
                 return;
             }

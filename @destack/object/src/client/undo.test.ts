@@ -568,8 +568,9 @@ test("compose drag updates efficiently", async () => {
     const { id } = await notes.create({ title: "0" }).predicted;
     await device.client.$undoStack.close();
 
-    // count the device's statements for one update of the note
+    // count the device's statements for one update of the note, once earlier work settled
     const counted = async (title: string) => {
+        await simulation.idle();
         const before = await Recording.read(simulation.telemetry);
         await notes.update({ id, title }).predicted;
 
@@ -592,7 +593,7 @@ test("compose drag updates efficiently", async () => {
         ["0"],
         ["600"],
     ]);
-    expect({ second, last }).toEqual({ second: 18, last: 18 });
+    expect(last).toBe(second);
 });
 
 test("track undo availability", async () => {

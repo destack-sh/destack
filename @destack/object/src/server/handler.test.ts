@@ -10,11 +10,9 @@ import { Procedure, eventIterator } from "../procedure/index.ts";
 import { fixturePackage } from "../test/fixture.ts";
 import { testSimulation } from "../test/world.ts";
 import { implement, RequestHandler, type HandlerOptions } from "./handler.ts";
-import { Simulation } from "@destack/environment/simulation";
 import { FileSystemError } from "@destack/environment";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
-import { testSimulationOptions } from "@destack/test/world";
 
 /** Hide the notes from carol, and refuse everyone else but alice. */
 const authorize: NonNullable<
@@ -598,11 +596,7 @@ function declared(path: `/${string}`) {
 test("capture unknown failures once", async ({ onTestFinished }) => {
     const world = testSimulation().environment("test");
     // record the message of each captured exception, in a world
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: Date.UTC(2026, 9, 24),
-    });
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 24) });
     const captured: unknown[] = [];
     const telemetry = await startTelemetry(
         {
@@ -685,11 +679,7 @@ test("capture unknown failures once", async ({ onTestFinished }) => {
 test("hide host failures", async ({ onTestFinished }) => {
     // record the message of each captured exception, in a world
     const world = testSimulation().environment("test");
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: Date.UTC(2026, 9, 24),
-    });
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 24) });
     const captured: unknown[] = [];
     const telemetry = await startTelemetry(
         {

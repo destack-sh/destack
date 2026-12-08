@@ -48,7 +48,7 @@ import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/br
 import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "../client/index.ts";
 import { DeviceReplica } from "./index.ts";
-import { ObjectChannel } from "../replica/channel.ts";
+import { CHANNEL_FORMAT, ObjectChannel } from "../replica/channel.ts";
 import { ObjectStore, implementPackage } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
@@ -207,17 +207,14 @@ test("trace a create as one tree", async () => {
         })
         .toSorted();
 
-    // expect the tab's call, the device's answer below it, its rows, the prediction and the answer
+    // expect the tab's call, the device's answer below it, the prediction and the answer
     expect(tree).toEqual([
         " > mutate",
         "destack.channel.receive > mutate",
-        "destack.channel.refresh > destack.channel.value",
-        "destack.channel.value > destack.channel.receive value",
         "mutate > destack.channel.predict",
+        "mutate > destack.channel.receive advance",
         "mutate > destack.channel.receive answer",
         "mutate > destack.channel.receive send",
-        "mutate > destack.channel.receive value",
-        "mutate > destack.channel.refresh",
     ]);
 });
 
@@ -235,27 +232,64 @@ test("send only changed rows", async () => {
     const [first] = await travel.read();
 
     // create another travel notebook, which changes the travel query alone
+    const before = simulation.telemetry.spans.length;
     const written = party.mutate(spaceId, notebook, "create", { name: "Travel" });
     await written.predicted;
     await written;
     const [again, added] = await travel.read();
 
-    // expect one value sent within the create, with the new row alone, and the earlier row kept
-    const { spans } = simulation.telemetry;
-    const call = spans.findLast(
-        (span) => span.name === "mutate" && span.parentSpanContext === undefined,
-    );
-    const sent = spans.filter(
-        (span) =>
-            span.name === "destack.channel.value" &&
-            span.spanContext().traceId === call?.spanContext().traceId,
-    );
+    // send the travel notebooks once, and nothing for the work notebooks
+    const sent = simulation.telemetry.spans
+        .slice(before)
+        .filter((span) => span.name === "destack.channel.value");
     expect({
         sent: sent.map((span) => span.attributes["destack.channel.items"]),
         isKept: again === first,
         added: added?.name,
         work: await work.read(),
     }).toEqual({ sent: [2], isKept: true, added: "Travel", work: [] });
+});
+
+test("show a write in a follow opened alongside it", async () => {
+    // open a follow of the travel notebooks while creating one, before either settles
+    const { party, query } = await openParty();
+    const travel = query.notebook.findMany({ where: { name: "Travel" } }).subscribe();
+    onTestFinished(() => travel.close());
+    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    await written.predicted;
+    await travel.ready;
+
+    // show the created notebook in the follow's first value
+    expect((await travel.read()).map((row) => row.name)).toEqual(["Travel"]);
+    await written;
+});
+
+test("refuse a node of another format", async () => {
+    // tell the party a node of an older format serves the channel
+    const { environment, party } = await openParty();
+    const older = broadcastChannel("destack:notes", environment);
+    onTestFinished(() => older.close());
+    const errors: unknown[] = [];
+    const report = globalThis.reportError;
+    globalThis.reportError = (error: unknown) => errors.push(error);
+    onTestFinished(() => {
+        globalThis.reportError = report;
+    });
+    older.notify({
+        format: "destack.object.channel/0",
+        to: "parties",
+        trace: {},
+        frame: { kind: "serving", connection: "online", waiting: 0 },
+    });
+
+    // fail the party's later write, its prediction and its answer, with the format it refused
+    const message = `the channel is unavailable: format "destack.object.channel/0" is not ${CHANNEL_FORMAT.tag}`;
+    const submission = party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    await expect(submission.predicted).rejects.toThrow(message);
+    await expect(Promise.resolve(submission)).rejects.toThrow(message);
+    expect(errors.map((error) => (error instanceof Error ? error.message : error))).toEqual([
+        message,
+    ]);
 });
 
 test("share follows between readers", async () => {
@@ -1338,12 +1372,13 @@ test("create and trash in bulk efficiently", async () => {
     const simulation = testSimulation();
     const { storage, call } = await serveLabels(simulation.environment("test"));
 
-    // listen to other writers' commits as a serving store does, then create two labels, warming the cached reads
+    // listen to other writers' commits as a serving store does, then create two labels, warming the first reads
     await storage.database.log.listening();
     await call(users.frank, "createMany", { items: items(2) });
 
-    // count the statements of creating one and a thousand labels, then of trashing the thousand
+    // count the statements of a call once earlier work settled
     const counted = async (run: () => Promise<unknown>) => {
+        await simulation.idle();
         const before = await Recording.read(simulation.telemetry);
         await run();
 
@@ -1351,23 +1386,23 @@ test("create and trash in bulk efficiently", async () => {
             .since(before)
             .count(TestDatabase.statements(storage.database));
     };
-    const statements = {
-        createOne: await counted(() => call(users.frank, "createMany", { items: items(1) })),
-        createThousand: await counted(() =>
-            call(users.frank, "createMany", { items: items(1000) }),
-        ),
-        trashThousand: await counted(() =>
-            call(users.frank, "deleteMany", { where: { color: "color-1000" } }),
-        ),
-    };
+    const create = (size: number) =>
+        counted(() => call(users.frank, "createMany", { items: items(size) }));
+    const trash = (size: number) =>
+        counted(() =>
+            call(users.frank, "deleteMany", { where: { color: `color-${String(size)}` } }),
+        );
+    const [createOne, createHalf, createThousand] = [
+        await create(1),
+        await create(500),
+        await create(1000),
+    ];
+    const [trashHalf, trashThousand] = [await trash(500), await trash(1000)];
 
-    // spend a few statements per batch of rows and one attributing the transaction,
-    //  PostgreSQL setting its transaction time and stamping its log entries before the commit
-    const extra = TestDatabase.target() === "postgresql" ? 2 : 0;
-    expect(statements).toEqual({
-        createOne: 4 + extra,
-        createThousand: 4 + extra,
-        trashThousand: 6 + extra,
+    // create any batch for as many statements as one, and trash with one access read per 500 labels
+    expect({ create: [createHalf, createThousand], trash: trashThousand }).toEqual({
+        create: [createOne, createOne],
+        trash: trashHalf + 1,
     });
 });
 

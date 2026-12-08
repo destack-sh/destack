@@ -1,5 +1,4 @@
 import { LineExporter } from "@destack/environment/line";
-import { Simulation } from "@destack/environment/simulation";
 import { PackageVersion, type PackageId, WorkloadPath } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
 import { afterAll, expect, onTestFinished, test } from "@destack/test";
@@ -16,7 +15,7 @@ import type { RequestContext } from "../server/index.ts";
 import { WORKLOAD_FORMAT, type WorkloadStart } from "./start.ts";
 import { defineWorkload, type EphemeralHost } from "./workload.ts";
 import { SOCKET_HEADER } from "./socket.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 import { TestRemote } from "../test/publisher.ts";
 import { STORE_FORMAT, REFUSAL_PROTOCOL } from "../replica/connection.ts";
 import type { ServerContext } from "./workload.ts";
@@ -137,11 +136,7 @@ const start: WorkloadStart = {
 };
 
 /** The world the runners' telemetry starts in, its failures and identifiers its own. */
-const world = new Simulation({
-    ...testSimulationOptions(),
-    seed: 1,
-    start: Date.UTC(2026, 9, 24),
-});
+const world = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 24) });
 
 afterAll(async () => {
     await world[Symbol.asyncDispose]();
