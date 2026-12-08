@@ -354,10 +354,10 @@ function byRecipient(rows: readonly (readonly unknown[])[]): readonly (readonly 
 test("defer through quiet hours", async () => {
     await using fixture = await TestNotification.open();
 
-    // give carol a laptop, the client she signed in on, a studio desktop, and quiet hours from 11:00 to 14:00 in Vienna on Mondays, now noon there
+    // give carol a laptop, the client she signed in on, a studio desktop, and quiet hours from 11:00 to 14:00 in Zurich on Mondays, now noon there
     const laptop = fixture.client("carol");
     const studio = await fixture.desktop("carol");
-    await fixture.contact("carol", { timeZone: "Europe/Vienna" });
+    await fixture.contact("carol", { timeZone: "Europe/Zurich" });
     await fixture.set("carol", focus, {
         schedules: [{ days: [1], from: "11:00", to: "14:00" }],
         allowed: [],
@@ -631,8 +631,8 @@ test("push review requests", async () => {
 test("follow access changes", async () => {
     await using fixture = await TestNotification.open();
 
-    // give carol a phone and quiet hours from 11:00 to 14:00 in Vienna on Mondays, now noon there
-    await fixture.contact("carol", { timeZone: "Europe/Vienna" });
+    // give carol a phone and quiet hours from 11:00 to 14:00 in Zurich on Mondays, now noon there
+    await fixture.contact("carol", { timeZone: "Europe/Zurich" });
     await fixture.browser("carol", "/carol");
     await fixture.set("carol", focus, {
         schedules: [{ days: [1], from: "11:00", to: "14:00" }],
@@ -1109,8 +1109,8 @@ test("deliver mentions", async () => {
 test("collect summaries", async () => {
     await using fixture = await TestNotification.open();
 
-    // let erin in Vienna, where it is noon, take changes in the summary going out at 08:00 and 18:00 by email
-    await fixture.contact("erin", { timeZone: "Europe/Vienna" });
+    // let erin in Zurich, where it is noon, take changes in the summary going out at 08:00 and 18:00 by email
+    await fixture.contact("erin", { timeZone: "Europe/Zurich" });
     await fixture.set("erin", preferences, {
         [Preference.key(change.reference)]: {
             channels: ["desktop", "push", "email"],
@@ -1179,7 +1179,7 @@ test("collect summaries", async () => {
         (await fixture.messages("erin", id)).map((row) => [row.to.channel, row.status]);
     expect([await read(planned), await read(drafted)]).toEqual([[], []]);
 
-    // read the draft's change, then send one summary of the rest at 18:00 in Vienna
+    // read the draft's change, then send one summary of the rest at 18:00 in Zurich
     await fixture.call(
         "erin",
         notification.call("read", { ...fixture.homeScope("erin"), id: drafted }),

@@ -39,7 +39,7 @@ export type NowScale = number | "date";
 export interface Moment {
     /** The time, in milliseconds. */
     readonly now: number;
-    /** The time zone days, weeks and months start in, such as Europe/Vienna. */
+    /** The time zone days, weeks and months start in, such as Europe/Zurich. */
     readonly timeZone: string;
 }
 

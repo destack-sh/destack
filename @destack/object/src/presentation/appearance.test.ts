@@ -61,12 +61,12 @@ const app = defineObject({
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
 });
 
-/** Where views show: for nobody, at noon of 2026-11-19 in Vienna. */
+/** Where views show: for nobody, at noon of 2026-11-19 in Zurich. */
 const CONTEXT = {
     subject: undefined,
     scope: "space-1",
     installation: undefined,
-    moment: { now: Date.UTC(2026, 10, 19, 12), timeZone: "Europe/Vienna" },
+    moment: { now: Date.UTC(2026, 10, 19, 12), timeZone: "Europe/Zurich" },
 };
 
 /** A space's project, as a record. */

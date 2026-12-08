@@ -100,7 +100,7 @@ export class Terminal implements AsyncDisposable {
     readonly isTerminal: boolean;
     /** The answers a person types or a script pipes on standard input, read by one reader. */
     readonly prompt: Prompt;
-    /** The time zone the terminal shows times in, such as Europe/Vienna. */
+    /** The time zone the terminal shows times in, such as Europe/Zurich. */
     readonly timeZone: string;
     /** The locale the terminal writes dates in, such as de-AT. */
     readonly locale: string;

@@ -125,14 +125,14 @@ test("build input from flags", async () => {
 });
 
 test("read relative days", () => {
-    // stand at 23:30 UTC on 24 October 2026, already the 25th in Vienna, whose offset falls from +2 to +1 that night
+    // stand at 23:30 UTC on 24 October 2026, already the 25th in Zurich, whose offset falls from +2 to +1 that night
     const filter = FlagSet.rows(task).filter(
         undefined,
         Date.UTC(2026, 9, 24, 23, 30),
-        "Europe/Vienna",
+        "Europe/Zurich",
     );
 
-    // start each day at Vienna's midnight: +2 before the change, +1 after it
+    // start each day at Zurich's midnight: +2 before the change, +1 after it
     expect([
         filter.values?.["today"],
         filter.values?.["tomorrow"],

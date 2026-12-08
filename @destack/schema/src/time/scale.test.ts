@@ -40,7 +40,7 @@ test("place zoom and pan times", () => {
 });
 
 test("mark traces days and years", () => {
-    // a 1.2 second trace, a day in India's half-hour zone, autumn in Vienna, and a decade
+    // a 1.2 second trace, a day in India's half-hour zone, autumn in Zurich, and a decade
     const trace = TimeScale.ticks({ start: 1000, end: 2200 }, 6, "UTC", US);
     const india = TimeScale.ticks(
         { start: Date.parse("2026-11-19T00:00:00Z"), end: Date.parse("2026-11-20T00:00:00Z") },
@@ -48,10 +48,10 @@ test("mark traces days and years", () => {
         "Asia/Kolkata",
         INDIA,
     );
-    const vienna = TimeScale.ticks(
+    const zurich = TimeScale.ticks(
         { start: Date.parse("2026-10-14T00:00:00Z"), end: Date.parse("2026-11-08T00:00:00Z") },
         4,
-        "Europe/Vienna",
+        "Europe/Zurich",
         GERMANY,
     );
     const decade = TimeScale.ticks(
@@ -64,7 +64,7 @@ test("mark traces days and years", () => {
     expect({
         trace: trace.map((tick) => [tick.at, tick.unit]),
         india: india.map((tick) => local("Asia/Kolkata", tick.at)),
-        vienna: vienna.map((tick) => [local("Europe/Vienna", tick.at), tick.unit]),
+        zurich: zurich.map((tick) => [local("Europe/Zurich", tick.at), tick.unit]),
         decade: decade.map((tick) => new Date(tick.at).getUTCFullYear()),
     }).toEqual({
         trace: [
@@ -86,7 +86,7 @@ test("mark traces days and years", () => {
             "11-20 00:00",
             "11-20 03:00",
         ],
-        vienna: [
+        zurich: [
             ["10-19 00:00", "week"],
             ["10-26 00:00", "week"],
             ["11-02 00:00", "week"],
@@ -96,7 +96,7 @@ test("mark traces days and years", () => {
 });
 
 test("snap to the window's step", () => {
-    // a 100 ms trace at 10 marks, and a fortnight in Vienna at 14 marks
+    // a 100 ms trace at 10 marks, and a fortnight in Zurich at 14 marks
     const trace = { start: 0, end: 100 };
     const fortnight = {
         start: Date.parse("2026-11-09T00:00:00Z"),
@@ -106,12 +106,12 @@ test("snap to the window's step", () => {
     expect({
         trace: TimeScale.snap(trace, 10, 23.4, "UTC", US),
         fortnight: local(
-            "Europe/Vienna",
+            "Europe/Zurich",
             TimeScale.snap(
                 fortnight,
                 14,
                 Date.parse("2026-11-12T16:30:00Z"),
-                "Europe/Vienna",
+                "Europe/Zurich",
                 GERMANY,
             ),
         ),
@@ -200,8 +200,8 @@ test("step between marks", () => {
 });
 
 test("round to a unit boundary", () => {
-    // at 15:40 on Thursday 19 November 2026 in Vienna, an hour ahead of UTC
-    const zone = "Europe/Vienna";
+    // at 15:40 on Thursday 19 November 2026 in Zurich, an hour ahead of UTC
+    const zone = "Europe/Zurich";
     const at = TimeZone.instant(zone, "2026-11-19", "15:40");
 
     expect({

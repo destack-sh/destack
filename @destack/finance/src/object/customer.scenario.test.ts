@@ -13,11 +13,11 @@ test("store one customer per account", async () => {
             account: finance.accounts.buyer,
             email: "billing@example.test",
             name: "Example",
-            address: { line1: "Main Street 1", city: "Vienna", country: "AT" },
+            address: { line1: "Main Street 1", city: "Zurich", country: "AT" },
         }),
     );
     expect([buyer.address, buyer.taxIds]).toEqual([
-        { line1: "Main Street 1", city: "Vienna", country: "AT" },
+        { line1: "Main Street 1", city: "Zurich", country: "AT" },
         [],
     ]);
 

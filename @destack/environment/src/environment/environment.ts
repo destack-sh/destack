@@ -53,7 +53,7 @@ export type Environment<Name extends keyof Capability = never> = {
     readonly telemetry: Telemetry;
     /** The BCP 47 locale it formats text in, such as en-US. */
     readonly locale: string;
-    /** The IANA time zone it formats times in, such as Europe/Vienna. */
+    /** The IANA time zone it formats times in, such as Europe/Zurich. */
     readonly timeZone: string;
 } & Pick<Capability, Name>;
 

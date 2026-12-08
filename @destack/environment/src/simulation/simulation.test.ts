@@ -2334,7 +2334,7 @@ test("record spans in fixed locale", async () => {
         ...testSimulationOptions(),
         seed: 1,
         start: ENVIRONMENT_START,
-        timeZone: "Europe/Vienna",
+        timeZone: "Europe/Zurich",
     });
     const node = simulation.environment("host");
     node.telemetry.tracers.getTracer("notes").startSpan("open").end();

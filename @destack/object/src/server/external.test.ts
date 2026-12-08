@@ -145,7 +145,7 @@ test("read external objects", async () => {
         })
         .then(([written]) => written);
     const id = entry.generateId(world);
-    const term = Term.parse("term:Vienna");
+    const term = Term.parse("term:Zurich");
     await files.database.transaction(
         async (transaction) =>
             await transaction.insert(entry.table).values({

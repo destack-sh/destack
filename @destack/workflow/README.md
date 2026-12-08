@@ -264,7 +264,7 @@ export const remind = defineWorkflow({
             name: "daily",
             kind: "schedule",
             schedule: {
-                timing: { timing: "cron", cron: "0 9 * * *", timezone: "Europe/Vienna" },
+                timing: { timing: "cron", cron: "0 9 * * *", timezone: "Europe/Zurich" },
                 concurrency: "forbid",
                 deadline: 60_000,
             },

@@ -6,13 +6,13 @@ import { Moment, Now, now } from "./now.ts";
 /** Noon of 2026-11-19 in UTC, a Thursday. */
 const NOON = Date.UTC(2026, 10, 19, 12);
 
-/** Noon of 2026-03-29 in UTC, the day Vienna moves its clocks forward. */
+/** Noon of 2026-03-29 in UTC, the day Zurich moves its clocks forward. */
 const SPRING = Date.UTC(2026, 2, 29, 12);
 
-/** The moment in Vienna. */
-const VIENNA = { now: NOON, timeZone: "Europe/Vienna" };
+/** The moment in Zurich. */
+const VIENNA = { now: NOON, timeZone: "Europe/Zurich" };
 
-/** Read the owner as one person, and each time at noon in Vienna. */
+/** Read the owner as one person, and each time at noon in Zurich. */
 function read(name: string) {
     return name === "owner" ? "user-1" : Moment.read(VIENNA, name);
 }
@@ -26,12 +26,12 @@ test("round now by zone", () => {
         tomorrow: now.start("day").plus({ days: 1 }).at(VIENNA),
         week: now.start("week").at(VIENNA),
         month: now.start("month").at(VIENNA),
-        spring: now.start("day").at({ now: SPRING, timeZone: "Europe/Vienna" }),
+        spring: now.start("day").at({ now: SPRING, timeZone: "Europe/Zurich" }),
         short: now
             .start("day")
             .plus({ days: 1, hours: 1 })
-            .at({ now: SPRING, timeZone: "Europe/Vienna" }),
-        before: now.start("week").minus({ days: 1 }).at({ now: SPRING, timeZone: "Europe/Vienna" }),
+            .at({ now: SPRING, timeZone: "Europe/Zurich" }),
+        before: now.start("week").minus({ days: 1 }).at({ now: SPRING, timeZone: "Europe/Zurich" }),
         utc: now.start("day").at({ now: NOON, timeZone: "UTC" }),
     }).toEqual({
         exact: NOON,
@@ -90,8 +90,8 @@ test("write placeholders as JSON", () => {
 });
 
 test("round dates by zone", () => {
-    // half past eleven in UTC is already the next day in Vienna
-    const late = { now: Date.UTC(2026, 10, 19, 23, 30), timeZone: "Europe/Vienna" };
+    // half past eleven in UTC is already the next day in Zurich
+    const late = { now: Date.UTC(2026, 10, 19, 23, 30), timeZone: "Europe/Zurich" };
     const today = now.date();
 
     expect({

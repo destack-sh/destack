@@ -9,7 +9,7 @@ import { Recipient, Routing, type RoutingEntry, Settings } from "./index.ts";
 /** How long an email waits in the scenarios: a quarter hour. */
 const EMAIL_DELAY = 15 * 60_000;
 
-/** Saturday 24 October 2026, 12:00 UTC, the day before Vienna leaves summer time at 01:00 UTC. */
+/** Saturday 24 October 2026, 12:00 UTC, the day before Zurich leaves summer time at 01:00 UTC. */
 const SATURDAY = Date.UTC(2026, 9, 24, 12, 0);
 
 /** An hour, in milliseconds. */

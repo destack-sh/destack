@@ -21,9 +21,9 @@ import type { CalendarEvent } from "./event.ts";
 import type { CalendarRepeatChange } from "./repeat.ts";
 
 /** The time zone of the example's team. */
-const ZONE = "Europe/Vienna";
+const ZONE = "Europe/Zurich";
 
-/** Read the instant of a wall time on a day of launch week in Vienna. */
+/** Read the instant of a wall time on a day of launch week in Zurich. */
 function at(date: string, time: string): number {
     return TimeZone.instant(ZONE, date, time);
 }

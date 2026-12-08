@@ -125,7 +125,7 @@ export const day: PlainDate = "2026-12-03";
 | ----------- | ---------------------------------------------------------------- |
 | `Instant`   | UTC epoch milliseconds                                           |
 | `Duration`  | `{ days, hours, minutes, seconds, milliseconds }`, each optional |
-| `TimeZone`  | an IANA name, such as `Europe/Vienna`                            |
+| `TimeZone`  | an IANA name, such as `Europe/Zurich`                            |
 | `PlainDate` | `YYYY-MM-DD` in the ISO 8601 calendar                            |
 | `Week`      | `{ firstDay, weekend, minimalDays }`                             |
 | `Period`    | `{ years, months, weeks, days }`, each optional                  |
@@ -263,9 +263,9 @@ export async function ownerRoleId() {
 ```ts
 import { TimeZone } from "@destack/schema";
 
-/** Find when the next digest goes out in Vienna, at nine or at five. */
+/** Find when the next digest goes out in Zurich, at nine or at five. */
 export function nextDigest(now: number): number {
-    return TimeZone.next("Europe/Vienna", ["09:00", "17:00"], now);
+    return TimeZone.next("Europe/Zurich", ["09:00", "17:00"], now);
 }
 ```
 

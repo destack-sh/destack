@@ -3,14 +3,14 @@ import { TimeZone } from "./zone.ts";
 
 test("accept known time zones", () => {
     // accept canonical names and aliases
-    const known = ["Europe/Vienna", "UTC", "US/Eastern"];
+    const known = ["Europe/Zurich", "UTC", "US/Eastern"];
     for (const zone of known) {
         expect(() => TimeZone.require(zone)).not.toThrow();
     }
 
     // refuse a well-formed but unknown zone, and a malformed name
     expect(() => TimeZone.require("Mars/Olympus")).toThrow(RangeError);
-    expect(TimeZone.safeParse("Europe Vienna").success).toBe(false);
+    expect(TimeZone.safeParse("Europe Zurich").success).toBe(false);
 
     // report the same as known or unknown without throwing
     expect([...known, "Mars/Olympus"].map((zone) => TimeZone.isKnown(zone))).toEqual([
@@ -24,11 +24,11 @@ test("accept known time zones", () => {
 test("place times across DST", () => {
     // place 08:00 on Sunday in winter time, an hour later in UTC than on Saturday 24 October 2026
     const saturday = Date.UTC(2026, 9, 24, 12, 0);
-    const sunday = TimeZone.next("Europe/Vienna", ["08:00"], saturday);
-    const later = TimeZone.next("Europe/Vienna", ["08:00", "18:00"], saturday);
+    const sunday = TimeZone.next("Europe/Zurich", ["08:00"], saturday);
+    const later = TimeZone.next("Europe/Zurich", ["08:00", "18:00"], saturday);
 
     // move 02:30 on the night the clocks go forward past the gap, to 03:30 summer time
-    const gap = TimeZone.next("Europe/Vienna", ["02:30"], Date.UTC(2026, 2, 28, 12, 0));
+    const gap = TimeZone.next("Europe/Zurich", ["02:30"], Date.UTC(2026, 2, 28, 12, 0));
     expect([sunday, later, gap]).toEqual([
         Date.UTC(2026, 9, 25, 7, 0),
         Date.UTC(2026, 9, 24, 16, 0),
@@ -41,11 +41,11 @@ test("place times across DST", () => {
 });
 
 test("read local date and time", () => {
-    // read 23:30 UTC on 24 October 2026 in UTC, and as 01:30 the next day in summer-time Vienna
+    // read 23:30 UTC on 24 October 2026 in UTC, and as 01:30 the next day in summer-time Zurich
     const at = Date.UTC(2026, 9, 24, 23, 30);
     expect([
         [TimeZone.date("UTC", at), TimeZone.time("UTC", at)],
-        [TimeZone.date("Europe/Vienna", at), TimeZone.time("Europe/Vienna", at)],
+        [TimeZone.date("Europe/Zurich", at), TimeZone.time("Europe/Zurich", at)],
     ]).toEqual([
         ["2026-10-24", "23:30"],
         ["2026-10-25", "01:30"],

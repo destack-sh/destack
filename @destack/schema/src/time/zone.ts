@@ -30,7 +30,7 @@ const timeZoneSchema = schema
 /** An IANA time zone name. */
 export type TimeZone = schema.Infer<typeof timeZoneSchema>;
 
-/** An IANA time zone name, such as Europe/Vienna. */
+/** An IANA time zone name, such as Europe/Zurich. */
 export const TimeZone = Object.assign(timeZoneSchema, {
     /** Require a time zone this runtime knows, its aliases included. */
     require(zone: TimeZone): void {

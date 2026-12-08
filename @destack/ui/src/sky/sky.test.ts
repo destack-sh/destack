@@ -23,3 +23,15 @@ test("turn the stars an hour ahead 15 degrees east", () => {
     const east = new Sky({ latitude: 0, longitude: 15 }).at(J2000);
     expect(rounded(east.hours - greenwich.hours)).toBe(1);
 });
+
+test("turn dark once the sky is darker than mid grey", () => {
+    // read the scheme over Zurich on a December day: at noon, with the Sun at 7.4 and 5 degrees, and after sunset
+    const schemes = [
+        Date.UTC(2026, 11, 8, 11, 0),
+        Date.UTC(2026, 11, 8, 14, 30),
+        Date.UTC(2026, 11, 8, 14, 50),
+        Date.UTC(2026, 11, 8, 15, 46),
+    ].map((time) => Sky.zurich.scheme(time));
+
+    expect(schemes).toEqual(["light", "light", "dark", "dark"]);
+});

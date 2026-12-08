@@ -162,8 +162,13 @@ const LOOK: SkyLook = {
     tintChroma: TINT_CHROMA,
 };
 
-/** The Sun's altitude below which a page that follows the sky turns dark, civil dusk in degrees. */
-const DUSK_ALTITUDE = -6;
+/**
+ * The Sun's altitude below which a page that follows the sky turns dark, in degrees.
+ *
+ * At 7 degrees the zenith key, #4c78b4, has a relative luminance of 0.18.
+ * Below that luminance, light text contrasts more with the sky than dark text, as WCAG measures it.
+ */
+const DARK_ALTITUDE = 7;
 
 /** The milliseconds between a sky's paints, a minute: under a pixel of drift. */
 const SKY_INTERVAL = 60_000;
@@ -219,7 +224,7 @@ export class Sky {
 
     /** Read the scheme a page following the sky shows at a time: light by day, dark by night. */
     scheme(time: number): ColorScheme {
-        return altitudeOf(this.at(time), this.observer.latitude) > DUSK_ALTITUDE ? "light" : "dark";
+        return altitudeOf(this.at(time), this.observer.latitude) > DARK_ALTITUDE ? "light" : "dark";
     }
 
     /** Make the painter of a view of the sky, tinted toward the theme's muted text. */
@@ -248,7 +253,7 @@ export class Sky {
             resolve.toString(),
             stateOf.toString(),
             altitudeOf.toString(),
-            DUSK_ALTITUDE,
+            DARK_ALTITUDE,
             paintSky.toString(),
             JSON.stringify(chart),
             JSON.stringify(LOOK),

@@ -224,9 +224,9 @@ export const timelineRequest = defineScenario({
     ],
 });
 
-/** Read the instant of a day's start in Vienna. */
+/** Read the instant of a day's start in Zurich. */
 function day(date: string): number {
-    return TimeZone.instant("Europe/Vienna", date, "00:00");
+    return TimeZone.instant("Europe/Zurich", date, "00:00");
 }
 
 /** A launch plan's tasks, the later ones depending on the earlier. */
@@ -354,7 +354,7 @@ export const timelinePlan = defineScenario({
                               ? { ...item, variant: "solid" as const }
                               : { ...item, slack: schedule().slack(item.key) },
                     )}
-                    timeZone="Europe/Vienna"
+                    timeZone="Europe/Zurich"
                     links={links()}
                     propagate={(changed) => {
                         // leave the other tasks where they are while pushing is off
@@ -547,7 +547,7 @@ export const timelineTeam = defineScenario({
         return (
             <Timeline
                 items={items()}
-                timeZone="Europe/Vienna"
+                timeZone="Europe/Zurich"
                 onItemsChange={(changed) =>
                     setItems((all) =>
                         all.map((item) => changed.find((each) => each.key === item.key) ?? item),

@@ -114,7 +114,7 @@ export const STRANGER_EMAIL = "stranger@example.test";
 
 /** The time zone and locale the fixture's people sign up with. */
 export const SIGN_UP: Pick<SignUp, "timeZone" | "locale"> = {
-    timeZone: "Europe/Vienna",
+    timeZone: "Europe/Zurich",
     locale: "en",
 };
 

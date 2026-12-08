@@ -40,7 +40,7 @@ import {
 } from "./index.ts";
 
 /** The time zone the test calendar runs in, which leaves summer time on 25 October 2026. */
-const ZONE = "Europe/Vienna";
+const ZONE = "Europe/Zurich";
 
 /** The marks that isolate interpolated names in rendered messages. */
 const ISOLATES = /[⁦-⁩]/gu;
@@ -53,8 +53,8 @@ function plain(text: string | null | undefined): string {
     return (text ?? "").replaceAll(ISOLATES, "").replaceAll(RANGE_DASH, " – ");
 }
 
-/** Read the instant of a wall time in Vienna. */
-function vienna(date: string, time: string): number {
+/** Read the instant of a wall time in Zurich. */
+function zurich(date: string, time: string): number {
     return TimeZone.instant(ZONE, date, time);
 }
 
@@ -170,8 +170,8 @@ test("lay out a month by locale", () => {
         {
             key: "standup",
             title: "Standup",
-            start: vienna("2026-11-23", "09:00"),
-            end: vienna("2026-11-23", "09:15"),
+            start: zurich("2026-11-23", "09:00"),
+            end: zurich("2026-11-23", "09:15"),
         },
     ]);
     const firstDays = [...container.querySelectorAll<HTMLElement>("[data-slot=event-calendar-day]")]
@@ -226,8 +226,8 @@ test("move events across DST", () => {
         {
             key: "planning",
             title: "Planning",
-            start: vienna("2026-10-24", "09:00"),
-            end: vienna("2026-10-24", "10:30"),
+            start: zurich("2026-10-24", "09:00"),
+            end: zurich("2026-10-24", "10:30"),
         },
     ]);
     container.querySelector<HTMLElement>("[data-slot=event-calendar-event]")?.focus();
@@ -244,12 +244,12 @@ test("move events across DST", () => {
                   TimeZone.date(ZONE, change.start),
                   TimeZone.time(ZONE, change.start),
                   TimeZone.time(ZONE, change.end),
-                  change.start - vienna("2026-10-24", "09:00"),
+                  change.start - zurich("2026-10-24", "09:00"),
               ],
     ).toEqual(["2026-10-26", "09:00", "10:30", 2 * 86_400_000 + 3_600_000]);
 });
 
-/** Write a timed change as its local day, start and end in Vienna. */
+/** Write a timed change as its local day, start and end in Zurich. */
 function wall(event: CalendarEvent | undefined): string {
     return event === undefined || typeof event.start !== "number" || typeof event.end !== "number"
         ? "none"
@@ -265,14 +265,14 @@ test("move and resize in week view", () => {
             {
                 key: "offsite",
                 title: "Offsite",
-                start: vienna("2026-11-18", "09:00"),
-                end: vienna("2026-11-19", "17:00"),
+                start: zurich("2026-11-18", "09:00"),
+                end: zurich("2026-11-19", "17:00"),
             },
             {
                 key: "planning",
                 title: "Planning",
-                start: vienna("2026-11-18", "09:00"),
-                end: vienna("2026-11-18", "10:00"),
+                start: zurich("2026-11-18", "09:00"),
+                end: zurich("2026-11-18", "10:00"),
             },
         ],
         "week",
@@ -324,8 +324,8 @@ test("move an overnight event", () => {
             {
                 key: "release",
                 title: "Release",
-                start: vienna("2026-11-18", "22:00"),
-                end: vienna("2026-11-19", "02:00"),
+                start: zurich("2026-11-18", "22:00"),
+                end: zurich("2026-11-19", "02:00"),
             },
         ],
         "week",
@@ -372,14 +372,14 @@ test("align days across DST", () => {
             {
                 key: "sunday",
                 title: "Sunday",
-                start: vienna("2026-10-25", "12:00"),
-                end: vienna("2026-10-25", "13:00"),
+                start: zurich("2026-10-25", "12:00"),
+                end: zurich("2026-10-25", "13:00"),
             },
             {
                 key: "saturday",
                 title: "Saturday",
-                start: vienna("2026-10-24", "12:00"),
-                end: vienna("2026-10-24", "13:00"),
+                start: zurich("2026-10-24", "12:00"),
+                end: zurich("2026-10-24", "13:00"),
             },
         ],
         "week",
@@ -400,8 +400,8 @@ test("drag a timed event", () => {
             {
                 key: "planning",
                 title: "Planning",
-                start: vienna("2026-11-18", "09:00"),
-                end: vienna("2026-11-18", "10:00"),
+                start: zurich("2026-11-18", "09:00"),
+                end: zurich("2026-11-18", "10:00"),
             },
         ],
         "day",
@@ -453,8 +453,8 @@ test("move a start by its handle", () => {
             {
                 key: "planning",
                 title: "Planning",
-                start: vienna("2026-11-18", "09:00"),
-                end: vienna("2026-11-18", "10:00"),
+                start: zurich("2026-11-18", "09:00"),
+                end: zurich("2026-11-18", "10:00"),
             },
         ],
         "day",
@@ -508,8 +508,8 @@ test("list the week's events", () => {
             {
                 key: "review",
                 title: "Review",
-                start: vienna("2026-11-18", "15:00"),
-                end: vienna("2026-11-18", "16:00"),
+                start: zurich("2026-11-18", "15:00"),
+                end: zurich("2026-11-18", "16:00"),
             },
             {
                 key: "launch",
@@ -520,14 +520,14 @@ test("list the week's events", () => {
             {
                 key: "standup",
                 title: "Standup",
-                start: vienna("2026-11-18", "09:00"),
-                end: vienna("2026-11-18", "09:15"),
+                start: zurich("2026-11-18", "09:00"),
+                end: zurich("2026-11-18", "09:15"),
             },
             {
                 key: "retro",
                 title: "Retro",
-                start: vienna("2026-11-20", "16:00"),
-                end: vienna("2026-11-20", "17:00"),
+                start: zurich("2026-11-20", "16:00"),
+                end: zurich("2026-11-20", "17:00"),
             },
         ],
         "agenda",
@@ -557,8 +557,8 @@ test("compose the header", () => {
                     {
                         key: "planning",
                         title: "Planning",
-                        start: vienna("2026-11-18", "09:00"),
-                        end: vienna("2026-11-18", "10:00"),
+                        start: zurich("2026-11-18", "09:00"),
+                        end: zurich("2026-11-18", "10:00"),
                     },
                 ]}
                 defaultDate="2026-11-18"
@@ -629,8 +629,8 @@ test("compose week and month", () => {
         {
             key: "planning",
             title: "Planning",
-            start: vienna("2026-11-18", "09:00"),
-            end: vienna("2026-11-18", "10:00"),
+            start: zurich("2026-11-18", "09:00"),
+            end: zurich("2026-11-18", "10:00"),
         },
     ];
     const week = render(() => (
@@ -772,15 +772,15 @@ test("shade background events", () => {
         {
             key: "open",
             title: "Open slot",
-            start: vienna("2026-11-18", "14:00"),
-            end: vienna("2026-11-18", "16:00"),
+            start: zurich("2026-11-18", "14:00"),
+            end: zurich("2026-11-18", "16:00"),
             display: "background",
         },
         {
             key: "planning",
             title: "Planning",
-            start: vienna("2026-11-18", "15:00"),
-            end: vienna("2026-11-18", "16:00"),
+            start: zurich("2026-11-18", "15:00"),
+            end: zurich("2026-11-18", "16:00"),
         },
         {
             key: "travel",
@@ -813,7 +813,7 @@ test("shade background events", () => {
 test("mark today and now", () => {
     // a calendar whose now is a Thursday morning, shown on its week
     const { container } = drawCalendar("en-GB", "2026-11-19", [], "week", {
-        now: vienna("2026-11-19", "10:30"),
+        now: zurich("2026-11-19", "10:30"),
     });
     const now = container.querySelector<HTMLElement>("[data-slot=event-calendar-now]");
     const column = now?.closest<HTMLElement>("[data-slot=event-calendar-column]");
@@ -840,8 +840,8 @@ test("repeat across DST", () => {
     const standup: CalendarEvent = {
         key: "standup",
         title: "Standup",
-        start: vienna("2026-10-19", "09:00"),
-        end: vienna("2026-10-19", "09:15"),
+        start: zurich("2026-10-19", "09:00"),
+        end: zurich("2026-10-19", "09:15"),
         recurrenceRules: [
             {
                 frequency: "weekly",
@@ -851,8 +851,8 @@ test("repeat across DST", () => {
         recurrenceOverrides: {
             "2026-10-28": { excluded: true },
             "2026-10-30": {
-                start: vienna("2026-10-30", "10:00"),
-                end: vienna("2026-10-30", "10:15"),
+                start: zurich("2026-10-30", "10:00"),
+                end: zurich("2026-10-30", "10:15"),
             },
         },
     };
@@ -877,7 +877,7 @@ test("repeat across DST", () => {
 });
 
 test("repeat in the event's zone", () => {
-    // a weekly 9:00 meeting in New York, shown in Vienna, whose summer time ends a week earlier
+    // a weekly 9:00 meeting in New York, shown in Zurich, whose summer time ends a week earlier
     const sync: CalendarEvent = {
         key: "sync",
         title: "Sync",
@@ -906,8 +906,8 @@ test("override one repeat by keys", () => {
             {
                 key: "review",
                 title: "Review",
-                start: vienna("2026-11-04", "15:00"),
-                end: vienna("2026-11-04", "16:00"),
+                start: zurich("2026-11-04", "15:00"),
+                end: zurich("2026-11-04", "16:00"),
                 recurrenceRules: [{ frequency: "weekly" }],
             },
         ],
@@ -932,8 +932,8 @@ test("override one repeat by keys", () => {
         start: "2026-11-04 15:00-16:00",
         overrides: {
             "2026-11-18": {
-                start: vienna("2026-11-19", "15:00"),
-                end: vienna("2026-11-19", "16:00"),
+                start: zurich("2026-11-19", "15:00"),
+                end: zurich("2026-11-19", "16:00"),
             },
         },
     });
@@ -949,8 +949,8 @@ test("choose how far a move applies", () => {
             {
                 key: "review",
                 title: "Review",
-                start: vienna("2026-11-04", "15:00"),
-                end: vienna("2026-11-04", "16:00"),
+                start: zurich("2026-11-04", "15:00"),
+                end: zurich("2026-11-04", "16:00"),
                 recurrenceRules: [{ frequency: "weekly" }],
                 recurrenceOverrides: { "2026-11-11": { excluded: true } },
             },
@@ -984,8 +984,8 @@ test("choose how far a move applies", () => {
         only: {
             "2026-11-11": { excluded: true },
             "2026-11-18": {
-                start: vienna("2026-11-19", "15:00"),
-                end: vienna("2026-11-19", "16:00"),
+                start: zurich("2026-11-19", "15:00"),
+                end: zurich("2026-11-19", "16:00"),
             },
         },
         all: "2026-11-05 15:00-16:00",
@@ -1121,8 +1121,8 @@ test("show a year of months", () => {
         {
             key: "meeting",
             title: "Meeting",
-            start: vienna("2026-11-20", "10:00"),
-            end: vienna("2026-11-20", "11:00"),
+            start: zurich("2026-11-20", "10:00"),
+            end: zurich("2026-11-20", "11:00"),
         },
     ];
     const { container } = drawCalendar("en-US", "2026-11-20", events, "year");
@@ -1196,15 +1196,15 @@ test("color and hide calendars", () => {
             key: "standup",
             title: "Standup",
             source: "work",
-            start: vienna("2026-11-18", "09:00"),
-            end: vienna("2026-11-18", "09:30"),
+            start: zurich("2026-11-18", "09:00"),
+            end: zurich("2026-11-18", "09:30"),
         },
         {
             key: "dentist",
             title: "Dentist",
             source: "ines",
-            start: vienna("2026-11-18", "11:00"),
-            end: vienna("2026-11-18", "12:00"),
+            start: zurich("2026-11-18", "11:00"),
+            end: zurich("2026-11-18", "12:00"),
         },
     ];
     const { container } = render(() => (
@@ -1265,8 +1265,8 @@ test("show resources side by side", () => {
                 key: "review",
                 title: "Review",
                 resource: "ada",
-                start: vienna("2026-11-20", "10:00"),
-                end: vienna("2026-11-20", "11:00"),
+                start: zurich("2026-11-20", "10:00"),
+                end: zurich("2026-11-20", "11:00"),
             },
         ],
         "week",
@@ -1322,14 +1322,14 @@ test("copy and move selections", () => {
         {
             key: "planning",
             title: "Planning",
-            start: vienna("2026-11-18", "09:00"),
-            end: vienna("2026-11-18", "10:00"),
+            start: zurich("2026-11-18", "09:00"),
+            end: zurich("2026-11-18", "10:00"),
         },
         {
             key: "review",
             title: "Review",
-            start: vienna("2026-11-18", "14:00"),
-            end: vienna("2026-11-18", "15:00"),
+            start: zurich("2026-11-18", "14:00"),
+            end: zurich("2026-11-18", "15:00"),
         },
     ];
     const added: CalendarEventDraft[] = [];
@@ -1388,14 +1388,14 @@ test("delete and duplicate by keys", () => {
             {
                 key: "meeting",
                 title: "Meeting",
-                start: vienna("2026-11-18", "11:00"),
-                end: vienna("2026-11-18", "12:00"),
+                start: zurich("2026-11-18", "11:00"),
+                end: zurich("2026-11-18", "12:00"),
             },
             {
                 key: "standup",
                 title: "Standup",
-                start: vienna("2026-11-16", "09:00"),
-                end: vienna("2026-11-16", "09:15"),
+                start: zurich("2026-11-16", "09:00"),
+                end: zurich("2026-11-16", "09:15"),
                 recurrenceRules: [{ frequency: "daily" }],
             },
         ],
@@ -1437,8 +1437,8 @@ test("preview an event on focus", async () => {
                         key: "meeting",
                         title: "Meeting",
                         source: "work",
-                        start: vienna("2026-11-18", "11:00"),
-                        end: vienna("2026-11-18", "12:00"),
+                        start: zurich("2026-11-18", "11:00"),
+                        end: zurich("2026-11-18", "12:00"),
                     },
                 ]}
                 sources={[{ key: "work", label: "Work", color: "green" }]}
@@ -1562,8 +1562,8 @@ test("act by calendar keys", () => {
             {
                 key: "meeting",
                 title: "Meeting",
-                start: vienna("2026-11-18", "11:00"),
-                end: vienna("2026-11-18", "12:00"),
+                start: zurich("2026-11-18", "11:00"),
+                end: zurich("2026-11-18", "12:00"),
             },
         ],
         "week",
@@ -1680,12 +1680,12 @@ test("mark free time", async () => {
     }).toEqual({
         changes: [["09:00-10:00"], ["09:00-11:00"], []],
         blocks: ["09:00 – 11:00"],
-        written: ["Wed 18 Nov: 09:00 – 11:00\nTimes in Europe/Vienna"],
+        written: ["Wed 18 Nov: 09:00 – 11:00\nTimes in Europe/Zurich"],
     });
 });
 
 test("show other time zones", () => {
-    // write New York beside Vienna, the pointer at Vienna's half past nine
+    // write New York beside Zurich, the pointer at Zurich's half past nine
     const { container } = drawCalendar("en-GB", "2026-11-18", [], "day", {
         timeZones: [{ zone: "America/New_York" }],
     });
@@ -1717,8 +1717,8 @@ test("show other time zones", () => {
         ),
         lines: container.querySelectorAll("[data-slot=event-calendar-hover-line]").length,
     }).toEqual({
-        labels: ["New York", "Vienna"],
-        // the ninth hour mark of Vienna's day is 09:00 there and 03:00 in New York
+        labels: ["New York", "Zurich"],
+        // the ninth hour mark of Zurich's day is 09:00 there and 03:00 in New York
         nines: ["03", "09"],
         hovered: ["3:30", "9:30"],
         lines: 1,
@@ -1731,21 +1731,21 @@ test("list a week's times", () => {
         {
             key: "sync",
             title: "Sync",
-            start: vienna("2026-11-18", "09:00"),
-            end: vienna("2026-11-18", "10:00"),
+            start: zurich("2026-11-18", "09:00"),
+            end: zurich("2026-11-18", "10:00"),
             recurrenceRules: [{ frequency: "weekly" }],
             recurrenceOverrides: {
                 "2026-11-25": {
-                    start: vienna("2026-11-20", "15:00"),
-                    end: vienna("2026-11-20", "16:00"),
+                    start: zurich("2026-11-20", "15:00"),
+                    end: zurich("2026-11-20", "16:00"),
                 },
             },
         },
         {
             key: "party",
             title: "Party",
-            start: vienna("2026-12-10", "18:00"),
-            end: vienna("2026-12-10", "22:00"),
+            start: zurich("2026-12-10", "18:00"),
+            end: zurich("2026-12-10", "22:00"),
         },
     ];
 
@@ -1768,13 +1768,13 @@ test("convert timed and all-day", () => {
     const review: CalendarEvent = {
         key: "review",
         title: "Review",
-        start: vienna("2026-11-18", "14:00"),
-        end: vienna("2026-11-18", "15:30"),
+        start: zurich("2026-11-18", "14:00"),
+        end: zurich("2026-11-18", "15:30"),
         resource: "room",
     };
 
     expect([
-        CalendarEvent.timedAt(offsite, vienna("2026-11-19", "09:00")),
+        CalendarEvent.timedAt(offsite, zurich("2026-11-19", "09:00")),
         CalendarEvent.allDayFrom(review, "2026-11-21", ZONE),
     ]).toEqual([
         // a whole-day event lands as an hour
@@ -1783,8 +1783,8 @@ test("convert timed and all-day", () => {
             title: "Offsite",
             source: "team",
             resource: "room",
-            start: vienna("2026-11-19", "09:00"),
-            end: vienna("2026-11-19", "10:00"),
+            start: zurich("2026-11-19", "09:00"),
+            end: zurich("2026-11-19", "10:00"),
         },
         // a timed event covering one day lands as that day
         {
@@ -1830,8 +1830,8 @@ function drawStandups(): ReturnType<typeof drawCalendar> & {
             {
                 key: "standup",
                 title: "Standup",
-                start: vienna("2026-11-16", "09:00"),
-                end: vienna("2026-11-16", "09:15"),
+                start: zurich("2026-11-16", "09:00"),
+                end: zurich("2026-11-16", "09:15"),
                 recurrenceRules: [{ frequency: "daily" }],
             },
         ],
@@ -1900,13 +1900,13 @@ test("write free time per resource", async () => {
         ],
         defaultAvailability: [
             {
-                start: vienna("2026-11-18", "09:00"),
-                end: vienna("2026-11-18", "10:00"),
+                start: zurich("2026-11-18", "09:00"),
+                end: zurich("2026-11-18", "10:00"),
                 resource: "ana",
             },
             {
-                start: vienna("2026-11-18", "10:00"),
-                end: vienna("2026-11-18", "11:00"),
+                start: zurich("2026-11-18", "10:00"),
+                end: zurich("2026-11-18", "11:00"),
                 resource: "ben",
             },
         ],
@@ -1923,7 +1923,7 @@ test("write free time per resource", async () => {
     await Promise.resolve();
 
     expect(written.map((text) => plain(text))).toEqual([
-        "Ana\nWed 18 Nov: 09:00 – 10:00\nBen\nWed 18 Nov: 10:00 – 11:00\nTimes in Europe/Vienna",
+        "Ana\nWed 18 Nov: 09:00 – 10:00\nBen\nWed 18 Nov: 10:00 – 11:00\nTimes in Europe/Zurich",
     ]);
 });
 
@@ -2004,8 +2004,8 @@ test("stretch an overnight end", () => {
             {
                 key: "night",
                 title: "Night",
-                start: vienna("2026-11-18", "22:00"),
-                end: vienna("2026-11-19", "02:00"),
+                start: zurich("2026-11-18", "22:00"),
+                end: zurich("2026-11-19", "02:00"),
             },
         ],
         "week",
@@ -2049,26 +2049,26 @@ test("change all repeats from a move", () => {
     const series: CalendarEvent = {
         key: "sync",
         title: "Sync",
-        start: vienna("2026-11-16", "09:00"),
-        end: vienna("2026-11-16", "10:00"),
+        start: zurich("2026-11-16", "09:00"),
+        end: zurich("2026-11-16", "10:00"),
         recurrenceRules: [{ frequency: "daily" }],
         recurrenceOverrides: {
             "2026-11-18": {
-                start: vienna("2026-11-18", "15:00"),
-                end: vienna("2026-11-18", "16:00"),
+                start: zurich("2026-11-18", "15:00"),
+                end: zurich("2026-11-18", "16:00"),
             },
         },
     };
     const repeat: CalendarEvent = {
         ...series,
         key: "sync@2026-11-18",
-        start: vienna("2026-11-18", "15:00"),
-        end: vienna("2026-11-18", "16:00"),
+        start: zurich("2026-11-18", "15:00"),
+        end: zurich("2026-11-18", "16:00"),
     };
     const moved: CalendarEvent = {
         ...repeat,
-        start: vienna("2026-11-18", "16:00"),
-        end: vienna("2026-11-18", "17:00"),
+        start: zurich("2026-11-18", "16:00"),
+        end: zurich("2026-11-18", "17:00"),
     };
     const change = new CalendarRepeatChange(series, "2026-11-18", repeat, moved, ZONE, ISO);
     const all = change.all();
@@ -2109,22 +2109,22 @@ test("skip shading in select all", () => {
                 key: "meeting",
                 title: "Meeting",
                 source: "work",
-                start: vienna("2026-11-18", "09:00"),
-                end: vienna("2026-11-18", "10:00"),
+                start: zurich("2026-11-18", "09:00"),
+                end: zurich("2026-11-18", "10:00"),
             },
             {
                 key: "lunch",
                 title: "Lunch",
                 source: "home",
-                start: vienna("2026-11-18", "12:00"),
-                end: vienna("2026-11-18", "13:00"),
+                start: zurich("2026-11-18", "12:00"),
+                end: zurich("2026-11-18", "13:00"),
             },
             {
                 key: "offsite",
                 title: "Offsite",
                 display: "background",
-                start: vienna("2026-11-18", "14:00"),
-                end: vienna("2026-11-18", "17:00"),
+                start: zurich("2026-11-18", "14:00"),
+                end: zurich("2026-11-18", "17:00"),
             },
         ],
         "day",
@@ -2171,8 +2171,8 @@ function meetingOf(key: string): CalendarEvent {
     return {
         key,
         title: key,
-        start: vienna("2026-11-18", "09:00"),
-        end: vienna("2026-11-18", "10:00"),
+        start: zurich("2026-11-18", "09:00"),
+        end: zurich("2026-11-18", "10:00"),
     };
 }
 
@@ -2213,8 +2213,8 @@ test("move a weekday series", () => {
     const series: CalendarEvent = {
         key: "standup",
         title: "Standup",
-        start: vienna("2026-11-16", "09:00"),
-        end: vienna("2026-11-16", "09:15"),
+        start: zurich("2026-11-16", "09:00"),
+        end: zurich("2026-11-16", "09:15"),
         recurrenceRules: [{ frequency: "weekly", byDay: [{ day: 1 }, { day: 3 }, { day: 5 }] }],
     };
     const repeat = CalendarEvent.repeatOn(series, "2026-11-18", ZONE);
@@ -2300,8 +2300,8 @@ test("mark the keyboard drop day", () => {
             {
                 key: "meeting",
                 title: "Meeting",
-                start: vienna("2026-11-18", "09:00"),
-                end: vienna("2026-11-18", "10:00"),
+                start: zurich("2026-11-18", "09:00"),
+                end: zurich("2026-11-18", "10:00"),
             },
         ],
         "month",
@@ -2327,8 +2327,8 @@ test("remove repeats by handler", () => {
                     {
                         key: "standup",
                         title: "Standup",
-                        start: vienna("2026-11-16", "09:00"),
-                        end: vienna("2026-11-16", "09:15"),
+                        start: zurich("2026-11-16", "09:00"),
+                        end: zurich("2026-11-16", "09:15"),
                         recurrenceRules: [{ frequency: "daily" }],
                     },
                 ]}

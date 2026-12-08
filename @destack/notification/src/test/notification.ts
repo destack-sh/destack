@@ -38,7 +38,7 @@ import { NotificationServer } from "../server/server.ts";
 import { focus, preferences, summarySchedule } from "../setting/setting.ts";
 import { notesPackage, notesServer, openNotesBuild } from "./notes.ts";
 
-/** When the fixture's world starts: Monday 28 September 2026, 10:00 UTC, noon in Vienna. */
+/** When the fixture's world starts: Monday 28 September 2026, 10:00 UTC, noon in Zurich. */
 const START = Date.UTC(2026, 8, 28, 10, 0);
 
 /** The origin of the push service the people's browsers subscribe at. */
