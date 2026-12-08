@@ -1,9 +1,8 @@
 import { Uuid } from "@destack/schema";
-import { TEST_START, testSimulationOptions } from "@destack/test/world";
+import { TEST_START, testSimulation } from "@destack/test/world";
 import { join } from "node:path";
 import type { OperatingSystem } from "@destack/environment";
 import { testHost } from "@destack/test/host";
-import { Simulation } from "@destack/environment/simulation";
 import { test, expect, refusal } from "@destack/test";
 import { launcherCommand } from "../bun/command.ts";
 import { Sandbox } from "./sandbox.ts";
@@ -19,12 +18,7 @@ const LAUNCHER_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 
 /** Make a world on the host's platform, and a real temporary directory in it. */
 async function world(prefix: string) {
-    const simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: TEST_START,
-        host: testHost().host,
-    });
+    const simulation = testSimulation({ seed: 1, start: TEST_START, host: testHost().host });
     const environment = simulation.environment("host");
     const { files } = environment;
     const directory = await files.realPath(await files.makeTemporaryDirectory(prefix));
