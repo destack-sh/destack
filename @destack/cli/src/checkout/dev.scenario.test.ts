@@ -16,9 +16,6 @@ import { ViewAddress } from "@destack/view/declare";
 /** The world of every scenario: the example organization publishing the starter template. */
 const FIXTURES = { organizations: [PUBLISHER], published: ["starter", "viewer", "greeter"] };
 
-/** How long a poll for a saved change waits on the world's clock: past the debounce window. */
-const SAVE_POLL_MILLISECONDS = 250;
-
 /** The entry module a page's document loads. */
 const ENTRY_PATTERN = /<script type="module" src="([^"]+)" async><\/script>/u;
 
@@ -236,12 +233,10 @@ test("serve views live", async () => {
     const html = await (await fetch("/")).text();
     const heading = (path: string) =>
         fetch(path).then(async (answer) => HEADING_PATTERN.exec(await answer.text())?.[1]);
-    const reload = async (path: string, expected: string) => {
-        // reload until the server renders the heading, letting the clock pass the watcher's debounce
-        while ((await heading(path)) !== expected) {
-            await terminal.computer.world.simulation.sleep(SAVE_POLL_MILLISECONDS);
-        }
-    };
+    const reload = (path: string, expected: string) =>
+        terminal.computer.world.simulation.waitUntil(
+            async () => (await heading(path)) === expected,
+        );
     const entry = present(
         ENTRY_PATTERN.exec(html)?.[1],
         `the entry of the page: ${html.slice(0, 400)}`,
@@ -470,11 +465,9 @@ test("run server code live", async () => {
     const words = join(directory, "src/words.ts");
     await files.writeTextFile(words, (await files.readTextFile(words)).replace("hello", "saved"));
     let after = before;
-    while (after !== "saved") {
-        // let the world's clock pass the watcher's debounce window, which back-to-back calls never do
-        await terminal.computer.world.simulation.sleep(SAVE_POLL_MILLISECONDS);
-        after = await say();
-    }
+    await terminal.computer.world.simulation.waitUntil(
+        async () => (after = await say()) === "saved",
+    );
     const saved = await terminal.installation(id, () => true, space);
 
     // expect the saved words from the same build, as the workload loads its modules live
