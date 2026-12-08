@@ -1441,75 +1441,6 @@ test("refuse predefined rows", async () => {
     });
 });
 
-test("cache live reads until written", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
-    // store two members and a task
-    const storage = await TestDatabase.create([member, task], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    const ada = { id: "ada", scope: "s", role: "owner" };
-    const bob = { id: "bob", scope: "s", role: "reader" };
-    const carol = { id: "carol", scope: "s", role: "reader" };
-    await database.transaction((transaction) =>
-        transaction.insert(member).values([ada, bob]).execute(),
-    );
-    await database.transaction((transaction) =>
-        transaction.insert(task).values({ id: "a", scope: "inbox", priority: 1 }).execute(),
-    );
-
-    // listen to other writers' commits, as a serving store does
-    await database.log.listening();
-    const counted = async (read: () => Promise<readonly unknown[]>) => {
-        const before = await Recording.read(simulation.telemetry);
-        const rows = await read();
-
-        return {
-            rows: rows.length,
-            statements: (await Recording.read(simulation.telemetry))
-                .since(before)
-                .count(TestDatabase.statements(database)),
-        };
-    };
-    const members = (transaction: Transaction) =>
-        transaction
-            .view()
-            .read(member)
-            .findMany({ where: { scope: "s" } });
-    const inbox = () => Transaction.reading(database).view().read(task).findMany({});
-
-    // read the members twice and the tasks twice, each read once from the database
-    const first = await counted(() => members(Transaction.reading(database)));
-    const second = await counted(() => members(Transaction.reading(database)));
-    const inboxes = [await counted(inbox), await counted(inbox)];
-
-    // commit a member, seen by its transaction, then read the members anew
-    const mine = await database.commit(async (transaction) => {
-        await members(transaction);
-        await transaction.write({ table: member, before: null, after: carol });
-
-        return (await members(transaction)).map((row) => row.id).toSorted();
-    });
-    const third = await counted(() => members(Transaction.reading(database)));
-
-    // read nothing again while the members stand, and the members anew once a commit wrote them
-    expect({ first, second, inboxes, mine, third }).toEqual({
-        first: { rows: 2, statements: 1 },
-        second: { rows: 2, statements: 0 },
-        inboxes: [
-            { rows: 1, statements: 1 },
-            { rows: 1, statements: 0 },
-        ],
-        mine: ["ada", "bob", "carol"],
-        third: { rows: 3, statements: 1 },
-    });
-});
-
 test("reread after compaction", async () => {
     // run in a world of its own
     const simulation = testSimulation();
@@ -1663,52 +1594,6 @@ test("reread after a failed read", async () => {
     expect({ failed, read: (await members()).map((row) => row.id) }).toEqual({
         failed: "failed",
         read: ["ada"],
-    });
-});
-
-test("cache across other tables' commits", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
-    // store a member and a role
-    const storage = await TestDatabase.create([member, role], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    await database.transaction((transaction) =>
-        transaction.insert(member).values({ id: "ada", scope: "s", role: "owner" }).execute(),
-    );
-
-    // listen to other writers' commits, as a serving store does
-    await database.log.listening();
-    const counted = async () => {
-        const before = await Recording.read(simulation.telemetry);
-        await Transaction.reading(database).view().read(member).findMany({});
-
-        return (await Recording.read(simulation.telemetry))
-            .since(before)
-            .count(TestDatabase.statements(database));
-    };
-    const first = await counted();
-
-    // write a role, then a member
-    await database.transaction((transaction) =>
-        transaction.insert(role).values({ id: "owner", scope: "s" }).execute(),
-    );
-    const afterRole = await counted();
-    await database.transaction((transaction) =>
-        transaction.insert(member).values({ id: "bob", scope: "s", role: "reader" }).execute(),
-    );
-    const afterMember = await counted();
-
-    // read the members anew after the member alone
-    expect({ first, afterRole, afterMember }).toEqual({
-        first: 1,
-        afterRole: 0,
-        afterMember: 1,
     });
 });
 

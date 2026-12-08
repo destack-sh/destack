@@ -184,59 +184,6 @@ test("declare tables after opening", async () => {
     });
 });
 
-test("cache late tables' reads", async () => {
-    // open a database knowing no tables, migrate counters, which declares them, and listen to other writers
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    await database.migrate([counter]);
-    await database.log.listening();
-    await database.transaction(async (transaction) => {
-        await transaction.insert(counter).values(counters(1, 1));
-    });
-
-    // read twice in one statement, then again after a write
-    const counted = async () => {
-        const before = await Recording.read(simulation.telemetry);
-        await database.select().from(counter);
-
-        return (await Recording.read(simulation.telemetry))
-            .since(before)
-            .count(TestDatabase.statements(database));
-    };
-    const reads = [await counted(), await counted()];
-    await database.transaction(async (transaction) => {
-        await transaction
-            .insert(counter)
-            .values({ scope: "s", owner: "ada", name: "other", value: 2 });
-    });
-    reads.push(await counted());
-    expect(reads).toEqual([1, 0, 1]);
-});
-
-test("share frozen cached reads", async () => {
-    // migrate counters, listen to other writers, and write one
-    const storage = await TestDatabase.create([], {
-        environment: testSimulation().environment("test"),
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    await database.migrate([counter]);
-    await database.log.listening();
-    await database.transaction(async (transaction) => {
-        await transaction.insert(counter).values(counters(1, 1));
-    });
-
-    // read the same raw rows twice, the second from memory
-    const statement = database.select().from(counter);
-    const [first, second] = [await database.all(statement), await database.all(statement)];
-    expect({
-        isShared: first === second,
-        isFrozen: Object.isFrozen(first) && first.every((row) => Object.isFrozen(row)),
-    }).toEqual({ isShared: true, isFrozen: true });
-});
-
 test("skip already applied declarations", async () => {
     // migrate counters, then migrate the same declaration again
     const simulation = testSimulation();

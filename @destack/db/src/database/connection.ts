@@ -59,7 +59,6 @@ import { type Announcer, CommitWatch } from "../log/watch.ts";
 import { LogTail } from "../log/tail.ts";
 import type { SequencedEntry } from "../log/entry.ts";
 import { DATABASE_FORMAT, LOG_TABLES, LOG_TOPIC, LOG_WINDOW_MILLISECONDS } from "../log/schema.ts";
-import { ReadCache } from "../log/cache.ts";
 import { Commit, typedChannel, type Channel } from "../channel/channel.ts";
 import { Tracker, TRACKER_CHANNEL } from "../tracker/tracker.ts";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -73,20 +72,9 @@ import type { Row } from "../table/row.ts";
 
 /** How a migration ended: applied, or skipped as the database applied the same declaration last. */
 type MigrationOutcome = "applied" | "stamped";
-/** The weight each read cache of a database stores, in rows: 2 MB of 0.5 KB rows, 4 MB for both. */
-const CACHED_ROWS = 4096;
-
-/** The most rows one cached read has: a metadata read has a few dozen, a listing page 100. */
-const CACHED_READ_ROWS = 128;
-
-/** The statement texts numbered for read cache keys: past the 768 prepared and statement texts. */
-const NUMBERED_TEXTS = 1024;
 
 /** The statement shapes a connection keeps rendered, as many as its prepared texts. */
 const RENDERED_SHAPES = 512;
-
-/** The key bytes weighing as much as one row, the half kilobyte a row averages. */
-const KEY_BYTES_PER_ROW = 512;
 
 /** A transaction's own round trip, opening and committing it, as telemetry counts it. */
 const TRANSACTION: DriverStatement = {
@@ -902,18 +890,10 @@ export class DatabaseConnectionState {
     readonly #dialect: Dialect;
     /** Whether the database announces its logged tables' commits itself. */
     readonly #isAnnouncing: boolean;
-    /** The cache of live `values` reads, by statement, each at its tables' commit versions. */
-    readonly valueCache: ReadCache<unknown[][]>;
-    /** The cache of live `all` reads, by statement, each at its tables' commit versions. */
-    readonly recordCache: ReadCache<Record<string, unknown>[]>;
     /** The prepared query of each query shape, such as a snapshot's reads. */
     readonly preparedQueries: PreparedQueryCache;
-    /** The number of each statement text, keying cached reads without the text. */
-    readonly #texts: Cache<number>;
     /** The rendering of each statement shape, which renders it once. */
     readonly renderings: Cache<StatementTemplate>;
-    /** The number of the next statement text. */
-    #nextText = 0;
     /** The cipher of sensitive columns, absent until the database is keyed. */
     cipher: ColumnCipher | undefined = undefined;
     /** Whether the database has a log, unknown until a write first looks. */
@@ -949,26 +929,7 @@ export class DatabaseConnectionState {
         this.retries = this.scope.meter.createCounter("destack.transaction.retries", {
             unit: "{retry}",
         });
-        this.valueCache = new ReadCache<unknown[][]>(
-            CACHED_ROWS,
-            CACHED_READ_ROWS,
-            weigh,
-            "value",
-            this.scope,
-        );
-        this.recordCache = new ReadCache<Record<string, unknown>[]>(
-            CACHED_ROWS,
-            CACHED_READ_ROWS,
-            weigh,
-            "record",
-            this.scope,
-        );
         this.preparedQueries = new PreparedQueryCache(this.scope);
-        this.#texts = new Cache({
-            name: "statement_text",
-            capacity: NUMBERED_TEXTS,
-            scope: this.scope,
-        });
         this.renderings = new Cache({
             name: "rendering",
             capacity: RENDERED_SHAPES,
@@ -1016,15 +977,6 @@ export class DatabaseConnectionState {
     /** The declared names of the tables and their columns, by SQL name. */
     get declared(): NameTable {
         return this.#declared;
-    }
-
-    /** Number a statement text once, so cached reads key by its number. */
-    textNumber(text: string): number {
-        return this.#texts.take(text, () => {
-            this.#nextText += 1;
-
-            return this.#nextText;
-        });
     }
 
     /** The SQL names of the tables the database replicates, as declared and as applied. */
@@ -1221,11 +1173,6 @@ export class DatabaseConnectionState {
 
         return this.#closing;
     }
-}
-
-/** Weigh a cached read by its rows and its key's length, at least one row. */
-function weigh(key: string, rows: readonly unknown[]): number {
-    return Math.max(1, rows.length) + Math.ceil(key.length / KEY_BYTES_PER_ROW);
 }
 
 /** List the tables each operation on each table changes, itself first, through cascades. */

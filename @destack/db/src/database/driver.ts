@@ -1,5 +1,4 @@
 import type { TransactionState } from "./transaction.ts";
-import type { ReadCache } from "../log/cache.ts";
 import type { DatabaseConnectionState, Logging, WriteOperation } from "./connection.ts";
 import { classifyError, DatabaseError } from "../error/error.ts";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -262,25 +261,19 @@ export class DatabaseDriver {
     /** Read every row of a bound statement as an array of values. */
     values(statement: DriverStatement): Promise<unknown[][]> {
         this.#record(statement);
-        const read = () =>
-            this.#query(statement, (session) =>
-                session.values(statement.text, statement.parameters),
-            );
 
-        return this.#isCacheable(statement)
-            ? this.#cached(statement, this.state.valueCache, read)
-            : read();
+        return this.#query(statement, (session) =>
+            session.values(statement.text, statement.parameters),
+        );
     }
 
     /** Read every row of a bound statement by column name. */
     all(statement: DriverStatement): Promise<Record<string, unknown>[]> {
         this.#record(statement);
-        const read = () =>
-            this.#query(statement, (session) => session.all(statement.text, statement.parameters));
 
-        return this.#isCacheable(statement)
-            ? this.#cached(statement, this.state.recordCache, read)
-            : read();
+        return this.#query(statement, (session) =>
+            session.all(statement.text, statement.parameters),
+        );
     }
 
     /** Record the tables a read touches, every declared table for unknown ones. */
@@ -331,39 +324,6 @@ export class DatabaseDriver {
                   statement,
                   () => 1,
               );
-    }
-
-    /** Decide whether a read may be cached. */
-    #isCacheable(statement: DriverStatement): boolean {
-        const { commits } = this.state;
-
-        return (
-            statement.isRead &&
-            this.transaction === undefined &&
-            statement.tables.length > 0 &&
-            statement.tables.every((table) => commits.isVersioned(table))
-        );
-    }
-
-    /** Read a statement once per version of its tables, sharing frozen rows. */
-    async #cached<Row>(
-        statement: DriverStatement,
-        cache: ReadCache<Row[]>,
-        read: () => Promise<Row[]>,
-    ): Promise<Row[]> {
-        // read directly until the watch sees every commit
-        const { commits } = this.state;
-        if (!commits.isComplete) {
-            commits.listen();
-
-            return await read();
-        }
-
-        // key the read by its text, parameters and table versions
-        const versions = commits.versions(statement.tables);
-        const key = `${this.state.textNumber(statement.text)} ${JSON.stringify(statement.parameters, encodeKey)}`;
-
-        return await cache.get(key, versions, async () => freeze(await read()));
     }
 
     /** Decide whether a write fires derivations. */
@@ -449,20 +409,4 @@ function writeOperation(statement: DriverStatement): WriteOperation {
     const { operation } = statement;
 
     return operation === "INSERT" || operation === "UPDATE" ? operation : "DELETE";
-}
-
-/** Encode a cached read's parameters as a key. */
-function encodeKey(_key: string, value: unknown): unknown {
-    return typeof value === "bigint" ? { bigint: String(value) } : value;
-}
-
-/** Freeze rows and each row. */
-function freeze<Row>(rows: Row[]): Row[] {
-    for (const row of rows) {
-        Object.freeze(row);
-    }
-
-    Object.freeze(rows);
-
-    return rows;
 }

@@ -52,7 +52,7 @@ test("count statements and waits", async () => {
             : {};
     const statements = {
         ...queued,
-        "destack.cache.requests": database.dialect === "sqlite" ? 9 : 6,
+        "destack.cache.requests": database.dialect === "sqlite" ? 7 : 4,
         "destack.db.rows": 3,
         "destack.watch.wakes": 1,
         "db.client.operation.duration.count": 5,

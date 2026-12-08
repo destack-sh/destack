@@ -2,7 +2,6 @@ export * from "./database/index.ts";
 export * from "./log/log.ts";
 export * from "./log/snapshot.ts";
 export * from "./log/watch.ts";
-export * from "./log/cache.ts";
 export * from "./log/commit.ts";
 export * from "./control/index.ts";
 export * from "./tracker/index.ts";

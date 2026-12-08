@@ -1108,41 +1108,6 @@ test("cache the log position", async () => {
     });
 });
 
-test("cache until other connections commit", async () => {
-    const { storage, database, simulation } = await open("file");
-    const other = await storage.connect(changeTables);
-    onTestFinished(() => other.close());
-    const counted = async () => {
-        const before = await Recording.read(simulation.telemetry);
-        const ids = (await database.select().from(note)).map((row) => row.id);
-
-        return {
-            ids,
-            statements: (await Recording.read(simulation.telemetry))
-                .since(before)
-                .count(TestDatabase.statements(database)),
-        };
-    };
-
-    // listen to other writers' commits, then read the notes twice
-    await database.log.listening();
-    const cold = await counted();
-    const warm = await counted();
-
-    // commit a note through the other connection, and wait until this connection receives it
-    await other.transaction((transaction) => transaction.insert(note).values(first).execute());
-    const { sequence } = await other.log.position();
-    await database.log.wait(sequence, AbortSignal.timeout(5000));
-    const received = await counted();
-
-    // read the notes anew once the other commit arrives
-    expect({ cold, warm, received }).toEqual({
-        cold: { ids: [], statements: 1 },
-        warm: { ids: [], statements: 0 },
-        received: { ids: [first.id], statements: 1 },
-    });
-});
-
 onSqlite("log an update's old values, skip a no-op and log a move as two entries", async () => {
     const { database } = await open();
     const entries = async () =>
