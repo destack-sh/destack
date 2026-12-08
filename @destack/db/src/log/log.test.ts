@@ -1234,6 +1234,35 @@ onSqlite("read the position again after another connection commits", async () =>
     });
 });
 
+test("read a range through a commit the watch has yet to receive", async () => {
+    const { storage, database } = await open("file");
+    const other = await storage.connect(changeTables);
+    onTestFinished(() => other.close());
+
+    // listen to commits, and know the head of an own commit
+    await database.log.listening();
+    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
+    const own = await database.log.position();
+
+    // commit a note through the other connection, then read through it at once
+    await other.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values({ ...first, id: "b" })
+            .execute(),
+    );
+    const theirs = await other.log.position();
+    const changes = await database.log.range(
+        { tables: [note], after: own.sequence },
+        theirs.sequence,
+    );
+
+    // read the other connection's change
+    expect(changes.map((change) => [change.sequence, change.key])).toEqual([
+        [theirs.sequence - 1, { id: "b" }],
+    ]);
+});
+
 test("reread after append-only deletes", async () => {
     const { storage, database } = await open("file");
     const other = await storage.connect(changeTables);
