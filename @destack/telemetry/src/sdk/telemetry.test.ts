@@ -2,7 +2,7 @@ import { testSimulation } from "@destack/test/world";
 import { diag } from "@opentelemetry/api";
 import { expect, test } from "@destack/test";
 import { PackageId } from "@destack/package";
-import { nth } from "@destack/schema";
+import { schema } from "@destack/schema";
 import { OtlpExporter } from "../otlp/index.ts";
 import { startTelemetry } from "../bun/index.ts";
 import { OtlpMetricExporter } from "../otlp/index.ts";
@@ -14,11 +14,48 @@ const source = {
     version: "2026.9.0",
 };
 
-/** Build options exporting nowhere and keeping each reported failure. */
-function options(reported: string[] = []) {
+/** The log records of an OTLP/JSON export, as far as the SDK warnings state them. */
+const LogsExport = schema.looseObject({
+    resourceLogs: schema.array(
+        schema.looseObject({
+            scopeLogs: schema.array(
+                schema.looseObject({
+                    logRecords: schema.array(
+                        schema.looseObject({
+                            eventName: schema.string().exactOptional(),
+                            severityText: schema.string().exactOptional(),
+                            attributes: schema.array(
+                                schema.looseObject({
+                                    key: schema.string(),
+                                    value: schema.looseObject({
+                                        stringValue: schema.string().exactOptional(),
+                                        arrayValue: schema
+                                            .looseObject({
+                                                values: schema
+                                                    .array(
+                                                        schema.looseObject({
+                                                            stringValue: schema.string(),
+                                                        }),
+                                                    )
+                                                    .exactOptional(),
+                                            })
+                                            .exactOptional(),
+                                    }),
+                                }),
+                            ),
+                        }),
+                    ),
+                }),
+            ),
+        }),
+    ),
+});
+
+/** Build options exporting and reporting nowhere. */
+function options() {
     const exporter = new OtlpExporter(
         async () => {},
-        (error) => reported.push(nth(error.message.split("\n"), 0)),
+        () => {},
     );
 
     return exporter.options(source, {
@@ -26,22 +63,87 @@ function options(reported: string[] = []) {
     });
 }
 
-test("pass SDK warnings", async () => {
-    // warn while both run, once one stopped, and once none runs
+/** Read the SDK warnings among the log records of an OTLP/JSON export. */
+function warnings(body: Uint8Array): unknown[] {
+    // read each record's event, severity and attributes
+    const exported = LogsExport.parse(JSON.parse(new TextDecoder().decode(body)));
+    const records = exported.resourceLogs.flatMap((resource) =>
+        resource.scopeLogs.flatMap((scope) => scope.logRecords),
+    );
+
+    return records
+        .filter((record) => record.eventName === "destack.telemetry.warned")
+        .map((record) => ({
+            event: record.eventName,
+            severity: record.severityText,
+            attributes: Object.fromEntries(
+                record.attributes.map(({ key, value }) => [
+                    key,
+                    value.stringValue ?? value.arrayValue?.values?.map((each) => each.stringValue),
+                ]),
+            ),
+        }));
+}
+
+/** Describe the log record of an SDK warning. */
+function warned(message: string, details: readonly string[]) {
+    return {
+        event: "destack.telemetry.warned",
+        severity: "WARN",
+        attributes: {
+            "destack.telemetry.message": message,
+            "destack.telemetry.details": details,
+        },
+    };
+}
+
+test("log SDK warnings and report SDK failures", async () => {
+    // start two telemetries, each keeping the failures reported and the log records sent
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
-    const [firstReported, secondReported]: string[][] = [[], []];
-    const first = await startTelemetry(options(firstReported), environment);
-    const second = await startTelemetry(options(secondReported), environment);
-    diag.warn("both running");
-    await first.shutdown();
+    const start = async () => {
+        const reported: string[] = [];
+        const logged: unknown[] = [];
+        const exporter = new OtlpExporter(
+            async (signal, body) => {
+                if (signal === "logs") {
+                    logged.push(...warnings(body));
+                }
+            },
+            (error) => reported.push(error.message),
+        );
+        const telemetry = await startTelemetry(
+            exporter.options(source, {
+                meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+            }),
+            environment,
+        );
+
+        return { telemetry, reported, logged };
+    };
+    const first = await start();
+    const second = await start();
+
+    // warn and fail while both run, once one stopped, and once none runs
+    diag.warn("Dropped 2 spans because maxQueueSize reached", "queue", 2048);
+    diag.error("export failed");
+    await first.telemetry.shutdown();
     diag.warn("second running");
-    await second.shutdown();
+    diag.error("second failed");
+    await second.telemetry.shutdown();
     diag.warn("none running");
 
-    expect({ firstReported, secondReported }).toEqual({
-        firstReported: ["both running"],
-        secondReported: ["both running", "second running"],
+    // log each warning at warn with its message and details, and report each failure
+    const dropped = warned("Dropped 2 spans because maxQueueSize reached", ["queue", "2048"]);
+    expect({
+        first: { reported: first.reported, logged: first.logged },
+        second: { reported: second.reported, logged: second.logged },
+    }).toEqual({
+        first: { reported: ["export failed"], logged: [dropped] },
+        second: {
+            reported: ["export failed", "second failed"],
+            logged: [dropped, warned("second running", [])],
+        },
     });
 });
 
