@@ -5,6 +5,7 @@ import { MANIFEST_PATH } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import { BuildStore } from "./store.ts";
 import { BuildObject } from "./object.ts";
+import { BuildError } from "../error/index.ts";
 
 /** The path prefix of a build or image. */
 const SUBJECT_PREFIX = /^(?:manifest|image)\//u;
@@ -252,6 +253,14 @@ async function objects(
     const outside = asked.find((object) => !owned.has(object.digest));
     if (outside !== undefined) {
         return new Response(null, { status: 404 });
+    }
+
+    // refuse a file without its bytes before the stream starts, as a started body cannot state a failure
+    const files = asked.filter((object) => object.kind === "file");
+    const stored = await store.has(files.map((file) => file.digest));
+    const missing = files.find((_file, index) => stored[index] !== true);
+    if (missing !== undefined) {
+        throw BuildError.of("BLOB_NOT_FOUND", `package file '${missing.digest}' not found`);
     }
 
     // stream them as a tarball
