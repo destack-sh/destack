@@ -437,11 +437,9 @@ export class BuildTree {
             const prefix = `${output.directory}/`;
             await BuildTree.#placeOutput(
                 store,
-                reader,
                 (await BuildTree.#placed(reader, scope)).filter((file) =>
                     file.path.startsWith(prefix),
                 ),
-                output.directory,
                 (path) => join(target, path.slice(prefix.length)),
             );
             // write a converted output's package.json
@@ -511,52 +509,24 @@ export class BuildTree {
         // place the files a run loads
         else {
             const built = await BuildTree.#placed(reader, scope);
-            const output = present(
-                Object.values(reader.manifest.outputs).find(
-                    (each) => each.runtime === scope.runtime,
-                ),
-                `the ${scope.runtime} output of ${reader.manifest.package.name}`,
-            );
             await BuildTree.#placeOutput(
                 store,
-                reader,
                 built.filter((file) => file.path !== "package.json"),
-                output.directory,
                 (path) => join(target, path),
             );
         }
     }
 
-    /** Place a build's files, cloning its output's directory from a build the layer has on disk. */
+    /** Place a build's output files, counting the copies in one span. */
     static async #placeOutput(
         store: LocalBuildStore,
-        reader: BuildReader,
         built: readonly PackageFile[],
-        directory: string,
         destination: (path: string) => string,
     ): Promise<void> {
-        // find the output's directory in a build the layer has whole, and the files left to copy
-        const layered = store.layer.directory(await reader.digest());
-        const prefix = `${directory}/`;
-        const loose =
-            layered === undefined ? built : built.filter((file) => !file.path.startsWith(prefix));
-        const counts = {
-            "destack.build.place.clone.count": layered === undefined ? 0 : 1,
-            "destack.build.place.copy.count": loose.length,
-        };
-
-        // place them in one span, counting its clones and copies
-        await store.scope.span("destack.build.place", counts, async () => {
-            // clone the output's directory, which holds exactly what its runtime loads and its maps
-            const { files } = store.environment;
-            if (layered !== undefined) {
-                await files.mkdir(dirname(destination(directory)), { recursive: true });
-                await files.copy(join(layered, directory), destination(directory));
-            }
-
-            // copy the other files one by one
-            await store.place(loose.map((file) => ({ file, destination: destination(file.path) })));
-        });
+        const counts = { "destack.build.place.copy.count": built.length };
+        await store.scope.span("destack.build.place", counts, () =>
+            store.place(built.map((file) => ({ file, destination: destination(file.path) }))),
+        );
     }
 
     /** Find the npm packages a member declares as the workspace installed them. */

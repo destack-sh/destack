@@ -20,7 +20,7 @@ import { COMPILER_CACHE_KEY } from "../cache/fingerprint.ts";
 import { DATABASE_FORMAT } from "@destack/db";
 import { BuildStore } from "./store.ts";
 import { BuildObject } from "./object.ts";
-import { BuildLayer, LAYER_BLOBS, LAYER_CACHE_KEY } from "@destack/package/manifest";
+import { BuildLayer, LAYER_BLOBS } from "@destack/package/manifest";
 import { hoisted } from "../dependency/test/store.ts";
 import { BuildTree } from "../dependency/tree.ts";
 
@@ -218,7 +218,7 @@ test("place stored and layered files", async () => {
         [await imageAlone(distributor, await distributor.put(build))],
         [],
         join(directory, "distribution"),
-        "linked",
+        "computer",
     );
     const layer = await BuildLayer.open(join(directory, "distribution"), environment);
     await using layered = await LocalBuildStore.of({
@@ -264,7 +264,7 @@ test("keep copied-up images", async () => {
     const release = await distributor.put(await written("export const answer = 42;", crypto));
     const image = await imageAlone(distributor, release);
     const distribution = join(directory, "distribution");
-    await distributor.writeLayer([image], [], distribution, "linked");
+    await distributor.writeLayer([image], [], distribution, "computer");
 
     // copy it up with its build in a store over the layer
     const path = join(directory, "copied");
@@ -307,7 +307,7 @@ test("keep attached files once their layer is gone", async () => {
     const release = await distributor.put(await written("export const answer = 42;", crypto));
     const image = await imageAlone(distributor, release);
     const distribution = join(directory, "distribution");
-    await distributor.writeLayer([image], [], distribution, "linked");
+    await distributor.writeLayer([image], [], distribution, "computer");
     const shipped = await BuildObject.of(distributor, [{ kind: "manifest", digest: release }]);
     const attached = shipped
         .filter((object) => object.kind === "file")
@@ -364,7 +364,7 @@ test("keep images of owned builds once their layer is gone", async () => {
     const release = await distributor.put(await written("export const answer = 42;", crypto));
     const image = await imageAlone(distributor, release);
     const distribution = join(directory, "distribution");
-    await distributor.writeLayer([image], [], distribution, "linked");
+    await distributor.writeLayer([image], [], distribution, "computer");
 
     // copy up the build, then the image, in a store over the layer
     const path = join(directory, "copied");
@@ -402,7 +402,7 @@ test("keep overlay images while mounted", async () => {
     const release = await distributor.put(await written("export const answer = 42;", crypto));
     const image = await imageAlone(distributor, release);
     const distribution = join(directory, "distribution");
-    await distributor.writeLayer([image], [], distribution, "linked");
+    await distributor.writeLayer([image], [], distribution, "computer");
     let isKept: boolean;
     {
         await using layered = await LocalBuildStore.of({
@@ -444,7 +444,7 @@ test("pull the outputs a runtime loads once a layer is gone", async () => {
     });
     const image = await distributor.putImage(linked);
     const distribution = join(directory, "distribution");
-    await distributor.writeLayer([image], [], distribution, "linked");
+    await distributor.writeLayer([image], [], distribution, "computer");
     {
         await using layered = await LocalBuildStore.of({
             blobs: store.blobs,
@@ -472,72 +472,6 @@ test("pull the outputs a runtime loads once a layer is gone", async () => {
             await reopened.containsOutput(library, "bun"),
         ],
     }).toEqual({ isPulled: true, outputs: [true, false] });
-});
-
-test("relink old layer formats", async () => {
-    // write a linked layer, then point its build at a pool directory that no longer exists
-    await using simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { files, crypto } = environment;
-    await using store = await LocalBuildStore.temporary(environment);
-    const release = await store.put(await written("export const answer = 42;", crypto));
-    const image = await imageAlone(store, release);
-    const distribution = await files.makeTemporaryDirectory("test-distribution-");
-    await store.writeLayer([image], [], distribution, "linked");
-    await files.remove(join(distribution, release));
-    await files.symlink(join(distribution, "layered-4", release), join(distribution, release));
-
-    // write the layer again and read the build's module through it
-    await store.writeLayer([image], [], distribution, "linked");
-    const layeredDirectory = await files.makeTemporaryDirectory("test-layered-");
-    await using layered = await LocalBuildStore.of({
-        blobs: store.blobs,
-        directory: layeredDirectory,
-        trees: LocalBuildStore.ownedTrees(layeredDirectory),
-        environment,
-        layer: await BuildLayer.open(distribution, environment),
-    });
-    const read = await layered.contents(release);
-    expect(new TextDecoder().decode(await read.load("src/answer.ts"))).toBe(
-        "export const answer = 42;",
-    );
-});
-
-test("ship builds with maps", async () => {
-    // store a release whose output has a map, and write a layer of it
-    await using simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { files, crypto } = environment;
-    const directory = await files.makeTemporaryDirectory("test-stores-");
-    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
-    const map = '{"version":3,"sources":["answer.ts"],"mappings":""}';
-    const build = await written(
-        "export const answer = 42;",
-        crypto,
-        ANSWER,
-        {},
-        {
-            "src/answer.ts.map": map,
-        },
-    );
-    const release = await store.put(build);
-    const distribution = join(directory, "distribution");
-    await store.writeLayer([await imageAlone(store, release)], [], distribution, "linked");
-    await using layered = await LocalBuildStore.of({
-        blobs: store.blobs,
-        directory: join(directory, "layered"),
-        trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
-        environment,
-        layer: await BuildLayer.open(distribution, environment),
-    });
-
-    // ship the module with its map, and read the map from the layer
-    const read = await layered.contents(release);
-    expect({
-        module: await files.exists(join(distribution, release, "src/answer.ts")),
-        map: await files.exists(join(distribution, release, "src/answer.ts.map")),
-        read: new TextDecoder().decode(await read.load("src/answer.ts.map")),
-    }).toEqual({ module: true, map: true, read: map });
 });
 
 test("pull partial layers whole", async () => {
@@ -667,10 +601,10 @@ test("ship a cloud layer's served files alone", async () => {
 
     // ship the page, the stylesheet and the public file, and drop the module and the asset
     expect(read).toEqual([
-        "output file 'browser/view-site.js' not found: layout 'cloud' drops it",
+        "output file 'browser/view-site.js' not found: layer of machine 'cloud' drops it",
         "<h1>Site</h1>",
         "h1 { color: red; }",
-        "output file 'browser/asset/type.woff2' not found: layout 'cloud' drops it",
+        "output file 'browser/asset/type.woff2' not found: layer of machine 'cloud' drops it",
         "allow",
     ]);
 });
@@ -700,12 +634,13 @@ test("rewrite a layer's missing blobs alone", async () => {
     await files.writeTextFile(join(blobs, stale), "stale");
     await files.writeTextFile(join(blobs, `${stale}.1.partial`), "partial");
 
-    // write it again with a second release
+    // write it again with a second release, then prune it
     const second = await imageAlone(
         store,
         await store.put(await written("export const b = 2;", crypto, LIBRARY)),
     );
     await store.writeLayer([first, second], [], distribution, "computer");
+    await store.pruneLayer(distribution);
     const fresh = join(directory, "fresh");
     await store.writeLayer([first, second], [], fresh, "computer");
 
@@ -961,66 +896,6 @@ test("open a realized tree from its record alone", async () => {
     }).toEqual({ reads: 1, packages: realized.packages });
 });
 
-test("clone layered outputs whole into run trees", async () => {
-    // layer an app whose output has a map, beside a file no run loads
-    await using simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { files, crypto } = environment;
-    const directory = await files.realPath(await files.makeTemporaryDirectory("test-stores-"));
-    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
-    const build = await written(
-        "export const app = 1;",
-        crypto,
-        ANSWER,
-        {},
-        {
-            "src/answer.ts.map": '{"version":3,"sources":["answer.ts"],"mappings":""}',
-            "README.md": "read me",
-        },
-    );
-    const root = await store.put(build);
-    const image = BuildImage.of(root, { [root]: {} });
-    const distribution = join(directory, "distribution");
-    await store.writeLayer([await store.putImage(image)], [], distribution, "linked");
-    await using layered = await LocalBuildStore.of({
-        blobs: store.blobs,
-        directory: join(directory, "layered"),
-        trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
-        environment,
-        layer: await BuildLayer.open(distribution, environment),
-    });
-
-    // realize the app's run tree from the layer, and from the store's blobs
-    const realize = async (each: LocalBuildStore) => {
-        const before = await Recording.read(simulation.telemetry);
-        const tree = await each.tree(image, "bun", new Map());
-        const recorded = (await Recording.read(simulation.telemetry)).since(before);
-        const placed = present(tree.directories["@example/answer"], "the app's directory");
-        const entries = await files.readDirectory(placed, { recursive: true });
-        const span = recorded.spans.find(
-            (recordedSpan) => recordedSpan.name === "destack.build.place",
-        );
-
-        return {
-            files: entries
-                .filter((entry) => entry.kind === "file")
-                .map((entry) => entry.name)
-                .toSorted(),
-            clones: span?.attributes["destack.build.place.clone.count"],
-            copies: span?.attributes["destack.build.place.copy.count"],
-        };
-    };
-    const runFiles = (await build.runFiles(["bun"])).map((file) => file.path);
-
-    // place the files a run loads, cloning the output once from the layer with its map
-    const expected = [...new Set([...runFiles, "manifest.json", "destack.package.js"])].toSorted();
-    const cloned = [...expected, "src/answer.ts.map"].toSorted();
-    expect([await realize(layered), await realize(store)]).toEqual([
-        { files: cloned, clones: 1, copies: 6 },
-        { files: expected, clones: 0, copies: 7 },
-    ]);
-});
-
 test("keep realized trees across a prune", async () => {
     // realize an app's tree, then prune the store
     await using simulation = testSimulation();
@@ -1210,8 +1085,8 @@ test("collect unrooted builds weekly", async () => {
     });
 });
 
-test("collect layered copies", async () => {
-    // store a rooted build and an unrooted one, each in a linked layer of its own
+test("collect cached layers and their blobs", async () => {
+    // store a rooted build and an unrooted one, each in a cached layer of its own
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
@@ -1226,7 +1101,7 @@ test("collect layered copies", async () => {
 
             return {
                 build,
-                layer: await store.writeLinkedLayer([await imageAlone(store, build)], []),
+                layer: await store.cacheLayer([await imageAlone(store, build)], []),
             };
         };
         rooted = await put("export const answer = 42;\n");
@@ -1238,7 +1113,7 @@ test("collect layered copies", async () => {
     const contents = async () => {
         await using store = await LocalBuildStore.open(directory, environment);
         const layered = (build: Digest) =>
-            files.exists(join(store.directory, "layered", String(LAYER_CACHE_KEY), build));
+            files.exists(join(store.directory, "layer-blobs", build));
 
         return {
             rooted: [await layered(rooted.build), await files.exists(rooted.layer)],
@@ -1247,7 +1122,7 @@ test("collect layered copies", async () => {
     };
     const kept = await contents();
 
-    // collect the unrooted build's copy and layer on the first idle open past the week
+    // collect the unrooted build's layer and its manifest's shared blob on the first idle open past the week
     await simulation.jump(clock.now() + WEEK_MILLISECONDS);
     expect({ kept, collected: await contents() }).toEqual({
         kept: { rooted: [true, true], dropped: [true, true] },

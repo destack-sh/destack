@@ -12,7 +12,7 @@ import { Digest, found, present, toJsonShape } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { Failure } from "@destack/error";
 import { join } from "node:path";
-import { BuildLayer, type BuildLayerLayout } from "@destack/package/manifest";
+import { BuildLayer, type BuildLayerMachine } from "@destack/package/manifest";
 import { LocalBuildStore } from "../store/local.ts";
 import { BuildStore } from "../store/store.ts";
 import { TestBuildStore, testSimulation } from "../test/index.ts";
@@ -734,7 +734,7 @@ test("relink an app's published bundle on its first read", async () => {
     const secondImage = await platform(distributor, changed, crypto);
     const second = await new Linker(distributor).link("browser", [secondImage], []);
     const shipped = join(directory, "layer");
-    await distributor.writeLayer([secondImage], [second.digest], shipped, "linked");
+    await distributor.writeLayer([secondImage], [second.digest], shipped, "computer");
 
     // attach the published bundle to a store over the layer, as a pull does, then read it twice
     await using fresh = await TestBuildStore.create(environment);
@@ -804,8 +804,8 @@ test("share a layer's parses across its stores", async () => {
     }).toEqual({ platform: true, digest: linked.digest, manifest: true, files: true });
 });
 
-test("ship a bundle in each layer layout", async () => {
-    // link a platform, then write it in each layer layout
+test("ship a bundle in each machine's layer", async () => {
+    // link a platform, then write it in each machine's layer
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
@@ -815,17 +815,17 @@ test("ship a bundle in each layer layout", async () => {
     const linked = await new Linker(distributor).link("browser", [image], []);
     const mapped = [...linked.chunks].find(([, chunk]) => chunk.map !== undefined);
     const map = `${present(mapped, "a mapped chunk")[0]}.js.map`;
-    const read = async (layout: BuildLayerLayout) => {
-        const shipped = join(directory, layout);
-        await distributor.writeLayer([image], [linked.digest], shipped, layout);
+    const read = async (machine: BuildLayerMachine) => {
+        const shipped = join(directory, machine);
+        await distributor.writeLayer([image], [linked.digest], shipped, machine);
 
         // read it back through a fresh store over the layer alone
         const layer = await BuildLayer.open(shipped, environment);
         await using fresh = await LocalBuildStore.temporary(environment);
         await using layered = await LocalBuildStore.of({
             blobs: fresh.blobs,
-            directory: join(directory, `${layout}-store`),
-            trees: LocalBuildStore.ownedTrees(join(directory, `${layout}-store`)),
+            directory: join(directory, `${machine}-store`),
+            trees: LocalBuildStore.ownedTrees(join(directory, `${machine}-store`)),
             environment,
             layer,
         });
@@ -848,11 +848,9 @@ test("ship a bundle in each layer layout", async () => {
     const size = (await present(linked.file(map), "the source map")).byteLength;
     const expected = { bundles: [linked.digest], read: fields(linked), source: size };
     expect({
-        linked: await read("linked"),
         computer: await read("computer"),
         cloud: await read("cloud"),
     }).toEqual({
-        linked: expected,
         computer: expected,
         cloud: {
             ...expected,

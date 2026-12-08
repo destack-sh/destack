@@ -23,15 +23,13 @@ import {
     LAYER_BLOBS,
     LAYER_CACHE_KEY,
     LAYER_INDEX,
-    LAYER_TREES,
     MAP_SUFFIX,
     BuildLayerIndex,
-    type BuildLayerLayout,
-    type BuildLayerFile,
+    type BuildLayerMachine,
 } from "@destack/package/manifest";
 import { BuildTree, BuildTreePackage, TREE_CACHE_KEY } from "../dependency/tree.ts";
 import { Digest, JsonValue, present, schema, Uuid } from "@destack/schema";
-import { HOST_RUNTIME, Runtime } from "@destack/package/runtime";
+import { Runtime } from "@destack/package/runtime";
 
 /** The URL prefix a layer names its builds' modules below. */
 const LAYER_BASE = "/";
@@ -57,14 +55,17 @@ const RealizedTree = schema.record(schema.string(), BuildTreePackage);
 /** The directory below a store's directory with each process's temporary files, by process. */
 const TEMPORARY_DIRECTORY = "tmp";
 
-/** The suffix of the file a process locks while its temporary directory lives. */
+/** The suffix of the lock file of a temporary directory or of the shared layer blobs. */
 const TEMPORARY_LOCK_SUFFIX = ".lock";
 
-/** The directory below a store's directory with the builds its linked layers share, by digest. */
-const LAYERED_DIRECTORY = "layered";
+/** The directory below a store's directory with its whole builds, by digest. */
+const POOL_DIRECTORY = "pool";
 
-/** The directory below a store's directory with its linked layers, by releases and runtimes. */
+/** The directory below a store's directory with its cached layers, by their content key. */
 const LAYERS_DIRECTORY = "layers";
+
+/** The directory of the blobs the store's cached layers share, by digest. */
+const SHARED_BLOBS_DIRECTORY = "layer-blobs";
 
 /** The prefix of a directory's root, forgotten once the directory is gone. */
 const DIRECTORY_ROOT_PREFIX = "directory:";
@@ -399,20 +400,20 @@ export class LocalBuildStore
         return digest;
     }
 
-    /** The directory of the store's layered builds, by digest, which linked layers share. */
+    /** The directory of the store's whole builds on disk by digest, for trees and import maps. */
     get pooled(): string {
-        return join(this.directory, LAYERED_DIRECTORY, String(LAYER_CACHE_KEY));
+        return join(this.directory, POOL_DIRECTORY);
     }
 
-    /** Write images, their bundles and their attachments to a layer. */
+    /** Write images, their bundles and their attachments to a machine's layer. */
     writeLayer(
         images: readonly Digest[],
         bundles: readonly Digest[],
         directory: string,
-        layout: BuildLayerLayout,
+        machine: BuildLayerMachine,
     ): Promise<void> {
         return this.scope.span("destack.build.write_layer", {}, () =>
-            this.#writeLayer(images, bundles, directory, layout),
+            this.#writeLayer(images, bundles, directory, machine),
         );
     }
 
@@ -431,144 +432,8 @@ export class LocalBuildStore
         await files.symlink(target, path);
     }
 
-    /** Write the builds, bundle and attachment blobs in a layout. */
-    async #writeLayer(
-        images: readonly Digest[],
-        bundles: readonly Digest[],
-        directory: string,
-        layout: BuildLayerLayout,
-    ): Promise<void> {
-        // read each image and its builds
-        const shipped = new Map<Digest, BuildImage>();
-        const builds = new Set<Digest>();
-        for (const digest of images) {
-            const image = await this.image(digest);
-            shipped.set(digest, image);
-            for (const build of BuildImage.builds(image)) {
-                builds.add(build);
-            }
-        }
-
-        // list each bundle's files by digest, without the source maps a cloud layer drops
-        const attached = new Set<Digest>();
-        for (const digest of bundles) {
-            for (const file of (await Bundle.read(digest, this)).files()) {
-                if (layout !== "cloud" || !file.path.endsWith(MAP_SUFFIX)) {
-                    attached.add(file.digest);
-                }
-            }
-        }
-
-        // list each image's attachments, except bundle files
-        const attachments = await this.#attachments(images);
-        for (const file of [...attachments.values()].flat()) {
-            attached.add(file.digest);
-        }
-
-        // write the files alone, what the layout's runtimes run, as the cloud and computers only run
-        if (layout !== "linked") {
-            await this.#writeFiles(shipped, bundles, attachments, attached, directory, layout);
-
-            return;
-        }
-
-        // write each build whole once in the store's layered builds, and link it from the layer
-        const { files } = this.environment;
-        const pool = this.pooled;
-        await files.mkdir(directory, { recursive: true });
-        const readers = new Map<Digest, BuildReader>();
-        await this.scope.span("destack.build.write_layer.builds", {}, async () => {
-            for (const digest of builds) {
-                const reader = await this.contents(digest);
-                readers.set(digest, reader);
-                await this.#writePooled(reader, join(pool, digest));
-                await this.link(join(pool, digest), join(directory, digest));
-            }
-        });
-
-        // remove the builds left out
-        const kept = new Set<string>(builds);
-        const stale = (await files.readDirectory(directory)).filter(
-            (entry) =>
-                (entry.kind === "directory" || entry.kind === "symlink") &&
-                entry.name !== LAYER_TREES &&
-                entry.name !== LAYER_BLOBS &&
-                !kept.has(entry.name),
-        );
-        for (const entry of stale) {
-            await files.remove(join(directory, entry.name), { recursive: true });
-        }
-
-        // find the images whose roots the host runs
-        const roots = await Promise.all(
-            [...shipped.values()].map(
-                async (image) => [image, await this.get(image.root)] as const,
-            ),
-        );
-        const hosted = roots
-            .filter(([, root]) => BuildManifest.outputs(root, HOST_RUNTIME).length > 0)
-            .map(([image]) => image);
-
-        // lay out their trees once in the store's own trees, linked from the layer
-        const trees = this.trees;
-        await files.mkdir(trees, { recursive: true });
-        await this.link(trees, join(directory, LAYER_TREES));
-        await this.scope.span("destack.build.write_layer.trees", {}, async () => {
-            for (const image of hosted) {
-                const releases = await BuildImage.releases(image, (digest) => this.get(digest));
-                const resolveName = (build: Digest, name: string) =>
-                    BuildImage.resolve(image, build, name);
-                await BuildTree.materialize(this, releases, resolveName, trees, {
-                    kind: "compile",
-                });
-            }
-        });
-
-        // write the attachments' blobs, read in batches
-        const placed = new Map<Digest, BuildLayerFile>();
-        await files.mkdir(join(directory, LAYER_BLOBS), { recursive: true });
-        for await (const { digest, bytes } of this.#blobsOf([...attached])) {
-            const path = join(LAYER_BLOBS, digest);
-            await files.writeFile(join(directory, path), bytes);
-            placed.set(digest, { digest, size: bytes.byteLength, addressing: "path", path });
-        }
-
-        // index each build's manifest and files last
-        const sizes: BuildLayerIndex["builds"] = {};
-        const listed = new Map<Digest, PackageFile[]>();
-        await this.scope.span("destack.build.write_layer.index", {}, async () => {
-            for (const [digest, reader] of readers) {
-                sizes[digest] = BuildManifest.serialize(reader.manifest).byteLength;
-                const distributed = await reader.references();
-                listed.set(digest, distributed);
-                for (const file of distributed) {
-                    if (!placed.has(file.digest)) {
-                        placed.set(file.digest, {
-                            digest: file.digest,
-                            size: file.size,
-                            addressing: "path",
-                            path: `${digest}/${file.path}`,
-                        });
-                    }
-                }
-            }
-            const linked = [...placed.values()];
-            await BuildLayer.writeIndex(
-                directory,
-                shipped,
-                bundles,
-                attachments,
-                sizes,
-                listed,
-                "linked",
-                linked,
-                files,
-            );
-        });
-    }
-
-    /** Write a linked layer once. */
-    async writeLinkedLayer(images: readonly Digest[], bundles: readonly Digest[]): Promise<string> {
+    /** Write a computer layer once in the store's layers, and return its directory. */
+    async cacheLayer(images: readonly Digest[], bundles: readonly Digest[]): Promise<string> {
         // reuse an existing layer
         const { files, crypto } = this.environment;
         const attachments = [...(await this.#attachments(images))];
@@ -581,10 +446,16 @@ export class LocalBuildStore
             return directory;
         }
 
-        // write it in this process's temporary directory, then move it in, leaving one another process moved in first
+        // write it in this process's temporary directory over the shared blobs, then move it in, leaving one another process moved in first
         const written = await this.makeTemporaryDirectory("layer-");
+        const shared = join(this.directory, SHARED_BLOBS_DIRECTORY);
+        await files.mkdir(shared, { recursive: true });
+        await this.link(shared, join(written, LAYER_BLOBS));
         await files.mkdir(dirname(directory), { recursive: true });
-        await this.writeLayer(images, bundles, written, "linked");
+
+        // hold the shared blobs against collection until the layer lists them
+        await using held = await files.lock(`${shared}${TEMPORARY_LOCK_SUFFIX}`, "shared");
+        await this.writeLayer(images, bundles, written, "computer");
         await files.rename(written, directory).catch(async (error: unknown) => {
             if (!FileSystemError.is(error, "FILE_EXISTS")) {
                 throw error;
@@ -593,6 +464,22 @@ export class LocalBuildStore
         });
 
         return directory;
+    }
+
+    /** Remove the blobs a layer directory no longer lists, and partial writes a writer left. */
+    async pruneLayer(directory: string): Promise<void> {
+        // open the layer's index and table
+        const { files } = this.environment;
+        const layer = await BuildLayer.open(directory, this.environment);
+
+        // remove each blob the table does not list
+        const blobs = join(directory, LAYER_BLOBS);
+        for (const entry of await files.readDirectory(blobs)) {
+            const isListed = Digest.is(entry.name) && layer.size(entry.name) !== undefined;
+            if (!isListed) {
+                await files.remove(join(blobs, entry.name), { force: true });
+            }
+        }
     }
 
     /** List each image's own attachments, leaving out bundle files. */
@@ -610,15 +497,35 @@ export class LocalBuildStore
         return attachments;
     }
 
-    /** Write what the images' runtimes run as files named by their digests, the index last. */
-    async #writeFiles(
-        images: ReadonlyMap<Digest, BuildImage>,
+    /** Write what a machine runs as blobs named by their digests, the index last. */
+    async #writeLayer(
+        digests: readonly Digest[],
         bundles: readonly Digest[],
-        attachments: ReadonlyMap<Digest, readonly PackageFile[]>,
-        attached: ReadonlySet<Digest>,
         directory: string,
-        layout: Exclude<BuildLayerLayout, "linked">,
+        machine: BuildLayerMachine,
     ): Promise<void> {
+        // read each image
+        const images = new Map<Digest, BuildImage>();
+        for (const digest of digests) {
+            images.set(digest, await this.image(digest));
+        }
+
+        // list each bundle's files by digest, without the source maps a cloud layer drops
+        const attached = new Set<Digest>();
+        for (const digest of bundles) {
+            for (const file of (await Bundle.read(digest, this)).files()) {
+                if (machine !== "cloud" || !file.path.endsWith(MAP_SUFFIX)) {
+                    attached.add(file.digest);
+                }
+            }
+        }
+
+        // list each image's attachments, except bundle files
+        const attachments = await this.#attachments(digests);
+        for (const file of [...attachments.values()].flat()) {
+            attached.add(file.digest);
+        }
+
         // keep the blobs already written whole, as content-addressed names never change
         const { files, process } = this.environment;
         const blobs = join(directory, LAYER_BLOBS);
@@ -640,8 +547,8 @@ export class LocalBuildStore
             contents,
         };
 
-        // list the objects a pull of the images for the layout's runtimes reads
-        const runtimes = BuildLayer.runtimes(layout);
+        // list the objects a pull of the images for the machine's runtimes reads
+        const runtimes = BuildLayer.runtimes(machine);
         const roots = [...images.keys()].map((digest) => ({ kind: "image", digest }) as const);
         const objects = await BuildObject.runtime(store, roots, runtimes);
         const wanted = new Set(
@@ -687,7 +594,7 @@ export class LocalBuildStore
             manifests.set(digest, manifest);
             sizes[digest] = manifest.byteLength;
 
-            // take the build's files, without the maps and output files the layout drops
+            // take the build's files, without the maps and output files the machine's layer drops
             const distributed = await reader.references();
             listed.set(digest, distributed);
             const unreached = await reader.unused(distributed, reached);
@@ -695,11 +602,11 @@ export class LocalBuildStore
             const isShipped = (path: string) => {
                 const output = outputs.find((each) => path.startsWith(`${each.directory}/`));
 
-                return output === undefined || BuildLayer.ships(layout, output, path);
+                return output === undefined || BuildLayer.ships(machine, output, path);
             };
             const added = distributed
                 .filter((file) => wanted.has(file.digest) && !unreached.has(file.digest))
-                .filter((file) => layout !== "cloud" || !file.path.endsWith(MAP_SUFFIX))
+                .filter((file) => machine !== "cloud" || !file.path.endsWith(MAP_SUFFIX))
                 .filter((file) => isShipped(file.path));
             for (const file of added) {
                 needed.set(file.digest, file.size);
@@ -714,19 +621,11 @@ export class LocalBuildStore
 
         // refuse a file over an asset's limit
         for (const [digest, size] of needed) {
-            if (layout === "cloud" && size > MAXIMUM_ASSET_BYTES) {
+            if (machine === "cloud" && size > MAXIMUM_ASSET_BYTES) {
                 throw BuildError.of(
                     "ASSET_INVALID",
                     `asset '${digest}' is invalid: its '${String(size)}' bytes exceed a Worker asset's '${String(MAXIMUM_ASSET_BYTES)}'`,
                 );
-            }
-        }
-
-        // remove the blobs no longer needed, and partial writes an earlier writer left
-        for (const name of names) {
-            const isNeeded = Digest.is(name) && (needed.has(name) || manifests.has(name));
-            if (!isNeeded) {
-                await files.remove(join(blobs, name), { force: true });
             }
         }
 
@@ -749,11 +648,7 @@ export class LocalBuildStore
         }
 
         // write the index
-        const placed = [...needed].map(([digest, size]) => ({
-            digest,
-            size,
-            addressing: "digest" as const,
-        }));
+        const placed = [...needed].map(([digest, size]) => ({ digest, size }));
         await BuildLayer.writeIndex(
             directory,
             images,
@@ -761,7 +656,7 @@ export class LocalBuildStore
             attachments,
             sizes,
             listed,
-            layout,
+            machine,
             placed,
             files,
         );
@@ -835,7 +730,7 @@ export class LocalBuildStore
         await files.mkdir(dirname(build), { recursive: true });
         const staging = await this.makeTemporaryDirectory("pooled-");
         try {
-            // write every file, as linked layers of any runtimes share the pooled build
+            // write every file, as trees and import maps of any runtime read the pooled build
             await this.#writeDirectory(reader, join(staging, "build"), await reader.references());
             await files.rename(join(staging, "build"), build).catch(async (error: unknown) => {
                 if (!(await files.exists(join(build, MANIFEST_PATH)))) {
@@ -1055,8 +950,9 @@ export class LocalBuildStore
         await this.cache.evict(MAX_BYTES);
         await this.prune();
 
-        // delete the layers linking a build the store no longer has
+        // delete the layers listing a build the store no longer has
         const layers = join(this.directory, LAYERS_DIRECTORY);
+        const kept: BuildLayer[] = [];
         for (const entry of await LocalBuildStore.#entries(layers, files)) {
             const text = await files
                 .readTextFile(join(layers, entry, LAYER_INDEX))
@@ -1068,8 +964,22 @@ export class LocalBuildStore
             const builds = Object.keys(index?.builds ?? {}).map((each) => Digest.parse(each));
             const isComplete =
                 index !== undefined && (await this.has(builds)).every((isStored) => isStored);
-            if (!isComplete) {
+            if (isComplete) {
+                kept.push(await BuildLayer.open(join(layers, entry), this.environment));
+            } else {
                 await files.remove(join(layers, entry), { recursive: true, force: true });
+            }
+        }
+
+        // delete the shared blobs no kept layer lists, unless a writer holds them
+        const shared = join(this.directory, SHARED_BLOBS_DIRECTORY);
+        await using held = await files.tryLock(`${shared}${TEMPORARY_LOCK_SUFFIX}`, "exclusive");
+        const names = held === undefined ? [] : await LocalBuildStore.#entries(shared, files);
+        for (const name of names) {
+            const isListed =
+                Digest.is(name) && kept.some((layer) => layer.size(name) !== undefined);
+            if (!isListed) {
+                await files.remove(join(shared, name), { force: true });
             }
         }
     }
@@ -1138,15 +1048,7 @@ export class LocalBuildStore
             }
         }
 
-        // delete the layered builds of other layer cache keys
-        const layered = join(this.directory, LAYERED_DIRECTORY);
-        for (const entry of await LocalBuildStore.#entries(layered, files)) {
-            if (entry !== String(LAYER_CACHE_KEY)) {
-                await files.remove(join(layered, entry), { recursive: true, force: true });
-            }
-        }
-
-        // delete the layered builds the store no longer has, and what interrupted writes left
+        // delete the pooled builds the store no longer has, and what interrupted writes left
         const pooled = (await LocalBuildStore.#entries(this.pooled, files)).map((name) => ({
             name,
             digest: Digest.safeParse(name).data,
