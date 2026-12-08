@@ -81,7 +81,7 @@ export class LocalCheckout {
         // find the checkout of the directory, registering its working tree when none has it
         const client = await context.device();
         const canonical = await context.environment.files.realPath(directory);
-        const machineId = (await client.loopback.computer()).machine.id;
+        const machineId = (await client.loopback.read()).machine;
         const register = (source: WorkingTreeSource) =>
             client.machine().checkout.create({
                 machineId,
