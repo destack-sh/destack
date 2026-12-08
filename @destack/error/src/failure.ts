@@ -145,6 +145,13 @@ export const Failure = Object.assign(failureSchema, {
         return failure !== undefined && failure.code !== "INTERNAL_SERVER_ERROR";
     },
 
+    /** Report whether a thrown value is a declared failure its caller may read. */
+    isExposed(error: unknown): boolean {
+        const isForHost = DomainError.is(error) && error.audience === "host";
+
+        return Failure.isDeclared(error) && !isForHost;
+    },
+
     /** Report whether a thrown value is a failed connection, the peer being unavailable. */
     isUnavailable(error: unknown): error is Error & { readonly code: string } {
         return (
