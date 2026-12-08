@@ -305,7 +305,7 @@ export async function openServed<Input, Output>(
     // let alice and bob grant the installation running the workflows every permission of the served types
     const consented = [...declared, approval, changeRequest].flatMap((type) =>
         Object.keys(type.policy.definition.permissions).map((name) => ({
-            ...type.policy.permission(name),
+            permission: type.policy.permission(name),
             scope: served.scope,
         })),
     );

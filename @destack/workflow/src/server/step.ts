@@ -235,7 +235,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
         else if (ObjectError.is(error, "GRANT_DENIED")) {
             const { permission, object } = error.data;
             const { packageId, type, name } = permission;
-            const grant = { packageId, type, name, scope: object.scope };
+            const grant = { permission: { packageId, type, name }, scope: object.scope };
 
             return changeRequest.call("create", { ...asked, ...person, grant });
         }

@@ -159,9 +159,9 @@ test("ask approval for a call", async () => {
         .client(notesPackage)
         .note.create({ spaceId, title: "Plan" });
     await fixture.grant(alice, fixture.served.store.as(release.run).subject, [
-        { ...note.permission("read"), scope: spaceId },
-        { ...note.permission("publish"), scope: spaceId, mode: "approval" as const },
-        { ...changeRequest.permission("open"), scope: spaceId },
+        { permission: note.permission("read"), scope: spaceId },
+        { permission: note.permission("publish"), scope: spaceId, mode: "approval" as const },
+        { permission: changeRequest.permission("open"), scope: spaceId },
     ]);
 
     // start the run, and approve as alice once the change request asks her
@@ -206,8 +206,8 @@ test("ask the person to call", async () => {
         .client(notesPackage)
         .note.create({ spaceId, title: "Plan" });
     await fixture.grant(alice, fixture.served.store.as(release.run).subject, [
-        { ...note.permission("read"), scope: spaceId },
-        { ...changeRequest.permission("open"), scope: spaceId },
+        { permission: note.permission("read"), scope: spaceId },
+        { permission: changeRequest.permission("open"), scope: spaceId },
     ]);
 
     // start the run, and approve as alice once the change request asks her
@@ -231,7 +231,7 @@ test("ask the person to call", async () => {
     );
     expect([request.as, request.grant, request.state, run?.["output"]]).toEqual([
         alice,
-        { ...note.permission("publish"), scope: spaceId },
+        { permission: note.permission("publish"), scope: spaceId },
         "applied",
         { title: "Final" },
     ]);
@@ -262,8 +262,8 @@ test("ask sign-in for a call", async () => {
         .client(notesPackage)
         .note.create({ spaceId, title: "Plan" });
     await fixture.grant(alice, fixture.served.store.as(tidy.run).subject, [
-        { ...note.permission("archive"), scope: spaceId },
-        { ...changeRequest.permission("open"), scope: spaceId },
+        { permission: note.permission("archive"), scope: spaceId },
+        { permission: changeRequest.permission("open"), scope: spaceId },
     ]);
 
     // start the run, and approve as alice signed in with two factors once the change request asks her
@@ -340,9 +340,9 @@ test("fail ungatherable approvals", async () => {
         subject: bob,
     });
     await fixture.grant(bob, fixture.served.store.as(release.run).subject, [
-        { ...note.permission("read"), scope: spaceId },
-        { ...note.permission("publish"), scope: spaceId },
-        { ...changeRequest.permission("open"), scope: spaceId },
+        { permission: note.permission("read"), scope: spaceId },
+        { permission: note.permission("publish"), scope: spaceId },
+        { permission: changeRequest.permission("open"), scope: spaceId },
     ]);
 
     // start the run as bob, and expect it to fail once asking for the approvals is refused
