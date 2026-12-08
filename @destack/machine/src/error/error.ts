@@ -103,6 +103,7 @@ const machineError = defineErrorFamily({
         INSTALLATION_UNAVAILABLE: {},
         INSTANCE_UNAVAILABLE: {},
         MACHINE_UNAVAILABLE: {},
+        PARTITION_UNAVAILABLE: { data: RetryAfter.partial() },
         REVISION_UNAVAILABLE: {},
         RUNNER_UNAVAILABLE: {},
         SPACE_UNAVAILABLE: { data: RetryAfter.partial() },

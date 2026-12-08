@@ -22,7 +22,7 @@ import { Toolchain } from "@destack/check/toolchain";
 import { distribution } from "@destack/update/object";
 import { MachineKey } from "@destack/account/client";
 import { login, type NativeClient } from "@destack/account/native";
-import type { Server, ObjectStore } from "@destack/object/server";
+import { type Server, type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { LocalBlobStorage } from "@destack/bucket/bun";
 import { CompilerPool, LocalBuildStore, type LocalBuildStoreOptions } from "@destack/build";
 import { BuildLayer } from "@destack/package/manifest";
@@ -909,6 +909,14 @@ export class Computer implements AsyncDisposable {
             // route the machine's partition to its store once enrolled
             else if (partitionId === machine.id && partitioned !== undefined) {
                 return partitioned;
+            }
+            // ask to wait while the machine starts, which opens its partition once it reads its enrollment
+            else if (partitionId === machine.id && machine.health.status === "starting") {
+                throw MachineError.of(
+                    "PARTITION_UNAVAILABLE",
+                    `partition '${partitionId}' is unavailable: its machine starts`,
+                    { data: { retryAfter: STARTING_RETRY_MILLISECONDS } },
+                );
             }
             // refuse the machine's partition before it enrolls
             else if (partitionId === machine.id) {
