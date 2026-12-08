@@ -13,4 +13,10 @@ export * from "./channel/index.ts";
 export * from "./error/index.ts";
 export * from "./cache/cache.ts";
 export * from "./multikey/index.ts";
-export { DatabaseState, TableState, declareState, replicatedState } from "./migration/state.ts";
+export {
+    DatabaseState,
+    type DeclareOptions,
+    TableState,
+    declareState,
+    replicatedState,
+} from "./migration/state.ts";
