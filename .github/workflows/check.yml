@@ -192,6 +192,16 @@ jobs:
                       done
                       exit 1
                   fi
+            - name: Keep the traces of failed tests
+              # a failed or hung test states where its traces are, which leave with the runner otherwise
+              if: failure()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: traces-${{ matrix.runner }}
+                  path: "@*/*/.destack/test/trace/"
+                  include-hidden-files: true
+                  if-no-files-found: ignore
+                  retention-days: 7
             - name: Save the test builds and templates
               # save a runner's builds once a week under its packages, so the next run of them starts warm
               if: steps.restore.outputs.cache-hit != 'true'
