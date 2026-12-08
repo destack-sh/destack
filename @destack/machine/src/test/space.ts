@@ -1157,26 +1157,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
             connectors: [...(withForge.connectors ?? []), ...(local?.connectors ?? [])],
         });
 
-        // store the system releases the machine ships and links: the empty Home, the bootstrap packages, and the servers' builds
+        // store the system releases the machine ships and links: the empty Home and the bootstrap packages
         await imageBuild(builds, releases.home, []);
         const bootstrap = await TestSpace.#ship(builds, releases.bootstrap);
-        const servers = await TestSpace.#ship(builds, withForge.builtins ?? []);
-        const builtins = new Map<PackageId, PackageRelease>(
-            [...bootstrap, ...(lifetime.builtins ?? []), ...servers].map((release) => [
-                release.package.id,
-                release,
-            ]),
-        );
-
-        // ship the empty Home beside the builtins
         const home = {
             package: BuildManifest.package(releases.home.manifest),
             image: releases.homeImage,
         };
-        const distribution = new Distribution(
-            [home, ...builtins.values()],
-            new Set(builtins.keys()),
-        );
 
         // read the machine's row at the universe, which says how it enrolled
         const enrolledAs = async () =>
@@ -1196,11 +1183,27 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const start = async (
             changes: Pick<
                 TestSpaceOptions,
-                "isRunner" | "isEnforcingEntitlements" | "runtimes" | "destack"
+                "isRunner" | "isEnforcingEntitlements" | "runtimes" | "destack" | "builtins"
             >,
         ): Promise<Machine> => {
-            // build the machine over the options as changed, its first runtime keeping its instances' sockets
+            // ship the empty Home beside the builtins: the bootstrap packages and the servers' builds as changed
             const changed = { ...options, ...changes };
+            const servers = await TestSpace.#ship(builds, [
+                ...(withForge.builtins ?? []),
+                ...(changes.builtins ?? []),
+            ]);
+            const builtins = new Map<PackageId, PackageRelease>(
+                [...bootstrap, ...(lifetime.builtins ?? []), ...servers].map((release) => [
+                    release.package.id,
+                    release,
+                ]),
+            );
+            const distribution = new Distribution(
+                [home, ...builtins.values()],
+                new Set(builtins.keys()),
+            );
+
+            // build the machine over the options as changed, its first runtime keeping its instances' sockets
             const runtimes = changed.runtimes?.({ scheduler: simulation.scheduler, builds }) ?? [
                 new TestRuntime({ scheduler: simulation.scheduler, builds }),
             ];
@@ -1809,7 +1812,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async restart(
         changes: Pick<
             TestSpaceOptions,
-            "isRunner" | "isEnforcingEntitlements" | "runtimes" | "destack"
+            "isRunner" | "isEnforcingEntitlements" | "runtimes" | "destack" | "builtins"
         >,
     ): Promise<TestSpace> {
         await this.stop();
