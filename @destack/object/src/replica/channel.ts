@@ -4,6 +4,7 @@ import { Failure } from "@destack/error";
 import {
     Digest,
     Duration,
+    Format,
     type JsonObject,
     JsonValue,
     mapValues,
@@ -249,8 +250,12 @@ const NODE = "node";
 /** The address of the node's frames every party takes: whether it serves. */
 const PARTIES = "parties";
 
-/** A frame on the channel with its address and the trace it was sent in, as W3C headers. */
+/** The format of a channel's frames, which a tab and a device worker of another build refuse. */
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 1, oldest: 1 });
+
+/** A frame on the channel with its format, its address and its trace, as W3C headers. */
 const Envelope = schema.object({
+    format: schema.unknown(),
     to: schema.string(),
     trace: schema.record(schema.string(), schema.string()),
     frame: schema.unknown(),
@@ -367,6 +372,7 @@ export class ObjectChannel implements ObjectRemote {
             this.#channel = ObjectChannel.#trace(
                 channel,
                 (to) => to === party || to === PARTIES || this.#parties.has(to),
+                (error) => this.#refuse(error),
                 TelemetryScope.of(import.meta.destack.package, environment.telemetry),
                 environment.telemetry,
             );
@@ -402,6 +408,7 @@ export class ObjectChannel implements ObjectRemote {
         const typed = ObjectChannel.#trace(
             channel,
             (to) => to === NODE,
+            (error) => globalThis.reportError(error),
             scope,
             environment.telemetry,
         );
@@ -1144,6 +1151,22 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
+    /** Refuse a node of another format, failing every party's open and later sends. */
+    #refuse(error: Error): void {
+        // fail the sends waiting for a node, the later sends, and the open sends of every party
+        this.#serving.reject(error);
+        this.#serving = Promise.withResolvers<void>();
+        this.#serving.reject(error);
+        this.#serving.promise.catch(() => {});
+        for (const party of [this, ...this.#parties.values()]) {
+            for (const open of party.#open.values()) {
+                open.fail(error);
+            }
+            party.#open.clear();
+        }
+        globalThis.reportError(error);
+    }
+
     /** Take the node's presence, or an answer frame of this party's open sends. */
     #receive(frame: Frame): void {
         // send once a node serves
@@ -1399,6 +1422,7 @@ export class ObjectChannel implements ObjectRemote {
     static #trace(
         channel: Channel<unknown>,
         isOwn: (to: string) => boolean,
+        refuse: (error: Error) => void,
         scope: TelemetryScope,
         telemetry: Environment["telemetry"],
     ): Channel<Frame> {
@@ -1406,7 +1430,12 @@ export class ObjectChannel implements ObjectRemote {
         const notify = (frame: Frame) => {
             const trace = new Headers();
             Telemetry.inject(trace, telemetry);
-            channel.notify({ to: address(frame), trace: Object.fromEntries(trace), frame });
+            channel.notify({
+                format: CHANNEL_FORMAT.tag,
+                to: address(frame),
+                trace: Object.fromEntries(trace),
+                frame,
+            });
         };
 
         return {
@@ -1420,6 +1449,17 @@ export class ObjectChannel implements ObjectRemote {
                         // skip another party's frames before parsing them
                         const envelope = Envelope.parse(value);
                         if (!isOwn(envelope.to)) {
+                            return;
+                        }
+
+                        // refuse a frame of another build's format, which this build cannot read
+                        if (envelope.format !== CHANNEL_FORMAT.tag) {
+                            const format = JSON.stringify(envelope.format) ?? "none";
+                            refuse(
+                                ObjectChannel.#unavailable(
+                                    `the channel is unavailable: format ${format} is not ${CHANNEL_FORMAT.tag}`,
+                                ),
+                            );
                             return;
                         }
 
