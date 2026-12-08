@@ -92,6 +92,7 @@
         "./pagination": "./src/pagination/index.ts",
         "./paint-picker": "./src/paint-picker/index.ts",
         "./pane": "./src/pane/index.ts",
+        "./pane/layout": "./src/pane/layout.ts",
         "./render": "./src/render/index.ts",
         "./password-field": "./src/password-field/index.ts",
         "./player": "./src/player/index.ts",

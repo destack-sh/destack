@@ -24,4 +24,4 @@ const BROWSER: ReadonlySet<string> = new Set(["canvas", "frame"]);
 export const DIRECTORIES = Object.keys(manifest.exports)
     .filter((path) => !path.includes("*") && !path.endsWith(".css") && !path.endsWith(".stylex"))
     .map((path) => path.slice(2))
-    .filter((name) => !STATE.has(name) && !BROWSER.has(name));
+    .filter((name) => !name.includes("/") && !STATE.has(name) && !BROWSER.has(name));
