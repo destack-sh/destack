@@ -561,9 +561,10 @@ export class LocalBuildStore
             }
         }
 
-        // read the modules each image's root reaches on the runtimes loading modules by import
+        // read the modules each image's root reaches on the runtimes loading modules by import, for a cloud layer
+        const isWhole = machine === "computer";
         const reached = new Set<string>();
-        for (const image of images.values()) {
+        for (const image of isWhole ? [] : images.values()) {
             for (const runtime of runtimes.filter((each) => LOADED_RUNTIMES.has(each))) {
                 const map = await BuildImage.imports(image, runtime, LAYER_BASE, linked, get);
                 const root = await contents(image.root);
@@ -591,10 +592,12 @@ export class LocalBuildStore
             manifests.set(digest, manifest);
             sizes[digest] = manifest.byteLength;
 
-            // take the build's files, without the maps and output files the machine's layer drops
+            // take the build's files, whole for a computer, else without what a cloud layer drops
             const distributed = await reader.references();
             listed.set(digest, distributed);
-            const unreached = await reader.unused(distributed, reached);
+            const unreached = isWhole
+                ? new Set<Digest>()
+                : await reader.unused(distributed, reached);
             const outputs = Object.values(reader.manifest.outputs);
             const isShipped = (path: string) => {
                 const output = outputs.find((each) => path.startsWith(`${each.directory}/`));
@@ -602,7 +605,8 @@ export class LocalBuildStore
                 return output === undefined || BuildLayer.ships(machine, output, path);
             };
             const added = distributed
-                .filter((file) => wanted.has(file.digest) && !unreached.has(file.digest))
+                .filter((file) => isWhole || wanted.has(file.digest))
+                .filter((file) => !unreached.has(file.digest))
                 .filter((file) => machine !== "cloud" || !file.path.endsWith(MAP_SUFFIX))
                 .filter((file) => isShipped(file.path));
             for (const file of added) {
