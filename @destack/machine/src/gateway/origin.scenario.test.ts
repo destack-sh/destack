@@ -3,10 +3,9 @@ import { PLAN_PACKAGE, TEST_UNIVERSE } from "@destack/universe/test";
 import { describedTables, testIdentity } from "@destack/object/test";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import { type Crypto, Pipe, WebSocketUpgrade } from "@destack/environment";
-import { eq } from "@destack/db";
 import { testHost } from "@destack/test/host";
 import accountPackage from "@destack/account/package";
-import { TestDns } from "@destack/account/test";
+import { TestDns, type TestPerson } from "@destack/account/test";
 import { Jwt, KeyPair, Proof, PROOF_HEADER } from "@destack/identity";
 import * as accountObject from "@destack/account/object";
 import { space, user } from "@destack/account/object";
@@ -41,11 +40,13 @@ import {
 } from "@destack/object";
 import { ObjectCollection, ObjectFileClient, ObjectConnection } from "@destack/object/client";
 import { describeObject, describePackage } from "@destack/object/inspect";
+import { eq } from "@destack/db";
+import { Failure } from "@destack/error";
 import { OriginPath, PackageId, PackageVersion, Sandbox } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/test";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
-import { RequestId, ObjectReference, Scope } from "@destack/sync";
+import { RequestId, ObjectReference, Scope, Subject } from "@destack/sync";
 import { Digest, Identifier, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import * as stackObject from "@destack/installation/object";
@@ -60,6 +61,7 @@ import {
     ScopePath,
     ViewAddress,
     ViewContext,
+    ViewState,
 } from "@destack/view/declare";
 import viewPackage from "@destack/view/destack.json" with { type: "json" };
 import { LINK_COOKIE, SESSION_COOKIE } from "./origin.ts";
@@ -248,6 +250,12 @@ const Identified = schema.looseObject({ id: schema.string() });
 
 /** A row's title. */
 const Titled = schema.looseObject({ title: schema.string() });
+
+/** The headers a browser sends with a person's own page load. */
+const DOCUMENT = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+
+/** The headers a browser sends with a frame's page load. */
+const FRAME = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" };
 
 /** The launch in a view's document, in the parts a scenario reads. */
 const Launched = schema.looseObject({
@@ -691,7 +699,10 @@ async function summary(response: Response): Promise<[number, string]> {
 
 /** Read a header a response must have, failing when it is missing. */
 function header(response: Response, name: string): string {
-    return present(response.headers.get(name), `the ${name} header`);
+    return present(
+        response.headers.get(name),
+        `the ${name} header of the ${response.status} answer`,
+    );
 }
 
 /** Register a browser client from a page's origin. */
@@ -735,6 +746,50 @@ async function viewOf(document: Response): Promise<string> {
     return typeof context === "string"
         ? context
         : Launched.pick({ view: true }).parse(context).view;
+}
+
+/** Write the origin of a space's installation at the scenario's listener. */
+async function originOf(served: Served, name: string): Promise<string> {
+    const label = InstallationOrigin.format({ ...SpaceAddress.origin(served.address), name });
+    const { port } = new URL(await served.computer.device.origin());
+
+    return `http://${label}.space.localhost:${port}`;
+}
+
+/** Sign a person in at a space's Home, answering its origin and session cookie. */
+async function signInHome(served: Served, person: TestPerson) {
+    // load Home's start signed out, then approve at the issuer until Home answers its own page
+    const { universe } = served.computer.world;
+    const listener = served.computer.computer;
+    const origin = await originOf(served, HOME_INSTALLATION);
+    let response = await listener.fetch(new Request(`${origin}/`, { headers: DOCUMENT }));
+    while (URL.canParse(header(response, "location"))) {
+        const approved = await universe.approve(header(response, "location"), person);
+        const cookie = firstCookie(response);
+        response = await listener.fetch(new Request(approved, { headers: { cookie } }));
+    }
+
+    return { origin, cookie: firstCookie(response) };
+}
+
+/** Load a view Home launched in a frame, answering its origin, cookie and document. */
+async function loadFrame(served: Served, location: string) {
+    // exchange the launch at the view's origin on the listener, then load the page it sends to
+    const listener = served.computer.computer;
+    const launched = new URL(location);
+    const [label] = launched.hostname.split(".");
+    const { port } = new URL(await served.computer.device.origin());
+    const origin = `http://${label}.space.localhost:${port}`;
+    const exchanged = await listener.fetch(
+        new Request(`${origin}${launched.pathname}${launched.search}`, { headers: FRAME }),
+    );
+    const cookie = firstCookie(exchanged);
+    const loaded = new URL(header(exchanged, "location"), origin);
+    const document = await listener.fetch(
+        new Request(loaded.href, { headers: { cookie, ...FRAME } }),
+    );
+
+    return { origin, cookie, document };
 }
 
 /** Write the hostname label of the notes installation of a space. */
@@ -788,7 +843,7 @@ test("reload pages on a new build", async () => {
     ]);
 });
 
-test("sign stale sessions in again", async () => {
+test("refuse a frame's stale session", async () => {
     // install notes in the owner's home and launch its view onto a session cookie
     const opened = await openHome();
     const { computer, spaceId } = opened;
@@ -806,7 +861,7 @@ test("sign stale sessions in again", async () => {
     const exchanged = await listener.fetch(new Request(launched.url));
     const cookie = nth(header(exchanged, "set-cookie").split(";"), 0);
     const page = new URL(header(exchanged, "location"), launched.url).href;
-    const navigate = { cookie, "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+    const navigate = { cookie, ...FRAME };
     const before = await listener.fetch(new Request(page, { headers: navigate }));
     const loaded = ViewContext.parse(await contextOf(before));
 
@@ -820,13 +875,13 @@ test("sign stale sessions in again", async () => {
     await reloading;
     const after = await listener.fetch(new Request(page, { headers: navigate }));
 
-    // serve the page under the launched revision, then send the person to sign in for the next one
+    // serve the frame under the launched revision, then refuse it for the next one, which its host launches again
     expect({
         before: before.status,
-        after: [after.status, new URL(header(after, "location")).pathname],
+        after: after.status,
     }).toEqual({
         before: 200,
-        after: [302, "/oauth/oauth2/authorize"],
+        after: 401,
     });
 });
 
@@ -867,17 +922,11 @@ test("launch a view", async () => {
     await service.installation.allow({ scope: spaceId, id: installation.id, capability: "camera" });
     const allowed = await listener.fetch(new Request(page, { headers: { cookie } }));
 
-    // open the origin's root, which serves the main view, and load a page of no view
+    // open the origin's root, which serves the main view
     const port = new URL(await device.origin()).port;
     const root = await listener.fetch(
         new Request(`http://${notesLabel(opened.address)}.space.localhost:${port}/`),
     );
-    const missing = await listener.fetch(
-        new Request(`http://${notesLabel(opened.address)}.space.localhost:${port}/missing`, {
-            headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" },
-        }),
-    );
-
     // write a note from the home view, then open it in the view presenting notes most strongly and in the view asked for
     const writer = await openPage(opened, address);
     const written = Identified.parse(
@@ -886,6 +935,13 @@ test("launch a view", async () => {
             .run(note, "create", { slug: "groceries", title: "Groceries" }),
     );
     const groceries = ObjectReference.parse(note.reference(spaceId, written.id));
+
+    // open the note at a path no view names, which the main view serves
+    const unnamed = await listener.fetch(
+        new Request(`http://${notesLabel(opened.address)}.space.localhost:${port}/groceries`, {
+            headers: { cookie, ...FRAME },
+        }),
+    );
 
     const openIn = async (view?: string) => {
         const object = await device.launch(login, {
@@ -939,7 +995,10 @@ test("launch a view", async () => {
         context,
         policies: [policy, allowed.headers.get("permissions-policy")],
         root: [root.status, Launched.pick({ view: true }).parse(await contextOf(root)).view],
-        missing: [missing.status, missing.headers.get("content-type")],
+        unnamed: [
+            unnamed.status,
+            Launched.pick({ view: true }).parse(await contextOf(unnamed)).view,
+        ],
         strongest,
         asked,
         ambiguous,
@@ -975,7 +1034,7 @@ test("launch a view", async () => {
             Sandbox.policy({ "clipboard-write": {}, camera: {} }),
         ],
         root: [200, "home"],
-        missing: [404, null],
+        unnamed: [200, "home"],
         strongest: ["/editor/groceries", "editor", { note: groceries }],
         asked: ["/home/groceries", "home", { note: groceries }],
         ambiguous: [
@@ -1001,7 +1060,7 @@ test("serve notes' origin by session", async () => {
     const image = await computer.world.distribution.image(build);
     const port = new URL(await computer.device.origin()).port;
     const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
-    const navigate = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+    const navigate = DOCUMENT;
 
     // serve the page without a cookie to an anonymous visitor, and take their telemetry
     const unopened = await listener.fetch(new Request(`${origin}/home`));
@@ -1019,7 +1078,7 @@ test("serve notes' origin by session", async () => {
         new Request(`${origin}/home`, { headers: { cookie: `${SESSION_COOKIE}=forged` } }),
     );
 
-    // send a page load with that cookie, as an earlier universe's, to sign in again
+    // send a page load with that cookie, as an earlier universe's, to the app's address in Home
     const foreign = await listener.fetch(
         new Request(`${origin}/`, {
             headers: { cookie: `${SESSION_COOKIE}=forged`, ...navigate },
@@ -1037,10 +1096,20 @@ test("serve notes' origin by session", async () => {
         }),
     );
 
-    // load the origin's root with no session, and sign the owner in at the issuer
-    const loaded = await listener.fetch(new Request(`${origin}/`, { headers: navigate }));
-    const authorize = new URL(header(loaded, "location"));
-    const attempt = nth(header(loaded, "set-cookie").split(";"), 0);
+    // serve the page that closes a request's window, allowing its one script
+    const close = await listener.fetch(new Request(`${origin}${OriginPath.close}`));
+    const nonce = /nonce="([^"]+)"/u.exec(await close.clone().text())?.[1] ?? "";
+
+    // send a page load of a view and its path with no session there too, without the launch's host
+    const loaded = await listener.fetch(
+        new Request(`${origin}/editor/groceries?host=x&tab=2`, { headers: navigate }),
+    );
+
+    // load Home's start with no session, and sign the owner in at the issuer
+    const start = await originOf(opened, HOME_INSTALLATION);
+    const signedOut = await listener.fetch(new Request(`${start}/`, { headers: navigate }));
+    const authorize = new URL(header(signedOut, "location"));
+    const attempt = firstCookie(signedOut);
     const back = new URL(
         await computer.world.universe.approve(authorize.href, computer.world.owner),
     );
@@ -1048,10 +1117,12 @@ test("serve notes' origin by session", async () => {
         new Request(back.href, { headers: { cookie: attempt } }),
     );
 
-    // load the page as the owner
-    const cookie = nth(header(completed, "set-cookie").split(";"), 0);
+    // load Home's page as the owner
+    const cookie = firstCookie(completed);
     const page = await listener.fetch(
-        new Request(new URL(header(completed, "location"), origin).href, { headers: { cookie } }),
+        new Request(new URL(header(completed, "location"), start).href, {
+            headers: { cookie, ...navigate },
+        }),
     );
 
     // open notes' view through the open path of an installation's origin, at its own origin
@@ -1077,9 +1148,15 @@ test("serve notes' origin by session", async () => {
         telemetry: await summary(telemetry),
         forgedToken: forgedToken.status,
         forgedSession: [...(await summary(forgedSession)), ...forgedSession.headers.getSetCookie()],
-        foreign: [foreign.status, new URL(header(foreign, "location")).pathname],
+        foreign: [foreign.status, header(foreign, "location")],
         framed: framed.status,
-        loaded: loaded.status,
+        close: [
+            close.status,
+            (await close.text()).replaceAll(nonce, "nonce"),
+            close.headers.get("content-security-policy")?.replaceAll(nonce, "nonce"),
+        ],
+        loaded: [loaded.status, header(loaded, "location")],
+        signedOut: signedOut.status,
         client: [
             authorize.origin + authorize.pathname,
             [...authorize.searchParams.keys()],
@@ -1124,15 +1201,21 @@ test("serve notes' origin by session", async () => {
             `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
             `${SESSION_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
         ],
-        foreign: [302, "/oauth/oauth2/authorize"],
+        foreign: [303, `https://${home}.destack.space/notes`],
         framed: 401,
-        loaded: 302,
+        close: [
+            200,
+            `<!doctype html><title>Destack</title><script nonce="nonce">opener?.postMessage({"destack":"destack-authorize"}, location.origin); close();</script>`,
+            "default-src 'none'; script-src 'nonce-nonce'",
+        ],
+        loaded: [303, `https://${home}.destack.space/notes/editor/groceries?tab=2`],
+        signedOut: 302,
         client: [
             `${computer.world.universe.origin}/oauth/oauth2/authorize`,
             ["client_id", "request"],
-            origin,
+            start,
         ],
-        back: `${origin}/.destack/open`,
+        back: `${start}/.destack/open`,
         completed: [
             303,
             "/",
@@ -1141,7 +1224,7 @@ test("serve notes' origin by session", async () => {
                 "destack-sign-in.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
             ],
         ],
-        page: [200, "home"],
+        page: [200, "start"],
         // at the space's origin, with the asking origin as host
         redirected: [
             303,
@@ -1404,53 +1487,78 @@ test("read another installation's objects with every permission", async () => {
     });
 });
 
-test("ask for consent at the issuer", async () => {
-    // install notes in the owner's work space, whose origin the person they shared it with loads signed out
+test("ask for consent at Home", async () => {
+    // install notes in the owner's work space, and sign the person they shared it with in at its Home
     const opened = await openShared(await openHome());
-    const { computer } = opened;
+    const { computer, spaceId } = opened;
     const { universe } = computer.world;
     const listener = computer.computer;
-    await install(opened, await notesBuild(computer.environment.crypto), "notes");
-    const port = new URL(await computer.device.origin()).port;
-    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
-    const document = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
-    const loaded = await listener.fetch(new Request(`${origin}/`, { headers: document }));
-
-    // sign the member in at the issuer, whose code returns to the origin, which asks them for the grant
+    const launched = await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const member = await universe.signIn(MEMBER_EMAIL);
+    const home = await signInHome(opened, member);
+
+    // open notes through Home's page, as its frame does, before the member allowed notes anything
+    const notesHome = ViewAddress.of({
+        space: opened.address,
+        installation: "notes",
+        view: "home",
+        path: "/",
+    });
+    const open = () =>
+        listener.fetch(
+            new Request(`${home.origin}${OpenPath.of(notesHome)}`, {
+                headers: { accept: "application/json", cookie: home.cookie },
+            }),
+        );
+    const opening = await open();
+    const refused = await Failure.read(opening);
+
+    // request what lifts the refusal at Home, which sends the member to the issuer signed as notes
+    const lift = ViewState.request(refused);
+    const query = new URLSearchParams({ return: "/notes", ...lift });
     const follow = async (from: Response, cookie: string) => {
-        const signedIn = await universe.approve(header(from, "location"), member);
+        const approved = await universe.approve(header(from, "location"), member);
 
-        return listener.fetch(new Request(signedIn, { headers: { cookie } }));
+        return listener.fetch(new Request(approved, { headers: { cookie } }));
     };
-    const asking = await follow(loaded, firstCookie(loaded));
-
-    // consent to the grant at the issuer, which sets the origin's session, then load the page
-    const completed = await follow(asking, firstCookie(asking));
-    const session = firstCookie(completed);
-    const page = await listener.fetch(
-        new Request(new URL(header(completed, "location"), origin).href, {
-            headers: { cookie: session },
+    const requested = await listener.fetch(
+        new Request(`${home.origin}${OriginPath.request}?${query.toString()}`, {
+            headers: { cookie: home.cookie },
         }),
     );
+    const location = new URL(header(requested, "location"));
+    const [detail] = schema
+        .looseObject({
+            authorization_details: schema.tuple([
+                schema.looseObject({ delegate: Subject, installation: schema.string() }),
+            ]),
+        })
+        .parse(
+            Jwt.claims(present(location.searchParams.get("request"), "the signed request")),
+        ).authorization_details;
+
+    // consent at the issuer, which returns to Home, then open notes again and load it in its frame
+    const consented = await follow(requested, firstCookie(requested));
+    const reopened = await open();
+    const reopening = schema.object({ location: schema.string() }).parse(await reopened.json());
+    const frame = await loadFrame(opened, reopening.location);
 
     // ask for writing the member's settings, which the package declares optional, returning to the editor
-    const query = new URLSearchParams({
+    const optional = new URLSearchParams({
         package: setting.package.id,
         type: setting.name,
         name: "write",
         return: "/editor",
     });
     const asked = await listener.fetch(
-        new Request(`${origin}/.destack/request?${query.toString()}`, {
-            headers: { cookie: session },
+        new Request(`${frame.origin}${OriginPath.request}?${optional.toString()}`, {
+            headers: { cookie: frame.cookie },
         }),
     );
     const growing = await follow(asked, firstCookie(asked));
     const returned = await follow(growing, firstCookie(growing));
 
     // ask only for writing
-    const request = new URL(header(growing, "location")).searchParams.get("request");
     const details = schema
         .looseObject({
             authorization_details: schema.array(
@@ -1465,62 +1573,37 @@ test("ask for consent at the issuer", async () => {
                 }),
             ),
         })
-        .parse(Jwt.claims(present(request, "the signed request")));
+        .parse(
+            Jwt.claims(
+                present(
+                    new URL(header(growing, "location")).searchParams.get("request"),
+                    "the signed request",
+                ),
+            ),
+        );
     expect({
-        asking: [asking.status, new URL(header(asking, "location")).pathname],
-        completed: completed.status,
-        page: [page.status, await viewOf(page)],
+        refused: [opening.status, refused.reason, ViewState.of(refused), lift],
+        requested: [requested.status, location.pathname],
+        signed: [detail.installation, detail.delegate],
+        consented: [consented.status, header(consented, "location")],
+        reopened: reopened.status,
+        frame: [frame.document.status, await viewOf(frame.document)],
         asked: [asked.status, new URL(header(asked, "location")).pathname],
-        permissions: details.authorization_details.flatMap((detail) =>
-            detail.permissions.map((prompt) => prompt.entry.permission.name),
+        permissions: details.authorization_details.flatMap((each) =>
+            each.permissions.map((prompt) => prompt.entry.permission.name),
         ),
-        returned: new URL(header(returned, "location"), origin).pathname,
+        returned: new URL(header(returned, "location"), frame.origin).pathname,
     }).toEqual({
-        asking: [302, "/oauth/oauth2/authorize"],
-        completed: 303,
-        page: [200, "home"],
+        refused: [403, "VIEW_GRANT_DENIED", "ungranted", { installation: "notes" }],
+        requested: [302, "/oauth/oauth2/authorize"],
+        signed: ["notes", principal.installation.reference(spaceId, launched.id)],
+        consented: [303, "/notes"],
+        reopened: 200,
+        frame: [200, "home"],
         asked: [302, "/oauth/oauth2/authorize"],
         permissions: ["write", "write"],
         returned: "/editor",
     });
-});
-
-test("send child paths to their origin", async () => {
-    // install notes, and tasks placed below it as its child
-    const opened = await openHome();
-    const { computer } = opened;
-    const listener = computer.computer;
-    const parent = await install(opened, await notesBuild(computer.environment.crypto), "notes");
-    const child = await installTasks(opened);
-    const database = (await computer.machine.space(opened.spaceId)).database;
-    await database.transaction(async (transaction) => {
-        await transaction
-            .update(stackObject.installation.table)
-            .set({ parentId: parent.id })
-            .where(eq(stackObject.installation.table.id, child.id));
-    });
-
-    // ask notes' origin for the child's path, for notes' own view, and for a segment naming neither
-    const port = new URL(await computer.device.origin()).port;
-    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
-    const ask = (path: string) => listener.fetch(new Request(`${origin}${path}`));
-    const sent = await ask("/tasks/today?done=1");
-    const [view, unknown] = await Promise.all([ask("/home"), ask("/nothing")]);
-
-    // expect the child's path sent to its origin with the rest, and the others served by notes
-    expect([
-        [sent.status, header(sent, "location")],
-        view.headers.get("location")?.includes("tasks--") ?? false,
-        unknown.headers.get("location")?.includes("tasks--") ?? false,
-    ]).toEqual([
-        // at the origin of the machine's public endpoint, as opening another installation's view sends it
-        [
-            303,
-            `https://${InstallationOrigin.format({ ...SpaceAddress.origin(opened.address), name: "tasks" })}.destack.space/today?done=1`,
-        ],
-        false,
-        false,
-    ]);
 });
 
 test("share articles by link and with anyone", async () => {

@@ -6,11 +6,11 @@ import { OriginPath, PackageId, PackageModule, PackageVersion, Sandbox } from "@
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
-import { type GrantRequest, OAuthError } from "@destack/account/authentication";
+import { ConsentRequest, type GrantRequest } from "@destack/account/authentication";
 import { Bearer, type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
-import { InstallationError } from "@destack/installation/error";
 import {
     InstallationMount,
+    InstallationName,
     PackageDescription,
     PackageMount,
     SpaceMount,
@@ -75,6 +75,7 @@ import {
     PREVIEW_VIEW,
     ViewContext,
     ViewEntry,
+    AUTHORIZE_WINDOW,
     ViewState,
 } from "@destack/view/declare";
 import { LINK_SECRET_HEADER } from "@destack/object/server";
@@ -253,6 +254,11 @@ export class InstallationOriginServer {
                 return await this.#complete(request, url, code, found, mount);
             }
 
+            // close a request's window
+            if (request.method === "GET" && url.pathname === OriginPath.close) {
+                return this.#close();
+            }
+
             // take a launch's token outside development paths
             const isDevelopment = url.pathname.startsWith(`${OriginPath.development}/`);
             const launch = isDevelopment ? undefined : await this.#launchToken(request, url);
@@ -296,15 +302,6 @@ export class InstallationOriginServer {
                 return await this.#open(request, url, page);
             }
 
-            // send a path naming a child to the child's origin, the installation's own views first
-            const child =
-                at.kind === "origin"
-                    ? await this.#child(request, url, at.origin, found, page)
-                    : undefined;
-            if (child !== undefined) {
-                return child;
-            }
-
             // serve a file of the installation's build, else the document of the view its path names
             return await this.#view(request, url, page);
         } catch (error) {
@@ -319,6 +316,25 @@ export class InstallationOriginServer {
 
             return refused;
         }
+    }
+
+    /** Serve the page that closes a request's window: one script that tells its opener first. */
+    #close(): Response {
+        // allow the page's one script alone
+        const nonce = Uuid.v4(this.#space.machine.environment.random);
+        const message = JSON.stringify({ destack: AUTHORIZE_WINDOW });
+        const script = `opener?.postMessage(${message}, location.origin); close();`;
+
+        return new Response(
+            `<!doctype html><title>Destack</title><script nonce="${nonce}">${script}</script>`,
+            {
+                headers: {
+                    "content-type": "text/html; charset=utf-8",
+                    "cache-control": "no-store",
+                    "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'`,
+                },
+            },
+        );
     }
 
     /** Answer the address of a view at its origin, launched for the page's person. */
@@ -357,7 +373,19 @@ export class InstallationOriginServer {
         const isHere = located.placement.space === this.#space.id;
         if (view !== undefined && visitor.kind === "person" && isHere) {
             const session = this.#session(page, visitor);
-            opened.searchParams.set(TOKEN_PARAMETER, await this.#launch(view, session, visitor));
+            const launched = await this.#launch(view, session, visitor).catch((error: unknown) => {
+                // pass on any failure but a missing grant
+                if (ConsentRequest.grant(error) === undefined) {
+                    throw error;
+                }
+
+                throw MachineError.of(
+                    "VIEW_GRANT_DENIED",
+                    `view of '${view.installation}' is forbidden: its person has not granted it`,
+                    { data: { installation: view.installation }, cause: error },
+                );
+            });
+            opened.searchParams.set(TOKEN_PARAMETER, launched);
         }
         const location = opened.href;
         const headers = { "cache-control": "no-store" };
@@ -368,7 +396,16 @@ export class InstallationOriginServer {
             : new Response(null, { status: 303, headers: { ...headers, location } });
     }
 
-    // TODO #Cleanup: share the launch flow with Device.launch
+    /** Open the space's stack package as a session's person. */
+    #stack(session: Session) {
+        const { id, machine } = this.#space;
+
+        return session.client(installationPackage, {
+            partition: id,
+            url: SpaceMount.url(machine.origin, id),
+        });
+    }
+
     /** Sign a person's launch of a view. */
     async #launch(
         view: ViewAddressParts,
@@ -376,43 +413,17 @@ export class InstallationOriginServer {
         person: PagePerson,
         further: readonly PermissionReference[] = [],
     ): Promise<string> {
-        // find the installation through the session
+        // open the view through the session
         const spaceId = this.#space.id;
         const { machine } = this.#space;
-        const host = { partition: spaceId, url: SpaceMount.url(machine.origin, spaceId) };
-        const installations = session.client(installationPackage, host);
-        const [found] = await installations.installation.findMany({
-            scope: spaceId,
-            where: { name: view.installation },
-        });
-        if (found === undefined) {
-            throw InstallationError.of(
-                "INSTALLATION_NOT_FOUND",
-                `installation '${view.installation}' of '${view.space}' not found`,
-            );
-        }
-
-        // open the view
-        const opened = InstallationView.parse(
-            await installations.installation.open({
-                scope: spaceId,
-                id: found.id,
-                path: view.path,
-                requested: [...further],
-                ...(view.view === undefined ? {} : { view: view.view }),
-            }),
+        const { installation: found, grant: requested } = await InstallationView.open(
+            this.#stack(session),
+            spaceId,
+            view,
+            further,
         );
-
-        // request the installation's grant
-        const delegate = principal.installation.reference(spaceId, found.id);
+        const delegate = requested.delegate;
         const audience = PackageId.parse(found.packageId);
-        const requested = {
-            delegate,
-            installation: view.installation,
-            package: opened.package,
-            space: view.space,
-            permissions: opened.permissions,
-        };
         const { credential } = session;
         let token: string;
 
@@ -445,38 +456,6 @@ export class InstallationOriginServer {
             installation: found.id,
             revision: found.current === null ? null : found.current.id,
             exp: Math.floor(now / 1000) + LAUNCH_SECONDS,
-        });
-    }
-
-    /** Send a request whose first segment names a child, not a view, to the child's origin. */
-    async #child(
-        request: Request,
-        url: URL,
-        origin: InstallationOrigin,
-        found: Installation,
-        page: Page,
-    ): Promise<Response | undefined> {
-        // read the first segment, leaving the installation's views and other methods alone
-        const [, segment = ""] = url.pathname.split("/");
-        const views = ViewDescription.list(page.reader.manifest);
-        if (request.method !== "GET" || segment === "" || Object.hasOwn(views, segment)) {
-            return undefined;
-        }
-
-        // find the child the segment names
-        const named = await Installation.child(this.#space.database.snapshot(), found, segment);
-        if (named === undefined) {
-            return undefined;
-        }
-
-        // send the rest of the path to the child at its own origin on this machine
-        const child = { space: origin.space, handle: origin.handle, name: named.name };
-        const located = this.#space.universe.installation(child, this.#space.machine.origin);
-        const rest = url.pathname.slice(segment.length + 1) || "/";
-
-        return new Response(null, {
-            status: 303,
-            headers: { location: `${located}${rest}${url.search}`, "cache-control": "no-store" },
         });
     }
 
@@ -526,17 +505,35 @@ export class InstallationOriginServer {
             assurance: Number(query["assurance"]),
             ...(query["max-age"] === undefined ? {} : { maxAge: Number(query["max-age"]) }),
         });
+        const launched = InstallationName.safeParse(query["installation"]);
+        // request a permission
         if (permission.success) {
             return this.#signIn(url.origin, back.data, page, { requested: [permission.data] });
-        } else if (stepUp.success) {
+        }
+        // request a fresh sign-in
+        else if (stepUp.success) {
             return this.#signIn(url.origin, back.data, page, {
                 requested: [],
                 stepUp: stepUp.data,
             });
-        } else {
+        }
+        // request the grant a launch of the installation's view asks its person for
+        else if (launched.success && page.visitor.kind === "person") {
+            const view = { space: await this.#address(), installation: launched.data, path: "/" };
+            const stack = this.#stack(this.#session(page, page.visitor));
+            const { grant } = await InstallationView.open(stack, this.#space.id, view, []);
+
+            return this.#signIn(url.origin, back.data, page, { grant, requested: [] });
+        }
+        // sign a visitor in, who requests the grant after
+        else if (launched.success) {
+            return this.#signIn(url.origin, back.data, page, { requested: [] });
+        }
+        // refuse any other request
+        else {
             throw MachineError.of(
                 "REQUEST_INVALID",
-                "request is invalid: must ask for a permission or an assurance",
+                "request is invalid: must ask for a permission, an assurance or an installation",
             );
         }
     }
@@ -568,9 +565,8 @@ export class InstallationOriginServer {
         const { environment } = this.#space.machine;
         const state = Uuid.v4(environment.random);
         const issuer = this.#issuer();
-        const identity = this.#space.identityOf(
-            principal.installation.reference(this.#space.id, page.installation.id),
-        );
+        const own = principal.installation.reference(this.#space.id, page.installation.id);
+        const identity = this.#space.identityOf(grant?.delegate ?? own);
         const details =
             grant === undefined
                 ? {}
@@ -682,25 +678,15 @@ export class InstallationOriginServer {
             return response;
         } catch (error) {
             // ask the person for a grant the view needs, signed in already
-            if (OAuthError.is(error, "CONSENT_REQUIRED")) {
-                const details = error.data.authorization_details;
-                const [grant] = details;
-                if (details.length !== 1 || grant === undefined) {
-                    throw new TypeError(
-                        `consent is invalid: it asks ${details.length} grants, not one launch's`,
-                        { cause: error },
-                    );
-                }
-
-                return await this.#signIn(url.origin, attempt.path, page, {
-                    grant,
-                    requested: attempt.requested,
-                });
-            }
-            // pass on any other failure
-            else {
+            const grant = ConsentRequest.grant(error);
+            if (grant === undefined) {
                 throw error;
             }
+
+            return await this.#signIn(url.origin, attempt.path, page, {
+                grant,
+                requested: attempt.requested,
+            });
         }
     }
 
@@ -804,6 +790,7 @@ export class InstallationOriginServer {
             throw MachineError.of(
                 "VIEW_GRANT_DENIED",
                 "view is forbidden: a person can only open a view under their grant, within their session or client",
+                { data: { installation: found.name } },
             );
         }
 
@@ -1630,10 +1617,11 @@ export class InstallationOriginServer {
             });
         }
 
-        // find the routed view, else the path's view, else the main view at the root
+        // find the routed view, else the view the path names, else the main view at the path
         const [, segment = ""] = pathname.split("/");
         const views = ViewDescription.list(reader.manifest);
-        const name = routed ?? (segment === "" ? ViewDescription.main(views) : segment);
+        const isNamed = routed !== undefined || Object.hasOwn(views, segment);
+        const name = routed ?? (isNamed ? segment : ViewDescription.main(views));
         const view = name === undefined ? undefined : views[name];
         const missing = site?.missing;
         const isMounted = view?.render.mode === "client";
@@ -1693,12 +1681,12 @@ export class InstallationOriginServer {
         else if (name === undefined || view === undefined || !isMounted) {
             throw MachineError.of(
                 "VIEW_NOT_FOUND",
-                `view '${name ?? "at its root"}' of '${found.name}' not found`,
+                `view at '${pathname}' of '${found.name}' not found: it mounts '${Object.keys(views).join(", ")}'`,
             );
         }
 
-        // show the path below the view, its root for the main view at the origin's root
-        const below = pathname.slice(`/${segment}`.length);
+        // show the path below the view's name, the whole path for a main view without it
+        const below = isNamed ? pathname.slice(`/${segment}`.length) : pathname;
 
         return this.#document(opened, {
             name,
@@ -1733,9 +1721,21 @@ export class InstallationOriginServer {
         const { base } = page.mount;
         const { name } = shown;
         const view = shown;
+
+        // send a person's own page load of an app to its address in the space's Home, which frames it
+        const navigation = ViewState.navigation(request);
+        const isApp = found.name !== accountObject.HOME_INSTALLATION && name !== PREVIEW_VIEW;
+        if (
+            view.audience === "person" &&
+            navigation === "document" &&
+            isApp &&
+            page.mount.kind === "origin"
+        ) {
+            return this.#redirect(url, page, view);
+        }
+
         // refuse a signed-out frame
         const isSignedOut = view.audience === "person" && page.visitor.kind === "anonymous";
-        const navigation = ViewState.navigation(request);
         if (isSignedOut && navigation === "frame") {
             throw MachineError.of(
                 "FRAME_UNAUTHENTICATED",
@@ -1853,6 +1853,36 @@ export class InstallationOriginServer {
         document.headers.set("content-security-policy", `frame-ancestors ${ancestors}`);
 
         return request.method === "HEAD" ? new Response(null, document) : document;
+    }
+
+    /** Send a page load of an app's view to its address at the origin of the space's Home. */
+    async #redirect(
+        url: URL,
+        page: Page,
+        view: { readonly name: string; readonly path: string },
+    ): Promise<Response> {
+        // find the origin of the space's Home on this machine
+        const space = SpaceAddress.origin(await this.#address());
+        const home = this.#space.universe.installation(
+            { ...space, name: accountObject.HOME_INSTALLATION },
+            this.#space.machine.origin,
+        );
+
+        // write the view's path there, a main view's without its name and without the launch's host
+        const views = ViewDescription.list(page.reader.manifest);
+        const path = ViewAddress.path({
+            installation: page.installation.name,
+            path: view.path,
+            ...(ViewDescription.main(views) === view.name ? {} : { view: view.name }),
+        });
+        const query = new URLSearchParams(url.search);
+        query.delete(HOST_PARAMETER);
+        const search = query.size === 0 ? "" : `?${query.toString()}`;
+
+        return new Response(null, {
+            status: 303,
+            headers: { location: `${home}${path}${search}`, "cache-control": "no-store" },
+        });
     }
 
     /** Answer a checkout's static view at a path live: its page, or where the path moved. */

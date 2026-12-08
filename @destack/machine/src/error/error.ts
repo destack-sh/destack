@@ -1,5 +1,7 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { InstallationName } from "@destack/object";
 import { ERROR_DATA, RetryAfter } from "@destack/object/error";
+import { schema } from "@destack/schema";
 import type {} from "@destack/package/import-meta";
 
 /** The machine package's failures, each reason with the call error code it answers. */
@@ -74,7 +76,7 @@ const machineError = defineErrorFamily({
         RUNNER_DENIED: {},
         SIGN_IN_DENIED: {},
         SUBJECT_DENIED: {},
-        VIEW_GRANT_DENIED: {},
+        VIEW_GRANT_DENIED: { data: schema.object({ installation: InstallationName }) },
 
         // blocked
         BUILD_BLOCKED: {},
