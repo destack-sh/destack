@@ -1,61 +1,12 @@
-import { isBuiltin } from "node:module";
 import type { CSSOptions } from "vite";
-import { nth, Version } from "@destack/schema";
-import { type Runtime, WORKERD_SCHEME } from "../runtime/index.ts";
-import { DependencyName } from "../definition/package.ts";
+import { Version } from "@destack/schema";
+import type { Runtime } from "../runtime/index.ts";
 
 /** Lightning CSS's `light-dark()` flag, `Features.LightDark` in its `node/flags.js`. */
 export const LIGHT_DARK_FEATURE = 1_048_576;
 
 /** The scheme of the modules a Destack host supplies to the code it runs. */
 export const DESTACK_MODULE_SCHEME = "destack:";
-
-/** Workerd's Node modules then, per developers.cloudflare.com/workers/runtime-apis/nodejs. */
-const WORKERD_NODE_MODULES: ReadonlySet<string> = new Set([
-    "_stream_wrap",
-    "assert",
-    "async_hooks",
-    "buffer",
-    "child_process",
-    "cluster",
-    "console",
-    "crypto",
-    "dgram",
-    "diagnostics_channel",
-    "dns",
-    "domain",
-    "events",
-    "fs",
-    "http",
-    "http2",
-    "https",
-    "inspector",
-    "module",
-    "net",
-    "os",
-    "path",
-    "perf_hooks",
-    "process",
-    "punycode",
-    "querystring",
-    "readline",
-    "repl",
-    "sqlite",
-    "stream",
-    "string_decoder",
-    "test",
-    "timers",
-    "tls",
-    "trace_events",
-    "tty",
-    "url",
-    "util",
-    "v8",
-    "vm",
-    "wasi",
-    "worker_threads",
-    "zlib",
-]);
 
 /** The browsers Destack builds for: Baseline widely available on 2026-10-27, engines of 2024-04. */
 export const BROWSER_TARGETS: readonly string[] = [
@@ -137,23 +88,6 @@ export const TOOLCHAIN_PACKAGES: ReadonlySet<string> = new Set([
     "oxfmt",
 ]);
 
-/** Identify modules a host supplies rather than a package: built-ins and Bun's own. */
-export function isHostModule(specifier: string): boolean {
-    return isBuiltin(specifier) || specifier === "bun" || specifier.startsWith("bun:");
-}
-
-/** Identify host modules the selected Destack runtime supplies, its Destack host's among them. */
-export function isRuntimeModule(specifier: string, runtime: Runtime): boolean {
-    return (
-        specifier.startsWith(DESTACK_MODULE_SCHEME) ||
-        (runtime === "bun" && (isHostModule(specifier) || isToolchainModule(specifier))) ||
-        (runtime === "workerd" && WORKERD_SCHEME.test(specifier)) ||
-        (runtime === "workerd" &&
-            isBuiltin(specifier) &&
-            WORKERD_NODE_MODULES.has(nth(specifier.replace(/^node:/u, "").split("/"), 0)))
-    );
-}
-
 /** The type checks every package compiles under, the same as Destack's sources and templates. */
 export const TYPE_CHECKS = {
     strict: true,
@@ -200,8 +134,3 @@ export const TYPESCRIPT_CONFIGURATION = {
     package: "@destack/package",
     file: "typescript.json",
 } as const;
-
-/** Identify a module of a package the machine's toolchain supplies. */
-function isToolchainModule(specifier: string): boolean {
-    return TOOLCHAIN_PACKAGES.has(DependencyName.of(specifier));
-}

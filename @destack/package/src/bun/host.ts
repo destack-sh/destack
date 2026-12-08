@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import type { Plugin } from "vite";
 import { schema } from "@destack/schema";
 import type { Runtime } from "../runtime/index.ts";
-import { isHostModule, isRuntimeModule } from "./runtime.ts";
+import { isHostModule, isRuntimeModule } from "./module.ts";
 import { PackageError } from "../error/index.ts";
 
 /** A bare module specifier, the only kind a host module or a `browser` field replacement has. */

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BunEnvironment } from "@destack/environment/bun";
-import { TransformCache } from "../build/build.ts";
+import { DirectoryTransformCache } from "./cache.ts";
 import { ModuleTransformer } from "../transform/transform.ts";
 import { modulePlugin } from "./plugin.ts";
 import { SourceVersion } from "./source.ts";
@@ -21,7 +21,7 @@ const source = await SourceVersion.of(
 
 /** The transformer stamping every package source this process loads, at its source version. */
 const transformer = new ModuleTransformer(environment, {
-    cache: TransformCache.directory(cache, environment),
+    cache: new DirectoryTransformCache(cache, environment),
     source,
 });
 
