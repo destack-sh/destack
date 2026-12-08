@@ -136,18 +136,30 @@ export const InstallationMachine = schema.object({
     runtimes: schema.array(schema.string()),
     /** The Destack versions it runs. */
     destack: VersionRange,
-    /** The digest of the distribution it ships. */
-    distribution: Digest,
     /** Whether it checks capabilities' features against their accounts' entitlements. */
     isEnforcingEntitlements: schema.boolean(),
 });
 /** What a machine deploys installations on. */
 export type InstallationMachine = schema.Infer<typeof InstallationMachine>;
 
-/** What a deploy applies a revision against: machine, features and required releases. */
+/** What an installation's image reads of the distribution its machine ships. */
+export const InstallationImage = schema.object({
+    /** The image. */
+    digest: Digest,
+    /** Whether the machine ships the image, and so runs it in its own process. */
+    isShipped: schema.boolean(),
+    /** The image of each builtin the image links, by package name. */
+    builtins: schema.record(schema.string(), Digest),
+});
+/** What an installation's image reads of the distribution its machine ships. */
+export type InstallationImage = schema.Infer<typeof InstallationImage>;
+
+/** What a deploy applies a revision against: machine, image, features and required releases. */
 export const InstallationInputs = schema.object({
     /** The machine deploying it. */
     machine: InstallationMachine,
+    /** What its image reads of the machine's distribution. */
+    image: InstallationImage,
     /** The features its enabled capabilities need. */
     features: schema.array(FeatureReference),
     /** The release of each required package, null for none, by package. */
@@ -959,6 +971,24 @@ export const Installation = {
             Installation.isApplied(installed) &&
             applied !== null &&
             canonicalize(applied) === canonicalize(inputs)
+        );
+    },
+
+    /** Report whether deploy applied these inputs, the builtins its image links aside. */
+    isCurrentRevision(
+        installed: Pick<Installation, "conditions" | "generation" | "inputs">,
+        inputs: InstallationInputs,
+    ): boolean {
+        // compare the applied inputs under the builtins linked now
+        const applied = installed.inputs;
+        const { builtins } = inputs.image;
+
+        return (
+            applied !== null &&
+            Installation.isCurrent(
+                { ...installed, inputs: { ...applied, image: { ...applied.image, builtins } } },
+                inputs,
+            )
         );
     },
 
