@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { abortable, type Environment } from "@destack/environment";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { testHost } from "@destack/test/host";
+import { LineExporter } from "@destack/environment/line";
 import { t } from "@destack/locale";
 import { PackageId, PackageVersion } from "@destack/package";
 import { Digest, present, schema } from "@destack/schema";
@@ -214,21 +215,37 @@ test("fail on refused scopes", async () => {
 });
 
 test("show a declared refusal as its state", async () => {
-    // render cards of a scope that refuses a visitor
+    // render cards of a scope that refuses a visitor, keeping the lines the host logs
     const reported = captureReports();
+    const host = testHost();
+    const lines: string[] = [];
+    const exporter = new LineExporter((line) => lines.push(line), {
+        level: "info",
+        format: "line",
+    });
+    const telemetry = exporter.telemetry(host.clock, host.telemetry.context);
     const refused = ViewError.of(
         "SCOPE_UNAUTHENTICATED",
         "authentication required: a visitor cannot open 'space'",
     );
     const failing: Promise<never> = Promise.reject(refused);
     failing.catch(() => undefined);
-    const response = await renderTasks(Cards, testHost(), () => failing);
+    const response = await renderTasks(Cards, { ...host, telemetry }, () => failing);
     const html = await response.text();
 
-    // expect the page to ask the visitor to sign in, and the refusal reported
-    expect([/<h1[^>]*>([^<]*)<\/h1>/u.exec(html)?.[1], reported]).toEqual([
+    // expect the page to ask the visitor to sign in, the refusal logged at info and none reported
+    const logged = lines.map((line) => line.split(/\s+/u).slice(1, 5));
+    expect([/<h1[^>]*>([^<]*)<\/h1>/u.exec(html)?.[1], logged, reported]).toEqual([
         "Sign in to continue",
-        [refused],
+        [
+            [
+                "INFO",
+                "exception",
+                "error.type=UNAUTHORIZED",
+                "destack.error.reason=SCOPE_UNAUTHENTICATED",
+            ],
+        ],
+        [],
     ]);
 });
 
@@ -422,6 +439,22 @@ test("send a query's groups and totals to the page", async () => {
     ]);
 });
 
+test("state the type of a value the page cannot take", async () => {
+    // render a memo whose value is an object of a class
+    const reported = captureReports();
+    const rendering = renderTasks(Unsent, testHost(), unreachable);
+
+    // fail the render before its shell, the type stated
+    await expect(rendering).rejects.toThrow(
+        new TypeError(
+            "render of view 'tasks' is invalid: a value of type Parcel does not serialize for its page",
+        ),
+    );
+    expect(reported.map(String)).toEqual([
+        "TypeError: render of view 'tasks' is invalid: a value of type Parcel does not serialize for its page",
+    ]);
+});
+
 /** Collect what the code under test reports instead of failing the run with it. */
 function captureReports(): unknown[] {
     const reported: unknown[] = [];
@@ -456,6 +489,19 @@ function Grouped(): JSX.Element {
     const totals = useQuery(() => objects.draft.totals({ view: COUNTED }));
 
     return `[${groups().length} groups, ${totals().levels.length} levels of totals]`;
+}
+
+/** A value of a class, which no page can take. */
+class Parcel {
+    /** What it weighs. */
+    readonly weight = 1;
+}
+
+/** Show a parcel read on the server. */
+function Unsent(): JSX.Element {
+    const parcel = createMemo(async () => new Parcel());
+
+    return `parcel of ${parcel().weight}`;
 }
 
 /** Show where the page's actions run. */
