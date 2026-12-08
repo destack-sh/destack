@@ -45,6 +45,7 @@ import { CheckoutServer } from "../checkout/server/index.ts";
 import { installation } from "@destack/installation/object";
 import type {} from "@destack/package/import-meta";
 import accountPackage from "@destack/account/package";
+import * as accountObject from "@destack/account/object";
 
 /** The longest machine name taken from a computer's name: a DNS label (RFC 1035 2.3.4). */
 const NAME_LENGTH = 63;
@@ -539,6 +540,11 @@ export class ComputerServer {
         const personal = await session.personal(session.credential.userId);
         await this.machine.host(personal.id);
         const placed = await this.#placed(session);
+
+        // wait until the universe places the person's home, which follows the account's first host
+        const { clock } = context.environment;
+        const home = accountObject.Account.home(personal.id);
+        await this.machine.directory.waitPlaced(home, clock, clock.timeout(SERVE_MILLISECONDS));
 
         // create each missing one
         const machine = await this.machine.record();
