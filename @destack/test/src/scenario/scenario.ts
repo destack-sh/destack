@@ -29,7 +29,8 @@ import {
     type TestContext,
 } from "vitest";
 import { testHost } from "../host/index.ts";
-import { SEED, TEST_START, testSimulationOptions, writeTrace } from "../world/world.ts";
+import { otlp, SEED, TEST_START, testSimulationOptions } from "../world/world.ts";
+import { Trace } from "../config/trace.ts";
 import { OBSERVE_VARIABLE } from "../config/variable.ts";
 import { testImageStore } from "./image.ts";
 import type { TestTier } from "../config/tier.ts";
@@ -506,7 +507,12 @@ async function build(
     }
     // write the failed world's trace
     catch (error) {
-        const trace = await writeTrace(simulation.telemetry, `image ${scenario.name}`, 0);
+        const { files, process } = testHost();
+        const trace = await new Trace(process.workingDirectory, `image ${scenario.name}`).write(
+            0,
+            otlp(simulation.telemetry),
+            files,
+        );
         throw new Error(`building the image of '${scenario.name}' failed, trace: '${trace}'`, {
             cause: error,
         });

@@ -10,6 +10,7 @@ test("derive targets per tier", () => {
             "src/note/note.server.test.ts",
             "src/note/note.hydration.test.tsx",
             "src/note/note.scenario.ts",
+            "src/note/note.browser.scenario.tsx",
             "tests/sync.scenario.test.ts",
             "tests/lint.node.test.ts",
             "src/note/note.ts",
@@ -18,8 +19,12 @@ test("derive targets per tier", () => {
         "src/test/setup.ts",
     );
 
-    // expect each kind in its target per database, the module benched
+    // expect each kind in its target per database, the modules benched
     expect(targets.map((each) => [each.name, each.files])).toEqual([
+        ["scenario:browser:sqlite", ["src/note/note.browser.scenario.tsx"]],
+        ["scenario:browser:postgresql", ["src/note/note.browser.scenario.tsx"]],
+        ["bench:browser:sqlite", ["src/note/note.browser.scenario.tsx"]],
+        ["bench:browser:postgresql", ["src/note/note.browser.scenario.tsx"]],
         ["unit:hydration:sqlite", ["src/note/note.hydration.test.tsx"]],
         ["unit:hydration:postgresql", ["src/note/note.hydration.test.tsx"]],
         ["scenario:bun:sqlite", ["src/note/note.scenario.ts", "tests/sync.scenario.test.ts"]],

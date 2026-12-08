@@ -15,6 +15,7 @@ import { BunFileSystem } from "@destack/environment/bun";
 import { Digest, present, schema, Version } from "@destack/schema";
 import type { TestMatrix } from "../project/index.ts";
 import { TEST_TIERS, type TestTier } from "./tier.ts";
+import { Trace } from "./trace.ts";
 import { RESULTS_VARIABLE, TIERS_VARIABLE } from "./variable.ts";
 import type { WorldSummary } from "../world/world.ts";
 import type { Reporter, TestCase, TestModule } from "vitest/node";
@@ -170,7 +171,7 @@ class Watchdog {
         if (known !== undefined) {
             this.#running.set(module.id, {
                 ...known,
-                ...(test === undefined ? {} : { test: test.fullName }),
+                ...(test === undefined ? {} : { test }),
                 at: this.#environment.clock.now(),
             });
         }
@@ -188,13 +189,26 @@ class Watchdog {
             return;
         }
 
-        // say what hung, and for a setup what it transformed, then end the workers
+        // measure the stall
         const stalled = `no progress for ${now - hung.at} ms, past its ${hung.limit} ms limit`;
-        process.stderr.writeSync(
-            hung.test === undefined
-                ? `test '${hung.file} > its setup' hung: ${stalled}; ${this.#describeSetup(hung, now)}\n`
-                : `test '${hung.file} > ${hung.test}' hung: ${stalled}\n`,
-        );
+        const { test } = hung;
+
+        // say what a hung setup transformed
+        if (test === undefined) {
+            const detail = this.#describeSetup(hung, now);
+            process.stderr.writeSync(
+                `test '${hung.file} > its setup' hung: ${stalled}; ${detail}\n`,
+            );
+        }
+        // say where a hung test's traces are
+        else {
+            const traces = new Trace(process.workingDirectory, test.name).path("*", "otlp.jsonl");
+            process.stderr.writeSync(
+                `test '${hung.file} > ${test.fullName}' hung: ${stalled}; its traces are at '${traces}'\n`,
+            );
+        }
+
+        // end the workers
         await process.run(["pkill", "-KILL", "-P", String(process.id)]);
         process.exit(1);
     }
@@ -223,7 +237,7 @@ interface TestFile {
     /** The file, relative to its project. */
     readonly file: string;
     /** The last test it began, absent during its setup. */
-    readonly test: string | undefined;
+    readonly test: Pick<TestCase, "name" | "fullName"> | undefined;
     /** Its project's hang limit, in milliseconds. */
     readonly limit: number;
     /** When it last made progress. */

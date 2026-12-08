@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import type {} from "@destack/package/import-meta";
 import { OtlpExport, OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryScope } from "@destack/telemetry";
@@ -12,6 +11,7 @@ import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 import { afterAll, afterEach, inject, onTestFinished, TestRunner } from "vitest";
 import { type JsonValue, present } from "@destack/schema";
 import { TEST_TIERS } from "../config/tier.ts";
+import { Trace } from "../config/trace.ts";
 import { TRACE_VARIABLE } from "../config/variable.ts";
 import { testHost } from "../host/index.ts";
 
@@ -20,9 +20,6 @@ export const SEED = 1;
 
 /** The moment a test's own world starts at unless it names another: 2026-10-01T00:00:00Z. */
 export const TEST_START = Date.UTC(2026, 9, 1);
-
-/** The directory below the package a failed test's world writes its trace to. */
-const TRACE_DIRECTORY = ".destack/test/trace";
 
 /** The label a restored world splits its image's seed by. */
 const RESTORE_LABEL = "copy";
@@ -125,6 +122,16 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
     // leave a concurrent test's world to its own disposal, as Vitest's current test may be a neighbour
     else if (current.concurrent !== true) {
         onTestFinished(dispose);
+
+        // trace a failed test with its world's work before the disposal, which a hung world does not finish
+        onTestFinished(async ({ task }) => {
+            if (task.result?.state === "fail") {
+                const { files, process } = testHost();
+                const trace = new Trace(process.workingDirectory, task.name);
+                simulation.logUnfinished();
+                await trace.write(task.meta.worlds?.length ?? 0, otlp(simulation.telemetry), files);
+            }
+        });
     }
 
     return simulation;
@@ -151,10 +158,9 @@ export function reportObjects(list: () => Promise<ObjectReport>): void {
         if (task.result?.state === "fail") {
             const objects = task.meta.objects ?? [];
             const report = await list();
-            const path = await writeTraceFile(
-                `${task.name}-${objects.length}.objects.json`,
-                `${JSON.stringify(report.rows, null, 2)}\n`,
-            );
+            const { files, process } = testHost();
+            const trace = new Trace(process.workingDirectory, task.name);
+            const path = await trace.writeObjects(objects.length, report.rows, files);
             task.meta.objects = [...objects, `${report.text}\nrows: ${path}`];
         }
     });
@@ -183,10 +189,16 @@ async function summarize(
     // describe and trace the world of a failed or traced test
     const { meta } = current;
     const isTraced = isFailed || testHost().process.variables[TRACE_VARIABLE] === "1";
+    const { files, process } = testHost();
+    const index = meta.worlds?.length ?? 0;
     const trace = isTraced
         ? {
               description: await telemetry.describe(),
-              file: await writeTrace(telemetry, current.name, meta.worlds?.length ?? 0),
+              file: await new Trace(process.workingDirectory, current.name).write(
+                  index,
+                  otlp(telemetry),
+                  files,
+              ),
           }
         : null;
 
@@ -201,31 +213,7 @@ async function summarize(
     meta.worlds = [...(meta.worlds ?? []), summary];
 }
 
-/** Write a world's spans and logs as OTLP/JSON lines, answering the file. */
-export async function writeTrace(
-    telemetry: SimulatedTelemetry,
-    test: string,
-    index: number,
-): Promise<string> {
-    // write the spans on the host's clock, which orders them as the world's still clock cannot, then the logs
-    const requests = [OtlpExport.traces(telemetry.hostSpans), OtlpExport.logs(telemetry.logs)];
-
-    return await writeTraceFile(
-        `${test}-${index}.otlp.jsonl`,
-        requests.map((each) => `${JSON.stringify(each.body)}\n`).join(""),
-    );
-}
-
-/** Write a file into the trace directory under a name made safe for paths, returning its path. */
-async function writeTraceFile(name: string, text: string): Promise<string> {
-    // make the file's name safe for paths, inside the trace directory
-    const { files, process } = testHost();
-    const directory = join(process.workingDirectory, TRACE_DIRECTORY);
-    const path = join(directory, name.toLowerCase().replaceAll(/[^a-z0-9.]+/gu, "-"));
-
-    // write it, making the directory first
-    await files.mkdir(directory, { recursive: true });
-    await files.writeTextFile(path, text);
-
-    return path;
+/** Export a world's spans on the host's clock, which orders them, then its logs. */
+export function otlp(telemetry: SimulatedTelemetry): OtlpExport[] {
+    return [OtlpExport.traces(telemetry.hostSpans), OtlpExport.logs(telemetry.logs)];
 }
