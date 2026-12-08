@@ -47,6 +47,8 @@ test("write name URLs", () => {
         serves: [
             local.serves("http://destack.localhost:4100/oauth/oauth2/token"),
             local.serves("http://destack.localhost:4100/@ada/home.git"),
+            local.serves("http://destack.localhost:4100/.npm/universe-1/@ada%2fapp"),
+            local.serves("http://destack.localhost:4100/schemas/destack.json"),
             local.serves("http://destack.localhost:4100/sign-in"),
             local.serves("http://ada.space.localhost:4100/oauth"),
         ],
@@ -63,7 +65,7 @@ test("write name URLs", () => {
             "http://ada.space.localhost:4100",
             "http://ada.space.localhost:4101",
         ],
-        serves: ["issuer", "link", undefined, undefined],
+        serves: ["issuer", "link", "npm", "schema", undefined, undefined],
         json: local,
     });
 });

@@ -62,6 +62,9 @@ const NPM_PATH = "/.npm";
 /** The path of the universe's issuer below its origin, the account's oauth mount. */
 export const OAUTH_PATH = "/oauth";
 
+/** The path of destack.json's JSON Schema below the universe's origin. */
+const SCHEMA_PATH = "/schemas/destack.json";
+
 /** The paths of the universe's pages people sign in, consent and approve devices on. */
 export const UNIVERSE_PAGES = {
     signIn: "/sign-in",
@@ -69,6 +72,9 @@ export const UNIVERSE_PAGES = {
     consent: "/consent",
     verification: "/verification",
 } as const;
+
+/** What a path at the universe's origin addresses. */
+export type UniversePath = "issuer" | "link" | "npm" | "schema" | "package";
 
 /** A link at the universe's origin: an account's app or repository. */
 export type UniverseLink =
@@ -132,13 +138,17 @@ export class UniverseOrigin {
         return `${new URL(origin).origin}${NPM_PATH}/${id}`;
     }
 
-    /** Read what a path addresses below a universe's origin: its issuer, a link or a package. */
-    static path(pathname: string): "issuer" | "link" | "package" | undefined {
+    /** Read what a path addresses below a universe's origin. */
+    static path(pathname: string): UniversePath | undefined {
         // read the issuer's path
         if (pathname === OAUTH_PATH || pathname.startsWith(`${OAUTH_PATH}/`)) {
             return "issuer";
         } else if (UniverseOrigin.link(pathname) !== undefined) {
             return "link";
+        } else if (pathname.startsWith(`${NPM_PATH}/`)) {
+            return "npm";
+        } else if (pathname === SCHEMA_PATH) {
+            return "schema";
         } else if (PackageMount.parse(pathname) !== undefined) {
             return "package";
         }
@@ -194,8 +204,8 @@ export class UniverseOrigin {
         return new URL(this.origin).hostname;
     }
 
-    /** Read what a URL addresses at the universe's origin: its issuer, a link or a package. */
-    serves(url: string): "issuer" | "link" | "package" | undefined {
+    /** Read what a URL addresses at the universe's origin. */
+    serves(url: string): UniversePath | undefined {
         const { origin, pathname } = new URL(url);
 
         return origin === this.origin ? UniverseOrigin.path(pathname) : undefined;
