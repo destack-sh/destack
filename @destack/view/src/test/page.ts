@@ -21,8 +21,16 @@ import {
     type Response,
 } from "playwright";
 import { SCREEN } from "../preview/screen.ts";
-import { type ActionMode, LOG_PARAMETER, STAGE } from "../preview/stage.ts";
+import {
+    type ActionMode,
+    CLOCK_PARAMETER,
+    LOG_PARAMETER,
+    type PageClock,
+    SPANS,
+    STAGE,
+} from "../preview/stage.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
+import { OtlpExport } from "@destack/telemetry/otlp";
 import { PREVIEW_ADDRESS } from "../declare/context.ts";
 import { OpenPath, ViewAddress } from "../declare/address.ts";
 import { View } from "../declare/view.ts";
@@ -226,16 +234,20 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // take the step without a profile outside a profiling run
         const profiler = this.#profiler;
         if (profiler === undefined) {
-            return await this.#act(step);
+            await this.#act(step);
+        }
+        // else profile the step, then save its profile by its place among the steps
+        else {
+            this.#steps += 1;
+            await profiler.send("Profiler.start");
+            await this.#act(step);
+            const { profile } = await profiler.send("Profiler.stop");
+            const name = `step-${String(this.#steps)}.cpuprofile`;
+            await Driver.save(this.#scenario, name, schema.json().parse(profile));
         }
 
-        // profile the step, then save its profile by its place among the steps
-        this.#steps += 1;
-        await profiler.send("Profiler.start");
-        await this.#act(step);
-        const { profile } = await profiler.send("Profiler.stop");
-        const name = `step-${String(this.#steps)}.cpuprofile`;
-        await Driver.save(this.#scenario, name, schema.json().parse(profile));
+        // take the spans the step ended on the page
+        await this.#ingest();
     }
 
     /** Take one step with real input. */
@@ -260,7 +272,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         }
         // let the page's time pass, by the world's clock in a preview and in real time in a space
         else if ("wait" in step) {
-            await (this.#kind === "preview"
+            await (this.#screen.time === "paused"
                 ? this.#screen.page.clock.runFor(step.wait)
                 : this.#screen.page.waitForTimeout(step.wait));
             await this.#screen.settle();
@@ -294,8 +306,18 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         }
     }
 
+    /** Take the spans a page on the real clock ended into the run's telemetry. */
+    async #ingest(): Promise<void> {
+        if (this.#screen.time === "real" && this.#kind === "preview") {
+            const taken = await this.#screen.call(SPANS, "take");
+            this.#simulation.telemetry.ingest(new OtlpExport("traces", taken).spans());
+        }
+    }
+
     /** Read one observation from the page. */
     async observe(observation: Observation): Promise<JsonValue> {
+        await this.#ingest();
+
         return await this.#screen.observe(Observation.parse(this.#bind(observation)));
     }
 
@@ -342,7 +364,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             }),
         );
 
-        // render the scenario at the world's time, logging at the run's level
+        // render the scenario at the world's time, a bench's on the real clock
+        const clock: PageClock = inject("tier") === "bench" ? "real" : "world";
         const level = testHost().process.variables[LOG_LEVEL_VARIABLE];
         const query = new URLSearchParams({
             name: scenario.name,
@@ -351,9 +374,13 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
                 ? {}
                 : { globals: JSON.stringify(scenario.globals) }),
             ...(level === undefined ? {} : { [LOG_PARAMETER]: level }),
+            [CLOCK_PARAMETER]: clock,
         });
         const now = simulation.clock.now();
-        await page.clock.install({ time: now });
+        const time = clock === "real" ? "real" : "paused";
+        if (time === "paused") {
+            await page.clock.install({ time: now });
+        }
 
         // fail at the page's first error or failed script while it loads, naming it
         const { promise: failed, reject: refuse } = Promise.withResolvers<never>();
@@ -390,8 +417,10 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             page.off("response", onResponse);
         }
 
-        // stop the page's time until the scenario pauses
-        await page.clock.pauseAt(now + LOAD_TIME);
+        // stop the page's time until the scenario pauses, a real clock running on
+        if (time === "paused") {
+            await page.clock.pauseAt(now + LOAD_TIME);
+        }
 
         // save the page's start profile
         if (profiler !== undefined) {
@@ -405,7 +434,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             Driver.report(scenario, `profile ${path}`, testHost().clock.now());
         }
 
-        return new BrowserScreen(page, "paused", pointer, errors, loaded);
+        return new BrowserScreen(page, time, pointer, errors, loaded);
     }
 
     /** Open the scenario's view in the space at its universe, its time real. */

@@ -54,7 +54,7 @@ export class BrowserScreen {
     /** The page. */
     readonly page: Page;
     /** How the page's time passes. */
-    readonly #time: ScreenTime;
+    readonly time: ScreenTime;
     /** The mouse, finger or pen the steps point with. */
     readonly #pointer: BrowserPointer;
     /** The errors the page threw or logged since it opened. */
@@ -74,7 +74,7 @@ export class BrowserScreen {
     ) {
         // set the page, how its time passes, the pointer, the errors and the load's answer
         this.page = page;
-        this.#time = time;
+        this.time = time;
         this.#pointer = pointer;
         this.#errors = errors;
         this.#load = load;
@@ -295,7 +295,7 @@ export class BrowserScreen {
     /** Pass a paused page's time until a wait on the page ends, as it passes for a person. */
     async #pass(waiting: Promise<unknown>): Promise<void> {
         // pass time in steps until the wait ends, either way
-        if (this.#time === "paused") {
+        if (this.time === "paused") {
             const { clock } = testHost();
             const ended = waiting.then(
                 () => true,
