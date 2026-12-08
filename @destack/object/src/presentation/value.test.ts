@@ -4,6 +4,7 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { defineObject, field } from "../index.ts";
 import { space } from "../test/space.ts";
+import { TextBlock } from "../sequence/block.ts";
 import { ObjectValue } from "./value.ts";
 
 /** The source locale's rendering. */
@@ -23,6 +24,7 @@ const request = defineObject({
     },
     fields: {
         dueAt: field.time(),
+        note: field.text(),
         data: field.json(schema.object({})),
     },
     access: { permissions: { read: through("scope", "read") } },
@@ -37,4 +39,21 @@ test("read an event's time to the millisecond", () => {
         event: { kind: "time", value: 1_796_329_408_033, precision: "millisecond" },
         field: { kind: "time", value: 1_796_329_408_033, precision: "minute" },
     });
+});
+
+test("read a text's blocks as plain text", () => {
+    // read two paragraphs a line each, and refuse a string where the blocks belong
+    const blocks = ["First", "Second"].map((text, index) => ({
+        key: String(index),
+        type: "paragraph",
+        value: null,
+        spans: [{ text }],
+        blocks: [],
+    }));
+
+    expect([
+        ObjectValue.of(request, "note", blocks, SOURCE),
+        ObjectValue.of(request, "note", [], SOURCE),
+        schema.array(TextBlock).safeParse("First").success,
+    ]).toEqual([{ kind: "text", value: "First\nSecond\n" }, { kind: "text", value: "" }, false]);
 });

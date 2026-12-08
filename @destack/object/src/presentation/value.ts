@@ -4,6 +4,7 @@ import { type Field, type FieldType, StateMachine, type StateStage } from "../fi
 import { type Localization, Message, type NumberFormat } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
 import { Choice } from "./choice.ts";
+import { TextBlock } from "../sequence/block.ts";
 import { EventTime } from "@destack/event";
 
 /** A field's value with what it means for drawing it, by its field's type. */
@@ -132,6 +133,8 @@ export const ObjectValue = {
             return { ...field.choice(chosen, localization), kind, value: chosen };
         } else if (kind === "text" && field.type === "message") {
             return { kind: "text", value: localization.render(Message.parse(value)) };
+        } else if (kind === "text" && field.type === "text") {
+            return { kind: "text", value: TextBlock.plain(schema.array(TextBlock).parse(value)) };
         } else if (kind === "text") {
             return { kind: "text", value: schema.string().parse(value) };
         }
