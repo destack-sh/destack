@@ -13,7 +13,6 @@ import { recordSpanException, TelemetryScope, trace } from "@destack/telemetry";
 import { ValidationError } from "@orpc/contract";
 import {
     DomainError,
-    FamilyError,
     CALL_ERROR_STATUSES,
     Failure,
     type CallErrorCode,
@@ -265,11 +264,7 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
             );
         }
         // pass on refusals, except a host family's
-        else if (
-            failure !== undefined &&
-            failure.code !== "INTERNAL_SERVER_ERROR" &&
-            !(error instanceof FamilyError && error.audience === "host")
-        ) {
+        else if (failure !== undefined && Failure.isForCaller(error)) {
             return failure;
         }
 
