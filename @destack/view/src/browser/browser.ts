@@ -1,6 +1,7 @@
 import { createEffect, createRoot, createSignal, untrack } from "solid-js";
 import { hydrate, render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
+import { Failure } from "@destack/error";
 import type { Environment } from "@destack/environment";
 import type { BrowserCapability, BrowserEnvironment } from "@destack/environment/browser";
 import "../styles/styles.ts";
@@ -93,7 +94,15 @@ class BrowserMount {
             openTabs(
                 context,
                 view,
-                { device, root, session, name, election, request: requested.resolve },
+                {
+                    device,
+                    root,
+                    session,
+                    name,
+                    election,
+                    request: requested.resolve,
+                    consent: (refused) => authorization.request(Failure.of(refused)),
+                },
                 environment,
             ),
         );
@@ -744,6 +753,7 @@ async function openTabs(
         readonly name: string;
         readonly election: DeviceElection;
         readonly request: (request: JsonObject) => void;
+        readonly consent: (refused: unknown) => Promise<boolean>;
     },
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<{
@@ -798,6 +808,7 @@ async function openTabs(
     const base = ChannelReplica.open({
         name,
         election,
+        consent: devices.consent,
         objects: DeviceRole.objects(view.objects, played),
         scope: first,
         caller: context.user,

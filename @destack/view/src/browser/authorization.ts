@@ -77,39 +77,48 @@ export class PageAuthorization {
     static answer(): boolean {
         // tell the opener
         const opener: unknown = window.opener;
-        const isAuthorizing = window.name === AUTHORIZE_WINDOW && opener instanceof Window;
-        if (isAuthorizing) {
+        if (window.name === AUTHORIZE_WINDOW && isWindow(opener)) {
             opener.postMessage({ destack: AUTHORIZE_WINDOW }, "*");
+
+            return true;
         }
 
-        return isAuthorizing;
+        return false;
     }
 
-    /** Send a call, authorizing what its refusal asks in a window and sending it again. */
+    /** Send a call, and again once its person authorized what its refusal asks. */
     async fetch(request: Request): Promise<Response> {
         // send the call, keeping a copy to send again
-        const { network, navigation } = this.#environment;
+        const { network } = this.#environment;
         const authorized = PageAuthorization.authorize(request, this.session);
         const again = authorized.clone();
         const response = await network.fetch(authorized);
         const refusal = response.ok ? undefined : await Failure.read(response.clone());
+        const isLifted = refusal !== undefined && (await this.request(refusal));
+
+        return isLifted ? network.fetch(again) : response;
+    }
+
+    /** Request what lifts a refusal from the page's person, answering whether they gave it. */
+    async request(refusal: Failure): Promise<boolean> {
+        // leave a refusal the person does not lift
+        const { navigation } = this.#environment;
         const current = new URL(navigation.currentEntry.url);
         const back = `${current.pathname}${current.search}`;
-        const url =
-            refusal === undefined ? undefined : PageAuthorization.url(refusal, this.root, back);
+        const url = PageAuthorization.url(refusal, this.root, back);
         if (url === undefined) {
-            return response;
+            return false;
         }
 
-        // request it in a window, else in the page itself, then send the call again once answered
+        // request it in a window, else in the page itself
         const requesting = window.open(url, AUTHORIZE_WINDOW, "popup");
         if (requesting === null) {
             navigation.assign(url);
 
-            return response;
+            return false;
         }
 
-        return (await this.#answered(requesting)) ? network.fetch(again) : response;
+        return this.#answered(requesting);
     }
 
     /** Wait until the authorization's window answers, closing it, or the person closes it. */
@@ -140,4 +149,9 @@ export class PageAuthorization {
 
         return promise;
     }
+}
+
+/** Report whether a value is a window, of this page's realm or another's. */
+function isWindow(value: unknown): value is Window {
+    return typeof value === "object" && value !== null && "postMessage" in value;
 }
