@@ -70,6 +70,7 @@
         "destack/deterministic-handler": "error",
         "destack/error-message-style": "error",
         "destack/exact-optional": "error",
+        "destack/format-declaration": "error",
         "destack/jsdoc-sentence": "error",
         "destack/method-signature-style": "error",
         "destack/no-class-name": "error",
