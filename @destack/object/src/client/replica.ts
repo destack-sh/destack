@@ -1,7 +1,7 @@
 import { Moment } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import { type JsonObject, JsonValue, present } from "@destack/schema";
-import type { Subject } from "@destack/sync";
+import type { ObjectTypeReference, Subject } from "@destack/sync";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
@@ -25,8 +25,8 @@ export interface ObjectReplica<
     readonly $scope: string;
     /** The calling principal. */
     readonly $caller: Subject;
-    /** The object types the replica holds. */
-    readonly $objects: readonly ObjectType[];
+    /** The object types the replica holds, followed as declarations add more. */
+    readonly $objects: Observable<readonly ObjectType[]>;
     /** The environment the replica runs in: its clock, network and randomness. */
     readonly $environment: Environment;
     /** Where the replica's collections read live and call, predictions included. */
@@ -71,6 +71,8 @@ export interface ObjectReplica<
         id: string,
         permission: PermissionOf<Object>,
     ) => Promise<boolean>;
+    /** Hold more object types in the replica's scope, as the scope's home describes them. */
+    readonly $declare: (types: readonly ObjectTypeReference[]) => Promise<void>;
     /** Stop following and close. */
     readonly $close: () => Promise<void>;
 }

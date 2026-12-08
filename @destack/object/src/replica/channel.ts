@@ -94,7 +94,7 @@ const Send = schema.discriminatedUnion("verb", [
         event: schema.json(),
     }),
     schema.object({
-        verb: schema.literal("open"),
+        verb: schema.literal("declare"),
         scope: schema.string(),
         types: schema.array(sync.ObjectTypeReference),
     }),
@@ -274,12 +274,8 @@ const QUERIES_ATTRIBUTE = "destack.channel.queries";
 interface ChannelServed {
     /** The node's remote, for the replica verbs. */
     readonly remote: ObjectRemote;
-    /** The replica of a scope with a package's types. */
-    readonly replicas: (scope: string, packageId?: string) => Promise<DeviceReplica>;
-    /** The replicas of described types, by scope and package. */
-    readonly described: Map<string, Promise<DeviceReplica>>;
-    /** The replicas the node opened for described types. */
-    readonly opens: Set<DeviceReplica>;
+    /** The replica of each scope. */
+    readonly replicas: (scope: string) => Promise<DeviceReplica>;
     /** Each party's followed queries, read again before its write's prediction. */
     readonly follows: Map<string, Set<() => Promise<void>>>;
     /** The parties' open mutations, by identifier. */
@@ -401,11 +397,6 @@ export class ObjectChannel implements ObjectRemote {
         const running = new Map<string, AbortController>();
         const follows = new Map<string, Set<() => Promise<void>>>();
         const mutations = new Map<string, ChannelMutation>();
-        const described = new Map<string, Promise<DeviceReplica>>();
-        const opens = new Set<DeviceReplica>();
-        const replicaOf = (at: string, packageId?: string) =>
-            (packageId === undefined ? undefined : described.get(`${at} ${packageId}`)) ??
-            replicas(at);
         const stop = typed.listen({
             receive: (frame) => {
                 // answer a probe
@@ -421,15 +412,7 @@ export class ObjectChannel implements ObjectRemote {
                                 ObjectChannel.#answer(
                                     typed,
                                     frame,
-                                    {
-                                        remote,
-                                        replicas: replicaOf,
-                                        described,
-                                        opens,
-                                        follows,
-                                        mutations,
-                                        scope,
-                                    },
+                                    { remote, replicas, follows, mutations, scope },
                                     signal,
                                 ),
                             );
@@ -468,11 +451,8 @@ export class ObjectChannel implements ObjectRemote {
             typed.notify({ kind: "stopped" });
             stop();
 
-            // abort the open answers, then close the opened replicas
+            // abort the open answers
             await tasks.close();
-            for (const replica of opens) {
-                await replica.$close();
-            }
         };
     }
 
@@ -514,9 +494,14 @@ export class ObjectChannel implements ObjectRemote {
         return PushResult.parse(answer);
     }
 
-    /** Open a replica of described types at the node. */
-    async open(scope: string, types: readonly sync.ObjectTypeReference[]): Promise<void> {
-        await this.#send({ verb: "open", scope, types: [...types] });
+    /** Hold more object types in a scope's replica at the node, answering their descriptions. */
+    async declare(
+        scope: string,
+        types: readonly sync.ObjectTypeReference[],
+    ): Promise<ObjectDescription[]> {
+        const answer = await this.#send({ verb: "declare", scope, types: [...types] });
+
+        return schema.array(ObjectDescription).parse(answer);
     }
 
     /** Answer a reading call at the node. */
@@ -1154,7 +1139,7 @@ export class ObjectChannel implements ObjectRemote {
         signal: AbortSignal,
     ): Promise<void> {
         const { from: to, id, send } = frame;
-        const { remote, replicas, described, opens, follows, mutations, scope } = served;
+        const { remote, replicas, follows, mutations, scope } = served;
         try {
             // stream the pages, then end
             if (send.verb === "stream") {
@@ -1163,50 +1148,18 @@ export class ObjectChannel implements ObjectRemote {
                 }
                 channel.notify({ kind: "answer", to, id, value: null });
             }
-            // open a replica of described types
-            else if (send.verb === "open") {
-                const opened = replicas(send.scope).then(async (base) => {
-                    // answer with the scope's own replica when it has every type
-                    const own = new Set(
-                        base.$objects.map((object) =>
-                            sync.ObjectTypeReference.key(object.typeReference),
-                        ),
-                    );
-                    const lacking = send.types.filter(
-                        (reference) => !own.has(sync.ObjectTypeReference.key(reference)),
-                    );
-                    if (lacking.length === 0) {
-                        return base;
-                    }
-
-                    // open a replica of the types over the scope's replica
-                    const replica = await base.$open(send.scope, send.types);
-                    opens.add(replica);
-
-                    return replica;
-                });
-                const keys = send.types.map((reference) => `${send.scope} ${reference.packageId}`);
-                for (const key of keys) {
-                    described.set(key, opened);
-                }
-
-                // forget a failed replica
-                await opened.catch((error: unknown) => {
-                    for (const key of keys.filter((each) => described.get(each) === opened)) {
-                        described.delete(key);
-                    }
-                    throw error;
-                });
-                channel.notify({ kind: "answer", to, id, value: null });
+            // hold more types in the scope's replica, answering how they are described
+            else if (send.verb === "declare") {
+                const replica = await replicas(send.scope);
+                await replica.$declare(send.types);
+                const described = replica.$store.types(send.types);
+                channel.notify({ kind: "answer", to, id, value: described });
             }
             // stream a read's values from the scope's node until abandoned
             else if (send.verb === "rows" || send.verb === "results" || send.verb === "search") {
                 const party = follows.get(to) ?? new Set();
                 follows.set(to, party);
-                const replica = await replicas(
-                    send.scope,
-                    send.verb === "search" ? undefined : send.query.package,
-                );
+                const replica = await replicas(send.scope);
                 const following =
                     send.verb === "rows"
                         ? ObjectChannel.#follow(
@@ -1228,7 +1181,7 @@ export class ObjectChannel implements ObjectRemote {
             }
             // send a read's value once, then end
             else if (send.verb === "find" || send.verb === "get" || send.verb === "measure") {
-                const replica = await replicas(send.scope, send.query.package);
+                const replica = await replicas(send.scope);
                 const { object: name, package: packageId, ...query } = send.query;
                 const object = ObjectChannel.#object(replica, packageId, name);
                 const value =
@@ -1242,7 +1195,7 @@ export class ObjectChannel implements ObjectRemote {
             }
             // answer a write's prediction, then its home's answer
             else if (send.verb === "mutate") {
-                const replica = await replicas(send.scope, send.package);
+                const replica = await replicas(send.scope);
                 const object = ObjectChannel.#object(replica, send.package, send.object);
                 const submission = replica.$call(object, send.method, send.input, send.mutation);
                 const predicted = await scope.span(
@@ -1264,7 +1217,7 @@ export class ObjectChannel implements ObjectRemote {
             }
             // answer a read method's value
             else if (send.verb === "ask") {
-                const replica = await replicas(send.scope, send.package);
+                const replica = await replicas(send.scope);
                 const object = ObjectChannel.#object(replica, send.package, send.object);
                 const value = await replica.$ask(object, send.method, send.input);
                 channel.notify({
@@ -1315,7 +1268,7 @@ export class ObjectChannel implements ObjectRemote {
             }
             // read whether the caller has a permission on an object
             else if (send.verb === "check") {
-                const replica = await replicas(send.scope, send.package);
+                const replica = await replicas(send.scope);
                 const object = ObjectChannel.#object(replica, send.package, send.object);
                 const value = await replica.$check(object, send.id, send.permission);
                 channel.notify({ kind: "answer", to, id, value });
@@ -1607,7 +1560,7 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Find a node's object type by package and name, refusing one it lacks. */
     static #object(replica: ObjectReplica, packageId: string, name: string): ObjectType {
-        return ObjectChannel.#type(replica.$objects, packageId, name);
+        return ObjectChannel.#type(replica.$objects.value, packageId, name);
     }
 
     /** Find an object type among some by package and name, refusing one they lack. */

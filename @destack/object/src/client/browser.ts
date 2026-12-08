@@ -1,9 +1,9 @@
 import { ObjectStoreDescription } from "./description.ts";
-import { type JsonObject, schema } from "@destack/schema";
+import { type JsonObject, present, schema } from "@destack/schema";
 import { broadcastChannel } from "@destack/db/channel";
 import { type Environment, waitAborted } from "@destack/environment";
 import type {} from "@destack/environment/browser";
-import { RequestId, type Subject } from "@destack/sync";
+import { ObjectTypeReference, RequestId, type Subject } from "@destack/sync";
 import { ObjectError } from "../error/index.ts";
 import { type MutationContext, Submission } from "./submission.ts";
 import type { SearchOptions, SearchResult } from "./search.ts";
@@ -18,7 +18,8 @@ import type { ActionInputs } from "../declare/variable.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
 import { ObjectChannel } from "../replica/channel.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
-import type { Observable } from "./observable.ts";
+import { Observable } from "./observable.ts";
+import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import type {} from "@destack/package/import-meta";
 
 /** What the device worker tells the tab that started it: it serves, or it failed to open. */
@@ -41,8 +42,8 @@ export class ChannelReplica<
     readonly $scope: string;
     /** The calling principal. */
     readonly $caller: Subject;
-    /** The object types the tab reads and writes. */
-    readonly $objects: readonly ObjectType[];
+    /** The object types the tab reads and writes, followed as declarations add more. */
+    readonly $objects: Observable<readonly ObjectType[]>;
     /** The environment the tab runs in. */
     readonly $environment: Environment;
     /** Where the tab's collections read live at the device and call, predictions included. */
@@ -60,6 +61,10 @@ export class ChannelReplica<
     readonly #base: ChannelReplica | undefined;
     /** Resolve a home's refusal of a write, answering whether to submit it again. */
     readonly #consent: ((refused: unknown) => Promise<boolean>) | undefined;
+    /** The types the page's tabs declared, shared with the base tab. */
+    readonly #pool: ObjectTypePool;
+    /** Settles once the declarations so far are done. */
+    #declaring: Promise<void> = Promise.resolve();
 
     /** Whether the replica's remote answers now, followed through each change. */
     get $connection(): Observable<ObjectConnectionState> {
@@ -91,7 +96,9 @@ export class ChannelReplica<
         this.#base = base;
         this.$scope = options.scope;
         this.$caller = options.caller;
-        this.$objects = Object.values(options.objects);
+        this.$objects = new Observable<readonly ObjectType[]>(Object.values(options.objects));
+        this.#pool =
+            base === undefined ? ObjectTypePool.of(Object.values(options.objects)) : base.#pool;
         this.$environment = options.environment;
         this.$source = {
             ...remote.reads(options.scope),
@@ -101,20 +108,8 @@ export class ChannelReplica<
         };
         this.$undoStack = remote.undoStack(options.scope);
 
-        // open the types the base tab lacks at the device, before any read
-        const lacking = this.$objects.filter(
-            (object) => base?.$objects.some((held) => held.same(object)) === false,
-        );
-        const opened =
-            lacking.length === 0
-                ? Promise.resolve()
-                : remote.open(
-                      options.scope,
-                      this.$objects.map((object) => object.typeReference),
-                  );
-
         // be ready once the device has the scope's access rows, refusing once the election fails
-        const ready = opened.then(() => remote.ready(options.scope));
+        const ready = remote.ready(options.scope);
         this.$ready = Promise.race([ready, options.election.failed]);
         this.$ready.catch(() => {});
 
@@ -154,7 +149,7 @@ export class ChannelReplica<
 
     /** Search the objects of some of the tab's types live at the device. */
     $search(text: string, options: SearchOptions): Subscription<SearchResult> {
-        return this.#remote.search(this.$scope, this.$objects, text, options);
+        return this.#remote.search(this.$scope, this.$objects.value, text, options);
     }
 
     /** Read and call one of the tab's object types, refusing one it does not hold. */
@@ -162,7 +157,7 @@ export class ChannelReplica<
         object: Object,
     ): ObjectCollection<Object, Objects[keyof Objects]> {
         // require a type the tab holds
-        if (!this.$objects.some((type) => type.same(object))) {
+        if (!this.$objects.value.some((type) => type.same(object))) {
             throw new TypeError(`object '${object.name}' unknown to the tab`);
         }
 
@@ -223,7 +218,41 @@ export class ChannelReplica<
 
     /** Describe what the machine serves. */
     async $describe(): Promise<ObjectStoreDescription> {
-        return await ObjectStoreDescription.read(this.#remote, this.$objects);
+        return await ObjectStoreDescription.read(this.#remote, this.$objects.value);
+    }
+
+    /** Hold more object types in the tab's scope, as the device's home describes them. */
+    $declare(types: readonly ObjectTypeReference[]): Promise<void> {
+        // declare after the declarations before, so each type is added once
+        const declaring = this.#declaring.then(async () => await this.#declare(types));
+        this.#declaring = declaring.catch(() => undefined);
+
+        return declaring;
+    }
+
+    /** Hold the given types the tab lacks. */
+    async #declare(types: readonly ObjectTypeReference[]): Promise<void> {
+        // take the types the tab lacks
+        const held = new Set(
+            this.$objects.value.map((object) => ObjectTypeReference.key(object.typeReference)),
+        );
+        const lacking = types.filter((reference) => !held.has(ObjectTypeReference.key(reference)));
+        if (lacking.length === 0) {
+            return;
+        }
+
+        // hold them at the device, then declare them as it describes them
+        const described = await this.#remote.declare(this.$scope, lacking);
+        const pool = this.#pool;
+        pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
+        const declared = lacking.map((reference) => {
+            const key = ObjectTypeReference.key(reference);
+
+            return present(pool.objects.get(key), `the type ${key}`);
+        });
+
+        // tell the tab's readers
+        this.$objects.set([...this.$objects.value, ...declared]);
     }
 
     /** Open another scope's tab over this one's party on the device's channel. */

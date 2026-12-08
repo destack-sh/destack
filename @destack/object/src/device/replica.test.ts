@@ -324,7 +324,7 @@ test("open another scope over a party", async () => {
     expect(names).toEqual(["Travel", "Work"]);
 });
 
-test("read described types through the device", async () => {
+test("declare described types through the device", async () => {
     // open a device and a tab of local drafts
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -361,26 +361,28 @@ test("read described types through the device", async () => {
     const types = await description.types(notesPackage.id);
     const type = present(types["note"], "the described note");
 
-    // open a tab of them over the first, and follow the notes
-    const notes = tab.$at(spaceId, types);
-    await notes.$ready;
-    const followed = present(notes["note"], "the notes").findMany().subscribe();
+    // hold them in the tab twice at once, and follow the notes
+    const references = Object.values(types).map((each) => each.typeReference);
+    await Promise.all([tab.$declare(references), tab.$declare(references)]);
+    const followed = tab.$collection(type).findMany().subscribe();
     await followed.ready;
     const before = await followed.read();
 
     // create a note through its described type
-    await notes.$call(type, "create", { title: "Packing list" });
+    await tab.$call(type, "create", { title: "Packing list" });
     const after = await followed.read();
     await followed.close();
 
-    // list the package's types, and read none first, then the created note
+    // list the package's types and the tab's, and read none first, then the created note
     expect({
         types: Object.keys(types).toSorted(),
+        held: tab.$objects.value.map((each) => each.name).toSorted(),
         isDescribed: type !== note,
         before: before.map((row) => row["title"]),
         after: after.map((row) => row["title"]),
     }).toEqual({
         types: ["edit", "note", "notebook"],
+        held: ["draft", "edit", "note", "notebook"],
         isDescribed: true,
         before: [],
         after: ["Packing list"],

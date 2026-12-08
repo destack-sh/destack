@@ -156,7 +156,9 @@ class Replica<
     /** The local database with the replica and the queued mutations. */
     readonly $database: DatabaseConnection;
     /** The relations between the object types the client replicates, text types among them. */
-    readonly #relations: RelationGraph;
+    #relations: RelationGraph;
+    /** The object types the client replicates, with the text types serving their texts. */
+    readonly $objects: Observable<readonly ObjectType[]>;
     /** Read over the local replica and call the client's methods, for collections and tabs. */
     readonly $source: ObjectSource;
     /** The presentation of read rows' texts, each row and list presented once. */
@@ -168,11 +170,15 @@ class Replica<
     /** The principals whose partitions store the client's local objects: caller and client. */
     readonly #owners: readonly Subject[];
     /** The replica of the scope's durable objects. */
-    readonly $replica: dataflow.Replica;
+    $replica: dataflow.Replica;
     /** The replica of the scope's ephemeral objects, absent when the client has none. */
-    readonly #ephemeral: dataflow.Replica | undefined;
+    #ephemeral: dataflow.Replica | undefined;
     /** The replica of the scope's external objects, absent when the client has none. */
-    readonly #external: dataflow.Replica | undefined;
+    #external: dataflow.Replica | undefined;
+    /** Where each table's rows come from, and the replica of each publication. */
+    #routes: Routes;
+    /** Settles once the declarations so far are done. */
+    #declaring: Promise<void> = Promise.resolve();
     /** The replica of the access rows the caller's checks read along the scope chain. */
     readonly $access: dataflow.Replica;
     /** The node's queued mutations, predicted here and pushed to the remote. */
@@ -253,6 +259,7 @@ class Replica<
             base === undefined || base.#options.objects !== options.objects
                 ? Replica.#related(Object.values(options.objects))
                 : base.#relations;
+        this.$objects = new Observable(this.#relations.objects);
         this.$scope = options.scope;
         this.$caller = options.caller;
         this.#owners = [options.caller, ...(options.device === undefined ? [] : [options.device])];
@@ -291,21 +298,10 @@ class Replica<
         };
 
         // read the store's replicas of the scope: durable, ephemeral and external objects
-        this.$replica = new dataflow.Replica({
-            name: Shape.replicaName(QUERIES_PUBLICATION),
-            scope: options.scope,
-            tables: this.#tables(QUERIES_PUBLICATION),
-        });
-        this.#ephemeral = Replica.#separateReplica(
-            EPHEMERAL_PUBLICATION,
-            options.scope,
-            this.#tables(EPHEMERAL_PUBLICATION),
-        );
-        this.#external = Replica.#separateReplica(
-            EXTERNAL_PUBLICATION,
-            options.scope,
-            this.#tables(EXTERNAL_PUBLICATION),
-        );
+        this.$replica = this.#replicate();
+        this.#ephemeral = this.#replicateSeparately(EPHEMERAL_PUBLICATION);
+        this.#external = this.#replicateSeparately(EXTERNAL_PUBLICATION);
+        this.#routes = this.#route();
 
         // read the caller's access rows the store follows, and decide its checks over the replicas
         this.$access = this.$store.accessReplica(options.scope);
@@ -313,9 +309,9 @@ class Replica<
         // read every replica and the local objects through one local feed
         this.#local = new dataflow.Feed(
             options.database,
-            [...this.$objects.map((object) => object.table), sync.replicaResult],
+            [...this.$objects.value.map((object) => object.table), sync.replicaResult],
             {
-                upstream: this.#upstream(this.$objects),
+                upstream: this.#upstream(),
             },
         );
 
@@ -331,7 +327,7 @@ class Replica<
         const { branch, storage, refresh, publisher } = options;
 
         return new ObjectStore({
-            servers: Replica.#servers(this.$objects, this.#follows, {
+            servers: Replica.#servers(this.$objects.value, this.#follows, {
                 isLocalServed: !this.#isLocalFollowed,
             }),
             principal: options.caller,
@@ -340,7 +336,7 @@ class Replica<
                 database: options.database,
                 environment: options.environment,
             }),
-            origin: { package: nth(this.$objects, 0).package },
+            origin: { package: nth(this.$objects.value, 0).package },
             chain: async () => undefined,
             remote: options.remote,
             ...(publisher === undefined
@@ -404,7 +400,7 @@ class Replica<
 
     /** The types whose live queries the client follows from its node. */
     get #follows(): readonly ObjectType[] {
-        return this.$objects.filter((object) => this.#isFollowed(object));
+        return this.$objects.value.filter((object) => this.#isFollowed(object));
     }
 
     /** Report whether the client follows a type's live queries from its node. */
@@ -414,7 +410,7 @@ class Replica<
 
     /** List the tables of the client's objects a publication replicates to it. */
     #tables(publication: ObjectPublication): Table[] {
-        return this.$objects
+        return this.$objects.value
             .filter((object) => this.#origin(object) === publication)
             .map((object) => object.table);
     }
@@ -424,31 +420,12 @@ class Replica<
         return object.storage === "local" ? LOCAL_ORIGIN : object.publication;
     }
 
-    /** Measure each query through the replica with its root. */
-    #upstream(objects: readonly ObjectType[]): dataflow.Upstream {
-        // map tables to origins, and publications to their replicas
-        const origins = new Map(objects.map((object) => [object.table, this.#origin(object)]));
-        const upstreams = new Map<ObjectPublication, dataflow.Upstream>([
-            [QUERIES_PUBLICATION, this.$replica.upstream(this.$database, this.$prediction)],
-            ...(this.#ephemeral === undefined
-                ? []
-                : [
-                      [
-                          EPHEMERAL_PUBLICATION,
-                          this.#ephemeral.upstream(this.$database, undefined),
-                      ] as const,
-                  ]),
-            ...(this.#external === undefined
-                ? []
-                : [
-                      [
-                          EXTERNAL_PUBLICATION,
-                          this.#external.upstream(this.$database, undefined),
-                      ] as const,
-                  ]),
-        ]);
+    /** Measure each query through the replica with its root, by the client's routes now. */
+    #upstream(): dataflow.Upstream {
+        // read a root's publication's replica, refusing one without
         const readSource = (node: sync.Node) => {
-            // measure a root's query through its publication's replica, refusing one without
+            // take the root's origin and its publication's replica
+            const { origins, upstreams } = this.#routes;
             const origin = origins.get(Replica.#rootOf(node).table);
             const upstream =
                 origin === undefined || origin === LOCAL_ORIGIN ? undefined : upstreams.get(origin);
@@ -460,16 +437,20 @@ class Replica<
 
             return upstream;
         };
+        const routes = () => this.#routes;
 
         return {
-            watches: [...upstreams.values()].flatMap((upstream) => upstream.watches),
+            get watches() {
+                return [...routes().upstreams.values()].flatMap((upstream) => upstream.watches);
+            },
             groups: (node) => readSource(node).groups(node),
             group: (change) =>
-                [...upstreams.values()]
+                [...this.#routes.upstreams.values()]
                     .map((upstream) => upstream.group(change))
                     .find((group) => group !== undefined),
             isMeasured: (node) => {
                 // measure here every node of local objects, and at the source only nodes within the root's origin
+                const { origins } = this.#routes;
                 const origin = origins.get(Replica.#rootOf(node).table);
                 if (origin === LOCAL_ORIGIN) {
                     return false;
@@ -483,6 +464,48 @@ class Replica<
                 return true;
             },
         };
+    }
+
+    /** Read where each table's rows come from, and the replica of each publication. */
+    #route(): Routes {
+        // map tables to origins
+        const origins = new Map(
+            this.$objects.value.map((object) => [object.table, this.#origin(object)] as const),
+        );
+
+        // map publications to their replicas
+        const separate = [
+            [EPHEMERAL_PUBLICATION, this.#ephemeral],
+            [EXTERNAL_PUBLICATION, this.#external],
+        ] as const;
+        const upstreams = new Map<ObjectPublication, dataflow.Upstream>([
+            [QUERIES_PUBLICATION, this.$replica.upstream(this.$database, this.$prediction)],
+            ...separate.flatMap(([publication, replica]) =>
+                replica === undefined
+                    ? []
+                    : [[publication, replica.upstream(this.$database, undefined)] as const],
+            ),
+        ]);
+
+        return { origins, upstreams };
+    }
+
+    /** Replicate the tables of the client's durable objects. */
+    #replicate(): dataflow.Replica {
+        return new dataflow.Replica({
+            name: Shape.replicaName(QUERIES_PUBLICATION),
+            scope: this.$scope,
+            tables: this.#tables(QUERIES_PUBLICATION),
+        });
+    }
+
+    /** Replicate a publication's tables in a separate replica, absent for no tables. */
+    #replicateSeparately(publication: ObjectPublication): dataflow.Replica | undefined {
+        const tables = this.#tables(publication);
+
+        return tables.length === 0
+            ? undefined
+            : new dataflow.Replica({ name: publication, scope: this.$scope, tables });
     }
 
     /** Create the local tables and replicate one scope's objects in the database. */
@@ -520,48 +543,68 @@ class Replica<
         return Replica.#collected(client);
     }
 
-    /** Open a scope's client of types its home describes. */
-    async $open(scope: string, types: readonly sync.ObjectTypeReference[]): Promise<DeviceReplica> {
-        // declare the types the scope's home describes
+    /** Replicate more object types in the client's scope, as the scope's home describes them. */
+    $declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
+        // declare after the declarations before, so each type is added once
+        const declaring = this.#declaring.then(async () => await this.#declare(types));
+        this.#declaring = declaring.catch(() => undefined);
+
+        return declaring;
+    }
+
+    /** Replicate the given types the client lacks. */
+    async #declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
+        // take the types the client lacks
+        const held = new Set(
+            this.$objects.value.map((object) => sync.ObjectTypeReference.key(object.typeReference)),
+        );
+        const lacking = types.filter(
+            (reference) => !held.has(sync.ObjectTypeReference.key(reference)),
+        );
+        if (lacking.length === 0) {
+            return;
+        }
+
+        // declare those the store's clients lack, as the scope's home describes them
         const base = this.#base ?? this;
-        const { publisher, remote } = base.#options;
-        const home = publisher?.(scope) ?? remote;
         const pool = base.#pool;
-        const described = await home.types(types, this.#closing.signal);
+        const described = await this.#remote.types(lacking, this.#closing.signal);
         pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
-        const objects = Object.fromEntries(
-            types.map((reference) => {
-                const key = sync.ObjectTypeReference.key(reference);
+        const declared = lacking.map((reference) => {
+            const key = sync.ObjectTypeReference.key(reference);
 
-                return [key, present(pool.objects.get(key), `the type ${key}`)];
-            }),
-        );
+            return present(pool.objects.get(key), `the type ${key}`);
+        });
 
-        // add the types the store's clients lack
-        const added = Object.values(objects).filter(
-            (object) => !base.#types.some((type) => type.same(object)),
-        );
-        base.#types = [...base.#types, ...added];
+        // create the tables of those the store lacks, then serve and follow them in the store
+        const added = declared.filter((object) => !base.#types.some((type) => type.same(object)));
+        if (added.length > 0) {
+            base.#types = [...base.#types, ...added];
+            const served = Object.fromEntries(
+                base.#types.map(
+                    (object) =>
+                        [sync.ObjectTypeReference.key(object.typeReference), object] as const,
+                ),
+            );
+            await Replica.migrate(this.$database, served);
+            const follows = base.#types.filter((object) => base.#isFollowed(object));
+            base.$store.apply(
+                Replica.#servers(base.#types, follows, { isLocalServed: !base.#isLocalFollowed }),
+                [],
+            );
+        }
 
-        // create their tables, then serve and follow them in the store
-        const served = Object.fromEntries(
-            base.#types.map((object) => [
-                sync.ObjectTypeReference.key(object.typeReference),
-                object,
-            ]),
-        );
-        await Replica.migrate(this.$database, served);
-        const follows = base.#types.filter((object) => base.#isFollowed(object));
-        base.$store.apply(
-            Replica.#servers(base.#types, follows, { isLocalServed: !base.#isLocalFollowed }),
-            [],
-        );
+        // relate, replicate and feed the declared types beside the client's own
+        this.#relations = Replica.#related([...this.$objects.value, ...declared]);
+        this.$replica = this.#replicate();
+        this.#ephemeral = this.#replicateSeparately(EPHEMERAL_PUBLICATION);
+        this.#external = this.#replicateSeparately(EXTERNAL_PUBLICATION);
+        this.#routes = this.#route();
+        this.#local.declare(declared.map((object) => object.table));
 
-        // open the scope's client of the types
-        const client = new Replica({ ...base.#options, objects, scope, remote: home }, base);
-        await client.#followAccess();
-
-        return client;
+        // tell the client's readers
+        this.$objects.set(this.#relations.objects);
+        await this.#followAccess();
     }
 
     /** Read a client as holding a collection per object type, which its constructor defined. */
@@ -574,7 +617,7 @@ class Replica<
 
     /** Follow the scope's access rows, a shape of no queries, when the client replicates any. */
     async #followAccess(): Promise<void> {
-        if (this.$objects.some((type) => type.storage !== "local")) {
+        if (this.$objects.value.some((type) => type.storage !== "local")) {
             await this.$store.follow(CLIENT_FOLLOWER, [{ scope: this.$scope, queries: [] }]);
         }
     }
@@ -613,7 +656,6 @@ class Replica<
         return client;
     }
 
-    /** Write a branch's rows from the client's replica over its other rows. */
     /** What the replicas show over their homes' rows: queued mutations and the branch. */
     get $prediction(): dataflow.Prediction {
         return this.#outbox.prediction;
@@ -622,11 +664,6 @@ class Replica<
     /** The writer of the client's ephemeral objects: its store's. */
     get $writerId(): string {
         return this.$store.writerId;
-    }
-
-    /** The object types the client replicates, with the text types serving their texts. */
-    get $objects(): readonly ObjectType[] {
-        return this.#relations.objects;
     }
 
     /** The clock the client reads time at, its environment's. */
@@ -916,7 +953,7 @@ class Replica<
         const types = this.#requireBranch();
 
         return this.#followBranch(types.change, branch, () =>
-            new Branch(types, this.$database.snapshot(), branch).changes(this.$objects),
+            new Branch(types, this.$database.snapshot(), branch).changes(this.$objects.value),
         );
     }
 
@@ -1084,7 +1121,7 @@ class Replica<
         object: Object,
     ): ObjectCollection<Object, Objects[keyof Objects]> {
         // require a type the client holds
-        if (!this.$objects.some((type) => type.same(object))) {
+        if (!this.$objects.value.some((type) => type.same(object))) {
             throw new TypeError(`object '${object.name}' unknown to the client`);
         }
 
@@ -1313,7 +1350,7 @@ class Replica<
         query: Omit<ObjectQueryInput, "object" | "package">,
     ): { readonly split: StorageQuery; readonly compiled: sync.Query } {
         // refuse a type the client lacks
-        if (!this.$objects.some((type) => type.same(object))) {
+        if (!this.$objects.value.some((type) => type.same(object))) {
             throw new TypeError(`object '${object.name}' unknown to the client`);
         }
 
@@ -1332,7 +1369,11 @@ class Replica<
     async #present(name: string, query: sync.Query): Promise<readonly Item[]> {
         // time the read
         const started = this.$environment.telemetry.monotonic.now();
-        const items = this.#presenter.present(await this.#items(name, query), query, this.$objects);
+        const items = this.#presenter.present(
+            await this.#items(name, query),
+            query,
+            this.$objects.value,
+        );
         const seconds = (this.$environment.telemetry.monotonic.now() - started) / MILLISECONDS;
         this.#reads.record(seconds);
 
@@ -1487,7 +1528,7 @@ class Replica<
 
     /** Settle once the replica has the caller's access rows, or at once for local types. */
     get $ready(): Promise<void> {
-        const isReplicating = this.$objects.some((type) => type.storage !== "local");
+        const isReplicating = this.$objects.value.some((type) => type.storage !== "local");
 
         return isReplicating ? this.#access() : Promise.resolve();
     }
@@ -1496,7 +1537,7 @@ class Replica<
     async $inspect(): Promise<ClientInspection> {
         // count rows per object type
         const rows: Record<string, number> = {};
-        for (const object of this.$objects) {
+        for (const object of this.$objects.value) {
             const [counted] = await this.$database.select({ rows: count() }).from(object.table);
             rows[object.name] = present(counted, `the count of ${object.name} rows`).rows;
         }
@@ -1613,7 +1654,7 @@ class Replica<
             this.#local.watch(name, read, stop),
         );
         for await (const items of watched) {
-            yield this.#presenter.present(items, query, this.$objects);
+            yield this.#presenter.present(items, query, this.$objects.value);
         }
     }
 
@@ -1678,7 +1719,7 @@ class Replica<
     /** Widen a durable query to every scope of its type the replica last read. */
     async #read(query: sync.Query): Promise<sync.Query> {
         // keep queries of every scope, and of types that are not durable
-        const object = this.$objects.find((type) => type.table === query.table);
+        const object = this.$objects.value.find((type) => type.table === query.table);
         if (object?.storage !== "durable" || query.scopes === "every") {
             return query;
         }
@@ -1855,7 +1896,7 @@ class Replica<
         const replicated = named.then(async () => {
             if (isFollowed) {
                 await this.$database.log.waitUntil(
-                    () => Shape.isSynced(this.$database, shape, this.$objects),
+                    () => Shape.isSynced(this.$database, shape, this.$objects.value),
                     signal,
                 );
             }
@@ -2199,7 +2240,7 @@ class Replica<
         readonly name: string;
         readonly method: Method;
     } {
-        const object = ObjectType.find(this.$objects, call);
+        const object = ObjectType.find(this.$objects.value, call);
         if (!object) {
             throw new TypeError(`the client has no object ${call.type.type}`);
         }
@@ -2226,7 +2267,7 @@ class Replica<
     /** Compile one object query of the scope its objects live in here. */
     #compile(query: ObjectQueryInput): sync.Query {
         // compile in the scope of the query's object type
-        const object = this.$objects.find(
+        const object = this.$objects.value.find(
             (type) => type.name === query.object && type.package.id === query.package,
         );
         const chain = [this.#readScope(present(object, `the client's object ${query.object}`))];
@@ -2238,7 +2279,7 @@ class Replica<
     /** List an object type's routed methods of one mutability, refusing a type the client lacks. */
     #routed(object: ObjectType, mutates: boolean): Readonly<Record<string, Method>> {
         // require a known object type
-        if (!this.$objects.some((type) => type.same(object))) {
+        if (!this.$objects.value.some((type) => type.same(object))) {
             throw new TypeError(`object '${object.name}' unknown to the client`);
         }
 
@@ -2247,15 +2288,6 @@ class Replica<
                 ([, method]) => method.mutates === mutates && Method.isRouted(method),
             ),
         );
-    }
-
-    /** Replicate some tables in a separate replica, absent for no tables. */
-    static #separateReplica(
-        name: string,
-        scope: string,
-        tables: readonly Table[],
-    ): dataflow.Replica | undefined {
-        return tables.length === 0 ? undefined : new dataflow.Replica({ name, scope, tables });
     }
 
     /** Read the distinct keys of a lookup's parent rows, in their JSON form, sorted. */
@@ -2376,6 +2408,14 @@ class FollowRefusal {
             throw this.#refused.error;
         }
     }
+}
+
+/** Where a client's tables' rows come from, and the replica of each publication. */
+interface Routes {
+    /** The origin of each table's rows: the device for local objects, else their publication. */
+    readonly origins: ReadonlyMap<Table, ObjectPublication | typeof LOCAL_ORIGIN>;
+    /** The replica of each publication the client replicates. */
+    readonly upstreams: ReadonlyMap<ObjectPublication, dataflow.Upstream>;
 }
 
 /** A run's result as its queued mutation holds it, and whether it composed into the latest one. */
