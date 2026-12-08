@@ -113,6 +113,15 @@ export async function openNotes(loginId: Identifier<"login">) {
 }
 ```
 
+#### Formats
+
+A machine writes two files in its directory, and a `destack` command or a machine of another release reads them by their [format](../schema#format).
+
+| Format                     | Declared as       | What it covers                                       | What another number does                                        |
+| -------------------------- | ----------------- | ---------------------------------------------------- | --------------------------------------------------------------- |
+| `destack.machine.endpoint` | `ENDPOINT_FORMAT` | `machine.json`, the loopback endpoint of the process | the reader refuses with `the local machine endpoint is invalid` |
+| `destack.machine.device`   | `DEVICE_FORMAT`   | `device.json`, the identity of the device            | the reader refuses with `device identity is invalid`            |
+
 ### Checkouts
 
 `checkout.create` registers a working tree at its root once, and `checkout.push` commits it as it is to `refs/checkouts/<id>`.

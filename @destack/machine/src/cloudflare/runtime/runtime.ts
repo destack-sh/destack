@@ -368,7 +368,7 @@ export class WorkerdRuntime implements Runtime {
                 }),
             )
             .then(async (response) => {
-                await WorkerdRuntime.#requireAnswer(
+                await WorkerdRuntime.#requireReady(
                     response,
                     `start partition ${partition} of ${spec.instanceId}`,
                 );
@@ -417,13 +417,13 @@ export class WorkerdRuntime implements Runtime {
                 body: JSON.stringify(body),
             }),
         );
-        await WorkerdRuntime.#requireAnswer(response, `start ${spec.instanceId}`);
+        await WorkerdRuntime.#requireReady(response, `start ${spec.instanceId}`);
 
         return running;
     }
 
     /** Read an object's answer to the end, refusing a failed one. */
-    static async #requireAnswer(response: Response, action: string): Promise<void> {
+    static async #requireAnswer(response: Response, action: string): Promise<string> {
         const text = await response.text();
         if (!response.ok) {
             throw MachineError.of(
@@ -431,5 +431,13 @@ export class WorkerdRuntime implements Runtime {
                 `could not run '${action}': ${response.status} '${text}'`,
             );
         }
+
+        return text;
+    }
+
+    /** Read a runner's answer to a start, refusing a failed one and an unsupported runner. */
+    static async #requireReady(response: Response, action: string): Promise<void> {
+        const text = await WorkerdRuntime.#requireAnswer(response, action);
+        WorkloadRequest.requireReady(JSON.parse(text));
     }
 }

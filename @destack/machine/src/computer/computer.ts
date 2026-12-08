@@ -76,7 +76,7 @@ import {
 import { ComputerServer } from "./server/index.ts";
 import { LocalSpaceStorage } from "./storage.ts";
 import { computer, type MachineEnrollment, signIn } from "./device/object/index.ts";
-import { MachineProcess, LOCK_FILE, UniverseHome } from "./process/index.ts";
+import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, UniverseHome } from "./process/index.ts";
 import { Builder } from "./build.ts";
 import { Runner } from "./runner.ts";
 import { BUILD_COMPILE } from "../installation/compile.ts";
@@ -1216,6 +1216,7 @@ export class Computer implements AsyncDisposable {
                 // publish it to local clients
                 const listening = Number(address.port);
                 await machineProcess.publish(cleanup, {
+                    format: ENDPOINT_FORMAT.tag,
                     port: listening,
                     token: started.authenticator.token,
                     machine: started.machine.id,

@@ -1,7 +1,7 @@
 import type { SelectRecord } from "@destack/db";
 import { join } from "node:path";
 import type { PackageId } from "@destack/package";
-import { schema } from "@destack/schema";
+import { Format, schema } from "@destack/schema";
 import { type Package, PackageMount } from "@destack/object";
 import { Health, type HealthState } from "@destack/object/server";
 import { PARTITION_PARAMETER } from "@destack/object/workload/start";
@@ -17,6 +17,12 @@ import { MachineError } from "../../error/index.ts";
 import { Failure } from "@destack/error";
 import type { computer } from "../device/object/index.ts";
 
+/** The format of the file a running machine publishes its endpoint in. */
+export const ENDPOINT_FORMAT = new Format("@destack/machine", "endpoint", {
+    current: 1,
+    oldest: 1,
+});
+
 /** The file a running machine publishes its endpoint in, within its directory. */
 export const ENDPOINT_FILE = "machine.json";
 
@@ -28,6 +34,8 @@ export const LOCK_FILE = "machine.lock";
 
 /** The authenticated loopback endpoint one machine process publishes. */
 export const LoopbackEndpoint = schema.object({
+    /** The file's format. */
+    format: ENDPOINT_FORMAT.field(),
     /** The IPv4 loopback port the machine mounts its packages at. */
     port: schema.number().int().min(1).max(65535),
     /** The owner's credential, replaced after each restart. */
@@ -86,18 +94,23 @@ export class Loopback {
             throw cause;
         }
 
-        // report corrupt discovery separately from a stopped machine
+        // read the endpoint, or why the file states none this code reads
+        let detail: string;
         try {
-            return LoopbackEndpoint.parse(JSON.parse(text));
-        } catch (cause) {
-            throw MachineError.of(
-                "ENDPOINT_INVALID",
-                "the local machine endpoint is invalid: not a loopback endpoint",
-                {
-                    cause,
-                },
-            );
+            const endpoint = LoopbackEndpoint.safeParse(JSON.parse(text));
+            if (endpoint.success) {
+                return endpoint.data;
+            }
+            detail = endpoint.error.issues.map((issue) => issue.message).join(", ");
+        } catch {
+            detail = "not JSON";
         }
+
+        // report corrupt discovery and another format separately from a stopped machine
+        throw MachineError.of(
+            "ENDPOINT_INVALID",
+            `the local machine endpoint is invalid: ${detail}`,
+        );
     }
 
     /** Create a client of a package the machine mounts on loopback, as its owner. */

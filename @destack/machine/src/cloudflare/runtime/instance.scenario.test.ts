@@ -4,7 +4,7 @@ import { MemoryBuild } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { PackageMount } from "@destack/object";
 import { WorkloadPath } from "@destack/package";
-import type { WorkloadStart } from "@destack/object/workload";
+import { WORKLOAD_FORMAT, type WorkloadStart } from "@destack/object/workload";
 import { testSimulation } from "@destack/object/test";
 import { testHost } from "@destack/test/host";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -81,6 +81,7 @@ async function startEcho(
     // describe the start of the echo package's build
     const { crypto } = testSimulation().environment("machine");
     const workload: WorkloadStart = {
+        format: WORKLOAD_FORMAT.tag,
         development: null,
         instance: schema
             .identifier("instance")

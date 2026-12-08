@@ -20,9 +20,13 @@ import type { Deriver } from "@destack/identity";
 import {
     InstallationRoot,
     type WorkloadStart,
+    WORKLOAD_FORMAT,
+    WorkloadReady,
+    WorkloadRefusal,
     type WorkloadTelemetry,
 } from "@destack/object/workload";
 import { InstallationError } from "@destack/installation/error";
+import { MachineError } from "../error/index.ts";
 
 /** The bytes of an instance's or a call's secret: 256 bits, beyond guessing. */
 export const SECRET_BYTES = 32;
@@ -221,6 +225,7 @@ export const InstanceSpec = {
         const secret = options.random.bytes(SECRET_BYTES).toHex();
 
         return {
+            format: WORKLOAD_FORMAT.tag,
             instance: spec.instanceId,
             scope: spec.scope,
             installation: spec.installationId,
@@ -274,6 +279,19 @@ export const InstanceSpec = {
 
 /** The requests a runtime forwards to an instance's workload at its origin. */
 export const WorkloadRequest = {
+    /** Read a runner's answer to a start, refusing a format either side does not read. */
+    requireReady(answer: unknown): void {
+        // read the runner's refusal of the start, else the host's refusal of its ready line
+        const refused = WorkloadRefusal.safeParse(answer);
+        const ready = WorkloadReady.safeParse(answer);
+        const detail = refused.success
+            ? refused.data.refusal
+            : ready.error?.issues.map((issue) => issue.message).join(", ");
+        if (detail !== undefined) {
+            throw MachineError.of("RUNNER_UNSUPPORTED", `runner is not supported: ${detail}`);
+        }
+    },
+
     /** Forward a request at its path below the workload's origin. */
     forward(
         origin: string,

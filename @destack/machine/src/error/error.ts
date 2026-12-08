@@ -29,6 +29,7 @@ const machineError = defineErrorFamily({
         VIEW_NOT_FOUND: {},
 
         // invalid
+        DEVICE_INVALID: {},
         ENDPOINT_INVALID: {},
         MACHINE_INVALID: {},
         METRIC_INVALID: {},
@@ -92,6 +93,7 @@ const machineError = defineErrorFamily({
 
         // unsupported
         METHOD_UNSUPPORTED: {},
+        RUNNER_UNSUPPORTED: {},
         RUNTIME_UNSUPPORTED: {},
         SOCKETS_UNSUPPORTED: {},
 

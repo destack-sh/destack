@@ -81,7 +81,7 @@ import {
 } from "@destack/view/declare";
 import { DeviceReplica } from "@destack/object/device";
 import { PackageVersion, PackageId } from "@destack/package";
-import { Identifier, nth, Ordinal, present, schema } from "@destack/schema";
+import { Format, Identifier, nth, Ordinal, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import type { Setting } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
@@ -119,11 +119,18 @@ export type MachineStatus =
     | { readonly kind: "stopped" }
     | { readonly kind: "running"; readonly computer: SelectRecord<typeof computer.table> };
 
-/** A device's identity, as its identity file names it. */
-const DeviceIdentity = schema.object({
+/** The format of a device's identity file. */
+export const DEVICE_FORMAT = new Format("@destack/machine", "device", { current: 1, oldest: 1 });
+
+/** A device's identity, as its identity file states it. */
+export const DeviceIdentity = schema.object({
+    /** The file's format. */
+    format: DEVICE_FORMAT.field(),
     /** The device's identifier, the principal its local objects partition by. */
     id: schema.identifier("device"),
 });
+/** A device's identity. */
+export type DeviceIdentity = schema.Infer<typeof DeviceIdentity>;
 
 /** What a device runs with. */
 export interface DeviceOptions {
@@ -204,9 +211,15 @@ export class Device<
     ): Promise<Device<NativeClient>> {
         // name the device once
         const identity = join(options.home, IDENTITY_FILE);
-        const created = JSON.stringify({ id: Identifier.create("device", options.environment) });
+        const created: DeviceIdentity = {
+            format: DEVICE_FORMAT.tag,
+            id: Identifier.create("device", options.environment),
+        };
         await options.environment.files
-            .writeTextFile(identity, created, { createNew: true, mode: IDENTITY_MODE })
+            .writeTextFile(identity, JSON.stringify(created), {
+                createNew: true,
+                mode: IDENTITY_MODE,
+            })
             .catch((error: unknown) => {
                 if (!FileSystemError.is(error, "FILE_EXISTS")) {
                     throw error;
@@ -336,7 +349,14 @@ export class Device<
                     { cause: error },
                 );
             });
-        const { id } = DeviceIdentity.parse(JSON.parse(text));
+
+        // refuse an identity in another shape or format
+        const identity = DeviceIdentity.safeParse(JSON.parse(text));
+        if (!identity.success) {
+            const detail = identity.error.issues.map((issue) => issue.message).join(", ");
+            throw MachineError.of("DEVICE_INVALID", `device identity is invalid: ${detail}`);
+        }
+        const { id } = identity.data;
 
         // open the shared file below the device's directory, talking to its other processes on its channel
         const file = new URL(DATABASE_FILE, pathToFileURL(`${home}/`)).href;

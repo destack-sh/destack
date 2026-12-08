@@ -47,7 +47,12 @@ import type { MachineEnrollment } from "../device/object/index.ts";
 import machinePackage from "../../package.ts";
 import type { LocalBuildStoreOptions } from "@destack/build";
 import { Computer, type ComputerOptions, MACHINE_KEYS } from "../computer.ts";
-import { LoopbackEndpoint, ENDPOINT_FILE, ENDPOINT_MODE } from "../process/index.ts";
+import {
+    LoopbackEndpoint,
+    ENDPOINT_FILE,
+    ENDPOINT_FORMAT,
+    ENDPOINT_MODE,
+} from "../process/index.ts";
 import { BuildStore } from "@destack/build/store";
 import { TestDistribution, type TestPublisher } from "./distribution.ts";
 import { Toolchain } from "@destack/check/toolchain";
@@ -613,6 +618,7 @@ export class TestComputer implements AsyncDisposable {
 
         // publish where local clients call the computer, as its process does
         const published: LoopbackEndpoint = {
+            format: ENDPOINT_FORMAT.tag,
             port,
             token: computer.authenticator.token,
             machine: computer.machine.id,

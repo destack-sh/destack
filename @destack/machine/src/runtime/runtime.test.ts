@@ -4,7 +4,8 @@ import { ResourceId } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { testKeys, testSimulation } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
-import { InstanceRegistry, InstanceSpec } from "./runtime.ts";
+import { WORKLOAD_FORMAT } from "@destack/object/workload";
+import { InstanceRegistry, InstanceSpec, WorkloadRequest } from "./runtime.ts";
 
 /** The image of the instance's build, which the test never reads. */
 const IMAGE = Digest.parse("1".repeat(64));
@@ -203,5 +204,26 @@ test("bind own resources by name", async () => {
             "RESOURCE_BLOCKED",
             `cannot bind resource '${database.id}': does not bind a resource of '${notes.name}'`,
         ],
+    ]);
+});
+
+test("refuse a runner in a later format, and a runner that refuses the start", async () => {
+    // answer a start as a later runner does, then as a runner refusing the host's format does
+    const range = `this reads 'destack.object.workload/${WORKLOAD_FORMAT.oldest}' to '${WORKLOAD_FORMAT.tag}'`;
+    const later = `destack.object.workload/${WORKLOAD_FORMAT.current + 1}`;
+    const earlier = `format '${WORKLOAD_FORMAT.tag}' is not supported: this reads '${later}' to '${later}'`;
+    const answers = [{ format: later }, { refusal: earlier }];
+    const refused = await Promise.all(
+        answers.map((answer) => refusal((async () => WorkloadRequest.requireReady(answer))())),
+    );
+
+    // expect each refusal to state the format and the range of the side that refuses
+    expect(refused).toEqual([
+        [
+            "NOT_IMPLEMENTED",
+            "RUNNER_UNSUPPORTED",
+            `runner is not supported: format '${later}' is not supported: ${range}`,
+        ],
+        ["NOT_IMPLEMENTED", "RUNNER_UNSUPPORTED", `runner is not supported: ${earlier}`],
     ]);
 });

@@ -13,7 +13,6 @@ import type { Deriver } from "@destack/identity";
 import {
     PARTITION_HEADER,
     WORKLOAD_EXPORT,
-    WorkloadReady,
     type WorkloadStart,
     type WorkloadTelemetry,
 } from "@destack/object/workload";
@@ -801,7 +800,7 @@ export class BunRuntime implements Runtime {
                 );
             }
 
-            WorkloadReady.parse(JSON.parse(first));
+            WorkloadRequest.requireReady(JSON.parse(first));
         } finally {
             timer.abort();
         }
