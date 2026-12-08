@@ -1,4 +1,4 @@
-import { Observable } from "@destack/object/client";
+import { Observable, Subscription } from "@destack/object/client";
 import { canonicalize, schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { SettingValue } from "./index.ts";
@@ -61,7 +61,7 @@ test("watch user and space values", async () => {
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
     const watching = Observable.latest(
-        queries.map((query) => query.watch(controller.signal)),
+        queries.map((query) => Subscription.values(query, controller.signal)),
         resolve,
     )[Symbol.asyncIterator]();
     let previous = "";

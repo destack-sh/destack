@@ -1,6 +1,6 @@
 import { SettingError } from "../error/index.ts";
 import { DeclarationReference } from "@destack/package/declare";
-import type { SelectRecord } from "@destack/db";
+import { LogPosition, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { deviceSetting, type DeviceSettingValue } from "./device-setting.ts";
 import { Scope } from "@destack/sync";
@@ -9,7 +9,7 @@ import { SettingSelection } from "../setting/placement.ts";
 import { DeviceValue, SettingResolution } from "../setting/resolution.ts";
 import { defineObject, field, declarable, propagated } from "@destack/object";
 import { Subscription, Observable, type ObjectReplica, ObjectQuery } from "@destack/object/client";
-import { canonicalize, Duration, type Identifier, schema, Version } from "@destack/schema";
+import { canonicalize, Duration, type Identifier, present, schema, Version } from "@destack/schema";
 import { DeclarationName, type PackageVersion, PackageId } from "@destack/package";
 import { SETTING_MODES } from "../setting/mode.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -301,36 +301,40 @@ export const SettingValue = {
     },
 };
 
-/** Yield at once, then again as the caller's access rows arrive or the replica closes. */
-async function* arrival(ready: Promise<void>): AsyncGenerator<readonly unknown[]> {
-    yield [];
+/** Yield whether the caller's access rows arrived: at once, then again once they arrive. */
+async function* arrival(ready: Promise<void>): AsyncGenerator<boolean> {
+    yield false;
     await ready;
-    yield [];
+    yield true;
 }
 
-/** Yield a chain's values at each change and as access arrives, each that differs from the last. */
+/** Yield a chain's values at each change and as access arrives, at the earliest position. */
 async function* watchChain(
     followed: readonly Subscription<readonly unknown[]>[],
     ready: Promise<void>,
     read: () => Promise<SettingChain>,
     signal: AbortSignal,
-): AsyncGenerator<SettingChain> {
+): AsyncGenerator<{ readonly value: SettingChain; readonly position: LogPosition }> {
     // read again at each change of any query, offline too, and once the caller's access rows place the chain
     // TODO #Incomplete: follow a chain that changes later, such as a scope moving, once replicas signal access changes
-    const changes = Observable.latest(
+    const changes = Observable.latest<{ readonly position: LogPosition } | boolean, LogPosition>(
         [...followed.map((live) => live.watch(signal)), arrival(ready)],
-        () => undefined,
+        (watched) => {
+            const [first, ...rest] = watched
+                .slice(0, followed.length)
+                .flatMap((each) => (typeof each === "boolean" ? [] : [each.position]));
+
+            return LogPosition.earliest(present(first, "the values' position"), ...rest);
+        },
     );
-    let last: string | undefined;
-    let change = await changes.next();
-    while (change.done !== true) {
-        // yield each read that differs from the last
+    let last: { readonly canonical: string; readonly value: SettingChain } | undefined;
+    for await (const position of changes) {
+        // keep the last read while the chain reads the same
         const next = await read();
         const canonical = canonicalize(next);
-        if (canonical !== last) {
-            last = canonical;
-            yield next;
+        if (canonical !== last?.canonical) {
+            last = { canonical, value: next };
         }
-        change = await changes.next();
+        yield { value: last.value, position };
     }
 }
