@@ -6,7 +6,7 @@ import { checkPackage, fixPackage } from "../check/check.ts";
 import { configurePackage } from "../check/configuration.ts";
 import { formatPackage } from "../check/format.ts";
 import { type Manifest, readManifest } from "../check/manifest.ts";
-import { runBun, runTool, type ToolResult } from "../check/tool.ts";
+import { runTool, type ToolResult } from "../check/tool.ts";
 import type { CheckResult, Diagnostic } from "../diagnostic/diagnostic.ts";
 import { CheckError } from "../error/index.ts";
 import { Readme } from "../markdown/index.ts";
@@ -61,9 +61,6 @@ export interface TestOptions {
     readonly space?: string;
 }
 
-/** A plain TypeScript diagnostic line. */
-const TYPESCRIPT_DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): (error|warning) (TS\d+): (.*)$/u;
-
 /** A package the toolchain checks, fixes and tests. */
 export class Project {
     /** The package's directory. */
@@ -113,8 +110,8 @@ export class Project {
         // check formatting, types and the README
         const started = this.environment.clock.now();
         const formatted = Project.#formatDiagnostics(await formatPackage(this.#options(), false));
-        const typed = Project.#typescriptDiagnostics(await this.#typecheck(), this.directory);
-        const listed = Project.#typescriptDiagnostics(
+        const typed = await this.toolchain.typecheck(this.directory, this.environment);
+        const listed = Toolchain.diagnostics(
             await Readme.check(this.directory, this.toolchain, this.environment),
             this.directory,
         );
@@ -500,16 +497,6 @@ export class Project {
         };
     }
 
-    /** Typecheck the package's sources and tests with its generated settings. */
-    #typecheck(): Promise<ToolResult> {
-        return runBun(
-            ["check", "--no-script", "--project", "tsconfig.json", "--no-pretty"],
-            "bun check",
-            this.directory,
-            this.environment,
-        );
-    }
-
     /** Run the package's own script, failing as one diagnostic. */
     async #script(name: string): Promise<Diagnostic[]> {
         // skip a missing script
@@ -557,53 +544,5 @@ export class Project {
             filename,
             labels: [],
         }));
-    }
-
-    /** Read TypeScript's output as diagnostics. */
-    static #typescriptDiagnostics(result: ToolResult, directory: string): Diagnostic[] {
-        // report nothing for a clean program
-        if (result.code === 0) {
-            return [];
-        }
-
-        // read each diagnostic line
-        const read = result.stdout.split("\n").flatMap((line): Diagnostic[] => {
-            const [, filename, lineNumber, column, severity, code, message] =
-                TYPESCRIPT_DIAGNOSTIC.exec(line.trim()) ?? [];
-            if (filename === undefined || message === undefined) {
-                return [];
-            }
-
-            return [
-                {
-                    code: code ?? "typescript",
-                    message,
-                    severity: severity === "warning" ? "warning" : "error",
-                    filename,
-                    labels: [
-                        {
-                            span: {
-                                offset: 0,
-                                length: 0,
-                                line: Number(lineNumber),
-                                column: Number(column),
-                            },
-                        },
-                    ],
-                },
-            ];
-        });
-
-        return read.length > 0
-            ? read
-            : [
-                  {
-                      code: "typescript",
-                      message: `typecheck failed in '${directory}': ${(result.stderr || result.stdout).trim()}`,
-                      severity: "error",
-                      filename: "tsconfig.json",
-                      labels: [],
-                  },
-              ];
     }
 }

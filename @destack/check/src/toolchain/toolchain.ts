@@ -1,8 +1,13 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Host } from "@destack/environment";
+import type { Environment, Host } from "@destack/environment";
 import type { Version } from "@destack/schema";
+import { runBun, type ToolResult } from "../check/tool.ts";
+import type { Diagnostic } from "../diagnostic/diagnostic.ts";
+
+/** A plain TypeScript diagnostic line. */
+const TYPESCRIPT_DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): (error|warning) (TS\d+): (.*)$/u;
 
 /** The compilers and lint rules on disk: a checked-out toolchain, or a workspace's packages. */
 export class Toolchain {
@@ -57,5 +62,65 @@ export class Toolchain {
         return this.directory === undefined
             ? fileURLToPath(new URL("../lint/index.ts", import.meta.url))
             : join(this.directory, "lint.js");
+    }
+
+    /** Typecheck the project of a directory's tsconfig.json, reading TypeScript's diagnostics. */
+    async typecheck(directory: string, environment: Environment<"process">): Promise<Diagnostic[]> {
+        const result = await runBun(
+            ["check", "--no-script", "--project", "tsconfig.json", "--no-pretty"],
+            "bun check",
+            directory,
+            environment,
+        );
+
+        return Toolchain.diagnostics(result, directory);
+    }
+
+    /** Read TypeScript's output as diagnostics. */
+    static diagnostics(result: ToolResult, directory: string): Diagnostic[] {
+        // report nothing for a clean program
+        if (result.code === 0) {
+            return [];
+        }
+
+        // read each diagnostic line
+        const read = result.stdout.split("\n").flatMap((line): Diagnostic[] => {
+            const [, filename, lineNumber, column, severity, code, message] =
+                TYPESCRIPT_DIAGNOSTIC.exec(line.trim()) ?? [];
+            if (filename === undefined || message === undefined) {
+                return [];
+            }
+
+            return [
+                {
+                    code: code ?? "typescript",
+                    message,
+                    severity: severity === "warning" ? "warning" : "error",
+                    filename,
+                    labels: [
+                        {
+                            span: {
+                                offset: 0,
+                                length: 0,
+                                line: Number(lineNumber),
+                                column: Number(column),
+                            },
+                        },
+                    ],
+                },
+            ];
+        });
+
+        return read.length > 0
+            ? read
+            : [
+                  {
+                      code: "typescript",
+                      message: `typecheck failed in '${directory}': ${(result.stderr || result.stdout).trim()}`,
+                      severity: "error",
+                      filename: "tsconfig.json",
+                      labels: [],
+                  },
+              ];
     }
 }
