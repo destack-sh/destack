@@ -15,7 +15,7 @@ import {
     PackageMount,
     INSTALLATION_PROVIDER,
     InstallationKind,
-    StorePath,
+    ObjectStorePath,
 } from "@destack/object";
 import type { Deriver } from "@destack/identity";
 import {
@@ -194,7 +194,7 @@ export const EgressCaller = {
             (bound) => bound.installation === peer.name && bound.scope === peer.spaceId,
         );
 
-        return isBound || path === StorePath.connect;
+        return isBound || path === ObjectStorePath.connect;
     },
 };
 

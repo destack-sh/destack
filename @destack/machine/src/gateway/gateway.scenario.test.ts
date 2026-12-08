@@ -17,7 +17,7 @@ import {
     PackageMount,
     SpaceMount,
     VERSION_HEADER,
-    StorePath,
+    ObjectStorePath,
 } from "@destack/object";
 import { PARTITION_HEADER, ROUTE_HEADER } from "@destack/object/workload";
 import { Scope, ReplicaSet, RequestId } from "@destack/sync";
@@ -1379,13 +1379,13 @@ test("resolve workload addresses", async () => {
     const notesMount = PackageMount.path(ids.package);
     const boardMount = PackageMount.path(OTHER_PACKAGE);
     expect([
-        await resolve(`notes--${ids.space}`, `${notesMount}${StorePath.connect}`, []),
+        await resolve(`notes--${ids.space}`, `${notesMount}${ObjectStorePath.connect}`, []),
         await resolve(`notes--${ids.space}`, `${notesMount}/notes/list`, []),
         await resolve(`${peer}--${example}`, `${boardMount}/notes/list`),
         await resolve(`${peer}--${example}`, "/notes/list"),
         await resolve(`${unbound}--${example}`, `${boardMount}/notes/list`),
-        await resolve(`${unbound}--${example}`, `${boardMount}${StorePath.connect}`),
-        await resolve(`${peer}--${ids.space}`, `${boardMount}${StorePath.connect}`),
+        await resolve(`${unbound}--${example}`, `${boardMount}${ObjectStorePath.connect}`),
+        await resolve(`${peer}--${ids.space}`, `${boardMount}${ObjectStorePath.connect}`),
         await resolve("@destack/object"),
         await resolve(example, `/${ACCOUNT_PACKAGE}/accounts/list`),
         await resolve("notes"),
@@ -1399,7 +1399,7 @@ test("resolve workload addresses", async () => {
             scope: ids.space,
             installationId: notes,
             audience: ids.package,
-            path: `${notesMount}${StorePath.connect}`,
+            path: `${notesMount}${ObjectStorePath.connect}`,
         },
         {
             kind: "installation",

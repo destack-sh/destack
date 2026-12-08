@@ -67,7 +67,7 @@ import {
     PackageMount,
     SERVER_EXPORT,
     SpaceMount,
-    StorePath,
+    ObjectStorePath,
 } from "@destack/object";
 import { VIEW_EXPORT } from "@destack/view/declare";
 import {
@@ -1468,7 +1468,10 @@ export class Machine {
                               async (upgrade) =>
                                   (await this.space(spaceId)).call(
                                       handle.id,
-                                      new Request(`http://space${StorePath.connect}`, upgrade),
+                                      new Request(
+                                          `http://space${ObjectStorePath.connect}`,
+                                          upgrade,
+                                      ),
                                       async () => this.#self(),
                                   ),
                               WebSocketUpgrade.to(opened, protocols),

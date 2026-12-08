@@ -7,7 +7,7 @@ import {
     PART_BYTES,
     SpaceMount,
     RequestBody,
-    StorePath,
+    ObjectStorePath,
 } from "@destack/object";
 import { ScopePath } from "@destack/view/declare";
 import type {} from "@destack/package/import-meta";
@@ -76,8 +76,8 @@ export class ScopePrimary {
         const { path } = ScopePrimary.#parse(url);
 
         // connect to the scope's store, confined to the scope's rows
-        if (path === StorePath.connect) {
-            const confined = new URL(`${this.url}${StorePath.connect}`);
+        if (path === ObjectStorePath.connect) {
+            const confined = new URL(`${this.url}${ObjectStorePath.connect}`);
             confined.searchParams.set(CONNECTION_SCOPE_PARAMETER, this.scope);
 
             return this.#forward(request, confined.href, this.package.id);
@@ -107,7 +107,8 @@ export class ScopePrimary {
         // send and read files of the universe's rows, and refuse anything else of it
         const mounted = PackageMount.parse(path);
         const isFile =
-            mounted?.path === StorePath.file || mounted?.path.startsWith(`${StorePath.file}/`);
+            mounted?.path === ObjectStorePath.file ||
+            mounted?.path.startsWith(`${ObjectStorePath.file}/`);
         if (mounted?.packageId !== this.package.id || isFile !== true) {
             throw MachineError.of(
                 "SCOPE_PATH_NOT_FOUND",
@@ -121,7 +122,7 @@ export class ScopePrimary {
 
     /** Read the most bytes a page sends to a path of a package: a part of a file, else a call. */
     static #limit(path: string): number {
-        return path.startsWith(`${StorePath.file}/`) ? PART_BYTES : BODY_BYTES;
+        return path.startsWith(`${ObjectStorePath.file}/`) ? PART_BYTES : BODY_BYTES;
     }
 
     /** Forward a request to a package at the primary, without the page's own credentials. */

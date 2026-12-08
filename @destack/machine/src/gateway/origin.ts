@@ -16,7 +16,7 @@ import {
     SpaceMount,
     CallFrame,
     RequestBody,
-    StorePath,
+    ObjectStorePath,
 } from "@destack/object";
 import {
     Build,
@@ -1020,7 +1020,7 @@ export class InstallationOriginServer {
         const mounted = PackageMount.of(installed?.request ?? called);
 
         // connect to the space's store, vouching for the visitor anew at each call
-        if (path === StorePath.connect) {
+        if (path === ObjectStorePath.connect) {
             return this.#space.call(installationPackage.id, called, async () =>
                 this.#authentication(page, installationPackage.id, request),
             );

@@ -7,7 +7,13 @@ import {
 import { Directory } from "@destack/account/client";
 import * as accountObject from "@destack/account/object";
 import { type Identifier, present, schema } from "@destack/schema";
-import { Egress, InstallationMount, RequestBody, SpaceMount, StorePath } from "@destack/object";
+import {
+    Egress,
+    InstallationMount,
+    RequestBody,
+    SpaceMount,
+    ObjectStorePath,
+} from "@destack/object";
 import { type Clock, copyRequest, Forwarded } from "@destack/environment";
 import { MachineError } from "../error/index.ts";
 import { SPACE_RETRY_MILLISECONDS } from "./space.ts";
@@ -31,11 +37,11 @@ const SPACES = /\/accounts\/[^/]+\/spaces$/u;
 
 /** The paths of the procedures whose bodies have the scope they act in. */
 const BODY_SCOPED: readonly string[] = [
-    StorePath.stream,
-    StorePath.push,
-    StorePath.watermark,
-    StorePath.call,
-    StorePath.broadcast,
+    ObjectStorePath.stream,
+    ObjectStorePath.push,
+    ObjectStorePath.watermark,
+    ObjectStorePath.call,
+    ObjectStorePath.broadcast,
 ];
 
 /** The partition in a scoped route's path: a space, a device or a machine. */
@@ -113,7 +119,7 @@ export const PartitionRequest = {
             .looseObject({ scope: schema.string(), target: schema.string().exactOptional() })
             .safeParse(body);
         const isStream =
-            pathname.endsWith(StorePath.stream) && PARTITION.test(parsed?.target ?? "");
+            pathname.endsWith(ObjectStorePath.stream) && PARTITION.test(parsed?.target ?? "");
 
         return isStream ? parsed?.target : parsed?.scope;
     },
