@@ -20,6 +20,7 @@ import { LineExporter } from "@destack/environment/line";
 import { ObjectConnection, STARTING_WAIT_MILLISECONDS } from "../client/index.ts";
 import { RetryAfter } from "../error/detail.ts";
 import { BunEnvironment } from "@destack/environment/bun";
+import { TelemetryScope } from "@destack/telemetry";
 
 /** A workload a Bun build hosts with its package's resources, as a process or in this one. */
 export class BunWorkload {
@@ -127,6 +128,7 @@ export class BunWorkload {
         };
 
         // swap in a fresh workload at each update, a broken one answering requests until the next
+        const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         let current: ReturnType<typeof load> | undefined;
         const loaded = Promise.withResolvers<void>();
         const swap = async () => {
@@ -137,10 +139,12 @@ export class BunWorkload {
                 isSwapping = true;
                 try {
                     previous?.shutdown();
-                    await previous?.close();
+                    await scope.span("destack.workload.swap.close", {}, async () => {
+                        await previous?.close();
+                    });
                     modules.clear();
 
-                    return await load();
+                    return await scope.span("destack.workload.swap.load", {}, load);
                 } finally {
                     isSwapping = false;
                 }
