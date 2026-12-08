@@ -301,27 +301,16 @@ export class Bundle {
             ),
         );
 
-        // refuse a mismatched digest
-        const bundle = await Bundle.of(
-            {
-                runtime: stored.runtime,
-                images: stored.images,
-                below: stored.below,
-                chunks,
-                exports: new Map(Object.entries(stored.exports)),
-                imports: new Map(Object.entries(stored.imports)),
-                assets,
-            },
-            store.environment.crypto,
-        );
-        if (bundle.digest !== digest) {
-            throw BuildError.of(
-                "LINK_INVALID",
-                `bundle '${digest}' is invalid: its fields digest to '${bundle.digest}'`,
-            );
-        }
-
-        return bundle;
+        // build the bundle under its stored digest
+        return new Bundle(digest, {
+            runtime: stored.runtime,
+            images: stored.images,
+            below: stored.below,
+            chunks,
+            exports: new Map(Object.entries(stored.exports)),
+            imports: new Map(Object.entries(stored.imports)),
+            assets,
+        });
     }
 
     /** Read a file by path. */
