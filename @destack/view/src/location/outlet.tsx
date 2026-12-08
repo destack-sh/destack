@@ -1,4 +1,4 @@
-import type { JSX } from "@solidjs/web";
+import { isServer, type JSX } from "@solidjs/web";
 import { creating, ObjectInput, Place } from "@destack/object";
 import { present, type schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -52,6 +52,17 @@ export function Outlet<State extends schema.Object>(
         return type === undefined ? new Place() : new Place().with(creating(type), {});
     });
 
+    // reset focus once each move to another path settles, as the Navigation API's focusReset does
+    if (!isServer) {
+        const path = createMemo(() => location().path);
+        const focusedAtMove = () => {
+            path();
+
+            return document.activeElement;
+        };
+        createEffect(focusedAtMove, resetFocus, { defer: true });
+    }
+
     // tell the shell framing the app where it is and what it shows, and move for it
     const shell = useShell();
     if (shell !== null) {
@@ -76,6 +87,22 @@ export function Outlet<State extends schema.Object>(
 
     // show a screen's failure and wait inside the outlet, so the frame around it stays
     return screens.guard(() => shown());
+}
+
+/** Focus the first autofocus element, else the page, unless focus moved since the move began. */
+function resetFocus(focused: Element | null): void {
+    // keep a focus the person or the screen moved
+    if (document.activeElement !== focused) {
+        return;
+    }
+
+    // focus the first autofocus element, else the page
+    const candidate = document.querySelector("[autofocus]");
+    if (candidate instanceof HTMLElement) {
+        candidate.focus();
+    } else if (focused instanceof HTMLElement) {
+        focused.blur();
+    }
 }
 
 /** Take a screen's component as one of the values it reads from paths by its own parameters. */
