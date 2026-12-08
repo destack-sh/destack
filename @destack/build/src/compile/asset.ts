@@ -78,30 +78,14 @@ export function moduleScriptPlugin(): Plugin {
     };
 }
 
-/** Emit a package's public files unchanged into a browser output, as Vite's `publicDir`. */
-export function publicPlugin(directory: string, files: FileSystem): Plugin {
+/** Read a package's public files by their path below its public directory, none without one. */
+export async function readPublic(
+    directory: string,
+    files: FileSystem,
+): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
     const source = join(directory, PUBLIC_DIRECTORY);
 
-    return {
-        name: "destack-public",
-        async generateBundle() {
-            // read the package's public files, none without the directory
-            const isPresent = await files.exists(source);
-            const entries = isPresent
-                ? await readDirectory(source, files)
-                : new Map<string, Uint8Array<ArrayBuffer>>();
-
-            // emit each below the output's public directory, watching it for the next build
-            for (const [path, bytes] of entries) {
-                this.addWatchFile(join(source, path));
-                this.emitFile({
-                    type: "asset",
-                    fileName: `${PUBLIC_DIRECTORY}/${path}`,
-                    source: bytes,
-                });
-            }
-        },
-    };
+    return (await files.exists(source)) ? await readDirectory(source, files) : new Map();
 }
 
 /** Retain literal module-relative directories, including committed database migrations. */

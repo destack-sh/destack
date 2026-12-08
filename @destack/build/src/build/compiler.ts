@@ -603,6 +603,7 @@ export class Compiler implements AsyncDisposable {
     evaluate(options: PackageBuildOptions): Promise<{
         readonly modules: readonly string[];
         readonly declarations: readonly DeclarationExport[];
+        readonly isRendering: boolean;
     }> {
         return this.#serially(async () =>
             this.#evaluate(await this.#requested(options), undefined, undefined),
@@ -617,15 +618,16 @@ export class Compiler implements AsyncDisposable {
     ): Promise<{
         readonly modules: readonly string[];
         readonly declarations: readonly DeclarationExport[];
+        readonly isRendering: boolean;
     }> {
         // evaluate, refusing an answer of another kind
         const result = await this.#request({ kind: "evaluate", options }, signal, timeout);
         if (result.kind !== "evaluate") {
             throw Compiler.mismatched("evaluate", result.kind);
         }
-        const { modules, declarations } = result;
+        const { modules, declarations, isRendering } = result;
 
-        return { modules, declarations };
+        return { modules, declarations, isRendering };
     }
 
     /** Stop the server the compiler runs. */

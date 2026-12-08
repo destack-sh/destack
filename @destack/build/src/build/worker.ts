@@ -357,6 +357,31 @@ export class CompilerWorker {
         return this.#scope.span("destack.compiler.evaluate", {}, () => this.#evaluate(options));
     }
 
+    /** Report whether an extension of the package's closure renders pages of its declarations. */
+    async isRendering(
+        options: RequestedBuild,
+        declarations: readonly DeclarationExport[],
+    ): Promise<boolean> {
+        // load the closure's extensions, and ask each about the package's own declarations
+        const { files: system } = this.environment;
+        const packageJson = await readPackageJson(options.directory, system);
+        const tree = await BuildTree.read(options.tree, system);
+        const loaded = await loadExtensions(options.directory, packageJson, tree, system);
+        const own = CompilerWorker.#own(packageJson, declarations);
+
+        return loaded.some((entry) => entry.extension.prerender?.isRendering(own) === true);
+    }
+
+    /** Read the descriptions of a package's own declarations. */
+    static #own(
+        packageJson: PackageJson,
+        declarations: readonly DeclarationExport[],
+    ): DeclarationDescription[] {
+        return declarations
+            .map((declaration) => declaration.description)
+            .filter((declaration) => declaration.symbol.package.id === packageJson.package.id);
+    }
+
     /** Open the outputs' projects, then evaluate each export entry once. */
     async #evaluate(options: RequestedBuild): Promise<Evaluation> {
         // open the outputs' projects with the exports' on the runtime declarations evaluate on
@@ -698,9 +723,7 @@ export class CompilerWorker {
         const tree = await BuildTree.read(options.tree, system);
         const loaded = await loadExtensions(options.directory, packageJson, tree, system);
         const extensions = loaded.map((entry) => entry.extension);
-        const own = declarations
-            .map((declaration) => declaration.description)
-            .filter((declaration) => declaration.symbol.package.id === packageJson.package.id);
+        const own = CompilerWorker.#own(packageJson, declarations);
         const rendering = extensions.filter(
             (extension) => extension.prerender?.isRendering(own) === true,
         );
@@ -1081,10 +1104,16 @@ export class CompilerWorker {
             else if (request.kind === "evaluate") {
                 const { declarations, modules } = await compiler.evaluate(request.options);
                 const own = await compiler.own(request.options.directory, modules);
+                const isRendering = await compiler.isRendering(request.options, declarations);
 
                 return {
                     kind: "result",
-                    result: { kind: "evaluate", modules: own, declarations: [...declarations] },
+                    result: {
+                        kind: "evaluate",
+                        modules: own,
+                        declarations: [...declarations],
+                        isRendering,
+                    },
                     traces: traces(),
                 };
             }

@@ -3,7 +3,7 @@ import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BuildCopy, Compiler } from "../index.ts";
+import { BuildCopy, Compiler, type PackageBuildOptions } from "../index.ts";
 import { BuildManifest } from "@destack/package/manifest";
 import { request } from "../../tests/fixture/library/request.ts";
 import {
@@ -275,6 +275,121 @@ test("rebuild warm in development", async () => {
             first.manifest,
         ]);
         await expectFiles(restored, first);
+    } finally {
+        await files.remove(directory, { recursive: true });
+    }
+});
+
+test("rebuild warm after a failed build", async () => {
+    // compile the library in development
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("build-develop-failed-");
+    const source = join(directory, "source");
+    await files.copy(
+        fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
+        source,
+    );
+    const name = "@example/build-library";
+    const developing = {
+        ...request,
+        directory: source,
+        versions: { [name]: import.meta.destack.package.version },
+    };
+    await using store = await LocalBuildStore.temporary(environment);
+    await using builder = await Compiler.start(source, {
+        store,
+        toolchain: async () => Toolchain.workspace(),
+    });
+
+    try {
+        // export a module beside the notes, and build
+        const indexPath = join(source, "src/index.ts");
+        const index = await files.readTextFile(indexPath);
+        await files.writeTextFile(join(source, "src/title.ts"), 'export const title = "Moved";\n');
+        await files.writeTextFile(indexPath, `${index}export { title } from "./title.ts";\n`);
+        await builder.build(developing);
+
+        // move the module out from under its import, which fails the build
+        await files.rename(join(source, "src/title.ts"), join(source, "src/heading.ts"));
+        const failure = await refusal(builder.build(developing));
+
+        // point the import at the moved module, which builds again
+        await files.writeTextFile(indexPath, `${index}export { title } from "./heading.ts";\n`);
+        const { build: moved } = await builder.build(developing);
+        const movedDirectory = join(directory, "moved");
+        await moved.writeDirectory(movedDirectory, files);
+        const module = await importBuilt(movedDirectory, rootExport(moved.manifest, "library"));
+        expect([failure, "title" in module ? module.title : undefined]).toEqual([
+            [
+                "BAD_REQUEST",
+                "BUNDLE_INVALID",
+                [
+                    "[UNRESOLVED_IMPORT] Could not resolve './title.ts' in src/index.ts",
+                    "   ╭─[ src/index.ts:2:23 ]",
+                    "   │",
+                    ' 2 │ export { title } from "./title.ts";',
+                    "   │                       ──────┬─────  ",
+                    "   │                             ╰─────── Module not found.",
+                    "───╯",
+                    "",
+                ].join("\n"),
+            ],
+            "Moved",
+        ]);
+    } finally {
+        await files.remove(directory, { recursive: true });
+    }
+});
+
+test("rebuild warm after a missing export", async () => {
+    // compile the library in development
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("build-develop-export-");
+    const source = join(directory, "source");
+    await files.copy(
+        fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
+        source,
+    );
+    const name = "@example/build-library";
+    const developing: PackageBuildOptions = {
+        ...request,
+        outputs: { library: { kind: "module", runtime: "browser" } },
+        directory: source,
+        versions: { [name]: import.meta.destack.package.version },
+    };
+    await using store = await LocalBuildStore.temporary(environment);
+    await using builder = await Compiler.start(source, {
+        store,
+        toolchain: async () => Toolchain.workspace(),
+    });
+
+    try {
+        // export a module beside the notes, and build
+        const indexPath = join(source, "src/index.ts");
+        const titlePath = join(source, "src/title.ts");
+        const index = await files.readTextFile(indexPath);
+        await files.writeTextFile(titlePath, 'export const title = "Title";\n');
+        await files.writeTextFile(indexPath, `${index}export { title } from "./title.ts";\n`);
+        await builder.build(developing);
+
+        // import a name the module does not export yet, which fails the build
+        await files.writeTextFile(indexPath, `${index}export { heading } from "./title.ts";\n`);
+        const failure = await refusal(builder.build(developing));
+
+        // export the name from the module alone, which builds again
+        await files.writeTextFile(titlePath, 'export const heading = "Heading";\n');
+        const { build: fixed } = await builder.build(developing);
+        const fixedDirectory = join(directory, "fixed");
+        await fixed.writeDirectory(fixedDirectory, files);
+        const module = await importBuilt(fixedDirectory, rootExport(fixed.manifest, "library"));
+        expect([failure[1], "heading" in module ? module.heading : undefined]).toEqual([
+            "BUNDLE_INVALID",
+            "Heading",
+        ]);
     } finally {
         await files.remove(directory, { recursive: true });
     }

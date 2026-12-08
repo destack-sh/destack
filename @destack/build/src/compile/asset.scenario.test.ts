@@ -52,31 +52,44 @@ test("publish public files unchanged in browser outputs alone", async () => {
     const initialized = await environment.process.spawn(["git", "init", "--quiet", root]).output();
     expect(initialized.code).toBe(0);
 
-    // build both outputs
+    // build both outputs, as a release and in development
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const build = await (
-        await (await Workspace.open(directory, compilers)).package()
-    ).build({
-        outputs: {
-            browser: { kind: "module", runtime: "browser" },
-            bun: { kind: "module", runtime: "bun" },
-        },
-    });
+    const workspace = await (await Workspace.open(directory, compilers)).package();
+    const outputs = {
+        browser: { kind: "module", runtime: "browser" },
+        bun: { kind: "module", runtime: "bun" },
+    } as const;
+    const builds = [
+        await workspace.build({ outputs }),
+        await workspace.build({ outputs, isUnreleased: true }),
+    ];
 
     // find each public file below the browser output's public directory, and none in bun's
-    const { manifest } = build;
-    const outputs = Object.values(manifest.outputs);
-    const published = (await build.files())
-        .map((file) => file.path)
-        .filter((path) =>
-            outputs.some((output) => path.startsWith(`${ViewDescription.public(output)}/`)),
-        )
-        .toSorted();
-    const browser = ViewDescription.public(present(manifest.outputs["browser"], "browser output"));
-    const text = new TextDecoder().decode(await build.load(`${browser}/sky.svg`));
-    expect({ published, text }).toEqual({
+    const found = await Promise.all(
+        builds.map(async (build) => {
+            const { manifest } = build;
+            const described = Object.values(manifest.outputs);
+            const published = (await build.files())
+                .map((file) => file.path)
+                .filter((path) =>
+                    described.some((output) =>
+                        path.startsWith(`${ViewDescription.public(output)}/`),
+                    ),
+                )
+                .toSorted();
+            const browser = ViewDescription.public(
+                present(manifest.outputs["browser"], "browser output"),
+            );
+            const text = new TextDecoder().decode(await build.load(`${browser}/sky.svg`));
+
+            return { published, text };
+        }),
+    );
+    const browser = "output/browser/public";
+    const expected = {
         published: [`${browser}/font/sans.txt`, `${browser}/sky.svg`],
         text: "<svg/>\n",
-    });
+    };
+    expect(found).toEqual([expected, expected]);
 });

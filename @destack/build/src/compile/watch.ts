@@ -164,6 +164,28 @@ export class BuildWatch implements AsyncDisposable {
     async #settle(): Promise<void> {
         // wait for the build running now
         await this.#engineCall(() => this.#engine.ensureCurrentBuildFinish());
+
+        // build a failed output again in full, as its graph lacks the files that broke it
+        if (this.#output !== undefined && this.#output.result instanceof Error) {
+            const next = this.#next.promise;
+            await this.#engineCall(() => this.#engine.triggerFullBuild());
+            await next;
+
+            // break a bundle that still fails on a file it read before that file changed
+            const missed = await this.#missed();
+            if (this.#output.result instanceof Error && missed !== undefined) {
+                const broken = BuildError.of(
+                    "BUNDLE_BROKEN",
+                    `bundle is broken: it missed a change to '${missed}'`,
+                    { cause: this.#output.result },
+                );
+                this.#output = { ...this.#output, result: broken, imports: undefined };
+
+                return;
+            }
+        }
+
+        // wait until the newest output reflects the files on disk
         while (this.#output === undefined || !(await this.#isCurrent(this.#output.modules))) {
             // wait for the next output, starting a full build when the watcher saw no change
             const next = this.#next.promise;
@@ -254,6 +276,24 @@ export class BuildWatch implements AsyncDisposable {
         }
 
         return asset;
+    }
+
+    /** Return a file the bundle read that now reads otherwise on disk, if any. */
+    async #missed(): Promise<string | undefined> {
+        // compare every file read with the disk, skipping deleted ones
+        const changed = await Promise.all(
+            [...this.#read].map(async ([id, bytes]) => {
+                const current = (await this.#files.exists(id))
+                    ? await this.#files.readFile(id)
+                    : undefined;
+
+                return current !== undefined && !Buffer.from(current).equals(bytes)
+                    ? id
+                    : undefined;
+            }),
+        );
+
+        return changed.find((id) => id !== undefined);
     }
 
     /** Check that each file of an output's graph still reads as the bundle loaded it. */

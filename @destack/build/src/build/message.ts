@@ -35,6 +35,8 @@ export const BuildResult = schema.discriminatedUnion("kind", [
         modules: schema.array(schema.string().min(1)),
         /** The declarations the package evaluated to. */
         declarations: schema.array(DeclarationExport),
+        /** Whether its build renders pages, which run its dependencies' code. */
+        isRendering: schema.boolean(),
     }),
     schema.object({
         kind: schema.literal("serve"),

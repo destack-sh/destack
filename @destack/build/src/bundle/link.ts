@@ -627,7 +627,7 @@ class Link {
                       .flatMap((exported) => exported.stylesheets),
                   ...[
                       ...Object.values(output.views),
-                      ...(output.preview === undefined ? [] : [output.preview]),
+                      ...(output.scenario === undefined ? [] : [output.scenario]),
                   ]
                       .filter((page) => page.entrypoint === path)
                       .flatMap((page) => page.stylesheets),

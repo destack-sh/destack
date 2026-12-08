@@ -62,6 +62,16 @@ export interface WorkspaceRegistry {
 /** The files no build reads: test modules, the tests folder and recipes. */
 const UNREAD_FILES = [/(?:^|\/)[^/]*\.test\.[^/]+$/u, /^tests\//u, /(?:^|\/)justfile$/u];
 
+/** A member's evaluation: its declarations, and whether its build renders pages. */
+const MemberEvaluation = schema.object({
+    /** The declarations the member evaluated to. */
+    declarations: schema.array(DeclarationExport),
+    /** Whether its build renders pages, which run its dependencies' code. */
+    isRendering: schema.boolean(),
+});
+/** A member's evaluation. */
+type MemberEvaluation = schema.Infer<typeof MemberEvaluation>;
+
 /** A Destack package of a workspace, compiled from its source. */
 interface WorkspaceMember {
     /** The package's name. */
@@ -1347,15 +1357,20 @@ export class WorkspacePackage {
         const { cache } = this.#store;
         const evaluation = await this.#evaluationKey(member, options, sources, isUnreleased);
         const known = await cache.read(evaluation);
-        const declarations =
+        const { declarations, isRendering } =
             known === undefined
                 ? await this.#evaluate(member, stamped, sources, evaluation)
-                : schema
-                      .array(DeclarationExport)
-                      .parse(JSON.parse(new TextDecoder().decode(known)));
+                : MemberEvaluation.parse(JSON.parse(new TextDecoder().decode(known)));
 
-        // take the build of those declarations and interfaces, compiling it when missing
-        const key = await this.#key(member, options, sources, isUnreleased, declarations);
+        // take the build of those declarations and its dependencies, compiling it when missing
+        const key = await this.#key(
+            member,
+            options,
+            sources,
+            isUnreleased,
+            declarations,
+            isRendering,
+        );
 
         return await cache.build(key, () => this.#compile(member, stamped, sources, declarations));
     }
@@ -1396,16 +1411,21 @@ export class WorkspacePackage {
         options: PackageBuildOptions,
         sources: Digest,
         evaluation: Digest,
-    ): Promise<readonly DeclarationExport[]> {
+    ): Promise<MemberEvaluation> {
         // evaluate them with the member's compiler
-        const { declarations } = await this.#use(member, (compiler) => compiler.evaluate(options));
+        const { declarations, isRendering } = await this.#use(member, (compiler) =>
+            compiler.evaluate(options),
+        );
         await this.#requireSources(member, sources);
 
         // keep them for the next build of the same sources and dependency builds
-        const json = JSON.stringify(declarations);
-        await this.#store.cache.write(evaluation, new TextEncoder().encode(json));
+        const evaluated = { declarations: [...declarations], isRendering };
+        await this.#store.cache.write(
+            evaluation,
+            new TextEncoder().encode(JSON.stringify(evaluated)),
+        );
 
-        return declarations;
+        return evaluated;
     }
 
     /** Compile a member, refusing sources that changed. */
@@ -1541,19 +1561,25 @@ export class WorkspacePackage {
         return Object.fromEntries(releases.flatMap(({ image }) => Object.entries(image.builds)));
     }
 
-    /** Key a member's build by its sources, toolchain and dependency interfaces. */
+    /** Key a member's build by its sources and dependency interfaces, or contents if it renders. */
     async #key(
         member: WorkspaceMember,
         options: Omit<PackageBuildOptions, "signal" | "timeout">,
         checkout: Digest,
         isUnreleased: boolean,
         declarations: readonly DeclarationExport[],
+        isRendering: boolean,
     ): Promise<Digest> {
-        // read each dependency's interface
+        // read each dependency's content for a build whose pages run their code, else its interface
         const interfaces = await Promise.all(
             Object.entries(options.dependencies).map(
                 async ([name, dependency]) =>
-                    [name, (await this.workspace.manifest(dependency.manifest)).interface] as const,
+                    [
+                        name,
+                        isRendering
+                            ? await this.#store.content(dependency.manifest)
+                            : (await this.workspace.manifest(dependency.manifest)).interface,
+                    ] as const,
             ),
         );
 

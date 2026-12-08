@@ -41,7 +41,7 @@ import {
 import type { BuildDescription } from "@destack/package/manifest";
 import { PackageJson, type PackageId, type Sandbox, SideEffects } from "@destack/package";
 import { PackagePath } from "@destack/package/file";
-import { type PackageOutput, type PackageChunk } from "@destack/package/manifest";
+import { type PackageOutput, type PackageChunk, PUBLIC_DIRECTORY } from "@destack/package/manifest";
 import { type SourceMapReference } from "@destack/package/source";
 import { baselinePlugin, contextPlugin, modulePlugin } from "@destack/package/vite";
 import type { ModuleTransformer } from "@destack/package/transform";
@@ -59,7 +59,7 @@ import {
     assetPlugin,
     directoryPlugin,
     moduleScriptPlugin,
-    publicPlugin,
+    readPublic,
     rawPlugin,
 } from "./asset.ts";
 import { transformPlugins } from "./extension.ts";
@@ -291,9 +291,26 @@ export class ModuleOutput implements Compilation {
         }
 
         // bundle once for a release, and on the warm bundle in development
-        return this.mode === "release"
-            ? await this.#compileOnce(dependencies, files, compiled, entries)
-            : await this.#compileWarm(dependencies, files, compiled, entries);
+        const bundled =
+            this.mode === "release"
+                ? await this.#compileOnce(dependencies, files, compiled, entries)
+                : await this.#compileWarm(dependencies, files, compiled, entries);
+
+        // copy a browser output's public files unchanged below its public directory, as Vite's `publicDir`
+        if (this.runtime === "browser") {
+            const { directory } = bundled.output;
+            for (const [path, bytes] of await readPublic(
+                this.project.directory,
+                this.project.environment.files,
+            )) {
+                bundled.files.set(
+                    PackagePath.parse(`${directory}/${PUBLIC_DIRECTORY}/${path}`),
+                    bytes,
+                );
+            }
+        }
+
+        return bundled;
     }
 
     /** Bundle a browser output with Vite and a server output with Rolldown, once. */
@@ -364,11 +381,23 @@ export class ModuleOutput implements Compilation {
         const isStarted = this.#watch === undefined;
         this.#watch ??= await start();
         const running = this.#watch;
-        const taken = await this.#output(running);
+        const [watch, taken] = await this.#output(running).then(
+            (output): [BuildOutputWatch, BuildWatchOutput] => [running, output],
+            async (error: unknown): Promise<[BuildOutputWatch, BuildWatchOutput]> => {
+                // start a new bundle when a running one broke, taking its full first build
+                if (isStarted || !BuildError.is(error, "BUNDLE_BROKEN")) {
+                    throw error;
+                }
+                const started = await start();
+                this.#watch = started;
 
-        // start a new browser bundle when a rebuild left it stale, taking its full first build
+                return [started, await this.#output(started)];
+            },
+        );
+
+        // start a new browser bundle when a rebuild left the running one stale, taking its full first build
         const isBrowser = this.runtime === "browser";
-        if (!isStarted && isBrowser && (await running.watch.isStale())) {
+        if (watch === running && !isStarted && isBrowser && (await running.watch.isStale())) {
             await this[Symbol.asyncDispose]();
             this.#watch = await start();
             const started = this.#watch;
@@ -376,7 +405,7 @@ export class ModuleOutput implements Compilation {
             return [started, await this.#output(started)];
         }
 
-        return [running, taken];
+        return [watch, taken];
     }
 
     /** Take a bundle's newest output, stopping a broken bundle. */
@@ -706,12 +735,7 @@ export class ModuleOutput implements Compilation {
             plugins: [
                 // refuse module scripts referenced as assets, and run the browser baseline first in each entry
                 ...(project.runtime === "browser"
-                    ? [
-                          moduleScriptPlugin(),
-                          baselinePlugin(),
-                          contextPlugin(),
-                          publicPlugin(project.directory, project.environment.files),
-                      ]
+                    ? [moduleScriptPlugin(), baselinePlugin(), contextPlugin()]
                     : []),
                 ...this.#packagePlugins(compiled, input, locations),
                 ...plugins,
@@ -1465,17 +1489,17 @@ function describe(
     }
 }
 
-/** Add an extension's workloads, views and preview page to an output, refusing a duplicate. */
+/** Add an extension's workloads, views and scenario page to an output, refusing a duplicate. */
 function merge(output: PackageOutput, described: OutputDescription): void {
     // add the workloads and the views
     mergeSection("workloads", output.workloads, described.workloads);
     mergeSection("views", output.views, described.views);
 
-    // add the preview page, refusing a second
-    if (described.preview !== undefined && output.preview !== undefined) {
-        throw BuildError.of("ENTRY_INVALID", "'preview' entry is invalid: a duplicate");
-    } else if (described.preview !== undefined) {
-        output.preview = described.preview;
+    // add the scenario page, refusing a second
+    if (described.scenario !== undefined && output.scenario !== undefined) {
+        throw BuildError.of("ENTRY_INVALID", "'scenario' entry is invalid: a duplicate");
+    } else if (described.scenario !== undefined) {
+        output.scenario = described.scenario;
     }
 }
 
