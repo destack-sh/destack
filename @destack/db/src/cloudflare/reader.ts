@@ -1,3 +1,4 @@
+import { CloudflarePath } from "./path.ts";
 import type { DatabaseEnvironment } from "../database/connection.ts";
 import { schema } from "@destack/schema";
 import type { DriverValue } from "../table/column.ts";
@@ -13,7 +14,6 @@ import { SQLValue } from "../sql/json.ts";
 import {
     type CommitPosition,
     CommitWait,
-    DATABASE_PATH,
     type DurableObjectDatabaseOperation,
     type DurableObjectStub,
     STORAGE_NAME,
@@ -158,7 +158,7 @@ export class DurableObjectReader implements SqliteConnectionClient, SqliteTurn {
             ...(after === undefined ? {} : { after }),
         };
         const response = await this.#object.fetch(
-            new Request(`${OBJECT_ORIGIN}${DATABASE_PATH}`, {
+            new Request(`${OBJECT_ORIGIN}${CloudflarePath.database}`, {
                 method: "POST",
                 body: JSON.stringify(operation),
                 signal,
@@ -234,7 +234,7 @@ export class DurableObjectReader implements SqliteConnectionClient, SqliteTurn {
             rows,
         };
         const response = await this.#object.fetch(
-            new Request(`${OBJECT_ORIGIN}${DATABASE_PATH}`, {
+            new Request(`${OBJECT_ORIGIN}${CloudflarePath.database}`, {
                 method: "POST",
                 body: JSON.stringify(operation),
             }),

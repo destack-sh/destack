@@ -38,9 +38,6 @@ const MEMORY_NAMESPACE = "memory";
 /** How long the host holds a reader's wait for a commit: 25 s, below common 30 s idle timeouts. */
 const COMMIT_WAIT_MILLISECONDS = 25_000;
 
-/** The path below which an object answers operations on its databases. */
-export const DATABASE_PATH = "/.destack/database";
-
 /** A database resource as an operation refers to it. */
 const DatabaseRecord = schema.object({
     /** The resource. */

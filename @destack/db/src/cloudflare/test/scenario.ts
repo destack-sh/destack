@@ -1,3 +1,4 @@
+import { CloudflarePath } from "../path.ts";
 import type { Environment } from "@destack/environment";
 import { present } from "@destack/schema";
 import { WorkerdEnvironment } from "@destack/environment/workerd";
@@ -8,7 +9,7 @@ import { Change } from "../../log/change.ts";
 import { defineDatabase } from "../../declare/database.ts";
 import { ResourceId, Plan } from "@destack/resource";
 import { durableObjectConnector } from "../connector.ts";
-import { DATABASE_PATH, DurableObjectDatabaseHost, DurableObjectMeasurement } from "../host.ts";
+import { DurableObjectDatabaseHost, DurableObjectMeasurement } from "../host.ts";
 import { Condition } from "../../query/condition.ts";
 import { Expression } from "../../expression/expression.ts";
 import { defineTable, TABLE } from "../../table/table.ts";
@@ -217,7 +218,7 @@ export class NoteStore {
             return await this.readerWait();
         } else if (pathname === "/reader-refused") {
             return await this.readerRefused();
-        } else if (pathname === DATABASE_PATH) {
+        } else if (pathname === CloudflarePath.database) {
             return await this.databases.read(request);
         }
 
@@ -504,7 +505,7 @@ export class NoteStore {
         const record = { ...RECORD, reference: placed.reference };
         const desired = [entries.state()];
         const answered = await this.databases.answer(
-            new Request("https://instance.test/.destack/database", {
+            new Request("https://instance.test/.destack/cloudflare/database", {
                 method: "POST",
                 body: JSON.stringify({ operation: "plan", record, desired }),
             }),
@@ -515,7 +516,7 @@ export class NoteStore {
         // apply another object's reviewed plan, then write through the connector
         const digest = await Plan.digest(plan, this.environment.crypto);
         await this.databases.answer(
-            new Request("https://instance.test/.destack/database", {
+            new Request("https://instance.test/.destack/cloudflare/database", {
                 method: "POST",
                 body: JSON.stringify({ operation: "apply", record, desired, digest }),
             }),
@@ -542,7 +543,7 @@ export class NoteStore {
 
         // measure the object's databases as another object asks
         const measuring = await this.databases.answer(
-            new Request("https://instance.test/.destack/database", {
+            new Request("https://instance.test/.destack/cloudflare/database", {
                 method: "POST",
                 body: JSON.stringify({ operation: "measure" }),
             }),
@@ -653,7 +654,7 @@ export class NoteStore {
 
         // refuse any other operation sent where reads arrive
         const measured = await this.fetch(
-            new Request(`https://object.test${DATABASE_PATH}`, {
+            new Request(`https://object.test${CloudflarePath.database}`, {
                 method: "POST",
                 body: JSON.stringify({ operation: "measure" }),
             }),

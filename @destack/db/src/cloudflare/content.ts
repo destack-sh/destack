@@ -1,11 +1,9 @@
+import { CloudflarePath } from "./path.ts";
 import type { ContentStore } from "@destack/resource";
 import { Digest, type DigestCrypto } from "@destack/schema";
 import { gathered } from "../blob/store.ts";
 import { DatabaseError } from "../error/error.ts";
 import type { DurableObjectStub } from "./host.ts";
-
-/** The path of an object's content pages by digest for its operations, like OCI blobs. */
-export const CONTENT_PATH = "/.destack/content";
 
 /** The content pages another Durable Object stores for one operation. */
 export class DurableObjectContentStore implements Pick<ContentStore, "read" | "write"> {
@@ -57,7 +55,7 @@ export class DurableObjectContentStore implements Pick<ContentStore, "read" | "w
     /** Send a request for a page, refusing an answer other than success. */
     async #send(digest: Digest, method: string, body?: Uint8Array<ArrayBuffer>): Promise<Response> {
         const response = await this.#object.fetch(
-            new Request(`https://content${CONTENT_PATH}/${digest}`, {
+            new Request(`https://content${CloudflarePath.content}/${digest}`, {
                 method,
                 headers: { authorization: this.#authorization },
                 ...(body === undefined ? {} : { body }),
