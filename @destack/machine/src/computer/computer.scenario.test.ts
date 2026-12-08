@@ -280,7 +280,7 @@ test("serve a home's probes, schema and registries", async () => {
         schema: [
             schemaFile.status,
             schemaFile.headers.get("content-type"),
-            await schemaFile.text(),
+            await schemaFile.json(),
         ],
         atUniverse: [
             atUniverse.status,
@@ -300,7 +300,7 @@ test("serve a home's probes, schema and registries", async () => {
             [200, "ok\n"],
         ],
         elsewhere: 404,
-        schema: [200, "application/schema+json", declared],
+        schema: [200, "application/schema+json", JSON.parse(declared)],
         // answer the one at the universe from the publisher's forge, and the others as not found
         atUniverse: [
             200,
