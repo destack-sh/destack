@@ -11,6 +11,9 @@ import { AccountError } from "../error/error.ts";
 /** The IndexedDB database and object store of the browser's client. */
 const DATABASE = "destack-client";
 
+/** The IndexedDB version of the database, which the browser creates its store at. */
+const DATABASE_VERSION = 1;
+
 /** The key of the client in the store. */
 const RECORD = "client";
 
@@ -323,7 +326,7 @@ async function transact<Value>(
     run: (store: IDBObjectStore, settle: (value: Value) => void) => void,
 ): Promise<Value> {
     // open the database with its store
-    const opening = indexedDB.open(DATABASE, 1);
+    const opening = indexedDB.open(DATABASE, DATABASE_VERSION);
     opening.addEventListener("upgradeneeded", () => opening.result.createObjectStore(DATABASE));
     const database = await requested(opening);
 
