@@ -29,15 +29,15 @@ test("grant permission sets by scope", () => {
         PermissionSet.grant(request, { space: "space-a", home: [], account: undefined }),
     ]).toEqual([
         [
-            { within: "space", permission: { ...note, scope: "space-a" } },
-            { within: "account", permission: { ...member, scope: "account-a" } },
-            { within: "universe", permission: recipient },
-            { within: "home", permission: { ...notification, scope: "user-a" } },
-            { within: "home", permission: { ...notification, scope: "space-home" } },
+            { within: "space", permission: { permission: note, scope: "space-a" } },
+            { within: "account", permission: { permission: member, scope: "account-a" } },
+            { within: "universe", permission: { permission: recipient } },
+            { within: "home", permission: { permission: notification, scope: "user-a" } },
+            { within: "home", permission: { permission: notification, scope: "space-home" } },
         ],
         [
-            { within: "space", permission: { ...note, scope: "space-a" } },
-            { within: "universe", permission: recipient },
+            { within: "space", permission: { permission: note, scope: "space-a" } },
+            { within: "universe", permission: { permission: recipient } },
         ],
     ]);
 });
@@ -74,4 +74,32 @@ test("merge grant declarations", () => {
         space: { space: [notesWrite] },
         user: { universe: [profile], home: [settings] },
     });
+});
+
+test("ask for the wildcard of a scope", () => {
+    // ask each user for the space's wildcard, and for one permission in their home
+    const packageId = NOTES;
+    const notification = { packageId, type: "notification", name: "read" };
+    const declared = GrantDeclaration.parse({
+        user: { space: "*", home: [notification] },
+    });
+
+    // grant the space's wildcard, and the home's permission in each home scope
+    const context = { space: "space-a", home: ["user-a"], account: undefined };
+    expect(PermissionSet.grant(declared.user ?? {}, context)).toEqual([
+        { within: "space", permission: { permission: "*", scope: "space-a" } },
+        { within: "home", permission: { permission: notification, scope: "user-a" } },
+    ]);
+
+    // keep the wildcard over a list another declaration asks for there
+    const listed = GrantDeclaration.parse({
+        user: { space: [{ packageId, type: "note", name: "read" }] },
+    });
+    expect(GrantDeclaration.merge([listed, declared])).toEqual(declared);
+
+    // refuse a wildcard in the universe, and one a space would lend at install
+    const refused = [{ user: { universe: "*" } }, { space: { space: "*" } }].map(
+        (each) => GrantDeclaration.safeParse(each).success,
+    );
+    expect(refused).toEqual([false, false]);
 });

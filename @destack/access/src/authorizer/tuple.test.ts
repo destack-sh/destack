@@ -171,13 +171,13 @@ test("decide like permission queries", async () => {
     const toAgent = await granting.replicateGrant(
         user("bob"),
         agent,
-        [{ ...node.permission("edit"), scope: "personal" }],
+        [{ permission: node.permission("edit"), scope: "personal" }],
         1,
     );
     const toClient = await granting.replicateGrant(
         user("bob"),
         client,
-        [{ ...node.permission("read"), scope: "personal", objectId: "b" }],
+        [{ permission: node.permission("read"), scope: "personal", objectId: "b" }],
         1,
     );
     const contexts: AccessContext[] = [

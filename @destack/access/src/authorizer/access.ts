@@ -7,6 +7,7 @@ import { AccessError } from "../error/index.ts";
 import { PermissionReference } from "../declare/policy.ts";
 import type { SubjectType } from "../declare/subject.ts";
 import { CONTAINED } from "../declare/expression.ts";
+import { WILDCARD } from "../declare/grant.ts";
 import { ACCESS_PACKAGE_ID } from "../declare/principal.ts";
 import * as principal from "../declare/principal.ts";
 import { AccessContext, Caller, Contact } from "../context/context.ts";
@@ -672,9 +673,11 @@ export class Access {
 
     /** Report whether the grant may give a permission anywhere, directly or by a source. */
     isGrantable(permission: PermissionReference): boolean {
-        // allow an unlimited caller, or a matching grant entry
-        const key = PermissionReference.key(permission);
-        if (this.permissions?.some((entry) => PermissionReference.key(entry) === key) !== false) {
+        // allow an unlimited caller, or a grant entry giving the permission
+        const isGiven = this.permissions?.some((entry) =>
+            GrantPermission.matches(entry, permission),
+        );
+        if (isGiven !== false) {
             return true;
         }
 
@@ -700,13 +703,22 @@ export class Access {
 
     /** Report whether the grant gives anything in the scope or along the scopes it reaches. */
     grantsHere(): boolean {
-        return (this.permissions ?? []).some(
-            (entry) =>
-                entry.scope === undefined ||
-                this.#authorizer.schema
-                    .path(entry)
-                    .some((_, depth) => this.scopes[depth]?.id === entry.scope),
-        );
+        return (this.permissions ?? []).some((entry) => {
+            // give an entry of every scope
+            if (entry.scope === undefined) {
+                return true;
+            }
+            // give a wildcard in one of the access's scopes
+            else if (entry.permission === WILDCARD) {
+                return this.scopes.some((scope) => scope.id === entry.scope);
+            }
+            // give a permission in a scope along its type's path
+            else {
+                return this.#authorizer.schema
+                    .path(entry.permission)
+                    .some((_, depth) => this.scopes[depth]?.id === entry.scope);
+            }
+        });
     }
 
     /** Report whether a scope a permission on an object resolves through passes a test. */

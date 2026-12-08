@@ -306,7 +306,7 @@ export async function delegateReading(
     // grant the agent Alice's read permission
     const grant = await Grant.create(
         alice,
-        { delegate: agent, permissions: [read] },
+        { delegate: agent, permissions: [{ permission: read }] },
         authorization,
     );
 
@@ -325,6 +325,22 @@ export async function delegateReading(
 | `Grant.create(delegator, request, authorization)`   | lets a delegate use some of the delegator's permissions  |
 | `Grant.act(snapshot, { delegator, delegate }, now)` | gives the caller acting for a delegator within its grant |
 | `Grant.revoke(delegator, grant, authorization)`     | revokes a grant                                          |
+
+The wildcard `"*"` asks for every permission the delegator has in a space, home or account.
+A package declares it as `space: "*"`, and the grant gives it as `{ permission: "*", scope }`.
+
+```ts
+import { type GrantPermission, WILDCARD } from "@destack/access";
+import type { PackageId } from "@destack/package";
+
+/** Ask for every permission in the space and for the person's receipts at home. */
+export function permissions(packageId: PackageId): GrantPermission[] {
+    return [
+        { permission: WILDCARD, scope: "space" },
+        { permission: { packageId, type: "receipt", name: "own" }, scope: "home" },
+    ];
+}
+```
 
 ## Conventions
 

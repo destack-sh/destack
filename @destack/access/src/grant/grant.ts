@@ -1,4 +1,5 @@
 import { Table, type SelectRecord } from "@destack/db";
+import { WILDCARD } from "../declare/grant.ts";
 import { Caller, type AccessContext, type GrantClaim } from "../context/context.ts";
 import { isPrincipal, principal } from "../declare/principal.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
@@ -66,7 +67,7 @@ export const Grant = {
                 Subject.same(each, delegator),
             );
             const usable = isApproved
-                ? grant.permissions.map(({ mode: _mode, ...entry }) => entry)
+                ? grant.permissions.map((entry) => GrantPermission.approved(entry))
                 : grant.permissions;
             given = GrantPermission.intersect(given, usable);
         }
@@ -206,6 +207,17 @@ export const Grant = {
                 throw AccessError.of(
                     "GRANT_EXPIRY_INVALID",
                     "grant expiry is invalid: must be after its creation",
+                );
+            }
+            // refuse a wildcard without a scope, which would give every scope of the delegator
+            else if (
+                input.permissions.some(
+                    (entry) => entry.permission === WILDCARD && entry.scope === undefined,
+                )
+            ) {
+                throw AccessError.of(
+                    "PERMISSION_INVALID",
+                    "wildcard is invalid: must have a scope",
                 );
             }
             // let only a space let its delegate act for the actors whose changes invoke it there

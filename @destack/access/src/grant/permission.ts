@@ -1,4 +1,5 @@
 import { schema } from "@destack/schema";
+import { WILDCARD } from "../declare/grant.ts";
 import { PermissionReference } from "../declare/policy.ts";
 
 /** How a grant permission's uses run: at once, or each once its delegator approves the call. */
@@ -7,17 +8,21 @@ export const GRANT_MODES = ["allowed", "approval"] as const;
 /** How a grant permission's uses run. */
 export type GrantMode = (typeof GRANT_MODES)[number];
 
-/** The schema of a grant permission: a permission in a scope, on an object or through a method. */
-const grantPermissionSchema = PermissionReference.extend({
-    /** The scope the permission applies in, absent for every scope of the delegator. */
-    scope: schema.string().min(1).exactOptional(),
-    /** The one object the permission applies to, absent for every object of the scope. */
-    objectId: schema.string().min(1).exactOptional(),
-    /** The one method the permission is used through, absent for every method. */
-    method: schema.string().min(1).exactOptional(),
-    /** How each use runs: at once by default, or once its delegator approves the call. */
-    mode: schema.enum(GRANT_MODES).exactOptional(),
-});
+/** The schema of a grant permission: a permission or the wildcard, with what narrows it. */
+const grantPermissionSchema = schema
+    .object({
+        /** The permission, or the wildcard. */
+        permission: schema.union([PermissionReference, schema.literal(WILDCARD)]),
+        /** The scope the permission applies in, absent for every scope of the delegator. */
+        scope: schema.string().min(1).exactOptional(),
+        /** The one object the permission applies to, absent for every object of the scope. */
+        objectId: schema.string().min(1).exactOptional(),
+        /** The one method the permission is used through, absent for every method. */
+        method: schema.string().min(1).exactOptional(),
+        /** How each use runs: at once by default, or once its delegator approves the call. */
+        mode: schema.enum(GRANT_MODES).exactOptional(),
+    })
+    .strict();
 /** A permission a grant gives, in the shape of an RFC 9396 authorization detail. */
 export type GrantPermission = schema.Infer<typeof grantPermissionSchema>;
 
@@ -25,6 +30,14 @@ export type GrantPermission = schema.Infer<typeof grantPermissionSchema>;
 export const GrantPermission = {
     /** The schema of a grant permission. */
     schema: grantPermissionSchema,
+
+    /** Report whether an entry gives a permission. */
+    matches(entry: GrantPermission, permission: PermissionReference): boolean {
+        return (
+            entry.permission === WILDCARD ||
+            PermissionReference.key(entry.permission) === PermissionReference.key(permission)
+        );
+    },
 
     /** Report whether grant permissions allow a permission on an object, all when absent. */
     allows(
@@ -79,31 +92,48 @@ export const GrantPermission = {
 
         // take each permission both give, in the narrower scope, object and method
         return left.flatMap((entry) =>
-            right
-                .filter(
-                    (other) =>
-                        PermissionReference.key(entry) === PermissionReference.key(other) &&
-                        GrantPermission.overlaps(entry.scope, other.scope) &&
-                        GrantPermission.overlaps(entry.objectId, other.objectId) &&
-                        GrantPermission.overlaps(entry.method, other.method),
-                )
-                .map((other) => {
-                    // take the narrower of each selection, and approval when either side asks for it
-                    const scope = entry.scope ?? other.scope;
-                    const objectId = entry.objectId ?? other.objectId;
-                    const method = entry.method ?? other.method;
-                    const isOnApproval =
-                        GrantPermission.isOnApproval(entry) || GrantPermission.isOnApproval(other);
+            right.flatMap((other) => {
+                const both = GrantPermission.narrow(entry, other);
 
-                    return {
-                        ...entry,
-                        ...(scope === undefined ? {} : { scope }),
-                        ...(objectId === undefined ? {} : { objectId }),
-                        ...(method === undefined ? {} : { method }),
-                        ...(isOnApproval ? { mode: "approval" as const } : {}),
-                    };
-                }),
+                return both === undefined ? [] : [both];
+            }),
         );
+    },
+
+    /** Take what two entries both give, or undefined when disjoint. */
+    narrow(entry: GrantPermission, other: GrantPermission): GrantPermission | undefined {
+        // take the narrower permission
+        const permission =
+            entry.permission === WILDCARD
+                ? other.permission
+                : GrantPermission.matches(other, entry.permission)
+                  ? entry.permission
+                  : undefined;
+
+        // give nothing for two disjoint entries
+        if (
+            permission === undefined ||
+            !GrantPermission.overlaps(entry.scope, other.scope) ||
+            !GrantPermission.overlaps(entry.objectId, other.objectId) ||
+            !GrantPermission.overlaps(entry.method, other.method)
+        ) {
+            return undefined;
+        }
+
+        // take the narrower selection, and approval if either asks for it
+        const scope = entry.scope ?? other.scope;
+        const objectId = entry.objectId ?? other.objectId;
+        const method = entry.method ?? other.method;
+        const isOnApproval =
+            GrantPermission.isOnApproval(entry) || GrantPermission.isOnApproval(other);
+
+        return {
+            permission,
+            ...(scope === undefined ? {} : { scope }),
+            ...(objectId === undefined ? {} : { objectId }),
+            ...(method === undefined ? {} : { method }),
+            ...(isOnApproval ? { mode: "approval" as const } : {}),
+        };
     },
 
     /** Report whether given grant permissions include every wanted one, at least as wide. */
@@ -131,8 +161,14 @@ export const GrantPermission = {
 
     /** Report whether an entry gives everything another does: the same or a wider selection. */
     contains(entry: GrantPermission, other: GrantPermission): boolean {
+        // contain the other's permission: a wildcard only within a wildcard
+        const isContained =
+            other.permission === WILDCARD
+                ? entry.permission === WILDCARD
+                : GrantPermission.matches(entry, other.permission);
+
         return (
-            PermissionReference.key(entry) === PermissionReference.key(other) &&
+            isContained &&
             GrantPermission.spans(entry.scope, other.scope) &&
             GrantPermission.spans(entry.objectId, other.objectId) &&
             GrantPermission.spans(entry.method, other.method) &&
@@ -147,11 +183,12 @@ export const GrantPermission = {
         method: string,
         permissions: readonly GrantPermission[] | undefined,
     ): boolean {
-        // list the entries on the type in the scope
+        // list the entries for the type in the scope, wildcards too
         const entries = (permissions ?? []).filter(
             (entry) =>
-                entry.packageId === type.packageId &&
-                entry.type === type.type &&
+                (entry.permission === WILDCARD ||
+                    (entry.permission.packageId === type.packageId &&
+                        entry.permission.type === type.type)) &&
                 GrantPermission.overlaps(entry.scope, scope),
         );
 
@@ -176,6 +213,13 @@ export const GrantPermission = {
         );
     },
 
+    /** Drop an entry's approval mode. */
+    approved(entry: GrantPermission): GrantPermission {
+        const { mode: _mode, ...given } = entry;
+
+        return given;
+    },
+
     /** Report whether an entry's uses each wait for its delegator's approval. */
     isOnApproval(entry: GrantPermission): boolean {
         return entry.mode === "approval";
@@ -191,9 +235,7 @@ export const GrantPermission = {
     /** Report whether an entry has a permission in a scope, whatever its mode. */
     covers(entry: GrantPermission, permission: PermissionReference, scope: string): boolean {
         return (
-            entry.packageId === permission.packageId &&
-            entry.type === permission.type &&
-            entry.name === permission.name &&
+            GrantPermission.matches(entry, permission) &&
             GrantPermission.overlaps(entry.scope, scope)
         );
     },

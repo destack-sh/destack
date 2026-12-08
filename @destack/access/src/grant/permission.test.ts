@@ -19,6 +19,7 @@ import {
     type TableMapping,
 } from "../index.ts";
 import { Authorizer } from "../authorizer.ts";
+import { WILDCARD } from "../declare/grant.ts";
 import { accessTables } from "../replica/replica.ts";
 import { module1 } from "../test/fixture.ts";
 import { TestAccess } from "../test/access.ts";
@@ -153,18 +154,27 @@ const mappings: TableMapping[] = [
     },
 ];
 
-/** Grant one of alice's tokens one permission, on one object or a whole scope. */
+/** Grant one of alice's tokens one permission, on one object or in a whole scope. */
 async function restricted(
     database: DatabaseConnection,
     environment: AuthorizationEnvironment,
     token: string,
     source: PermissionReference,
-    entry: Omit<GrantPermission, keyof PermissionReference>,
+    entry: { readonly scope?: string; readonly objectId?: string },
+): Promise<AccessContext> {
+    return delegated(database, environment, token, [{ permission: source, ...entry }]);
+}
+
+/** Act as alice through a token she granted some grant permissions. */
+async function delegated(
+    database: DatabaseConnection,
+    environment: AuthorizationEnvironment,
+    token: string,
+    gives: readonly GrantPermission[],
 ): Promise<AccessContext> {
     // store alice's grant to the token
     const alice = principal.user.reference("universe", "alice");
     const client = principal.client.reference(Scope.universe.id, token);
-    const gives = [{ ...source, ...entry }];
     const granted = await new TestAccess(database, environment).replicateGrant(
         alice,
         client,
@@ -208,7 +218,7 @@ test("allow derived permissions", async () => {
         ].map((row) => ({ ...row, scope: "personal", parentPackageId: module1.package.id })),
     );
 
-    // grant alice's token one permission, on one object or the whole scope
+    // grant alice's token one permission, on one object or in a whole scope
     const read = page.permission("read");
     const everyPage = await restricted(database, environment, "client-1", read, {
         scope: "personal",
@@ -221,6 +231,21 @@ test("allow derived permissions", async () => {
         scope: "personal",
     });
     const elsewhere = await restricted(database, environment, "client-4", read, { scope: "other" });
+
+    // grant another token the wildcard of the scope
+    const wildcard = await delegated(database, environment, "client-5", [
+        { permission: WILDCARD, scope: "personal" },
+    ]);
+    expect(await decided(database, authorizer, wildcard, "piece")).toEqual({
+        listed: ["cell", "first", "second"],
+        permitted: ["cell", "first", "second"],
+        checked: ["cell", "first", "second"],
+    });
+    expect(await decided(database, authorizer, wildcard, "page")).toEqual({
+        listed: ["one", "two"],
+        permitted: ["one", "two"],
+        checked: ["one", "two"],
+    });
 
     // allow pieces and page text as the pages' reading is allowed, and never a sheet's
     const contexts = [everyPage, onePage, editing, elsewhere];
@@ -356,7 +381,10 @@ test("cap permissions by grant", async () => {
     // lend alice's token reading her pages and, in every scope, reading people
     const alice = principal.user.reference(universe, "alice");
     const client = principal.client.reference(universe, "client-1");
-    const gives = [{ ...page.permission("read"), scope: "personal" }, person.permission("read")];
+    const gives = [
+        { permission: page.permission("read"), scope: "personal" },
+        { permission: person.permission("read") },
+    ];
     const granted = await new TestAccess(database, environment).replicateGrant(
         alice,
         client,
@@ -454,15 +482,20 @@ test("include wider permissions", () => {
     const read = page.permission("read");
     const edit = page.permission("edit");
     const given: GrantPermission[] = [
-        { ...read, scope: "personal" },
-        { ...edit, scope: "personal", objectId: "one", mode: "approval" },
+        { permission: read, scope: "personal" },
+        { permission: edit, scope: "personal", objectId: "one", mode: "approval" },
     ];
 
     // want narrower, equal, wider and differently approved permissions
-    const onePage = { ...read, scope: "personal", objectId: "one" };
-    const everyScope = { ...read };
-    const editAtOnce = { ...edit, scope: "personal", objectId: "one" };
-    const editApproved = { ...edit, scope: "personal", objectId: "one", mode: "approval" as const };
+    const onePage = { permission: read, scope: "personal", objectId: "one" };
+    const everyScope = { permission: read };
+    const editAtOnce = { permission: edit, scope: "personal", objectId: "one" };
+    const editApproved = {
+        permission: edit,
+        scope: "personal",
+        objectId: "one",
+        mode: "approval" as const,
+    };
 
     // expect a narrower or equal selection included, a wider one or one used at once missing, and only those merged
     expect({
@@ -481,8 +514,9 @@ test("include wider permissions", () => {
 });
 
 test("intersect grants", () => {
-    const read = { packageId: module1.package.id, type: "page", name: "read", scope: "space-1" };
-    const write = { ...read, name: "write" };
+    const pageType = { packageId: module1.package.id, type: "page" };
+    const read = { permission: { ...pageType, name: "read" }, scope: "space-1" };
+    const write = { permission: { ...pageType, name: "write" }, scope: "space-1" };
     const one: GrantPermission[] = [{ ...read, objectId: "page-1" }, write];
     const every: GrantPermission[] = [read];
 
@@ -504,8 +538,8 @@ test("intersect grants", () => {
 });
 
 test("bind grants to methods", () => {
-    const read = { packageId: module1.package.id, type: "page", name: "read", scope: "space-1" };
     const pages = { packageId: module1.package.id, type: "page" };
+    const read = { permission: { ...pages, name: "read" }, scope: "space-1" };
     const sheets = { packageId: module1.package.id, type: "sheet" };
     const loan: GrantPermission[] = [{ ...read, method: "get" }];
 
@@ -520,16 +554,58 @@ test("bind grants to methods", () => {
 });
 
 test("give scope-less grants everywhere", () => {
-    const anywhere = { packageId: module1.package.id, type: "page", name: "read" };
-    const here: GrantPermission = { ...anywhere, scope: "space-1" };
     const pages = { packageId: module1.package.id, type: "page" };
+    const read = { ...pages, name: "read" };
+    const anywhere: GrantPermission = { permission: read };
+    const here: GrantPermission = { permission: read, scope: "space-1" };
 
     expect([
-        GrantPermission.gives(anywhere, anywhere, "space-1"),
-        GrantPermission.gives(anywhere, anywhere, "space-2"),
-        GrantPermission.gives(here, anywhere, "space-2"),
+        GrantPermission.gives(anywhere, read, "space-1"),
+        GrantPermission.gives(anywhere, read, "space-2"),
+        GrantPermission.gives(here, read, "space-2"),
         GrantPermission.allowsMethod(pages, "space-2", "get", [anywhere]),
         GrantPermission.intersect([anywhere], [here]),
-        GrantPermission.intersect([here], [{ ...anywhere, scope: "space-2" }]),
+        GrantPermission.intersect([here], [{ permission: read, scope: "space-2" }]),
     ]).toEqual([true, true, false, true, [here], []]);
+});
+
+test("give the wildcard of a scope", () => {
+    const pages = { packageId: module1.package.id, type: "page" };
+    const read = { ...pages, name: "read" };
+    const wildcard: GrantPermission = { permission: WILDCARD, scope: "space-1" };
+    const other: GrantPermission = { permission: WILDCARD, scope: "space-2" };
+    const here: GrantPermission = { permission: read, scope: "space-1" };
+    const approved: GrantPermission = { ...here, mode: "approval" };
+
+    // give each permission in the scope alone, on every object and through every method
+    expect([
+        GrantPermission.gives(wildcard, read, "space-1"),
+        GrantPermission.gives(wildcard, read, "space-2"),
+        GrantPermission.allows(read, { scope: "space-1", id: "page-1" }, [wildcard]),
+        GrantPermission.allows(read, { scope: "space-2", id: "page-1" }, [wildcard]),
+        GrantPermission.select(read, "space-1", [wildcard]),
+        GrantPermission.allowsMethod(pages, "space-1", "get", [wildcard]),
+        GrantPermission.allowsMethod(pages, "space-1", "get", [
+            wildcard,
+            { ...here, method: "list" },
+        ]),
+        GrantPermission.allowsOnApproval(read, { scope: "space-1" }, [wildcard]),
+    ]).toEqual([true, false, true, false, "every", true, true, false]);
+
+    // narrow another grant's permissions to the scope, and keep the wildcard two grants both give
+    expect([
+        GrantPermission.intersect([wildcard], [{ permission: read }]),
+        GrantPermission.intersect([approved], [wildcard]),
+        GrantPermission.intersect([wildcard], [{ permission: read, scope: "space-2" }]),
+        GrantPermission.intersect([wildcard], [wildcard]),
+        GrantPermission.intersect([wildcard], [other]),
+    ]).toEqual([[here], [approved], [], [wildcard], []]);
+
+    // include everything of the scope, and nothing of another or of a wider selection
+    expect([
+        GrantPermission.includes([wildcard], [here, approved, wildcard]),
+        GrantPermission.includes([wildcard], [{ permission: read }]),
+        GrantPermission.includes([here], [wildcard]),
+        GrantPermission.merge([wildcard], [here, other]),
+    ]).toEqual([true, false, false, [wildcard, other]]);
 });

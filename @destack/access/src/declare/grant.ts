@@ -7,17 +7,25 @@ export const PermissionScope = schema.enum(["space", "account", "universe", "hom
 /** A scope relative to a delegator's context. */
 export type PermissionScope = schema.Infer<typeof PermissionScope>;
 
+/** The wildcard for every permission the delegator has. */
+export const WILDCARD = "*";
+
+/** The permissions a set asks for in one scope: a list, or the wildcard. */
+const ScopePermissions = schema.union([schema.array(Permission), schema.literal(WILDCARD)]);
+/** The permissions a set asks for in one scope. */
+type ScopePermissions = schema.Infer<typeof ScopePermissions>;
+
 /** The schema of a permission set: permissions by the scope they apply in. */
 const permissionSetSchema = schema
     .object({
         /** The permissions in the partition the code runs in: its space, machine or device. */
-        space: schema.array(Permission).exactOptional(),
+        space: ScopePermissions.exactOptional(),
         /** The permissions in the account of that space. */
-        account: schema.array(Permission).exactOptional(),
+        account: ScopePermissions.exactOptional(),
         /** The permissions on the universe's objects, such as users and clients. */
         universe: schema.array(Permission).exactOptional(),
         /** The permissions in a user's home: their personal scope and their home space. */
-        home: schema.array(Permission).exactOptional(),
+        home: ScopePermissions.exactOptional(),
     })
     .strict();
 
@@ -30,19 +38,22 @@ export const PermissionSet = Object.assign(permissionSetSchema, {
             if (within === "universe") {
                 return (set.universe ?? []).map((permission) => ({
                     within,
-                    permission: { ...permission },
+                    permission: { permission },
                 }));
             }
 
-            // grant the scope's permissions in each matching scope of the context
+            // grant the set's permissions or wildcard in each scope of the context
             const named = context[within];
             const each = named === undefined ? [] : typeof named === "string" ? [named] : named;
+            const permissions = set[within] ?? [];
 
-            return each.flatMap((scope) =>
-                (set[within] ?? []).map((permission) => ({
-                    within,
-                    permission: { ...permission, scope },
-                })),
+            return each.flatMap((scope): PermissionEntry[] =>
+                permissions === WILDCARD
+                    ? [{ within, permission: { permission: WILDCARD, scope } }]
+                    : permissions.map((permission) => ({
+                          within,
+                          permission: { permission, scope },
+                      })),
             );
         });
     },
@@ -68,8 +79,19 @@ export interface GrantContext {
     readonly account: string | undefined;
 }
 
-/** What a space grants an installation at install: in the space, account and universe. */
-const SpaceSet = permissionSetSchema.pick({ space: true, account: true, universe: true });
+/** What a space grants an installation at install, as lists. */
+export const SpaceSet = schema
+    .object({
+        /** The permissions in the space. */
+        space: schema.array(Permission).exactOptional(),
+        /** The permissions in the account of the space. */
+        account: schema.array(Permission).exactOptional(),
+        /** The permissions on the universe's objects. */
+        universe: schema.array(Permission).exactOptional(),
+    })
+    .strict();
+/** What a space grants an installation at install. */
+export type SpaceSet = schema.Infer<typeof SpaceSet>;
 
 /** What a package or its capability may be granted by each delegator, at install or on use. */
 const grantDeclaration = schema
@@ -89,22 +111,28 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
         // take the delegators and scopes any declaration names
         const delegators = ["space", "user", "optional"] as const;
         const scopes = ["space", "account", "universe", "home"] as const;
-        const merged: Record<string, Record<string, Permission[]>> = {};
+        const merged: Record<string, Record<string, ScopePermissions>> = {};
         for (const delegator of delegators) {
             for (const scope of scopes) {
-                // list each permission of the scope once, in the order first asked
-                const asked = declarations.flatMap((each) => {
-                    const set: Partial<Record<string, readonly Permission[]>> =
-                        each[delegator] ?? {};
+                // read each declaration's permissions of the scope
+                const lists = declarations.map((each) => {
+                    const set: PermissionSet = each[delegator] ?? {};
 
                     return set[scope] ?? [];
                 });
+                const asked = lists.flatMap((list) => (list === WILDCARD ? [] : list));
                 const unique = [
                     ...new Map(
                         asked.map((permission) => [JSON.stringify(permission), permission]),
                     ).values(),
                 ];
-                if (unique.length > 0) {
+
+                // ask for the wildcard once any declaration does
+                if (lists.includes(WILDCARD)) {
+                    merged[delegator] = { ...merged[delegator], [scope]: WILDCARD };
+                }
+                // else list each permission once, in the order first asked
+                else if (unique.length > 0) {
                     merged[delegator] = { ...merged[delegator], [scope]: unique };
                 }
             }

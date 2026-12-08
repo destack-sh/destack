@@ -13,6 +13,8 @@ import {
     ACCESS_PACKAGE_ID,
     accessGrant,
     Grant,
+    type GrantPermission,
+    WILDCARD,
     Contact,
     Policy,
     principal,
@@ -709,7 +711,12 @@ databaseTest(
         );
 
         // grant the assistant editing a and b for each of them until 2000, refusing others' authority and sets
-        const grant = (context: AccessContext, scope: string, delegate: Subject = assistant) =>
+        const grant = (
+            context: AccessContext,
+            scope: string,
+            delegate: Subject = assistant,
+            permissions: GrantPermission[] = [editing("a"), editing("b")],
+        ) =>
             Authorization.run(
                 authorizer,
                 database,
@@ -720,7 +727,7 @@ databaseTest(
                         scopeOf(scope),
                         {
                             delegate,
-                            permissions: [editing("a"), editing("b")],
+                            permissions,
                             expiresAt: 2000,
                         },
                         authorization,
@@ -730,6 +737,7 @@ databaseTest(
         const refusals = await Promise.all([
             outcome(grant(bob, "alice")),
             outcome(grant(alice, "alice", { ...userSubject("carol"), relation: "member" })),
+            outcome(grant(alice, "alice", assistant, [{ permission: WILDCARD }])),
         ]);
 
         // allow the assistant what its subject may and the grant gives, and its subject's whole authority when impersonated
@@ -749,7 +757,7 @@ databaseTest(
             ["a", "b", "c"],
         );
 
-        // refuse granting another's authority and a grant without a delegate
+        // refuse granting another's authority, a grant without a delegate, and an unscoped wildcard
         expect({
             delegateScopes: [forAlice.delegate.scope, forBob.delegate.scope],
             refusals,
@@ -758,6 +766,7 @@ databaseTest(
             refusals: [
                 "AUTHORITY_DENIED: authority is forbidden: a principal can grant only its own authority",
                 "DELEGATE_DENIED: grant is forbidden: needs one other principal as delegate",
+                "PERMISSION_INVALID: wildcard is invalid: must have a scope",
             ],
         });
     },
@@ -828,7 +837,7 @@ databaseTest(
         const agent = principal.installation.reference("personal", "agent");
         const subagent = principal.installation.reference("personal", "subagent");
         const sharing = {
-            ...node.permission("share"),
+            permission: node.permission("share"),
             scope: "personal",
             mode: "approval" as const,
         };
@@ -870,7 +879,11 @@ databaseTest(
             Grant.permissions(agentAlone([bob])),
         ]).toEqual([
             [editing("b")],
-            [editing("a"), editing("b"), { ...node.permission("share"), scope: "personal" }],
+            [
+                editing("a"),
+                editing("b"),
+                { permission: node.permission("share"), scope: "personal" },
+            ],
             [editing("a"), editing("b"), sharing],
         ]);
     },
@@ -1042,7 +1055,7 @@ databaseTest("remove a space's delegated grants when the space goes", async ({ f
 
 /** Give editing one node of the personal scope. */
 function editing(objectId: string) {
-    return { ...node.permission("edit"), scope: "personal", objectId };
+    return { permission: node.permission("edit"), scope: "personal", objectId };
 }
 
 /** Reference a user's personal scope. */
@@ -2794,7 +2807,7 @@ test("decide keyed relations", async () => {
     // grant the keeper's client opening the royal vault alone
     const keeper = principal.user.reference("universe", "keeper");
     const client = principal.client.reference(Scope.universe.id, "client");
-    const gives = [{ ...vault.permission("open"), scope: "crown", objectId: "vault-1" }];
+    const gives = [{ permission: vault.permission("open"), scope: "crown", objectId: "vault-1" }];
     const granted = await new TestAccess(database, environment).replicateGrant(
         keeper,
         client,

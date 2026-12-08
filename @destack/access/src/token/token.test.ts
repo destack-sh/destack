@@ -232,9 +232,11 @@ test("verify scoped tokens", async () => {
         scope: subject.id,
         permissions: [
             {
-                packageId: PackageId.parse("package-019f7480-0000-7000-8000-000000000001"),
-                type: "note",
-                name: "read",
+                permission: {
+                    packageId: PackageId.parse("package-019f7480-0000-7000-8000-000000000001"),
+                    type: "note",
+                    name: "read",
+                },
                 scope: subject.id,
             },
         ],
