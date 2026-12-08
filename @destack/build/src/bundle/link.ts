@@ -789,13 +789,17 @@ class Link {
                     return { id: specifier };
                 }
 
-                // keep provided specifiers external
-                if (options.isExternal(specifier)) {
+                // import an app's package module beside its chunks
+                if (PackageModule.isSpecifier(specifier) && options.isExternal(specifier)) {
                     return {
-                        id: specifier,
+                        id: `./${PackageModule.path}`,
                         external: true,
-                        moduleSideEffects: !PackageModule.isSpecifier(specifier),
+                        moduleSideEffects: false,
                     };
+                }
+                // keep provided specifiers external
+                else if (options.isExternal(specifier)) {
+                    return { id: specifier, external: true, moduleSideEffects: true };
                 }
 
                 // resolve through the images

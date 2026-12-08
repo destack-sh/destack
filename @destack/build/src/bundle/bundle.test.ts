@@ -1,5 +1,5 @@
 import type { Crypto } from "@destack/environment";
-import { PackageId } from "@destack/package";
+import { PackageId, PackageModule } from "@destack/package";
 import {
     BuildImage,
     BuildListCache,
@@ -255,15 +255,15 @@ test("link an app over the platform", async () => {
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const platformImage = await platform(store, VIEW, crypto);
     const base = await new Linker(store).link("browser", [platformImage], []);
-    const code =
-        'import { ViewModule } from "view";\nimport { signal } from "reactive";\nexport const app = [ViewModule, signal];\n';
+    const release = JSON.stringify(PackageModule.specifier(APP.id));
+    const code = `import release from ${release};\nimport { ViewModule } from "view";\nimport { signal } from "reactive";\nexport const app = [release, ViewModule, signal];\n`;
     const linked = await new Linker(store).link(
         "browser",
         [await app(store, code, platformImage, crypto)],
         [base],
     );
 
-    // expect the platform's exports and the app's imports
+    // expect the platform's exports, and the app's imports with its package module beside its chunks
     const view = found(base.exports, "view");
     const reactive = found(base.exports, "reactive");
     const entry = found(linked.exports, "@example/app").chunk;
@@ -281,7 +281,9 @@ test("link an app over the platform", async () => {
             view: { chunk: view.chunk, names: ["ViewModule"] },
         },
         below: [base.digest],
-        chunks: { [entry]: [`./${view.chunk}.js`, `./${reactive.chunk}.js`] },
+        chunks: {
+            [entry]: [`./${PackageModule.path}`, `./${view.chunk}.js`, `./${reactive.chunk}.js`],
+        },
     });
 });
 
