@@ -46,7 +46,7 @@ test("declare token families", () => {
     ]);
 
     // the interface and code font stacks the text styles and code take
-    expect(keys("font")).toEqual(["text", "code"]);
+    expect(keys("font")).toEqual(["text", "display", "code"]);
 
     // the text styles a theme names, one custom property per typography member
     const styles = TextStyleName.options;
