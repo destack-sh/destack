@@ -17,7 +17,7 @@ import { BuildLayer } from "@destack/package/manifest";
 import { LocalBuildStore } from "../store/local.ts";
 import type { BuildStore } from "../store/store.ts";
 import { TestBuildStore, testSimulation } from "../test/index.ts";
-import { Bundle, type BundleRuntime } from "./bundle.ts";
+import { Bundle, BundleBlob, type BundleRuntime } from "./bundle.ts";
 import { Compatibility } from "./compatibility.ts";
 import { Linker } from "./link.ts";
 
@@ -348,7 +348,7 @@ function refuseSpawn(): never {
 async function importsOf(bundle: Bundle): Promise<Record<string, string[]>> {
     const entries = await Promise.all(
         [...bundle.chunks].map(async ([digest, chunk]) => {
-            const [imports] = await parseImports(chunk.code);
+            const [imports] = await parseImports(await chunk.code.text());
 
             return [
                 digest,
@@ -360,11 +360,6 @@ async function importsOf(bundle: Bundle): Promise<Record<string, string[]>> {
     );
 
     return Object.fromEntries(entries);
-}
-
-/** Decode a served file, absent for none. */
-function text(bytes: Uint8Array | undefined): string | undefined {
-    return bytes === undefined ? undefined : new TextDecoder().decode(bytes);
 }
 
 /** Read a bundle's digest and fields, keyed for comparison. */
@@ -497,10 +492,17 @@ test("relink a chunk past its external imports", async () => {
             imports: linked.imports,
             assets: linked.assets,
             chunks: new Map(
-                [...linked.chunks].map(([digest, chunk]) => [
-                    digest,
-                    { ...chunk, code: `${external}${chunk.code}` },
-                ]),
+                await Promise.all(
+                    [...linked.chunks].map(async ([digest, chunk]) => {
+                        const prefixed = `${external}${await chunk.code.text()}`;
+                        const blob = await BundleBlob.of(
+                            new TextEncoder().encode(prefixed),
+                            crypto,
+                        );
+
+                        return [digest, { ...chunk, code: blob }] as const;
+                    }),
+                ),
             ),
         },
         crypto,
@@ -703,7 +705,7 @@ test("read a stored bundle back whole", async () => {
     expect({
         read: fields(read),
         again: again.digest,
-        stylesheet: new TextDecoder().decode(found(linked.assets, stylesheet)),
+        stylesheet: await found(linked.assets, stylesheet).text(),
         stylesheets: [view.stylesheets, found(linked.exports, "view/view.css").stylesheets],
     }).toEqual({
         read: fields(linked),
@@ -959,18 +961,18 @@ test("serve an app's page over the platform", async () => {
     const stylesheet = present(view.stylesheets[0], "the view's stylesheet");
     expect({
         head,
-        code: text(linked.file(`${head.script}.js`)),
-        map: text(linked.file(`${head.script}.js.map`)),
-        stylesheet: [text(linked.file(stylesheet)), text(base.file(stylesheet))],
-        other: linked.file(`${view.chunk}.js`),
+        code: await linked.blob(`${head.script}.js`)?.text(),
+        map: await linked.blob(`${head.script}.js.map`)?.text(),
+        stylesheet: [await linked.blob(stylesheet)?.text(), await base.blob(stylesheet)?.text()],
+        other: linked.blob(`${view.chunk}.js`),
     }).toEqual({
         head: {
             script: found(linked.exports, "@example/app").chunk,
             preloads: [view.chunk, reactive.chunk],
             stylesheets: [stylesheet],
         },
-        code: found(linked.chunks, head.script).code,
-        map: found(linked.chunks, head.script).map,
+        code: await found(linked.chunks, head.script).code.text(),
+        map: await found(linked.chunks, head.script).map?.text(),
         stylesheet: [undefined, ".view { color: red; }\n"],
         other: undefined,
     });
@@ -993,8 +995,11 @@ test("link the modules a page's URLs load", async () => {
 
     // expect each URL to load its module's chunk
     const entry = found(linked.exports, "@example/app").chunk;
-    const urls = found(linked.chunks, entry).code.matchAll(/new URL\("\.\/(?<path>[^"]+)"/gu);
-    const loaded = [...urls].map((url) => text(linked.file(url.groups?.["path"] ?? "")));
+    const linkedCode = await found(linked.chunks, entry).code.text();
+    const urls = linkedCode.matchAll(/new URL\("\.\/(?<path>[^"]+)"/gu);
+    const loaded = await Promise.all(
+        [...urls].map(async (url) => await linked.blob(url.groups?.["path"] ?? "")?.text()),
+    );
     expect(loaded.map((chunk) => chunk?.split("\n")[0])).toEqual([
         "self.onmessage=()=>{};",
         "const e=1;export{e as serve};",
@@ -1073,7 +1078,7 @@ test("link a worker and refuse one over the limit", async () => {
     // read the small worker's chunk, and refuse the large one
     const { chunk } = present(small.exports.get("worker"), "the worker's export");
     expect(Object.fromEntries(modules)).toEqual({
-        [`${chunk}.js`]: present(small.chunks.get(chunk), "the worker's chunk").code,
+        [`${chunk}.js`]: await present(small.chunks.get(chunk), "the worker's chunk").code.text(),
     });
     await expect(large).rejects.toMatchObject({
         message: "workload 'worker' is invalid: its code of '10000123' bytes exceeds '10000000'",

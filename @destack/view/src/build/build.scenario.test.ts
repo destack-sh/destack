@@ -155,9 +155,12 @@ test("bundle an app's image", async () => {
 
     // expect a source map for every chunk except facades
     const facade = /^export\{\w+ as \w+\}from"\.\/[0-9a-f]{64}\.js";$/u;
-    const unmapped = [...bundle.chunks.values()].filter(
-        (chunk) => chunk.map === undefined && !facade.test(chunk.code),
-    );
+    const unmapped = [];
+    for (const chunk of bundle.chunks.values()) {
+        if (chunk.map === undefined && !facade.test(await chunk.code.text())) {
+            unmapped.push(chunk);
+        }
+    }
     expect(unmapped).toEqual([]);
 
     // expect the app over the platform

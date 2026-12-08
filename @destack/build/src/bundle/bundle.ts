@@ -92,7 +92,7 @@ export class Bundle {
     /** The chunks by digest. */
     readonly chunks: ReadonlyMap<
         Digest,
-        { readonly code: string; readonly map: string | undefined }
+        { readonly code: BundleBlob; readonly map: BundleBlob | undefined }
     >;
     /** The exports by key. */
     readonly exports: ReadonlyMap<
@@ -109,7 +109,7 @@ export class Bundle {
         { readonly chunk: Digest; readonly names: readonly string[] }
     >;
     /** The assets by path. */
-    readonly assets: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
+    readonly assets: ReadonlyMap<string, BundleBlob>;
 
     /** Keep a bundle's digest and fields. */
     private constructor(digest: Digest, fields: Pick<Bundle, BundleField>) {
@@ -126,7 +126,7 @@ export class Bundle {
 
     /** Make a bundle of its fields. */
     static async of(fields: Pick<Bundle, BundleField>, crypto: DigestCrypto): Promise<Bundle> {
-        const digest = await Digest.json(await Bundle.#form(fields, crypto), crypto);
+        const digest = await Digest.json(Bundle.#form(fields), crypto);
 
         return new Bundle(digest, fields);
     }
@@ -276,30 +276,20 @@ export class Bundle {
 
     /** Read a stored bundle by its digest. */
     static async read(digest: Digest, store: BuildStore): Promise<Bundle> {
-        // read the form and blobs
-        const decoder = new TextDecoder();
+        // read the form, leaving each blob to its first use
         const stored = await Bundle.#stored(digest, store);
-        const text = async (blob: Digest) => decoder.decode(await store.bytes(blob));
+        const blob = (each: Digest) => BundleBlob.stored(each, store);
         const chunks = new Map(
-            await Promise.all(
-                Object.entries(stored.chunks).map(
-                    async ([chunk, blobs]) =>
-                        [
-                            Digest.parse(chunk),
-                            {
-                                code: await text(blobs.code),
-                                map: blobs.map === null ? undefined : await text(blobs.map),
-                            },
-                        ] as const,
-                ),
-            ),
+            Object.entries(stored.chunks).map(([chunk, blobs]) => [
+                Digest.parse(chunk),
+                {
+                    code: blob(blobs.code),
+                    map: blobs.map === null ? undefined : blob(blobs.map),
+                },
+            ]),
         );
         const assets = new Map(
-            await Promise.all(
-                Object.entries(stored.assets).map(
-                    async ([path, blob]) => [path, await store.bytes(blob)] as const,
-                ),
-            ),
+            Object.entries(stored.assets).map(([path, each]) => [path, blob(each)]),
         );
 
         // build the bundle under its stored digest
@@ -314,19 +304,18 @@ export class Bundle {
         });
     }
 
-    /** Read a file by path. */
-    file(path: string): Uint8Array<ArrayBuffer> | undefined {
-        // read an asset by its path
+    /** Find a file's blob by path: an asset, a chunk or its map. */
+    blob(path: string): BundleBlob | undefined {
+        // find an asset by its path
         const named = CHUNK_FILE.exec(path)?.groups;
         if (named === undefined) {
             return this.assets.get(path);
         }
 
-        // read a chunk or its map
+        // find a chunk or its map
         const chunk = this.chunks.get(Digest.parse(named["digest"]));
-        const text = named["map"] === undefined ? chunk?.code : chunk?.map;
 
-        return text === undefined ? undefined : new TextEncoder().encode(text);
+        return named["map"] === undefined ? chunk?.code : chunk?.map;
     }
 
     /** Read a page's head. */
@@ -378,17 +367,17 @@ export class Bundle {
                     .map((bundle) => bundle.chunks.get(digest))
                     .find((each) => each !== undefined),
                 `chunk '${digest}'`,
-            ).code;
+            ).code.text();
 
         // follow the imports once per chunk
-        const reached = new Map([[chunk, code(chunk)]]);
+        const reached = new Map([[chunk, await code(chunk)]]);
         for (const [, text] of reached) {
             const [parsed] = await parseImports(text);
             for (const { specifier, type } of parsed) {
                 const isTaken = imports === "all" || type === "static" || type === "reexport-star";
                 const target = typeof specifier === "string" ? chunkOf(specifier) : undefined;
                 if (isTaken && target !== undefined && !reached.has(target)) {
-                    reached.set(target, code(target));
+                    reached.set(target, await code(target));
                 }
             }
         }
@@ -419,11 +408,13 @@ export class Bundle {
         }
 
         // digest the chunks again
-        const files = [...this.chunks].map(([digest, chunk]) => ({
-            fileName: `${digest}.js`,
-            code: chunk.code,
-            map: chunk.map,
-        }));
+        const files = await Promise.all(
+            [...this.chunks].map(async ([digest, chunk]) => ({
+                fileName: `${digest}.js`,
+                code: await chunk.code.text(),
+                map: await chunk.map?.text(),
+            })),
+        );
         const digested = await Bundle.address(
             files,
             (specifier) => {
@@ -444,7 +435,7 @@ export class Bundle {
                 runtime: this.runtime,
                 images: this.images,
                 below: below.map((each) => each.digest),
-                chunks: Bundle.chunked(digested),
+                chunks: await Bundle.chunked(digested, crypto),
                 exports,
                 imports,
                 assets: this.assets,
@@ -455,11 +446,13 @@ export class Bundle {
 
     /** Cache the bundle under a link key, retaining its files, which are stored already. */
     async cache(key: Digest, store: BuildStore): Promise<void> {
-        const [stored, ...blobs] = await this.files(store.environment.crypto);
+        const chunks = [...this.chunks.values()].flatMap(({ code, map }) =>
+            map === undefined ? [code] : [code, map],
+        );
         await store.cache.set(key, {
             kind: "bundle",
-            form: present(stored, "the bundle's form").file.digest,
-            blobs: blobs.map((each) => each.file.digest),
+            form: this.digest,
+            blobs: [...chunks, ...this.assets.values()].map((each) => each.digest),
         });
     }
 
@@ -486,23 +479,25 @@ export class Bundle {
     async files(
         crypto: DigestCrypto,
     ): Promise<{ readonly file: PackageFile; readonly bytes: Uint8Array<ArrayBuffer> }[]> {
-        // encode the chunks
-        const encoder = new TextEncoder();
+        // read each chunk, its map and each asset
         const chunks = [...this.chunks].flatMap(([digest, chunk]) => [
-            { path: `${digest}.js`, bytes: encoder.encode(chunk.code) },
-            ...(chunk.map === undefined
-                ? []
-                : [{ path: `${digest}.js.map`, bytes: encoder.encode(chunk.map) }]),
+            { path: `${digest}.js`, blob: chunk.code },
+            ...(chunk.map === undefined ? [] : [{ path: `${digest}.js.map`, blob: chunk.map }]),
         ]);
-        const encoded = [...chunks, ...[...this.assets].map(([path, bytes]) => ({ path, bytes }))];
+        const listed = [...chunks, ...[...this.assets].map(([path, blob]) => ({ path, blob }))];
 
         return [
             await this.#formFile(crypto),
             ...(await Promise.all(
-                encoded.map(async ({ path, bytes }) => ({
-                    file: await PackageFile.describe(path, MediaType.of(path), bytes, crypto),
-                    bytes,
-                })),
+                listed.map(async ({ path, blob }) => {
+                    const bytes = await blob.bytes();
+                    const size = bytes.byteLength;
+
+                    return {
+                        file: { path, digest: blob.digest, size, mediaType: MediaType.of(path) },
+                        bytes,
+                    };
+                }),
             )),
         ];
     }
@@ -511,19 +506,32 @@ export class Bundle {
     async #formFile(
         crypto: DigestCrypto,
     ): Promise<{ readonly file: PackageFile; readonly bytes: Uint8Array<ArrayBuffer> }> {
-        const bytes = new TextEncoder().encode(canonicalize(await Bundle.#form(this, crypto)));
+        const bytes = new TextEncoder().encode(canonicalize(Bundle.#form(this)));
         const file = await PackageFile.describe(FORM_FILE, MediaType.of(FORM_FILE), bytes, crypto);
 
         return { file, bytes };
     }
 
     /** Key digested chunks by their digests. */
-    static chunked(digested: ReadonlyMap<string, DigestedChunk>): Bundle["chunks"] {
+    static async chunked(
+        digested: ReadonlyMap<string, DigestedChunk>,
+        crypto: DigestCrypto,
+    ): Promise<Bundle["chunks"]> {
+        const text = (value: string) => BundleBlob.of(new TextEncoder().encode(value), crypto);
+
         return new Map(
-            [...digested.values()].map((chunk) => [
-                chunk.digest,
-                { code: chunk.code, map: chunk.map },
-            ]),
+            await Promise.all(
+                [...digested.values()].map(
+                    async (chunk) =>
+                        [
+                            chunk.digest,
+                            {
+                                code: await text(chunk.code),
+                                map: chunk.map === undefined ? undefined : await text(chunk.map),
+                            },
+                        ] as const,
+                ),
+            ),
         );
     }
 
@@ -696,29 +704,13 @@ export class Bundle {
     }
 
     /** Make the stored form. */
-    static async #form(
-        bundle: Pick<Bundle, BundleField>,
-        crypto: DigestCrypto,
-    ): Promise<BundleForm> {
-        // digest each chunk and asset
-        const text = (value: string) => Digest.of(value, crypto);
-        const chunks = await Promise.all(
-            [...bundle.chunks].map(
-                async ([digest, chunk]) =>
-                    [
-                        digest,
-                        {
-                            code: await text(chunk.code),
-                            map: chunk.map === undefined ? null : await text(chunk.map),
-                        },
-                    ] as const,
-            ),
+    static #form(bundle: Pick<Bundle, BundleField>): BundleForm {
+        // list the blob of each chunk and asset
+        const chunks = [...bundle.chunks].map(
+            ([digest, chunk]) =>
+                [digest, { code: chunk.code.digest, map: chunk.map?.digest ?? null }] as const,
         );
-        const assets = await Promise.all(
-            [...bundle.assets].map(
-                async ([path, bytes]) => [path, await Digest.of(bytes, crypto)] as const,
-            ),
-        );
+        const assets = [...bundle.assets].map(([path, blob]) => [path, blob.digest] as const);
 
         return {
             runtime: bundle.runtime,
@@ -743,6 +735,44 @@ export class Bundle {
             ),
             assets: Object.fromEntries(assets),
         };
+    }
+}
+
+/** A blob of a bundle: its digest, and its bytes read on first use. */
+export class BundleBlob {
+    /** The digest of its bytes. */
+    readonly digest: Digest;
+    /** Read its bytes. */
+    readonly #read: () => Promise<Uint8Array<ArrayBuffer>>;
+    /** Its bytes once read. */
+    #bytes: Promise<Uint8Array<ArrayBuffer>> | undefined;
+
+    /** Set a blob's digest and how its bytes are read. */
+    private constructor(digest: Digest, read: () => Promise<Uint8Array<ArrayBuffer>>) {
+        this.digest = digest;
+        this.#read = read;
+    }
+
+    /** Digest some bytes as a blob. */
+    static async of(bytes: Uint8Array<ArrayBuffer>, crypto: DigestCrypto): Promise<BundleBlob> {
+        return new BundleBlob(await Digest.of(bytes, crypto), async () => bytes);
+    }
+
+    /** Read a blob from a store by its digest, on first use. */
+    static stored(digest: Digest, store: BuildStore): BundleBlob {
+        return new BundleBlob(digest, () => store.bytes(digest));
+    }
+
+    /** Read the bytes, once. */
+    bytes(): Promise<Uint8Array<ArrayBuffer>> {
+        this.#bytes ??= this.#read();
+
+        return this.#bytes;
+    }
+
+    /** Read the bytes as UTF-8 text. */
+    async text(): Promise<string> {
+        return new TextDecoder().decode(await this.bytes());
     }
 }
 

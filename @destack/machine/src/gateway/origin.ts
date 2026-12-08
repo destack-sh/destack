@@ -1904,13 +1904,13 @@ export class InstallationOriginServer {
             const { builds } = this.#space.machine;
             const linked = await builds.bundle(image, "browser");
             const bundles = [linked, ...(await builds.below(linked))];
-            const bundle = bundles.find((each) => each.file(path) !== undefined);
-            if (bundle === undefined) {
+            const blob = bundles.map((each) => each.blob(path)).find((each) => each !== undefined);
+            if (blob === undefined) {
                 throw MachineError.of("VIEW_NOT_FOUND", `file '${path}' of the pages not found`);
             }
 
             // describe the file
-            const load = async () => present(bundle.file(path), `file '${path}'`);
+            const load = () => blob.bytes();
             const { crypto } = this.#space.machine.environment;
             const file = await PackageFile.describe(path, MediaType.of(path), await load(), crypto);
 

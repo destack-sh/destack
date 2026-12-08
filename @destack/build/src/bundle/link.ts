@@ -19,6 +19,7 @@ import { BuildError } from "../error/index.ts";
 import type { BuildStore } from "../store/store.ts";
 import {
     Bundle,
+    BundleBlob,
     BUNDLE_FORMAT,
     BUNDLE_RUNTIMES,
     type BundleRuntime,
@@ -91,7 +92,9 @@ export class Linker {
 
             // link, attach and cache it
             const bundle = await link.bundle();
-            const code = [...bundle.chunks.values()].map((chunk) => chunk.code);
+            const code = await Promise.all(
+                [...bundle.chunks.values()].map((chunk) => chunk.code.text()),
+            );
             span.setAttributes({ "destack.build.link.bytes": Bundle.bytes(code) });
             await store.scope.span("destack.build.link.attach", {}, async () => {
                 await bundle.attach(store);
@@ -591,10 +594,17 @@ class Link {
                     runtime: this.runtime,
                     images,
                     below: below.map((bundle) => bundle.digest),
-                    chunks: Bundle.chunked(digested),
+                    chunks: await Bundle.chunked(digested, crypto),
                     exports,
                     imports,
-                    assets,
+                    assets: new Map(
+                        await Promise.all(
+                            [...assets].map(
+                                async ([path, bytes]) =>
+                                    [path, await BundleBlob.of(bytes, crypto)] as const,
+                            ),
+                        ),
+                    ),
                 },
                 crypto,
             );
