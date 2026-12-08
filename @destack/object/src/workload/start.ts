@@ -1,7 +1,10 @@
 import { DeclarationName } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { ResourceBinding } from "@destack/resource";
-import { schema } from "@destack/schema";
+import { Format, schema } from "@destack/schema";
+
+/** The format of the workload protocol a host and a runner speak, offered in the start. */
+export const WORKLOAD_FORMAT = new Format("@destack/object", "workload", { current: 1, oldest: 1 });
 
 /** The header a machine marks a request it routed by hostname with, naming the route. */
 export const ROUTE_HEADER = "Destack-Route";
@@ -27,6 +30,8 @@ export type WorkloadTelemetry = schema.Infer<typeof WorkloadTelemetry>;
 
 /** The first line a host writes to a runner's input, starting one workload of an installation. */
 export const WorkloadStart = schema.object({
+    /** The format the host speaks. */
+    format: WORKLOAD_FORMAT.field(),
     /** The instance, the holder name of its leases. */
     instance: schema.identifier("instance"),
     /** The installation's partition scope: its space, machine, device or the universe. */
@@ -71,9 +76,30 @@ export const WorkloadStart = schema.object({
 export type WorkloadStart = schema.Infer<typeof WorkloadStart>;
 
 /** The first line a runner writes to its output once it serves on its socket. */
-export const WorkloadReady = schema.object({});
+export const WorkloadReady = schema.object({
+    /** The format the runner speaks. */
+    format: WORKLOAD_FORMAT.field(),
+});
 /** The first line a runner writes to its output. */
 export type WorkloadReady = schema.Infer<typeof WorkloadReady>;
+
+/** The line a runner writes in place of its ready line: why it refuses the start's format. */
+export const WorkloadRefusal = Object.assign(
+    schema.object({
+        /** The refusal of the start's format, as the runner's format states it. */
+        refusal: schema.string().min(1),
+    }),
+    {
+        /** Read a start's format refusal from its failed read, absent for another failure. */
+        of(error: schema.Error, path: readonly PropertyKey[]): WorkloadRefusal | undefined {
+            const format = error.issues.find((issue) => issue.path.join() === path.join());
+
+            return format === undefined ? undefined : { refusal: format.message };
+        },
+    },
+);
+/** The line a runner writes in place of its ready line. */
+export type WorkloadRefusal = schema.Infer<typeof WorkloadRefusal>;
 
 /** The head of a client's request a front door hands on beside its own headers, as a header. */
 const clientHead = schema.object({

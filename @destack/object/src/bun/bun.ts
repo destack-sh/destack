@@ -15,8 +15,10 @@ import type { Telemetry, TelemetryOptions } from "@destack/telemetry/sdk";
 import {
     type WorkloadRunnerOptions,
     type WorkloadReady,
+    WorkloadRefusal,
     WorkloadRunner,
     WorkloadStart,
+    WORKLOAD_FORMAT,
 } from "../workload/index.ts";
 
 import { BuildListCache, BuildReader } from "@destack/package/manifest";
@@ -133,7 +135,7 @@ export async function runWorkload(
         report: (error: unknown) => void,
     ) => ReturnType<BunWorkload["start"]>,
     lines: AsyncIterator<string>,
-    ready: (ready: WorkloadReady) => Promise<void>,
+    answer: (answer: WorkloadReady | WorkloadRefusal) => Promise<void>,
     socket: string,
 ): Promise<void> {
     // read the host's start
@@ -141,7 +143,18 @@ export async function runWorkload(
     if (first.done === true) {
         throw ObjectError.of("START_REQUIRED", "host start message is required");
     }
-    const start = WorkloadStart.parse(JSON.parse(first.value));
+    const read = WorkloadStart.safeParse(JSON.parse(first.value));
+
+    // answer a start in a format the runner does not read with its refusal, and run nothing
+    const refusal = read.success ? undefined : WorkloadRefusal.of(read.error, ["format"]);
+    if (refusal !== undefined) {
+        await answer(refusal);
+
+        return;
+    } else if (!read.success) {
+        throw read.error;
+    }
+    const start = read.data;
 
     // start the workload of the build its host wrote into the working directory
     const { process: host } = environment;
@@ -166,7 +179,7 @@ export async function runWorkload(
         signal: workload.signal,
         shutdown,
         close: () => workload.close(),
-        ready: () => ready({}),
+        ready: () => answer({ format: WORKLOAD_FORMAT.tag }),
     });
 }
 

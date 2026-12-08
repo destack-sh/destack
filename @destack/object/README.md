@@ -919,6 +919,23 @@ Each method decides when a change composes with the previous one.
 | `mutation({ compose })` | its `compose` returns one step for both             |
 | any other method        | never                                               |
 
+#### Formats
+
+A connection offers the [format](../schema#format) of the store as a WebSocket subprotocol, and the server selects it at the upgrade or refuses the socket.
+
+| Format                 | Declared as    | What it covers                                                     | What another number does                            |
+| ---------------------- | -------------- | ------------------------------------------------------------------ | --------------------------------------------------- |
+| `destack.object.store` | `STORE_FORMAT` | the store's procedures, the liveness frames and the refusal socket | the server refuses with `connection is unavailable` |
+
+#### Call headers
+
+A call states what its caller was built against in two headers, and the handler converts the input or refuses the call.
+
+| Header            | What it states                       | What the handler does                                                                  |
+| ----------------- | ------------------------------------ | -------------------------------------------------------------------------------------- |
+| `Destack-Version` | the release of the called package    | refuses a missing one, one that is not a version, and one before the package's `since` |
+| `Destack-Edition` | the edition of the procedure's input | converts an older input through each later edition, and refuses a later edition        |
+
 ### Actions
 
 `defineAction(definition)` declares an operation for people, like a VS Code command.
@@ -1106,6 +1123,28 @@ interface PackageDefinition {
 | `ObjectCalendarLayout` | objects on their days              | a type with a time field                           |
 | `ObjectTimelineLayout` | objects along a time axis          | a type that declares a timeline                    |
 | `ObjectGalleryLayout`  | a card per object                  | a type with a cover                                |
+
+#### Workload protocol
+
+A host and the runner of a sandbox speak one protocol, and both the host's start and the runner's answer state its [format](../schema#format).
+A runner that does not read the format of a start answers with a `WorkloadRefusal` in place of its `WorkloadReady`, and runs nothing.
+
+| Format                    | Declared as       | What it covers                                                             | What another number does                                       |
+| ------------------------- | ----------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `destack.object.workload` | `WORKLOAD_FORMAT` | every request of `WORKLOAD_METHODS` and every header of `WORKLOAD_HEADERS` | the runner refuses the start, and the host reports the refusal |
+
+`WORKLOAD_METHODS` lists the requests, each with the side that sends it.
+
+| Request  | From   | What it does                                                 |
+| -------- | ------ | ------------------------------------------------------------ |
+| `start`  | host   | starts the workload, answered with its format or its refusal |
+| `stop`   | host   | drains the workload and forgets its start                    |
+| `alarm`  | host   | rings the instance's alarm                                   |
+| `hook`   | host   | runs one hook of a call                                      |
+| `view`   | host   | renders a view as its visitor                                |
+| `socket` | host   | hands a hibernated socket's message or close to its instance |
+| `build`  | runner | reads a file of the build through the host                   |
+| `egress` | runner | calls an address through the host as the installation        |
 
 ## Examples
 

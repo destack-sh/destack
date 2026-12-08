@@ -16,7 +16,14 @@ import { startTelemetry } from "@destack/telemetry/worker";
 import type { Alarm } from "@destack/db/database";
 
 import { CallError } from "../error/index.ts";
-import { type WorkloadRunnerOptions, WorkloadRunner, WorkloadStart } from "../workload/index.ts";
+import {
+    WORKLOAD_FORMAT,
+    type WorkloadReady,
+    WorkloadRefusal,
+    type WorkloadRunnerOptions,
+    WorkloadRunner,
+    WorkloadStart,
+} from "../workload/index.ts";
 
 /** The key of the stored start an instance resumes after an eviction. */
 const START_KEY = "start";
@@ -123,13 +130,24 @@ export class DurableObjectRunner {
             }
             // store a new start and run it
             else if (pathname === WorkloadPath.start) {
-                const started = DurableObjectStart.parse(await request.json());
+                const read = DurableObjectStart.safeParse(await request.json());
+
+                // answer a start in a format the runner does not read with its refusal
+                const refusal = read.success
+                    ? undefined
+                    : WorkloadRefusal.of(read.error, ["start", "format"]);
+                if (refusal !== undefined) {
+                    return Response.json(refusal);
+                } else if (!read.success) {
+                    throw read.error;
+                }
+                const started = read.data;
                 await this.#stop();
                 await this.#storage.put(START_KEY, started);
                 this.#running = this.#start(started);
                 await this.#running;
 
-                return Response.json({});
+                return Response.json({ format: WORKLOAD_FORMAT.tag } satisfies WorkloadReady);
             }
             // drain and forget the start
             else if (pathname === WorkloadPath.stop) {

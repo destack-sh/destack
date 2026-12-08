@@ -13,12 +13,12 @@ import { startTelemetry } from "@destack/telemetry/bun";
 import { startSilentTelemetry } from "@destack/telemetry/test";
 import { WorkloadRunner } from "./runner.ts";
 import type { RequestContext } from "../server/index.ts";
-import type { WorkloadStart } from "./start.ts";
+import { WORKLOAD_FORMAT, type WorkloadStart } from "./start.ts";
 import { defineWorkload, type EphemeralHost } from "./workload.ts";
 import { SOCKET_HEADER } from "./socket.ts";
 import { testSimulationOptions } from "@destack/test/world";
 import { TestRemote } from "../test/publisher.ts";
-import { CONNECTION_PROTOCOL, REFUSAL_PROTOCOL } from "../replica/connection.ts";
+import { STORE_FORMAT, REFUSAL_PROTOCOL } from "../replica/connection.ts";
 import type { ServerContext } from "./workload.ts";
 
 /** The OTLP logs or traces export the observability service receives. */
@@ -117,6 +117,7 @@ const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-
 
 /** The host's start message. */
 const start: WorkloadStart = {
+    format: WORKLOAD_FORMAT.tag,
     development: null,
     root: "00".repeat(32),
     capabilities: [],
@@ -469,7 +470,7 @@ test("open a subject's sockets as the subject", async () => {
 
     // offer the bearer token and the person on the socket
     expect(opened[0]).toEqual([
-        CONNECTION_PROTOCOL,
+        STORE_FORMAT.token,
         REFUSAL_PROTOCOL,
         BearerProtocol.write(start.secret),
         Exchange.protocol(asked),

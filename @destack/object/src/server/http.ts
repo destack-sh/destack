@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { type DigestCrypto, Uuid } from "@destack/schema";
 import type { PackageId } from "@destack/package";
 import { type Health, STARTING_RETRY_MILLISECONDS } from "./health.ts";
@@ -22,13 +23,18 @@ import type { StandardRPCHandler } from "@orpc/server/standard";
 import {
     CONNECTION_PING,
     CONNECTION_PONG,
-    CONNECTION_PROTOCOL,
+    STORE_FORMAT,
     CONNECTION_SCOPE_PARAMETER,
     ObjectConnection,
 } from "../replica/connection.ts";
 import type { Hibernation, SocketHandler } from "../workload/socket.ts";
 import type { ProcedureContext } from "./procedure.ts";
-import { copyRequest, type Environment, LONGEST_DELAY } from "@destack/environment";
+import {
+    copyRequest,
+    type Environment,
+    LONGEST_DELAY,
+    WebSocketUpgrade,
+} from "@destack/environment";
 
 /** A hosted HTTP server. */
 export class Server implements AsyncDisposable {
@@ -289,6 +295,19 @@ export class Server implements AsyncDisposable {
         this.#finish(open.controller);
     }
 
+    /** Select the connection's format among an upgrade's offered subprotocols. */
+    static #format(upgrade: Request): string {
+        try {
+            return STORE_FORMAT.select(WebSocketUpgrade.of(upgrade)?.protocols ?? []);
+        } catch (error) {
+            throw ObjectError.of(
+                "CONNECTION_UNAVAILABLE",
+                `connection is unavailable: ${Failure.of(error).message}`,
+                { cause: error },
+            );
+        }
+    }
+
     /** Accept a connection's upgrade, closing it as the server drains. */
     #connect(
         upgrade: Request,
@@ -311,6 +330,9 @@ export class Server implements AsyncDisposable {
                 "connection is unavailable: the server's host keeps no sockets",
             );
         }
+
+        // select the connection's format among the offered ones, refusing a client that speaks another
+        const format = Server.#format(upgrade);
 
         // refuse a connection confined to a scope outside its credential's, then serve its calls
         Server.#confine(upgrade, verified);
@@ -337,7 +359,7 @@ export class Server implements AsyncDisposable {
         return hibernation.accept({
             id,
             attachment,
-            protocol: CONNECTION_PROTOCOL,
+            protocol: format,
             respond: { request: CONNECTION_PING, response: CONNECTION_PONG },
         });
     }

@@ -42,7 +42,7 @@ test("send a refused upgrade", async () => {
     });
 
     // open a socket offering the store's and the refusal's subprotocols, recording its frames and its close
-    const offered = ["destack.store", "destack.refusal"];
+    const offered = ["destack.object.store.1", "destack.refusal"];
     const socket = simulation.network.of("client").websocket("ws://host.test/", offered);
     const frames: unknown[] = [];
     socket.addEventListener("message", (event) => frames.push(JSON.parse(String(event.data))));

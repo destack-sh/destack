@@ -236,8 +236,8 @@ export class BunWorkload {
             environment,
             (start, build, report) => this.start(environment, program, start, build, report),
             console[Symbol.asyncIterator](),
-            async (ready) => {
-                await host.stdout.write(`${JSON.stringify(ready)}\n`);
+            async (answer) => {
+                await host.stdout.write(`${JSON.stringify(answer)}\n`);
             },
             socket,
         );

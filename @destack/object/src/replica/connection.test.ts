@@ -4,13 +4,16 @@ import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { type Page, RequestId, type Subscription } from "@destack/sync";
 import { present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
+import { testSimulation } from "@destack/test/world";
 import {
     CONNECTION_SCOPE_PARAMETER,
     ObjectConnection,
     ObjectStoreDescription,
 } from "../client/index.ts";
 import { ObjectDescription } from "../object/description.ts";
-import { ObjectTypeEntry } from "./replica.ts";
+import { objectStoreProcedures, ObjectTypeEntry } from "./replica.ts";
+import { STORE_FORMAT, CONNECTION_PING, CONNECTION_PONG, REFUSAL_PROTOCOL } from "./connection.ts";
+import { describeProcedures } from "../inspect/procedure.ts";
 import { CallError } from "../error/call.ts";
 import { HibernationHost } from "../workload/socket.ts";
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
@@ -181,6 +184,50 @@ test("reopen after a failed open", async () => {
         ],
         sockets: 1,
     });
+});
+
+test("digest the store's connection beside its format", async () => {
+    // describe the refusal subprotocol, the liveness frames and each procedure
+    const { crypto } = testSimulation().environment("test");
+    const described = {
+        refusal: REFUSAL_PROTOCOL,
+        liveness: [CONNECTION_PING, CONNECTION_PONG],
+        scope: CONNECTION_SCOPE_PARAMETER,
+        procedures: describeProcedures(objectStoreProcedures),
+    };
+
+    // compare the digest beside the tag: a changed connection takes a raised number and a new digest
+    expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
+        format: "destack.object.store/1",
+        oldest: 1,
+        digest: "e6395c4ca78328d4b255b9e77ddf7e17596c201b5cb8e344347a80e47a15ff59",
+    });
+});
+
+test("refuse a socket offering a format the store does not speak", async () => {
+    // connect alice offering the format before the store's oldest
+    const served = await serveNotes();
+    const websocket = served.websocket(users.alice);
+    const older = `destack.object.store.${STORE_FORMAT.oldest - 1}`;
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: served.authorize(users.alice),
+        websocket: (url, protocols) =>
+            websocket(
+                url,
+                protocols.map((each) => (each === STORE_FORMAT.token ? older : each)),
+            ),
+        environment: served.environment,
+    });
+    const refused = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    connection.close();
+
+    expect(refused).toEqual([
+        "SERVICE_UNAVAILABLE",
+        "CONNECTION_UNAVAILABLE",
+        `connection is unavailable: format '${older}' is not supported: this reads 'destack.object.store.${STORE_FORMAT.oldest}' to '${STORE_FORMAT.token}'`,
+    ]);
 });
 
 test("outlive a lapsed credential", async () => {

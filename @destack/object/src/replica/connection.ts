@@ -11,6 +11,7 @@ import {
     type JsonValue,
     present,
     schema,
+    Format,
 } from "@destack/schema";
 import {
     abortable,
@@ -58,8 +59,8 @@ import {
 import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
 
-/** The WebSocket subprotocol of a store's connection. */
-export const CONNECTION_PROTOCOL = "destack.store";
+/** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 1, oldest: 1 });
 
 /** The WebSocket subprotocol of a refused upgrade's socket, which states its refusal and closes. */
 export const REFUSAL_PROTOCOL = "destack.refusal";
@@ -646,7 +647,7 @@ class ObjectConnectionSocket {
             throw error;
         });
         const protocols = [
-            CONNECTION_PROTOCOL,
+            STORE_FORMAT.token,
             REFUSAL_PROTOCOL,
             ...(token === undefined ? [] : [BearerProtocol.write(token)]),
         ];
@@ -666,7 +667,7 @@ class ObjectConnectionSocket {
         socket.addEventListener("message", (event) => {
             // read a refused socket's one frame as its refusal, take a liveness answer, and hand any other frame to the peer
             const frame = String(event.data);
-            if (socket.protocol !== CONNECTION_PROTOCOL) {
+            if (socket.protocol !== STORE_FORMAT.token) {
                 refused = ObjectConnectionSocket.#refused(frame);
             } else if (frame === CONNECTION_PONG) {
                 isAnswered = true;
@@ -682,7 +683,7 @@ class ObjectConnectionSocket {
             "open",
             () => {
                 // probe only a socket that speaks the store's protocol
-                if (socket.protocol !== CONNECTION_PROTOCOL) {
+                if (socket.protocol !== STORE_FORMAT.token) {
                     return;
                 }
                 void (async () => {
@@ -722,7 +723,7 @@ class ObjectConnectionSocket {
             socket.addEventListener(
                 "open",
                 () => {
-                    if (socket.protocol === CONNECTION_PROTOCOL) {
+                    if (socket.protocol === STORE_FORMAT.token) {
                         resolve({ url: located, socket, peer });
                     }
                 },

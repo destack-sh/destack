@@ -2,6 +2,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
+import { WORKLOAD_FORMAT } from "../workload/start.ts";
+import { runWorkload } from "./bun.ts";
 
 /** The child that serves until its parent disconnects, then tells its parent it closed. */
 const SERVER = `
@@ -42,4 +44,46 @@ test("stop serving once the parent disconnects", async () => {
     await files.remove(directory, { recursive: true, force: true });
 
     expect({ code, output }).toEqual({ code: 0, output: "closed\n" });
+});
+
+test("refuse a start in a format the runner does not speak", async () => {
+    // write a start a later host would, in the format after the runner's
+    const later = `destack.object.workload/${WORKLOAD_FORMAT.current + 1}`;
+    const start = {
+        format: later,
+        instance: "instance-019a0000-0000-7000-8000-000000000001",
+        scope: "space-019a0000-0000-7000-8000-000000000002",
+        installation: "installation-019a0000-0000-7000-8000-000000000003",
+        name: "example",
+        bindings: {},
+        settings: {},
+        capabilities: [],
+        secret: "secret",
+        egress: "http://127.0.0.1:1/egress",
+        url: "https://example.test/",
+        universe: "https://example.test",
+        telemetry: { sampling: 1, delay: 1 },
+        root: "0".repeat(64),
+        development: null,
+    };
+    const lines = [JSON.stringify(start)][Symbol.iterator]();
+
+    // run the runner on it, which answers its refusal in place of its ready line and ends
+    const answers: unknown[] = [];
+    await runWorkload(
+        testHost(),
+        async () => {
+            throw new TypeError("the refused start runs no workload");
+        },
+        { next: async () => lines.next() },
+        async (answer) => void answers.push(answer),
+        "unused.sock",
+    );
+
+    // expect the one refusal to state the format and the range the runner reads
+    expect(answers).toEqual([
+        {
+            refusal: `format '${later}' is not supported: this reads 'destack.object.workload/${WORKLOAD_FORMAT.oldest}' to '${WORKLOAD_FORMAT.tag}'`,
+        },
+    ]);
 });

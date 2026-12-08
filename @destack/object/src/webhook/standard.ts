@@ -11,7 +11,7 @@ const TOLERANCE_MILLISECONDS = 5 * 60 * 1000;
 const SECRET_PREFIX = "whsec_";
 
 /** The version tag of a Standard Webhooks HMAC-SHA256 signature. */
-const SIGNATURE_VERSION = "v1";
+const STANDARD_SIGNATURE_VERSION = "v1";
 
 /** A Standard Webhooks message: its identifier, its sending time and its exact body. */
 export interface StandardMessage {
@@ -72,7 +72,9 @@ export class StandardWebhook {
         const timestamp = String(message.timestamp);
         const signed = content(message.id, timestamp, new TextEncoder().encode(message.body));
         const digests = await Promise.all(this.#keys.map(async (key) => key.sign(signed)));
-        const signatures = digests.map((digest) => `${SIGNATURE_VERSION},${digest.toBase64()}`);
+        const signatures = digests.map(
+            (digest) => `${STANDARD_SIGNATURE_VERSION},${digest.toBase64()}`,
+        );
 
         return new Headers({
             "webhook-id": message.id,
@@ -107,7 +109,7 @@ export class StandardWebhook {
         let isSigned = false;
         for (const entry of signatures.split(" ")) {
             const [version, signature] = entry.split(",");
-            const digest = version === SIGNATURE_VERSION ? decode(signature) : undefined;
+            const digest = version === STANDARD_SIGNATURE_VERSION ? decode(signature) : undefined;
             for (const key of this.#keys) {
                 isSigned ||= digest !== undefined && (await key.verify(digest, signed));
             }
