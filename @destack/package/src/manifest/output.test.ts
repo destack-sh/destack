@@ -1,7 +1,7 @@
 import { testSimulation } from "@destack/test/world";
 import { expect, refusal, test } from "@destack/test";
 import { type Digest, found } from "@destack/schema";
-import { MemoryBuild } from "../test/memory.ts";
+import { MemoryBuild } from "./memory.ts";
 import { ImportMap } from "./output.ts";
 
 /** A map of a build's imports at the top, and a dependency's own imports in its scope. */

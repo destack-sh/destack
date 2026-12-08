@@ -4,7 +4,7 @@ import { expect, refusal, test } from "@destack/test";
 import { Digest, found } from "@destack/schema";
 import { PackageVersion } from "../definition/package.ts";
 import { PackageError } from "../error/error.ts";
-import { MemoryBuild } from "../test/memory.ts";
+import { MemoryBuild } from "./memory.ts";
 import { BuildListCache, BuildReader } from "./reader.ts";
 import { BuildWriter } from "./writer.ts";
 

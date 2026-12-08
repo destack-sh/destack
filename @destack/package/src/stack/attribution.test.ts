@@ -3,7 +3,7 @@ import { Digest } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { PackageId } from "../definition/package.ts";
 import { Moniker } from "../graph/moniker.ts";
-import { MemoryBuild } from "../test/memory.ts";
+import { MemoryBuild } from "../manifest/memory.ts";
 import type { Module } from "../graph/module.ts";
 import { Attribution } from "./attribution.ts";
 

@@ -3,7 +3,7 @@ import { expect, test } from "@destack/test";
 import type { Crypto } from "@destack/environment";
 import { Digest, present } from "@destack/schema";
 import { PackageId } from "../definition/index.ts";
-import { MemoryBuild } from "../test/memory.ts";
+import { MemoryBuild } from "./memory.ts";
 import { BuildImage, IMAGE_FORMAT } from "./image.ts";
 import { type BuildManifest } from "./manifest.ts";
 import { ImportMap, type PackageOutput } from "./output.ts";

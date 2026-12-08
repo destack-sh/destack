@@ -3,17 +3,24 @@ import { found } from "@destack/schema";
 import type { PackageVersion } from "../definition/package.ts";
 import { Declaration } from "../graph/declaration.ts";
 import { Moniker } from "../graph/moniker.ts";
-import { BuildListCache, BuildReader } from "../manifest/reader.ts";
-import { type BuildContent, BuildWriter } from "../manifest/writer.ts";
+import { BuildListCache, BuildReader } from "./reader.ts";
+import { type BuildContent, BuildWriter } from "./writer.ts";
 
 /** The module declarations live in unless they name one, the package's entry. */
 const ENTRY_MODULE = "src/index.ts";
 
-/** The schema address of a build's destack.json in memory, the release the fixtures declare. */
+/** The schema address of a build's destack.json in memory. */
 const DEFINITION_SCHEMA = "https://destack.app/schemas/destack.json";
 
-/** The Destack version the fixtures are built with: this checkout's. */
-const DESTACK_VERSION = import.meta.destack.package.version;
+/** A declaration a build in memory writes, in its module. */
+export type MemoryDeclaration = Pick<Declaration, "kind" | "name" | "provisioned"> & {
+    /** The package defining the kind, parsed as an identifier. */
+    readonly kindPackageId: string;
+    /** The description, parsed as JSON its kind takes. */
+    readonly description: Readonly<Record<string, unknown>>;
+    /** The declaring module, the entry module when absent. */
+    readonly module?: string;
+};
 
 /** Builds in memory: written with `BuildWriter`, read with a digest-checking `BuildReader`. */
 export const MemoryBuild = {
@@ -53,7 +60,7 @@ export const MemoryBuild = {
                 sideEffects: true,
                 ...contents,
                 package: identity,
-                destack: DESTACK_VERSION,
+                destack: import.meta.destack.package.version,
             }),
             async (path) => new Blob([found(stored, path)]).stream(),
             crypto,
@@ -64,14 +71,7 @@ export const MemoryBuild = {
     /** Write a package's build declaring some declarations, each in its module. */
     async of(
         owner: PackageVersion,
-        declared: readonly (Pick<Declaration, "kind" | "name" | "provisioned"> & {
-            /** The package defining the kind, parsed as an identifier. */
-            readonly kindPackageId: string;
-            /** The description, parsed as JSON its kind takes. */
-            readonly description: Readonly<Record<string, unknown>>;
-            /** The declaring module, the entry module when absent. */
-            readonly module?: string;
-        })[],
+        declared: readonly MemoryDeclaration[],
         crypto: Crypto,
         contents: Omit<
             BuildContent,
