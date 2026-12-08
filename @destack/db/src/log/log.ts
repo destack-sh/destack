@@ -258,8 +258,8 @@ export class Log {
         return watched ?? (await this.#position(version));
     }
 
-    /** Take the position the watch knows, if any. */
-    async known(): Promise<LogPosition | undefined> {
+    /** Peek at the latest commit's position. */
+    async peek(): Promise<LogPosition | undefined> {
         return (await this.#watched()).watched;
     }
 
@@ -276,7 +276,7 @@ export class Log {
         const isUnwritten =
             transaction === undefined ||
             (transaction.written.size === 0 && transaction.scripted.size === 0);
-        const sqlite = version !== undefined && isUnwritten ? commits.known(version) : undefined;
+        const sqlite = version !== undefined && isUnwritten ? commits.peek(version) : undefined;
 
         // take a complete PostgreSQL watch outside a transaction
         const postgres = !isSqlite && transaction === undefined ? commits.position : undefined;

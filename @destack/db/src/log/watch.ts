@@ -118,8 +118,8 @@ export class CommitWatch {
             : undefined;
     }
 
-    /** Read the position while no other connection changed the file since the last head read. */
-    known(version: number): LogPosition | undefined {
+    /** Peek at the latest commit's position at a data version. */
+    peek(version: number): LogPosition | undefined {
         // take a complete watch's position, or the head while the watch saw no commit since
         const read = this.#read;
         const isCurrent = read?.version === version;
