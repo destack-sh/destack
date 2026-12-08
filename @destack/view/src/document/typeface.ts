@@ -12,8 +12,6 @@ import sansUpright from "@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-
 import sansUprightExtended from "@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-ext-wght-normal.woff2?font";
 import interUpright from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?font";
 import interUprightExtended from "@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2?font";
-import geistUpright from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?font";
-import geistUprightExtended from "@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2?font";
 import atkinsonUpright from "@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2?font";
 import atkinsonUprightExtended from "@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2?font";
 import frauncesUpright from "../vendor/fraunces/fraunces-latin.woff2?font";
@@ -92,18 +90,6 @@ export const inter = defineFont({
     adjustFontFallback: false,
 });
 
-/** Geist, the interface face a person may choose, loaded once text uses it. */
-export const geist = defineFont({
-    src: [
-        { path: geistUpright, weight: "100 900" },
-        { path: geistUprightExtended, weight: "100 900", unicodeRange: LATIN_EXTENDED },
-    ],
-    family: "Geist",
-    preload: false,
-    fallback: ["Helvetica", "Arial", "sans-serif"],
-    adjustFontFallback: false,
-});
-
 /** Atkinson Hyperlegible Next, the face for legibility a person may choose, loaded once used. */
 export const atkinson = defineFont({
     src: [
@@ -135,7 +121,6 @@ export const destackFonts = [
     fraunces,
     mono,
     inter,
-    geist,
     atkinson,
     newsreader,
 ] as const;
