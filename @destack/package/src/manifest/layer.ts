@@ -21,7 +21,7 @@ export const LAYER_REFERENCES = "references.bin";
 /**
  * The machines a layer ships builds to, which decides what it drops.
  *
- * A computer runs the Bun and browser outputs, with their source maps.
+ * A computer compiles against builds as well as running them, so it ships them whole.
  * A cloud machine serves browser pages, public files and stylesheets alone, without source maps.
  */
 const LAYER_MACHINES = ["computer", "cloud"] as const;
@@ -34,12 +34,12 @@ export const COMPUTER_RUNTIMES = ["bun", "browser"] as const satisfies readonly 
 
 /** The runtimes whose outputs each machine's layer ships. */
 const MACHINE_RUNTIMES: Readonly<Record<BuildLayerMachine, readonly Runtime[]>> = {
-    computer: COMPUTER_RUNTIMES,
+    computer: Runtime.options,
     cloud: ["browser"],
 };
 
 /** The cache key of a layer's layout: a raise makes every written layer stale. */
-export const LAYER_CACHE_KEY = 14;
+export const LAYER_CACHE_KEY = 15;
 
 /** The bytes of a file table's header: the row count, a little-endian u32. */
 const FILES_HEADER = 4;
