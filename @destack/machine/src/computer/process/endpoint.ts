@@ -2,8 +2,8 @@ import type { SelectRecord } from "@destack/db";
 import { join } from "node:path";
 import type { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
-import { HealthStatus, type Package, PackageMount, RetryAfter } from "@destack/object";
-import type { HealthState } from "@destack/object/server";
+import { type Package, PackageMount } from "@destack/object";
+import { Health, type HealthState } from "@destack/object/server";
 import { PARTITION_PARAMETER } from "@destack/object/workload/start";
 import {
     type Bookmark,
@@ -63,16 +63,8 @@ export class Loopback {
         const { port } = await this.read();
         const { clock, network } = this.environment;
         const send = () => network.fetch(new Request(`http://127.0.0.1:${port}/readyz`));
-        const answered = await RetryAfter.wait(send, clock, deadline);
-        const body = (await answered.text()).trim();
 
-        // read the status and reason of a refusal
-        if (answered.ok) {
-            return { status: "up", reason: body };
-        }
-        const [status = "", ...reason] = body.split(": ");
-
-        return { status: HealthStatus.parse(status), reason: reason.join(": ") };
+        return await Health.poll(send, clock, deadline);
     }
 
     /** Read the current endpoint without creating or repairing machine state. */
