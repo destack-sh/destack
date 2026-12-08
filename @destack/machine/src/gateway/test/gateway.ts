@@ -121,7 +121,7 @@ export function openGateway(
             machine: {
                 builds: {
                     bundle: refuse("read bundles"),
-                    platform: refuse("read bundles"),
+                    below: refuse("read bundles"),
                     image: refuse("read images"),
                 },
                 directory,

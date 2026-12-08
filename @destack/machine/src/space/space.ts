@@ -1010,7 +1010,8 @@ export class Space {
         }
 
         // take its bundle
-        await this.machine.builds.relink(image, keeper ?? builds);
+        // TODO #Incomplete: the registry checks compatibility at a release; a machine relinks every app until then
+        await this.machine.builds.relink(image, keeper ?? builds, undefined);
 
         return await builds.image(image);
     }

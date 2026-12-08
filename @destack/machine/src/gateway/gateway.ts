@@ -222,7 +222,7 @@ export type GatewaySpace = Pick<
         | "authorize"
     > & {
         /** The machine's builds, which bundle the space's pages. */
-        readonly builds: Pick<BuildStore, "bundle" | "platform" | "image">;
+        readonly builds: Pick<BuildStore, "bundle" | "below" | "image">;
     };
 };
 

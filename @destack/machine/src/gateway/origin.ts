@@ -174,6 +174,8 @@ interface BundleHead {
     readonly preloads: readonly string[];
     /** The stylesheets it links. */
     readonly stylesheets: readonly string[];
+    /** The platform bundle its chunks link over, its own for a platform page. */
+    readonly platform: Digest;
 }
 
 /** The origins of a space's installations: their views' launch, pages' session and calls. */
@@ -1898,12 +1900,10 @@ export class InstallationOriginServer {
     /** Describe a bundle file a page loads, once. */
     #describe(image: Digest, path: string): Promise<BundleFile> {
         return this.#files.read(`${image} ${path}`, async () => {
-            // find the file in the app's bundle or the platform's
+            // find the file in the app's bundle or the ones below it
             const { builds } = this.#space.machine;
-            const bundles = [
-                await builds.bundle(image, "browser"),
-                await builds.platform("browser"),
-            ];
+            const linked = await builds.bundle(image, "browser");
+            const bundles = [linked, ...(await builds.below(linked))];
             const bundle = bundles.find((each) => each.file(path) !== undefined);
             if (bundle === undefined) {
                 throw MachineError.of("VIEW_NOT_FOUND", `file '${path}' of the pages not found`);
@@ -1924,16 +1924,15 @@ export class InstallationOriginServer {
             // read the page's export over the platform
             const { builds } = this.#space.machine;
             const bundle = await builds.bundle(image, "browser");
-            const platform = await builds.platform("browser");
             const root = await this.#space.builds.get((await builds.image(image)).root);
-            const below = bundle === platform ? [] : [platform];
             const key = Bundle.path(BuildManifest.package(root).name, path);
-            const head = await bundle.head(key, below);
+            const head = await bundle.head(key, await builds.below(bundle));
 
             return {
                 script: `${head.script}.js`,
                 preloads: head.preloads.map((digest) => `${digest}.js`),
                 stylesheets: head.stylesheets,
+                platform: bundle.below[0] ?? bundle.digest,
             };
         });
     }

@@ -231,16 +231,14 @@ export class WorkerdRuntime implements Runtime {
         return `${present(bundle.exports.get(key), `export '${key}'`).chunk}.js`;
     }
 
-    /** Read an image's worker bundle and the platform's below it. */
+    /** Read an image's worker bundle and the bundles below it. */
     async #bundles(
         image: Digest,
     ): Promise<{ readonly bundle: Bundle; readonly below: readonly Bundle[] }> {
-        // read the bundle and the platform's below it
         const { builds } = this.#served().machine;
         const bundle = await builds.bundle(image, WORKERD_RUNTIME);
-        const below = bundle.below.length === 0 ? [] : [await builds.platform(WORKERD_RUNTIME)];
 
-        return { bundle, below };
+        return { bundle, below: await builds.below(bundle) };
     }
 
     /** Read the specifier of a root's export. */
