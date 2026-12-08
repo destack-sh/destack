@@ -121,7 +121,12 @@ import type { BuildKey } from "@destack/installation/object";
 import type { Runtime } from "../runtime/runtime.ts";
 import { Handoff } from "../transfer/handoff.ts";
 import { computer, MachineEnrollment } from "../computer/device/object/index.ts";
-import { Space, type SpaceStorage, SpaceRequest } from "../space/index.ts";
+import {
+    INSTANTIATION_WAIT_MILLISECONDS,
+    Space,
+    type SpaceStorage,
+    SpaceRequest,
+} from "../space/index.ts";
 import { findOwnerHome } from "./registry.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
@@ -1423,6 +1428,20 @@ export class Machine {
             throw AccountError.of("ADDRESS_NOT_FOUND", `address '${space}' not found`);
         }
         const spaceId = schema.identifier("space").parse(found.id);
+
+        // wait for a new space's placement to replicate, at most as long as for its instantiation
+        const isPlaced = async () => (await this.directory.placement(spaceId)) !== undefined;
+        if (!(await isPlaced())) {
+            const ended = new AbortController();
+            const placed = this.database.log.waitUntil(isPlaced, ended.signal);
+            const elapsed = this.clock.sleep(INSTANTIATION_WAIT_MILLISECONDS, ended.signal);
+            try {
+                await Promise.race([placed, elapsed]);
+            } finally {
+                ended.abort();
+                await Promise.allSettled([placed, elapsed]);
+            }
+        }
 
         // answer this machine's own space at its origin, named by a relay or not, another where it answers
         const placed = await this.directory.placement(spaceId);
