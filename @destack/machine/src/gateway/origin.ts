@@ -1617,11 +1617,14 @@ export class InstallationOriginServer {
             });
         }
 
-        // find the routed view, else the view the path names, else the main view at the path
+        // find the routed view, else the view the path names, else the main view at a path it shows
         const [, segment = ""] = pathname.split("/");
         const views = ViewDescription.list(reader.manifest);
         const isNamed = routed !== undefined || Object.hasOwn(views, segment);
-        const name = routed ?? (isNamed ? segment : ViewDescription.main(views));
+        const main = ViewDescription.main(views);
+        const shown = main === undefined ? undefined : views[main];
+        const isMain = shown !== undefined && ViewDescription.shows(shown, pathname);
+        const name = routed ?? (isNamed ? segment : isMain ? main : undefined);
         const view = name === undefined ? undefined : views[name];
         const missing = site?.missing;
         const isMounted = view?.render.mode === "client";
