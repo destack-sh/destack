@@ -19,8 +19,7 @@ import installationPackage from "@destack/installation/package";
 import * as bucketObject from "@destack/installation/object";
 import { LEASE_LIFETIME_SECONDS } from "@destack/bucket/s3";
 import { TestBucket, NOW, PRESIGNED } from "../test/index.ts";
-import { Simulation } from "@destack/environment/simulation";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 import { TestDatabase } from "@destack/db/test";
 
 /** The base64 MD5 of the customer key of 32 bytes of 7, as SSE-C sends it. */
@@ -28,11 +27,7 @@ const KEY_MD5 = "y4HAEFCYWuvAXWFTtA1Qpg==";
 
 /** Open a bucket fixture over a spaces database in a world of its own, at the presigning time. */
 async function openBucket(): Promise<TestBucket> {
-    const world = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: NOW,
-    }).environment("space");
+    const world = testSimulation({ seed: 1, start: NOW }).environment("space");
     const storage = await TestBucket.database(world);
     onTestFinished(() => storage.close());
 
@@ -738,9 +733,7 @@ test("refuse over-entitlement writes", async () => {
 });
 
 /** The world the scenarios run in, its clock at the presigning time. */
-const world = new Simulation({ ...testSimulationOptions(), seed: 1, start: NOW }).environment(
-    "space",
-);
+const world = testSimulation({ seed: 1, start: NOW }).environment("space");
 
 /** The spaces database for the scenarios' own spaces. */
 let storage: TestDatabase;
