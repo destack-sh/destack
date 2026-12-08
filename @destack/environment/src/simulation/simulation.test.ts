@@ -1252,13 +1252,20 @@ test("lose aborted requests", async () => {
     });
     const server = simulation.network.server("server");
     server.http({ hostname: "hung.test", port: 443, fetch: () => new Promise<Response>(() => {}) });
+    const cancelled: string[] = [];
     server.http({
         hostname: "cut.test",
         port: 443,
         fetch: () => {
             simulation.network.partition("client", "server");
 
-            return new Response("late");
+            return new Response(
+                new ReadableStream({
+                    cancel: (reason: Error) => {
+                        cancelled.push(reason.message);
+                    },
+                }),
+            );
         },
     });
     const { clock, network } = simulation.environment("client");
@@ -1284,9 +1291,11 @@ test("lose aborted requests", async () => {
     await old.stop();
     const again = await failure("https://again.test/");
 
-    expect({ hung, cut, again }).toEqual({
+    // expect the lost answer's body cancelled at its sender, as a reset connection does
+    expect({ hung, cut, cancelled, again }).toEqual({
         hung: ["TimeoutError", "signal timed out"],
         cut: ["TypeError", "fetch failed: the response from https://cut.test was lost"],
+        cancelled: ["fetch failed: the response from https://cut.test was lost"],
         again: "new",
     });
 });

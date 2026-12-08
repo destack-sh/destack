@@ -980,16 +980,25 @@ export class SimulatedNetwork {
         }
 
         // send the response back after the latency, losing it to a partition or a node that left
-        await this.#clock.sleep(this.#latency(), request.signal);
-        const { origin } = new URL(request.url);
-        const isCut = this.#isCut(from, endpoint.node);
-        if (isCut || this.#resolve(new URL(request.url)) !== endpoint) {
-            this.#record({ kind: "loss", at: this.#clock.now(), from, target });
-            throw refusal(`fetch failed: the response from ${origin} was lost`, "ConnectionClosed");
+        const { body, status, statusText, headers } = answer.response;
+        try {
+            await this.#clock.sleep(this.#latency(), request.signal);
+            const { origin } = new URL(request.url);
+            const isCut = this.#isCut(from, endpoint.node);
+            if (isCut || this.#resolve(new URL(request.url)) !== endpoint) {
+                this.#record({ kind: "loss", at: this.#clock.now(), from, target });
+                throw refusal(
+                    `fetch failed: the response from ${origin} was lost`,
+                    "ConnectionClosed",
+                );
+            }
+        } catch (error) {
+            // cancel a lost response at its sender, as a reset connection does
+            await body?.cancel(error);
+            throw error;
         }
 
         // send the body back across the link, failing it once the request aborts, as fetch does
-        const { body, status, statusText, headers } = answer.response;
         const delivered =
             body === null ? null : this.#cross(body, endpoint.node, from, target, request.signal);
 
