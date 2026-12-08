@@ -35,7 +35,7 @@ import {
     readState,
     readStored,
     readTables,
-    refuseOlderFormat,
+    requireFormat,
     unappliedTables,
     type DeclareOptions,
     type TableState,
@@ -446,7 +446,7 @@ export class DatabaseConnection<
         const stamp = await scope.span("destack.database.stamp", {}, () =>
             Digest.of(
                 JSON.stringify({
-                    format: DATABASE_FORMAT,
+                    format: DATABASE_FORMAT.tag,
                     declared,
                     states,
                     ...(left.length === 0 ? {} : { left }),
@@ -551,7 +551,7 @@ export class DatabaseConnection<
         // read the tables and refuse an older log format
         const { namespace } = this.state;
         const existing = await readTables(this);
-        await refuseOlderFormat(this, existing);
+        await requireFormat(this, existing);
 
         // leave the tables another manager applied
         const stored = (await readStored(this, existing)).map((entry) => ({

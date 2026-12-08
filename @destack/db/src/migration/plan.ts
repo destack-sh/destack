@@ -548,7 +548,7 @@ function fullTextSteps(state: TableState, previous: TableState): TableStep[] {
     // leave an unchanged index of an unrenamed table
     const isSame =
         canonicalize(state.fullText ?? null) === canonicalize(previous.fullText ?? null) &&
-        state.fullTextVersion === previous.fullTextVersion &&
+        state.fullTextCacheKey === previous.fullTextCacheKey &&
         state.table.name === previous.table.name;
     if (isSame) {
         return [];
@@ -732,7 +732,7 @@ function reinstallTriggers(
     // leave the current triggers of an unchanged database
     const appliedBy = new Map(applied.map((state) => [state.table.name, state]));
     const isCurrent = (state: TableState) =>
-        appliedBy.get(state.table.name)?.logVersion === state.logVersion;
+        appliedBy.get(state.table.name)?.logTriggerKey === state.logTriggerKey;
     if (isCreated && steps.length === 0 && declared.every(isCurrent)) {
         return { before: [], after: [] };
     }

@@ -2,11 +2,12 @@ import { TABLE, type Table } from "../table/table.ts";
 import type { Column } from "../table/column.ts";
 import type { ChangeDescription } from "./description.ts";
 import { DatabaseError } from "../error/error.ts";
+import { Format } from "@destack/schema";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
 
-/** The version of a database's format on disk. */
-export const DATABASE_FORMAT = 5;
+/** The format of a database on disk: its log's tables. */
+export const DATABASE_FORMAT = new Format("@destack/db", "database", { current: 6, oldest: 6 });
 
 /** How long a database's log keeps windowed changes: a week. */
 export const LOG_WINDOW_MILLISECONDS = 7 * 24 * 60 * 60_000;
@@ -140,7 +141,7 @@ export function createEpoch(namespace?: string): readonly string[] {
             slot INTEGER PRIMARY KEY CHECK (slot = 1),
             log TEXT NOT NULL,
             epoch TEXT NOT NULL,
-            format INTEGER NOT NULL,
+            format TEXT NOT NULL,
             scope TEXT
         )`,
     ];
@@ -152,14 +153,14 @@ export function insertEpoch(epoch: string, namespace?: string, scope?: string): 
     const scoped = scope === undefined ? "NULL" : literal(scope);
 
     return `INSERT INTO ${table} (slot, log, epoch, format, scope)
-        VALUES (1, ${literal(epoch)}, ${literal(epoch)}, ${DATABASE_FORMAT}, ${scoped})
+        VALUES (1, ${literal(epoch)}, ${literal(epoch)}, ${literal(DATABASE_FORMAT.tag)}, ${scoped})
         ON CONFLICT (slot) DO NOTHING`;
 }
 
-/** The log of one dialect: its tables and change triggers, within the database's namespace. */
+/** The log of one dialect: its tables, which DATABASE_FORMAT covers, and its change triggers. */
 export interface LogDialect {
-    /** The version of the dialect's log and change triggers, which a change of their SQL raises. */
-    readonly version: number;
+    /** The cache key of the change triggers: a raise has a migration install each again. */
+    readonly triggerCacheKey: number;
     /** Create the log's tables and functions once within the database's namespace. */
     readonly create: (namespace?: string) => readonly string[];
     /** Generate the triggers on a table's relation recording its changes under its SQL name. */

@@ -28,8 +28,8 @@ import { integer } from "../table/column.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { DatabaseError } from "../error/error.ts";
 import { LogColumn } from "../log/position.ts";
-import { FULL_TEXT_VERSION } from "../search/fulltext.ts";
-import { logVersion } from "../log/trigger.ts";
+import { FULL_TEXT_CACHE_KEY } from "../search/fulltext.ts";
+import { logTriggerKey } from "../log/trigger.ts";
 
 import { MultikeyIndexDescription } from "../multikey/description.ts";
 import { expandMultikeyIndexes } from "../multikey/multikey.ts";
@@ -64,8 +64,8 @@ export const TableState = schema.object({
     isReplicated: schema.literal(true).exactOptional(),
     /** The columns the change triggers record, absent for unlogged tables. */
     log: ChangeDescription.exactOptional(),
-    /** The version of the log and its change triggers, absent for ones from before versions. */
-    logVersion: schema.number().exactOptional(),
+    /** The key of the change triggers the table has, absent for an unlogged table. */
+    logTriggerKey: schema.number().exactOptional(),
     /** The table's multikey indexes. */
     multikeyIndexes: schema.array(MultikeyIndexDescription).exactOptional(),
     // TODO #Cleanup: drop once every database applied a state without aggregates
@@ -75,8 +75,8 @@ export const TableState = schema.object({
     dependents: schema.array(DependentDescription).exactOptional(),
     /** The SQL names of the text columns the full-text index reads. */
     fullText: schema.array(schema.string().min(1)).exactOptional(),
-    /** The version of the tokenizer the full-text index has, absent for one the database cut. */
-    fullTextVersion: schema.number().exactOptional(),
+    /** The key of the rules the full-text index has, absent for one the database cut. */
+    fullTextCacheKey: schema.number().exactOptional(),
     /** The global indexes over the rows, with the SQL names of each row's identifier and scope. */
     globalIndexes: schema
         .array(
@@ -310,14 +310,14 @@ export function declareState(
             table: isReplica ? asReplica(table, kept) : kept,
             properties: describeProperties(table, kept),
             ...(isReplicated ? { isReplicated: true as const } : {}),
-            ...(log === undefined ? {} : { log, logVersion: logVersion(dialect) }),
+            ...(log === undefined ? {} : { log, logTriggerKey: logTriggerKey(dialect) }),
             ...(multikeyIndexes.length === 0 ? {} : { multikeyIndexes }),
             ...(dependents.length === 0 ? {} : { dependents }),
             ...(definition.fullText === undefined
                 ? {}
                 : {
                       fullText: [...definition.fullText.columns],
-                      fullTextVersion: FULL_TEXT_VERSION,
+                      fullTextCacheKey: FULL_TEXT_CACHE_KEY,
                   }),
             ...(moved === undefined ? {} : { moved }),
             ...(conversions === undefined ? {} : { conversions }),
@@ -452,8 +452,8 @@ export interface Replication {
     readonly isReplicated: boolean;
 }
 
-/** Refuse a log of an older format. */
-export async function refuseOlderFormat(
+/** Require a database in a format this code reads. */
+export async function requireFormat(
     database: DatabaseConnection,
     tables: readonly string[],
 ): Promise<void> {
@@ -467,16 +467,17 @@ export async function refuseOlderFormat(
     const rows = tables.includes(relation(LOG_EPOCH, namespace))
         ? await database.execute(
               sql`SELECT * FROM ${sql.relation(LOG_EPOCH)} WHERE slot = 1`,
-              schema.looseObject({ format: schema.number().exactOptional() }),
+              schema.looseObject({ format: schema.unknown() }),
           )
         : [];
-    const format = rows[0]?.format;
+    const format = DATABASE_FORMAT.field().safeParse(rows[0]?.format);
 
-    // refuse an older or missing format
-    if (format === undefined || format < DATABASE_FORMAT) {
+    // refuse a missing format and one out of range
+    if (!format.success) {
+        const detail = format.error.issues.map((issue) => issue.message).join(", ");
         throw DatabaseError.of(
             "MIGRATION_BROKEN",
-            `the database's format is older than version '${DATABASE_FORMAT}': create the database again`,
+            `database is not supported: ${detail}: create the database again`,
         );
     }
 }

@@ -27,7 +27,7 @@ import { TestDatabase } from "../test/database.ts";
 import { post, remark } from "../dependent/test/fixture.ts";
 import { placed } from "../sql/index.ts";
 import { DATABASE_MANAGER, declareState, STAMP, STATE } from "./state.ts";
-import { DATABASE_FORMAT, LOG_EPOCH } from "../log/schema.ts";
+import { LOG_EPOCH } from "../log/schema.ts";
 import type { TablePlan } from "./plan.ts";
 import { Expression } from "../expression/expression.ts";
 import { ResourceError } from "@destack/resource/error";
@@ -2511,27 +2511,21 @@ test("key home rows uniquely", async () => {
     });
 });
 
-test("refuse an older log format", async () => {
+test("refuse a database in an older format", async () => {
     const database = await open([folderOne]);
     await database.migrate([folderOne]);
     const epoch = placed(LOG_EPOCH, database.state);
     const stamped = `UPDATE ${placed(STAMP, database.state)} SET digest = '${"0".repeat(64)}'`;
 
-    // refuse the previous format
+    // write the previous format, and stale the stamp so the migration plans
     await database.executeScript(
-        [`UPDATE ${epoch} SET format = ${DATABASE_FORMAT - 1}`, stamped].join(";\n"),
+        [`UPDATE ${epoch} SET format = 'destack.db.database/5'`, stamped].join(";\n"),
     );
-    const older = await refusal(database.migrate([folderOne]));
 
-    // refuse a log from before formats
-    await database.executeScript(`ALTER TABLE ${epoch} DROP COLUMN format`);
-    const unrecorded = await refusal(database.migrate([folderOne]));
-
-    // refuse both with the same reason
-    const refused = [
+    // refuse it with the range this code reads
+    expect(await refusal(database.migrate([folderOne]))).toEqual([
         "INTERNAL_SERVER_ERROR",
         "MIGRATION_BROKEN",
-        `the database's format is older than version '${DATABASE_FORMAT}': create the database again`,
-    ];
-    expect({ older, unrecorded }).toEqual({ older: refused, unrecorded: refused });
+        "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/6' to 'destack.db.database/6': create the database again",
+    ]);
 });

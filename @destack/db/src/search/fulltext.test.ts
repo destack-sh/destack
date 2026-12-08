@@ -420,7 +420,7 @@ test("rebuild an index the database cut", () => {
             changed: changedTables(applied, declared),
             empty: new Set(),
         }).steps.flatMap((step) => step.statements);
-    const kept = declared.map(({ fullTextVersion: _version, ...state }) => state);
+    const kept = declared.map(({ fullTextCacheKey: _key, ...state }) => state);
 
     expect({ same: steps(declared), kept: steps(kept) }).toEqual({
         same: [],

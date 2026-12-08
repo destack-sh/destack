@@ -182,6 +182,21 @@ export const ordered = (database: DatabaseConnection, customer: string, productI
 | `DatabaseConnection.transaction(write)`                  | commits writes at once                      |
 | `DatabaseConnection.log`                                 | the database's `Log`                        |
 
+#### Formats
+
+A database states its [format](../schema#format) in its log, and a migration checks it before it plans.
+
+| Format                | Declared as       | What it covers        | What another number does                                                                      |
+| --------------------- | ----------------- | --------------------- | --------------------------------------------------------------------------------------------- |
+| `destack.db.database` | `DATABASE_FORMAT` | the tables of the log | the migration refuses with `database is not supported`, and asks to create the database again |
+
+Two cache keys mark what a migration derives, so raising one makes the next migration build it again.
+
+| Cache key of                     | What a raise does                                       |
+| -------------------------------- | ------------------------------------------------------- |
+| the change triggers of a dialect | the next migration installs each table's triggers again |
+| the full-text indexes            | the next migration builds every full-text index again   |
+
 ### Queries
 
 #### Condition

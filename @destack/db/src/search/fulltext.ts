@@ -25,8 +25,8 @@ const COLLATION = "pg_c_utf8";
 /** What PostgreSQL splits text into words at: any run of characters but letters and digits. */
 const SEPARATOR = `[^[:alnum:]${Tokenizer.digits}]+`;
 
-/** The version of the tokenizer's rules an index has, which a change of them raises. */
-export const FULL_TEXT_VERSION = 2;
+/** The cache key of the tokenizer's rules: a raise rebuilds every full-text index. */
+export const FULL_TEXT_CACHE_KEY = 2;
 
 /** The SQLite FTS5 tokenizer, which takes written tokens apart at spaces. */
 const TOKENIZER = "ascii";
