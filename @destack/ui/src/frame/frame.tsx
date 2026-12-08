@@ -52,8 +52,7 @@ export interface FrameProperties {
 /** Render an app's frame: its sidebar as the person leaves it, and the dialogs of actions. */
 export function Frame(properties: FrameProperties): JSX.Element {
     // store the sidebar's state as the person leaves it on this device
-    const [stored, store] = useSetting(sidebar);
-    const layout = () => stored() ?? sidebar.definition.default;
+    const [layout, store] = useSetting(sidebar);
 
     return (
         <FrameContext value={properties.view}>
