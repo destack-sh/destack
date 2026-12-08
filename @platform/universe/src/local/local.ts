@@ -825,7 +825,7 @@ export class LocalUniverse {
                 const maintenance = new URL(`${SERVER}/postgres`);
                 maintenance.password ||= HYPERDRIVE_PASSWORD;
 
-                // start local workerd, the universe's on its own port, waiting until it serves or exits
+                // start local workerd through wrangler, the universe's on its own port, waiting until it serves or exits
                 const port =
                     script.target.kind === "universe"
                         ? this.stage.ports.worker
@@ -835,14 +835,16 @@ export class LocalUniverse {
                         script.service,
                         {
                             command: [
-                                resolve(ROOT, "node_modules/.bin/wrangler"),
-                                "dev",
-                                "--local",
+                                "node",
+                                resolve(ROOT, "src/local/wrangler.ts"),
                                 // keep each Worker's storage in the state between runs, apart from its rebuilt bundle
                                 "--persist-to",
                                 join(storage, script.service),
                                 "--config",
                                 path,
+                                // register the universe's Workers with each other alone, apart from any other universe on this computer
+                                "--registry",
+                                join(storage, WORKER_REGISTRY),
                                 "--ip",
                                 LOOPBACK,
                                 "--port",
@@ -861,8 +863,6 @@ export class LocalUniverse {
                                 CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_MAINTENANCE:
                                     maintenance.href,
                                 WRANGLER_SEND_METRICS: "false",
-                                // register the universe's Workers with each other alone, apart from any other universe on this computer
-                                WRANGLER_REGISTRY_PATH: join(storage, WORKER_REGISTRY),
                             },
                             print: (name, line) => {
                                 // print every line but wrangler's access log, which spans record

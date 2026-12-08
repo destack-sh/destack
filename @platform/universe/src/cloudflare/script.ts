@@ -467,7 +467,8 @@ export class WorkerScript {
         });
         const { output } = await bundle.generate({
             format: "esm",
-            minify: true,
+            // minify, keeping class and function names for stack traces and heap snapshots
+            minify: { compress: true, mangle: { keepNames: true }, codegen: true },
             codeSplitting: false,
         });
 

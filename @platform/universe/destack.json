@@ -4,7 +4,7 @@
     "role": "library",
     "language": "typescript",
     "runtimes": ["bun"],
-    "entrypoints": ["src/main.ts", "src/universe/worker.ts"],
+    "entrypoints": ["src/main.ts", "src/local/wrangler.ts", "src/universe/worker.ts"],
     "exports": {
         "./universe/worker": {
             "runtimes": ["workerd"]
