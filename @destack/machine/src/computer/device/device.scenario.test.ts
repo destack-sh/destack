@@ -10,7 +10,6 @@ import { expect, refusal, test } from "@destack/test";
 import { focus } from "@destack/notification/setting";
 import { OWNER_EMAIL, TestComputer } from "../test/index.ts";
 import machinePackage from "../../package.ts";
-import { INSTANTIATION_WAIT_MILLISECONDS } from "../../space/index.ts";
 import { signIn } from "./object/index.ts";
 import { PEOPLE_PATH } from "./credential.ts";
 
@@ -146,11 +145,6 @@ test("read the owner's home through the device", async () => {
         locate,
     );
 
-    // refuse a space without placement once the wait for it passes
-    const { simulation } = world;
-    const unplaced = refusal(locate(NOWHERE_SPACE));
-    await simulation.jump(simulation.clock.now() + INSTANTIATION_WAIT_MILLISECONDS);
-
     expect({
         described: described.map((type) => type.name),
         forwarded: forwardedTypes.map((type) => type.name).slice(0, 2),
@@ -168,7 +162,7 @@ test("read the owner's home through the device", async () => {
             session.resolve(Address.parse(`@${handle}/nowhere`), undefined, locate),
         ),
         addressed: (await locate(world.owner.home)).address,
-        unplaced: await unplaced,
+        unplaced: await refusal(locate(NOWHERE_SPACE)),
     }).toEqual({
         // the installation type first, then the types it refers to
         described: [

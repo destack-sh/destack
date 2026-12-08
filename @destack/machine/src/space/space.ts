@@ -200,7 +200,7 @@ const STACK_ORIGIN = "http://stack.localhost";
 export const DEPLOYING_WAIT_MILLISECONDS = 30_000;
 
 /** How long a request waits for its space's instantiation: 5 s, as for its caller's watermarks. */
-export const INSTANTIATION_WAIT_MILLISECONDS = 5000;
+const INSTANTIATION_WAIT_MILLISECONDS = 5000;
 
 /** The milliseconds a caller waits before asking again for a space not instantiated yet. */
 export const SPACE_RETRY_MILLISECONDS = 1000;
