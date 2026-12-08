@@ -10,12 +10,12 @@ export async function findOwnerHome(
     type: ObjectType,
     id: string,
 ): Promise<Identifier<"space">> {
-    // find the claiming account, refusing an object none claims
+    // find the claiming account, refusing an unclaimed object
     const account = await machine.directory.owner(type, id);
     if (account === undefined) {
         throw RegistryError.of(
             "PUBLISHER_NOT_FOUND",
-            `${type.name} '${id}' not found: no account claims it`,
+            `publisher of ${type.name} '${id}' not found`,
         );
     }
 
