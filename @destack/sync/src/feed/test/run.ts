@@ -1,4 +1,3 @@
-import { Simulation } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
 import { Key, TABLE, type Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -23,7 +22,7 @@ import type { ConditionAudience } from "./audience.ts";
 import { AUDIENCE } from "./query.ts";
 import { Random } from "./random.ts";
 import { Workload } from "./workload.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The tables the workload writes and subscribers replicate. */
 const TABLES: readonly Table[] = [project, task, comment, tag, taskTag, page];
@@ -94,11 +93,7 @@ export function seededRuns(
 /** Follow a run's queries through random writes and match exactly what an oracle selects. */
 async function matchExactly(run: Run): Promise<void> {
     // open the source and seed its rows on the run's one clock
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const feed = new Feed(
         source,

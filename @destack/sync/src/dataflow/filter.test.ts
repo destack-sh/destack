@@ -1,10 +1,9 @@
-import { Simulation } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
 import type { Row, Table } from "@destack/db";
 import { Feed } from "../feed/feed.ts";
 import { ConditionAudience } from "../feed/test/audience.ts";
 import { first, note, open, take, START } from "../test/fixture.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** An audience showing every row and recording the rows it decides. */
 class CountingAudience extends ConditionAudience {
@@ -22,11 +21,7 @@ class CountingAudience extends ConditionAudience {
 }
 
 test("decide changed rows only", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const audience = new CountingAudience(new Map());

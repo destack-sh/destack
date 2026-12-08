@@ -1,4 +1,3 @@
-import { Simulation } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
 import { type Change, eq, sql } from "@destack/db";
 import { schema } from "@destack/schema";
@@ -8,17 +7,13 @@ import type { Query } from "../query/query.ts";
 import { note, open, task, until, START } from "../test/fixture.ts";
 import { Dataflow } from "./dataflow.ts";
 import { Run } from "./run.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The distinct ranks of the one measured group. */
 const RANKS = 40;
 
 test("measure distinct-value extremes", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // store one group of tasks with distinct ranks, the highest measured
     const database = await open({ simulation });
     await database.transaction(
@@ -105,11 +100,7 @@ test("measure distinct-value extremes", async () => {
 });
 
 test("count a revoked task", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // grant t1 and t2, then revoke t2
     const database = await open({ simulation });
     const grant = {
@@ -185,11 +176,7 @@ test("count a revoked task", async () => {
 });
 
 test("count a granted task", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // grant t1, then t2
     const database = await open({ simulation });
     const grant = {

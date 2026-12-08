@@ -1,9 +1,8 @@
 import { testHost } from "@destack/test/host";
 import { Uuid } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
-import { Simulation } from "@destack/environment/simulation";
 import { RequestId } from "./request.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** A reading's time, 2026-10-06 in Unix milliseconds. */
 const TIME = Date.UTC(2026, 9, 6);
@@ -35,11 +34,7 @@ test("derive time-ordered UUIDv8s", async () => {
 
 test("key derived identifiers by key", async () => {
     // derive one key at two times and another key at the first time, and create one in a world
-    const world = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: TIME,
-    }).environment("client");
+    const world = testSimulation({ seed: 1, start: TIME }).environment("client");
     const first = await RequestId.derive(TIME, "trigger-1 event-1", testHost().crypto);
     const later = await RequestId.derive(TIME + 60_000, "trigger-1 event-1", testHost().crypto);
     const other = await RequestId.derive(TIME, "trigger-1 event-2", testHost().crypto);
@@ -61,11 +56,7 @@ test("key derived identifiers by key", async () => {
 
 test("refuse other UUIDs", async () => {
     // derive an identifier, and create one in a world
-    const world = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: TIME,
-    }).environment("client");
+    const world = testSimulation({ seed: 1, start: TIME }).environment("client");
     const derived = await RequestId.derive(TIME, "reading", testHost().crypto);
 
     expect({

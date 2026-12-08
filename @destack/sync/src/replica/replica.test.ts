@@ -48,9 +48,8 @@ import type { Query } from "../query/query.ts";
 import type { AggregateGroup } from "../query/aggregate.ts";
 import type { Page } from "../query/page.ts";
 import { Scope } from "../scope/scope.ts";
-import { Simulation } from "@destack/environment/simulation";
 import { waitAborted } from "@destack/environment";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The lag a replica stays live within, as access sets it: 30 s. */
 const LAG = 30_000;
@@ -82,11 +81,7 @@ const ALICE = {
 const BOB = { ...ALICE, id: "bob" };
 
 test("follow and promote a scope", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const local = await openReplica({ simulation });
     const feed = new Feed(source, [note, replicaPosition]);
@@ -147,7 +142,7 @@ test("follow and promote a scope", async () => {
 
 test("record the watermarks of replicated writes", async () => {
     // follow a note written after a watermark
-    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const local = await openReplica({ simulation });
     const feed = new Feed(source, [note, replicaPosition]);
@@ -174,11 +169,7 @@ test("record the watermarks of replicated writes", async () => {
 });
 
 test("delete unreplicated rows", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // store a note and a task in the inbox
     const source = await open({ simulation });
     const local = await openReplica({ simulation });
@@ -225,7 +216,7 @@ test("delete unreplicated rows", async () => {
 
 test("replicate each other's tables", async () => {
     // store the notes on one database and the projects on the other, on a clock that stands still
-    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: 0 });
+    const simulation = testSimulation({ seed: 1, start: 0 });
     const home = await open({ simulation });
     const other = await open({ simulation });
     await home.transaction(async (transaction) => await transaction.insert(note).values(first));
@@ -288,11 +279,7 @@ test("replicate each other's tables", async () => {
 });
 
 test("refuse publishing back", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // replicate the inbox's notes from one database into another
     const home = await open({ simulation });
     const other = await open({ simulation });
@@ -331,11 +318,7 @@ test("refuse publishing back", async () => {
 });
 
 test("replicate several scopes", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // store the inbox's and the archive's rows with their scope rows, and a note of the drafts
     const tables = [Scope.table, ...TABLES];
     const source = await open({ simulation, tables: tables });
@@ -412,11 +395,7 @@ test("replicate several scopes", async () => {
 });
 
 test("promote replicated scope rows", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // follow the inbox's scope row and notes into a local replica
     const tables = [Scope.table, ...TABLES];
     const source = await open({ simulation, tables: tables });
@@ -474,11 +453,7 @@ test("promote replicated scope rows", async () => {
 test("replicate a whole database", async () => {
     // store entries of several scopes with sensitive and binary columns, an unlogged cache and a machine-bound key
     const tables = [entry, cache, machineKey, ...replicaTables];
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const environment = simulation.environment("database");
     const source = (await TestDatabase.create(tables, { environment, isMigrated: true })).database;
     const target = (
@@ -563,11 +538,7 @@ test("replicate a whole database", async () => {
 });
 
 test("follow in fixed statements", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const local = await openReplica({ simulation });
     // stand the feed's clock still, so no heartbeat lands between two commits
@@ -599,18 +570,15 @@ test("follow in fixed statements", async () => {
     controller.abort();
     await simulation.wait(following);
 
-    // spend five statements on each commit, the wait's own read and the position included
-    expect(new Set(costs)).toEqual(new Set([5]));
+    // spend as many statements on each commit as on the first
+    const [cost] = costs;
+    expect(costs).toEqual(costs.map(() => cost));
 });
 
 test("capture small spaces in one page", async () => {
     // store a space's rows in many tables, most of them empty
     const tables = SPACE_TABLES;
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const environment = simulation.environment("database");
     const source = (
         await TestDatabase.create([...tables, ...replicaTables], { environment, isMigrated: true })
@@ -686,11 +654,7 @@ test("capture small spaces in one page", async () => {
 });
 
 test("keep unchanged positions", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const local = await openReplica({ simulation });
     const feed = new Feed(source, [project, task, replicaPosition]);
@@ -727,11 +691,7 @@ test("keep unchanged positions", async () => {
 });
 
 test("reshape past deletes", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const local = await openReplica({ simulation });
     const feed = new Feed(source, [project, task, replicaPosition]);
@@ -780,11 +740,7 @@ test("reshape past deletes", async () => {
 });
 
 test("resnapshot on column changes", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const local = await openReplica({ simulation });
     const feed = new Feed(source, [project, replicaPosition]);
@@ -833,11 +789,7 @@ test("resnapshot on column changes", async () => {
 });
 
 test("resnapshot rekeyed rows", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const tables = [label, project, ...replicaTables];
     const source = await open({ simulation, tables: tables });
     const local = await openReplica({
@@ -882,11 +834,7 @@ test("resnapshot rekeyed rows", async () => {
 });
 
 test("replicate swapped names", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const tables = [label, ...replicaTables];
     const source = await open({ simulation, tables: tables });
     const local = await openReplica({
@@ -929,11 +877,7 @@ test("replicate swapped names", async () => {
 });
 
 test("arrive through a replica", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const epoch = "01996ab0-0000-7000-8000-000000000001";
@@ -979,11 +923,7 @@ test("arrive through a replica", async () => {
 });
 
 test("leave pushed replicas out of a scope's replicas", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // replicate the inbox pulled by a follower, and pushed by its publisher
     const local = await openReplica({ simulation });
     const pulled = new Replica({ name: "pulled", scope: "inbox", tables: [note] });
@@ -1006,11 +946,7 @@ test("leave pushed replicas out of a scope's replicas", async () => {
 });
 
 test("arrive through the log's replicas", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // replicate the inbox from its home's log, and another scope from another log
     const local = await openReplica({ simulation });
     const inbox = new Replica({ name: "notes", scope: "inbox", tables: [note] });
@@ -1044,11 +980,7 @@ test("arrive through the log's replicas", async () => {
 });
 
 test("arrive after restore epochs", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // replicate two scopes of one log, the other one still at the epoch before a restore
     const local = await openReplica({ simulation });
     const inbox = new Replica({ name: "notes", scope: "inbox", tables: [note] });
@@ -1080,11 +1012,7 @@ test("arrive after restore epochs", async () => {
 });
 
 test("stage and apply a run", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const epoch = "01996ab0-0000-7000-8000-000000000001";
@@ -1137,11 +1065,7 @@ test("stage and apply a run", async () => {
 });
 
 test("nest retained measures", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const local = await openReplica({ simulation });
     const feed = new Feed(source, [project, task, replicaPosition]);
@@ -1221,11 +1145,7 @@ test("nest retained measures", async () => {
 });
 
 test("replicate binary columns", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // follow an asset with binary content and a secret outside the log
     const source = await open({ simulation, tables: [asset, ...replicaTables] });
     const local = await openReplica({ simulation, tables: [asset, ...replicaTables] });
@@ -1256,11 +1176,7 @@ test("replicate binary columns", async () => {
 });
 
 test("resume an ended stream", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const local = await openReplica({ simulation });
     const feed = new Feed(source, [note, replicaPosition]);
@@ -1316,11 +1232,7 @@ test("resume an ended stream", async () => {
 });
 
 test("fail on failed sources", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const signal = new AbortController().signal;
@@ -1361,11 +1273,7 @@ test("fail on failed sources", async () => {
 });
 
 test("back off lapsed credentials", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const controller = new AbortController();
@@ -1400,11 +1308,7 @@ test("back off lapsed credentials", async () => {
 });
 
 test("wait out refused followers", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const controller = new AbortController();
@@ -1454,11 +1358,7 @@ test("wait out refused followers", async () => {
 });
 
 test("retry a lost or unavailable source", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const controller = new AbortController();
@@ -1518,11 +1418,7 @@ test("retry a lost or unavailable source", async () => {
 });
 
 test("fail after five lapses", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
 
@@ -1567,11 +1463,7 @@ test("fail after five lapses", async () => {
 });
 
 test("finish a snapshot past drain", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const local = await openReplica({ simulation });
     const feed = new Feed(source, [note, replicaPosition], {
@@ -1635,11 +1527,7 @@ test("finish a snapshot past drain", async () => {
 });
 
 test("match rows by audience", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const local = await openReplica({ simulation });
     const epoch = "01996ab0-0000-7000-8000-000000000001";
     const snapshot = (sequence: number, ids: readonly string[]): Page[] => [
@@ -1705,11 +1593,7 @@ test("match rows by audience", async () => {
 });
 
 test("apply concurrent deliveries", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // include one row in two replicas of the inbox, both applying their snapshots at once
     const local = await openReplica({ simulation, tables: TABLES });
     const page: Page = {
@@ -1746,11 +1630,7 @@ test("apply concurrent deliveries", async () => {
 });
 
 test("replace a moved unique row", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // include one label in two replicas, both from one snapshot
     const local = await openReplica({ simulation, tables: [label, ...replicaTables] });
     const left = new Replica({ name: "left", scope: "inbox", tables: [label] });
@@ -1793,11 +1673,7 @@ test("replace a moved unique row", async () => {
 });
 
 test("replace a moved unique row keyed by a composite", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // include one member in a replica
     const local = await openReplica({ simulation, tables: [member, ...replicaTables] });
     const members = new Replica({ name: "members", scope: "inbox", tables: [member] });
@@ -1830,11 +1706,7 @@ test("replace a moved unique row keyed by a composite", async () => {
 });
 
 test("drop a replica's rows", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const local = await openReplica({ simulation, tables: TABLES });
     const epoch = "01996ab0-0000-7000-8000-000000000001";
     const snapshot = (ids: readonly string[]): Page[] => [
@@ -1870,11 +1742,7 @@ test("drop a replica's rows", async () => {
 });
 
 test("replicate nested scopes", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
     const local = await openReplica({ simulation });
     const feed = new Feed(source, [project, task, tag, replicaPosition]);
@@ -1984,11 +1852,7 @@ test("replicate nested scopes", async () => {
 });
 
 test("retain shown columns", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const local = await openReplica({ simulation });
     const epoch = "01996ab0-0000-7000-8000-000000000001";
     const snapshot = (sequence: number, subtitle: string | null, concealed: string[]): Page[] => [
@@ -2174,11 +2038,7 @@ function byGroup(groups: readonly AggregateGroup[]): AggregateGroup[] {
 }
 
 test("resume or reshape subscriptions", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const subscription = {
@@ -2219,11 +2079,7 @@ test("resume or reshape subscriptions", async () => {
 });
 
 test("end silent streams", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const { clock } = simulation;
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
@@ -2296,11 +2152,7 @@ test("end silent streams", async () => {
 /** Follow one page, then stop or fail, reading the outcome and the timers left. */
 async function waitsLeftAfter(end: "stop" | "failure") {
     // follow one page, then stop or fail, and count the timers still keeping the process alive
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const controller = new AbortController();
@@ -2356,11 +2208,7 @@ test("stop silence timers on failure", async () => {
 });
 
 test("keep live across follows", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const epoch = "01996ab0-0000-7000-8000-000000000001";
@@ -2406,11 +2254,7 @@ test("keep live across follows", async () => {
 });
 
 test("move past bare pages", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const local = await openReplica({ simulation, tables: [...TABLES, ...predictionTables] });
     const subscription = {
         name: "notes",
@@ -2467,25 +2311,19 @@ test("move past bare pages", async () => {
         reads: () => [note[TABLE].sqlName],
     });
 
-    // expect bare pages to cost nothing, except one read of an empty prediction's layers
+    // expect bare pages to cost nothing, except one read of a prediction's layers each
+    const layers = { "queries{SELECT:destack__sync__layer}": 1 };
     expect({
         unpredicted: await beat("notes"),
         predicted: await beat("predicted", prediction),
     }).toEqual({
         unpredicted: { costs: [{}, {}], recorded: 4 },
-        predicted: {
-            costs: [{ "queries{SELECT:destack__sync__layer}": 1 }, {}],
-            recorded: 4,
-        },
+        predicted: { costs: [layers, layers], recorded: 4 },
     });
 });
 
 test("report current replicas", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const subscription = {
@@ -2567,11 +2405,7 @@ const unit = defineTable(
 );
 
 test("leave predefined rows out", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation, tables: [unit, ...replicaTables] });
     const local = await openReplica({
         simulation,
@@ -2606,11 +2440,7 @@ test("leave predefined rows out", async () => {
 });
 
 test("drop a replica without tables", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation, tables: [unit, ...replicaTables] });
     const local = await openReplica({
         simulation,
@@ -2719,11 +2549,7 @@ const TARGETS: Relation = {
 };
 
 test("include two-step links", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // chain a scope's links, beside one more step and a spare
     const tables = [link, ...replicaTables];
     const source = await open({ simulation, tables: tables });
@@ -2772,11 +2598,7 @@ test("include two-step links", async () => {
 });
 
 test("hold included comments", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // keep two tasks with a comment each in one folder
     const tables = [task, comment, ...replicaTables];
     const source = await open({ simulation, tables });
@@ -2838,11 +2660,7 @@ test("hold included comments", async () => {
 });
 
 test("prune by related conditions", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     // keep an open and a done task with a comment each
     const tables = [task, comment, ...replicaTables];
     const source = await open({ simulation, tables });

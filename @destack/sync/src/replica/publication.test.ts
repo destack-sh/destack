@@ -1,16 +1,15 @@
 import { FOLLOWER_REVISION } from "../test/index.ts";
 import { type JsonObject, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
-import { Simulation } from "@destack/environment/simulation";
 import { note, openReplica } from "../test/fixture.ts";
 import { definePublication, Subscription } from "./publication.ts";
 import { Replica } from "./replica.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 test("record follower requests", async () => {
     // record a request, a later revision with other parameters, then an earlier revision arriving late
     const database = await openReplica({
-        simulation: new Simulation({ ...testSimulationOptions(), seed: 1, start: 1000 }),
+        simulation: testSimulation({ seed: 1, start: 1000 }),
     });
     const subscription = {
         name: "notes",
@@ -46,7 +45,7 @@ test("record follower requests", async () => {
 test("write only new requests", async () => {
     // record a request, the same one with its parameters' keys reordered, and an earlier revision
     const database = await openReplica({
-        simulation: new Simulation({ ...testSimulationOptions(), seed: 1, start: 1000 }),
+        simulation: testSimulation({ seed: 1, start: 1000 }),
     });
     const subscription = {
         name: "notes",

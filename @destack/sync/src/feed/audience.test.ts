@@ -1,4 +1,3 @@
-import { Simulation } from "@destack/environment/simulation";
 import { expect, refusal, test } from "@destack/test";
 import { nth, schema } from "@destack/schema";
 import { eq, sql, type Table, Expression, type Row, type Change } from "@destack/db";
@@ -21,7 +20,7 @@ import {
     START,
 } from "../test/fixture.ts";
 import { AUDIENCE } from "./test/query.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The tables the feed serves. */
 const TABLES: readonly Table[] = [project, task, comment, tag, taskTag, page];
@@ -63,11 +62,7 @@ async function first(
 }
 
 test("refuse hidden reads", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const feed = new Feed(await open({ simulation }), TABLES);
     const reason = async (query: Query, audience: Audience = EVERYONE) => {
         const pages = feed.subscribe({ query }, undefined, AbortSignal.timeout(5000), {
@@ -104,11 +99,7 @@ test("refuse hidden reads", async () => {
 });
 
 test("conceal hidden columns", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     await database.transaction(
         async (transaction) =>
@@ -130,11 +121,7 @@ test("conceal hidden columns", async () => {
 });
 
 test("follow visibility changes", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [...TABLES, note]);
     await database.transaction(
@@ -209,11 +196,7 @@ test("follow visibility changes", async () => {
 });
 
 test("send rows by permission", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, TABLES);
     await database.transaction(
@@ -277,11 +260,7 @@ test("send rows by permission", async () => {
 });
 
 test("refuse oversized windows", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, TABLES, { capacity: 3 });
     await database.transaction(
@@ -333,11 +312,7 @@ test("refuse oversized windows", async () => {
 });
 
 test("refuse subscribers beyond a feed's limit", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const feed = new Feed(await open({ simulation }), TABLES, { subscribers: 1 });
     const query = { tasks: { table: task, scopes: ["inbox"] } };
     const signal = AbortSignal.timeout(5000);
@@ -355,11 +330,7 @@ test("refuse subscribers beyond a feed's limit", async () => {
 });
 
 test("page catch-up changes between transactions", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, TABLES, { pageSize: 4 });
     await database.transaction(

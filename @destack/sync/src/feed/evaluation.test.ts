@@ -6,8 +6,8 @@ import { Evaluation } from "./evaluation.ts";
 import { Feed } from "./feed.ts";
 import type { Page, RowChange } from "../query/page.ts";
 import { ConditionAudience } from "./test/audience.ts";
-import { SimulatedClock, Simulation } from "@destack/environment/simulation";
-import { testSimulationOptions } from "@destack/test/world";
+import { SimulatedClock } from "@destack/environment/simulation";
+import { testSimulation } from "@destack/test/world";
 
 /** An audience deciding by some conditions, then by others once it decides again. */
 class SwitchingAudience implements Audience {
@@ -174,11 +174,7 @@ class ProjectAudience extends ConditionAudience {
 }
 
 test("redecide on access changes", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note, project]);
     await database.transaction(
@@ -217,11 +213,7 @@ test("redecide on access changes", async () => {
 });
 
 test("send rows after redecision", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     await database.transaction(
@@ -271,11 +263,7 @@ function imagesOf(changes: readonly RowChange[]) {
 }
 
 test("send changed images only", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: START,
-    });
+    const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     await database.transaction(
@@ -322,11 +310,7 @@ test("send changed images only", async () => {
 });
 
 test("reread expired windows", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const { clock } = simulation;
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
@@ -357,11 +341,7 @@ test("reread expired windows", async () => {
 });
 
 test("wake streams at expiry", async () => {
-    await using simulation = new Simulation({
-        ...testSimulationOptions(),
-        seed: 1,
-        start: 1000,
-    });
+    const simulation = testSimulation({ seed: 1, start: 1000 });
     const { clock } = simulation;
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
