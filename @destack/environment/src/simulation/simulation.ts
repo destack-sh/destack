@@ -767,7 +767,19 @@ export class Simulation {
         signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
     }
 
-    /** List the work in flight and the running spans, as a stall or a failure records them. */
+    /** Log the unfinished work at warn: the pending work and the running spans. */
+    logUnfinished(): void {
+        const at = this.clock.now();
+        this.telemetry.loggers.getLogger(SIMULATION_SCOPE).emit({
+            eventName: `${SIMULATION_SCOPE}.unfinished`,
+            timestamp: at,
+            observedTimestamp: at,
+            severityNumber: SeverityNumber.WARN,
+            attributes: this.#inFlight(),
+        });
+    }
+
+    /** List the pending work and the running spans. */
     #inFlight(): Record<string, string[]> {
         return {
             [`${SIMULATION_SCOPE}.pending`]: this.scheduler.pending(),

@@ -143,6 +143,41 @@ test("trace work as spans", async () => {
     });
 });
 
+test("log unfinished work", async () => {
+    // leave a span running in a world, then log its unfinished work
+    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    const tracer = simulation.telemetry.tracers.getTracer("notes");
+    const span = tracer.startSpan("note.read", { attributes: { step: 3 } });
+    simulation.logUnfinished();
+    span.end();
+
+    // expect one warn record listing the span, its host time left out
+    const records = simulation.telemetry.logs.map((record) => ({
+        name: record.eventName,
+        severity: record.severityText,
+        attributes: schema
+            .unknown()
+            .parse(
+                JSON.parse(
+                    JSON.stringify(record.attributes).replaceAll(
+                        / running \d+ ms/gu,
+                        " running N ms",
+                    ),
+                ),
+            ),
+    }));
+    expect(records).toEqual([
+        {
+            name: "destack.simulation.unfinished",
+            severity: undefined,
+            attributes: {
+                "destack.simulation.pending": [],
+                "destack.simulation.running": ['note.read {"step":3} running N ms'],
+            },
+        },
+    ]);
+});
+
 test("skew node clocks by seed", async () => {
     // read two skewed nodes' clocks against the world's
     await using simulation = new Simulation({
