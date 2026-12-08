@@ -292,6 +292,8 @@ interface ChannelServed {
     readonly replicas: (scope: string) => Promise<DeviceReplica>;
     /** Each party's followed queries, which its write's prediction beats. */
     readonly follows: Map<string, Set<Beat>>;
+    /** The latest position each party was sent, which its later frames never go below. */
+    readonly positions: Map<string, LogPosition>;
     /** The parties' open mutations, by identifier. */
     readonly mutations: Map<string, ChannelMutation>;
     /** The spans of the node's answers. */
@@ -416,6 +418,7 @@ export class ObjectChannel implements ObjectRemote {
         const tasks = new TaskGroup();
         const running = new Map<string, AbortController>();
         const follows = new Map<string, Set<Beat>>();
+        const positions = new Map<string, LogPosition>();
         const mutations = new Map<string, ChannelMutation>();
         const stop = typed.listen({
             receive: (frame) => {
@@ -432,7 +435,7 @@ export class ObjectChannel implements ObjectRemote {
                                 ObjectChannel.#answer(
                                     typed,
                                     frame,
-                                    { remote, replicas, follows, mutations, scope },
+                                    { remote, replicas, follows, positions, mutations, scope },
                                     signal,
                                 ),
                             );
@@ -1220,7 +1223,7 @@ export class ObjectChannel implements ObjectRemote {
         signal: AbortSignal,
     ): Promise<void> {
         const { from: to, id, send } = frame;
-        const { remote, replicas, follows, mutations, scope } = served;
+        const { remote, replicas, follows, positions, mutations, scope } = served;
         try {
             // stream the pages, then end
             if (send.verb === "stream") {
@@ -1241,7 +1244,7 @@ export class ObjectChannel implements ObjectRemote {
                 const party = follows.get(to) ?? new Set();
                 follows.set(to, party);
                 const replica = await replicas(send.scope);
-                const followed = { channel, frame, party, replica, scope, signal };
+                const followed = { channel, frame, party, positions, replica, scope, signal };
                 const following =
                     send.verb === "rows"
                         ? ObjectChannel.#follow(
@@ -1255,9 +1258,10 @@ export class ObjectChannel implements ObjectRemote {
                               ObjectChannel.#wholeChanges(),
                           );
                 await following.finally(() => {
-                    // forget a party once it follows nothing
+                    // forget a party and its position once it follows nothing
                     if (party.size === 0) {
                         follows.delete(to);
+                        positions.delete(to);
                     }
                 });
             }
@@ -1290,7 +1294,7 @@ export class ObjectChannel implements ObjectRemote {
                 await ObjectChannel.#advance(
                     channel,
                     frame,
-                    follows,
+                    served,
                     replica,
                     { value: predicted },
                     signal,
@@ -1327,7 +1331,7 @@ export class ObjectChannel implements ObjectRemote {
                 await submission.predicted.finally(() => mutations.delete(send.mutation));
 
                 // send the prediction's position, then the home's answer
-                await ObjectChannel.#advance(channel, frame, follows, replica, {}, signal);
+                await ObjectChannel.#advance(channel, frame, served, replica, {}, signal);
                 await submission;
                 channel.notify({ kind: "answer", to, id, value: null });
             }
@@ -1369,7 +1373,7 @@ export class ObjectChannel implements ObjectRemote {
                 await ObjectChannel.#advance(
                     channel,
                     frame,
-                    follows,
+                    served,
                     replica,
                     { value: predicted },
                     signal,
@@ -1489,19 +1493,33 @@ export class ObjectChannel implements ObjectRemote {
     static async #advance(
         channel: Channel<Frame>,
         frame: Extract<Frame, { readonly kind: "send" }>,
-        follows: ChannelServed["follows"],
+        served: Pick<ChannelServed, "follows" | "positions">,
         replica: DeviceReplica,
         predicted: { readonly value?: unknown },
         signal: AbortSignal,
     ): Promise<void> {
         // send the prediction at the latest commit's position, at or past the prediction's own
         const { from: to, id } = frame;
+        const { follows, positions } = served;
         const position = await replica.$database.log.position();
+        ObjectChannel.#sent(positions, to, position);
         channel.notify({ kind: "advance", to, id, position, ...predicted });
 
         // make each of the party's follows decide at the position, so the party sees it
         const beats = [...(follows.get(to) ?? [])];
         await Promise.all(beats.map((beat) => beat(position, signal)));
+    }
+
+    /** Record a position a party was sent, keeping its latest. */
+    static #sent(
+        positions: ChannelServed["positions"],
+        party: string,
+        position: LogPosition,
+    ): void {
+        const latest = positions.get(party);
+        if (latest === undefined || LogPosition.isAfter(position, latest)) {
+            positions.set(party, position);
+        }
     }
 
     /** Stream a read's positions from a node, each with its value once changed. */
@@ -1510,6 +1528,7 @@ export class ObjectChannel implements ObjectRemote {
             readonly channel: Channel<Frame>;
             readonly frame: Extract<Frame, { readonly kind: "send" }>;
             readonly party: Set<Beat>;
+            readonly positions: ChannelServed["positions"];
             readonly replica: DeviceReplica;
             readonly scope: TelemetryScope;
             readonly signal: AbortSignal;
@@ -1518,7 +1537,7 @@ export class ObjectChannel implements ObjectRemote {
         changes: (value: Value) => unknown,
     ): Promise<void> {
         // follow the read on the node, as long as its party keeps it, beaten by the party's writes
-        const { channel, frame, party, replica, scope, signal } = followed;
+        const { channel, frame, party, positions, replica, scope, signal } = followed;
         const { from: to, id } = frame;
         const beat: Beat = (position, beaten) => replica.$beat(position, beaten);
         try {
@@ -1526,25 +1545,33 @@ export class ObjectChannel implements ObjectRemote {
             party.add(beat);
             let last: { readonly value: Value } | undefined;
             for await (const { value, position } of live.watch(signal)) {
+                // decide again at the party's latest position when the read stands before it
+                const latest = positions.get(to);
+                if (latest !== undefined && LogPosition.isAfter(latest, position)) {
+                    await replica.$beat(latest, signal);
+                }
                 // send each position, with what changed since the last value sent
-                const changed =
-                    last !== undefined && value === last.value ? undefined : changes(value);
-                last = { value };
-                if (changed === undefined) {
-                    channel.notify({ kind: "advance", to, id, position });
-                } else {
-                    await scope.span(
-                        "destack.channel.value",
-                        { [ITEMS_ATTRIBUTE]: count(value) },
-                        () =>
-                            channel.notify({
-                                kind: "advance",
-                                to,
-                                id,
-                                position,
-                                value: changed,
-                            }),
-                    );
+                else {
+                    const changed =
+                        last !== undefined && value === last.value ? undefined : changes(value);
+                    last = { value };
+                    ObjectChannel.#sent(positions, to, position);
+                    if (changed === undefined) {
+                        channel.notify({ kind: "advance", to, id, position });
+                    } else {
+                        await scope.span(
+                            "destack.channel.value",
+                            { [ITEMS_ATTRIBUTE]: count(value) },
+                            () =>
+                                channel.notify({
+                                    kind: "advance",
+                                    to,
+                                    id,
+                                    position,
+                                    value: changed,
+                                }),
+                        );
+                    }
                 }
             }
         } finally {
