@@ -1,7 +1,7 @@
 import { isServer } from "@solidjs/web";
-import { type Accessor, createEffect, createSignal, NotReadyError, onCleanup } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { makeEventListener } from "./event-listener.ts";
-import { access, TRANSPARENT } from "./utils.ts";
+import { ABSENT, access, TRANSPARENT } from "./utils.ts";
 
 /** A sound to play: a file's address, a media provider such as a stream, or nothing. */
 export type AudioSource = string | undefined | MediaProvider;
@@ -115,9 +115,7 @@ export function createAudio(source: AudioSource | Accessor<AudioSource>): AudioR
             playing: () => false,
             volume: () => 1,
             currentTime: () => 0,
-            duration: () => {
-                throw new NotReadyError("audio duration is not available on the server");
-            },
+            duration: createMemo<number>(() => ABSENT, TRANSPARENT),
             setPlaying: () => {},
             setVolume: () => {},
             seek: () => {},
@@ -141,14 +139,7 @@ export function createAudio(source: AudioSource | Accessor<AudioSource>): AudioR
     const [length, setLength] = createSignal<number | undefined>(undefined, { ownedWrite: true });
     makeEventListener(player, "loadeddata", () => setLength(player.duration));
     makeEventListener(player, "loadstart", () => setLength(undefined));
-    const duration = (): number => {
-        const current = length();
-        if (current === undefined) {
-            throw new NotReadyError("audio duration is not available yet");
-        }
-
-        return current;
-    };
+    const duration = createMemo(() => length() ?? ABSENT, TRANSPARENT);
 
     // follow a reactive source from the start
     if (typeof source === "function") {

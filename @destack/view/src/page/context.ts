@@ -1,4 +1,4 @@
-import { type Accessor, createContext, NotReadyError, useContext } from "solid-js";
+import { type Accessor, createContext, createMemo, createRoot, useContext } from "solid-js";
 import { abortable } from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { TelemetryScope } from "@destack/telemetry";
@@ -119,17 +119,12 @@ export class ViewModule {
 /** What a hostless render's reads wait on: a host that never comes. */
 const HOSTLESS = new Promise<never>(() => {});
 
-/** The mounted view, whose reads wait until a host mounts it, as prerenders run before any. */
-export const ViewMountContext = createContext<Accessor<ViewMount>>(() => {
-    throw new NotReadyError(HOSTLESS);
-});
-
 /** A render's wait for a host: forever, or until the render's lifetime ends. */
 export class HostWait {
     /** The render's lifetime and its refusal, absent to wait forever. */
     readonly lifetime: { readonly signal: AbortSignal; readonly refuse: () => unknown } | undefined;
     /** The wait the reads share, made on the first, since Solid retries a read until it settles. */
-    #waiting: Promise<never> | undefined;
+    #waiting: Accessor<never> | undefined;
 
     /** Wait for a host, within a render's lifetime when given. */
     constructor(lifetime?: { readonly signal: AbortSignal; readonly refuse: () => unknown }) {
@@ -144,14 +139,24 @@ export class HostWait {
             throw lifetime.refuse();
         }
 
-        // wait on the shared wait until the lifetime ends
-        this.#waiting ??=
-            lifetime === undefined
-                ? HOSTLESS
-                : abortable(HOSTLESS, lifetime.signal, lifetime.refuse);
-        throw new NotReadyError(this.#waiting);
+        // wait on one shared wait, a source of its own that Solid retries the reads on
+        this.#waiting ??= createRoot(() =>
+            createMemo(async () =>
+                lifetime === undefined
+                    ? await HOSTLESS
+                    : await abortable(HOSTLESS, lifetime.signal, lifetime.refuse),
+            ),
+        );
+
+        return this.#waiting();
     }
 }
+
+/** The wait of reads without a host, pending for good, which every hostless render shares. */
+const HOSTLESS_WAIT = new HostWait();
+
+/** The mounted view, whose reads wait until a host mounts it, as prerenders run before any. */
+export const ViewMountContext = createContext<Accessor<ViewMount>>(() => HOSTLESS_WAIT.fail());
 
 /** The environment views and components run in, which every render provides. */
 export const EnvironmentContext = createContext<BrowserEnvironment>();

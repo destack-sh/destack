@@ -4,6 +4,9 @@ import { type Accessor, createEffect, createSignal, untrack, isHydrating } from 
 /** The options of an owner outside the hydration keys the server and browser share. */
 export const TRANSPARENT = { transparent: true } as const;
 
+/** The wait of an absent value, which never settles, keeping a memo that returns it pending. */
+export const ABSENT = new Promise<never>(() => {});
+
 /** A value, or an accessor that reads it. */
 export type MaybeAccessor<Value> = Value | Accessor<Value>;
 

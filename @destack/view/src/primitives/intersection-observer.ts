@@ -2,15 +2,16 @@ import { isServer } from "@solidjs/web";
 import {
     type Accessor,
     createEffect,
+    createMemo,
     createSignal,
     createStore,
     getOwner,
-    NotReadyError,
     onCleanup,
     runWithOwner,
     untrack,
 } from "solid-js";
 import {
+    ABSENT,
     access,
     TRANSPARENT,
     type FalsyValue,
@@ -18,8 +19,6 @@ import {
     type MaybeAccessor,
     onMount,
 } from "./utils.ts";
-
-export { NotReadyError };
 
 /** Start observing an element. */
 export type AddIntersectionObserverEntry = (element: Element) => void;
@@ -211,16 +210,25 @@ export function createIntersectionObserver(
         TRANSPARENT,
     );
 
-    // read an element's visibility, pending until its first entry
-    const isVisible = (element: Element): boolean => {
-        // read the element's latest entry
-        const slot = slots.get(element);
-        const entry = slot === undefined ? undefined : entries[slot];
-        if (entry === undefined) {
-            throw new NotReadyError("element has not yet been observed");
-        }
+    // follow each element's visibility, pending until its first entry, under the observer's owner
+    const owner = getOwner();
+    const visibilities = new WeakMap<Element, Accessor<boolean>>();
+    const follow = (element: Element) =>
+        createMemo(() => {
+            // follow the entries' count, as an element's first entry adds its slot
+            const count = entries.length;
+            const slot = slots.get(element);
+            const entry = slot === undefined || slot >= count ? undefined : entries[slot];
 
-        return entry.isIntersecting;
+            return entry?.isIntersecting ?? ABSENT;
+        }, TRANSPARENT);
+
+    // read an element's visibility, following it from the first read
+    const isVisible = (element: Element): boolean => {
+        const visibility = visibilities.get(element) ?? runWithOwner(owner, () => follow(element));
+        visibilities.set(element, visibility);
+
+        return visibility();
     };
 
     return [entries, isVisible];
@@ -344,14 +352,7 @@ export function createVisibilityObserver(
     const [visibility, setVisibility] = createSignal<boolean | undefined>(options?.initialValue, {
         ownedWrite: true,
     });
-    const visible = (): boolean => {
-        const current = visibility();
-        if (current === undefined) {
-            throw new NotReadyError("visibility not yet observed");
-        }
-
-        return current;
-    };
+    const visible = createMemo(() => visibility() ?? ABSENT, TRANSPARENT);
 
     // decide the visibility from each entry, through the setter when given
     const decide = setter === undefined ? undefined : access(setter);

@@ -7,7 +7,7 @@ import {
     NotReadyError,
     onCleanup,
 } from "solid-js";
-import { access, type MaybeAccessor, TRANSPARENT } from "./utils.ts";
+import { ABSENT, access, type MaybeAccessor, TRANSPARENT } from "./utils.ts";
 import { ViewError } from "../error/error.ts";
 
 /** A position on Earth in degrees. */
@@ -103,16 +103,7 @@ export function createGeolocation(
     if (isServer) {
         const seed = initialLocation === undefined ? undefined : readCoordinates(initialLocation);
 
-        return [
-            () => {
-                if (seed === undefined) {
-                    throw new NotReadyError("geolocation is not available on the server");
-                }
-
-                return seed;
-            },
-            () => {},
-        ];
+        return [createMemo(() => seed ?? ABSENT, TRANSPARENT), () => {}];
     }
 
     // query on each version and options, suspending until the position answers
@@ -143,14 +134,7 @@ export function createGeolocationWatcher(
     const [error, setError] = createSignal<GeolocationPositionError | null>(null, {
         ownedWrite: true,
     });
-    const location = (): GeolocationCoordinates => {
-        const coordinates = current();
-        if (coordinates === undefined) {
-            throw new NotReadyError("waiting for the first position");
-        }
-
-        return coordinates;
-    };
+    const location = createMemo(() => current() ?? ABSENT, TRANSPARENT);
 
     // watch while enabled, with the current options, on every side to keep hydration keys aligned
     let watch: number | undefined;
