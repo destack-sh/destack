@@ -969,6 +969,8 @@ export class InstallationController {
         if (applied === null || Installation.revision(target)?.id !== revision.id) {
             return false;
         }
+
+        // read what it would apply against now, under its applied features and requirements
         const served = this.#options.space;
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const packageIds = Object.keys(applied.requirements).map((id) => PackageId.parse(id));
@@ -978,6 +980,8 @@ export class InstallationController {
             features: applied.features,
             requirements: await served.releases(reader, packageIds),
         };
+
+        // leave a revision applied against exactly these, and one whose other inputs moved
         if (
             Installation.isCurrent(target, inputs) ||
             !Installation.isCurrentRevision(target, inputs)
