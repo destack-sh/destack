@@ -186,9 +186,9 @@ test("release a version once", async () => {
     const other = await pushImage("other");
 
     // release the image twice, and refuse the other image
-    await forge.publishImage(store, released, { commit: TEST_COMMIT });
-    await forge.publishImage(store, released, { commit: TEST_COMMIT });
-    const refused = await refusal(forge.publishImage(store, other, { commit: TEST_COMMIT }));
+    await forge.publishImages(store, [released], { commit: TEST_COMMIT });
+    await forge.publishImages(store, [released], { commit: TEST_COMMIT });
+    const refused = await refusal(forge.publishImages(store, [other], { commit: TEST_COMMIT }));
     const resolve = async (release: string) =>
         (await Release.find(owner, forge.space, id, ReleaseSource.of(release))).image;
 
@@ -232,7 +232,7 @@ test("refuse dev builds", async () => {
     );
 
     // refuse it, which no release of the version follows
-    expect(await refusal(forge.publishImage(store, image, { commit: TEST_COMMIT }))).toEqual([
+    expect(await refusal(forge.publishImages(store, [image], { commit: TEST_COMMIT }))).toEqual([
         "BAD_REQUEST",
         "BUILD_INVALID",
         `image '${image}' is invalid: its root is a dev build, not a release`,
@@ -265,8 +265,8 @@ test("retain a version's first release", async () => {
     const second = await pushImage("second");
 
     // release both images at the version
-    await forge.publishImage(store, first, { commit: TEST_COMMIT });
-    await forge.publishImage(store, second, { commit: TEST_COMMIT });
+    await forge.publishImages(store, [first], { commit: TEST_COMMIT });
+    await forge.publishImages(store, [second], { commit: TEST_COMMIT });
 
     // keep the one release of the first image, beside the library it released
     expect([
@@ -294,8 +294,8 @@ test("publish an image with its requirement", async () => {
     );
 
     // publish both twice, asking no visibility
-    await forge.publishImage(store, image, { commit: TEST_COMMIT });
-    await forge.publishImage(store, image, { commit: TEST_COMMIT });
+    await forge.publishImages(store, [image], { commit: TEST_COMMIT });
+    await forge.publishImages(store, [image], { commit: TEST_COMMIT });
 
     // read the releases, the packages and the latest of each
     const answerId = BuildManifest.package(answer.manifest).id;
@@ -363,6 +363,47 @@ test("release requirements first", async () => {
         ["answer", "2026.9.0"],
         ["greeting", "2026.9.0"],
     ]);
+});
+
+test("publish several images in one call", async () => {
+    // store greeting's image with answer, and answer's own image
+    const forge = await TestForge.open();
+    const owner = forge.client(forge.owner);
+    const answer = (await fixtureBuild("answer")).reader;
+    const greeting = (await fixtureBuild("greeting")).reader;
+    await using store = await TestBuildStore.create(forge.environment);
+    const answerRoot = await store.putIndexed(answer);
+    const answerImage = await store.putImage(BuildImage.of(answerRoot));
+    const greetingImage = await store.putImage(
+        await BuildImage.hoisted(
+            await store.putIndexed(greeting),
+            { "@example/answer": answerRoot },
+            (digest) => store.get(digest),
+        ),
+    );
+
+    // publish both at once, the requiring image first
+    const published = await forge.publishImages(store, [greetingImage, answerImage], {
+        commit: TEST_COMMIT,
+    });
+    const releases = await owner.release.findMany({ scope: forge.space });
+
+    // release answer before greeting, once each
+    const answerId = BuildManifest.package(answer.manifest).id;
+    const name = (parent: string) => (parent === answerId ? "answer" : "greeting");
+    expect({
+        published: published.map((entry) => [name(entry.package.id), entry.package.version]),
+        releases: releases.map((entry) => [name(entry.parent.id), entry.version]),
+    }).toEqual({
+        published: [
+            ["answer", "2026.9.0"],
+            ["greeting", "2026.9.0"],
+        ],
+        releases: [
+            ["answer", "2026.9.0"],
+            ["greeting", "2026.9.0"],
+        ],
+    });
 });
 
 test("refuse yanked pins", async () => {

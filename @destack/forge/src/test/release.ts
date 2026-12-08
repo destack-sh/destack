@@ -39,7 +39,7 @@ export async function publishBuild(
         spaceId: home.id,
         account: publisher,
         visibility: "public",
-        image,
+        images: [image],
         commit: TEST_COMMIT,
     });
     await home.settle();

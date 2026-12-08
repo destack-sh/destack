@@ -300,7 +300,7 @@ export class TestForge {
             spaceId: this.space,
             account: this.publisher,
             visibility,
-            image,
+            images: [image],
             commit: TEST_COMMIT,
         });
         const release = await Release.find(client, this.space, packageId, {
@@ -332,7 +332,7 @@ export class TestForge {
                 Scope.universe.id,
                 account.identifier(input.accountId ?? ACCOUNT_ID),
             ),
-            image: input.image,
+            images: [input.image],
             commit: input.commit,
             ...(input.channel === undefined ? {} : { channel: input.channel }),
         });
@@ -343,18 +343,18 @@ export class TestForge {
         });
     }
 
-    /** Push a stored image as the owner, then publish the account's packages in it. */
-    async publishImage(
+    /** Push stored images as the owner, then publish the account's packages in them in one call. */
+    async publishImages(
         store: BuildStore,
-        image: Digest,
+        images: readonly Digest[],
         options: Pick<MethodInput<typeof packageObject, "publish">, "commit">,
     ): Promise<readonly PackageRelease[]> {
-        // push the image's objects below the account's handle, then publish once
-        await this.builds(ACCOUNT_HANDLE).push(store, [image]);
+        // push the images' objects below the account's handle, then publish once
+        await this.builds(ACCOUNT_HANDLE).push(store, images);
         const published = await this.client(this.owner).package.publish({
             spaceId: this.space,
             account: this.publisher,
-            image,
+            images,
             ...options,
         });
 

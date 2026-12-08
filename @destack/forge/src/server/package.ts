@@ -55,56 +55,65 @@ export function implementPackageObject(
     });
 }
 
-/** Check and copy up each of the account's packages in a pushed image, required ones first. */
+/** Check and copy up each of the account's packages in pushed images, required ones first. */
 async function prepare(
     context: MethodContextOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
     store: BuildStore,
     distribution: Distribution,
 ): Promise<readonly Publication[]> {
-    // lease the pushed image through the publish
-    const { image } = context.input;
+    // lease the pushed images through the publish
+    const { images } = context.input;
     const request = present(context.requestId, "the release's request");
     const until = new Date(RequestId.expiry(request, context.now));
-    await store.lease(image, until);
+    const owned = new Map<
+        Digest,
+        {
+            readonly manifest: BuildManifest;
+            readonly image: BuildImage;
+            readonly given: Digest | undefined;
+        }
+    >();
+    for (const image of images) {
+        // require a pushed image
+        await store.lease(image, until);
+        if (!(await store.contains(image))) {
+            throw ForgeError.of("BUILD_NOT_FOUND", `image '${image}' not found`);
+        }
+        const read = await store.image(image);
 
-    // require a pushed image
-    if (!(await store.contains(image))) {
-        throw ForgeError.of("BUILD_NOT_FOUND", `image '${image}' not found`);
-    }
-    const read = await store.image(image);
-
-    // take the packages of the root's handle within the image, required ones first
-    const root = BuildManifest.package(await store.get(read.root));
-    const { handle } = PackageName.split(root.name);
-    const owned: { readonly digest: Digest; readonly manifest: BuildManifest }[] = [];
-    for (const digest of BuildImage.layers(read).flat()) {
-        const manifest = await store.get(digest);
-        if (
-            BuildManifest.isPackage(manifest) &&
-            PackageName.split(manifest.package.name).handle === handle
-        ) {
-            owned.push({ digest, manifest });
+        // take the packages of the root's handle within it, required ones first, each once, as given when a root
+        const root = BuildManifest.package(await store.get(read.root));
+        const { handle } = PackageName.split(root.name);
+        for (const digest of BuildImage.layers(read).flat()) {
+            const manifest = await store.get(digest);
+            const isOwned =
+                BuildManifest.isPackage(manifest) &&
+                PackageName.split(manifest.package.name).handle === handle;
+            const given = digest === read.root ? image : undefined;
+            if (isOwned && (!owned.has(digest) || given !== undefined)) {
+                owned.set(digest, { manifest, image: read, given });
+            }
         }
     }
 
     // check each in its own image, skipping a required one already released, as pnpm's recursive publish does
     const publishing = new Set<string>();
     const candidates: Publication[] = [];
-    for (const { digest, manifest } of owned) {
+    for (const [digest, { manifest, image, given }] of owned) {
         // leave a required package's version released before alone
         const required = BuildManifest.package(manifest);
         const [taken] = await context.read(release).findMany({
             where: { parent: { id: required.id }, version: required.version },
             limit: 1,
         });
-        if (digest !== read.root && taken !== undefined) {
+        if (given === undefined && taken !== undefined) {
             continue;
         }
 
-        // check the root and each unreleased required one, counting it as released for those after it
-        const at = digest === read.root ? image : await store.putImage(BuildImage.at(read, digest));
-        await store.lease(at, until);
-        const candidate = await check(context, store, distribution, at, publishing);
+        // check each given root and each unreleased required one, counting it as released for those after it
+        const checked = given ?? (await store.putImage(BuildImage.at(image, digest)));
+        await store.lease(checked, until);
+        const candidate = await check(context, store, distribution, checked, publishing);
         publishing.add(`${candidate.package.id}@${candidate.package.version}`);
         candidates.push(candidate);
     }
