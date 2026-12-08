@@ -1,4 +1,4 @@
-import { RequestedPermission } from "@destack/account/authentication";
+import { PermissionPrompt } from "@destack/account/authentication";
 import {
     AccessContext,
     Caller,
@@ -11,6 +11,7 @@ import {
     union,
     type GrantDeclaration,
     type GrantContext,
+    WILDCARD,
     PermissionSet,
 } from "@destack/access";
 import {
@@ -77,6 +78,9 @@ import { argument, type Message, plural, t } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
 
+/** The description of a wildcard. */
+const WILDCARD_DESCRIPTION = t`Read and change everything you can here.`;
+
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
 const NOT_SERVED_RETRY_MILLISECONDS = 1000;
 
@@ -108,7 +112,7 @@ export const InstallationView = schema.object({
     /** The opening person's home space, where the view's home types open. */
     home: schema.identifier("space"),
     /** The permissions the person lends. */
-    permissions: schema.array(RequestedPermission),
+    permissions: schema.array(PermissionPrompt),
 });
 /** A view of an installation's revision, as a client opens it. */
 export type InstallationView = schema.Infer<typeof InstallationView>;
@@ -694,7 +698,7 @@ export const Installation = {
         set: PermissionSet,
         context: GrantContext,
         objects: readonly ObjectType[],
-    ): RequestedPermission[] {
+    ): PermissionPrompt[] {
         // key the known types by their policy: their own, or the principal kind they represent
         const described = new Map(
             objects.map((type) => {
@@ -705,7 +709,13 @@ export const Installation = {
         );
 
         // describe each by its type's policy, refusing one of a policy no known type keys
-        return PermissionSet.grant(set, context).map(({ within, permission }) => {
+        return PermissionSet.grant(set, context).map(({ within, permission: entry }) => {
+            // describe a wildcard
+            const { permission } = entry;
+            if (permission === WILDCARD) {
+                return { entry, within, description: WILDCARD_DESCRIPTION };
+            }
+
             // find the type keyed by the permission's policy
             const key = ObjectTypeReference.key({
                 packageId: permission.packageId,
@@ -720,7 +730,7 @@ export const Installation = {
             }
 
             return {
-                ...permission,
+                entry,
                 within,
                 description: ObjectDescription.describe(declaring, permission.name),
             };
@@ -728,11 +738,11 @@ export const Installation = {
     },
 
     /** Merge what a delegator lends an installation: its package's and capabilities' sets. */
-    permissions(
+    permissions<Delegator extends keyof GrantDeclaration>(
         row: Pick<Installation, "allowed">,
         description: Pick<PackageDescription, "permissions" | "capabilities"> | undefined,
-        delegator: keyof GrantDeclaration,
-    ): PermissionSet {
+        delegator: Delegator,
+    ): NonNullable<GrantDeclaration[Delegator]> {
         // ask nothing without a package, else what it asks with the installation's capabilities
         return description === undefined
             ? {}
