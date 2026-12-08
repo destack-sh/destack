@@ -85,7 +85,12 @@ export const invitedCommand: CommandBody = {
         const { terminal } = context;
         const none = terminal.isTerminal ? `  ${terminal.style("dim", "no invitations")}` : "";
         const listed = cells.length === 0 ? none : Grid.draw(INVITATION_COLUMNS, cells, terminal);
-        await terminal.print(json ? JSON.stringify(items) : listed);
+        const printed = json ? JSON.stringify(items) : listed;
+
+        // print nothing for a program when there are none
+        if (printed !== "") {
+            await terminal.print(printed);
+        }
     },
 };
 
