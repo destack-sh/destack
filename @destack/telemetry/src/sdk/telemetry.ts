@@ -38,6 +38,15 @@ import {
 /** The three OpenTelemetry signals, which a full flush exports. */
 const SIGNALS: readonly OtlpSignal[] = ["traces", "metrics", "logs"];
 
+/** The event name of the log record of an SDK warning. */
+const WARNED_EVENT = "destack.telemetry.warned";
+
+/** The attribute of an SDK warning's message. */
+const WARNING_MESSAGE_ATTRIBUTE = "destack.telemetry.message";
+
+/** The attribute of an SDK warning's details, each as a string. */
+const WARNING_DETAILS_ATTRIBUTE = "destack.telemetry.details";
+
 /** A realm's meter provider: an exporting one on a server, and none in a browser. */
 export interface TelemetryMeterProvider extends MeterProvider {
     /** Export the recorded metrics. */
@@ -70,7 +79,7 @@ export interface TelemetryOptions {
     readonly meters: (resource: Resource) => TelemetryMeterProvider;
     /** Build the trace and log setup, which may count on the application's meters. */
     readonly signals: (meters: TelemetryMeterProvider) => TelemetrySetup;
-    /** Report the SDK's own warnings and failures, such as dropped spans. */
+    /** Report the failures of the SDK and of its exports. */
     readonly report: (error: Error) => void;
 }
 
@@ -300,7 +309,7 @@ export class Telemetry {
         return telemetry;
     }
 
-    /** Pass the SDK's warnings to a telemetry until the returned removal. */
+    /** Pass the SDK's warnings and failures to a telemetry until the returned removal. */
     static #listen(telemetry: Telemetry): () => void {
         // install the logger and the error handler with the first telemetry
         if (Telemetry.#running.size === 0) {
@@ -309,11 +318,16 @@ export class Telemetry {
                     running.#warn(message, details);
                 }
             };
+            const fail = (message: string, ...details: unknown[]) => {
+                for (const running of Telemetry.#running) {
+                    running.#fail(message, details);
+                }
+            };
             diag.setLogger(
-                { error: warn, warn, info: ignore, debug: ignore, verbose: ignore },
+                { error: fail, warn, info: ignore, debug: ignore, verbose: ignore },
                 DiagLogLevel.WARN,
             );
-            setGlobalErrorHandler((error) => warn("telemetry failed", error));
+            setGlobalErrorHandler((error) => fail("telemetry failed", error));
         }
         Telemetry.#running.add(telemetry);
 
@@ -327,8 +341,25 @@ export class Telemetry {
         };
     }
 
-    /** Report an SDK warning, with an error among its details as the cause. */
+    /** Log an SDK warning with its details. */
     #warn(message: string, details: readonly unknown[]): void {
+        // emit one record at warn
+        this.#logger.emit({
+            eventName: WARNED_EVENT,
+            severityNumber: SeverityNumber.WARN,
+            severityText: "WARN",
+            attributes: {
+                [WARNING_MESSAGE_ATTRIBUTE]: message,
+                [WARNING_DETAILS_ATTRIBUTE]: details.map(String),
+            },
+            context: this.context.active(),
+            timestamp: this.clock.now(),
+            observedTimestamp: this.clock.now(),
+        });
+    }
+
+    /** Report an SDK failure, with an error among its details as the cause. */
+    #fail(message: string, details: readonly unknown[]): void {
         const cause = details.find((detail) => detail instanceof Error);
         const text = details.filter((detail) => detail !== cause).map(String);
         this.report(new Error([message, ...text].join(" "), cause === undefined ? {} : { cause }));
