@@ -197,17 +197,11 @@ export class Bundle {
         }
 
         // else take the layer's
-        const forms = await Promise.all(
-            store.layer.bundles.map(async (digest) => ({
-                digest,
-                form: await Bundle.#stored(digest, store),
-            })),
-        );
-        const shipped = forms.find(
+        const shipped = (await store.shipped()).find(
             (each) =>
-                each.form.runtime === runtime &&
-                each.form.images.join() === images.join() &&
-                each.form.below.join() === below.join(),
+                each.runtime === runtime &&
+                each.images.join() === images.join() &&
+                each.below.join() === below.join(),
         );
 
         return shipped === undefined ? undefined : await Bundle.read(shipped.digest, store);
@@ -250,17 +244,24 @@ export class Bundle {
         return await Promise.all(forms.map((file) => Bundle.read(file.digest, store)));
     }
 
+    /** List the bundles a store's layer ships, each with what it links. */
+    static shipped(
+        store: BuildStore,
+    ): Promise<Pick<Bundle, "digest" | "runtime" | "images" | "below">[]> {
+        return Promise.all(
+            store.layer.bundles.map(async (digest) => {
+                const { runtime, images, below } = await Bundle.#stored(digest, store);
+
+                return { digest, runtime, images, below };
+            }),
+        );
+    }
+
     /** Read the platform's bundle for a runtime. */
     static async platform(runtime: BundleRuntime, store: BuildStore): Promise<Bundle> {
         // find the layer's base bundle
-        const forms = await Promise.all(
-            store.layer.bundles.map(async (digest) => ({
-                digest,
-                form: await Bundle.#stored(digest, store),
-            })),
-        );
-        const platforms = forms.filter(
-            (each) => each.form.runtime === runtime && each.form.below.length === 0,
+        const platforms = (await store.shipped()).filter(
+            (each) => each.runtime === runtime && each.below.length === 0,
         );
         const [platform] = platforms;
         if (platform === undefined || platforms.length > 1) {

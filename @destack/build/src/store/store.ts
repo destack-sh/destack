@@ -156,6 +156,8 @@ export class BuildStore<
     readonly #putting = new Map<Digest, Promise<Digest>>();
     /** The read-only builds the store reads in place. */
     readonly layer: BuildLayer;
+    /** The bundles the layer ships, read once, as layers never change. */
+    #shipped: ReturnType<typeof Bundle.shipped> | undefined;
     /** How long a stored build lasts before a root or a use retains it, in milliseconds. */
     readonly leaseMilliseconds: number;
     /** The stores read through, in order, for builds, images and files this store lacks. */
@@ -184,6 +186,13 @@ export class BuildStore<
             scope: this.scope,
         });
         this.cache = new BuildCache(this);
+    }
+
+    /** List the bundles the layer ships, each with what it links. */
+    shipped(): ReturnType<typeof Bundle.shipped> {
+        this.#shipped ??= Bundle.shipped(this);
+
+        return this.#shipped;
     }
 
     /** Read when a lease taken now ends. */
