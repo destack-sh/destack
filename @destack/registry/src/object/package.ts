@@ -139,7 +139,7 @@ export const packageObject = defineObject(
             fields: ["account", "name", "visibility", "role"],
             onConflict: { key: "id" },
         }),
-        /** Publish an account's packages in a pushed image, required ones first. */
+        /** Publish an account's packages in pushed images, required ones first. */
         publish: method.mutation({
             title: t.context("action")`Publish`,
             permission: "publish",
@@ -152,8 +152,8 @@ export const packageObject = defineObject(
                 visibility: schema.enum(VISIBILITIES).exactOptional(),
                 /** The channel each release moves, latest unless named. */
                 channel: ChannelName.default(LATEST_CHANNEL),
-                /** The digest of the pushed image. */
-                image: Digest,
+                /** The digests of the pushed images, each package once in their order. */
+                images: schema.array(Digest).min(1).readonly(),
                 /** The commit its root compiled, which every release is built from. */
                 commit: schema.string(),
             }),

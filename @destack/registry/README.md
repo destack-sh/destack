@@ -76,7 +76,7 @@ export async function publish(
     const { releases } = await registry.package.publish({
         spaceId: forge.home,
         account,
-        image,
+        images: [image],
         commit,
     });
 
@@ -84,15 +84,15 @@ export async function publish(
 }
 ```
 
-`package.publish` takes `visibility` when given, else the `publishConfig.access` of the image's `package.json`.
+`package.publish` takes `visibility` when given, else the `publishConfig.access` of each image's `package.json`.
 
-| Procedure                | What it does                                                            |
-| ------------------------ | ----------------------------------------------------------------------- |
-| `package.publish`        | publishes the account's packages in a pushed image, required ones first |
-| `package.next`           | reads the version the next release of a package name takes              |
-| `release.deprecate`      | deprecates a release, which still resolves with its message             |
-| `reference.list`, `.get` | read a repository's branches and tags                                   |
-| `repository.open`        | leases access to a repository's Git                                     |
+| Procedure                | What it does                                                           |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `package.publish`        | publishes the account's packages in pushed images, required ones first |
+| `package.next`           | reads the version the next release of a package name takes             |
+| `release.deprecate`      | deprecates a release, which still resolves with its message            |
+| `reference.list`, `.get` | read a repository's branches and tags                                  |
+| `repository.open`        | leases access to a repository's Git                                    |
 
 ### Channels
 
@@ -181,4 +181,4 @@ Packages, versions and dist-tags follow the npm registry.
 | dist-tags             | `channel`              | Objects installations follow.                                |
 | `npm deprecate`       | `release.deprecate`    | Deprecated releases still resolve, with a message.           |
 | `npm install`         | the `npm` mount        | Read-only: a listing and each release's source tarball.      |
-| `pnpm -r publish`     | `package.publish`      | One publish releases an image's packages, required first.    |
+| `pnpm -r publish`     | `package.publish`      | One publish releases the images' packages, required first.   |
