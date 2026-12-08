@@ -10,10 +10,11 @@ import {
 } from "@destack/package/manifest";
 import { Digest, found, present, toJsonShape } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
+import { Failure } from "@destack/error";
 import { join } from "node:path";
-import { BuildLayer } from "@destack/package/manifest";
+import { BuildLayer, type BuildLayerLayout } from "@destack/package/manifest";
 import { LocalBuildStore } from "../store/local.ts";
-import type { BuildStore } from "../store/store.ts";
+import { BuildStore } from "../store/store.ts";
 import { TestBuildStore, testSimulation } from "../test/index.ts";
 import { Bundle, BUNDLE_FORMAT, BundleForm, type BundleRuntime } from "./bundle.ts";
 import { Linker } from "./link.ts";
@@ -222,8 +223,8 @@ async function app(
 /** List the specifiers each chunk of a bundle imports, by chunk. */
 async function importsOf(bundle: Bundle): Promise<Record<string, string[]>> {
     const entries = await Promise.all(
-        [...bundle.chunks].map(async ([digest, chunk]) => {
-            const [imports] = await parseImports(chunk.code);
+        [...bundle.chunks.keys()].map(async (digest) => {
+            const [imports] = await parseImports(await bundle.code(digest));
 
             return [
                 digest,
@@ -238,8 +239,8 @@ async function importsOf(bundle: Bundle): Promise<Record<string, string[]>> {
 }
 
 /** Decode a served file, absent for none. */
-function text(bytes: Uint8Array | undefined): string | undefined {
-    return bytes === undefined ? undefined : new TextDecoder().decode(bytes);
+async function text(bytes: Promise<Uint8Array> | undefined): Promise<string | undefined> {
+    return bytes === undefined ? undefined : new TextDecoder().decode(await bytes);
 }
 
 /** Read a bundle's digest and fields, keyed for comparison. */
@@ -259,9 +260,9 @@ test("digest the bundle's form beside its format", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     expect(await BUNDLE_FORMAT.describe(toJsonShape(BundleForm), crypto)).toEqual({
-        format: "destack.build.bundle/7",
-        oldest: 7,
-        digest: "bab65dd98aff4e1db2c4b0fb1f7f14c958779a3b14167762ab138cabbe5ed5e6",
+        format: "destack.build.bundle/8",
+        oldest: 8,
+        digest: "ccd4437f5d4d701d2eed9744ab933cf185c6d2ae450e31798c0135ee36e11410",
     });
 });
 
@@ -323,8 +324,10 @@ test("relink an app onto another platform and back", async () => {
     const code = 'import { ViewModule } from "view";\nexport const app = ViewModule;\n';
     const appImage = await app(store, code, firstImage, crypto);
     const linked = await new Linker(store).link("browser", [appImage], [first]);
-    const moved = await new Linker(store).relink(linked, [second]);
-    const back = await new Linker(store).relink(moved, [first]);
+    const moved = await linked.relink([second], store);
+    await moved.attach(store);
+    const back = await moved.relink([first], store);
+    await back.attach(store);
 
     // expect each relink attached to the app's image
     const entry = found(moved.exports, "@example/app").chunk;
@@ -374,16 +377,12 @@ test("relink a chunk past its external imports", async () => {
         [first],
     );
     const external = 'import "@example/app/package";\n';
+    const content = await linked.content();
     const extended = await Bundle.of(
         {
-            runtime: linked.runtime,
-            images: linked.images,
-            below: linked.below,
-            exports: linked.exports,
-            imports: linked.imports,
-            assets: linked.assets,
+            ...content,
             chunks: new Map(
-                [...linked.chunks].map(([digest, chunk]) => [
+                [...content.chunks].map(([digest, chunk]) => [
                     digest,
                     { ...chunk, code: `${external}${chunk.code}` },
                 ]),
@@ -391,7 +390,7 @@ test("relink a chunk past its external imports", async () => {
         },
         crypto,
     );
-    const moved = await extended.relink([second], crypto);
+    const moved = await extended.relink([second], store);
 
     // expect the external import kept and the platform's chunk moved
     const entry = found(moved.exports, "@example/app").chunk;
@@ -400,8 +399,8 @@ test("relink a chunk past its external imports", async () => {
     });
 });
 
-test("refuse a name the platform lacks", async () => {
-    // relink an app onto a platform whose view library drops the name it imports
+test("refuse relinking over a platform lacking an imported name", async () => {
+    // link an app, then a platform whose view library drops the name the app imports
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
@@ -420,9 +419,10 @@ test("refuse a name the platform lacks", async () => {
         [full],
     );
 
-    // expect the relink to name the missing export
-    await expect(new Linker(store).relink(linked, [lacking])).rejects.toThrow(
-        `bundle of '${linked.digest}' is invalid: 'view' does not export 'ViewModule'`,
+    // expect the relink refused, naming the missing name
+    const image = present(linked.images[0], "the app's image");
+    await expect(linked.relink([lacking], store)).rejects.toThrow(
+        `bundle of image '${image}' is invalid: 'view' does not export 'ViewModule'`,
     );
 });
 
@@ -494,7 +494,7 @@ test("read a stored bundle back whole", async () => {
     expect({
         read: fields(read),
         again: again.digest,
-        stylesheet: new TextDecoder().decode(found(linked.assets, stylesheet)),
+        stylesheet: await text(linked.file(stylesheet)),
         stylesheets: [view.stylesheets, found(linked.exports, "view/view.css").stylesheets],
     }).toEqual({
         read: fields(linked),
@@ -715,8 +715,97 @@ test("expose the bare imports of the platform's own packages alone", async () =>
     expect([...base.exports.keys()].toSorted()).toEqual(["signals@1.0.0", "view"]);
 });
 
+test("relink an app's published bundle on its first read", async () => {
+    // publish an app bundled over one platform, then ship a changed platform in a layer
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-bundle-relink-");
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const firstImage = await platform(distributor, VIEW, crypto);
+    const first = await new Linker(distributor).link("browser", [firstImage], []);
+    const code = 'import { ViewModule } from "view";\nexport const app = ViewModule;\n';
+    const appImage = await app(distributor, code, firstImage, crypto);
+    const published = await new Linker(distributor).link("browser", [appImage], [first]);
+    const changed = {
+        ...VIEW,
+        "browser/index.js": `${VIEW["browser/index.js"]}export const added = 4;\n`,
+    };
+    const secondImage = await platform(distributor, changed, crypto);
+    const second = await new Linker(distributor).link("browser", [secondImage], []);
+    const shipped = join(directory, "layer");
+    await distributor.writeLayer([secondImage], [second.digest], shipped, "linked");
+
+    // attach the published bundle to a store over the layer, as a pull does, then read it twice
+    await using fresh = await TestBuildStore.create(environment);
+    const layered = new BuildStore({
+        blobs: fresh.blobs,
+        environment,
+        layer: await BuildLayer.open(shipped, environment),
+        sources: [distributor],
+    });
+    await published.attach(layered);
+    const reading = layered.bundle(appImage, "browser");
+    const read = await reading;
+
+    // expect one read relinked over the layer's platform, not the published one
+    expect({
+        below: read.below,
+        isRelinked: read.digest !== published.digest,
+        isOnce: layered.bundle(appImage, "browser") === reading,
+        found: (
+            await Bundle.find(
+                { runtime: "browser", images: [appImage], below: [second.digest] },
+                layered,
+            )
+        )?.digest,
+    }).toEqual({ below: [second.digest], isRelinked: true, isOnce: true, found: read.digest });
+});
+
+test("share a layer's parses across its stores", async () => {
+    // ship a platform in a layer, then open two stores over it
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-bundle-shared-");
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const image = await platform(distributor, VIEW, crypto);
+    const linked = await new Linker(distributor).link("browser", [image], []);
+    const shipped = join(directory, "layer");
+    await distributor.writeLayer([image], [linked.digest], shipped, "computer");
+    const layer = await BuildLayer.open(shipped, environment);
+    await using first = await TestBuildStore.create(environment);
+    await using second = await TestBuildStore.create(environment);
+    const stores = [first, second].map(
+        (each) => new BuildStore({ blobs: each.blobs, environment, layer }),
+    );
+
+    // read the platform bundle and the root's manifest and lists through each
+    const root = (await distributor.image(image)).root;
+    const read = await Promise.all(
+        stores.map(async (store) => {
+            const reader = await store.contents(root);
+
+            return {
+                platform: await store.platform("browser"),
+                manifest: reader.manifest,
+                files: await reader.files(),
+            };
+        }),
+    );
+    const [left, right] = read;
+
+    // expect one parse of each, which both stores share
+    expect({
+        platform: left?.platform === right?.platform,
+        digest: left?.platform.digest,
+        manifest: left?.manifest === right?.manifest,
+        files: left?.files === right?.files,
+    }).toEqual({ platform: true, digest: linked.digest, manifest: true, files: true });
+});
+
 test("ship a bundle in each layer layout", async () => {
-    // link a platform, then write it in a linked and a packed layer
+    // link a platform, then write it in each layer layout
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
@@ -724,9 +813,11 @@ test("ship a bundle in each layer layout", async () => {
     await using distributor = await LocalBuildStore.temporary(environment);
     const image = await platform(distributor, VIEW, crypto);
     const linked = await new Linker(distributor).link("browser", [image], []);
-    const read = async (layout: "linked" | "packed") => {
+    const mapped = [...linked.chunks].find(([, chunk]) => chunk.map !== undefined);
+    const map = `${present(mapped, "a mapped chunk")[0]}.js.map`;
+    const read = async (layout: BuildLayerLayout) => {
         const shipped = join(directory, layout);
-        await distributor.writeLayer([image], [linked.digest], ["browser"], shipped, layout);
+        await distributor.writeLayer([image], [linked.digest], shipped, layout);
 
         // read it back through a fresh store over the layer alone
         const layer = await BuildLayer.open(shipped, environment);
@@ -739,18 +830,62 @@ test("ship a bundle in each layer layout", async () => {
             layer,
         });
 
-        return {
-            bundles: layer.bundles,
-            read: fields(await Bundle.read(linked.digest, layered)),
-        };
+        // read the bundle and its source map, which a cloud layer refuses as not found
+        const bundle = await Bundle.read(linked.digest, layered);
+        const source = await present(bundle.file(map), "the source map").then(
+            (bytes) => bytes.byteLength,
+            (error: unknown) => {
+                const { code, reason, message } = Failure.of(error);
+
+                return [code, reason, message];
+            },
+        );
+
+        return { bundles: layer.bundles, read: fields(bundle), source };
     };
 
-    // expect each layer to list the bundle and give it back whole
-    const expected = { bundles: [linked.digest], read: fields(linked) };
-    expect({ linked: await read("linked"), packed: await read("packed") }).toEqual({
+    // expect each layer to list the bundle and give it back, the cloud layer without its maps
+    const size = (await present(linked.file(map), "the source map")).byteLength;
+    const expected = { bundles: [linked.digest], read: fields(linked), source: size };
+    expect({
+        linked: await read("linked"),
+        computer: await read("computer"),
+        cloud: await read("cloud"),
+    }).toEqual({
         linked: expected,
-        packed: expected,
+        computer: expected,
+        cloud: {
+            ...expected,
+            source: [
+                "NOT_FOUND",
+                "SOURCE_MAP_NOT_FOUND",
+                `source map '${map}' not found: the cloud layer dropped its source maps`,
+            ],
+        },
     });
+});
+
+test("publish the builds' assets by name", async () => {
+    // link a platform whose view library emits a font, then an app over it
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const font = { "browser/asset/type-Bq3x9Zk1.woff2": "type" };
+    const platformImage = await platform(store, { ...VIEW, ...font }, crypto);
+    const base = await new Linker(store).link("browser", [platformImage], []);
+    const code = 'import { ViewModule } from "view";\nexport const app = [ViewModule];\n';
+    const linked = await new Linker(store).link(
+        "browser",
+        [await app(store, code, platformImage, crypto)],
+        [base],
+    );
+
+    // expect the platform to carry the font by its name, which the app leaves to it
+    const path = Bundle.published("type-Bq3x9Zk1.woff2");
+    expect({
+        platform: await text(base.file(path)),
+        app: linked.has(path),
+    }).toEqual({ platform: "type", app: false });
 });
 
 test("serve an app's page over the platform", async () => {
@@ -772,11 +907,12 @@ test("serve an app's page over the platform", async () => {
     const view = found(base.exports, "view");
     const reactive = found(base.exports, "reactive");
     const stylesheet = present(view.stylesheets[0], "the view's stylesheet");
+    const content = await linked.content();
     expect({
         head,
-        code: text(linked.file(`${head.script}.js`)),
-        map: text(linked.file(`${head.script}.js.map`)),
-        stylesheet: [text(linked.file(stylesheet)), text(base.file(stylesheet))],
+        code: await text(linked.file(`${head.script}.js`)),
+        map: await text(linked.file(`${head.script}.js.map`)),
+        stylesheet: [await text(linked.file(stylesheet)), await text(base.file(stylesheet))],
         other: linked.file(`${view.chunk}.js`),
     }).toEqual({
         head: {
@@ -784,8 +920,8 @@ test("serve an app's page over the platform", async () => {
             preloads: [view.chunk, reactive.chunk],
             stylesheets: [stylesheet],
         },
-        code: found(linked.chunks, head.script).code,
-        map: found(linked.chunks, head.script).map,
+        code: found(content.chunks, head.script).code,
+        map: found(content.chunks, head.script).map,
         stylesheet: [undefined, ".view { color: red; }\n"],
         other: undefined,
     });
@@ -808,8 +944,10 @@ test("link the modules a page's URLs load", async () => {
 
     // expect each URL to load its module's chunk
     const entry = found(linked.exports, "@example/app").chunk;
-    const urls = found(linked.chunks, entry).code.matchAll(/new URL\("\.\/(?<path>[^"]+)"/gu);
-    const loaded = [...urls].map((url) => text(linked.file(url.groups?.["path"] ?? "")));
+    const urls = (await linked.code(entry)).matchAll(/new URL\("\.\/(?<path>[^"]+)"/gu);
+    const loaded = await Promise.all(
+        [...urls].map((url) => text(linked.file(url.groups?.["path"] ?? ""))),
+    );
     expect(loaded.map((chunk) => chunk?.split("\n")[0])).toEqual([
         "self.onmessage=()=>{};",
         "const e=1;export{e as serve};",
@@ -888,7 +1026,7 @@ test("link a worker and refuse one over the limit", async () => {
     // read the small worker's chunk, and refuse the large one
     const { chunk } = present(small.exports.get("worker"), "the worker's export");
     expect(Object.fromEntries(modules)).toEqual({
-        [`${chunk}.js`]: present(small.chunks.get(chunk), "the worker's chunk").code,
+        [`${chunk}.js`]: await small.code(chunk),
     });
     await expect(large).rejects.toMatchObject({
         message: "workload 'worker' is invalid: its code of '10000123' bytes exceeds '10000000'",

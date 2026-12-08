@@ -11,6 +11,7 @@ import {
     ModuleResolution,
     PackageOutput,
     parseImports,
+    ViewDescription,
     type BuildReader,
 } from "@destack/package/manifest";
 import { children } from "@destack/package/vite";
@@ -91,7 +92,9 @@ export class Linker {
 
             // link, attach and cache it
             const bundle = await link.bundle();
-            const code = [...bundle.chunks.values()].map((chunk) => chunk.code);
+            const code = await Promise.all(
+                [...bundle.chunks.keys()].map((chunk) => bundle.code(chunk)),
+            );
             span.setAttributes({ "destack.build.link.bytes": Bundle.bytes(code) });
             await store.scope.span("destack.build.link.attach", {}, async () => {
                 await bundle.attach(store);
@@ -137,19 +140,15 @@ export class Linker {
         const root = await store.get((await store.image(image)).root);
         const bundles: Bundle[] = [];
         for (const runtime of BUNDLE_RUNTIMES.filter((each) => Bundle.isApp(root, each))) {
-            const platform = await Bundle.platform(runtime, platforms);
+            const platform = await Bundle.platform(
+                runtime,
+                platforms.layer,
+                platforms.environment.crypto,
+            );
             bundles.push(await this.link(runtime, [image], [platform]));
         }
 
         return bundles;
-    }
-
-    /** Relink a bundle over other lower bundles. */
-    async relink(bundle: Bundle, below: readonly Bundle[]): Promise<Bundle> {
-        const relinked = await bundle.relink(below, this.#store.environment.crypto);
-        await relinked.attach(this.#store);
-
-        return relinked;
     }
 }
 
@@ -565,13 +564,15 @@ class Link {
                 { readonly chunk: Digest; readonly names: readonly string[] }
             >();
             for (const [specifier, names] of await Link.#imported(outputs, exported)) {
-                const target = Bundle.resolve(exported, specifier, names, "the images");
+                const image = present(images[0], "an image");
+                const target = Bundle.resolve(exported, specifier, names, image);
                 imports.set(specifier, { chunk: target.chunk, names });
             }
 
-            // collect the assets
+            // collect the assets, with the ones the builds publish by name
             const assets = new Map([
                 ...copied,
+                ...(await this.#published(provided)),
                 ...generated.output.flatMap((file) =>
                     file.type === "asset"
                         ? [
@@ -601,6 +602,41 @@ class Link {
         } finally {
             await build.close();
         }
+    }
+
+    /** Read the assets the link's builds publish by name, which the lower bundles lack. */
+    async #published(provided: ReadonlySet<string>): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
+        const published = new Map<
+            string,
+            { readonly digest: Digest; readonly bytes: Uint8Array<ArrayBuffer> }
+        >();
+        for (const build of this.#ids.keys()) {
+            // list the files below each of the build's asset directories for the runtime
+            const reader = await this.store.contents(build);
+            const directories = BuildManifest.outputs(reader.manifest, this.runtime).map(
+                (output) => `${ViewDescription.assets(output)}/`,
+            );
+            const assets = (await reader.files()).flatMap((file) => {
+                const directory = directories.find((each) => file.path.startsWith(each));
+
+                return directory === undefined
+                    ? []
+                    : [{ file, path: Bundle.published(file.path.slice(directory.length)) }];
+            });
+            for (const { file, path } of assets.filter((each) => !provided.has(each.path))) {
+                // take each asset once by its name, refusing two assets of one name
+                const known = published.get(path);
+                if (known !== undefined && known.digest !== file.digest) {
+                    throw BuildError.of(
+                        "LINK_INVALID",
+                        `bundle asset '${path}' is invalid: two builds publish it`,
+                    );
+                }
+                published.set(path, { digest: file.digest, bytes: await reader.load(file.path) });
+            }
+        }
+
+        return new Map([...published].map(([path, each]) => [path, each.bytes]));
     }
 
     /** List an entry's stylesheets. */

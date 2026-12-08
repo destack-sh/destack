@@ -25,7 +25,7 @@ import {
 } from "@destack/package/manifest";
 import type { Runtime } from "@destack/package/runtime";
 import { BuildError } from "../error/index.ts";
-import { Bundle, BUNDLE_RUNTIMES, type BundleRuntime } from "../bundle/bundle.ts";
+import { Bundle, type BundleRuntime } from "../bundle/bundle.ts";
 import { TarballEntry } from "@destack/package/archive";
 import { comparePath } from "../build/serialization.ts";
 import { BuildCache, CACHE_ROOT_PREFIX } from "../cache/cache.ts";
@@ -423,6 +423,13 @@ export class BuildStore<
         const located = await this.locate(digests);
 
         return digests.map((digest) => located.has(digest));
+    }
+
+    /** Read the byte counts of the blobs the store has, its layer's among them, in one lookup. */
+    async sizes(digests: readonly Digest[]): Promise<Map<Digest, number>> {
+        const located = await this.locate(digests);
+
+        return new Map([...located].map(([digest, location]) => [digest, location.size]));
     }
 
     /** Tell which objects lie here complete, manifests and images only once recorded complete. */
@@ -943,12 +950,12 @@ export class BuildStore<
         return reading;
     }
 
-    /** Read the platform's bundle for a runtime once. */
+    /** Read the platform's bundle for a runtime, which the layer parses once. */
     platform(runtime: BundleRuntime): Promise<Bundle> {
-        return this.#bundle(runtime, async () => await Bundle.platform(runtime, this));
+        return Bundle.platform(runtime, this.layer, this.environment.crypto);
     }
 
-    /** Read an image's bundle for a runtime once: an app's own, else the platform's. */
+    /** Read an image's bundle for a runtime once, relinking an app's over the platform. */
     bundle(image: Digest, runtime: BundleRuntime): Promise<Bundle> {
         return this.#bundle(`${image} ${runtime}`, async () => {
             // take the platform's bundle for a builtin or library
@@ -958,17 +965,11 @@ export class BuildStore<
                 return platform;
             }
 
-            // read the app's bundle over it
+            // take the app's bundle over the platform, else relink its published one
             const below = [platform.digest];
-            const bundle = await Bundle.find({ runtime, images: [image], below }, this);
-            if (bundle === undefined) {
-                throw BuildError.of(
-                    "BUNDLE_NOT_FOUND",
-                    `bundle of image '${image}' for '${runtime}' not found`,
-                );
-            }
+            const linked = await Bundle.find({ runtime, images: [image], below }, this);
 
-            return bundle;
+            return linked ?? (await this.#relink(image, platform));
         });
     }
 
@@ -986,30 +987,11 @@ export class BuildStore<
         return reading;
     }
 
-    /** Relink an app's published bundles over this store's platform, and attach them. */
-    async relink(image: Digest, source: BuildStore): Promise<void> {
-        // read the published bundles and the app's root
-        const attached = await Bundle.attached(image, source);
-        const root = await this.get((await this.image(image)).root);
-        for (const runtime of BUNDLE_RUNTIMES.filter((each) => Bundle.isApp(root, each))) {
-            await this.#relink(image, runtime, attached);
-        }
-    }
-
-    /** Relink an app's published bundle for a runtime, unless one over this platform exists. */
-    async #relink(
-        image: Digest,
-        runtime: BundleRuntime,
-        attached: readonly Bundle[],
-    ): Promise<void> {
-        // keep an app bundled over this platform already
-        const platform = await this.platform(runtime);
-        const below = [platform.digest];
-        if ((await Bundle.find({ runtime, images: [image], below }, this)) !== undefined) {
-            return;
-        }
-
-        // refuse an app its publisher bundled without this runtime
+    /** Relink an app's published bundle over a platform, and attach it. */
+    async #relink(image: Digest, platform: Bundle): Promise<Bundle> {
+        // refuse an app its publisher bundled without the platform's runtime
+        const { runtime } = platform;
+        const attached = await Bundle.attached(image, this);
         const published = attached.find((bundle) => bundle.runtime === runtime);
         if (published === undefined) {
             throw BuildError.of(
@@ -1017,15 +999,15 @@ export class BuildStore<
                 `bundle of image '${image}' for '${runtime}' not found: its publisher attached none`,
             );
         }
-        // attach the published bundle over this platform
-        else if (published.below.join() === platform.digest) {
-            await published.attach(this);
-        }
-        // relink it over this platform
-        else {
-            const relinked = await published.relink([platform], this.environment.crypto);
-            await relinked.attach(this);
-        }
+
+        // take it as published over the platform, else relink it over the platform
+        const bundle =
+            published.below.join() === platform.digest
+                ? published
+                : await published.relink([platform], this);
+        await bundle.attach(this);
+
+        return bundle;
     }
 
     /** Read a stored image's blob once, as images never change, recorded or not. */
@@ -1385,6 +1367,13 @@ export class BuildStore<
 
     /** Open a stored build for selective reads, absent for a build the store does not record. */
     async #find(digest: Digest): Promise<BuildReader | undefined> {
+        // open a layered build over the manifest and lists the layer parses for every store over it
+        const layered = this.layer.manifest(digest);
+        const layeredHead = this.layer.head(digest);
+        if (layered !== undefined && layeredHead !== undefined) {
+            return this.#open(await layered, layeredHead, this.layer.lists);
+        }
+
         // find where the build's manifest lies, forgetting the manifest of a build no longer recorded
         const placed = await this.#place(digest);
         if (placed === undefined) {
@@ -1404,7 +1393,7 @@ export class BuildStore<
             return reading;
         });
 
-        return this.#open(await manifest, placed.head);
+        return this.#open(await manifest, placed.head, this.lists);
     }
 
     /** Find where a build's manifest lies: its image's source, else here, else a source. */
@@ -1427,8 +1416,8 @@ export class BuildStore<
             : { head, source: kept === undefined ? source : keeper };
     }
 
-    /** Open a build's reader over its manifest's listed files. */
-    #open(manifest: BuildManifest, head: PackageFile): BuildReader {
+    /** Open a build's reader over its manifest's listed files, parsing its lists into a cache. */
+    #open(manifest: BuildManifest, head: PackageFile, parsed: BuildListCache): BuildReader {
         // locate all the build's files in one query, on the first read of a file past its lists
         const { outputs, ...named } = manifest.lists;
         const listed = [...Object.values(named), ...Object.values(outputs)];
@@ -1469,7 +1458,7 @@ export class BuildStore<
                 return signal ? Pipe.through(stream, new TransformStream(), signal) : stream;
             },
             this.environment.crypto,
-            this.lists,
+            parsed,
         );
 
         return reader;
