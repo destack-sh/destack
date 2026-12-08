@@ -244,11 +244,13 @@ export class MachineProcess {
 
     /** Notify the client listening at a ready socket, noting one that left its socket behind. */
     async #notify(ready: string): Promise<void> {
+        // connect and close at once, which the listener reads as the notification
         const socket = this.environment.network.connect({ unix: ready });
         try {
             await socket.opened;
             await socket.close();
         } catch (error) {
+            // note the failure of a socket nobody listens at
             this.#scope.log.info("destack.machine.ready.unheard", {
                 "error.message": error instanceof Error ? error.message : String(error),
             });
