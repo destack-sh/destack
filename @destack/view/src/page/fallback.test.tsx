@@ -119,6 +119,44 @@ test("retry transient failures", async () => {
     ]);
 });
 
+test("ask again for what the person lifts", async () => {
+    // refuse the first draw for a launch's consent, then draw
+    let draws = 0;
+    const Asking = (): JSX.Element => {
+        draws += 1;
+        if (draws === 1) {
+            throw Failure.error(
+                Failure.parse({
+                    code: "FORBIDDEN",
+                    reason: "VIEW_GRANT_DENIED",
+                    domain: "@destack/machine",
+                    message: "view of 'tasks' is forbidden",
+                    data: { installation: "tasks" },
+                }),
+            );
+        }
+
+        return <p>Ready</p>;
+    };
+    const asking = defineView({
+        name: "asking",
+        title: t`Asking`,
+        component: async () => ({ default: Asking }),
+    });
+
+    // continue from the runtime's error part
+    const Root = await asking.load(FALLBACKS);
+    const { container } = render(() => <Root />);
+    const refused = container.textContent;
+    container.querySelector("button")?.click();
+    await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
+
+    expect([refused, container.textContent]).toEqual([
+        "Allow to continueThis needs your approval.Continue",
+        "Ready",
+    ]);
+});
+
 test("hold the place while pending", async () => {
     // read a value that arrives once released
     const { promise: arriving, resolve: release } = Promise.withResolvers<string>();

@@ -82,6 +82,12 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "Scorciatoia della tavolozza dei comandi"
         },
+        "1qwnj4l9moxvy": {
+            "source": "Allow to continue",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Consenti per continuare"
+        },
         "1sc1ly2ehc2s6": {
             "source": "Try again in a moment.",
             "locations": ["src/declare/state.ts"],
@@ -263,6 +269,11 @@
             "locations": ["src/form/form.ts"],
             "translation": "Inserisci {$p0} o meno"
         },
+        "3q0w5dfpol3ya": {
+            "source": "This needs your approval.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Serve la tua approvazione."
+        },
         "3qlf259es3kpa": {
             "source": "Use the system appearance or select a light or dark interface.",
             "locations": ["src/setting/display.ts"],
@@ -393,6 +404,12 @@
             "context": "title",
             "locations": ["src/setting/layout.ts"],
             "translation": "Barra laterale"
+        },
+        "wc1mo64e2gp8": {
+            "source": "Continue",
+            "context": "action",
+            "locations": ["src/page/fallback.tsx"],
+            "translation": "Continua"
         },
         "yzidyxnbu7ec": {
             "source": "Add at least {$p0}",

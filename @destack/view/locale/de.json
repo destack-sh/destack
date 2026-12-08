@@ -82,6 +82,12 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "Tastenkürzel der Befehlspalette"
         },
+        "1qwnj4l9moxvy": {
+            "source": "Allow to continue",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Erlaube es, um fortzufahren"
+        },
         "1sc1ly2ehc2s6": {
             "source": "Try again in a moment.",
             "locations": ["src/declare/state.ts"],
@@ -263,6 +269,11 @@
             "locations": ["src/form/form.ts"],
             "translation": "Gib {$p0} oder weniger ein"
         },
+        "3q0w5dfpol3ya": {
+            "source": "This needs your approval.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Dafür ist deine Zustimmung nötig."
+        },
         "3qlf259es3kpa": {
             "source": "Use the system appearance or select a light or dark interface.",
             "locations": ["src/setting/display.ts"],
@@ -393,6 +404,12 @@
             "context": "title",
             "locations": ["src/setting/layout.ts"],
             "translation": "Seitenleiste"
+        },
+        "wc1mo64e2gp8": {
+            "source": "Continue",
+            "context": "action",
+            "locations": ["src/page/fallback.tsx"],
+            "translation": "Weiter"
         },
         "yzidyxnbu7ec": {
             "source": "Add at least {$p0}",

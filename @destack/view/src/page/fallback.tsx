@@ -56,15 +56,28 @@ export function ErrorFallback(properties: ErrorFallbackProperties): JSX.Element 
         onCleanup(() => environment.clock.clearTimeout(handle));
     }
 
+    // sign in again where the failure asks for it, else by loading the page again
+    const signIn = () => {
+        if (ViewState.request(properties.failure) === undefined) {
+            environment.navigation.reload();
+        } else {
+            properties.retry();
+        }
+    };
+
     // show the title, the description, and a way out
     const body = (
         <div {...style.attrs(styles.state)}>
             <h1 {...style.attrs(styles.title)}>{locale.render(described().title)}</h1>
             <p {...style.attrs(styles.description)}>{locale.render(described().description)}</p>
 
-            {/* Sign in by loading the page again, else retry after a failure that may pass */}
-            {state() === "unauthorized" ? (
-                <button type="button" onClick={() => environment.navigation.reload()}>
+            {/* Ask for the grant, sign in, or retry */}
+            {state() === "ungranted" ? (
+                <button type="button" onClick={() => properties.retry()}>
+                    {locale.render(t.context("action")`Continue`)}
+                </button>
+            ) : state() === "unauthorized" ? (
+                <button type="button" onClick={signIn}>
                     {locale.render(t.context("action")`Sign in`)}
                 </button>
             ) : Failure.isTransient(properties.failure) ? (

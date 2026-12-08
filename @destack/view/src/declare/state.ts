@@ -1,8 +1,26 @@
+import { PermissionReference, StepUp } from "@destack/access";
 import { Failure } from "@destack/error";
 import { type Message, t } from "@destack/locale";
+import { InstallationName } from "@destack/object";
+import { schema } from "@destack/schema";
 
 /** The states a page shows when its view cannot draw. */
-export type ViewState = "unavailable" | "not-found" | "forbidden" | "unauthorized" | "failed";
+export type ViewState =
+    | "unavailable"
+    | "not-found"
+    | "forbidden"
+    | "unauthorized"
+    | "ungranted"
+    | "failed";
+
+/** The name of the window a page requests its person's authorization in, and of its message. */
+export const AUTHORIZE_WINDOW = "destack-authorize";
+
+/** The data of a refusal a grant lifts: the permission the call needs. */
+const GrantRefusal = schema.looseObject({ permission: PermissionReference });
+
+/** The data of a refusal a view's grant lifts: the installation whose view the launch opens. */
+const ViewGrantRefusal = schema.looseObject({ installation: InstallationName });
 
 /** How each state reads to the person: its title, and what happened or what to do. */
 const STATES: Readonly<
@@ -23,6 +41,10 @@ const STATES: Readonly<
     unauthorized: {
         title: t.context("title")`Sign in to continue`,
         description: t`Your session ended, so sign in again.`,
+    },
+    ungranted: {
+        title: t.context("title")`Allow to continue`,
+        description: t`This needs your approval.`,
     },
     failed: {
         title: t.context("title")`Something went wrong`,
@@ -45,10 +67,41 @@ export const ViewState = {
         }
     },
 
-    /** Read the state a failure leaves a page in, by its call error code. */
-    of(failure: Pick<Failure, "code">): ViewState {
-        // read a page not served yet, a missing page, a denied or signed out person, and any other failure
-        if (failure.code === "SERVICE_UNAVAILABLE") {
+    /** Write the request that lifts a refusal from the page's person, if any. */
+    request(refusal: Pick<Failure, "reason" | "data">): Record<string, string> | undefined {
+        // ask for a permission a grant lacks by its package, type and name
+        const grant = GrantRefusal.safeParse(refusal.data);
+        const stepUp = StepUp.schema.safeParse(refusal.data);
+        const view = ViewGrantRefusal.safeParse(refusal.data);
+        if (refusal.reason === "GRANT_DENIED" && grant.success) {
+            const { packageId, type, name } = grant.data.permission;
+
+            return { package: packageId, type, name };
+        }
+        // ask for a fresh sign-in at an assurance, within an age
+        else if (refusal.reason === "ASSURANCE_UNAUTHENTICATED" && stepUp.success) {
+            const { assurance, maxAge } = stepUp.data;
+            const age = maxAge === undefined ? {} : { "max-age": String(maxAge) };
+
+            return { assurance: String(assurance), ...age };
+        }
+        // ask for the grant a launch of an installation's view lacks
+        else if (refusal.reason === "VIEW_GRANT_DENIED" && view.success) {
+            return { installation: view.data.installation };
+        }
+        // leave any other failure
+        else {
+            return undefined;
+        }
+    },
+
+    /** Read the state a failure leaves a page in. */
+    of(failure: Pick<Failure, "code" | "reason" | "data">): ViewState {
+        // read a grant the person gives first, then the call error code
+        const isRequestable = ViewState.request(failure) !== undefined;
+        if (isRequestable && failure.code === "FORBIDDEN") {
+            return "ungranted";
+        } else if (failure.code === "SERVICE_UNAVAILABLE") {
             return "unavailable";
         } else if (failure.code === "NOT_FOUND") {
             return "not-found";
