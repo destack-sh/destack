@@ -20,8 +20,8 @@ import type {} from "@destack/package/import-meta";
 /** Milliseconds per second: the clock reads milliseconds, and durations record seconds. */
 const MILLISECONDS = 1000;
 
-/** The refusal of a call needing a stronger sign-in, which no retry passes. */
-const ASSURANCE_UNAUTHENTICATED = "ASSURANCE_UNAUTHENTICATED";
+/** The refusals only the person lifts, by a sign-in or a grant, which no retry passes. */
+const PERSON_REFUSALS: ReadonlySet<string> = new Set(["ASSURANCE_UNAUTHENTICATED", "GRANT_DENIED"]);
 
 /** The default retry of transient failures: a second, doubling, at most a minute. */
 const RETRY = RetryPolicy.of({ maximumInterval: 60_000 });
@@ -348,7 +348,7 @@ export class Outbox {
                 const refusal = failure === undefined ? undefined : Failure.of(failure);
                 const isRefused =
                     Replay.failure(error) !== undefined ||
-                    refusal?.reason === ASSURANCE_UNAUTHENTICATED;
+                    (refusal !== undefined && PERSON_REFUSALS.has(refusal.reason));
                 if (signal.aborted) {
                     throw signal.reason;
                 } else if (refusal !== undefined && isRefused) {

@@ -4,7 +4,7 @@ import { type Environment, waitAborted } from "@destack/environment";
 import type {} from "@destack/environment/browser";
 import { RequestId, type Subject } from "@destack/sync";
 import { ObjectError } from "../error/index.ts";
-import type { MutationContext, Submission } from "./submission.ts";
+import { type MutationContext, Submission } from "./submission.ts";
 import type { SearchOptions, SearchResult } from "./search.ts";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "./collection.ts";
 import { ObjectReplica } from "./replica.ts";
@@ -57,6 +57,8 @@ export class ChannelReplica<
     readonly #election: DeviceElection;
     /** The tab that joined the channel, which leaves it, absent for that tab itself. */
     readonly #base: ChannelReplica | undefined;
+    /** Resolve a home's refusal of a write, answering whether to submit it again. */
+    readonly #consent: ((refused: unknown) => Promise<boolean>) | undefined;
 
     /** Whether the replica's remote answers now, followed through each change. */
     get $connection(): Observable<ObjectConnectionState> {
@@ -76,6 +78,7 @@ export class ChannelReplica<
             readonly scope: string;
             readonly caller: Subject;
             readonly election: DeviceElection;
+            readonly consent?: ((refused: unknown) => Promise<boolean>) | undefined;
             readonly environment: Environment;
         },
         base?: ChannelReplica,
@@ -83,6 +86,7 @@ export class ChannelReplica<
         // read and write the scope's object types at the device
         this.#remote = remote;
         this.#election = options.election;
+        this.#consent = options.consent;
         this.#base = base;
         this.$scope = options.scope;
         this.$caller = options.caller;
@@ -120,6 +124,8 @@ export class ChannelReplica<
         readonly caller: Subject;
         /** The page's election of the device, which starts its worker once the page leads. */
         readonly election: DeviceElection;
+        /** Resolve a home's refusal of a write, answering whether to submit it again. */
+        readonly consent?: (refused: unknown) => Promise<boolean>;
         /** The environment the tab runs in, with the browser's channels. */
         readonly environment: Environment & BrowserTabEnvironment;
     }): ChannelReplica<Objects> & ObjectClient<Objects> {
@@ -152,7 +158,7 @@ export class ChannelReplica<
 
     /** Call an object type's mutating method by name as one mutation, predicted at the device. */
     $call(object: ObjectType, name: string, input: JsonObject): Submission<unknown> {
-        return this.#remote.mutate(this.$scope, object, name, input);
+        return this.#submit(() => this.#remote.mutate(this.$scope, object, name, input));
     }
 
     /** Call an object type's method that reads by name at its home, through the device. */
@@ -162,7 +168,12 @@ export class ChannelReplica<
 
     /** Predict several calls together at the device and queue them as one mutation. */
     $mutation<Value>(run: (mutation: MutationContext) => Promise<Value>): Submission<Value> {
-        return this.#remote.mutation(this.$scope, run);
+        return this.#submit(() => this.#remote.mutation(this.$scope, run));
+    }
+
+    /** Submit a write, and again once the tab resolved its home's refusal, if it resolves any. */
+    #submit<Value>(submit: () => Submission<Value>): Submission<Value> {
+        return this.#consent === undefined ? submit() : Submission.submit(submit, this.#consent);
     }
 
     /** Run an action's call on resolved inputs, predicted at the device. */
@@ -205,9 +216,10 @@ export class ChannelReplica<
         // open the scope's tab over the same device and election
         const { $caller: caller, $environment: environment } = this;
         const election = this.#election;
+        const consent = this.#consent;
         const tab = new ChannelReplica(
             this.#remote.at(),
-            { objects, scope, caller, election, environment },
+            { objects, scope, caller, election, consent, environment },
             this.#base ?? this,
         );
 
