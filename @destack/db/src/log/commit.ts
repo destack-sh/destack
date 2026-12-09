@@ -29,6 +29,7 @@ import type { Change } from "./change.ts";
 import type { LogPosition } from "./position.ts";
 import type { Overlay, Snapshot } from "./snapshot.ts";
 import { RelationalQueryBuilder } from "./query.ts";
+import { IdentityMap } from "./identity.ts";
 import { SpanPath } from "@destack/environment";
 
 /** The runs of a transaction losing races, the first and four reruns, each rerun at once. */
@@ -608,8 +609,8 @@ export class Transaction {
     readonly #participants = new Map<string, Participant>();
     /** The identifiers the transaction derived so far, counted from zero in every attempt. */
     #derived = 0;
-    /** The committed rows the transaction read by key, each read once and checked at commit. */
-    readonly #committed = new Map<string, Row | null>();
+    /** The committed rows the transaction and its views read by key, each read once. */
+    readonly #committed = new IdentityMap();
     /** Whether the commit checks the reads, false once its writes stand apart from them. */
     #isReadChecked = true;
 
@@ -732,7 +733,13 @@ export class Transaction {
 
     /** Show the database as the transaction sees it, its writes over live rows, recording reads. */
     view(): Snapshot {
-        return this.database.snapshot().recording(this.reads).layer(this.changes.overlay());
+        // read each committed row once in a transaction that commits, whose commit checks it
+        const committed = this.isReading ? undefined : this.#committed;
+
+        return this.database
+            .snapshot()
+            .recording(this.reads)
+            .layer(this.changes.overlay(), committed);
     }
 
     /** Read a table's whole rows with the transaction's writes, recording each read. */
@@ -782,38 +789,11 @@ export class Transaction {
             return written === null ? null : Table.completeRow(table, written);
         }
 
-        // take the committed row this transaction read before
-        const name = `${table[TABLE].sqlName}\u0000${Key.name(table, key)}`;
-        const known = this.#committed.get(name);
-        if (known !== undefined) {
-            return known === null ? null : Table.completeRow(table, known);
-        }
+        // read the committed row once when the commit checks it, and afresh in a reading transaction
+        const committed = this.isReading ? new IdentityMap() : this.#committed;
+        const [row = null] = await committed.read(this.database, table, [key]);
 
-        // read the committed row once, by a statement prepared once per key shape
-        const values = Key.tuple(table, key);
-        const missing = values.map((value) => (value === null ? "null" : "?")).join(" ");
-        const prepared = this.database.state.preparedQueries.take(
-            table,
-            `committed key ${missing}`,
-            () => {
-                // match the key, a placeholder standing in for each present value
-                const slots: Column[] = [];
-                const where = Key.match(table, key, (_value, column) => {
-                    slots.push(column);
-
-                    return sql.placeholder(`s${String(slots.length - 1)}`);
-                });
-
-                return this.#prepare(table, where, slots, undefined, 1);
-            },
-        );
-        const [row = null] = await prepared.rows<Select<Definition>>(
-            this.database,
-            values.filter((value) => value !== null),
-        );
-        this.#committed.set(name, row);
-
-        return row;
+        return row === null ? null : Table.completeRow(table, row);
     }
 
     /** Read the rows meeting a condition with the transaction's writes, unrecorded. */

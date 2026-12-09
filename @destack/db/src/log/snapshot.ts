@@ -1,3 +1,4 @@
+import { nth } from "@destack/schema";
 import type { Search } from "../search/search.ts";
 import { and, inArray, or, sql, type SQL } from "../sql/index.ts";
 import { PreparedQuery } from "../query/prepared.ts";
@@ -22,6 +23,7 @@ import {
 } from "./position.ts";
 import type { Row } from "../table/row.ts";
 import type { ReadSet } from "./commit.ts";
+import type { IdentityMap } from "./identity.ts";
 import type { Log } from "./log.ts";
 import type { QueryOptions } from "../query/option.ts";
 import { RelationalQueryBuilder } from "./query.ts";
@@ -95,6 +97,8 @@ export class Snapshot {
     readonly #overlay: Overlay | undefined;
     /** The record of the snapshot's reads, checked at a mutation's commit, if any. */
     readonly #reads: ReadSet | undefined;
+    /** The committed rows a committing transaction read by key, absent outside one. */
+    readonly #committed: IdentityMap | undefined;
     /** The rows changed related rows touched, read once per relations, table and sequence. */
     readonly #deltas = new WeakMap<RelationView, Map<string, Promise<Map<string, Row | null>>>>();
 
@@ -105,13 +109,15 @@ export class Snapshot {
         images?: Log["images"],
         overlay?: Overlay,
         reads?: ReadSet,
+        committed?: IdentityMap,
     ) {
-        // store the database, the position, the earlier and overlaid reads, and the read recorder
+        // store the database, the position, the earlier and overlaid reads, the read recorder and the committed rows
         this.database = database;
         this.position = position;
         this.#images = images ?? database.log.memoize();
         this.#overlay = overlay;
         this.#reads = reads;
+        this.#committed = committed;
     }
 
     /** The record of the snapshot's reads, absent for a view that records none. */
@@ -131,9 +137,16 @@ export class Snapshot {
         return this.position === undefined && this.#overlay === undefined;
     }
 
-    /** Show the same database and position under an overlay. */
-    layer(overlay: Overlay): Snapshot {
-        return new Snapshot(this.database, this.position, this.#images, overlay, this.#reads);
+    /** Show the same view under an overlay, over a transaction's committed rows. */
+    layer(overlay: Overlay, committed: IdentityMap | undefined = this.#committed): Snapshot {
+        return new Snapshot(
+            this.database,
+            this.position,
+            this.#images,
+            overlay,
+            this.#reads,
+            committed,
+        );
     }
 
     /** Show the same view, recording the SQL names of the tables its reads touch. */
@@ -144,6 +157,7 @@ export class Snapshot {
             this.#images,
             this.#overlay,
             this.#reads,
+            this.#committed,
         );
     }
 
@@ -162,7 +176,14 @@ export class Snapshot {
 
     /** Show the same view, recording each read. */
     recording(reads: ReadSet): Snapshot {
-        return new Snapshot(this.database, this.position, this.#images, this.#overlay, reads);
+        return new Snapshot(
+            this.database,
+            this.position,
+            this.#images,
+            this.#overlay,
+            reads,
+            this.#committed,
+        );
     }
 
     /** Read a table's logged images as of the position, recording each read. */
@@ -207,6 +228,19 @@ export class Snapshot {
             keys === undefined ? undefined : await this.#written(table, table[TABLE].key, keys);
         if (written !== undefined) {
             return written;
+        }
+
+        // answer the keys of a transaction's view from its overlay and the committed rows it read
+        const committed = this.#committed;
+        if (keys !== undefined && committed !== undefined) {
+            const column = nth(table[TABLE].key, 0);
+            const read = await this.#remembered(
+                table,
+                keys.flat().map((value) => ({ [column]: value })),
+                committed,
+            );
+
+            return read.filter((row) => row !== null).map((row) => Table.image(table, row));
         }
 
         // read the current rows and the changed rows' images
@@ -369,6 +403,15 @@ export class Snapshot {
             return overlaid === null ? null : Table.image(table, overlaid);
         }
 
+        // answer a transaction's view from the committed rows it read
+        if (this.#committed !== undefined) {
+            const [remembered] = await this.#remembered(table, [key], this.#committed);
+
+            return remembered === undefined || remembered === null
+                ? null
+                : Table.image(table, remembered);
+        }
+
         // read the row and its earlier image
         const { rows, sequence } = await this.#readKey(table, key);
         const images = await this.#since(table, sequence);
@@ -376,6 +419,30 @@ export class Snapshot {
         const row = images.has(name) ? images.get(name) : rows[0];
 
         return row === undefined || row === null ? null : Table.image(table, row);
+    }
+
+    /** Read some keys' rows under the overlay, the committed ones through the identity map. */
+    async #remembered(
+        table: Table,
+        keys: readonly Key[],
+        committed: IdentityMap,
+    ): Promise<(Row | null)[]> {
+        // read the keys the overlay does not write from the identity map
+        const overlay = (await this.#overlay?.(table)) ?? new Map<string, Row | null>();
+        const named = keys.map((key): [string, Key] => [Key.name(table, key), key]);
+        const unwritten = named.filter(([name]) => !overlay.has(name));
+        const read = await committed.read(
+            this.database,
+            table,
+            unwritten.map(([, key]) => key),
+        );
+        const rows = new Map(unwritten.map(([name], index) => [name, read[index] ?? null]));
+
+        return named.map(([name]) => {
+            const row = overlay.has(name) ? overlay.get(name) : rows.get(name);
+
+            return row === undefined || row === null ? null : table[TABLE].image(row);
+        });
     }
 
     /** Read up to a count of visible matching rows ordered after a row, with computed values. */

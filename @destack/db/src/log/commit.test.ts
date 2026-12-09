@@ -1278,6 +1278,73 @@ test("answer keyed reads from writes", async () => {
     });
 });
 
+test("read a transaction's committed rows once", async () => {
+    const { database, simulation } = await open();
+
+    // read a task by key, then two tasks by keys, through the views and the reads of a committing transaction
+    const transaction = await Transaction.open(database);
+    const before = await Recording.read(simulation.telemetry);
+    const single = await transaction
+        .view()
+        .read(task)
+        .findFirst({ where: { id: "a" } });
+    const scanned = await transaction
+        .view()
+        .read(task)
+        .findMany({ where: { id: { in: ["a", "b"] } } });
+    const read = await transaction.read(task).findFirst({ where: { id: "b" } });
+    const reads = (await Recording.read(simulation.telemetry))
+        .since(before)
+        .count(TestDatabase.statements(database));
+
+    // read the first task in a reading transaction, change it in another commit, then read it again in both
+    const reading = Transaction.reading(database);
+    const first = await reading.read(task).findFirst({ where: { id: "a" } });
+    await database.transaction((connection) =>
+        connection.update(task).set({ priority: 7 }).where(eq(task.id, "a")).execute(),
+    );
+    const again = await transaction
+        .view()
+        .read(task)
+        .findFirst({ where: { id: "a" } });
+    const fresh = await reading.read(task).findFirst({ where: { id: "a" } });
+
+    // write a task, and refuse the commit, which read the changed task
+    await transaction.write({
+        table: task,
+        before: null,
+        after: { id: "z", scope: "archive", priority: 0 },
+    });
+
+    // spend one statement per committed row, keep the first read, check it at commit, and read afresh when reading
+    expect({
+        reads,
+        single,
+        scanned: scanned.toSorted((left, right) => left.id.localeCompare(right.id)),
+        read,
+        again,
+        first,
+        fresh,
+        commit: await refusal(transaction.commit()),
+    }).toEqual({
+        reads: 2,
+        single: { id: "a", scope: "inbox", priority: 1 },
+        scanned: [
+            { id: "a", scope: "inbox", priority: 1 },
+            { id: "b", scope: "inbox", priority: 2 },
+        ],
+        read: { id: "b", scope: "inbox", priority: 2 },
+        again: { id: "a", scope: "inbox", priority: 1 },
+        first: { id: "a", scope: "inbox", priority: 1 },
+        fresh: { id: "a", scope: "inbox", priority: 7 },
+        commit: [
+            "CONFLICT",
+            "UPDATE_CONFLICT",
+            "cannot commit the transaction: another commit changed what it read in 'commit_task'",
+        ],
+    });
+});
+
 test("read writer identities", async () => {
     const { database, base } = await open();
 
