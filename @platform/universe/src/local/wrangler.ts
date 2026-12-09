@@ -20,7 +20,7 @@ async function main(): Promise<void> {
         strict: true,
     });
 
-    // require every option, which the stage always passes
+    // require every option, which the local universe always passes
     const required = (name: keyof typeof values): string => {
         const value = values[name];
         if (value === undefined) {
@@ -30,7 +30,7 @@ async function main(): Promise<void> {
         return value;
     };
 
-    // start the Worker locally with its assets unwatched, since the stage restarts it on each release
+    // start the Worker locally with its assets unwatched, since the local universe restarts it on each release
     await unstable_startWorker({
         config: required("config"),
         dev: {

@@ -7,7 +7,12 @@ import { S3Server } from "@destack/bucket/s3";
 import { Toolchain } from "@destack/check/toolchain";
 import { PostgresPool } from "@destack/db/postgres";
 import { DESKTOP_OBJECTS } from "@destack/desktop/object";
-import { type Environment, type FileEvent, type HostCapability } from "@destack/environment";
+import {
+    type Environment,
+    type FileEvent,
+    FileSystemError,
+    type HostCapability,
+} from "@destack/environment";
 import { LOG_FORMAT_VARIABLE, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { type Keychain, KeyPair, LocalKeyring, MemoryKeychain } from "@destack/identity";
 import { BunKeychain } from "@destack/identity/bun";
@@ -58,7 +63,7 @@ import {
 import { LocalTransport } from "@destack/mail/local";
 import { LocalPublisher } from "./publisher.ts";
 import { LocalProcess } from "./process.ts";
-import { LocalStage } from "./stage.ts";
+import { LocalPorts, LOCAL_DOMAIN } from "./ports.ts";
 
 /** The local PostgreSQL server, the test server of `just postgres up`. */
 export const SERVER = "postgres://postgres@127.0.0.1:55432";
@@ -81,7 +86,38 @@ const MACHINE_ROOT_KEYS: ReadonlyMap<string, string> = new Map([
     ["us", '{"active":1,"keys":{"1":"w20+AFE9NraWIlc9hkKZfGfhO062wFMYkoG5HJo8K2o="}}'],
 ]);
 
-/** The apps a fresh stage publishes from their checkouts in the main universe's directory. */
+/** The usage of a local universe's flags. */
+export const USAGE =
+    "use local <serve|reset|publish|seed|desktop> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
+
+/** The default local universe's universe port, which its other ports follow. */
+const UNIVERSE_PORT = 4100;
+
+/** The local universe without `--universe`: database destack_local, target/local. */
+const DEFAULT_NAME = "local";
+
+/** A local universe's name, a PostgreSQL identifier's tail and a directory name. */
+const NAME = /^[a-z][a-z0-9_]*$/u;
+
+/** The ports between two local universes' universe ports: their five ports, rounded up. */
+const PORT_BLOCK = 10;
+
+/** The suffix of the file beside the local profile's directory with each universe's port. */
+const UNIVERSES_SUFFIX = "-universes.json";
+
+/** The file with a served universe's variables for `just local cli`. */
+const VARIABLES_FILE = "variables.env";
+
+/** Each local universe's universe port by its stored name, which its other services follow. */
+const Universes = schema.record(schema.string(), schema.number().int().positive());
+
+/** The runtimes of a local universe's managed machines: Bun, or workerd as production. */
+const LOCAL_RUNTIMES = ["bun", "workerd"] as const;
+
+/** Where a local universe's managed machines run. */
+export type LocalRuntime = (typeof LOCAL_RUNTIMES)[number];
+
+/** The apps a fresh universe publishes from their checkouts in the main universe's directory. */
 const APPS = ["@destack/home", "@destack/tasks"] as const;
 
 /** The invitations the cli's `invited --json` lists, as the operator's login reads them. */
@@ -117,7 +153,7 @@ const LIVENESS = "/livez";
 /** The machine's readiness probe, which answers once it serves every space. */
 const READINESS = "/readyz";
 
-/** How long the stage's machines may take to serve every space. */
+/** How long the universe's machines may take to serve every space. */
 const READY_MILLISECONDS = 60_000;
 
 /** How long a started managed machine may take to replicate its enabled status, in milliseconds. */
@@ -163,12 +199,22 @@ const PLACEHOLDER_KEY = { accessKeyId: "local", secretAccessKey: "local" };
 const PLACEHOLDER_WORKER: WorkerOutputs = { envelope: { kind: "local" }, access: PLACEHOLDER_KEY };
 
 /** Where a local publish goes: the forge only, or also the distribution serve rolls onto. */
-export type PublishTarget = "forge" | "stage";
+export type PublishTarget = "forge" | "distribution";
 
 /** A universe on this computer: its state, its loopback ports and its device. */
 export class LocalUniverse {
-    /** The universe's place on this computer: its directory, its ports and its device. */
-    readonly stage: LocalStage;
+    /** The universe's name as `--universe` gives it. */
+    readonly name: string;
+    /** Where the managed machines run. */
+    readonly runtime: LocalRuntime;
+    /** The directory keeping the universe's history and the managed machines' state. */
+    readonly directory: string;
+    /** The database keeping the account service's tables. */
+    readonly database: string;
+    /** The loopback port each of the universe's services listens on. */
+    readonly ports: LocalPorts;
+    /** The device the universe's machine, desktop app and cli share. */
+    readonly home: UniverseHome;
     /** The platform deployed at the universe's loopback ports. */
     readonly deployment: Deployment;
     /** The host the universe and the machines run on. */
@@ -176,11 +222,31 @@ export class LocalUniverse {
     /** The universe's telemetry, whose records print as status lines. */
     readonly scope: TelemetryScope;
 
-    /** Create a local universe on its stage. */
-    private constructor(stage: LocalStage, environment: Environment<HostCapability>) {
-        // deploy the platform at the stage's ports
-        this.stage = stage;
-        this.deployment = Deployment.local(stage.ports, environment);
+    /** Lay a local universe out, its workerd state apart from the Bun state of its name. */
+    private constructor(
+        name: string,
+        runtime: LocalRuntime,
+        ports: LocalPorts,
+        environment: Environment<HostCapability>,
+    ) {
+        // keep the default Bun universe's device in its own home directory, any other below its directory
+        const stored = LocalUniverse.#stored(name, runtime);
+        const directory = resolve(CHECKOUT, "target", stored);
+        const profile = new Profile("local");
+        const origin = `http://${LOCAL_DOMAIN}:${ports.universe}`;
+        const user = environment.host.home;
+        this.name = name;
+        this.runtime = runtime;
+        this.directory = directory;
+        this.database = `destack_${stored}`;
+        this.ports = ports;
+        this.home =
+            stored === DEFAULT_NAME
+                ? new UniverseHome(profile, origin, user)
+                : new UniverseHome(profile, origin, user, resolve(directory, "device"));
+
+        // deploy the platform at the universe's ports
+        this.deployment = Deployment.local(ports, environment);
         this.environment = environment;
         this.scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     }
@@ -190,7 +256,71 @@ export class LocalUniverse {
         arguments_: readonly string[],
         environment: Environment<HostCapability>,
     ): Promise<LocalUniverse> {
-        return new LocalUniverse(await LocalStage.of(arguments_, environment), environment);
+        // read each leading flag and its value, refusing a flag given twice or without a value
+        const flags = new Map<string, string>();
+        let index = 0;
+        for (
+            let flag = arguments_[index];
+            flag === "--runtime" || flag === "--universe";
+            flag = arguments_[index]
+        ) {
+            const value = arguments_[index + 1];
+            if (value === undefined || flags.has(flag)) {
+                throw new Error(USAGE);
+            }
+            flags.set(flag, value);
+            index += 2;
+        }
+
+        // refuse a word after the flags, and a runtime or a name outside their sets
+        const runtime = LOCAL_RUNTIMES.find((known) => known === (flags.get("--runtime") ?? "bun"));
+        const name = flags.get("--universe") ?? DEFAULT_NAME;
+        if (index < arguments_.length || runtime === undefined || !NAME.test(name)) {
+            throw new Error(USAGE);
+        }
+
+        // lay it out from its universe's port
+        const port = await LocalUniverse.#port(LocalUniverse.#stored(name, runtime), environment);
+
+        return new LocalUniverse(name, runtime, LocalPorts.at(port), environment);
+    }
+
+    /** The flags that select the universe, empty for the default Bun universe. */
+    get flags(): string {
+        const runtime = this.runtime === "bun" ? "" : ` --runtime ${this.runtime}`;
+        const name = this.name === DEFAULT_NAME ? "" : ` --universe ${this.name}`;
+
+        return `${runtime}${name}`;
+    }
+
+    /** The directory of the distribution the universe's machines ship. */
+    get distribution(): string {
+        return join(this.directory, "distribution");
+    }
+
+    /** The file with the universe's printed mail. */
+    get mail(): string {
+        return join(this.directory, "mail.txt");
+    }
+
+    /** The variables that run the desktop app and the cli on the universe's device and version. */
+    get variables(): Record<string, string> {
+        return {
+            DESTACK_VERSION: import.meta.destack.package.version,
+            DESTACK_PROFILE: this.home.profile.name,
+            DESTACK_UNIVERSE_ORIGIN: this.home.universe,
+            ...(this.home.isCustom ? { DESTACK_DIRECTORY: this.home.directory } : {}),
+            DESTACK_DISTRIBUTION: this.distribution,
+        };
+    }
+
+    /** Record the universe's variables as `KEY=value` lines for `just local cli`. */
+    async record(): Promise<void> {
+        // write them in the universe's directory
+        const { files } = this.environment;
+        const lines = Object.entries(this.variables).map(([key, value]) => `${key}=${value}\n`);
+        await files.mkdir(this.directory, { recursive: true });
+        await files.writeTextFile(join(this.directory, VARIABLES_FILE), lines.join(""));
     }
 
     /** Run a cli command from its sources on the universe's device, answering its output. */
@@ -199,7 +329,7 @@ export class LocalUniverse {
         const { process } = this.environment;
         const ran = await process.run([process.executable, "run", "src/main.ts", ...command], {
             workingDirectory: join(CHECKOUT, "@destack/cli"),
-            variables: { ...process.variables, ...this.stage.variables },
+            variables: { ...process.variables, ...this.variables },
         });
 
         // refuse a failed run with its error output
@@ -220,10 +350,10 @@ export class LocalUniverse {
 
     /** Serve the universe, its managed machines and this computer's machine until aborted. */
     async serve(signal: AbortSignal): Promise<void> {
-        // create the database once, and record the stage's cli variables
+        // create the database once, and record the universe's cli variables
         const { deployment, environment } = this;
-        await this.#administer((pool) => pool.create(this.stage.database, environment));
-        await this.stage.record(environment);
+        await this.#administer((pool) => pool.create(this.database, environment));
+        await this.record();
 
         // read the fixed keys
         const custody = await this.custody();
@@ -233,7 +363,7 @@ export class LocalUniverse {
         const publisher = await this.#publisher();
         const issuing = environment.server.http({
             hostname: LOOPBACK,
-            port: this.stage.ports.publisher,
+            port: this.ports.publisher,
             fetch: (request) => publisher.fetch(request),
         });
         stack.defer(async () => issuing.stop(true));
@@ -244,10 +374,10 @@ export class LocalUniverse {
             ...declared,
             platform: { ...declared.platform, clients: [publisher.client] },
         };
-        const mail = LocalTransport.file(this.stage.mail, environment.files);
+        const mail = LocalTransport.file(this.mail, environment.files);
 
         // write this checkout's distribution unless a publish wrote one
-        const manifest = join(this.stage.distribution, DISTRIBUTION_MANIFEST);
+        const manifest = join(this.distribution, DISTRIBUTION_MANIFEST);
         if (!(await environment.files.exists(manifest))) {
             await using build = await PlatformBuild.build(CHECKOUT, environment, {
                 version: releaseVersion(environment),
@@ -256,16 +386,16 @@ export class LocalUniverse {
         }
 
         // watch the distribution before starting, so a publish while it starts rolls it too
-        const watched = await environment.files.watch(this.stage.distribution, { signal });
+        const watched = await environment.files.watch(this.distribution, { signal });
         const changes = watched[Symbol.asyncIterator]();
         let shipped = await this.#manifest();
 
-        // serve the stage until a signal, rolling it onto each distribution a publish writes
+        // serve the universe until a signal, rolling it onto each distribution a publish writes
         while (!signal.aborted) {
-            // start the stage on the distribution
-            await using stage = await this.#stage(definition, custody, mail);
+            // start the universe on the distribution
+            await using started = await this.#start(definition, custody, mail);
 
-            // set a fresh stage up, then wait until every machine serves
+            // set a fresh universe up, then wait until every machine serves
             await this.#setUp(signal);
             await this.#wait(READINESS, [...this.#regions(), this.#computer()], signal);
             if (signal.aborted) {
@@ -273,13 +403,13 @@ export class LocalUniverse {
             }
             this.printReady();
 
-            // wait for a manifest that ships other releases, which rolls the stage, until the watch ends
+            // wait for a manifest that ships other releases, which rolls the universe, until the watch ends
             const next = await this.#nextManifest(changes, shipped);
             if (next === undefined) {
                 break;
             }
             shipped = next;
-            this.scope.log.info("platform.stage.rolled", { "file.path": this.stage.distribution });
+            this.scope.log.info("platform.distribution.rolled", { "file.path": this.distribution });
         }
         this.scope.log.info("platform.universe.signaled", {
             "platform.signal": String(signal.reason),
@@ -287,7 +417,7 @@ export class LocalUniverse {
     }
 
     /** Start the universe, its machines and this computer's machine on the distribution. */
-    async #stage(
+    async #start(
         definition: UniverseDefinition,
         custody: Custody,
         mail: LocalTransport,
@@ -295,7 +425,7 @@ export class LocalUniverse {
         // start the universe and its machines in full, even when a signal comes, so the stack stops them
         await using stack = new AsyncDisposableStack();
         stack.use(
-            this.stage.runtime === "bun"
+            this.runtime === "bun"
                 ? await this.#startBun(definition, custody, mail)
                 : await this.#startWorkerd(definition, custody, mail),
         );
@@ -306,9 +436,9 @@ export class LocalUniverse {
         return stack.move();
     }
 
-    /** Set up a fresh stage, one without a signed-in device: sign in, seed and publish the apps. */
+    /** Set up a universe without a signed-in device: sign in, seed and publish the apps. */
     async #setUp(signal: AbortSignal): Promise<void> {
-        // keep a stage someone signed in on, else wait until the regions' machines answer
+        // keep a universe someone signed in on, else wait until the regions' machines answer
         if (await this.#isSignedIn()) {
             return;
         }
@@ -325,9 +455,9 @@ export class LocalUniverse {
         }
     }
 
-    /** Report whether someone is signed in on the stage's device. */
+    /** Report whether someone is signed in on the universe's device. */
     async #isSignedIn(): Promise<boolean> {
-        const { home } = this.stage;
+        const { home } = this;
         await using device = await ComputerDevice.open({
             home: home.directory,
             environment: this.environment,
@@ -337,12 +467,12 @@ export class LocalUniverse {
         return (await device.login()) !== undefined;
     }
 
-    /** Sign the operator in on the stage's device, signing them up the first time. */
+    /** Sign the operator in on the universe's device, signing them up the first time. */
     async #login(): Promise<void> {
         // run the cli's login as the operator
         const { process, clock, files } = this.environment;
         const { email, handle, name, region } = OPERATOR;
-        const mail = LocalTransport.file(this.stage.mail, files);
+        const mail = LocalTransport.file(this.mail, files);
         const before = (await mail.codes()).filter((code) => code.email === email).length;
         const login = [
             "login",
@@ -357,7 +487,7 @@ export class LocalUniverse {
         ];
         const child = process.spawn([process.executable, "run", "src/main.ts", ...login], {
             workingDirectory: join(CHECKOUT, "@destack/cli"),
-            variables: { ...process.variables, ...this.stage.variables },
+            variables: { ...process.variables, ...this.variables },
             stdin: "pipe",
             stdout: "inherit",
             stderr: "inherit",
@@ -387,8 +517,8 @@ export class LocalUniverse {
 
     /** Install the forges, publish to them, then seed what the releases grant, as the operator. */
     async #seed(): Promise<void> {
-        // open the stage's device, signed in as the operator
-        const { home } = this.stage;
+        // open the universe's device, signed in as the operator
+        const { home } = this;
         await using device = await ComputerDevice.open({
             home: home.directory,
             environment: this.environment,
@@ -408,7 +538,7 @@ export class LocalUniverse {
 
     /** Read the origin of this computer's machine. */
     #computer(): string {
-        return `http://${LOOPBACK}:${this.stage.ports.machine}`;
+        return `http://${LOOPBACK}:${this.ports.machine}`;
     }
 
     /** Wait until each machine answers a probe, printing why one does not by the deadline. */
@@ -449,27 +579,22 @@ export class LocalUniverse {
 
     /** Read the version of the distribution's releases, which all share it. */
     async #version(): Promise<string> {
-        const { releases } = await BunDistribution.read(
-            this.stage.distribution,
-            this.environment.files,
-        );
+        const { releases } = await BunDistribution.read(this.distribution, this.environment.files);
 
         return present(releases[0], "the distribution's first release").package.version;
     }
 
     /** Read the distribution's manifest as written. */
     #manifest(): Promise<string> {
-        return this.environment.files.readTextFile(
-            join(this.stage.distribution, DISTRIBUTION_MANIFEST),
-        );
+        return this.environment.files.readTextFile(join(this.distribution, DISTRIBUTION_MANIFEST));
     }
 
     /** Write the distribution a build ships, as a deploy writes the machines' images. */
     async #writeDistribution(build: PlatformBuild): Promise<void> {
         const platform = DistributionPlatform.of(this.environment.host);
-        await build.writeDistribution(this.stage.distribution, platform);
+        await build.writeDistribution(this.distribution, platform);
         this.scope.log.info("platform.distribution.written", {
-            "file.path": this.stage.distribution,
+            "file.path": this.distribution,
         });
     }
 
@@ -496,11 +621,11 @@ export class LocalUniverse {
             version,
         });
 
-        // publish the changed ones at the checkout's commit, then ship them to the serving stage
+        // publish the changed ones at the checkout's commit, then ship them to the serving universe
         const isReleased = await build.publish(session, deployment.universe.origin, {
             commit: await readCommit(CHECKOUT, environment),
         });
-        if (target === "stage") {
+        if (target === "distribution") {
             await this.#writeDistribution(build);
         }
 
@@ -509,10 +634,7 @@ export class LocalUniverse {
 
     /** Open the local release client's issuer at its loopback port. */
     #publisher(): Promise<LocalPublisher> {
-        return LocalPublisher.open(
-            `http://${LOOPBACK}:${this.stage.ports.publisher}`,
-            this.environment,
-        );
+        return LocalPublisher.open(`http://${LOOPBACK}:${this.ports.publisher}`, this.environment);
     }
 
     /** Drop the universe's database, universe and managed machines, and erase its machine. */
@@ -531,15 +653,15 @@ export class LocalUniverse {
 
         // erase the universe's machine, refused while it runs, then the database
         await Computer.erase(
-            this.stage.home.directory,
+            this.home.directory,
             (service) => new BunKeychain(service, environment.files, { kind: "system" }),
             environment,
         );
-        await this.#administer((pool) => pool.drop(this.stage.database, environment));
+        await this.#administer((pool) => pool.drop(this.database, environment));
 
         // remove the universe's state and the distribution it ran, leaving the content-addressed build store
         for (const state of STATE_DIRECTORIES) {
-            const path = join(this.stage.directory, state);
+            const path = join(this.directory, state);
             await environment.files.remove(path, { recursive: true, force: true });
         }
     }
@@ -547,7 +669,7 @@ export class LocalUniverse {
     /** Print how to open the universe in a browser, the desktop app and the cli. */
     printReady(): void {
         // show the runtime and the name in the commands of a universe other than the default
-        const { flags } = this.stage;
+        const { flags } = this;
         this.print("ready", `${this.deployment.universe.origin}/ opens Destack in a browser`);
         this.print("ready", `just local desktop${flags} runs the desktop app`);
         this.print("ready", `just local cli${flags} <command> runs the cli`);
@@ -587,9 +709,9 @@ export class LocalUniverse {
         const { deployment, environment } = this;
         await using stack = new AsyncDisposableStack();
         const target = DistributionPlatform.of(environment.host);
-        const manifest = await BunDistribution.read(this.stage.distribution, environment.files);
+        const manifest = await BunDistribution.read(this.distribution, environment.files);
         const layer = await BuildLayer.open(
-            join(this.stage.distribution, DISTRIBUTION_LAYER),
+            join(this.distribution, DISTRIBUTION_LAYER),
             environment,
         );
 
@@ -599,7 +721,7 @@ export class LocalUniverse {
                 environment,
                 definition,
                 origin: deployment.universe,
-                database: `${SERVER}/${this.stage.database}`,
+                database: `${SERVER}/${this.database}`,
                 rootKey: custody.record.universe.rootKey,
                 providers: deployment.providers(
                     (id) => environment.process.variables[Deployment.providerSecret(id)],
@@ -608,7 +730,7 @@ export class LocalUniverse {
                     this.print("mail", text);
                     await mail.push(text);
                 }),
-                directory: join(this.stage.directory, "universe"),
+                directory: join(this.directory, "universe"),
                 report: (error) => Computer.capture(environment.telemetry, "universe", error),
                 distribution: DistributionManifest.releases(manifest, target),
                 layer,
@@ -678,7 +800,7 @@ export class LocalUniverse {
         stack.defer(async () => listener.stop(true));
 
         // start it enrolled as a managed machine of the platform's account in the region
-        const directory = join(this.stage.directory, "machines", name);
+        const directory = join(this.directory, "machines", name);
         await new MachineProcess(directory, environment).createDirectory();
         const enrollment: MachineEnrollment = {
             kind: "managed",
@@ -730,7 +852,7 @@ export class LocalUniverse {
 
         // serve the universe's files from a local bucket over S3
         await using stack = new AsyncDisposableStack();
-        const directory = join(this.stage.directory, WORKERD_DIRECTORY);
+        const directory = join(this.directory, WORKERD_DIRECTORY);
         const files = stack.use(
             await LocalBucket.open(join(directory, "files"), "universe", environment),
         );
@@ -790,7 +912,7 @@ export class LocalUniverse {
     ): Promise<void> {
         // start it in a span, which records the start once the Worker answers
         const { deployment, environment } = this;
-        const storage = join(this.stage.directory, WORKERD_DIRECTORY, "storage");
+        const storage = join(this.directory, WORKERD_DIRECTORY, "storage");
         await this.scope.span(
             "platform.worker.start",
             { "platform.worker.name": script.service, "url.full": script.origin },
@@ -820,7 +942,7 @@ export class LocalUniverse {
                 );
 
                 // connect local Hyperdrive to the universe's database and the server's maintenance one, with the password it requires
-                const hyperdrive = new URL(`${SERVER}/${this.stage.database}`);
+                const hyperdrive = new URL(`${SERVER}/${this.database}`);
                 hyperdrive.password ||= HYPERDRIVE_PASSWORD;
                 const maintenance = new URL(`${SERVER}/postgres`);
                 maintenance.password ||= HYPERDRIVE_PASSWORD;
@@ -828,7 +950,7 @@ export class LocalUniverse {
                 // start local workerd through wrangler, the universe's on its own port, waiting until it serves or exits
                 const port =
                     script.target.kind === "universe"
-                        ? this.stage.ports.worker
+                        ? this.ports.worker
                         : Number(new URL(script.origin).port);
                 const child = stack.use(
                     LocalProcess.start(
@@ -898,9 +1020,9 @@ export class LocalUniverse {
 
     /** Start this computer's machine on loopback against the universe, until it answers. */
     async #startMachine(): Promise<LocalProcess> {
-        // stop a machine a client started on the stage's directory, which outlives a stage that stopped hard
+        // stop a machine a client started on the universe's directory, which outlives a universe that stopped hard
         const { environment } = this;
-        const { home } = this.stage;
+        const { home } = this;
         if ((await ComputerDevice.inspect(home.directory, environment)).kind === "running") {
             await new MachineProcess(home.directory, environment).stop();
         }
@@ -926,9 +1048,9 @@ export class LocalUniverse {
                 directory: join(CHECKOUT, "@destack/cli"),
                 variables: {
                     ...Object.fromEntries(inherited),
-                    ...this.stage.variables,
+                    ...this.variables,
                     DESTACK_DIRECTORY: home.directory,
-                    DESTACK_PORT: String(this.stage.ports.machine),
+                    DESTACK_PORT: String(this.ports.machine),
                 },
                 print: (name, line) => this.print(name, line),
             },
@@ -945,7 +1067,7 @@ export class LocalUniverse {
                 throw new Error("the local universe's machine did not start: read its lines above");
             }
         }
-        this.print("machine", `http://${LOOPBACK}:${this.stage.ports.machine}`);
+        this.print("machine", `http://${LOOPBACK}:${this.ports.machine}`);
 
         return child;
     }
@@ -1022,5 +1144,41 @@ export class LocalUniverse {
         } finally {
             await pool.end();
         }
+    }
+
+    /** Read the universe port a local universe took on this computer, else take its block. */
+    static async #port(stored: string, environment: Environment<HostCapability>): Promise<number> {
+        // read the ports this computer's local universes took
+        const { files } = environment;
+        const path = join(
+            environment.host.home,
+            `${new Profile("local").directory}${UNIVERSES_SUFFIX}`,
+        );
+        const text = await files.readTextFile(path).catch(FileSystemError.absent);
+        const universes = text === undefined ? {} : Universes.parse(JSON.parse(text));
+        const recorded = universes[stored];
+        if (recorded !== undefined) {
+            return recorded;
+        }
+
+        // take the default port for the default universe, else the first block no other holds
+        const taken = new Set(Object.values(universes));
+        let port = UNIVERSE_PORT;
+        if (stored !== DEFAULT_NAME) {
+            port += PORT_BLOCK;
+            while (taken.has(port)) {
+                port += PORT_BLOCK;
+            }
+        }
+
+        // record it for later opens from any checkout
+        await files.writeTextFile(path, JSON.stringify({ ...universes, [stored]: port }));
+
+        return port;
+    }
+
+    /** Join a universe's directory and database suffix: its name, and its runtime unless Bun. */
+    static #stored(name: string, runtime: LocalRuntime): string {
+        return runtime === "bun" ? name : `${name}_${runtime}`;
     }
 }

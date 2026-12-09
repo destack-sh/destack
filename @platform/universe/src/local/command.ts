@@ -36,7 +36,7 @@ export async function desktopLocal(
     arguments_: readonly string[],
 ): Promise<void> {
     const local = await LocalUniverse.of(arguments_, environment);
-    await developDistribution(environment, local.stage.variables);
+    await developDistribution(environment, local.variables);
 }
 
 /** Publish the checkout's releases locally: `local publish [<flags of LocalUniverse>]`. */
@@ -45,7 +45,7 @@ export async function publishLocal(
     arguments_: readonly string[],
 ): Promise<void> {
     const local = await LocalUniverse.of(arguments_, environment);
-    const isReleased = await local.publish("stage");
+    const isReleased = await local.publish("distribution");
     local.scope.log.info(isReleased ? "platform.release.published" : "platform.release.unchanged", {
         "platform.release.universe": local.deployment.name,
     });
@@ -60,10 +60,10 @@ export async function resetLocal(
     const local = await LocalUniverse.of(arguments_, environment);
     await local.reset();
     local.scope.log.info("platform.universe.reset", {
-        "db.namespace": local.stage.database,
-        "file.path": local.stage.directory,
+        "db.namespace": local.database,
+        "file.path": local.directory,
     });
 
-    // serve it, which sets the fresh stage up
+    // serve it, which sets the fresh universe up
     await serveLocal(environment, arguments_);
 }

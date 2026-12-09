@@ -47,7 +47,7 @@ import { present } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import type { Custody } from "./custody.ts";
-import { LOCAL_DOMAIN, type LocalPorts } from "../local/stage.ts";
+import { LOCAL_DOMAIN, type LocalPorts } from "../local/ports.ts";
 
 /** How long the seed waits for an install to apply: 2 min, a space pulling a closure in ~30 s. */
 const INSTALL_MILLISECONDS = 120_000;
