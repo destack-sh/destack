@@ -8,15 +8,13 @@ import { Lease } from "@destack/resource";
 import { WorkingTree, WorkingTreeSource } from "./tree.ts";
 import { argument, plural, t } from "@destack/locale";
 
-/** A checkout's working tree pushed to its reference: the commit and the reference's name. */
-export const CheckoutPush = schema.object({
-    /** The commit of the working tree as it was: HEAD itself while clean. */
+/** What a push answers: the commit pushed, and whether the working tree matched HEAD. */
+const pushed = schema.object({
+    /** The commit pushed: HEAD, or the working tree as it was. */
     commit: Commit,
-    /** The reference pointed at the commit, refs/checkouts/<machine>/<checkout>. */
-    reference: schema.string().min(1),
+    /** Whether the working tree matched HEAD. */
+    isClean: schema.boolean(),
 });
-/** A checkout's working tree pushed to its reference. */
-export type CheckoutPush = schema.Infer<typeof CheckoutPush>;
 
 /** How long a burst of saves stays quiet before a sync by default: longer than an editor's save. */
 export const DEBOUNCE_MILLISECONDS = 200;
@@ -85,13 +83,13 @@ export const checkout = defineObject(
             input: schema.object({
                 /** The lease to write the repository, which the person takes from its forge. */
                 lease: Lease,
-                /** What to push: the working tree as it is, or HEAD with no uncommitted change. */
+                /** What to push: the working tree as it is, or HEAD. */
                 of: schema.enum(["tree", "head"]),
                 /** The author of the snapshot commit. */
                 author: GitAuthor,
             }),
-            output: CheckoutPush,
-            prepared: CheckoutPush,
+            output: pushed,
+            prepared: pushed,
         }),
     }),
 );

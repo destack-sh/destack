@@ -80,7 +80,6 @@ const machineError = defineErrorFamily({
 
         // blocked
         BUILD_BLOCKED: {},
-        CHANGES_BLOCKED: {},
         EDIT_BLOCKED: {},
         ENROLLMENT_BLOCKED: {},
         LOGIN_BLOCKED: {},

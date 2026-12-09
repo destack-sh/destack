@@ -145,19 +145,16 @@ export class CheckoutServer {
                 },
                 push: {
                     prepare: async (context) => {
-                        // commit the working tree as it is, refusing uncommitted changes when asked for HEAD
+                        // commit the working tree as it is, and push it or HEAD as asked
                         const { directory: root, id } = context.target;
-                        const { commit, head } = await new Git(host).snapshot(
+                        const snapshot = await new Git(host).snapshot(
                             root,
                             `Snapshot ${id}`,
                             context.input.author,
                         );
-                        if (context.input.of === "head" && commit !== head) {
-                            throw MachineError.of(
-                                "CHANGES_BLOCKED",
-                                `cannot push the HEAD of '${root}': has uncommitted changes, so commit them first`,
-                            );
-                        }
+                        const commit =
+                            context.input.of === "head" ? snapshot.head : snapshot.commit;
+                        const isClean = snapshot.commit === snapshot.head;
                         const reference = GitReference.checkout(this.machine.id, id);
 
                         // push the commit with the person's lease
@@ -165,7 +162,7 @@ export class CheckoutServer {
                         const signal = host.clock.timeout(PUSH_MILLISECONDS);
                         await GitLease.set(lease, root, reference, commit, host, signal);
 
-                        return { commit: Commit.parse(commit), reference };
+                        return { commit: Commit.parse(commit), isClean };
                     },
                     handle: (context) => Promise.resolve(context.prepared),
                 },
