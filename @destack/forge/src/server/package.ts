@@ -322,10 +322,5 @@ async function next(
     // read the package's newest release, yanked or not
     const newest = await Forge.newest(context.target.id, context);
 
-    // start this month at its first release, and follow a release of this month or a later one
-    const first = Version.first(context.now);
-    const version =
-        newest === undefined || Version.compare(newest, first) < 0 ? first : Version.next(newest);
-
-    return { version: Version.parse(version) };
+    return { version: Version.parse(Version.after(newest, context.now)) };
 }
