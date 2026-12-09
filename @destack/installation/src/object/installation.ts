@@ -285,6 +285,8 @@ export const installation = defineObject(
             title: field.message().optional(),
             /** The installed package's main view, absent for a service without one. */
             view: field.string(DeclarationName).optional(),
+            /** The view a shell opens in its sidebar beside the package's tabs, absent for none. */
+            navigation: field.string(DeclarationName).optional(),
         },
         attachments: [changeRequest.attach({ by: "apply" })],
         constraints: {
@@ -529,6 +531,8 @@ export interface InstallationPresentation {
     readonly color: Hue;
     /** The package's main view, null for a service. */
     readonly view: string | null;
+    /** The view a shell opens in its sidebar, null for none. */
+    readonly navigation: string | null;
 }
 
 /** How an installation's package presents itself. */
@@ -541,8 +545,9 @@ export const InstallationPresentation = {
         // take its main view, none for a service
         const { title, icon, color } = description;
         const view = ViewDescription.main(views) ?? null;
+        const navigation = ViewDescription.navigation(views) ?? null;
 
-        return { title, icon: { icon }, color, view };
+        return { title, icon: { icon }, color, view, navigation };
     },
 
     /** Read how a build's package presents itself, none for a build declaring no package. */
