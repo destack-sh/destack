@@ -27,7 +27,7 @@ export async function subscribeBrowser(
 ): Promise<Browser> {
     // draw the key pair and the authentication secret
     const { crypto, random } = environment;
-    const pair = await crypto.generateKey(CURVE, true, ["deriveBits"]);
+    const pair = await crypto.generateKeyPair(CURVE, true, ["deriveBits"]);
     const raw = new Uint8Array(await crypto.exportKey("raw", pair.publicKey));
     const auth = random.bytes(AUTH_BYTES);
 

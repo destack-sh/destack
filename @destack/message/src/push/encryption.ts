@@ -34,7 +34,8 @@ export const PushEncryption = {
         const { crypto, random } = environment;
         const receiver = decode(keys.p256dh);
         const secret = decode(keys.auth);
-        const sender = options.sender ?? (await crypto.generateKey(CURVE, true, ["deriveBits"]));
+        const sender =
+            options.sender ?? (await crypto.generateKeyPair(CURVE, true, ["deriveBits"]));
         const sent = new Uint8Array(await crypto.exportKey("raw", sender.publicKey));
         const browser = await crypto.importKey("raw", receiver, CURVE, false, []);
         const shared = new Uint8Array(
