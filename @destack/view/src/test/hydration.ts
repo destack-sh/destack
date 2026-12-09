@@ -5,6 +5,7 @@ import { BrowserEnvironment } from "@destack/environment/browser";
 import { testHost } from "@destack/test/host";
 import { modulePlugin } from "@destack/package/vite";
 import { ModuleTransformer } from "@destack/package/transform";
+import { Resolver } from "@destack/package/resolver";
 import { present } from "@destack/schema";
 import { createServer, type ViteDevServer } from "vite";
 
@@ -88,6 +89,7 @@ async function startServer(): Promise<{ readonly server: ViteDevServer; readonly
     // keep the dependency cache per pool worker below the package's test outputs, reused across runs
     const host = testHost();
     const root = host.process.workingDirectory;
+    const resolver = await Resolver.host(host.files, import.meta.destack.package.version);
     const worker = present(host.process.variables["VITEST_POOL_ID"], "the test pool worker");
     const cache = resolve(root, ".destack/test/vite", worker);
 
@@ -102,14 +104,19 @@ async function startServer(): Promise<{ readonly server: ViteDevServer; readonly
         optimizeDeps: { noDiscovery: true },
         plugins: [
             modulePlugin(
-                new ModuleTransformer(host, { source: import.meta.destack.package.version }),
+                new ModuleTransformer({
+                    resolver,
+                }),
             ),
-            loadTransforms({
-                directory: root,
-                runtime: "bun",
-                server: true,
-                environment: host,
-            }),
+            loadTransforms(
+                {
+                    directory: root,
+                    runtime: "bun",
+                    server: true,
+                    environment: host,
+                },
+                resolver,
+            ),
         ],
     });
 

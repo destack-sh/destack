@@ -34,7 +34,7 @@ import { type Component, type JSX, createComponent } from "../../solid/component
 import { Loading } from "../../solid/loading.ts";
 import { createMemo, onCleanup } from "../../solid/reactive.ts";
 import { useContext } from "solid-js";
-import { useEnvironment, type ViewMount } from "../../page/context.ts";
+import { useEnvironment, ViewHost, type ViewMount } from "../../page/context.ts";
 import { useLocale } from "../../page/locale.ts";
 import { ViewRoot } from "../../page/mount.ts";
 import { ComponentDefaultsContext } from "../../declare/component.ts";
@@ -75,6 +75,12 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     const url = new URL(query === "" ? path : `${path}?${query}`, host.navigation.currentEntry.url);
     const environment = { ...host, navigation: new MemoryNavigation(url.href) };
 
+    // connect to the shell framing the page, as a framed app does
+    const framing = ViewHost.framing(
+        new URL(host.navigation.currentEntry.url),
+        window.parent !== window,
+    );
+
     // open the memory space and load the view's component as the world's work, closing it on unmount
     const actions = useActions();
     const localization = useLocale();
@@ -84,7 +90,7 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     onCleanup(() => closing.abort());
     const opened = createMemo(() =>
         environment.scheduler.task(() =>
-            MemorySpace.mount(properties, actions, environment, closing.signal),
+            MemorySpace.mount(properties, actions, framing, environment, closing.signal),
         ),
     );
 
@@ -137,6 +143,9 @@ export class MemorySpace {
     static readonly installation = "installation-01996ab0-0000-7000-8000-00000000e005";
     /** The person's device, which keeps their settings for this device. */
     static readonly #device = "device-01996ab0-0000-7000-8000-00000000e006";
+    // NOTE #Performance: the page keeps each image until it unloads, as an image is a function of its stamp
+    /** The images of migrated databases by stamp, which every space of the page copies. */
+    static readonly #images = new Map<string, Promise<Uint8Array>>();
 
     /** The person, signed up in the universe's home. */
     readonly person: ViewContext["user"];
@@ -151,14 +160,14 @@ export class MemorySpace {
     /** The person's replicas, by scope. */
     readonly clients = new Map<string, DeviceReplica>();
     /** What the space opened, closed in reverse as it closes. */
-    readonly #lifetime: AsyncDisposableStack;
+    readonly #lifetime: MemoryLifetime;
 
     /** Create a memory space around the universe's home. */
     private constructor(
         person: ViewContext["user"],
         objects: readonly ObjectType[],
         universe: ObjectStore,
-        lifetime: AsyncDisposableStack,
+        lifetime: MemoryLifetime,
     ) {
         // set the person, the types and the universe's home
         this.person = person;
@@ -174,45 +183,49 @@ export class MemorySpace {
         environment: Environment,
         signal: AbortSignal,
     ): Promise<MemorySpace> {
-        // close what the space opens in reverse once the signal aborts
-        const lifetime = MemorySpace.#disposedOn(signal);
+        // close what the space opens once the signal aborts
+        const lifetime = MemoryLifetime.on(signal);
 
-        // serve the settings, the claims and the people, then the view's other types the universe holds
-        const always = [claim, user];
-        const served = MemorySpace.#universal(objects).filter(
-            (object) =>
-                object.package.id !== settingPackage.id &&
-                !always.some((other) => other.same(object)),
-        );
-        const memory = await MemorySpace.#memory(
-            [settingPackage, ...MemorySpace.#packages([...always, ...served])],
-            environment,
-            lifetime,
-        );
-        const universe = await ObjectStore.memory(Scope.universe, {
-            ...memory,
-            directory: { claim },
-            policies: [account, space],
-            chain: async () => undefined,
-            origin: { package: PackageVersion.of(objectPackage) },
-            principal: Scope.universe,
-            environment,
+        // open within the lifetime, which closes only once the opening ends
+        return await lifetime.open(async () => {
+            // serve the settings, the claims and the people, then the view's other types in the universe
+            const always = [claim, user];
+            const served = MemorySpace.#universal(objects).filter(
+                (object) =>
+                    object.package.id !== settingPackage.id &&
+                    !always.some((other) => other.same(object)),
+            );
+            const memory = await MemorySpace.#memory(
+                [settingPackage, ...MemorySpace.#packages([...always, ...served])],
+                environment,
+                lifetime,
+            );
+            const universe = await ObjectStore.memory(Scope.universe, {
+                ...memory,
+                directory: { claim },
+                policies: [account, space],
+                chain: async () => undefined,
+                origin: { package: PackageVersion.of(objectPackage) },
+                principal: Scope.universe,
+                environment,
+            });
+
+            // create the person's scope as a person is born, opening it as a browser does on its device
+            const created = new MemorySpace(person, objects, universe, lifetime);
+            await created.#create(person, User.creation());
+            await created.#signUp();
+            const own = Object.values(DeviceRole.objects([], ["user"]));
+            created.clients.set(person.id, await created.replica(universe, person.id, own));
+
+            return created;
         });
-
-        // create the person's scope as a person is born, opening it as a browser does on its device
-        const created = new MemorySpace(person, objects, universe, lifetime);
-        await created.#create(person, User.creation());
-        await created.#signUp();
-        const own = Object.values(DeviceRole.objects([], ["user"]));
-        created.clients.set(person.id, await created.replica(universe, person.id, own));
-
-        return created;
     }
 
     /** Open a memory space with a view's scopes after its scenario's calls, and load the view. */
     static async mount(
         properties: MemoryViewProperties,
         actions: ActionRegistry,
+        host: ViewHost | null,
         environment: Environment,
         signal: AbortSignal,
     ): Promise<{ readonly component: Component; readonly mount: ViewMount }> {
@@ -318,7 +331,7 @@ export class MemorySpace {
                             ),
                         environment,
                     }),
-                host: null,
+                host,
                 attach: null,
             },
         };
@@ -344,7 +357,7 @@ export class MemorySpace {
     /** Open the person's replica of a scope the view reaches later. */
     async reach(scope: string, closing: AbortSignal): Promise<DeviceReplica> {
         // open the universe's types at its home, else a space's types at a new home
-        const reached = MemorySpace.#disposedOn(closing);
+        const reached = this.#lifetime.child(closing);
         if (scope === Scope.universe.id) {
             const opened = [
                 user,
@@ -405,35 +418,38 @@ export class MemorySpace {
         home: ObjectStore,
         scope: string,
         objects: readonly ObjectType[],
-        lifetime: AsyncDisposableStack = this.#lifetime,
+        lifetime: MemoryLifetime = this.#lifetime,
     ): Promise<DeviceReplica> {
-        // keep the replica's database in memory, closed once the replica closes
-        const { environment } = home;
-        const named = ObjectType.keyed(objects);
-        const replicated = await WasmClient.memory(environment);
-        const local = new SqliteDatabase(
-            replicated,
-            DeviceReplica.tables(named),
-            "embedded",
-            "writer",
-            { environment, name: "replica" },
-        );
-        lifetime.defer(async () => replicated.close());
+        // open within the lifetime, which closes only once the opening ends
+        return await lifetime.open(async () => {
+            // keep the replica's database in memory, closed once the replica closes
+            const { environment } = home;
+            const named = ObjectType.keyed(objects);
+            const replicated = await WasmClient.memory(environment);
+            const local = new SqliteDatabase(
+                replicated,
+                DeviceReplica.tables(named),
+                "embedded",
+                "writer",
+                { environment, name: "replica", images: MemorySpace.#images },
+            );
+            lifetime.resources.defer(async () => replicated.close());
 
-        // follow the home until the lifetime ends, then close it
-        const client = await DeviceReplica.open({
-            database: local,
-            objects: named,
-            scope,
-            caller: this.person,
-            device: this.device,
-            environment,
-            remote: home.asRemote(Caller.of(this.person)),
+            // follow the home until the lifetime ends, then close it
+            const client = await DeviceReplica.open({
+                database: local,
+                objects: named,
+                scope,
+                caller: this.person,
+                device: this.device,
+                environment,
+                remote: home.asRemote(Caller.of(this.person)),
+            });
+            lifetime.resources.defer(async () => client.$close());
+            lifetime.run((running) => client.$run(running));
+
+            return client;
         });
-        lifetime.defer(async () => client.$close());
-        MemorySpace.#runUntilDisposed(lifetime, (running) => client.$run(running));
-
-        return client;
     }
 
     /** Describe the types a scope's replica declared so far, as a browser does. */
@@ -452,40 +468,43 @@ export class MemorySpace {
         scope: string,
         lives: ObjectType,
         objects: readonly ObjectType[],
-        lifetime: AsyncDisposableStack,
+        lifetime: MemoryLifetime,
     ): Promise<ObjectStore> {
-        // create the scope at the universe's home, owned by the person
-        const { environment } = this.universe;
-        const reference = lives.reference(Scope.universe.id, scope);
-        await this.#create(reference, { owner: this.person });
+        // open within the lifetime, which closes only once the opening ends
+        return await lifetime.open(async () => {
+            // create the scope at the universe's home, owned by the person
+            const { environment } = this.universe;
+            const reference = lives.reference(Scope.universe.id, scope);
+            await this.#create(reference, { owner: this.person });
 
-        // receive the scope at its home, following its chain from the universe's home in process
-        const memory = await MemorySpace.#memory(
-            MemorySpace.#packages(objects),
-            environment,
-            lifetime,
-        );
-        const principalOf = Subject.parse(reference);
-        const home = await ObjectStore.memory(reference, {
-            ...memory,
-            policies: [account, space],
-            chain: async () => ({ kind: "home", parent: Scope.universe.id }),
-            publisher: () => this.universe.source.publisher(principalOf),
-            directory: {
-                claim,
-                home: RemoteStore.served(this.universe, principalOf, Scope.universe.id),
-            },
-            origin: { package: PackageVersion.of(objectPackage) },
-            principal: principalOf,
-            environment,
+            // receive the scope at its home, following its chain from the universe's home in process
+            const memory = await MemorySpace.#memory(
+                MemorySpace.#packages(objects),
+                environment,
+                lifetime,
+            );
+            const principalOf = Subject.parse(reference);
+            const home = await ObjectStore.memory(reference, {
+                ...memory,
+                policies: [account, space],
+                chain: async () => ({ kind: "home", parent: Scope.universe.id }),
+                publisher: () => this.universe.source.publisher(principalOf),
+                directory: {
+                    claim,
+                    home: RemoteStore.served(this.universe, principalOf, Scope.universe.id),
+                },
+                origin: { package: PackageVersion.of(objectPackage) },
+                principal: principalOf,
+                environment,
+            });
+            const signal = lifetime.run((running) => home.run(running));
+
+            // wait until the universe's rows arrive, the person's ownership among them
+            const head = await this.universe.database.log.position();
+            await new ReplicaSet(home.database).wait(Scope.universe.id, head, signal);
+
+            return home;
         });
-        const signal = MemorySpace.#runUntilDisposed(lifetime, (running) => home.run(running));
-
-        // wait until the universe's rows arrive, the person's ownership among them
-        const head = await this.universe.database.log.position();
-        await new ReplicaSet(home.database).wait(Scope.universe.id, head, signal);
-
-        return home;
     }
 
     /** Create a scope at the universe's home as the universe's principal, with its first access. */
@@ -547,7 +566,7 @@ export class MemorySpace {
     static async #memory(
         packages: readonly ObjectPackage[],
         environment: Environment,
-        lifetime: AsyncDisposableStack,
+        lifetime: MemoryLifetime,
     ): Promise<{
         readonly servers: readonly PackageServer[];
         readonly events: EventStore;
@@ -567,9 +586,10 @@ export class MemorySpace {
         const database = new SqliteDatabase(stored, declared, "embedded", "writer", {
             environment,
             name: "memory",
+            images: MemorySpace.#images,
         });
         await database.migrate(declared.tables);
-        lifetime.defer(async () => stored.close());
+        lifetime.resources.defer(async () => stored.close());
 
         // log its calls and events in memory once per kind, sealing personal values under a new keyring
         const storage = new MemoryBlobStorage(environment.crypto);
@@ -596,10 +616,11 @@ export class MemorySpace {
             return new SqliteDatabase(client, tables, "embedded", "writer", {
                 environment,
                 name: "ephemeral",
+                images: MemorySpace.#images,
             });
         });
         if (ephemeral !== undefined) {
-            lifetime.use(ephemeral);
+            lifetime.resources.use(ephemeral);
         }
 
         return {
@@ -609,28 +630,66 @@ export class MemorySpace {
             ...(ephemeral === undefined ? {} : { ephemeral }),
         };
     }
+}
 
-    /** Collect what opens until a signal aborts, disposing it in reverse once it does. */
-    static #disposedOn(signal: AbortSignal): AsyncDisposableStack {
-        // dispose the latest opened first, reporting a failed disposal
-        const lifetime = new AsyncDisposableStack();
-        signal.addEventListener("abort", () => void lifetime.disposeAsync().catch(reportError), {
+/** What a memory space opens: its work, stopped first on close, then its resources. */
+class MemoryLifetime {
+    /** The resources, closed in reverse once the work stops. */
+    readonly resources = new AsyncDisposableStack();
+    /** The work, stopped before any resource closes. */
+    readonly #tasks = TaskGroup.detached();
+    /** The lifetimes opened within it, closed before it. */
+    readonly #children = new Set<MemoryLifetime>();
+    /** Its close, once started. */
+    #closed: Promise<void> | undefined;
+
+    /** Open a lifetime closed once a signal aborts, reporting a failed close. */
+    static on(signal: AbortSignal): MemoryLifetime {
+        const lifetime = new MemoryLifetime();
+        signal.addEventListener("abort", () => void lifetime.close().catch(reportError), {
             once: true,
         });
 
         return lifetime;
     }
 
-    /** Run work until a lifetime disposes it, and answer the work's signal. */
-    static #runUntilDisposed(
-        lifetime: AsyncDisposableStack,
-        run: (signal: AbortSignal) => Promise<void>,
-    ): AbortSignal {
-        // stop the work first as the lifetime ends, before what it uses closes, its failure reported by then
-        const tasks = TaskGroup.detached();
-        tasks.run(run);
-        lifetime.defer(() => tasks.close().catch(() => undefined));
+    /** Open a lifetime within this one, closed once a signal aborts or before this one closes. */
+    child(signal: AbortSignal): MemoryLifetime {
+        const child = MemoryLifetime.on(signal);
+        this.#children.add(child);
 
-        return tasks.signal;
+        return child;
+    }
+
+    /** Run work until the lifetime closes, answering the signal it stops on. */
+    run(work: (signal: AbortSignal) => Promise<void>): AbortSignal {
+        this.#tasks.run(work);
+
+        return this.#tasks.signal;
+    }
+
+    /** Open within the lifetime, which closes only once the opening ends. */
+    async open<Value>(opening: () => Promise<Value>): Promise<Value> {
+        // run the opening as the lifetime's work, handing its result or failure back
+        const { promise, resolve, reject } = Promise.withResolvers<Value>();
+        this.#tasks.run(async () => {
+            await opening().then(resolve, reject);
+        });
+
+        return await promise;
+    }
+
+    /** Close the children, then stop the work, then close the resources in reverse. */
+    async close(): Promise<void> {
+        this.#closed ??= (async () => {
+            // close what was opened within first, then stop the work, its failure reported by then
+            await Promise.all([...this.#children].map(async (child) => await child.close()));
+            await this.#tasks.close().catch(() => undefined);
+
+            // close the resources the work used
+            await this.resources.disposeAsync();
+        })();
+
+        await this.#closed;
     }
 }

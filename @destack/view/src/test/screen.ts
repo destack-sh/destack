@@ -78,8 +78,8 @@ export class BrowserScreen {
         this.#load = load;
     }
 
-    /** Collect the errors a page throws or logs, printing its other log at the run's level. */
-    static async collect(page: Page, name: string): Promise<string[]> {
+    /** Collect a page's errors, printing its other log under a name at the run's level. */
+    static async collect(page: Page, name: () => string): Promise<string[]> {
         // keep each thrown error
         const { process } = testHost();
         const errors: string[] = [];
@@ -100,7 +100,7 @@ export class BrowserScreen {
                         : `${message.text()} at ${url}`,
                 );
             } else if (level !== undefined) {
-                process.stderr.writeSync(`${name}: ${message.text()}\n`);
+                process.stderr.writeSync(`${name()} page: ${message.text()}\n`);
             }
         });
 
@@ -118,19 +118,22 @@ export class BrowserScreen {
             return;
         }
 
-        // read each script's address, the debugger started while the page still answers
-        const { process } = testHost();
-        const session = await page.context().newCDPSession(page);
-        const urls = new Map<string, string>();
-        session.on("Debugger.scriptParsed", ({ scriptId, url }) => void urls.set(scriptId, url));
-        await session.send("Debugger.enable");
-
         // print where the page is once its own test fails, even beside concurrent ones
+        const { process } = testHost();
         testContext.onTestFailed(async () => {
             // trace only a page that hung in its step, as a finished test closed its own
             if (page.isClosed()) {
                 return;
             }
+
+            // read each script's address, which the debugger reports for every parsed script as it starts
+            const session = await page.context().newCDPSession(page);
+            const urls = new Map<string, string>();
+            session.on(
+                "Debugger.scriptParsed",
+                ({ scriptId, url }) => void urls.set(scriptId, url),
+            );
+            await session.send("Debugger.enable");
 
             // pause the page: in the script running now, else in a probe it runs once idle
             type Paused = Parameters<Parameters<typeof session.once<"Debugger.paused">>[1]>[0];

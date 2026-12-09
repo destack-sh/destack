@@ -11,8 +11,8 @@ import type {
 } from "@destack/object/client";
 import type { LocaleTag } from "@destack/locale";
 import type { ComponentDefaults } from "@destack/theme";
-import type { ViewCategory } from "@destack/package";
-import type { ViewContext } from "../declare/context.ts";
+import { ViewCategory } from "@destack/package";
+import { CATEGORY_PARAMETER, HOST_PARAMETER, type ViewContext } from "../declare/context.ts";
 import type { View } from "../declare/view.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import type { ActionRegistry } from "./action.ts";
@@ -73,6 +73,29 @@ export type ViewHost =
           /** The category the shell opens the view in. */
           readonly category: ViewCategory;
       };
+
+/** The page hosting a view. */
+export const ViewHost = {
+    /** Read the shell framing a page from its address, null when a shell does not frame it. */
+    framing(address: URL, isFramed: boolean): ViewHost | null {
+        // take the host from the address, only where a page frames this one
+        const given = address.searchParams.get(HOST_PARAMETER);
+        if (given === null || !isFramed) {
+            return null;
+        }
+
+        // refuse a host that is not an address
+        const host = URL.parse(given);
+        if (host === null) {
+            throw new TypeError(`host '${given}' is invalid: must be an address`);
+        }
+
+        // open it as the main view unless the shell gives another category
+        const category = ViewCategory.parse(address.searchParams.get(CATEGORY_PARAMETER) ?? "main");
+
+        return { kind: "frame", origin: host.origin, category };
+    },
+};
 
 /** Mount a client view's page module in an element until the signal aborts. */
 export type ViewAttach = (

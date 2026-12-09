@@ -27,6 +27,7 @@ import {
     TIME_PARAMETER,
 } from "../scenario/page/page.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
+import { TelemetryScope } from "@destack/telemetry";
 import { OtlpExport } from "@destack/telemetry/otlp";
 import { SCENARIO_ADDRESS } from "../declare/context.ts";
 import { OpenPath, ViewAddress } from "../declare/address.ts";
@@ -38,7 +39,7 @@ import {
     Step,
     viewInteraction,
 } from "../scenario/index.ts";
-import { openPointer } from "./pointer.ts";
+import { type BrowserPointer, openPointer } from "./pointer.ts";
 import { BrowserScreen, VIEWPORT } from "./screen.ts";
 
 /** The milliseconds a page may take to load. */
@@ -46,6 +47,9 @@ const LOAD_TIME = 60_000;
 
 /** The microseconds between a step profile's samples, 80 to an 8 ms frame. */
 const STEP_SAMPLING = 100;
+
+/** The microseconds between a start profile's samples: V8's default, for a start of seconds. */
+const START_SAMPLING = 1000;
 
 /** Where a run plays its view scenarios: the package's scenario page, or a space. */
 export type ScenarioHost =
@@ -106,8 +110,10 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     readonly #simulation: Simulation;
     /** The screen of the page. */
     readonly #screen: BrowserScreen;
-    /** The driver's connection to the run's Chromium. */
-    readonly #browser: Browser;
+    /** The tab the page plays in, given back once the scenario ends. */
+    readonly #tab: ScenarioTab;
+    /** Fail the scenario once its page loads again. */
+    readonly #reloaded: () => void;
     /** The outputs the steps and observations name, the run's space as `space`. */
     readonly #bound: ReadonlyMap<string, readonly JsonValue[]>;
     /** How run steps run actions. */
@@ -126,20 +132,21 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         scenario: Scenario,
         kind: ScenarioHost["kind"],
         screen: BrowserScreen,
-        browser: Browser,
+        tab: ScenarioTab,
         simulation: Simulation,
         address: string,
         mode: ActionMode,
         profiler: CDPSession | undefined,
     ) {
-        // set the scenario, its page's screen and profiler, the run's world and the space the steps name
+        // set the scenario, its page's screen and profiler, the run's world and the space of the steps
         this.#scenario = scenario;
         this.#profiler = profiler;
         this.clock = simulation.clock;
         this.#kind = kind;
         this.#simulation = simulation;
         this.#screen = screen;
-        this.#browser = browser;
+        this.#tab = tab;
+        this.#reloaded = () => screen.fail("it loaded again while the scenario played");
         this.#mode = mode;
         this.#bound = new Map([["space", [{ address }]]]);
     }
@@ -150,56 +157,39 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         simulation: Simulation,
         testContext: TestContext | undefined,
     ): Promise<BrowserViewDriver> {
-        // open a page in the run's Chromium with clipboard access, signed in for a space
+        // show the scenario on a tab of the package's scenario page, else open its view in the space
         const { clock } = testHost();
         const opened = clock.now();
         const host = inject("host");
-        const browser = await chromium.connect(host.endpoint);
-        const kind = scenario.globals?.pointer ?? "mouse";
-        const context = await browser.newContext({
-            viewport: VIEWPORT,
-            hasTouch: kind === "touch",
-            permissions: ["clipboard-read", "clipboard-write"],
-            ...(host.kind === "space" ? { storageState: host.storage } : {}),
-        });
-        if (host.kind === "space") {
-            await context.addInitScript({ content: host.script });
-        }
-        const page = await context.newPage();
-        const errors = await BrowserScreen.collect(page, scenario.name);
-        await BrowserScreen.trace(page, scenario.name, testContext);
-        const pointer = await openPointer(kind, context, page);
-
-        // open the scenario on the scenario page, or its view in the space
-        const screen =
+        const tab =
             host.kind === "memory"
-                ? await BrowserViewDriver.#memory(scenario, simulation, host, page, pointer, errors)
-                : await BrowserViewDriver.#space(scenario, host, page, pointer, errors);
+                ? await ScenarioTab.show(scenario, simulation, host)
+                : await ScenarioTab.space(scenario, host);
+        await BrowserScreen.trace(tab.page, scenario.name, testContext);
+        const load = present(tab.load, "the tab's load");
+        const screen = new BrowserScreen(tab.page, tab.time, tab.pointer, tab.errors, load);
         Driver.report(scenario, "page", opened);
 
         // let the page settle, refusing one that loads again while the scenario plays
         await screen.settle();
         screen.requireClean();
-        page.on("load", () => screen.fail("it loaded again while the scenario played"));
 
         // bind the steps to the memory space, else to the run's space
         const address = host.kind === "memory" ? SCENARIO_ADDRESS : host.space;
         const mode = scenario.globals?.action ?? "control";
-        const profiler = Driver.isProfiling()
-            ? await page.context().newCDPSession(page)
-            : undefined;
-        await profiler?.send("Profiler.enable");
+        const { profiler } = tab;
         await profiler?.send("Profiler.setSamplingInterval", { interval: STEP_SAMPLING });
         const driver = new BrowserViewDriver(
             scenario,
             host.kind,
             screen,
-            browser,
+            tab,
             simulation,
             address,
             mode,
             profiler,
         );
+        tab.page.on("load", driver.#reloaded);
 
         // take the start's steps with real input, as the scenario's own, but for the properties
         //  and calls the view took as it opened
@@ -212,9 +202,10 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         return driver;
     }
 
-    /** Close the page and its connection to the run's Chromium. */
+    /** Give the tab back for the next scenario. */
     async [Symbol.asyncDispose](): Promise<void> {
-        await this.#browser.close();
+        this.#tab.page.off("load", this.#reloaded);
+        await this.#tab.release();
     }
 
     /** Take one step with real input, saving its CPU profile when the run profiles. */
@@ -323,55 +314,296 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     get telemetry(): SimulatedTelemetry {
         return this.#simulation.telemetry;
     }
+}
 
-    /** Render the scenario on the package's scenario page, its time paused at the world's. */
-    static async #memory(
+/** A tab of the run's Chromium, showing scenario after scenario on the scenario page. */
+class ScenarioTab {
+    // NOTE #Performance: a worker keeps its tabs open until it exits, so each tab loads the page once
+    /** The tabs on the scenario page no scenario shows, by the pointer they open with. */
+    static readonly #idle = new Map<PointerKind, ScenarioTab[]>();
+
+    /** The connection to the run's Chromium. */
+    readonly browser: Browser;
+    /** The page. */
+    readonly page: Page;
+    /** How the page's time passes. */
+    readonly time: ScreenTime;
+    /** The pointer the steps point with. */
+    readonly pointer: BrowserPointer;
+    /** The page's profiler, which profiles its starts and steps when the run profiles. */
+    readonly profiler: CDPSession | undefined;
+    /** What the pointer is. */
+    readonly kind: PointerKind;
+    /** The errors the page threw or logged since its scenario was shown. */
+    readonly errors: string[];
+    /** The server's answer to the page's load. */
+    load: Response | undefined;
+    /** The name of the scenario it shows, which prefixes its log. */
+    name: string;
+    /** Whether it goes back to the idle tabs once its scenario ends. */
+    readonly isReused: boolean;
+
+    /** Set up a tab over an open page. */
+    private constructor(
+        fields: Pick<
+            ScenarioTab,
+            | "browser"
+            | "page"
+            | "time"
+            | "pointer"
+            | "profiler"
+            | "kind"
+            | "errors"
+            | "name"
+            | "isReused"
+        >,
+    ) {
+        // set the page, its connection, time, pointer and errors, and the scenario it shows
+        this.browser = fields.browser;
+        this.page = fields.page;
+        this.time = fields.time;
+        this.pointer = fields.pointer;
+        this.profiler = fields.profiler;
+        this.kind = fields.kind;
+        this.errors = fields.errors;
+        this.name = fields.name;
+        this.isReused = fields.isReused;
+    }
+
+    /** Show a scenario on an idle tab, else on a new one, its time paused at the world's. */
+    static async show(
         scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
         simulation: Simulation,
         host: Extract<ScenarioHost, { readonly kind: "memory" }>,
-        page: Page,
-        pointer: Awaited<ReturnType<typeof openPointer>>,
-        errors: string[],
-    ): Promise<BrowserScreen> {
+    ): Promise<ScenarioTab> {
+        // take an idle tab, else open one, rendering at the world's time unless a bench plays in real time
+        const kind = scenario.globals?.pointer ?? "mouse";
+        const time: ScreenTime = inject("tier") === "bench" ? "real" : "paused";
+        const tab =
+            ScenarioTab.#idle.get(kind)?.pop() ??
+            (await ScenarioTab.#open(scenario.name, kind, time, host, true));
+        tab.name = scenario.name;
+        tab.errors.length = 0;
+
         // profile the page's start when the run profiles
-        const profiler = Driver.isProfiling()
-            ? await page.context().newCDPSession(page)
-            : undefined;
-        await profiler?.send("Profiler.enable");
-        await profiler?.send("Profiler.start");
+        const { profiler } = tab;
         const network: JsonValue[] = [];
-        await profiler?.send("Network.enable");
-        profiler?.on("Network.requestWillBeSent", (event) =>
-            network.push({ id: event.requestId, url: event.request.url, sent: event.timestamp }),
-        );
-        profiler?.on("Network.loadingFinished", (event) =>
+        const onSent = (event: {
+            readonly requestId: string;
+            readonly request: { readonly url: string };
+            readonly timestamp: number;
+        }) => network.push({ id: event.requestId, url: event.request.url, sent: event.timestamp });
+        const onFinished = (event: {
+            readonly requestId: string;
+            readonly timestamp: number;
+            readonly encodedDataLength: number;
+        }) =>
             network.push({
                 id: event.requestId,
                 finished: event.timestamp,
                 bytes: event.encodedDataLength,
-            }),
-        );
+            });
+        await profiler?.send("Profiler.setSamplingInterval", { interval: START_SAMPLING });
+        await profiler?.send("Profiler.start");
+        profiler?.on("Network.requestWillBeSent", onSent);
+        profiler?.on("Network.loadingFinished", onFinished);
 
-        // render the scenario at the world's time, a bench's in real time
-        const time: ScreenTime = inject("tier") === "bench" ? "real" : "paused";
-        const level = testHost().process.variables[LOG_LEVEL_VARIABLE];
-        const query = new URLSearchParams({
-            name: scenario.name,
-            start: "host",
-            ...(scenario.globals === undefined
-                ? {}
-                : { globals: JSON.stringify(scenario.globals) }),
-            ...(level === undefined ? {} : { [LOG_PARAMETER]: level }),
-            [TIME_PARAMETER]: time,
-        });
-
-        // set a paused page's clock to the world's time
+        // run the page's time from the world's while the scenario draws
         const now = simulation.clock.now();
-        if (time === "paused") {
-            await page.clock.install({ time: now });
+        if (time === "paused" && tab.load === undefined) {
+            await tab.page.clock.install({ time: now });
+        } else if (time === "paused") {
+            await tab.page.clock.setSystemTime(now);
+            await tab.page.clock.resume();
         }
 
-        // fail at the page's first error or failed script while it loads, naming it
+        // load the page with the scenario, else show it in place of the last, as an editor does
+        const request = {
+            destack: "show",
+            name: scenario.name,
+            globals: scenario.globals ?? {},
+            properties: {},
+            matrix: null,
+            start: "host",
+        } as const;
+        const scope = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+        const attributes = {
+            "destack.scenario.name": scenario.name,
+            "destack.test.tab.load": tab.load === undefined ? "page" : "replace",
+        };
+        await scope.span("destack.test.tab.show", attributes, async () => {
+            await tab.#watch(async () => {
+                if (tab.load === undefined) {
+                    tab.load = await tab.#goto(host, request);
+                } else {
+                    await tab.#replace(request, host.origin);
+                }
+            });
+        });
+
+        // stop the page's time until the scenario pauses
+        if (time === "paused") {
+            await tab.page.clock.pauseAt(now + LOAD_TIME);
+        }
+
+        // save the page's start profile
+        if (profiler !== undefined) {
+            const { profile } = await profiler.send("Profiler.stop");
+            profiler.off("Network.requestWillBeSent", onSent);
+            profiler.off("Network.loadingFinished", onFinished);
+            await Driver.save(scenario, "start.network.json", network);
+            const path = await Driver.save(
+                scenario,
+                "start.cpuprofile",
+                schema.json().parse(profile),
+            );
+            Driver.report(scenario, `profile ${path}`, testHost().clock.now());
+        }
+
+        return tab;
+    }
+
+    /** Open the scenario's view in a new tab signed in to the space, its time real. */
+    static async space(
+        scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
+        host: Extract<ScenarioHost, { readonly kind: "space" }>,
+    ): Promise<ScenarioTab> {
+        // refuse a scenario of anything but a view, which alone has a page in a space
+        if (!(scenario.of instanceof View)) {
+            throw new TypeError(`'${scenario.name}' is invalid in a space: not of a view`);
+        }
+
+        // open the view at the universe, which sends the page on to its installation's origin
+        const kind = scenario.globals?.pointer ?? "mouse";
+        const tab = await ScenarioTab.#open(scenario.name, kind, "real", host, false);
+        const view = scenario.of.categories.includes("main") ? {} : { view: scenario.of.name };
+        const address = ViewAddress.of({
+            space: host.space,
+            installation: host.installation,
+            ...view,
+            path: "/",
+        });
+        const loaded = await tab.page.goto(`${host.universe}${OpenPath.of(address)}`);
+        await tab.page.waitForFunction((global) => {
+            const parts: unknown = Reflect.get(globalThis, global);
+
+            return typeof parts === "object" && parts !== null && "screen" in parts;
+        }, TEST_GLOBAL);
+        tab.load = present(loaded, "the server's answer to the view's page");
+
+        return tab;
+    }
+
+    /** Open a tab with clipboard access, signed in for a space. */
+    static async #open(
+        name: string,
+        kind: PointerKind,
+        time: ScreenTime,
+        host: ScenarioHost,
+        isReused: boolean,
+    ): Promise<ScenarioTab> {
+        // open a page in a context of its own, as each context's clock is its own
+        const context = await ScenarioTab.#context(kind, host);
+        const browser = present(context.browser(), "the context's browser");
+        const page = await context.newPage();
+
+        // collect its errors under the scenario it shows, and point at it
+        let tab: ScenarioTab | undefined;
+        const errors = await BrowserScreen.collect(page, () => tab?.name ?? name);
+        const pointer = await openPointer(kind, context, page);
+
+        // profile the page when the run profiles, watching its network for the start profiles
+        const profiler = Driver.isProfiling() ? await context.newCDPSession(page) : undefined;
+        await profiler?.send("Profiler.enable");
+        await profiler?.send("Network.enable");
+        tab = new ScenarioTab({
+            browser,
+            page,
+            time,
+            pointer,
+            profiler,
+            kind,
+            errors,
+            name,
+            isReused,
+        });
+
+        return tab;
+    }
+
+    /** Open a context with clipboard access, signed in for a space. */
+    static async #context(kind: PointerKind, host: ScenarioHost): Promise<BrowserContext> {
+        // connect, then open the context with the pointer and the person's storage
+        const browser = await chromium.connect(host.endpoint);
+        const context = await browser.newContext({
+            viewport: VIEWPORT,
+            hasTouch: kind === "touch",
+            permissions: ["clipboard-read", "clipboard-write"],
+            ...(host.kind === "space" ? { storageState: host.storage } : {}),
+        });
+        if (host.kind === "space") {
+            await context.addInitScript({ content: host.script });
+        }
+
+        return context;
+    }
+
+    /** Load the scenario page showing a scenario, once its screen is exposed. */
+    async #goto(
+        host: Extract<ScenarioHost, { readonly kind: "memory" }>,
+        request: ScenarioShow,
+    ): Promise<Response> {
+        // ask for the scenario, the world's log level and how the page's time passes in its address
+        const level = testHost().process.variables[LOG_LEVEL_VARIABLE];
+        const query = new URLSearchParams({
+            name: request.name,
+            start: request.start,
+            globals: JSON.stringify(request.globals),
+            ...(level === undefined ? {} : { [LOG_PARAMETER]: level }),
+            [TIME_PARAMETER]: this.time,
+        });
+        const loaded = await this.page.goto(
+            `${host.origin}${OriginPath.scenario}?${query.toString()}`,
+        );
+        await this.page.waitForFunction((global) => {
+            const parts: unknown = Reflect.get(globalThis, global);
+
+            return typeof parts === "object" && parts !== null && "screen" in parts;
+        }, TEST_GLOBAL);
+
+        return present(loaded, "the server's answer to the scenario page");
+    }
+
+    /** Show a scenario in place of the last one, once its screen replaces the last one's. */
+    async #replace(request: ScenarioShow, origin: string): Promise<void> {
+        // ask the page as its host does, with the page its own host
+        const last = await this.page.evaluateHandle(screenOf, TEST_GLOBAL);
+        await this.page.evaluate(
+            ({ shown, target }) => {
+                window.postMessage(JSON.parse(shown), target);
+            },
+            { shown: JSON.stringify(request), target: origin },
+        );
+
+        // wait for the new scenario's screen
+        await this.page.waitForFunction(
+            ({ global, previous }) => {
+                const parts: unknown = Reflect.get(globalThis, global);
+                const screen: unknown =
+                    typeof parts === "object" && parts !== null
+                        ? Reflect.get(parts, "screen")
+                        : undefined;
+
+                return screen !== previous;
+            },
+            { global: TEST_GLOBAL, previous: last },
+        );
+        await last.dispose();
+    }
+
+    /** Run work on the page, failing at once on the page's first error or failed script. */
+    async #watch(work: () => Promise<void>): Promise<void> {
+        // fail on an error the page throws, or a script it fails to load
         const { promise: failed, reject: refuse } = Promise.withResolvers<never>();
         const onError = (error: Error) => {
             refuse(
@@ -386,84 +618,55 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
                 refuse(new TypeError(`scenario script '${response.url()}' answered ${status}`));
             }
         };
-        page.on("pageerror", onError);
-        page.on("response", onResponse);
+        this.page.on("pageerror", onError);
+        this.page.on("response", onResponse);
 
-        // wait for the synthetic screen, failing at once on an error while it loads
-        const load = async () => {
-            const loaded = await page.goto(
-                `${host.origin}${OriginPath.scenario}?${query.toString()}`,
-            );
-            await page.waitForFunction((global) => {
-                const parts: unknown = Reflect.get(globalThis, global);
-
-                return typeof parts === "object" && parts !== null && "screen" in parts;
-            }, TEST_GLOBAL);
-
-            return present(loaded, "the server's answer to the scenario page");
-        };
-        let loaded: Response;
+        // do the work, whichever comes first
         try {
-            loaded = await Promise.race([load(), failed]);
+            await Promise.race([work(), failed]);
         } finally {
-            page.off("pageerror", onError);
-            page.off("response", onResponse);
+            this.page.off("pageerror", onError);
+            this.page.off("response", onResponse);
         }
-
-        // stop the page's time until the scenario pauses, a real clock running on
-        if (time === "paused") {
-            await page.clock.pauseAt(now + LOAD_TIME);
-        }
-
-        // save the page's start profile
-        if (profiler !== undefined) {
-            const { profile } = await profiler.send("Profiler.stop");
-            await Driver.save(scenario, "start.network.json", network);
-            const path = await Driver.save(
-                scenario,
-                "start.cpuprofile",
-                schema.json().parse(profile),
-            );
-            Driver.report(scenario, `profile ${path}`, testHost().clock.now());
-        }
-
-        return new BrowserScreen(page, time, pointer, errors, loaded);
     }
 
-    /** Open the scenario's view in the space at its universe, its time real. */
-    static async #space(
-        scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
-        host: Extract<ScenarioHost, { readonly kind: "space" }>,
-        page: Page,
-        pointer: Awaited<ReturnType<typeof openPointer>>,
-        errors: string[],
-    ): Promise<BrowserScreen> {
-        // refuse a scenario of anything but a view, which alone has a page in a space
-        if (!(scenario.of instanceof View)) {
-            throw new TypeError(`'${scenario.name}' is invalid in a space: not of a view`);
+    /** Give the tab back for the next scenario, closing one its scenario left with errors. */
+    async release(): Promise<void> {
+        // keep a clean tab on the scenario page for the next scenario
+        if (this.isReused && this.errors.length === 0 && !this.page.isClosed()) {
+            const idle = ScenarioTab.#idle.get(this.kind) ?? [];
+            idle.push(this);
+            ScenarioTab.#idle.set(this.kind, idle);
         }
-
-        // open the view at the universe, which sends the page on to its installation's origin
-        const view = scenario.of.categories.includes("main") ? {} : { view: scenario.of.name };
-        const address = ViewAddress.of({
-            space: host.space,
-            installation: host.installation,
-            ...view,
-            path: "/",
-        });
-        const loaded = await page.goto(`${host.universe}${OpenPath.of(address)}`);
-        await page.waitForFunction((global) => {
-            const parts: unknown = Reflect.get(globalThis, global);
-
-            return typeof parts === "object" && parts !== null && "screen" in parts;
-        }, TEST_GLOBAL);
-
-        return new BrowserScreen(
-            page,
-            "real",
-            pointer,
-            errors,
-            present(loaded, "the server's answer to the view's page"),
-        );
+        // else close it and its connection
+        else {
+            await this.browser.close();
+        }
     }
+}
+
+/** What points at a scenario. */
+type PointerKind = NonNullable<Globals["pointer"]>;
+
+/** The request a tab sends its scenario page to show a scenario. */
+type ScenarioShow = {
+    /** The request's kind. */
+    readonly destack: "show";
+    /** The scenario's name. */
+    readonly name: string;
+    /** Its globals. */
+    readonly globals: JsonValue;
+    /** The properties a point starts from: none. */
+    readonly properties: Readonly<Record<string, never>>;
+    /** The matrix's axes: none. */
+    readonly matrix: null;
+    /** Who plays its start: the test's host. */
+    readonly start: "host";
+};
+
+/** Read the screen a page exposes to its test, none before it exposes one. */
+function screenOf(global: string): unknown {
+    const parts: unknown = Reflect.get(globalThis, global);
+
+    return typeof parts === "object" && parts !== null ? Reflect.get(parts, "screen") : undefined;
 }

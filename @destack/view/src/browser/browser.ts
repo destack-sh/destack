@@ -7,7 +7,7 @@ import type { BrowserCapability, BrowserEnvironment } from "@destack/environment
 import "../styles/styles.ts";
 import { Catalog, Locale, type LocaleTag, Localization, SOURCE_LOCALE } from "@destack/locale";
 import { type JsonObject, present, schema, Version } from "@destack/schema";
-import { OriginPath, PackageId, ViewCategory } from "@destack/package";
+import { OriginPath, PackageId } from "@destack/package";
 import { ChannelReplica, DeviceElection } from "@destack/object/client/browser";
 import { BrowserClient } from "@destack/account/browser";
 import type { Subject } from "@destack/sync";
@@ -25,8 +25,6 @@ import {
     BUILD_PARAMETER,
     CONTEXT_ELEMENT,
     CONTEXT_SCOPES,
-    CATEGORY_PARAMETER,
-    HOST_PARAMETER,
     ScopePath,
     ViewContext,
 } from "../declare/context.ts";
@@ -35,7 +33,7 @@ import { setting, SettingValue } from "@destack/setting/object";
 import { themeOf } from "@destack/theme/declare";
 import { Presentation, type Page, PRESENTED_SETTINGS } from "./presentation.ts";
 import type { View } from "../declare/view.ts";
-import { type ViewAttach, type ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
+import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
 import { HYDRATED_MARK } from "../static/mark.ts";
 import { ViewPage } from "../static/page.ts";
 import { appendFaces } from "../document/font.tsx";
@@ -339,7 +337,7 @@ export async function mount(
                 context,
                 new PageAuthorization(root, null, environment),
                 devicing,
-                framing(navigation.currentEntry.url),
+                ViewHost.framing(new URL(navigation.currentEntry.url), window.parent !== window),
                 stopping.signal,
                 rendered,
             );
@@ -900,26 +898,4 @@ async function firstPresentation(
     }
 
     return opened.value;
-}
-
-/** Read the shell framing this page, null for none. */
-function framing(address: string): ViewHost | null {
-    // take the host the address names only where a page frames this one
-    const named = new URL(address).searchParams.get(HOST_PARAMETER);
-    if (named === null || window.parent === window) {
-        return null;
-    }
-
-    // refuse a host that is no address
-    const host = URL.parse(named);
-    if (host === null) {
-        throw new TypeError(`host '${named}' is invalid: must be an address`);
-    }
-
-    // open it as the main view unless the shell names another category
-    const category = ViewCategory.parse(
-        new URL(address).searchParams.get(CATEGORY_PARAMETER) ?? "main",
-    );
-
-    return { kind: "frame", origin: host.origin, category };
 }

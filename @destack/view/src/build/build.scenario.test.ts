@@ -77,13 +77,17 @@ test("split views into chunks", async () => {
     await using simulation = testSimulation();
     await using store = await testStore();
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(NOTEBOOK, compilers)).package();
+    const resolver = await Toolchain.workspace().engine(store.environment.files);
+    const workspacePackage = await (
+        await Workspace.open(NOTEBOOK, compilers, { resolver })
+    ).package();
     const dependencies = await workspacePackage.storeDependencies({});
     const { build } = await compilers.use(NOTEBOOK, (compiler) =>
         compiler.build({
             directory: NOTEBOOK,
             dependencies,
             links: {},
+            engine: Object.fromEntries(resolver.packages),
             outputs: { browser: { kind: "module", runtime: "browser" } },
             versions: { "@example/notebook": import.meta.destack.package.version },
         }),
@@ -113,7 +117,8 @@ test("derive the view workload", async () => {
     await using store = await testStore();
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const version = Version.first(simulation.environment("test").clock.now());
-    const workspace = await Workspace.open(NOTES, compilers, { version });
+    const resolver = await Toolchain.workspace().engine(store.environment.files);
+    const workspace = await Workspace.open(NOTES, compilers, { version, resolver });
     const images = await (await workspace.package()).images({});
     const { image } = present(images.get("@example/notes"), "the app's image");
     const root = await store.root(image);
@@ -144,7 +149,8 @@ test("bundle an app's image", async () => {
     await using store = await testStore();
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const version = Version.first(simulation.environment("test").clock.now());
-    const workspace = await Workspace.open(NOTES, compilers, { version });
+    const resolver = await Toolchain.workspace().engine(store.environment.files);
+    const workspace = await Workspace.open(NOTES, compilers, { version, resolver });
     const images = await (await workspace.package()).images({});
     const { image } = present(images.get("@example/notes"), "the app's image");
     const builtins = [...images.values()].flatMap((each) =>
@@ -495,7 +501,8 @@ test("serve views live", async () => {
     // serve the notes package and load its component, as a page does
     await using store = await testStore();
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspace = await Workspace.open(NOTES, compilers, {});
+    const resolver = await Toolchain.workspace().engine(store.environment.files);
+    const workspace = await Workspace.open(NOTES, compilers, { resolver });
     await using server = await (await workspace.package()).serve({ isUnreleased: true });
     const { network, files } = testHost();
     const fetch = (path: string) =>

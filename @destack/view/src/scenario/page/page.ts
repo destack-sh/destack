@@ -6,7 +6,7 @@ import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { SpanBuffer } from "@destack/telemetry/otlp";
 import { Operation, Reference, Scenario, SetStep } from "@destack/scenario";
 import { SimulationStep } from "@destack/environment/simulation/step";
-import { type JsonObject, present, schema } from "@destack/schema";
+import { type JsonObject, present, schema, Uuid } from "@destack/schema";
 import { ActionInput, type ActionInputDescription, CallStep } from "@destack/object";
 import { Component } from "../../declare/component.ts";
 import { Catalog } from "@destack/locale";
@@ -504,11 +504,13 @@ export class ScenarioPage {
             }
             // show another scenario, one at a time in the order asked, taking the last down once the next is drawn
             if (request.destack === "show") {
-                showing = showing.then(async () => {
-                    const next = await page.show(request);
-                    current?.dispose();
-                    current = next;
-                });
+                showing = showing
+                    .then(async () => {
+                        const next = await page.show(request);
+                        current?.dispose();
+                        current = next;
+                    })
+                    .catch(reportError);
             }
             // pass it on, after what is being shown
             else {
@@ -570,7 +572,8 @@ export class ScenarioPage {
         globals: Globals,
     ): Presentation {
         // draw every cell of the axes with the point's values, telling the host the cell picked
-        const { catalogs, objects, declared, environment, origin } = this;
+        const { catalogs, objects, declared, origin } = this;
+        const environment = this.#isolated();
         const values = valuesOf(scenario, address.properties);
         const matrix = new Matrix(
             element,
@@ -684,6 +687,13 @@ export class ScenarioPage {
         };
     }
 
+    /** Read the page's environment with randomness of the scenario's own, counting UUIDs afresh. */
+    #isolated(): BrowserEnvironment {
+        const { random } = this.environment;
+
+        return { ...this.environment, random: { ...random, sequence: Uuid.sequence() } };
+    }
+
     /** Render a scenario's declaration in an element, exposing its screen to a test's driver. */
     #synthetic(
         scenario: Scenario<unknown, unknown, unknown, unknown, JSX.Element>,
@@ -696,7 +706,7 @@ export class ScenarioPage {
             element,
             scenario,
             properties,
-            this.environment,
+            this.#isolated(),
             async (result) => await result,
             {
                 catalogs: this.catalogs,

@@ -1,6 +1,7 @@
 import * as test from "@destack/test/config";
 import { loadTransforms } from "@destack/build/local";
 import type { Environment } from "@destack/environment";
+import type { Resolver } from "@destack/package/resolver";
 import { builtinModules } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -13,13 +14,15 @@ export interface ViewTestOptions {
     readonly isHydrated?: boolean;
     /** Play scenarios in Chromium. */
     readonly isBrowser?: boolean;
+    /** The resolver finding the engine's packages. */
+    readonly resolver: Resolver;
 }
 
 /** Define a test configuration that compiles modules as builds do and renders them into a DOM. */
 export function defineConfiguration(
     configuration: Extract<test.TestConfiguration, { readonly tier: test.TestTier }>,
     environment: Environment<"files" | "process">,
-    options: ViewTestOptions = {},
+    options: ViewTestOptions,
 ): ReturnType<typeof test.defineConfiguration> {
     // transform modules as builds do, for the server outside the DOM and to hydrate when asked
     const root = configuration.root ?? environment.process.workingDirectory;
@@ -29,12 +32,15 @@ export function defineConfiguration(
     const isSpace = environment.process.variables[test.SPACE_VARIABLE] !== undefined;
     const drivers = fileURLToPath(new URL(isBrowser ? "page.ts" : "index.ts", import.meta.url));
     const setup = fileURLToPath(new URL(isSpace ? "space.ts" : "memory.ts", import.meta.url));
-    const transforms = loadTransforms({
-        directory: root,
-        runtime: isDom ? "browser" : "bun",
-        server: !isDom || options.isHydrated === true,
-        environment,
-    });
+    const transforms = loadTransforms(
+        {
+            directory: root,
+            runtime: isDom ? "browser" : "bun",
+            server: !isDom || options.isHydrated === true,
+            environment,
+        },
+        options.resolver,
+    );
 
     // render components in a DOM, loading the runtime's modules natively for test servers
     return test.defineConfiguration(
@@ -66,5 +72,6 @@ export function defineConfiguration(
             },
         },
         environment,
+        options.resolver,
     );
 }
