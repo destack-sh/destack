@@ -30,6 +30,10 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+                  # fetch every commit and tag, as source derives its version from the last release tag
+                  fetch-depth: 0
+                  # fetch commits alone, as git fetches the trees and blobs the checkout reads
+                  filter: tree:0
             - name: Set up platform tools
               uses: ./.github/actions/setup-platform
             - name: Install actionlint
