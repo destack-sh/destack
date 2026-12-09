@@ -27,7 +27,7 @@ import { User } from "../object/user.ts";
 import { SignUp } from "./sign-up.ts";
 import { type ProviderClients, SignInProvider } from "./provider.ts";
 import { Identifier, type UuidEnvironment, Uuid } from "@destack/schema";
-import type { Clock, Environment, Scheduler } from "@destack/environment";
+import { type Clock, type Environment, Random, type Scheduler } from "@destack/environment";
 import { AccountError } from "../error/error.ts";
 import { AccountAuthentication } from "./authentication.ts";
 import { requireOrigin } from "../oauth/authorization.ts";
@@ -43,6 +43,12 @@ const SESSION_SECRET_LABEL = { label: "@destack/account/session-secret", context
 
 /** The prefix of a mailed sign-in code's verification identifier, Better Auth's email OTP's. */
 const SIGN_IN_CODE = "sign-in-otp-";
+
+/** The random bytes of a session token: 192 bits, as many as Better Auth's 32 alphanumerics. */
+const SESSION_TOKEN_BYTES = 24;
+
+/** The digits of a mailed code, Better Auth's email OTP default. */
+const CODE_DIGITS = 6;
 
 /** The code Better Auth refuses a valid sign-in code of an email no person has with. */
 const USER_NOT_FOUND = "USER_NOT_FOUND";
@@ -443,7 +449,12 @@ function settings(
                             });
                         }
 
-                        return { data: session };
+                        // draw the token from the environment's randomness, replacing Better Auth's ambient one
+                        const token = options.objects.environment.random
+                            .bytes(SESSION_TOKEN_BYTES)
+                            .toBase64({ alphabet: "base64url", omitPadding: true });
+
+                        return { data: { ...session, token } };
                     },
                 },
             },
@@ -483,6 +494,11 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
         }),
         emailOTP({
             storeOTP: "hashed",
+            otpLength: CODE_DIGITS,
+            generateOTP: () =>
+                Random.int(options.objects.environment.random, 10 ** CODE_DIGITS)
+                    .toString()
+                    .padStart(CODE_DIGITS, "0"),
             sendVerificationOTP: async ({ email, otp, type }, context) => {
                 // mail another kind of code alone
                 if (type !== "sign-in") {
