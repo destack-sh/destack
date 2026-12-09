@@ -100,7 +100,8 @@ test("retain across reopen", async () => {
 });
 
 test("recover after termination", async () => {
-    // start a child that commits a file, then stalls inside a second upload
+    // start a child that commits a file, then stalls inside a second upload,
+    //  its stall reachable, as a live connection's body is, so no collection closes its file
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-crash-");
@@ -113,6 +114,7 @@ test("recover after termination", async () => {
         const bucket = await LocalBucket.open(${JSON.stringify(directory)}, "space-test", BunEnvironment.system);
         await bucket.put("document", "committed");
         let sent = false;
+        globalThis.stalled = Promise.withResolvers();
         await bucket.put("document", new ReadableStream({
             pull(controller) {
                 if (!sent) {
@@ -120,7 +122,7 @@ test("recover after termination", async () => {
                     controller.enqueue(new TextEncoder().encode("partial"));
                 } else {
                     console.log("ready");
-                    return new Promise(() => {});
+                    return globalThis.stalled.promise;
                 }
             }
         }));
