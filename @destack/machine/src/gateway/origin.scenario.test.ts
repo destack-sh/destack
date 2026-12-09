@@ -2496,7 +2496,7 @@ test("serve development scenario pages", async () => {
         ],
         loaded: [
             "data:,",
-            "/.destack/chunk/asset/721d27dc6fd2977a71078959e454d6db580612e8f82e91f19772a8d50082c91f/browser/scenario.css",
+            "/.destack/chunk/asset/d1cc8b8eb013262673fbaa02c71e2e6c9d7ddf9749e322599084331dbe3321bd/browser/scenario.css",
             "/.destack/chunk/9452eb1c6d4e44aa2cc11d8c52b79c3311b4096897e2c20319404fd647e9daab.js",
         ],
         refused: answered(
