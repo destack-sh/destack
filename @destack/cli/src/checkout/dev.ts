@@ -252,13 +252,24 @@ async function build(
     readonly image: string;
     readonly package: PackageJson["package"];
 }> {
-    // push the checkout's working tree, or its HEAD for a release, which refuses uncommitted changes
+    // push the checkout's working tree, or its HEAD for a release
     const checkout = await LocalCheckout.open(directory, false, context);
-    const { commit } = await checkout.push(context, version === "release" ? "head" : "tree");
+    const { commit, isClean } = await checkout.push(
+        context,
+        version === "release" ? "head" : "tree",
+    );
+
+    // note the uncommitted changes a release leaves out
+    if (version === "release" && !isClean) {
+        const note = `uncommitted changes in '${directory}' are not in this release`;
+        await context.terminal.printDiagnostic(context.terminal.hint("note", note));
+    }
 
     // read the space and the outputs
     const stack = await context.package(installationPackage, await context.place(space));
     const named = CommandOption.string(values["outputs"], "outputs");
+
+    // TODO #Robustness: read the package.json of the pushed commit, which a release builds
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),
         await context.engine(),
