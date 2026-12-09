@@ -51,12 +51,7 @@ import {
     type TestSigner,
     type TestScope,
 } from "@destack/object/test";
-import {
-    FixtureWorld,
-    type FixtureWorldCopy,
-    type FixtureWorldStorage,
-    TestDatabase,
-} from "@destack/db/test";
+import { TestDatabase, type TestRun } from "@destack/db/test";
 import { onTestFinished, expect } from "@destack/test";
 import { Failure } from "@destack/error";
 import {
@@ -91,7 +86,7 @@ import {
     Commit,
     schema,
 } from "@destack/schema";
-import { Simulation } from "@destack/environment/simulation";
+import { Simulation, type SimulationImage } from "@destack/environment/simulation";
 import { Handoff } from "../transfer/handoff.ts";
 import * as object from "@destack/installation/object";
 import { SocketRegistry, type InstallationBuild } from "../index.ts";
@@ -129,7 +124,8 @@ import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store"
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { InstallationTarget } from "../installation/target.ts";
-import { reportObjects, testSimulation } from "@destack/test/world";
+import { reportObjects, testSimulation, testSimulationOptions } from "@destack/test/world";
+import { testImageStore } from "@destack/test/scenario";
 
 /** The Destack version the fixture machine runs: this checkout's. */
 const DESTACK_VERSION = import.meta.destack.package.version;
@@ -285,10 +281,37 @@ export type WorldSpace = (
 };
 
 /** The databases of a space world: the universe's and the machine's replica. */
-type SpaceDatabases = {
-    readonly universe: typeof Universe.database;
-    readonly machine: typeof TestMachine.database;
-};
+interface SpaceDatabases {
+    /** The universe's database. */
+    readonly universe: TestDatabase;
+    /** The machine's replica. */
+    readonly machine: TestDatabase;
+}
+
+/** A space fixture: the options shaping its spaces, and the world written on them. */
+export interface SpaceFixture<World extends JsonValue> {
+    /** Its name in its run, by its start, its world and its tables. */
+    readonly name: string;
+    /** The options shaping its spaces. */
+    readonly options: TestSpaceOptions;
+    /** The world written on its spaces. */
+    readonly world: SpaceWorldWrite<World>;
+}
+
+/** What a space fixture keeps in its world's images: its value and its spaces' volumes. */
+const SpaceRecord = schema.object({
+    /** What its write answered. */
+    value: schema.json(),
+    /** The spaces whose databases its write opened. */
+    volumes: schema.array(schema.string()),
+});
+
+/** The mounts of a space fixture's databases and record in its world's images. */
+const MOUNTS = {
+    universe: "database/universe",
+    machine: "database/machine",
+    record: "world",
+} as const;
 
 /** The directory below the machine's files that stores its own resources, such as Git storage. */
 const RESOURCES = "resources";
@@ -604,11 +627,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return fixture;
     }
 
-    /** Define the fixture world of the space at a start, and of the world written on it. */
+    /** Define the fixture of the space at a start, and of the world written on it. */
     static fixture<World extends JsonValue>(
         options: TestSpaceOptions,
         world: SpaceWorldWrite<World>,
-    ): FixtureWorld<SpaceWorld<World>, SpaceDatabases> {
+    ): SpaceFixture<World> {
         // read the spaces' tables and its world's start
         const database = TestSpace.database(options);
         const names = database.tables.map((table) => table[TABLE].sqlName).toSorted();
@@ -622,20 +645,63 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
         return {
             name: `stack.world ${new Date(start).toISOString()} ${world.name} ${shape}`,
-            databases: { universe: Universe.database, machine: TestMachine.database },
-            volume: TestSpace.#base(options),
-            value: spaceWorldOf(world.value),
-            seed: WORLD_SEED,
-            start,
-            build: async ({ databases, directory, simulation, open }) => {
-                // write the world over the fixture world's databases, its machine creating the spaces' volumes
-                return await TestSpace.#write(options, world, simulation, {
-                    databases,
-                    open,
-                    directory,
-                });
-            },
+            options,
+            world,
         };
+    }
+
+    /** Read a fixture's image in a run, writing its world the first time. */
+    static async image<World extends JsonValue>(
+        fixture: SpaceFixture<World>,
+        run: TestRun,
+    ): Promise<SimulationImage> {
+        return await run.store.image(`world/${fixture.name}`, async (directory) => {
+            // open the universe's and the machine's databases in a fresh world, mounted in its images
+            const { options, world } = fixture;
+            await using simulation = new Simulation({
+                ...testSimulationOptions(),
+                seed: WORLD_SEED,
+                start: options.start ?? WORLD_START,
+            });
+            const opened = {
+                simulation,
+                environment: simulation.environment(UNIVERSE_NODE),
+                ...(run.dialect === undefined ? {} : { dialect: run.dialect }),
+            };
+            const databases = {
+                universe: await TestDatabase.open(Universe.database, {
+                    ...opened,
+                    mount: MOUNTS.universe,
+                }),
+                machine: await TestDatabase.open(TestMachine.database, {
+                    ...opened,
+                    mount: MOUNTS.machine,
+                }),
+            };
+
+            // write the world, its machine creating each space's database as a volume
+            const volumes: string[] = [];
+            const files = join(directory, "files");
+            await opened.environment.files.mkdir(files, { recursive: true });
+            const value = await TestSpace.#write(options, world, simulation, {
+                databases,
+                directory: files,
+                open: async (space) => {
+                    volumes.push(space);
+
+                    return await TestDatabase.open(TestSpace.#base(options), {
+                        ...opened,
+                        mount: `volume/${space}`,
+                    });
+                },
+            });
+
+            // image the world once its work settled, with its value and volumes
+            simulation.mount(MOUNTS.record, async () => ({ value, volumes }));
+            await simulation.idle();
+
+            return await simulation.image(directory);
+        });
     }
 
     /** Write a space's fixture world over its databases and directory. */
@@ -644,7 +710,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         world: SpaceWorldWrite<World>,
         simulation: Simulation,
         build: {
-            readonly databases: FixtureWorldStorage<SpaceDatabases>;
+            readonly databases: SpaceDatabases;
             readonly open: (space: Identifier<"space">) => Promise<TestDatabase>;
             readonly directory: string;
         },
@@ -759,17 +825,46 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** Copy a space's fixture world, restored at its write's end. */
     static async copy<World extends JsonValue>(
-        fixture: FixtureWorld<SpaceWorld<World>, SpaceDatabases>,
+        fixture: SpaceFixture<World>,
         options: TestSpaceOptions = {},
     ): Promise<{
         readonly space: TestSpace;
         readonly spaces: ReadonlyMap<Identifier<"space">, TestSpace>;
         readonly world: World;
     }> {
-        // copy the fixture world, then host its spaces in it
-        const copy = await FixtureWorld.copy(fixture);
+        // restore the fixture's world with its record
+        const image = await TestSpace.image(fixture, {
+            store: await testImageStore(),
+            variables: {},
+        });
+        const simulation = testSimulation({ image });
+        const record = SpaceRecord.parse(simulation.restored(MOUNTS.record));
+        const value = spaceWorldOf(fixture.world.value).parse(record.value);
 
-        return await TestSpace.#restore(copy, options);
+        // reopen its databases and its spaces' volumes
+        const opened = { simulation, environment: simulation.environment(UNIVERSE_NODE) };
+        const databases = {
+            universe: await TestDatabase.open(Universe.database, {
+                ...opened,
+                mount: MOUNTS.universe,
+            }),
+            machine: await TestDatabase.open(TestMachine.database, {
+                ...opened,
+                mount: MOUNTS.machine,
+            }),
+        };
+        const volumes = new Map<string, TestDatabase>();
+        for (const space of record.volumes) {
+            volumes.set(
+                space,
+                await TestDatabase.open(TestSpace.#base(fixture.options), {
+                    ...opened,
+                    mount: `volume/${space}`,
+                }),
+            );
+        }
+
+        return await TestSpace.#restore({ simulation, databases, volumes, value }, options);
     }
 
     /** Make the space at the universe, host and birth it, over the given databases when written. */
@@ -831,7 +926,16 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** Restore a fixture world: universe, owner, machine, each space and its own world. */
     static async #restore<World extends JsonValue>(
-        copy: FixtureWorldCopy<SpaceWorld<World>, SpaceDatabases>,
+        copy: {
+            /** The world, restored at the write's end. */
+            readonly simulation: Simulation;
+            /** Its databases. */
+            readonly databases: SpaceDatabases;
+            /** Its spaces' databases, by space. */
+            readonly volumes: ReadonlyMap<string, TestDatabase>;
+            /** What its write answered. */
+            readonly value: SpaceWorld<World>;
+        },
         options: TestSpaceOptions,
     ): Promise<{
         readonly space: TestSpace;

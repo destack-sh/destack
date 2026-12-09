@@ -7,7 +7,7 @@ import type { Home } from "@destack/account/object";
 import type { ReleaseRegistry } from "@destack/universe";
 import { CompilerPool, Linker, type LocalBuildStore, Workspace } from "@destack/build";
 import { Toolchain } from "@destack/check/toolchain";
-import { type FixtureWorldImage, TestRun } from "@destack/db/test";
+import { TestRun } from "@destack/db/test";
 import { join } from "node:path";
 import { RemoteBuildStore } from "@destack/build/store";
 import { ObjectCollection } from "@destack/object/client";
@@ -152,17 +152,17 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         this.#store = store;
     }
 
-    /** Set up a test run: build the distribution's images and layer, then the run's worlds. */
+    /** Set up a test run: build the distribution's images and layer, then the run's images. */
     static setup(
         module: URL,
         options: {
             /** The package's own fixtures, by name and directory. */
             readonly fixtures?: Readonly<Record<string, string>>;
-            /** The fixture worlds the tests copy. */
-            readonly worlds?: readonly FixtureWorldImage[];
+            /** Build an image the tests restore, outside any test's timeout. */
+            readonly images?: readonly ((run: TestRun) => Promise<unknown>)[];
         } = {},
     ): (project: TestProject) => Promise<() => Promise<void>> {
-        const { fixtures = {}, worlds = [] } = options;
+        const { fixtures = {}, images = [] } = options;
 
         return async (project) => {
             // build the images and the layer
@@ -191,11 +191,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 "destack.test.builds": await Digest.json(built, host.crypto),
             });
 
-            // set the run up with its worlds
+            // set the run up with its images
             const release = await TestDistribution.#phase("run", () =>
-                TestRun.setup(module, { variables, worlds })(project),
+                TestRun.setup(module, { variables, images })(project),
             );
-            const images = present(project.getProvidedContext().images, "the run's images");
+            const stored = present(project.getProvidedContext().images, "the run's images");
 
             // move the computers' state directories into one trash, removed with the run
             const { files } = host;
@@ -203,7 +203,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             project.provide("trash", trash);
 
             // place the computers' dependency trees beside the images
-            const trees = join(images.directory, TREES_DIRECTORY);
+            const trees = join(stored.directory, TREES_DIRECTORY);
             await files.mkdir(trees, { recursive: true });
             project.provide("trees", await files.realPath(trees));
 

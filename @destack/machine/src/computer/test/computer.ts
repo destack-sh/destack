@@ -29,8 +29,8 @@ import { PackageVersion } from "@destack/package";
 import type { Login } from "@destack/account/native";
 import { freshHandle, type TestPerson } from "@destack/account/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import { FixtureWorld, TestDatabase } from "@destack/db/test";
-import { Simulation, SimulatedClock } from "@destack/environment/simulation";
+import { TestDatabase, type TestRun } from "@destack/db/test";
+import { Simulation, SimulatedClock, type SimulationImage } from "@destack/environment/simulation";
 import { MemoryKeychain } from "@destack/identity";
 import { ObjectCollection } from "@destack/object/client";
 import { type Digest, Identifier, nth, schema, present } from "@destack/schema";
@@ -39,7 +39,9 @@ import type { HostListening, HostSocketAttachment, SocketRefusal } from "@destac
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import installationPackage from "@destack/installation/package";
 import { Scope } from "@destack/sync";
-import { inject, onTestFinished } from "@destack/test";
+import { beforeAll, inject, onTestFinished } from "@destack/test";
+import { testImageStore } from "@destack/test/scenario";
+import { testSimulation, testSimulationOptions } from "@destack/test/world";
 import { Universe } from "@destack/universe";
 import { TEST_UNIVERSE, TestUniverse, UniverseWorld } from "@destack/universe/test";
 import { TUNNEL_PATH } from "@destack/tunnel";
@@ -108,13 +110,14 @@ const INSTALL_MILLISECONDS = 45_000;
 /** What a test computer's resources live as long as: the test, or a fixture world's build. */
 type Defer = (cleanup: () => Promise<void> | void) => void;
 
-/** What the universe's fixture world built: the universe's keys. */
-const UniverseFixture = schema.object({
-    /** The universe's keys and its people's sign-ins. */
-    universe: UniverseWorld,
-});
-/** What the universe's fixture world built. */
-type UniverseFixture = schema.Infer<typeof UniverseFixture>;
+/** The longest a home image build takes: about 6x the 15.9 s it takes locally, for slower CI runners. */
+const BUILD_MILLISECONDS = 100_000;
+
+/** The name of the universe's image in the run. */
+const UNIVERSE_IMAGE = "world/machine.universe";
+
+/** The mount of a home fixture's value in its world's images. */
+const HOME_MOUNT = "world";
 
 /** A computer's state in an image: its state directory and its keychains' secrets. */
 export const TestComputerImage = schema.object({
@@ -126,7 +129,7 @@ export const TestComputerImage = schema.object({
 /** A computer's state in an image. */
 export type TestComputerImage = schema.Infer<typeof TestComputerImage>;
 
-/** What a home's fixture world built: the universe, the cloud computer's state, the login. */
+/** What a home fixture built: the universe, the cloud computer's state, the login. */
 const HomeWorld = schema.object({
     /** The universe's keys and its people's sign-ins. */
     universe: UniverseWorld,
@@ -139,7 +142,7 @@ const HomeWorld = schema.object({
     /** The accounts of the organizations the owner created, by handle. */
     organizations: schema.record(schema.string(), schema.identifier("account")),
 });
-/** What a home's fixture world built. */
+/** What a home fixture built. */
 type HomeWorld = schema.Infer<typeof HomeWorld>;
 
 /** An organization the owner creates in a home's fixture world: its handle and its name. */
@@ -174,6 +177,18 @@ export interface TestInstall {
     readonly fixture: string;
     /** The installation's name, such as `work`. */
     readonly name: string;
+}
+
+/** A home fixture: the organizations, installs and releases written on the owner's home. */
+export interface HomeFixture {
+    /** Its name in its run, by its contents. */
+    readonly name: string;
+    /** The organizations the owner creates. */
+    readonly organizations: readonly TestOrganization[];
+    /** The fixtures installed in the owner's home. */
+    readonly installs: readonly TestInstall[];
+    /** The fixtures published as latest. */
+    readonly published: readonly string[];
 }
 
 /** A test universe on a simulation's network, with what its computers ship and its owner. */
@@ -307,52 +322,52 @@ export class TestComputer implements AsyncDisposable {
         options: {
             /** The world to start in and image the universe in, a copy by default. */
             readonly simulation?: Simulation;
+            /** The run building the world's image, the test's by default. */
+            readonly run?: TestRun;
         } = {},
         defer: Defer = onTestFinished,
     ): Promise<TestWorld> {
-        // start the universe in a given world, its database and keys written into the world's images
-        if (options.simulation !== undefined) {
-            // open the universe's database, a copy of the image's when restored
-            const { simulation } = options;
-            const storage = await TestDatabase.open(Universe.database, {
-                simulation,
-                mount: UNIVERSE_DATABASE_MOUNT,
-                environment: simulation.environment(FILES_NODE),
+        // start a copy of the run's universe image, bridging host processes into it
+        if (options.simulation === undefined) {
+            const image = await TestComputer.universe({
+                store: await testImageStore(),
+                variables: {},
             });
-            defer(() => storage.close());
+            const simulation = testSimulation({ image, isBridged: true });
 
-            // start the universe over it, with the image's keys when restored
-            const distribution = await TestDistribution.open(simulation.environment(FILES_NODE));
-            const restored = simulation.restored(UNIVERSE_MOUNT);
-            const world = await TestComputer.#start(
-                distribution,
-                simulation,
-                {
-                    storage,
-                    ...(restored === undefined ? {} : { world: UniverseWorld.parse(restored) }),
-                },
-                defer,
-            );
-
-            // write the universe's keys into the world's images
-            simulation.mount(UNIVERSE_MOUNT, async () => await world.universe.world());
-
-            return world;
+            return await TestComputer.world({ simulation }, defer);
         }
 
-        // copy the fixture world with its universe and owner, bridging host processes into it
-        const { simulation, databases, value } = await FixtureWorld.copy(TestComputer.universe(), {
-            isBridged: true,
+        // open the universe's database, a copy of the image's when restored
+        const { simulation, run } = options;
+        const storage = await TestDatabase.open(Universe.database, {
+            simulation,
+            mount: UNIVERSE_DATABASE_MOUNT,
+            environment: simulation.environment(FILES_NODE),
+            ...(run?.dialect === undefined ? {} : { dialect: run.dialect }),
         });
-        defer(() => databases.universe.close());
-        const distribution = await TestDistribution.open(simulation.environment(FILES_NODE));
+        defer(() => storage.close());
 
-        return await TestComputer.#start(
+        // start the universe over it, with the image's keys when restored
+        const distribution = await TestDistribution.open(
+            simulation.environment(FILES_NODE),
+            run?.variables,
+        );
+        const restored = simulation.restored(UNIVERSE_MOUNT);
+        const world = await TestComputer.#start(
             distribution,
             simulation,
-            { storage: databases.universe, world: value.universe },
+            {
+                storage,
+                ...(restored === undefined ? {} : { world: UniverseWorld.parse(restored) }),
+            },
             defer,
         );
+
+        // write the universe's keys into the world's images
+        simulation.mount(UNIVERSE_MOUNT, async () => await world.universe.world());
+
+        return world;
     }
 
     /** Start the universe on a simulation, over a fixture world's database and keys when given. */
@@ -397,38 +412,25 @@ export class TestComputer implements AsyncDisposable {
         return { simulation, universe, distribution, owner, telemetry };
     }
 
-    /** Describe the run's universe with its owner signed up, which the run writes once. */
-    static universe(): FixtureWorld<
-        UniverseFixture,
-        { readonly universe: typeof Universe.database }
-    > {
-        return {
-            name: "machine.universe",
-            databases: { universe: Universe.database },
-            value: UniverseFixture,
-            seed: SEED,
-            start: START,
-            build: async ({ databases, simulation, variables }) => {
-                // start the universe over the fixture world's database
-                await using lifetime = new AsyncDisposableStack();
-                const distribution = await TestDistribution.open(
-                    simulation.environment(FILES_NODE),
-                    variables,
-                );
-                const world = await TestComputer.#start(
-                    distribution,
-                    simulation,
-                    { storage: databases.universe },
-                    (cleanup) => {
-                        lifetime.defer(cleanup);
-                    },
-                );
+    /** Read the image of the run's universe with its owner signed up, writing it the first time. */
+    static async universe(run: TestRun): Promise<SimulationImage> {
+        return await run.store.image(UNIVERSE_IMAGE, async (directory) => {
+            // start the universe in a fresh world, closed once imaged
+            await using simulation = new Simulation({
+                ...testSimulationOptions(),
+                seed: SEED,
+                start: START,
+            });
+            await using lifetime = new AsyncDisposableStack();
+            await TestComputer.world({ simulation, run }, (cleanup) => {
+                lifetime.defer(cleanup);
+            });
 
-                return {
-                    universe: await world.universe.world(),
-                };
-            },
-        };
+            // image it once its work settled
+            await simulation.idle();
+
+            return await simulation.image(directory);
+        });
     }
 
     /** Start the region's managed machine, which hosts the region's relay. */
@@ -683,17 +685,27 @@ export class TestComputer implements AsyncDisposable {
             };
         }
 
-        // copy the fixture world of the owner's organizations, bridging host processes into it
-        const fixture = TestComputer.homeFixture(organizations, installs, published);
-        const { simulation, databases, value } = await FixtureWorld.copy(fixture, {
-            isBridged: true,
+        // restore the home fixture's world, bridging host processes into it
+        const fixture = TestComputer.fixture(organizations, installs, published);
+        const image = await TestComputer.image(fixture, {
+            store: await testImageStore(),
+            variables: {},
         });
-        defer(() => databases.universe.close());
+        const simulation = testSimulation({ image, isBridged: true });
+        const value = HomeWorld.parse(simulation.restored(HOME_MOUNT));
+        const storage = await TestDatabase.open(Universe.database, {
+            simulation,
+            mount: UNIVERSE_DATABASE_MOUNT,
+            environment: simulation.environment(FILES_NODE),
+        });
+        defer(() => storage.close());
+
+        // start the universe over it with the fixture's keys
         const distribution = await TestDistribution.open(simulation.environment(FILES_NODE));
         const world = await TestComputer.#start(
             distribution,
             simulation,
-            { storage: databases.universe, world: value.universe },
+            { storage, world: value.universe },
             defer,
         );
 
@@ -713,71 +725,88 @@ export class TestComputer implements AsyncDisposable {
         };
     }
 
-    /** Build the image of the home world some tests copy before a file's tests run. */
+    /** Build the image of the home fixture some tests copy before a file's tests run. */
     static prepare(
         options: Pick<TestHomeOptions, "organizations" | "installs" | "published"> = {},
     ): void {
         const { organizations = [], installs = [], published = [] } = options;
-        FixtureWorld.prepare(TestComputer.homeFixture(organizations, installs, published));
+        const fixture = TestComputer.fixture(organizations, installs, published);
+        beforeAll(async () => {
+            await TestComputer.image(fixture, { store: await testImageStore(), variables: {} });
+        }, BUILD_MILLISECONDS);
     }
 
-    /** Describe the world of the owner's home and organizations, which the run writes once. */
-    static homeFixture(
-        given: readonly TestOrganization[],
+    /** Define the fixture of the owner's home and organizations, keyed by its contents. */
+    static fixture(
+        organizations: readonly TestOrganization[],
         installs: readonly TestInstall[] = [],
         published: readonly string[] = [],
-    ): FixtureWorld<HomeWorld, { readonly universe: typeof Universe.database }> {
-        // key the fixture world by its contents, the publishing organization first
-        const handles = TestComputer.#organizations(given).map(
+    ): HomeFixture {
+        // key it by its contents, the publishing organization first
+        const handles = TestComputer.#organizations(organizations).map(
             (organization) => organization.handle,
         );
         const installed = installs.map((install) => `${install.fixture}@${install.name}`);
-        const released = published.map((fixture) => `${fixture}@latest`);
+        const released = published.map((name) => `${name}@latest`);
 
         return {
             name: ["machine.home", ...handles, ...installed, ...released].join("."),
-            databases: { universe: Universe.database },
-            value: HomeWorld,
-            seed: SEED,
-            start: START,
-            build: async ({ databases, directory, simulation, variables }) => {
-                // start the world over the fixture world's database, closed once built
-                await using lifetime = new AsyncDisposableStack();
-                const defer: Defer = (cleanup) => {
-                    lifetime.defer(cleanup);
-                };
-                const distribution = await TestDistribution.open(
-                    simulation.environment(FILES_NODE),
-                    variables,
-                );
-                const world = await TestComputer.#start(
-                    distribution,
-                    simulation,
-                    { storage: databases.universe },
-                    defer,
-                );
-
-                // build the owner's home in a state directory of the image, closed once built
-                const state = join(directory, "home");
-                await simulation.environment(FILES_NODE).files.mkdir(state);
-                const built = await TestComputer.#build(
-                    world,
-                    state,
-                    { organizations: given, installs, published, started: {} },
-                    defer,
-                );
-                await built.home.close();
-
-                // record the state, the keychains and the universe's keys
-                return {
-                    universe: await world.universe.world(),
-                    directory: state,
-                    keychains: built.home.secrets(),
-                    login: built.login.id,
-                    organizations: built.organizations,
-                };
-            },
+            organizations,
+            installs,
+            published,
         };
+    }
+
+    /** Read a home fixture's image in a run, writing the home the first time. */
+    static async image(fixture: HomeFixture, run: TestRun): Promise<SimulationImage> {
+        return await run.store.image(`world/${fixture.name}`, async (directory) => {
+            // open the universe's database in a fresh world, mounted in its images
+            await using simulation = new Simulation({
+                ...testSimulationOptions(),
+                seed: SEED,
+                start: START,
+            });
+            const environment = simulation.environment(FILES_NODE);
+            const storage = await TestDatabase.open(Universe.database, {
+                simulation,
+                mount: UNIVERSE_DATABASE_MOUNT,
+                environment,
+                ...(run.dialect === undefined ? {} : { dialect: run.dialect }),
+            });
+
+            // start the world over it, closed once imaged
+            await using lifetime = new AsyncDisposableStack();
+            const defer: Defer = (cleanup) => {
+                lifetime.defer(cleanup);
+            };
+            const distribution = await TestDistribution.open(environment, run.variables);
+            const world = await TestComputer.#start(distribution, simulation, { storage }, defer);
+
+            // build the owner's home in a state directory of the image
+            const state = join(directory, "home");
+            await environment.files.mkdir(state);
+            const { organizations, installs, published } = fixture;
+            const built = await TestComputer.#build(
+                world,
+                state,
+                { organizations, installs, published, started: {} },
+                defer,
+            );
+            await built.home.close();
+
+            // record the state, the keychains and the universe's keys, then image it once settled
+            const value: HomeWorld = {
+                universe: await world.universe.world(),
+                directory: state,
+                keychains: built.home.secrets(),
+                login: built.login.id,
+                organizations: built.organizations,
+            };
+            simulation.mount(HOME_MOUNT, async () => value);
+            await simulation.idle();
+
+            return await simulation.image(directory);
+        });
     }
 
     /** Start a computer from an image. */
