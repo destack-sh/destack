@@ -683,10 +683,29 @@ export class BunRuntime implements Runtime {
                 PackageFile.isAddon(file.path),
             );
             if (addon !== undefined) {
+                // follow the links back from the addon's build to the first Destack package
                 const { name, version } = reader.manifest.package;
+                const chain: string[] = [];
+                let linked = build;
+                for (;;) {
+                    const target = linked;
+                    const linker = [...loaded].find((each) =>
+                        Object.values(BuildImage.links(image, each)).includes(target),
+                    );
+                    if (linker === undefined) {
+                        break;
+                    }
+                    const { manifest } = await this.#packages.contents(linker);
+                    chain.push(`${manifest.package.name}@${manifest.package.version}`);
+                    if (BuildManifest.isPackage(manifest)) {
+                        break;
+                    }
+                    linked = linker;
+                }
+
                 throw MachineError.of(
                     "RELEASE_INVALID",
-                    `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may`,
+                    `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may, linked through '${chain.join("' <- '")}'`,
                 );
             }
         }

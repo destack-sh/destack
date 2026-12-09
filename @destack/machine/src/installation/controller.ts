@@ -335,10 +335,11 @@ export class InstallationController {
             .snapshot()
             .read(installation.table)
             .findFirst({ where: { id: row.id } });
-        if (deployed?.conditions[DEPLOY_CONDITION]?.reason === "WaitingForBuild") {
+        const condition = deployed?.conditions[DEPLOY_CONDITION];
+        if (condition?.reason === "WaitingForBuild") {
             throw InstallationError.of(
                 "BUILD_UNAVAILABLE",
-                `installation '${row.name}' is unavailable: waits for its build`,
+                `installation '${row.name}' is unavailable: ${condition.message}`,
             );
         }
     }
