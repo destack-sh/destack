@@ -397,13 +397,15 @@ export function firstOnServer<Value>(
         throw new TypeError("a followed value ended without a first value");
     })();
 
-    // refuse it at the render's deadline, by what it reads
+    // refuse it at the render's deadline by what it reads, else stop with the render's reason
     const mount = mounted();
-    const refuse = () =>
-        ViewError.of(
-            "RENDER_UNAVAILABLE",
-            `render of view '${mount.context.view}' is unavailable: its ${read.kind} '${read.name}' is not ready after ${RENDER_DEADLINE} ms`,
-        );
+    const refuse = (): unknown =>
+        ViewError.is(mount.signal.reason, "RENDER_UNAVAILABLE")
+            ? ViewError.of(
+                  "RENDER_UNAVAILABLE",
+                  `render of view '${mount.context.view}' is unavailable: its ${read.kind} '${read.name}' is not ready after ${RENDER_DEADLINE} ms`,
+              )
+            : mount.signal.reason;
 
     return abortable(first, mount.signal, refuse);
 }
@@ -414,13 +416,15 @@ export async function readOnce<Value>(
     view: string,
     signal: AbortSignal,
 ): Promise<Value> {
-    // refuse the render once the deadline passes, the query's trace showing where it waited
+    // refuse the render at its deadline, else stop with the render's reason
     const live = query.subscribe();
-    const refuse = () =>
-        ViewError.of(
-            "RENDER_UNAVAILABLE",
-            `render of view '${view}' is unavailable: its query of '${query.object.name}' is not ready after ${RENDER_DEADLINE} ms`,
-        );
+    const refuse = (): unknown =>
+        ViewError.is(signal.reason, "RENDER_UNAVAILABLE")
+            ? ViewError.of(
+                  "RENDER_UNAVAILABLE",
+                  `render of view '${view}' is unavailable: its query of '${query.object.name}' is not ready after ${RENDER_DEADLINE} ms`,
+              )
+            : signal.reason;
 
     // read the rows once the replica has them, then close the query
     try {

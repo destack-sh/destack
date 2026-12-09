@@ -285,6 +285,38 @@ test("fail at the render deadline", async () => {
     ]);
 });
 
+test("end a render its reader cancels before closing its scopes", async () => {
+    // render cards of a scope whose open waits until the render's lifetime ends
+    const reported = captureReports();
+    const events: string[] = [];
+    const closed = Promise.withResolvers<void>();
+    const response = await renderTasks(
+        Cards,
+        testHost(),
+        async (_scope, signal) =>
+            await abortable(Promise.withResolvers<never>().promise, signal, () => {
+                events.push(`read stopped: ${String(signal.reason)}`);
+
+                return signal.reason;
+            }),
+        new Map(),
+        () => {
+            events.push("closed");
+            closed.resolve();
+        },
+    );
+
+    // read the shell, then cancel and wait until the scopes close
+    const reader = present(response.body, "the page's body").getReader();
+    await reader.read();
+    await reader.cancel("navigated away");
+    await closed.promise;
+
+    // expect both reads of the cards to stop on the reader's reason before the scopes close, and nothing reported
+    const stopped = "read stopped: navigated away";
+    expect([events, reported]).toEqual([[stopped, stopped, "closed"], []]);
+});
+
 test("report waiting queries", async () => {
     // open the scope on a client whose store never answers, so its rows never come
     const reported = captureReports();
@@ -553,6 +585,7 @@ async function renderTasks(
     environment: Environment,
     open: (scope: string, signal: AbortSignal) => Promise<ObjectReplica>,
     clients: ReadonlyMap<string, ObjectReplica> = new Map(),
+    closed: () => void = () => {},
 ): Promise<Response> {
     // declare a view of the component
     const view = defineView(
@@ -567,18 +600,22 @@ async function renderTasks(
 
     // render it under a mount reaching nothing but the given scopes
     const server = await ViewServer.open(view, { actions: [], icons: [] }, environment);
-    const mount = (lifetime: AbortSignal) => ({
-        describe: ViewMount.refuse,
-        context: CONTEXT,
-        signal: lifetime,
-        clients: () => clients,
-        open,
-        packages: new Map(),
-        origin: unreachable,
-        connect: unreachable,
-        host: null,
-        attach: null,
-    });
+    const mount = (lifetime: AbortSignal, opened: AsyncDisposableStack) => {
+        opened.defer(closed);
+
+        return {
+            describe: ViewMount.refuse,
+            context: CONTEXT,
+            signal: lifetime,
+            clients: () => clients,
+            open,
+            packages: new Map(),
+            origin: unreachable,
+            connect: unreachable,
+            host: null,
+            attach: null,
+        };
+    };
 
     return await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),

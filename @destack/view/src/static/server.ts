@@ -1,4 +1,4 @@
-import { abortable, type Environment } from "@destack/environment";
+import { abortable, type Clock, type Environment } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { DeviceRole } from "../browser/request.ts";
@@ -100,7 +100,7 @@ export class ViewServer {
     async respond(
         request: Request,
         head: PageHead,
-        mount: ((lifetime: AbortSignal) => ViewMount) | null,
+        mount: ((lifetime: AbortSignal, opened: AsyncDisposableStack) => ViewMount) | null,
     ): Promise<Response> {
         // answer a static view's endpoint at its path
         const { page } = this;
@@ -143,12 +143,37 @@ export class ViewServer {
             })
             .catch(reportError);
 
-        // start the render's deadline, the mount's lifetime
-        const deadline = this.#deadline();
-        const mounted = mount === null ? null : mount(deadline.signal);
+        // start the render's lifetime, closing what the mount opened once the render ends
+        const lifetime = this.#lifetime();
+        const opened = new AsyncDisposableStack();
+        try {
+            return await this.#stream(request, links, lifetime, opened, mount, instruments, ended);
+        } catch (error) {
+            lifetime.end(error);
+            await opened.disposeAsync();
+            throw error;
+        }
+    }
+
+    /** Stream a page under its mount until the render ends, then close what it opened. */
+    async #stream(
+        request: Request,
+        links: string,
+        lifetime: RenderLifetime,
+        opened: AsyncDisposableStack,
+        mount: ((lifetime: AbortSignal, opened: AsyncDisposableStack) => ViewMount) | null,
+        instruments: TelemetryScope,
+        ended: PromiseWithResolvers<"rendered" | "expired">,
+    ): Promise<Response> {
+        // mount the render's scopes for its lifetime
+        const { page } = this;
+        const { view } = page;
+        const { signal } = lifetime;
+        const rendered = BrowserEnvironment.server(this.environment, request.url);
+        const mounted = mount === null ? null : mount(signal, opened);
 
         // run the render's actions for the mount's person in its space
-        const root = page.root(rendered, deadline.signal);
+        const root = page.root(rendered, signal);
         if (mounted !== null) {
             root.actions.attach(
                 {
@@ -158,7 +183,7 @@ export class ViewServer {
                     installation: mounted.context.installation,
                     person: mounted.context.user,
                 },
-                deadline.signal,
+                signal,
             );
         }
 
@@ -170,6 +195,11 @@ export class ViewServer {
             renderToStream(() => page.render(mounted, root), {
                 // report each render error and send the page a declared one
                 onError: (error: unknown, site) => {
+                    // stop quietly where the page's reader cancelled the render
+                    if (lifetime.state === "cancelled" && error === signal.reason) {
+                        return undefined;
+                    }
+
                     // describe a value that does not serialize, and keep the first error
                     const met = site.handling === "serialize" ? this.#describe(error) : error;
                     failure ??= { error: met };
@@ -203,13 +233,14 @@ export class ViewServer {
         const flushed = Promise.withResolvers<void>();
 
         // report a render that passes its deadline
-        const lifetime = deadline.signal;
         let outcome: "rendered" | "expired" = "rendered";
         const expire = () => {
-            outcome = "expired";
-            globalThis.reportError(lifetime.reason);
+            if (lifetime.state === "expired") {
+                outcome = "expired";
+                globalThis.reportError(signal.reason);
+            }
         };
-        lifetime.addEventListener("abort", expire, { once: true });
+        signal.addEventListener("abort", expire, { once: true });
 
         // stream the chunks into the response
         stream.pipe({
@@ -228,13 +259,16 @@ export class ViewServer {
                 flushed.resolve();
             },
             end: () => {
-                // stop the deadline, close the response, then end the render's span
-                lifetime.removeEventListener("abort", expire);
-                deadline.clear();
+                // end the lifetime, close the response, then end the render's span
+                signal.removeEventListener("abort", expire);
+                lifetime.end(ViewServer.#ended(view));
                 isEnded = true;
                 writable?.end();
                 flushed.resolve();
                 ended.resolve(outcome);
+
+                // close what the render opened once nothing of it runs
+                opened.disposeAsync().catch(reportError);
             },
         });
         await flushed.promise;
@@ -259,7 +293,25 @@ export class ViewServer {
             },
         };
 
-        return await createSSRResponse(linked, event);
+        // end the render's lifetime once the page's reader cancels
+        const response = await createSSRResponse(linked, event);
+        const reader = present(response.body, "the body of a streamed page").getReader();
+        const body = new ReadableStream<Uint8Array>({
+            pull: async (controller) => {
+                const read = await reader.read();
+                if (read.done) {
+                    controller.close();
+                } else {
+                    controller.enqueue(read.value);
+                }
+            },
+            cancel: async (reason) => {
+                lifetime.cancel(reason);
+                await reader.cancel(reason);
+            },
+        });
+
+        return new Response(body, response);
     }
 
     /** Answer a static view's path as its site does: a route's render, a move, or not found. */
@@ -303,26 +355,20 @@ export class ViewServer {
         asked: ClientRequest,
         context: Pick<WorkloadContext, "server" | "ephemeral">,
     ): Promise<Response> {
-        // reach the stores as the visitor until the render ends
+        // render under a mount whose scopes follow the visitor's replicas, reaching the stores as the visitor
         const server = present(context.server, "the server context of the installation with views");
         const ephemeral = present(context.ephemeral, "the memory databases of the view workload");
-        const opened = new AsyncDisposableStack();
-        const remote = server.connectAs(asked.visitor);
-        opened.defer(() => remote.close());
 
-        // render under a mount whose scopes follow the visitor's replicas, closing them once the page streamed
-        try {
-            const answered = await this.respond(
-                new Request(asked.url),
-                { ...asked.head, context: asked.context },
-                (lifetime) => this.#mount(asked, { remote, ephemeral }, opened, lifetime),
-            );
+        return await this.respond(
+            new Request(asked.url),
+            { ...asked.head, context: asked.context },
+            (lifetime, opened) => {
+                const remote = server.connectAs(asked.visitor);
+                opened.defer(() => remote.close());
 
-            return await ViewServer.#closing(answered, opened);
-        } catch (error) {
-            await opened.disposeAsync();
-            throw error;
-        }
+                return this.#mount(asked, { remote, ephemeral }, opened, lifetime);
+            },
+        );
     }
 
     /** Describe a value's failure to serialize for the page by the value's type. */
@@ -399,22 +445,20 @@ export class ViewServer {
         };
     }
 
-    /** Start a render's deadline: a signal aborting at RENDER_DEADLINE, until cleared. */
-    #deadline(): { readonly signal: AbortSignal; readonly clear: () => void } {
-        // abort the render once the deadline passes
-        const { clock } = this.environment;
+    /** Start a render's lifetime, which aborts once RENDER_DEADLINE passes. */
+    #lifetime(): RenderLifetime {
         const { name } = this.page.view;
-        const controller = new AbortController();
-        const timer = clock.setTimeout(() => {
-            controller.abort(
-                ViewError.of(
-                    "RENDER_UNAVAILABLE",
-                    `render of view '${name}' is unavailable: has not ended within ${RENDER_DEADLINE} ms`,
-                ),
-            );
-        }, RENDER_DEADLINE);
+        const expired = ViewError.of(
+            "RENDER_UNAVAILABLE",
+            `render of view '${name}' is unavailable: has not ended within ${RENDER_DEADLINE} ms`,
+        );
 
-        return { signal: controller.signal, clear: () => clock.clearTimeout(timer) };
+        return new RenderLifetime(this.environment.clock, expired);
+    }
+
+    /** The reason a render's lifetime ends once its page streamed. */
+    static #ended(view: View): DOMException {
+        return new DOMException(`render of view '${view.name}' ended`, "AbortError");
     }
 
     /** Open a memory replica of a scope's objects the view opens, until the render's deadline. */
@@ -491,36 +535,49 @@ export class ViewServer {
 
         return `<script type="speculationrules">${JSON.stringify(rules).replaceAll("<", "\\u003c")}</script>`;
     }
+}
 
-    /** Pass a response's body on, closing what its render opened once the body ends or cancels. */
-    static async #closing(response: Response, opened: AsyncDisposableStack): Promise<Response> {
-        // close at once for a response without a body
-        const { body } = response;
-        if (body === null) {
-            await opened.disposeAsync();
+/** A render's lifetime, aborting at its deadline, its end, or its reader's cancel. */
+class RenderLifetime {
+    /** The signal the render's mount, actions and reads stop on. */
+    readonly signal: AbortSignal;
+    /** Whether the render runs, passed its deadline, ended, or its reader cancelled it. */
+    state: "running" | "expired" | "ended" | "cancelled" = "running";
+    /** The controller aborting the signal. */
+    readonly #controller = new AbortController();
+    /** The clock running the deadline. */
+    readonly #clock: Clock;
+    /** The deadline's timer. */
+    readonly #timer: number;
 
-            return response;
+    /** Start a lifetime that expires with a reason once RENDER_DEADLINE passes. */
+    constructor(clock: Clock, expired: Error) {
+        this.signal = this.#controller.signal;
+        this.#clock = clock;
+        this.#timer = clock.setTimeout(() => this.#stop("expired", expired), RENDER_DEADLINE);
+    }
+
+    /** End the lifetime as its render ends or fails. */
+    end(reason: unknown): void {
+        this.#stop("ended", reason);
+    }
+
+    /** End the lifetime as the page's reader cancels it. */
+    cancel(reason: unknown): void {
+        this.#stop("cancelled", reason);
+    }
+
+    /** Stop a running lifetime in a state, aborting its signal with a reason. */
+    #stop(state: "expired" | "ended" | "cancelled", reason: unknown): void {
+        // keep the first stop
+        if (this.state !== "running") {
+            return;
         }
 
-        // read the body through, closing at its end or cancel
-        const reader = body.getReader();
-        const passed = new ReadableStream<Uint8Array>({
-            pull: async (controller) => {
-                const read = await reader.read();
-                if (read.done) {
-                    controller.close();
-                    await opened.disposeAsync();
-                } else {
-                    controller.enqueue(read.value);
-                }
-            },
-            cancel: async (reason) => {
-                await reader.cancel(reason);
-                await opened.disposeAsync();
-            },
-        });
-
-        return new Response(passed, response);
+        // stop the deadline, then abort
+        this.#clock.clearTimeout(this.#timer);
+        this.state = state;
+        this.#controller.abort(reason);
     }
 }
 
