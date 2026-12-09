@@ -1,7 +1,7 @@
 import type { schema } from "@destack/schema";
 import { integer } from "@destack/db";
 import { ObjectError } from "../error/error.ts";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import { defineMethod, type Method } from "../method/method.ts";
 import type {
     MethodProcedure,
@@ -106,7 +106,7 @@ export const Archivable = {
 
     /** Archive or unarchive a call's target, refusing one already in that state. */
     async change(
-        context: MethodContext<{ readonly table: ArchivableTable }, unknown>,
+        context: MethodCall<{ readonly table: ArchivableTable }, unknown>,
         kind: "archive" | "unarchive",
     ) {
         // refuse archiving an archived object, and unarchiving one in use

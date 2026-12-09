@@ -7,7 +7,7 @@ import { schema, type JsonValue } from "@destack/schema";
 import * as sync from "@destack/sync";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import { Failure } from "@destack/error";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 
 /** A JSON object, such as a call's input or a row's columns. */
 const JsonObject = schema.jsonObject();
@@ -91,7 +91,7 @@ export type CallRecord = schema.Infer<typeof callRecord>;
 /** A call as a sandbox runs its hook: its type, method, scope, input, target and caller. */
 export const CallRecord = Object.assign(callRecord, {
     /** Record a call for its isolate. */
-    of(context: MethodContext): CallRecord {
+    of(context: MethodCall): CallRecord {
         // read the call's fields, and the start of a served mutation
         const { object, target, prepared, id, requestId, idempotencyKey, expansion } = context;
         const base = context.started;
@@ -380,7 +380,7 @@ export type SessionRequest = schema.Infer<typeof SessionRequest>;
 /** A method's result as JSON: its object's row, its page of rows, or its value. */
 export const HookResult = {
     /** Write a call's result as JSON. */
-    encode(context: MethodContext, value: unknown): JsonValue {
+    encode(context: MethodCall, value: unknown): JsonValue {
         // write a value as it is
         const { method, object } = context;
         if (method.result === "value") {
@@ -400,7 +400,7 @@ export const HookResult = {
     },
 
     /** Read a call's result from JSON. */
-    decode(context: MethodContext, value: JsonValue): unknown {
+    decode(context: MethodCall, value: JsonValue): unknown {
         // read a value as it is
         const { method, object } = context;
         if (method.result === "value") {

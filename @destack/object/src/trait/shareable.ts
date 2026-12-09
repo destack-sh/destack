@@ -18,8 +18,7 @@ import { t } from "@destack/locale";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
-import { MethodContext } from "../method/context.ts";
-import { Execution, type StoreExecution } from "../method/execution.ts";
+import type { MethodCall } from "../method/call.ts";
 import type { InputObject } from "../method/input.ts";
 import { defineMethod, Method, type MethodKind } from "../method/method.ts";
 import { ListPage, Page } from "../method/page.ts";
@@ -371,7 +370,7 @@ type SharingConfiguration = {
 };
 
 /** The context of a sharing method. */
-type SharingContext = MethodContext<SharingConfiguration>;
+type SharingContext = MethodCall<SharingConfiguration>;
 /** The shareable methods' handlers: sharing an object and paging its relationships. */
 export const Shareable = {
     /** The roles an object is shared through, lowest first. */
@@ -399,8 +398,9 @@ export const Shareable = {
                 { method: "GET", path: "/{id}/relationships" },
                 (schemas) => schemas.target.extend(PageFields),
                 ListPage.schema(Relationship.schema),
-                async (call, { authorization }) => {
+                async (call) => {
                     // page the object's relationships by identifier
+                    const { authorization } = call;
                     const listing = Shareable.sharingPage(call, "relationships");
                     const relationships = await authorization.authorizer.relationships(
                         authorization.snapshot,
@@ -421,20 +421,18 @@ export const Shareable = {
                 { method: "POST", path: "/{id}/relationships" },
                 (schemas) => schemas.target.extend({ ...schemas.replay, ...GrantFields }),
                 Relationship.schema,
-                async (call, execution) => {
+                async (call) => {
                     // grant only on an object outside the trash
-                    await ObjectPolicy.requireObject(
-                        call.reference(),
-                        { deleted: "exclude" },
-                        execution,
-                    );
+                    await ObjectPolicy.requireObject(call, call.reference(), {
+                        deleted: "exclude",
+                    });
 
                     return Relationship.grant(
                         {
                             ...Shareable.readGrant(call.input),
                             object: call.reference(),
                         },
-                        execution.authorization,
+                        call.authorization,
                     );
                 },
                 (step) => {
@@ -457,17 +455,15 @@ export const Shareable = {
                 { method: "DELETE", path: "/{id}/relationships/{relationshipId}" },
                 (schemas) => schemas.target.extend({ ...schemas.replay, ...RelationshipFields }),
                 Empty,
-                async (call, execution) => {
+                async (call) => {
                     // revoke on any object that exists, in the trash too
-                    await ObjectPolicy.requireObject(
-                        call.reference(),
-                        { deleted: "include" },
-                        execution,
-                    );
+                    await ObjectPolicy.requireObject(call, call.reference(), {
+                        deleted: "include",
+                    });
                     await Relationship.revoke(
                         call.reference(),
                         schema.object(RelationshipFields).parse(call.input).relationshipId,
-                        execution.authorization,
+                        call.authorization,
                     );
 
                     return {};
@@ -486,8 +482,7 @@ export const Shareable = {
                     input: schemas.target.extend(ExplainFields),
                     output: Explanation,
                 }),
-                handler: (context, execution) =>
-                    Shareable.explain(context, Execution.store(execution, context)),
+                handler: (context) => Shareable.explain(context),
             }),
         };
     },
@@ -499,7 +494,7 @@ export const Shareable = {
         route: Route,
         input: (schema: ObjectSchema) => InputObject,
         output: MethodProcedure["output"],
-        handler: (context: SharingContext, execution: StoreExecution) => Promise<unknown>,
+        handler: (context: SharingContext) => Promise<unknown>,
         inverse?: (step: Step) => readonly sync.Call[] | undefined,
     ): Method {
         return defineMethod<SharingConfiguration>({
@@ -510,17 +505,15 @@ export const Shareable = {
             result: "value",
             isPredicted: false,
             procedure: (_name, schemas) => ({ route, input: input(schemas), output }),
-            handler: (context, execution) => handler(context, Execution.store(execution, context)),
+            handler,
             ...(inverse === undefined ? {} : { inverse }),
         });
     },
 
     /** Explain a subject's permission on an object. */
-    async explain(
-        context: SharingContext,
-        { authorization }: StoreExecution,
-    ): Promise<Explanation> {
+    async explain(context: SharingContext): Promise<Explanation> {
         // resolve access in the governing scope
+        const { authorization } = context;
         const { authorizer, snapshot } = authorization;
         const { permission: asked, subject } = schema.object(ExplainFields).parse(context.input);
         const object = context.object;

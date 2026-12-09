@@ -14,7 +14,7 @@ import {
 import { JsonValue, present, schema } from "@destack/schema";
 import type { ServerContext, WorkloadImplementation } from "../workload/workload.ts";
 import { Subject } from "@destack/sync";
-import { MethodContext } from "../method/context.ts";
+import { MethodCall } from "../method/call.ts";
 import type { Session } from "../method/reader.ts";
 import { ObjectType } from "../object/object.ts";
 import {
@@ -92,7 +92,7 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
             }
             // change rows, the wrapped behaviour run at the store
             else if (hook.phase === "handle" && code?.handle !== undefined) {
-                const next = async (changed: MethodContext = call) =>
+                const next = async (changed: MethodCall = call) =>
                     HookResult.decode(
                         call,
                         await this.#request(mutation, { kind: "next", input: changed.input }),
@@ -110,7 +110,7 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
     }
 
     /** Rebuild a recorded call in the isolate, its calls and reads sent to the store. */
-    #call(record: CallRecord, mutation: string): MethodContext {
+    #call(record: CallRecord, mutation: string): MethodCall {
         // find the type and its method
         const object = ObjectType.find(this.types, record);
         if (object === undefined) {
@@ -121,7 +121,7 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
         const method = object.method(record.method);
 
         // rebuild the call, reading and running further calls in the mutation's session
-        const context: MethodContext = new MethodContext({
+        const context: MethodCall = new MethodCall({
             object,
             name: record.method,
             method,

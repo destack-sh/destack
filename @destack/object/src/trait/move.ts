@@ -4,8 +4,7 @@ import { type JsonObject, schema } from "@destack/schema";
 import type * as sync from "@destack/sync";
 import { ObjectReference } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
-import type { MethodContext } from "../method/context.ts";
-import type { Execution } from "../method/execution.ts";
+import type { MethodCall } from "../method/call.ts";
 import { defineMethod, Method } from "../method/method.ts";
 import {
     type DestinationFields,
@@ -172,19 +171,19 @@ export const Move = {
             },
             inverse: (step) => Move.back(step, movement),
             compose: (previous, next) => Move.compose(previous, next),
-            async execute(context, execution) {
+            async execute(context) {
                 // refuse a field the caller may not write, and a parent that cannot receive the object
                 const input: JsonObject = context.input;
                 const written = Object.keys(Move.written(input, movement));
-                execution.store.record.requireUnmanagedFields(context, execution, written);
-                if (!execution.isPredicted) {
-                    await execution.authorization.requireWritable(context, context.id, execution);
+                context.requireUnmanagedFields(written);
+                if (!context.isPredicted) {
+                    await context.authorization.requireWritable(context, context.id);
                 }
                 if (nesting !== undefined && Move.takesParent(input)) {
-                    await Move.requireDestination(context, execution, nesting);
+                    await Move.requireDestination(context, nesting);
                 }
 
-                return Method.handle(this, context, execution);
+                return Method.handle(this, context);
             },
         });
     },
@@ -210,7 +209,7 @@ export const Move = {
 
     /** Place a moved object where its input says: at a position, after a sibling, first or last. */
     async place(
-        context: MethodContext<{ readonly table: Table }, unknown>,
+        context: MethodCall<{ readonly table: Table }, unknown>,
         changes: Readonly<Record<string, unknown>>,
     ): Promise<string> {
         // take an exact position as given
@@ -270,11 +269,7 @@ export const Move = {
     },
 
     /** Require a valid parent to move an object under. */
-    async requireDestination(
-        context: MethodContext,
-        execution: Execution,
-        nesting: NestedDefinition,
-    ): Promise<void> {
+    async requireDestination(context: MethodCall, nesting: NestedDefinition): Promise<void> {
         // require a parent unless optional
         const { object } = context;
         const parent = context.parent();
@@ -284,15 +279,15 @@ export const Move = {
 
         // require a receiving parent outside the subtree
         if (parent !== undefined) {
-            if (!execution.isPredicted) {
-                await execution.store.record.requireReceiving(context, execution, parent);
+            if (!context.isPredicted) {
+                await context.requireReceiving(parent);
             }
             await Move.requireOutside(context, parent.id);
         }
     },
 
     /** Refuse moving a node of a tree into its subtree. */
-    async requireOutside(context: MethodContext, parentId: string): Promise<void> {
+    async requireOutside(context: MethodCall, parentId: string): Promise<void> {
         // walk only trees of the object's type
         if (!context.object.tree) {
             return;

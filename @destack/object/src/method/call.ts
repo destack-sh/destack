@@ -5,17 +5,23 @@ import {
     AccessContext,
     Caller,
     type Permission,
-    type PermissionReference,
+    PermissionReference,
     principal,
     Grant,
     type Creation,
     type Decision,
-    type Manager,
+    Manager,
+    isPrincipal,
 } from "@destack/access";
 import type { Authorizer } from "@destack/access/authorizer";
 import {
     and,
     Condition,
+    DatabaseError,
+    type JsonCondition,
+    type OpenCondition,
+    type ColumnValue,
+    type TableDefinition,
     eq,
     Expression,
     Key,
@@ -30,7 +36,7 @@ import {
     type SelectRecord,
     sql,
 } from "@destack/db";
-import { type Snapshot, Transaction } from "@destack/db/database";
+import { type RowChange, type Snapshot, Transaction } from "@destack/db/database";
 import type { Audience } from "@destack/sync/dataflow";
 import type { EventKeyFields, EventKind } from "@destack/event";
 import type { BranchEntry } from "../branch/entry.ts";
@@ -40,6 +46,9 @@ import type { ObjectCollection, ObjectClient } from "../client/collection.ts";
 import {
     type Duration,
     found,
+    canonicalize,
+    nth,
+    zip,
     Identifier,
     present,
     schema,
@@ -58,7 +67,7 @@ import * as sync from "@destack/sync";
 import type { ObjectOf, ObjectType } from "../object/object.ts";
 import type { ManagedTable } from "../trait/record.ts";
 import { type ControlledRecord, Report } from "../object/status.ts";
-import type { OptionOf, Method, MethodConfiguration } from "./method.ts";
+import type { OptionOf, MethodConfiguration } from "./method.ts";
 import { CallSite } from "./site.ts";
 import type { MethodKind } from "./kind.ts";
 import type { ServerContext } from "../workload/workload.ts";
@@ -69,14 +78,31 @@ import type { ParentValue } from "./procedure.ts";
 import type { Session } from "./reader.ts";
 import type { Shape } from "../replica/shape.ts";
 import { EventView } from "../query/event.ts";
-import { Execution, type StoreExecution } from "./execution.ts";
+import type { Execution } from "./execution.ts";
+import type { Authorization } from "../server/authorization.ts";
 import { BranchWrite } from "../branch/write.ts";
 import { Numbered } from "../trait/numbered.ts";
 import { Replay } from "../audit/replay.ts";
-import type { TextSpan } from "../sequence/index.ts";
+import { TextSpan } from "../sequence/index.ts";
+import type { Access, Reader } from "@destack/access/authorizer";
+import { CallError } from "../error/index.ts";
+import { Chunk } from "../text/chunk.ts";
+import { Method, type MethodConflict } from "./method.ts";
+import { Step } from "./step.ts";
+import { EventLog } from "../query/event.ts";
+import { Transitions } from "../trait/transition.ts";
+import { Orderable } from "../trait/orderable.ts";
+import { Property } from "../property/property.ts";
+import { ObjectRecord, BatchItem, MATCH, UPDATED_ITEM } from "./record.ts";
 
 /** The values of a draw: the integers a double represents exactly, 2^53. */
 const RANDOM_RANGE = 2 ** 53;
+
+/** The spans a creation gives a text field, none for an empty text. */
+const STARTING_SPANS = schema.array(TextSpan);
+
+/** The scope and identifier of a removed object's row. */
+const REMOVED = schema.looseObject({ scope: schema.string(), id: schema.string() });
 
 /** The bits a draw drops from a 64-bit word leaving 53. */
 const RANDOM_SHIFT = 11n;
@@ -103,8 +129,8 @@ export const RecordedRow = Object.assign(
 /** A controlled target's generation, stored by its trait beside the record columns. */
 const GENERATION = schema.number().int();
 
-/** The context of one method call, served or predicted, typed by its method's declaration. */
-export class MethodContext<
+/** One call of a method, served or predicted, typed by its method's declaration. */
+export class MethodCall<
     Configuration extends MethodConfiguration = MethodConfiguration,
     Prepared = PreparedOf<Configuration>,
     Id extends string | undefined = IdOf<Configuration>,
@@ -149,10 +175,10 @@ export class MethodContext<
     /** The calls the method's expansion ran before it in its mutation. */
     readonly expansion?: readonly BranchEntry[];
     /** The fields the call was made of, which replicates change. */
-    readonly #fields: MethodContextOptions<Configuration, Prepared, Id, Target>;
+    readonly #fields: MethodCallOptions<Configuration, Prepared, Id, Target>;
 
     /** Store one call's fields. */
-    constructor(fields: MethodContextOptions<Configuration, Prepared, Id, Target>) {
+    constructor(fields: MethodCallOptions<Configuration, Prepared, Id, Target>) {
         // refuse a mutation by a caller no one tells apart from other callers
         if (fields.method.mutates && !Caller.isIdentified(fields.caller)) {
             throw ObjectError.of(
@@ -239,7 +265,7 @@ export class MethodContext<
             results.push(await this.#run(caller, entry, true, site));
         }
 
-        return MethodContext.results([...this.objects, ...this.replicas], calls, results);
+        return MethodCall.results([...this.objects, ...this.replicas], calls, results);
     }
 
     /** Run an action's call on resolved inputs in this call's transaction as a caller. */
@@ -299,14 +325,14 @@ export class MethodContext<
         return Number(bits) / RANDOM_RANGE;
     }
 
-    /** The store running the call with its transaction, refusing a prediction or a hook. */
-    get execution(): StoreExecution {
+    /** The authorization of the call's caller at the home, refusing a prediction or a hook. */
+    get authorization(): Authorization {
         const location = this.#location;
         if (location.kind !== "store" || location.isPredicted) {
             throw new TypeError(`'${this.object.name}.${this.name}' can only run at its home`);
         }
 
-        return location;
+        return location.authorization;
     }
 
     /** Take the position of the transaction's next derived identifier, refusing a prediction. */
@@ -351,7 +377,7 @@ export class MethodContext<
 
     /** Read through a method in this call's transaction as a caller. */
     async query<Result>(caller: AccessContext, call: sync.Call<Result>): Promise<Result> {
-        const [result] = MethodContext.results(
+        const [result] = MethodCall.results(
             [...this.objects, ...this.replicas],
             [call],
             [await this.#run(caller, call, false, this.#site())],
@@ -434,29 +460,27 @@ export class MethodContext<
 
     /** Copy the call with some fields changed, with its types. */
     with(
-        changes: Partial<MethodContextOptions<Configuration, Prepared, Id, Target>>,
-    ): MethodContext<Configuration, Prepared, Id, Target> {
-        return new MethodContext({ ...this.#fields, ...changes });
+        changes: Partial<MethodCallOptions<Configuration, Prepared, Id, Target>>,
+    ): MethodCall<Configuration, Prepared, Id, Target> {
+        return new MethodCall({ ...this.#fields, ...changes });
     }
 
     /** Read the context as creating or acting on the object under an identifier. */
-    identify(id: string): MethodContext<Configuration, Prepared, string, Target> {
-        return new MethodContext({ ...this.#fields, id });
+    identify(id: string): MethodCall<Configuration, Prepared, string, Target> {
+        return new MethodCall({ ...this.#fields, id });
     }
 
     /** Read the context as acting on one loaded target, as its record. */
     at(
         target: SelectRecord<TableOf<Configuration>>,
-    ): MethodContext<Configuration, Prepared, string, SelectRecord<TableOf<Configuration>>> {
-        return new MethodContext({ ...this.#fields, id: RecordedRow.parse(target).id, target });
+    ): MethodCall<Configuration, Prepared, string, SelectRecord<TableOf<Configuration>>> {
+        return new MethodCall({ ...this.#fields, id: RecordedRow.parse(target).id, target });
     }
 
-    /** The store executing the call, refusing a sandbox's, whose writes go through its session. */
-    get #store(): Execution {
+    /** The store executing the call at its home or predicting it, refusing a sandbox's call. */
+    get execution(): Execution {
         if (this.#location.kind !== "store") {
-            throw new TypeError(
-                `'${this.object.name}.${this.name}' writes its target only in its store`,
-            );
+            throw new TypeError(`'${this.object.name}.${this.name}' executes only in its store`);
         }
 
         return this.#location;
@@ -465,6 +489,132 @@ export class MethodContext<
     /** Whether the store predicts the call, recording its writes in its outbox for its home. */
     get isPredicted(): boolean {
         return this.#location.kind === "store" && this.#location.isPredicted;
+    }
+
+    /** The transaction of the call's writes, at the home or in a prediction. */
+    get transaction(): Transaction {
+        return this.execution.transaction;
+    }
+
+    /** The snapshot the call reads: the view it asks for, else its transaction's. */
+    get snapshot(): Snapshot {
+        const location = this.execution;
+
+        return location.view ?? location.transaction.view();
+    }
+
+    /** Write rows through the call's transaction, clearing removed access at the home. */
+    async write(...changes: readonly RowChange[]): Promise<void> {
+        // keep each row's references within their shared fields
+        const location = this.execution;
+        const { transaction } = location;
+        const constrained = await Promise.all(
+            changes.map(async (change) => {
+                const type = this.objects.find((object) => object.table === change.table);
+
+                return type === undefined
+                    ? change
+                    : type.constrain(
+                          change,
+                          transaction.view(),
+                          location.isPredicted ? "keep" : "refuse",
+                      );
+            }),
+        );
+
+        // write a prediction as it is, leaving reference checks and removed access to the home
+        if (location.isPredicted) {
+            await transaction.write(...constrained);
+
+            return;
+        }
+
+        // require the objects the changes refer to anew in the store's space to exist
+        const targets = constrained.flatMap(
+            (change) =>
+                this.objects.find((object) => object.table === change.table)?.targets(change) ?? [],
+        );
+        await MethodCall.#requireTargets(
+            targets,
+            this.objects,
+            location.store.space,
+            transaction.view(),
+        );
+        await transaction.write(...constrained);
+
+        // clear the access of removed scopes and principals
+        const { authorization } = location;
+        for (const change of constrained) {
+            const type = this.objects.find((object) => object.table === change.table);
+
+            // delete a removed scope's access and a removed principal's standing
+            if (type !== undefined && change.before !== null && change.after === null) {
+                const { scope, id } = REMOVED.parse(change.before);
+                const removed = type.reference(scope, id);
+                if (type.policy.definition.scope === true) {
+                    await authorization.remove(removed);
+                }
+                if (type.represents !== undefined) {
+                    await authorization.authorizer.cascade(transaction, removed);
+                }
+            }
+        }
+    }
+
+    /** Require the objects references point at in a space to exist, as a foreign key does. */
+    static async #requireTargets(
+        targets: readonly ObjectReference[],
+        objects: readonly ObjectType[],
+        space: string | undefined,
+        view: Pick<Snapshot, "read">,
+    ): Promise<void> {
+        // keep the targets in the space, whose scopes chain to it
+        const chains = await sync.Scope.chains(
+            view,
+            targets.map(({ scope }) => scope),
+        );
+        const inSpace = targets.filter(
+            ({ scope }) =>
+                scope === space || found(chains, scope).some(({ object }) => object.id === space),
+        );
+
+        // refuse a target of a type the store lacks, or a stored target its table lacks
+        for (const target of inSpace) {
+            const type = objects.find((object) => object.policy.is(target));
+            const isMissing =
+                type === undefined ||
+                (type.storage === "durable" &&
+                    (await view.read(type.table).findFirst({ where: { id: target.id } })) ===
+                        undefined);
+            if (isMissing) {
+                throw ObjectError.of(
+                    "REFERENCE_NOT_FOUND",
+                    `${target.type} '${target.id}' not found`,
+                );
+            }
+        }
+    }
+
+    /** Keep the rows the caller holds the method's permission on, every row in a prediction. */
+    async #permitted<Recorded extends Row>(
+        records: readonly Recorded[],
+    ): Promise<readonly Recorded[]> {
+        // keep every record in a prediction
+        if (this.isPredicted) {
+            return records;
+        }
+
+        // check the records as their rows store them, and keep the permitted ones
+        const table = this.object.table[TABLE];
+        const rows = records.map((record) => table.row(record));
+        const { rows: kept } = await this.authorization.filter(
+            this.object,
+            this.permission(),
+            rows,
+        );
+        const ids = new Set(kept.map((row) => row["id"]));
+
+        return records.filter((record) => ids.has(record["id"]));
     }
 
     /** Find a type the call's store serves, replicates or follows, refusing a sandbox's call. */
@@ -500,10 +650,10 @@ export class MethodContext<
 
             return location.kind === "sandbox"
                 ? location.session.read(source)
-                : Execution.snapshot(location).read(source);
+                : this.snapshot.read(source);
         }
         // read several object types with their relations as clients do, by key
-        else if (MethodContext.#isKeyed(source)) {
+        else if (MethodCall.#isKeyed(source)) {
             return ViewSource.collections(
                 source,
                 this.relations,
@@ -594,7 +744,7 @@ export class MethodContext<
             );
         }
 
-        return Execution.manager(location);
+        return location.isPredicted ? null : location.authorization.manager;
     }
 
     /** List a page of the subjects of a type with a permission on an object. */
@@ -612,7 +762,7 @@ export class MethodContext<
             const { authorizer } = location.authorization;
 
             return authorizer.subjects(
-                Execution.snapshot(location),
+                this.snapshot,
                 permission,
                 target,
                 options.type,
@@ -672,7 +822,7 @@ export class MethodContext<
             for (const { author, actors, ...entry } of calls) {
                 const chain = { subject: author, actors };
                 const caller = await Grant.chain(transaction.view(), chain, this.now);
-                await MethodContext.#attempt(transaction, () =>
+                await MethodCall.#attempt(transaction, () =>
                     this.#run(AccessContext.of(caller, this.now), entry, true, CallSite.client),
                 );
             }
@@ -802,7 +952,7 @@ export class MethodContext<
     }
 
     /** Reference the object the call acts on, in the call's scope. */
-    reference(this: MethodContext<Configuration, Prepared, string, Target>): ObjectReference {
+    reference(this: MethodCall<Configuration, Prepared, string, Target>): ObjectReference {
         return this.object.reference(this.scope, this.id);
     }
 
@@ -870,7 +1020,7 @@ export class MethodContext<
 
         // create as the type's create method, from the record given
         const input = JsonValue.object(values);
-        const creating = new MethodContext<MethodConfiguration, unknown, undefined, undefined>({
+        const creating = new MethodCall<MethodConfiguration, unknown, undefined, undefined>({
             ...this.#fields,
             object: type,
             name: "create",
@@ -881,34 +1031,30 @@ export class MethodContext<
         });
 
         // require the receiving parent and the creation, then write the row and record its access
-        await location.store.record.authorizeCreate(creating, location);
-        const { row } = await location.store.record.insertAuthorized(
-            creating,
-            location,
-            (created) => location.store.record.createObject(created, location),
-        );
+        await creating.authorizeCreate();
+        const { row } = await creating.insertAuthorized((created) => created.createObject());
 
         return Table.complete(type.table, Row.parse(row));
     }
 
     /** Update the target's desired state at its revision, advancing a controlled generation. */
     async update<Recorded extends Table>(
-        this: MethodContext<{ readonly table: Recorded }, unknown>,
+        this: MethodCall<{ readonly table: Recorded }, unknown>,
         changes: Readonly<Partial<InsertRecord<Recorded>>>,
     ): Promise<SelectRecord<Recorded>> {
         // number a target at the method issuing its number, or anew once moved
         const numbered =
             this.object.numbering === undefined
                 ? {}
-                : await Numbered.changed(this.object, this.target, changes, this, this.#location);
-        const row = await this.#write(this.revised({ ...changes, ...numbered }));
+                : await Numbered.changed(this.object, this.target, changes, this);
+        const row = await this.#patch(this.revised({ ...changes, ...numbered }));
         const location = this.#location;
         if (
             numbered["number"] !== undefined &&
             location.kind === "store" &&
             !location.isPredicted
         ) {
-            await Numbered.raise(this.object, row, this, location);
+            await Numbered.raise(this.object, row, this);
         }
 
         return this.#record(row);
@@ -916,7 +1062,7 @@ export class MethodContext<
 
     /** Read a written record as callers see it, complete. */
     #record<Recorded extends Table>(
-        this: MethodContext<{ readonly table: Recorded }, unknown>,
+        this: MethodCall<{ readonly table: Recorded }, unknown>,
         written: Row,
     ): SelectRecord<Recorded> {
         return Table.complete(this.object.table, written);
@@ -924,7 +1070,7 @@ export class MethodContext<
 
     /** Stamp changes with the next revision, time and author, advancing a controlled generation. */
     revised(
-        this: MethodContext<{ readonly table: Table }, unknown>,
+        this: MethodCall<{ readonly table: Table }, unknown>,
         changes: Readonly<Record<string, unknown>>,
     ): Row {
         // advance the generation of a controlled target
@@ -938,7 +1084,7 @@ export class MethodContext<
 
     /** Stamp changes with the target's next revision, the call's time and its author. */
     #stamped(
-        this: MethodContext<{ readonly table: Table }, unknown>,
+        this: MethodCall<{ readonly table: Table }, unknown>,
         changes: Readonly<Record<string, unknown>>,
     ): Row {
         // stamp the next revision, and the time and author where the table records them
@@ -966,33 +1112,25 @@ export class MethodContext<
 
     /** Update the target's observed state at the loaded revision and generation. */
     async updateStatus<Recorded extends Table>(
-        this: MethodContext<{ readonly table: Recorded }, unknown>,
+        this: MethodCall<{ readonly table: Recorded }, unknown>,
         changes: Readonly<Partial<InsertRecord<Recorded>>>,
     ): Promise<SelectRecord<Recorded>> {
-        return this.#record(await this.#write(this.#stamped(changes)));
+        return this.#record(await this.#patch(this.#stamped(changes)));
     }
 
     /** Delete the target at the loaded revision. */
-    async remove(this: MethodContext<{ readonly table: Table }, unknown>): Promise<void> {
+    async remove(this: MethodCall<{ readonly table: Table }, unknown>): Promise<void> {
         // remove the loaded target through the mutation, whose commit refuses a target changed since
         const table: Table = this.object.table;
-        const location = this.#store;
-        await Execution.write(location, this, {
-            table,
-            before: await this.#current(location.transaction),
-            after: null,
-        });
+        await this.write({ table, before: await this.#current(), after: null });
     }
 
     /** Read the target's row after the call's writes, refusing a target removed since. */
-    async #current(
-        this: MethodContext<{ readonly table: Table }, unknown>,
-        transaction: Transaction,
-    ): Promise<Row> {
+    async #current(this: MethodCall<{ readonly table: Table }, unknown>): Promise<Row> {
         // refuse a target the transaction removed
         const { id } = RecordedRow.parse(this.target);
         const table: Table = this.object.table;
-        const row = await transaction.read(table).findFirst({ where: { id } });
+        const row = await this.transaction.read(table).findFirst({ where: { id } });
         if (row === undefined) {
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
@@ -1004,17 +1142,13 @@ export class MethodContext<
     }
 
     /** Write stamped changes to the target at the loaded revision. */
-    async #write(
-        this: MethodContext<{ readonly table: Table }, unknown>,
-        stamped: Row,
-    ): Promise<Row> {
+    async #patch(this: MethodCall<{ readonly table: Table }, unknown>, stamped: Row): Promise<Row> {
         // write the changes over the target as the transaction has it, whose commit refuses a target changed since
         const table: Table = this.object.table;
         const target = RecordedRow.parse(this.target);
-        const location = this.#store;
-        const { transaction } = location;
-        const current = await this.#current(transaction);
-        await Execution.write(location, this, {
+        const { transaction } = this;
+        const current = await this.#current();
+        await this.write({
             table,
             before: current,
             after: Row.parse({ ...current, ...stamped }),
@@ -1097,7 +1231,7 @@ export class MethodContext<
     }
 
     /** Report whether stacks can declare the call's records, typing its target. */
-    isDeclarable(): this is MethodContext<
+    isDeclarable(): this is MethodCall<
         MethodConfiguration & { readonly table: ManagedTable },
         Prepared,
         Id,
@@ -1157,16 +1291,972 @@ export class MethodContext<
 
         return undefined;
     }
+
+    /** Require the receiving parent and the create permission, over grants read once. */
+    async authorizeCreate(this: MethodCall, grants?: Reader): Promise<void> {
+        // require the receiving parent and the creation
+        const reader = grants ?? (await this.authorization.reader(this.scope));
+        const parent = this.object.parent && this.parent();
+        if (parent) {
+            await this.requireReceiving(parent, reader);
+        }
+        await this.#requireCreatable(reader);
+    }
+
+    /** Require the add permission on a created object's parent. */
+    async requireReceiving(
+        this: MethodCall,
+        parent: ObjectReference,
+        reader?: Reader,
+    ): Promise<void> {
+        // require a nested object, and an attachment host type
+        const declared = this.object.parent;
+        if (declared === undefined) {
+            throw new TypeError(`object ${this.object.name} is not nested in any parent`);
+        }
+        const { authorization } = this;
+        const authorizer = authorization.authorizer;
+        if (declared.object === "any") {
+            const hosts = authorizer.schema.relation(this.object.policy, "parent").subjects;
+            if (
+                !hosts.some(
+                    (host) => host.packageId === parent.packageId && host.type === parent.type,
+                )
+            ) {
+                throw ObjectError.of(
+                    "PARENT_TYPE_INVALID",
+                    `parent ${parent.type} is invalid: cannot have '${this.object.plural}'`,
+                );
+            }
+
+            // require each narrowed field to refer to a type the host takes
+            const host = present(
+                this.objects.find((object) => object.policy.is(parent)),
+                `the type of parent ${parent.type}`,
+            );
+            const attachment = present(
+                host.attachments.find(({ object }) => object.same(this.object)),
+                `the attachment of '${this.object.name}' on ${parent.type}`,
+            );
+            for (const name of Object.keys(attachment.types)) {
+                const reference = this.referenced(name);
+                const types = present(host.narrowed(this.object, name), `the types at '${name}'`);
+                if (reference !== undefined && !types.some((type) => type.policy.is(reference))) {
+                    throw ObjectError.of(
+                        "REFERENCE_INVALID",
+                        `'${name}' ${reference.type} is invalid: ${parent.type} takes '${types.map((type) => type.name).join(", ")}'`,
+                    );
+                }
+            }
+        }
+
+        // require adding under the parent by the subject's own rights, hiding a parent it cannot read
+        const implied = authorization.subject();
+        const add = authorizer.schema.policy(parent).permission(declared.add);
+        if (!(await implied.check(add, parent, reader)).isAllowed) {
+            const host =
+                declared.object === "any"
+                    ? this.objects.find((object) => object.policy.is(parent))
+                    : declared.object;
+            const reading = host?.reading;
+            if (reading === undefined || !(await implied.check(reading, parent)).isAllowed) {
+                throw CallError.http("NOT_FOUND", {
+                    message: `${parent.type} '${parent.id}' not found`,
+                });
+            }
+            await implied.require(add, parent);
+        }
+
+        // require the permitted parent ready for children
+        await this.requireParentReady(parent.id);
+    }
+
+    /** Require each item's receiving parent and create permission, reading the grants once. */
+    async authorizeItems(this: MethodCall): Promise<void> {
+        const reader = await this.authorization.reader(this.scope);
+        await this.#eachItem((item) => item.authorizeCreate(reader));
+    }
+
+    /** Insert a created object under an unused identifier and require guarded writes. */
+    async insertAuthorized(
+        this: MethodCall,
+        insert: (created: MethodCall<MethodConfiguration, unknown, string>) => Promise<unknown>,
+    ): Promise<{ readonly id: string; readonly row: unknown }> {
+        // insert, then require the created object writable and each transition it started through
+        const { id, created, row } = await this.#insertCreated(insert);
+        await this.authorization.requireWritable(created, id);
+        await Transitions.requireStarts(created.identify(id));
+
+        return { id, row };
+    }
+
+    /** Create one object per item as a separate creation does, returning their identifiers. */
+    async createItems(this: MethodCall): Promise<{ ids: string[] }> {
+        // append an events type's items to the event log at the home
+        const { object } = this;
+        if (object.storage === "events" && !this.isPredicted) {
+            const rows = await this.#eachItem(async (item) =>
+                Table.complete(object.table, await item.createdValues()),
+            );
+            await EventLog.append(this, rows);
+
+            return { ids: rows.map((row) => schema.string().parse(row["id"])) };
+        }
+
+        // create independent items in one write at the home and require each to be writable
+        const isSequential = object.ordering !== undefined || object.numbering !== undefined;
+        if (!isSequential && !this.isPredicted) {
+            const ids = await this.#createTogether();
+            await this.#eachItem(async (item, itemIndex) => {
+                const id = nth(ids, itemIndex);
+                await this.authorization.requireWritable(item, id);
+                await Transitions.requireStarts(item.identify(id));
+            });
+
+            return { ids };
+        }
+
+        // create one item at a time otherwise
+        const ids = await this.#eachItem(async (item) => {
+            // insert a prediction under the identifier its call carries, whose home records the access
+            if (this.isPredicted) {
+                const id = present(item.id, `the identifier of a predicted ${item.object.name}`);
+                await item.identify(id).createObject();
+
+                return id;
+            }
+            // insert under an unused identifier and record its access at the home
+            else {
+                const { id } = await item.insertAuthorized((created) => created.createObject());
+
+                return id;
+            }
+        });
+
+        return { ids };
+    }
+
+    /** Insert every item's row in one write, reporting the item a duplicate or creation refuses. */
+    async #createTogether(this: MethodCall): Promise<string[]> {
+        // build each item's row under an unused identifier
+        const created = await this.#eachItem(async (item) => {
+            const id = await item.#createdId();
+            const row = Table.complete(this.object.table, await item.with({ id }).createdValues());
+
+            return { item: item.with({ id }), id, row };
+        });
+
+        // write the rows and record each creation's access within one savepoint
+        const table = this.object.table;
+        try {
+            await this.transaction.savepoint(async () => {
+                await this.write(
+                    ...created.map(({ row }) => ({ table, before: null, after: row })),
+                );
+                for (const [itemIndex, { item, id }] of created.entries()) {
+                    await item.#recordCreation(id).catch((error: unknown) => {
+                        throw ObjectRecord.itemFailure(this.object, itemIndex, error);
+                    });
+                    await item.#startTexts(id);
+                }
+            });
+        } catch (error) {
+            // report the first item duplicating a stored row or an earlier item, as the caller sees it
+            const itemIndex = DatabaseError.is(error, "ROW_EXISTS")
+                ? await this.#duplicateIndex(created, error)
+                : undefined;
+            const failing = itemIndex === undefined ? undefined : created[itemIndex];
+            if (itemIndex === undefined || failing === undefined) {
+                throw error;
+            }
+            await failing.item.#requireCreatable();
+            throw ObjectRecord.itemFailure(this.object, itemIndex, error);
+        }
+
+        return created.map(({ id }) => id);
+    }
+
+    /** Find the first created row repeating a stored or an earlier row's duplicate key. */
+    async #duplicateIndex(
+        this: MethodCall,
+        created: readonly { readonly row: Row }[],
+        error: unknown,
+    ): Promise<number | undefined> {
+        // read each row's value of the duplicate key's columns, by field
+        const violated = DatabaseError.is(error, "ROW_EXISTS") ? error.data : null;
+        const keyFields = present(violated, "the duplicate's unique key").columns;
+        const keys = created.map(({ row }) =>
+            Object.fromEntries(keyFields.map((field) => [field, row[field]])),
+        );
+
+        // pass a key of structured values, which no equality condition reads
+        const matched = keys.map((key) => MATCH.safeParse(key));
+        if (matched.some((entry) => !entry.success)) {
+            return undefined;
+        }
+
+        // find the first row repeating a stored or an earlier key
+        const conditions = matched.flatMap((entry) =>
+            entry.success ? [Condition.equal(entry.data)] : [],
+        );
+        const stored = await this.transaction
+            .read(this.object.table)
+            .findMany({ where: { OR: conditions } });
+        const taken = new Set(
+            stored.map((match) => {
+                const row: Row = match;
+
+                return canonicalize(keyFields.map((field) => row[field]));
+            }),
+        );
+        const itemIndex = keys.findIndex((key) => {
+            // take a key seen before, and remember this one
+            const value = canonicalize(keyFields.map((field) => key[field]));
+            const isTaken = taken.has(value);
+            taken.add(value);
+
+            return isTaken;
+        });
+
+        return itemIndex < 0 ? undefined : itemIndex;
+    }
+
+    /** Run a call per item of a bulk creation in order, prefixing a failure with its index. */
+    async #eachItem<Result>(
+        this: MethodCall,
+        run: (item: MethodCall, itemIndex: number) => Promise<Result>,
+    ): Promise<Result[]> {
+        const results: Result[] = [];
+        for (const [itemIndex, { id, ...written }] of BatchItem.array()
+            .parse(this.input["items"])
+            .entries()) {
+            // run the item as a separate creation's call
+            const item = this.with({
+                input: written,
+                ...(id === undefined ? {} : { id: schema.string().parse(id) }),
+            });
+            try {
+                results.push(await run(item, itemIndex));
+            } catch (error) {
+                throw ObjectRecord.itemFailure(this.object, itemIndex, error);
+            }
+        }
+
+        return results;
+    }
+
+    /** Update every matching object the caller may change in one write, returning the count. */
+    async updateMatching(this: MethodCall, written: readonly string[]): Promise<{ count: number }> {
+        // stamp the written fields over each match, refusing a managed object
+        const table = this.object.table;
+        const values = ObjectRecord.writtenValues(table, this.input, written);
+        const rows = await this.#matchingRows();
+        const changes = rows.map((row) => {
+            // refuse a managed object
+            const each = this.at(row);
+            each.requireUnmanagedFields(written);
+
+            return {
+                table,
+                before: row,
+                after: Row.parse({ ...row, ...each.revised(values) }),
+            };
+        });
+
+        // write every match at once
+        await this.write(...changes);
+
+        return { count: changes.length };
+    }
+
+    /** Update each listed object at its revision in one write, all or none. */
+    async updateItems(this: MethodCall, written: readonly string[]): Promise<{ count: number }> {
+        // read the listed objects in the call's scope, filtering the permitted ones on the server
+        const table = this.object.table;
+        const items = BatchItem.array().parse(this.input["items"]);
+        const named = items.map((item) => UPDATED_ITEM.parse(item));
+        const listed: OpenCondition = {
+            scope: this.scope,
+            id: { in: named.map((item) => item.id) },
+        };
+        const rows = await this.#permitted(
+            await this.transaction.read(table).findMany({ where: listed }),
+        );
+        const targets = new Map(rows.map((row) => [RecordedRow.parse(row).id, row]));
+
+        // stamp each item's written fields at its revision, as an update of one object does
+        const changes = zip(items, named).map(([item, { id, revision }]) => {
+            // refuse a missing or unpermitted object
+            const target = targets.get(id);
+            if (target === undefined) {
+                throw CallError.http("NOT_FOUND", {
+                    message: `${this.object.name} not found`,
+                });
+            }
+            // refuse a stale revision
+            else if (RecordedRow.parse(target).revision !== revision) {
+                throw ObjectError.of(
+                    "REVISION_CONFLICT",
+                    `cannot update ${this.object.name}: its revision changed`,
+                );
+            }
+
+            // write the item's fields over its target, refusing a managed object
+            const each = this.at(target);
+            each.requireUnmanagedFields(written);
+            const values = ObjectRecord.writtenValues(table, item, written);
+
+            return {
+                table,
+                before: target,
+                after: Row.parse({ ...target, ...each.revised(values) }),
+            };
+        });
+
+        // write every item at once
+        await this.write(...changes);
+
+        return { count: changes.length };
+    }
+
+    /** Delete every matching object the caller may delete, each as its deletion does. */
+    async deleteMatching(this: MethodCall): Promise<{ count: number }> {
+        // take each match as its target
+        const rows = await this.#matchingRows();
+        const targets = rows.map((row) => this.at(row));
+        for (const target of targets) {
+            target.requireUnmanaged();
+        }
+
+        // delete or trash the read matches in one write
+        const table = this.object.table;
+        await this.write(...targets.map((target) => ({ table, ...target.#deletion() })));
+
+        return { count: rows.length };
+    }
+
+    /** Read a loaded target's deletion: its trashed row under a trash, else its removal. */
+    #deletion(this: MethodCall<{ readonly table: Table }, unknown>): {
+        readonly before: Row;
+        readonly after: Row | null;
+    } {
+        // remove an object deleting at once
+        const before: Row = this.target;
+        if (!this.object.defersDeletion()) {
+            return { before, after: null };
+        }
+
+        // trash it at the next revision, recording who asked
+        const trashed = this.revised(this.#trashed());
+
+        return {
+            before,
+            after: Row.parse({ ...before, ...trashed }),
+        };
+    }
+
+    /** Read the columns trashing a call's target: the time, and the subject asking. */
+    #trashed(this: MethodCall) {
+        return {
+            deletedAt: this.now,
+            deletedBy: Subject.object(this.caller.subject),
+        };
+    }
+
+    /** Read the listed objects a bulk call matches, the permitted ones on a server. */
+    async #matchingRows(this: MethodCall) {
+        // match the values in the call's scope, leaving out objects deleting or archived, as lists do
+        const table = this.object.table;
+        const matched = MATCH.parse(this.input["where"]);
+        const isDeleting = Object.hasOwn(table[TABLE].columns, "deletedAt");
+        const isArchivable = this.object.lifecycle.archivable !== undefined;
+        const where = Condition.equal({
+            ...matched,
+            ...(isDeleting ? { deletedAt: null } : {}),
+            ...(isArchivable ? { archivedAt: null } : {}),
+            scope: this.scope,
+        });
+
+        // read the matches, filtering the permitted ones at the home
+        const rows = await this.#permitted(await this.transaction.read(table).findMany({ where }));
+
+        // refuse matching a predefined row
+        rows.forEach((row) => this.object.refusePredefined(RecordedRow.parse(row).id));
+
+        return rows;
+    }
+
+    /** Insert a created object, else answer the existing one its written row matches on a key. */
+    async createObject(
+        this: MethodCall<MethodConfiguration, unknown, string>,
+        conflict?: MethodConflict,
+    ): Promise<Select<Table>> {
+        // answer the object the row as written matches on the key, changing the fields the conflict updates
+        const written = Row.parse(await this.createdValues());
+        const existing =
+            conflict === undefined ? undefined : await this.#existing(conflict.key, written);
+        if (conflict !== undefined && existing !== undefined) {
+            return this.#updateConflict(existing, written, conflict);
+        }
+
+        // write the created row and record its number, then record its access
+        const row = Table.complete(this.object.table, written);
+        await this.write({
+            table: this.object.table,
+            before: null,
+            after: row,
+        });
+        if (this.object.numbering !== undefined && !this.isPredicted) {
+            await Numbered.raise(this.object, row, this);
+        }
+        await this.#recordCreation(this.id);
+        await this.#startTexts(this.id);
+
+        return row;
+    }
+
+    /** Write the first text a creation's input gives each of its object's text fields. */
+    async #startTexts(this: MethodCall, id: string): Promise<void> {
+        for (const field of this.object.text) {
+            const spans = STARTING_SPANS.parse(this.input[field] ?? []);
+            await Chunk.start(this, id, field, spans);
+        }
+    }
+
+    /** Change the fields a conflict updates on an existing object, as the upsert permits. */
+    async #updateConflict(
+        this: MethodCall<MethodConfiguration, unknown, string>,
+        existing: Row,
+        written: Row,
+        conflict: MethodConflict,
+    ): Promise<Select<Table>> {
+        // take the listed fields the written row changes in any of their columns
+        const definition = this.object.table[TABLE];
+        const encodedWritten = definition.encode(Table.values(this.object.table, written));
+        const encodedExisting = definition.encode(existing);
+        const columns = (name: string) => {
+            const composite = definition.composites[name];
+
+            return composite === undefined ? [name] : Object.values(composite.parts);
+        };
+        const updated = (conflict.update ?? []).filter((name) =>
+            columns(name).some(
+                (column) =>
+                    !Step.same(encodedWritten[column] ?? null, encodedExisting[column] ?? null),
+            ),
+        );
+        if (updated.length === 0) {
+            return Table.complete(this.object.table, existing);
+        }
+
+        // require the upsert's own permission on the loaded object at its home, then change the fields
+        if (!this.isPredicted) {
+            const grants = await this.authorization.reader(this.scope);
+            const checked = this.object.table[TABLE].row(existing);
+            await this.#requirePermitted(checked, "stored", grants, "open");
+        }
+        const changes = Object.fromEntries(updated.map((name) => [name, written[name]]));
+
+        return await this.at(existing).update(changes);
+    }
+
+    /** Record a created object's access: a new scope's chain and its first relationships. */
+    async #recordCreation(this: MethodCall, id: string): Promise<void> {
+        const creating = this.#readCreation();
+        const isScope = this.object.policy.definition.scope === true;
+        if (!this.isPredicted && (isScope || creating !== undefined)) {
+            const object = this.object.reference(this.scope, id);
+            await this.authorization.create(object, (await creating?.(this, object)) ?? {});
+        }
+    }
+
+    /** Build the columns a created object is inserted with. */
+    async createdValues(this: MethodCall): Promise<Row> {
+        // fill caller fields with a calling principal of the declared kinds, a reference by its identifier column
+        const { object } = this;
+        const caller = this.caller.subject;
+        const isServerOnly = !Method.isRouted(this.method);
+        const callers: Record<string, string | null> = {};
+        for (const [name, declared] of Object.entries(object.fields)) {
+            const kinds = declared.principals;
+            if (!declared.isCallerFilled || isServerOnly || declared.reference === "none") {
+                continue;
+            } else if (
+                caller === undefined ||
+                !(kinds === undefined ? isPrincipal(caller) : kinds.some((kind) => kind.is(caller)))
+            ) {
+                const named = kinds?.map((kind) => kind.name).join(" or ") ?? "principal";
+                throw ObjectError.of(
+                    "CREATOR_KIND_DENIED",
+                    `${object.name} is forbidden: '${named}' creators only`,
+                );
+            }
+            Object.assign(callers, { [name]: Subject.object(caller) });
+        }
+
+        // place an ordered object after its last sibling unless the caller placed it
+        const decoded = Table.parse(object.table, this.input);
+        const position =
+            object.ordering === undefined || this.input["position"] !== undefined
+                ? undefined
+                : await Orderable.place(
+                      object,
+                      { ...decoded, ...callers, scope: this.scope },
+                      "last",
+                      this,
+                  );
+
+        // require the writer
+        if (object.storage === "ephemeral" && this.writerId === undefined) {
+            throw ObjectError.of(
+                "WRITER_REQUIRED",
+                `writer is required: only a writer can create ephemeral ${object.name} objects`,
+            );
+        }
+
+        // assemble the columns, stamping the times and the author where the table records them
+        const columns = object.table[TABLE].columns;
+        const isTimed = Object.hasOwn(columns, "createdAt");
+        const isAuthored = Object.hasOwn(columns, "createdById");
+        const manager = this.manager;
+        const managed = manager === null || !object.isDeclarable() ? {} : Manager.values(manager);
+
+        // number a numbered object, unless its creator assigned the number or a later method issues it
+        const numbered =
+            object.numbering === undefined
+                ? {}
+                : await Numbered.created(object, { ...decoded, scope: this.scope }, this);
+
+        // stamp the time each state field starts in its state
+        const states = object.stamps(decoded, undefined, this.now);
+
+        // give a customizable object the defaults of the properties covering it
+        const properties = object.isCustomizable
+            ? await Property.created(object, decoded, this)
+            : {};
+
+        return {
+            ...decoded,
+            ...properties,
+            ...(position === undefined ? {} : { position }),
+            ...(this.id === undefined ? {} : { id: this.id }),
+            scope: this.scope,
+            ...numbered,
+            ...states,
+            ...(object.storage === "ephemeral" ? { writerId: this.writerId } : {}),
+            ...callers,
+            ...(isTimed ? { createdAt: this.now, updatedAt: this.now } : {}),
+            ...(isAuthored
+                ? {
+                      createdBy: Subject.object(caller),
+                      updatedBy: Subject.object(caller),
+                  }
+                : {}),
+            ...managed,
+        };
+    }
+
+    /** Require the property values an update patches to fit their properties. */
+    async requireProperties(this: MethodCall): Promise<void> {
+        await Property.updated(this.object, this.input["properties"], this);
+    }
+
+    /** Read the object that already exists under a creation's unique key, as written. */
+    async #existing(
+        this: MethodCall,
+        key: string | undefined,
+        written?: Row,
+    ): Promise<Row | undefined> {
+        // find nothing without a key
+        if (key === undefined) {
+            return undefined;
+        }
+
+        // read the key's columns: the identifier, or a unique key's
+        const { on: columns, where: covered } = this.object.uniqueKey(key);
+
+        // match the written values on those columns, the identifier the caller gives among them
+        const created = written ?? Row.parse(await this.createdValues());
+        const stored = Table.values(this.object.table, created);
+        const values = this.id === undefined ? stored : { ...stored, id: this.id };
+        if (columns.includes("id") && this.id === undefined) {
+            throw new TypeError(
+                `answering a ${this.object.name} on an id conflict needs the caller's id`,
+            );
+        }
+        const definition = this.object.table[TABLE];
+        const matched = MATCH.parse(
+            Object.fromEntries(columns.map((column) => [column, values[column]])),
+        );
+        const equal = {
+            AND: Object.entries(matched).map(([column, value]) =>
+                definition.compare(column, value === null ? { isNull: true } : value),
+            ),
+        };
+
+        // match only the rows a partial unique index covers
+        const where = covered === undefined ? equal : { AND: [equal, covered] };
+        const [row] = await this.read(this.object.table).findMany({ where, limit: 1 });
+        if (row === undefined) {
+            return undefined;
+        }
+
+        // answer it to a caller who could create it as written, which a prediction's replica shows already
+        if (!this.isPredicted) {
+            const grants = await this.authorization.reader(this.scope);
+            const checked = this.object.table[TABLE].row(row);
+            await this.#requirePermitted(checked, "stored", grants, "concealed");
+        }
+
+        return row;
+    }
+
+    /** Insert a created object under an unused identifier within a savepoint. */
+    async #insertCreated(
+        this: MethodCall,
+        insert: (created: MethodCall<MethodConfiguration, unknown, string>) => Promise<unknown>,
+    ): Promise<{
+        readonly id: string;
+        readonly created: MethodCall<MethodConfiguration, unknown, string>;
+        readonly row: unknown;
+    }> {
+        // insert within a savepoint
+        try {
+            return await this.transaction.savepoint(async () => {
+                // insert under an unused identifier
+                const id = await this.#createdId();
+                const created = this.identify(id);
+
+                return { id, created, row: await insert(created) };
+            });
+        } catch (error) {
+            // report conflicts only to authorized callers
+            const isConflict =
+                CallError.of(error)?.code === "CONFLICT" ||
+                DatabaseError.is(error, "ROW_EXISTS") ||
+                DatabaseError.is(error, "REFERENCE_BLOCKED");
+            if (isConflict) {
+                await this.#requireCreatable();
+            }
+            throw error;
+        }
+    }
+
+    /** Require the create permission on the object as written. */
+    async #requireCreatable(this: MethodCall, reader?: Reader): Promise<void> {
+        // build the row as it will be written, with column defaults
+        // TODO #Architecture: generate the identifier once before authorizing, so the check sees the inserted object
+        const id = this.id ?? this.object.generateId(this.environment);
+        const definition = this.object.table[TABLE];
+        const values = await this.with({ id }).createdValues();
+        const row = definition.defaults(Table.values(this.object.table, Row.parse(values)));
+
+        // grant the creation's first relationships, then check the permission on the row
+        const { authorization } = this;
+        const grants = reader ?? (await authorization.reader(this.scope));
+        const created = this.object.reference(this.scope, id);
+        const initial = (await this.#readCreation()?.(this.with({ id }), created)) ?? {};
+        const { authorizer } = authorization;
+        grants.creating(
+            created,
+            row,
+            authorizer.initialRelationships(created, initial, this.now, authorization.environment),
+        );
+        await this.#requirePermitted(row, "new", grants, "concealed");
+    }
+
+    /** Require a scoped method's permission in the call's scope, as on a new object there. */
+    async authorizeScoped(
+        this: MethodCall,
+        selected: ((input: JsonObject) => JsonCondition) | undefined,
+    ): Promise<void> {
+        // read the columns the selected condition requires at its top level, else the input's
+        const definition = this.object.table[TABLE];
+        const input: JsonObject = this.input;
+        const selection =
+            selected === undefined
+                ? undefined
+                : Condition.schema.parse(definition.condition(selected(input)));
+        const named =
+            selection === undefined
+                ? MethodCall.#candidate(definition, input)
+                : Object.fromEntries(
+                      Condition.conjuncts(selection).flatMap((condition) =>
+                          Object.entries(condition).filter(
+                              ([column, value]) =>
+                                  column !== "AND" &&
+                                  (typeof value === "string" || typeof value === "number"),
+                          ),
+                      ),
+                  );
+
+        // check the permission on a new object with those columns and no relationships, reading none
+        const id = this.object.generateId(this.environment);
+        const row = definition.defaults({ ...named, id, scope: this.scope });
+        const grants = await this.authorization.reader(this.scope);
+        grants.creating(this.object.reference(this.scope, id), row, []);
+        await this.#requirePermitted(row, "scope", grants, "open");
+    }
+
+    /** Read the columns of a call candidate from its input. */
+    static #candidate(
+        definition: TableDefinition,
+        input: JsonObject,
+    ): Readonly<Record<string, ColumnValue>> {
+        // write the record fields through their composites, as a custom input may give columns directly
+        const entries = Object.entries(input);
+        const fields = entries.flatMap(([name, value]): [string, JsonValue][] =>
+            value !== undefined && Object.hasOwn(definition.composites, name)
+                ? [[name, value]]
+                : [],
+        );
+        const written = definition.row(Object.fromEntries(fields));
+
+        // keep the plain columns the input gives, then the written ones
+        const given = entries.flatMap(([name, value]): [string, ColumnValue][] =>
+            value !== undefined &&
+            Object.hasOwn(definition.columns, name) &&
+            !Object.hasOwn(definition.composites, name)
+                ? [[name, value]]
+                : [],
+        );
+
+        return Object.fromEntries(
+            [...given, ...Object.entries(written)].filter(([column]) =>
+                Object.hasOwn(definition.columns, column),
+            ),
+        );
+    }
+
+    /** Require the call's permission on a row, challenging for step-up authentication. */
+    async #requirePermitted(
+        this: MethodCall,
+        row: Row,
+        state: "stored" | "new" | "scope",
+        grants: Reader,
+        refusal: "open" | "concealed",
+    ): Promise<void> {
+        // check the permission on the row
+        const { authorization } = this;
+        const { authorizer, snapshot } = authorization;
+        const permission = this.permission();
+        const allows = async (access: Access) =>
+            (await authorizer.checkRows(snapshot, permission, access, [row], grants)).permitted.has(
+                0,
+            );
+        const access = await authorization.in(this.scope);
+        if (await allows(access)) {
+            return;
+        }
+
+        // refuse a gate's denial: a step-up or a suspended scope
+        const refused = await authorizer.refusal(snapshot, permission, access, allows);
+        if (refused !== undefined) {
+            throw refused;
+        }
+
+        // refuse a grant giving less than its subject has openly to a caller seeing the scope
+        if (await authorization.sees([this.object])) {
+            const id = schema.string().parse(row["id"]);
+            await authorization.requireWithinGrant(this, id, permission, access, async (each) =>
+                (await allows(each)) ? [row] : [],
+            );
+        }
+
+        // refuse openly, or hide an object the caller cannot read
+        const reading = this.object.reading;
+        const isReadable =
+            refusal === "open" ||
+            (reading !== undefined &&
+                (
+                    await authorizer.checkRows(snapshot, reading, access, [row], grants)
+                ).permitted.has(0));
+        const stored = this.object.reference(this.scope, schema.string().parse(row["id"]));
+        const { type, scope } = stored;
+        const target =
+            state === "stored" ? stored : { type, plural: this.object.plural, scope, state };
+        const caller = this.caller.subject;
+        const denial = ObjectError.of(
+            "PERMISSION_DENIED",
+            PermissionReference.forbidden(permission, target, caller),
+            { data: PermissionReference.denial(permission, target, caller) },
+        );
+        if (!isReadable) {
+            throw CallError.conceal(denial, `${this.object.name} not found`);
+        }
+
+        // refuse a reader waiting for the approvals a grant or a role asks, else deny it
+        throw (await authorization.approvalRefusal(permission, stored, access, allows)) ?? denial;
+    }
+
+    /** Delete an object, or request deletion when a trash or controller finishes it. */
+    async deleteObject(
+        this: MethodCall<{ readonly table: Table }, unknown>,
+    ): Promise<Record<string, never>> {
+        // refuse deleting an object twice
+        const { object } = this;
+        const target: Row = this.target;
+        if (target["deletedAt"] !== undefined && target["deletedAt"] !== null) {
+            throw ObjectError.of("OBJECT_BLOCKED", `cannot delete ${object.name}: already deleted`);
+        }
+
+        // request deletion when a trash or controller finishes it, moving the children nested to the trash with it
+        if (object.defersDeletion()) {
+            const trashed = this.#trashed();
+            await this.update(trashed);
+            await this.trashChildren(schema.string().parse(target["id"]), "delete");
+
+            return {};
+        }
+
+        // delete at the loaded revision
+        await this.remove();
+
+        return {};
+    }
+
+    /** Trash a deleted object's live children with it, or restore the ones it trashed. */
+    async trashChildren(
+        this: MethodCall<{ readonly table: Table }, unknown>,
+        parentId: string,
+        verb: "delete" | "restore",
+    ): Promise<void> {
+        // find the types moving to the trash with this one
+        const types = this.objects.filter(
+            (type) =>
+                type.parent?.delete === "trash" &&
+                type.parent.object !== "any" &&
+                type.parent.object.same(this.object),
+        );
+        for (const type of types) {
+            // read its live children, or those the parent's deletion moved to the trash
+            const where =
+                verb === "delete"
+                    ? { parent: { id: parentId }, deletedAt: { isNull: true } }
+                    : { parent: { id: parentId }, isTrashedWithParent: true };
+            const children = await this.read<Table>(type.table).findMany({ where });
+            if (children.length === 0) {
+                continue;
+            }
+
+            // run each child's verb as the parent's type, which the child's refusals still guard
+            const calls = children.map((child) =>
+                type.call(
+                    verb,
+                    type.target({ scope: this.scope, id: RecordedRow.parse(child).id }),
+                ),
+            );
+            await this.mutate(this.self, calls);
+
+            // mark them trashed with the parent, or no longer
+            const written = await this.read<Table>(type.table).findMany({
+                where: { id: { in: children.map((child) => RecordedRow.parse(child).id) } },
+            });
+            for (const child of written) {
+                await this.with({ object: type })
+                    .at(child)
+                    .update({ isTrashedWithParent: verb === "delete" });
+            }
+        }
+    }
+
+    /** Refuse a child under a missing parent, or one in the trash or archive. */
+    async requireParentReady(this: MethodCall, parentId: string | null): Promise<void> {
+        // check a child of a parent type with a trash or archive
+        const declared = this.object.parent;
+        if (
+            declared === undefined ||
+            declared.object === "any" ||
+            (!declared.object.defersDeletion() &&
+                declared.object.lifecycle.archivable === undefined) ||
+            parentId === null
+        ) {
+            return;
+        }
+        const [parent] = await this.read<Table>(declared.object.table).findMany({
+            where: { id: parentId },
+        });
+
+        // refuse a missing parent, one in the trash or being deleted, and one archived
+        const isDeleted = declared.object.defersDeletion() && parent?.["deletedAt"] !== null;
+        if (parent === undefined) {
+            throw CallError.http("NOT_FOUND", {
+                message: `${declared.object.name} '${parentId}' not found`,
+            });
+        } else if (isDeleted && declared.object.lifecycle.trashable !== undefined) {
+            throw ObjectError.of(
+                "OBJECT_BLOCKED",
+                `cannot add to ${declared.object.name} '${parentId}': in the trash`,
+            );
+        } else if (isDeleted) {
+            throw ObjectError.of(
+                "OBJECT_BLOCKED",
+                `cannot add to ${declared.object.name} '${parentId}': being deleted`,
+            );
+        } else if (
+            declared.object.lifecycle.archivable !== undefined &&
+            parent["archivedAt"] !== null
+        ) {
+            throw ObjectError.of(
+                "OBJECT_BLOCKED",
+                `cannot add to ${declared.object.name} '${parentId}': archived`,
+            );
+        }
+    }
+
+    /** Take a caller's identifier, which the insert refuses once taken, or generate one. */
+    async #createdId(this: MethodCall): Promise<string> {
+        const { object, id: chosen } = this;
+
+        return chosen === undefined ? this.generateId(object) : object.idSchema.parse(chosen);
+    }
+
+    /** Refuse changing a managed object as a whole, such as deleting it, but as its manager. */
+    requireUnmanaged(this: MethodCall): void {
+        // let the record's manager through
+        const manager = this.manager;
+        if (this.isDeclarable() && this.target !== undefined) {
+            Manager.requireChangeable(this.target, manager, this.object.name);
+        }
+    }
+
+    /** Refuse changing a managed object's declared fields from anyone but its manager. */
+    requireUnmanagedFields(this: MethodCall, changed: readonly string[]): void {
+        // leave the fields no declaration sets, and the detached ones, to their own permissions
+        if (!this.isDeclarable()) {
+            return;
+        }
+        const declared = this.object.declaredFields();
+        const detached = new Set(this.target?.detachedFields ?? []);
+        if (changed.some((name) => declared.has(name) && !detached.has(name))) {
+            this.requireUnmanaged();
+        }
+    }
+
+    /** Read how a call creates its object's first relationships. */
+    #readCreation(
+        this: MethodCall,
+    ):
+        | ((context: MethodCall, object: ObjectReference) => Creation | Promise<Creation>)
+        | undefined {
+        const hasOwnerRelation =
+            this.object.roles !== undefined && this.object.policy.definition.scope === true;
+
+        return (
+            this.method.relate ??
+            (hasOwnerRelation ? ObjectRecord.relateCreator("owner") : undefined)
+        );
+    }
 }
 
 /** The fields a method context is made of. */
-export type MethodContextOptions<
+export type MethodCallOptions<
     Configuration extends MethodConfiguration = MethodConfiguration,
     Prepared = PreparedOf<Configuration>,
     Id extends string | undefined = IdOf<Configuration>,
     Target extends SelectRecord<TableOf<Configuration>> | undefined = TargetOf<Configuration>,
 > = Pick<
-    MethodContext<Configuration, Prepared, Id, Target>,
+    MethodCall<Configuration, Prepared, Id, Target>,
     | "object"
     | "name"
     | "method"
@@ -1405,15 +2495,15 @@ export type ResultOf<Type extends MethodOwner, Name extends keyof Type["methods"
 
 /** The next behaviour of one named method of an object type, which a handler wraps. */
 export type NextOf<Type extends MethodOwner, Name extends keyof Type["methods"]> = (
-    context?: MethodContext,
+    context?: MethodCall,
 ) => Promise<ResultOf<Type, Name>>;
 
 /** The context of one named object type method, as its handle phase sees it by default. */
-export type MethodContextOf<
+export type MethodCallOf<
     Type extends MethodOwner,
     Name extends keyof Type["methods"],
     Prepared = PreparedOf<TypesOf<Type["methods"][Name], Type["table"]>>,
-> = MethodContext<TypesOf<Type["methods"][Name], Type["table"]>, Prepared>;
+> = MethodCall<TypesOf<Type["methods"][Name], Type["table"]>, Prepared>;
 
 /** A method's code: its handler, or its phases, with a prepare phase for prepared work. */
 export type Handler<Configuration extends MethodConfiguration = MethodConfiguration> = [
@@ -1429,28 +2519,28 @@ export type Handler<Configuration extends MethodConfiguration = MethodConfigurat
 
 /** A method's handling phase: change rows in the transaction, wrapping next. */
 export type HandleFunction<Configuration extends MethodConfiguration = MethodConfiguration> = (
-    context: MethodContext<Configuration>,
-    next: (context?: MethodContext) => Promise<MethodResult<Configuration>>,
+    context: MethodCall<Configuration>,
+    next: (context?: MethodCall) => Promise<MethodResult<Configuration>>,
 ) => Promise<MethodResult<Configuration>>;
 
 /** The hooks a type attaches to one of its methods, by phase. */
 export type MethodHooks<Configuration extends MethodConfiguration = MethodConfiguration> = {
     /** Authorize the call before its external work. */
     readonly authorize?: (
-        context: MethodContext<Configuration, PreparedOf<Configuration> | undefined>,
+        context: MethodCall<Configuration, PreparedOf<Configuration> | undefined>,
     ) => Promise<void>;
     /** Relate a new object to its owner and the subjects it starts with, for creations. */
     readonly relate?: (
-        context: MethodContext<Configuration, PreparedOf<Configuration> | undefined>,
+        context: MethodCall<Configuration, PreparedOf<Configuration> | undefined>,
         object: ObjectReference,
     ) => Creation | Promise<Creation>;
     /** List the calls a mutation runs first as their callers, read before the transaction. */
     readonly expand?: (
-        context: MethodContext<Configuration, PreparedOf<Configuration> | undefined>,
+        context: MethodCall<Configuration, PreparedOf<Configuration> | undefined>,
     ) => Promise<readonly BranchEntry[]>;
     /** Do external work before the transaction, returning `call.prepared`. */
     readonly prepare?: (
-        context: MethodContext<Configuration, PreparedOf<Configuration> | undefined> & {
+        context: MethodCall<Configuration, PreparedOf<Configuration> | undefined> & {
             /** The key the work runs under, the same across the call's retries. */
             readonly idempotencyKey: string;
         },

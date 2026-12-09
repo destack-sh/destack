@@ -11,9 +11,8 @@ import { PageFields } from "../method/procedure.ts";
 import { QueryFields, ViewFields } from "../replica/replica.ts";
 import { EventLog } from "./event.ts";
 import { nestItem } from "./item.ts";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import type { ObjectType } from "../object/object.ts";
-import { Execution } from "../method/execution.ts";
 import type { Follower } from "../server/follower.ts";
 import type { Authorization } from "../server/authorization.ts";
 import type { ObjectStore } from "../server/store.ts";
@@ -27,11 +26,11 @@ const LIST_INPUT = schema.looseObject({ ...QueryFields, ...PageFields, ...ViewFi
 export type ListInput = schema.Infer<typeof LIST_INPUT>;
 
 /** Read a page of a list call's query rows or its aggregate groups. */
-export async function list(call: MethodContext, execution: Execution) {
+export async function list(call: MethodCall) {
     // read an events type's rows from the event log at the home, hot and flushed alike
     const input = LIST_INPUT.parse(call.input);
-    if (call.object.storage === "events" && !execution.isPredicted) {
-        return EventLog.page(call, execution, input);
+    if (call.object.storage === "events" && !call.isPredicted) {
+        return EventLog.page(call, input);
     }
 
     // bind the cursor to the query
@@ -48,26 +47,18 @@ export async function list(call: MethodContext, execution: Execution) {
     // compile the query with one extra row
     const compiled = await compile(
         call,
-        execution,
         options.aggregate === undefined ? { ...options, limit: listing.limit + 1 } : options,
     );
-    const requested = execution.view;
+    const requested = call.execution.view;
     const position = requested?.position;
-    const read = await readList(
-        call,
-        execution,
-        compiled,
-        listing.after,
-        requested,
-        async (dataflow) => {
-            // take the root and its groups or rows
-            const node = nth(dataflow.roots, 0);
+    const read = await readList(call, compiled, listing.after, requested, async (dataflow) => {
+        // take the root and its groups or rows
+        const node = nth(dataflow.roots, 0);
 
-            return node.aggregate === undefined
-                ? { node, items: await dataflow.read("list") }
-                : { node, groups: await dataflow.results("list") };
-        },
-    );
+        return node.aggregate === undefined
+            ? { node, items: await dataflow.read("list") }
+            : { node, groups: await dataflow.results("list") };
+    });
     const { node } = read;
 
     // answer groups at the latest position, refusing an aggregate at another
@@ -81,7 +72,7 @@ export async function list(call: MethodContext, execution: Execution) {
     }
 
     // filter the items the caller could read and split includes and computed values
-    const readable = await readableAt(read.items, call, execution);
+    const readable = await readableAt(read.items, call);
     const listed = listing.result(readable, (item) =>
         node.table[TABLE].encode(node.position(item.row)),
     );
@@ -90,7 +81,7 @@ export async function list(call: MethodContext, execution: Execution) {
 }
 
 /** Read a get call's object with the rollups its type computes, as its caller sees them. */
-export function get(call: MethodContext): Readonly<Record<string, unknown>> {
+export function get(call: MethodCall): Readonly<Record<string, unknown>> {
     // parse the rollups
     const target: Readonly<Record<string, unknown>> = present(call.target, "a get call's object");
     const rolled = Object.keys(call.object.rollups).map((name): [string, number | null] => [
@@ -103,13 +94,12 @@ export function get(call: MethodContext): Readonly<Record<string, unknown>> {
 
 /** Compile a call's query over the scopes the caller sees. */
 async function compile(
-    call: MethodContext,
-    execution: Execution,
-    options: Parameters<MethodContext["relations"]["compile"]>[1],
+    call: MethodCall,
+    options: Parameters<MethodCall["relations"]["compile"]>[1],
 ): Promise<sync.Query> {
     // read every scope publishing to a target, else the scopes the caller's replicas hold
-    const replicas = new ReplicaSet(Execution.snapshot(execution).database);
-    const isTarget = !execution.isPredicted && execution.authorization.isTarget(call.object);
+    const replicas = new ReplicaSet(call.snapshot.database);
+    const isTarget = !call.isPredicted && call.authorization.isTarget(call.object);
     const replicated = isTarget
         ? await replicas.scopes(call.object.table)
         : await replicas.scopes(call.object.table, call.scope, Caller.principal(call.caller));
@@ -122,8 +112,7 @@ async function compile(
 
 /** Read a call's query through the feed at the committed head, else over its own view. */
 async function readList<Value>(
-    call: MethodContext,
-    execution: Execution,
+    call: MethodCall,
     compiled: sync.Query,
     cursor: JsonObject | undefined,
     requested: Snapshot | undefined,
@@ -131,22 +120,22 @@ async function readList<Value>(
 ): Promise<Value> {
     // read the committed head through the shared dataflow when the call's view is the committed state
     const after = cursor === undefined ? undefined : Table.decode(call.object.table, cursor);
-    const view = Execution.snapshot(execution);
+    const view = call.snapshot;
     const isCommitted =
-        !execution.isPredicted &&
+        !call.isPredicted &&
         requested === undefined &&
         call.object.storage === "durable" &&
-        view.database.state === execution.store.database.state &&
-        execution.transaction.changes.writes("every") === 0;
+        view.database.state === call.execution.store.database.state &&
+        call.transaction.changes.writes("every") === 0;
     if (isCommitted) {
         const audience = await listAudience(
             call,
-            execution.store,
-            execution.authorization,
+            call.execution.store,
+            call.authorization,
             compiled,
         );
 
-        return execution.store.feed.read(
+        return call.execution.store.feed.read(
             { list: compiled },
             audience,
             after === undefined ? undefined : { row: after, cursor: canonicalize(cursor) },
@@ -155,10 +144,10 @@ async function readList<Value>(
     }
 
     // read the call's own view: a prediction, a requested position, or its uncommitted writes
-    const audience = execution.isPredicted
+    const audience = call.isPredicted
         ? EVERYONE
-        : await listAudience(call, execution.store, execution.authorization, compiled);
-    const dataflow = listDataflow(compiled, audience, execution);
+        : await listAudience(call, call.execution.store, call.authorization, compiled);
+    const dataflow = listDataflow(call, compiled, audience);
     await dataflow.load(await Run.of(view.database, requested, audience, "collect"), after);
 
     return use(dataflow);
@@ -166,7 +155,7 @@ async function readList<Value>(
 
 /** Open the audience of a call's list, refusing a caller whose grants do not give `list`. */
 async function listAudience(
-    call: MethodContext,
+    call: MethodCall,
     store: ObjectStore,
     authorization: Authorization,
     compiled: sync.Query,
@@ -178,8 +167,8 @@ async function listAudience(
 }
 
 /** Build the dataflow listing a call's query, materialized for the call's audience. */
-function listDataflow(compiled: sync.Query, audience: Audience, execution: Execution): Dataflow {
-    const { database } = Execution.snapshot(execution);
+function listDataflow(call: MethodCall, compiled: sync.Query, audience: Audience): Dataflow {
+    const { database } = call.snapshot;
 
     return new Dataflow(
         { list: compiled },
@@ -195,18 +184,17 @@ function listDataflow(compiled: sync.Query, audience: Audience, execution: Execu
 /** Filter the items whose rows the caller could read at the snapshot position. */
 async function readableAt(
     read: readonly sync.Item[],
-    call: MethodContext,
-    execution: Execution,
+    call: MethodCall,
 ): Promise<readonly sync.Item[]> {
     // take every item at the latest position
-    const snapshot = execution.view;
-    if (snapshot?.position === undefined || execution.isPredicted) {
+    const snapshot = call.execution.view;
+    if (snapshot?.position === undefined || call.isPredicted) {
         return read;
     }
 
     // filter the items whose rows access permits at the snapshot position
     const permitted = new Set(
-        await execution.authorization.filterAt(
+        await call.authorization.filterAt(
             read.map((item) => item.row),
             call.permission(),
             snapshot,

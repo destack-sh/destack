@@ -15,7 +15,7 @@ import { present, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import { defineObject } from "../object/object.ts";
 import { nested } from "../trait/index.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -134,7 +134,7 @@ export type Approval = SelectRecord<typeof approval.table>;
 /** Decide who decides approvals. */
 export const Approval = {
     /** Refuse a decision made through a delegate, as only the asked may decide. */
-    requireDecider(context: Pick<MethodContext, "caller">): void {
+    requireDecider(context: Pick<MethodCall, "caller">): void {
         if (Caller.isDelegated(context.caller)) {
             throw ObjectError.of(
                 "DECIDER_DENIED",

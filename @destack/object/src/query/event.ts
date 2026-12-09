@@ -17,11 +17,10 @@ import { schema, type JsonValue } from "@destack/schema";
 import { Caller } from "@destack/access";
 
 import { Page } from "../method/page.ts";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import type { Session } from "../method/reader.ts";
 import { type EventRequest, SeriesRecord } from "../hook/record.ts";
 import type { ListInput } from "./list.ts";
-import { Execution, type StoreExecution } from "../method/execution.ts";
 
 /** The list input fields only the SQL dataflow serves, which the event log refuses. */
 const DATAFLOW_FIELDS = [
@@ -37,19 +36,15 @@ const DATAFLOW_FIELDS = [
 /** The event log behind an events type: `create` appends to it, `list` and `get` read it. */
 export const EventLog = {
     /** Append created rows as events of the scope. */
-    async append(
-        context: MethodContext,
-        execution: StoreExecution,
-        records: readonly Row[],
-    ): Promise<void> {
+    async append(context: MethodCall, records: readonly Row[]): Promise<void> {
         // read each record's row as its event
         const kind = context.object.eventKind();
         const table = context.object.table[TABLE];
         const events = records.map((record) => kind.event(table.row(record)));
 
         // append events recorded exactly once as the call commits
-        const { transaction } = execution;
-        const store = execution.store.events;
+        const { transaction } = context;
+        const store = context.execution.store.events;
         if (kind.delivery === "exactly-once") {
             transaction.record((committing) => store.append(kind, events, committing));
         }
@@ -61,8 +56,7 @@ export const EventLog = {
 
     /** Read a page of the scope's events the caller may read, in time order. */
     async page(
-        context: MethodContext,
-        execution: StoreExecution,
+        context: MethodCall,
         input: ListInput,
     ): Promise<{ items: Row[]; cursor: string | null }> {
         // refuse what only the SQL dataflow serves
@@ -85,10 +79,10 @@ export const EventLog = {
             [context.object.name, context.scope],
             EventCursor,
         );
-        const read = await execution.store.events.query(
+        const read = await context.execution.store.events.query(
             kind,
             {
-                scopes: await EventLog.scopes(context, Execution.snapshot(execution).database),
+                scopes: await EventLog.scopes(context, context.snapshot.database),
                 ...(where === undefined ? {} : { where }),
             },
             {
@@ -103,7 +97,7 @@ export const EventLog = {
             read.events.map((event) => kind.row(event)),
             (row) => EventCursor.parse({ time: row["time"], id: row["id"] }),
         );
-        const { rows } = await execution.authorization.filter(
+        const { rows } = await context.authorization.filter(
             context.object,
             context.permission(),
             page.items,
@@ -114,7 +108,7 @@ export const EventLog = {
 
     /** Read one event of the scope by its identifier, hot or flushed, absent if none. */
     async row(
-        context: MethodContext,
+        context: MethodCall,
         events: EventStore,
         database: DatabaseConnection,
         id: string,
@@ -132,7 +126,7 @@ export const EventLog = {
 
     /** List the scopes a read of a scope's events covers: the scope, and the caller's replicas. */
     async scopes(
-        context: MethodContext,
+        context: MethodCall,
         database: DatabaseConnection,
     ): Promise<readonly [string, ...string[]]> {
         const replicated = await new ReplicaSet(database).scopes(
@@ -145,7 +139,7 @@ export const EventLog = {
     },
 
     /** Read a list's order as the event log's: by time, newest first unless asked otherwise. */
-    readOrder(context: MethodContext, orderBy: ListInput["orderBy"]): EventOrder {
+    readOrder(context: MethodCall, orderBy: ListInput["orderBy"]): EventOrder {
         // read the time's direction, refusing any other field
         const [field, ...others] = Object.entries(orderBy ?? { time: "desc" });
         if (field === undefined || field[0] !== "time" || others.length > 0) {

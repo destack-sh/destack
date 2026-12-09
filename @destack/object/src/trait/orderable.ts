@@ -4,7 +4,7 @@ import { field } from "../field/field.ts";
 import { FractionalIndex } from "../field/fractional-index.ts";
 import type { ObjectDefinition, ObjectType } from "../object/object.ts";
 import { ObjectError } from "../error/error.ts";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import type { Erasure, TraitBehavior } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
 
@@ -106,7 +106,7 @@ export const Orderable = {
         object: ObjectType,
         values: Readonly<Record<string, unknown>>,
         placement: Placement,
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<string> {
         // read the siblings in the object's scope by the stored columns they share, leaving out the object
         const ordering = present(object.ordering, `the ordering of ${object.name}`);

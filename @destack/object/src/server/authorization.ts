@@ -8,9 +8,8 @@ import { and, Key, listed, or, sql, TABLE, type SQL, type Row } from "@destack/d
 import { Snapshot, type Transaction } from "@destack/db/database";
 import { schema, zip } from "@destack/schema";
 import { CallError } from "../error/index.ts";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import { EventLog } from "../query/event.ts";
-import type { StoreExecution } from "../method/execution.ts";
 import type { MethodKind } from "../method/kind.ts";
 import { SCOPE_LIST, SCOPE_READ, ObjectType } from "../object/object.ts";
 
@@ -320,15 +319,14 @@ export class Authorization extends access.Authorization {
 
     /** Read a call's target in a snapshot, permitted for the caller now and at a position. */
     async readIn(
-        context: MethodContext,
+        context: MethodCall,
         id: string,
         snapshot: Snapshot,
-        execution: StoreExecution,
         permission: Permission = context.permission(),
     ): Promise<Row> {
         // read the row the view shows, allowed with the caller's grants now
         const { object, scope } = context;
-        const audience = await execution.store.audience(scope, this);
+        const audience = await context.execution.store.audience(scope, this);
         const row = await context.load(id, snapshot, audience);
         const isVisible =
             row !== undefined &&
@@ -361,13 +359,13 @@ export class Authorization extends access.Authorization {
     }
 
     /** Read a call's target where the caller has the method's permission. */
-    async read(context: MethodContext, id: string, execution: StoreExecution): Promise<Row> {
+    async read(context: MethodCall, id: string): Promise<Row> {
         // read where the caller has the permission
         const { object, scope } = context;
         const permission = context.permission();
         const target = object.reference(scope, id);
         const select = (evaluated: Access) =>
-            this.#selectPermitted(context, id, permission, evaluated, execution);
+            this.#selectPermitted(context, id, permission, evaluated);
         const governing = await this.in(this.authorizer.chain.governingScope(target));
         const [row] = await select(governing);
         if (row) {
@@ -388,8 +386,7 @@ export class Authorization extends access.Authorization {
 
         // hide the object from others than its readers
         const isReadable =
-            object.reading !== undefined &&
-            (await this.#permits(context, id, object.reading, execution));
+            object.reading !== undefined && (await this.#permits(context, id, object.reading));
         const denial = ObjectError.of(
             "PERMISSION_DENIED",
             access.PermissionReference.forbidden(permission, target, context.caller.subject),
@@ -406,14 +403,13 @@ export class Authorization extends access.Authorization {
 
     /** Select a call's target where an access has a permission on it. */
     async #selectPermitted(
-        context: MethodContext,
+        context: MethodCall,
         id: string,
         permission: Permission,
         evaluated: Access,
-        execution: StoreExecution,
     ): Promise<readonly Row[]> {
         // read the object through the call's transaction, its writes included, and decide in memory
-        return this.#decide(context, id, permission, evaluated, execution);
+        return this.#decide(context, id, permission, evaluated);
     }
 
     /** Describe the approvals a denied call waits for as its refusal, absent when none lifts it. */
@@ -464,7 +460,7 @@ export class Authorization extends access.Authorization {
 
     /** Refuse a target the caller's subject may access but its grant does not cover. */
     async requireWithinGrant(
-        context: MethodContext,
+        context: MethodCall,
         id: string,
         permission: Permission,
         governing: Access,
@@ -732,22 +728,13 @@ export class Authorization extends access.Authorization {
     }
 
     /** Require the write permission of every guarded field a call sets. */
-    async requireWritable(
-        context: MethodContext,
-        id: string,
-        execution: StoreExecution,
-    ): Promise<void> {
+    async requireWritable(context: MethodCall, id: string): Promise<void> {
         for (const [name, declared] of Object.entries(context.object.fields)) {
             const permission = declared.access?.write;
             if (
                 permission !== undefined &&
                 Object.hasOwn(context.input, name) &&
-                !(await this.#permits(
-                    context,
-                    id,
-                    context.object.permission(permission),
-                    execution,
-                ))
+                !(await this.#permits(context, id, context.object.permission(permission)))
             ) {
                 throw ObjectError.of("FIELD_DENIED", `field '${name}' is forbidden: not writable`);
             }
@@ -756,10 +743,9 @@ export class Authorization extends access.Authorization {
 
     /** Decide whether the caller has a permission on one object of a call's type. */
     async #permits(
-        context: MethodContext,
+        context: MethodCall,
         id: string,
         permission: access.PermissionReference,
-        execution: StoreExecution,
     ): Promise<boolean> {
         const { object, scope } = context;
         if (object.storage !== "durable") {
@@ -767,7 +753,7 @@ export class Authorization extends access.Authorization {
                 this.authorizer.chain.governingScope(object.reference(scope, id)),
             );
 
-            return (await this.#decide(context, id, permission, granted, execution)).length > 0;
+            return (await this.#decide(context, id, permission, granted)).length > 0;
         }
 
         return (await this.check(permission, object.reference(scope, id))).isAllowed;
@@ -775,25 +761,24 @@ export class Authorization extends access.Authorization {
 
     /** Read an ephemeral or external object the access has a permission on, decided in memory. */
     async #decide(
-        context: MethodContext,
+        context: MethodCall,
         id: string,
         permission: access.PermissionReference,
         evaluated: Access,
-        execution: StoreExecution,
     ): Promise<Row[]> {
         // read an event from the log, else load the row
         const row =
             context.object.storage === "events"
                 ? await EventLog.row(
                       context,
-                      execution.store.events,
-                      execution.transaction.database,
+                      context.execution.store.events,
+                      context.transaction.database,
                       id,
                   )
                 : await context.load(
                       id,
-                      execution.transaction,
-                      await execution.store.audience(context.scope, this),
+                      context.transaction,
+                      await context.execution.store.audience(context.scope, this),
                   );
         const rows: readonly Row[] =
             row === undefined || row["scope"] !== context.scope ? [] : [row];

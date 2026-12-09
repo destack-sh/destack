@@ -2,11 +2,10 @@ import type { Authorizer } from "@destack/access/authorizer";
 import { Duration, Identifier, present } from "@destack/schema";
 import { type ObjectReference, Subject } from "@destack/sync";
 import { TABLE, Table, LogPosition } from "@destack/db";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import type { ObjectType } from "../object/object.ts";
 
 import type { TrackedDefinition } from "../trait/tracked.ts";
-import { Execution, type StoreExecution } from "../method/execution.ts";
 
 /** The history of tracked objects: its required reads and the activities changes record. */
 export const TrackedHistory = {
@@ -47,8 +46,7 @@ export const TrackedHistory = {
     /** Record a served change of some fields in the caller's current or a new activity. */
     async record(
         options: TrackedDefinition,
-        context: MethodContext,
-        execution: StoreExecution,
+        context: MethodCall,
         parent: ObjectReference,
         changed: readonly string[],
         from: LogPosition,
@@ -58,13 +56,13 @@ export const TrackedHistory = {
         const caller = Subject.object(
             present(context.caller.subject, "the author of a tracked change"),
         );
-        const latest = await TrackedHistory.latestActivity(options, { parent, caller }, execution);
+        const latest = await TrackedHistory.latestActivity(context, options, { parent, caller });
 
         // continue the activity within the session window
         const session = Duration.milliseconds(options.session ?? SESSION);
         if (latest !== undefined && latest.endedAt >= context.now - session) {
             const fields = [...new Set([...latest.fields, ...changed])];
-            await Execution.write(execution, context, {
+            await context.write({
                 table,
                 before: latest,
                 after: {
@@ -79,11 +77,11 @@ export const TrackedHistory = {
         }
         // start an activity from the position before the change
         else {
-            await Execution.write(execution, context, {
+            await context.write({
                 table,
                 before: null,
                 after: Table.complete(table, {
-                    id: Identifier.create("activity", execution.store.environment),
+                    id: Identifier.create("activity", context.execution.store.environment),
                     scope: context.scope,
                     parent,
                     caller,
@@ -163,12 +161,12 @@ export const TrackedHistory = {
 
     /** Read a caller's latest activity on a call's object, absent before its first. */
     async latestActivity(
+        context: MethodCall,
         options: TrackedDefinition,
         activity: { readonly parent: ObjectReference; readonly caller: ObjectReference },
-        execution: StoreExecution,
     ) {
         // read the newest activity of the caller on the object
-        const [latest] = await execution.transaction.read(options.activity.table).findMany({
+        const [latest] = await context.transaction.read(options.activity.table).findMany({
             where: activity,
             orderBy: { endedAt: "desc" },
             limit: 1,

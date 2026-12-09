@@ -2,7 +2,6 @@ import { type Method } from "../method/method.ts";
 import { method } from "../method/builder.ts";
 import type { TraitPermission, TraitBehavior } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
-import { Execution } from "../method/execution.ts";
 import { schema } from "@destack/schema";
 import type { Table } from "@destack/db";
 import { Scope } from "@destack/sync";
@@ -76,42 +75,40 @@ export const Fencing = {
     fenceScope: <const Permission extends string>(
         permission: Permission,
     ): FenceScopeMethod<Permission> =>
-        Execution.handle(
-            method.mutation({
+        method
+            .mutation({
                 title: t.context("action")`Fence scope`,
                 permission,
                 input: FenceInput,
                 visibility: "installation",
                 isPredicted: false,
-            }),
-            async (call, execution) => {
+            })
+            .replace(async (call) => {
                 // fence the scope the object lives in for the machine it moves to
-                const { authorization } = Execution.store(execution, call);
-                const scope = await Scope.object(Execution.snapshot(execution), call.scope);
+                const { authorization } = call;
+                const scope = await Scope.object(call.snapshot, call.scope);
                 await authorization.fence(scope, call.input.machine);
 
                 return call.target;
-            },
-        ),
+            }),
 
     /** Declare the method lifting the fence of an object's scope. */
     unfenceScope: <const Permission extends string>(
         permission: Permission,
     ): UnfenceScopeMethod<Permission> =>
-        Execution.handle(
-            method.mutation({
+        method
+            .mutation({
                 title: t.context("action")`Unfence scope`,
                 permission,
                 visibility: "installation",
                 isPredicted: false,
-            }),
-            async (call, execution) => {
+            })
+            .replace(async (call) => {
                 // lift the fence of the scope the object lives in
-                const { authorization } = Execution.store(execution, call);
-                const scope = await Scope.object(Execution.snapshot(execution), call.scope);
+                const { authorization } = call;
+                const scope = await Scope.object(call.snapshot, call.scope);
                 await authorization.unfence(scope);
 
                 return call.target;
-            },
-        ),
+            }),
 };

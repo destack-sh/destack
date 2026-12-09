@@ -19,7 +19,6 @@ import {
 import { claim } from "../../tests/fixture/claim.ts";
 import * as objectRoot from "../index.ts";
 import * as accessRoot from "@destack/access";
-import { Execution } from "../method/execution.ts";
 import { TABLE, declareState, now } from "@destack/db";
 import { textChunk } from "../text/index.ts";
 import { space } from "../test/space.ts";
@@ -610,10 +609,9 @@ test("refuse unexported handled methods", () => {
             },
         },
         (method) => ({
-            update: Execution.handle(
-                method.update("write", { fields: ["title"] }),
-                async (call) => call.target,
-            ),
+            update: method
+                .update("write", { fields: ["title"] })
+                .replace(async (call) => call.target),
         }),
     );
 

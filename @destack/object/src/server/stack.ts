@@ -30,7 +30,7 @@ import { InputSchema } from "../method/input.ts";
 import type { UniverseDirectory } from "./directory.ts";
 import type { ObjectStore } from "./store.ts";
 import type { Authorization } from "./authorization.ts";
-import { RecordedRow, type ResultsOf } from "../method/context.ts";
+import { RecordedRow, type ResultsOf } from "../method/call.ts";
 import type { MethodName, OmitEach, ParsedInput } from "../method/procedure.ts";
 
 import { CallSite } from "../method/site.ts";

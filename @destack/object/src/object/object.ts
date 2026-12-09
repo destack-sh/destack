@@ -100,7 +100,7 @@ import {
     type TextField,
     StateMachine,
 } from "../field/field.ts";
-import type { Handler, TypesOf } from "../method/context.ts";
+import type { Handler, TypesOf } from "../method/call.ts";
 import { CallSite } from "../method/site.ts";
 import {
     COLLECTION_ONLY_READS,

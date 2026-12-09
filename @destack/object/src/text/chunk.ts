@@ -5,7 +5,7 @@ import type { RowChange, Snapshot } from "@destack/db/database";
 import { schema, canonicalize, Identifier, type JsonValue, present, Uuid } from "@destack/schema";
 
 import { FractionalIndex } from "../field/fractional-index.ts";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import { Step } from "../method/step.ts";
 import type { ObjectType } from "../object/object.ts";
 import {
@@ -21,7 +21,6 @@ import {
 } from "../sequence/index.ts";
 import { counter } from "../trait/numbered.ts";
 import { textChunkTable, runEntry, textNodeTable, textRunTable } from "./table.ts";
-import { Execution } from "../method/execution.ts";
 
 export { TEXT_READ } from "./policy.ts";
 
@@ -192,17 +191,16 @@ export const Chunk = {
     },
 
     /** Apply a call's edits to one text field, writing the changed chunks. */
-    async edit(context: MethodContext, execution: Execution): Promise<Undo> {
+    async edit(context: MethodCall): Promise<Undo> {
         const { field, edits } = EDIT_INPUT.parse(context.input);
         const id = present(context.id, `the edited ${context.object.name}'s identifier`);
 
-        return { inverse: await Chunk.apply(context, execution, id, field, edits) };
+        return { inverse: await Chunk.apply(context, id, field, edits) };
     },
 
     /** Apply edits to one text field of an owner, answering the edits that undo them. */
     async apply(
-        context: MethodContext,
-        execution: Execution,
+        context: MethodCall,
         id: string,
         field: string,
         edits: readonly TextEdit[],
@@ -219,8 +217,8 @@ export const Chunk = {
         // order the marks at the home, a prediction leaving them last until it does
         const marked = edits.filter((edit) => "mark" in edit).length;
         const first =
-            !execution.isPredicted && marked > 0
-                ? await issueOrders(context, execution, parent, marked)
+            !context.isPredicted && marked > 0
+                ? await issueOrders(context, parent, marked)
                 : undefined;
         let issued = 0;
         const ordered = edits.map((edit): TextEdit => {
@@ -242,10 +240,8 @@ export const Chunk = {
         const nodes = await recount(context, parent, chunks, allowed);
 
         // record the writer of each new run at the home
-        const runs = execution.isPredicted ? [] : await startRuns(context, parent, edits);
-        await Execution.write(
-            execution,
-            context,
+        const runs = context.isPredicted ? [] : await startRuns(context, parent, edits);
+        await context.write(
             ...chunks.map(({ before, after }) => ({ table: textChunkTable, before, after })),
             ...nodes.map(({ before, after }) => ({ table: textNodeTable, before, after })),
             ...runs.map((after) => ({ table: textRunTable, before: null, after })),
@@ -256,8 +252,7 @@ export const Chunk = {
 
     /** Write a created object's first text in a field, as one editor's edit of the empty text. */
     async start(
-        context: MethodContext,
-        execution: Execution,
+        context: MethodCall,
         id: string,
         field: string,
         spans: readonly TextSpan[],
@@ -265,7 +260,7 @@ export const Chunk = {
         const run = Uuid.v7(context.environment);
         const edits = startingEdits(spans, textSchema(context.object, field), run);
         if (edits.length > 0) {
-            await Chunk.apply(context, execution, id, field, edits);
+            await Chunk.apply(context, id, field, edits);
         }
     },
 
@@ -475,7 +470,7 @@ interface ChunkChange {
 
 /** Read a text field's chunks in position order, within positions when given. */
 async function readChunks(
-    context: MethodContext,
+    context: MethodCall,
     parent: Parent,
     within: { readonly from: string; readonly to: string } | undefined,
 ): Promise<Chunk[]> {
@@ -491,7 +486,7 @@ async function readChunks(
 
 /** Start the runs some edits insert into, refusing a run of another writer or text. */
 async function startRuns(
-    context: MethodContext,
+    context: MethodCall,
     parent: Parent,
     edits: readonly TextEdit[],
 ): Promise<RecordImage<typeof textRunTable>[]> {
@@ -533,7 +528,7 @@ async function startRuns(
 
 /** Read the contiguous chunks containing the elements some edits refer to. */
 async function readTouched(
-    context: MethodContext,
+    context: MethodCall,
     parent: Parent,
     edits: readonly TextEdit[],
 ): Promise<Chunk[]> {
@@ -685,7 +680,7 @@ function editedElements(edits: readonly TextEdit[]): {
 }
 
 /** Read a text field's first chunk, none for an empty field. */
-async function readFirst(context: MethodContext, parent: Parent): Promise<Chunk[]> {
+async function readFirst(context: MethodCall, parent: Parent): Promise<Chunk[]> {
     return context
         .read(textChunkTable)
         .findMany({ where: { ...parent }, orderBy: { position: "asc" }, limit: 1 });
@@ -732,12 +727,7 @@ function applyEdits(
 }
 
 /** Issue a count of mark orders for one text field from its counter, returning the first. */
-async function issueOrders(
-    context: MethodContext,
-    execution: Execution,
-    parent: Parent,
-    count: number,
-): Promise<number> {
+async function issueOrders(context: MethodCall, parent: Parent, count: number): Promise<number> {
     // count within the field
     const key = {
         scope: parent.scope,
@@ -747,7 +737,7 @@ async function issueOrders(
     };
     const [before] = await context.read(counter).findMany({ where: key });
     const first = (before?.last ?? 0) + 1;
-    await Execution.write(execution, context, {
+    await context.write({
         table: counter,
         before: before ?? null,
         after: { ...key, last: first + count - 1 },
@@ -758,7 +748,7 @@ async function issueOrders(
 
 /** Recount a field's reference nodes, such as mentions, from the changed chunks. */
 async function recount(
-    context: MethodContext,
+    context: MethodCall,
     parent: Parent,
     chunks: readonly ChunkChange[],
     allowed: TextSchema,
@@ -854,7 +844,7 @@ function textSchema(owner: ObjectType, field: string): TextSchema {
 
 /** Cut an edited text back into chunk rows. */
 async function recut(
-    context: MethodContext,
+    context: MethodCall,
     parent: Parent,
     rows: readonly Chunk[],
     edited: TextSequence,
@@ -916,7 +906,7 @@ async function recut(
 
 /** Read the position of the chunk after one, absent after the last. */
 async function nextPosition(
-    context: MethodContext,
+    context: MethodCall,
     parent: Parent,
     position: string | undefined,
 ): Promise<string | undefined> {

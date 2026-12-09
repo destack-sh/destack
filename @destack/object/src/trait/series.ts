@@ -1,12 +1,11 @@
 import { Condition, type JsonCondition } from "@destack/db";
 import { SERIES_FOLDS } from "@destack/event";
 import { schema } from "@destack/schema";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import { ObjectType } from "../object/object.ts";
 import { method } from "../method/builder.ts";
 import { EventLog } from "../query/event.ts";
 import { derivePermissions, type TraitBehavior } from "./trait.ts";
-import { Execution, type StoreExecution } from "../method/execution.ts";
 import { t } from "@destack/locale";
 
 /** The most keys a series groups by: four keys of a few values each stay a readable chart. */
@@ -76,24 +75,19 @@ export const series: TraitBehavior<{}> = {
 /** The folding of events types into series over time. */
 export const Series = {
     /** Fold the events a condition selects by keys the caller may read, per step and group. */
-    method: Execution.handle(
-        method.query({
+    method: method
+        .query({
             title: t.context("action")`Read series`,
             permission: "read",
             target: "scope",
             selected: (input): JsonCondition => SeriesQuery.parse(input).where ?? {},
             input: SeriesQuery,
             output: SeriesResult,
-        }),
-        (call, execution): Promise<schema.Infer<typeof SeriesResult>> =>
-            Series.fold(call, Execution.store(execution, call)),
-    ),
+        })
+        .replace((call): Promise<schema.Infer<typeof SeriesResult>> => Series.fold(call)),
 
     /** Fold the scope's events in the range per step and group, which reveals no single event. */
-    async fold(
-        context: MethodContext,
-        execution: StoreExecution,
-    ): Promise<schema.Infer<typeof SeriesResult>> {
+    async fold(context: MethodCall): Promise<schema.Infer<typeof SeriesResult>> {
         // select the range's events the condition selects
         const kind = context.object.eventKind();
         const {
@@ -107,12 +101,12 @@ export const Series = {
         } = SeriesQuery.parse(context.input);
         const range = { time: { gte: from, lt: before } };
         const filter = {
-            scopes: await EventLog.scopes(context, Execution.snapshot(execution).database),
+            scopes: await EventLog.scopes(context, context.snapshot.database),
             where: { AND: [range, ...(where === undefined ? [] : [where])] },
         };
 
         // fold them per step and group
-        const folded = await execution.store.events.series(kind, filter, {
+        const folded = await context.execution.store.events.series(kind, filter, {
             fold: folding,
             group,
             ...(measure === undefined ? {} : { measure }),

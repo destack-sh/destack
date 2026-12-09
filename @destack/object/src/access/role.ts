@@ -5,8 +5,8 @@ import { present, schema } from "@destack/schema";
 import { defineMethod } from "../method/method.ts";
 import { type MethodBuilder } from "../method/builder.ts";
 import { defineObject } from "../object/object.ts";
-import { Execution, type StoreExecution } from "../method/execution.ts";
 import { ObjectPolicy } from "../object/access.ts";
+import type { MethodCall } from "../method/call.ts";
 import { type Select } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 
@@ -52,48 +52,45 @@ export const role = defineObject(
                 input: schemas.target,
                 output: access.Role.schema,
             }),
-            handler: async (context, execution) => {
+            handler: async (context) => {
                 // read the role with the permissions it grants
-                const { transaction } = Execution.store(execution, context);
+                const { transaction } = context;
                 const { id, scope, name, description, revision } = context.target;
                 const permissions = await Role.permissions(transaction, id);
 
                 return { id, scope, name, description, permissions, revision };
             },
         }),
-        create: Execution.handle(
-            method.create("create", {
+        create: method
+            .create("create", {
                 fields: ["name", "description"],
                 input: RoleRequest.pick({ permissions: true }),
                 isPredicted: false,
-            }),
-            async (call, execution) => {
+            })
+            .replace(async (call) => {
                 // create the role through the access role API
                 const { name, description, permissions } = call.input;
-                const store = Execution.store(execution, call);
                 const created = await Role.create(
-                    await ObjectPolicy.scopeObject(call, execution),
+                    await ObjectPolicy.scopeObject(call),
                     { name, description, permissions },
-                    store.authorization,
+                    call.authorization,
                 );
 
-                return readRole(store, created.id);
-            },
-        ),
-        update: Execution.handle(
-            method.update("update", {
+                return readRole(call, created.id);
+            }),
+        update: method
+            .update("update", {
                 fields: ["name", "description"],
                 input: schema.object({
                     permissions: RoleRequest.shape.permissions.exactOptional(),
                 }),
                 isPredicted: false,
-            }),
-            async (call, execution) => {
+            })
+            .replace(async (call) => {
                 // change the given values at the loaded revision
                 const { name, description, permissions } = call.input;
-                const store = Execution.store(execution, call);
                 await Role.update(
-                    await ObjectPolicy.scopeObject(call, execution),
+                    await ObjectPolicy.scopeObject(call),
                     call.target.id,
                     {
                         ...(name === undefined ? {} : { name }),
@@ -101,12 +98,11 @@ export const role = defineObject(
                         ...(permissions === undefined ? {} : { permissions }),
                         revision: call.target.revision,
                     },
-                    store.authorization,
+                    call.authorization,
                 );
 
-                return readRole(store, call.target.id);
-            },
-        ),
+                return readRole(call, call.target.id);
+            }),
         declare: defineMethod<{
             kind: "custom";
             permission: "update";
@@ -130,42 +126,39 @@ export const role = defineObject(
                 input: schemas.scope.extend({ ...schemas.replay, ...ManagedRole.shape }),
                 output: Empty,
             }),
-            handler: async (context, execution) => {
+            handler: async (context) => {
                 // declare the role
                 const { manager, ...declaration } = ManagedRole.parse(context.input);
                 await Role.declare(
-                    await ObjectPolicy.scopeObject(context, execution),
+                    await ObjectPolicy.scopeObject(context),
                     declaration,
-                    Execution.store(execution, context).authorization.applying(manager),
+                    context.authorization.applying(manager),
                 );
 
                 return {};
             },
         }),
-        delete: Execution.handle(
-            method.delete("delete", { isPredicted: false }),
-            async (call, execution) => {
-                // delete the unbound role at the loaded revision
-                await Role.delete(
-                    await ObjectPolicy.scopeObject(call, execution),
-                    call.target.id,
-                    call.target.revision,
-                    Execution.store(execution, call).authorization,
-                );
+        delete: method.delete("delete", { isPredicted: false }).replace(async (call) => {
+            // delete the unbound role at the loaded revision
+            await Role.delete(
+                await ObjectPolicy.scopeObject(call),
+                call.target.id,
+                call.target.revision,
+                call.authorization,
+            );
 
-                return {};
-            },
-        ),
+            return {};
+        }),
     }),
 );
 
 /** Read one role row as a method's result. */
 async function readRole(
-    execution: StoreExecution,
+    call: MethodCall,
     id: Select<typeof accessRole>["id"],
 ): Promise<Select<typeof accessRole>> {
     return present(
-        await execution.transaction.read(accessRole).findFirst({ where: { id } }),
+        await call.transaction.read(accessRole).findFirst({ where: { id } }),
         `role ${id}`,
     );
 }

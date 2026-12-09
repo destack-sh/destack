@@ -2,7 +2,6 @@ import * as access from "@destack/access";
 import { accessGrant, Grant } from "@destack/access";
 import { type MethodBuilder } from "../method/builder.ts";
 import { defineObject } from "../object/object.ts";
-import { Execution } from "../method/execution.ts";
 import { ObjectPolicy } from "../object/access.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -19,27 +18,20 @@ export const grant = defineObject(
         },
     },
     (method: MethodBuilder<typeof accessGrant>) => ({
-        create: Execution.handle(
-            method.create("create", { fields: [], input: Grant.input, isPredicted: false }),
-            async (call, execution) =>
-                Grant.create(
-                    await ObjectPolicy.scopeObject(call, execution),
-                    call.input,
-                    Execution.store(execution, call).authorization,
-                ),
-        ),
-        revoke: Execution.handle(
-            method.delete("revoke", { isPredicted: false }),
-            async (call, execution) => {
-                // revoke the grant as its delegator
-                await Grant.revoke(
-                    await ObjectPolicy.scopeObject(call, execution),
-                    call.target.id,
-                    Execution.store(execution, call).authorization,
-                );
+        create: method
+            .create("create", { fields: [], input: Grant.input, isPredicted: false })
+            .replace(async (call) =>
+                Grant.create(await ObjectPolicy.scopeObject(call), call.input, call.authorization),
+            ),
+        revoke: method.delete("revoke", { isPredicted: false }).replace(async (call) => {
+            // revoke the grant as its delegator
+            await Grant.revoke(
+                await ObjectPolicy.scopeObject(call),
+                call.target.id,
+                call.authorization,
+            );
 
-                return {};
-            },
-        ),
+            return {};
+        }),
     }),
 );

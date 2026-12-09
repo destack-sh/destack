@@ -5,7 +5,7 @@ import { present, schema } from "@destack/schema";
 import { Step } from "../method/step.ts";
 import { Casing } from "../object/name.ts";
 import { type Field, StateMachine } from "../field/field.ts";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import type { MethodConfiguration } from "../method/method.ts";
 import { defineMethod, Method, type MethodVisibility } from "../method/method.ts";
 import {
@@ -112,7 +112,7 @@ export type TransitionProcedures<Object extends ObjectType, Declaration extends 
 export const Transitions = {
     /** Require a transition moving an object's state field to a state, and its permission. */
     async require(
-        context: MethodContext<MethodConfiguration, unknown, string>,
+        context: MethodCall<MethodConfiguration, unknown, string>,
         field: string,
         to: string,
         isPredicted: boolean,
@@ -137,7 +137,7 @@ export const Transitions = {
 
     /** Find the transitions a creation starts its states through, refusing a start none makes. */
     starts(
-        context: MethodContext<MethodConfiguration, unknown, string | undefined>,
+        context: MethodCall<MethodConfiguration, unknown, string | undefined>,
     ): StateMachine["transitions"][string][] {
         // take each state field the creation starts away from its initial state
         const input: Readonly<Record<string, unknown>> = context.input;
@@ -165,9 +165,7 @@ export const Transitions = {
     },
 
     /** Require the permission of each transition a created object started through. */
-    async requireStarts(
-        created: MethodContext<MethodConfiguration, unknown, string>,
-    ): Promise<void> {
+    async requireStarts(created: MethodCall<MethodConfiguration, unknown, string>): Promise<void> {
         for (const { permission } of Transitions.starts(created)) {
             await created.require(created.object.permission(permission), created.reference());
         }
@@ -221,7 +219,7 @@ export const Transitions = {
                     [field]: transition.to,
                 });
             },
-            async execute(context, execution) {
+            async execute(context) {
                 // refuse transitions from any other state
                 const state = schema.string().parse(context.target[field]);
                 if (!transition.from.includes(state)) {
@@ -231,7 +229,7 @@ export const Transitions = {
                     );
                 }
 
-                return Method.handle(this, context, execution);
+                return Method.handle(this, context);
             },
         });
     },

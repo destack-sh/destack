@@ -9,7 +9,6 @@ import { Empty } from "../method/procedure.ts";
 import { type MethodBuilder } from "../method/builder.ts";
 import { role } from "./role.ts";
 import { defineObject } from "../object/object.ts";
-import { Execution } from "../method/execution.ts";
 import {
     CheckInput,
     CheckResult,
@@ -64,8 +63,7 @@ export const relationship = defineObject(
                 input: schemas.scope.extend(CheckInput.shape),
                 output: CheckResult,
             }),
-            handler: (context, execution) =>
-                ObjectPolicy.check(context, Execution.store(execution, context)),
+            handler: (context) => ObjectPolicy.check(context),
         }),
         lookup: defineMethod<{
             kind: "custom";
@@ -90,8 +88,7 @@ export const relationship = defineObject(
                 input: schemas.scope.extend(LookupInput.shape),
                 output: LookupResult,
             }),
-            handler: (context, execution) =>
-                ObjectPolicy.lookup(context, Execution.store(execution, context)),
+            handler: (context) => ObjectPolicy.lookup(context),
         }),
         get: defineMethod<{
             kind: "custom";
@@ -144,14 +141,13 @@ export const relationship = defineObject(
                 input: schemas.scope.extend({ ...schemas.replay, ...RelationshipInput.shape }),
                 output: access.Relationship.schema,
             }),
-            handler: async (context, execution) => {
+            handler: async (context) => {
                 // grant in the scope the relationship lives in, under the relation's grant rules
                 const { object, ...granted } = RelationshipInput.parse(context.input);
                 const request = { ...Shareable.readGrant(granted), object };
-                const store = Execution.store(execution, context);
-                await ObjectPolicy.requireScope(context, request, store);
+                await ObjectPolicy.requireScope(context, request);
 
-                return Relationship.grant(request, store.authorization);
+                return Relationship.grant(request, context.authorization);
             },
         }),
         touch: defineMethod<{
@@ -177,14 +173,13 @@ export const relationship = defineObject(
                 input: schemas.scope.extend({ ...schemas.replay, ...RelationshipInput.shape }),
                 output: access.Relationship.schema,
             }),
-            handler: async (context, execution) => {
+            handler: async (context) => {
                 // create the relationship or keep the same one, as SpiceDB's touch writes it
                 const { object, ...granted } = RelationshipInput.parse(context.input);
                 const request = { ...Shareable.readGrant(granted), object };
-                const store = Execution.store(execution, context);
-                await ObjectPolicy.requireScope(context, request, store);
+                await ObjectPolicy.requireScope(context, request);
 
-                return Relationship.touch(request, store.authorization);
+                return Relationship.touch(request, context.authorization);
             },
         }),
         delete: defineMethod<{
@@ -210,15 +205,11 @@ export const relationship = defineObject(
                 input: schemas.target.extend(schemas.replay),
                 output: access.Relationship.schema,
             }),
-            handler: (context, execution) => {
+            handler: (context) => {
                 // revoke a relationship the caller sees, under its relation's grant rules
                 const { target } = context;
 
-                return Relationship.revoke(
-                    target.object,
-                    target.id,
-                    Execution.store(execution, context).authorization,
-                );
+                return Relationship.revoke(target.object, target.id, context.authorization);
             },
         }),
     }),

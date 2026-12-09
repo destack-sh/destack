@@ -13,7 +13,7 @@ import {
 import type { DatabaseConnection } from "@destack/db/database";
 import { schema } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
-import type { ResultsOf } from "./context.ts";
+import type { ResultsOf } from "./call.ts";
 
 /** The calls whose external work settles once. */
 export const settlement = defineTable(

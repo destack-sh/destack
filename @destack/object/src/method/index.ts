@@ -11,15 +11,15 @@ export {
     PHASES,
 } from "./method.ts";
 export {
-    MethodContext,
-    type MethodContextOf,
+    MethodCall,
+    type MethodCallOf,
     type Handler,
     type NextOf,
     type HandleFunction,
     type MethodHooks,
     type ResultOf,
     type ResultsOf,
-} from "./context.ts";
+} from "./call.ts";
 export {
     type CallableName,
     type MethodInput,

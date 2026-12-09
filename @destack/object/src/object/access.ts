@@ -19,7 +19,7 @@ import { Casing } from "./name.ts";
 import { AccessName, ObjectReference, ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { TABLE, type Table } from "@destack/db";
 import { type JsonObject, present, schema } from "@destack/schema";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import type { Method } from "../method/method.ts";
 import { Page } from "../method/page.ts";
 import {
@@ -30,7 +30,7 @@ import {
     type ObjectDefinition,
     type ObjectRelationInput,
 } from "./object.ts";
-import { Execution, type StoreExecution } from "../method/execution.ts";
+import type { Authorization } from "../server/authorization.ts";
 
 /** The access policy of a type's objects, with their row mapping and multi-type authorizer. */
 export const ObjectPolicy = {
@@ -125,12 +125,10 @@ export const ObjectPolicy = {
     },
 
     /** Decide a subject's permission on an object the call's scope decides. */
-    async check(
-        context: MethodContext,
-        { authorization }: StoreExecution,
-    ): Promise<schema.Infer<typeof CheckResult>> {
+    async check(context: MethodCall): Promise<schema.Infer<typeof CheckResult>> {
         // require an object the call's scope decides, and a permission its type declares
         const { subject, permission, object } = CheckInput.parse(context.input);
+        const { authorization } = context;
         const { authorizer, snapshot } = authorization;
         const { policy, asked } = ObjectPolicy.asked(context, object, permission, authorization);
         const asking = await authorization.in(context.scope);
@@ -160,12 +158,10 @@ export const ObjectPolicy = {
     },
 
     /** List a page of the subjects of a type with a permission on an object (LookupSubjects). */
-    async lookup(
-        context: MethodContext,
-        { authorization }: StoreExecution,
-    ): Promise<schema.Infer<typeof LookupResult>> {
+    async lookup(context: MethodCall): Promise<schema.Infer<typeof LookupResult>> {
         // require an object the call's scope decides, and a permission its type declares
         const { object, permission, type, ...paging } = LookupInput.parse(context.input);
+        const { authorization } = context;
         const { authorizer, snapshot } = authorization;
         const { policy, asked } = ObjectPolicy.asked(context, object, permission, authorization);
         const asking = await authorization.in(context.scope);
@@ -196,10 +192,10 @@ export const ObjectPolicy = {
 
     /** Require an object the call's scope decides and a permission its type declares. */
     asked(
-        context: Pick<MethodContext, "scope">,
+        context: Pick<MethodCall, "scope">,
         object: ObjectReference,
         permission: string,
-        authorization: StoreExecution["authorization"],
+        authorization: Authorization,
     ) {
         // refuse an object another scope decides, and a permission its type lacks
         const { authorizer } = authorization;
@@ -225,11 +221,10 @@ export const ObjectPolicy = {
 
     /** Refuse a relationship or invitation outside the call's scope, the scope it lives in. */
     async requireScope(
-        context: MethodContext,
+        context: MethodCall,
         request: { readonly object: ObjectReference } & ({ relation: string } | { role: string }),
-        { authorization }: StoreExecution,
     ): Promise<void> {
-        const scope = await access.Relationship.scope(authorization.snapshot, request);
+        const scope = await access.Relationship.scope(context.authorization.snapshot, request);
         if (scope !== context.scope) {
             throw ObjectError.of(
                 "SCOPE_INVALID",
@@ -240,12 +235,12 @@ export const ObjectPolicy = {
 
     /** Read an object the store has, refusing a missing one and, when excluded, a trashed one. */
     async requireObject(
+        context: MethodCall,
         object: ObjectReference,
         { deleted }: { readonly deleted: "exclude" | "include" },
-        execution: StoreExecution,
     ): Promise<{ readonly type: ObjectType; readonly row: JsonObject }> {
         // read the object through its type's table, refusing a type the store does not serve
-        const { store } = execution;
+        const { store } = context.execution;
         const key = ObjectTypeReference.key(object);
         const type = store.objects.find(
             (served) => ObjectTypeReference.key(served.typeReference) === key,
@@ -253,7 +248,7 @@ export const ObjectPolicy = {
         const [row] =
             type === undefined
                 ? []
-                : await Execution.snapshot(execution)
+                : await context.snapshot
                       .read(type.table)
                       .findMany({ where: { id: object.id, scope: object.scope } });
 
@@ -271,8 +266,8 @@ export const ObjectPolicy = {
     },
 
     /** Find the scope object of the call's scope. */
-    scopeObject(context: MethodContext, execution: Execution): Promise<ObjectReference> {
-        return Scope.object(Execution.snapshot(execution), context.scope);
+    scopeObject(context: MethodCall): Promise<ObjectReference> {
+        return Scope.object(context.snapshot, context.scope);
     },
 
     /** Read how access maps one of its tables, typed by that table. */

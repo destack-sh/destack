@@ -134,7 +134,7 @@ import {
     ObjectQueryInput,
 } from "../replica/replica.ts";
 import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
-import { MethodContext, RecordedRow, type ResultsOf, type Run } from "../method/context.ts";
+import { MethodCall, RecordedRow, type ResultsOf, type Run } from "../method/call.ts";
 import { CallSite } from "../method/site.ts";
 import { Limits } from "../method/limits.ts";
 import { Method } from "../method/method.ts";
@@ -165,10 +165,9 @@ import { Outbox, type OutboxOptions } from "./outbox.ts";
 import { TrackedHistory } from "./tracked.ts";
 import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import { Execution, type StoreExecution } from "../method/execution.ts";
+import type { Execution } from "../method/execution.ts";
 import type { Isolate } from "../hook/isolate.ts";
 import type { MountFetch, ObjectPackage, PackageServer } from "./implementation.ts";
-import { RecordExecution } from "./record.ts";
 import { ROLLUP_VALUE } from "../query/list.ts";
 import { ObjectFile } from "../file/file.ts";
 import { ObjectFileServer } from "../file/server.ts";
@@ -269,7 +268,7 @@ interface RowEntry {
 /** A call's prepared external work: the keyed call, parsed value and settlement, if any. */
 type Prepared =
     | {
-          readonly context: MethodContext;
+          readonly context: MethodCall;
           readonly value: unknown;
           readonly settlement: string | undefined;
       }
@@ -516,8 +515,6 @@ export type ObjectRouter = Readonly<Record<string, Router<ProcedureRouter, Reque
 export class ObjectStore {
     /** The database with the objects. */
     readonly database: DatabaseConnection;
-    /** The record verbs the store runs for the built-in method kinds. */
-    readonly record = RecordExecution;
     /** Open a package's release a scope runs, or a given version, absent for none. */
     readonly release:
         | ((
@@ -2426,7 +2423,7 @@ export class ObjectStore {
                 }),
             { duration: { attributes } },
         );
-        const [result] = MethodContext.results(callable, [call], [answer]);
+        const [result] = MethodCall.results(callable, [call], [answer]);
 
         return result;
     }
@@ -2569,7 +2566,7 @@ export class ObjectStore {
             },
         );
 
-        return MethodContext.results(
+        return MethodCall.results(
             [...this.objects, ...this.replicated],
             transaction.calls,
             answers,
@@ -2702,7 +2699,7 @@ export class ObjectStore {
             }
             // execute a predicted one over the replica, leaving the caller's access to its home
             else {
-                const { context, execution } = await this.#predictedContext(
+                const context = await this.#predictedContext(
                     transaction,
                     this.served(object),
                     name,
@@ -2710,7 +2707,7 @@ export class ObjectStore {
                     caller,
                     mutation.id,
                 );
-                results.push(await method.execute(context, execution));
+                results.push(await method.execute(context));
             }
         }
 
@@ -2781,9 +2778,7 @@ export class ObjectStore {
         caller: AccessContext,
         mutates: boolean,
         site: CallSite,
-        parent:
-            | { readonly context: MethodContext; readonly authorization: Authorization }
-            | undefined,
+        parent: { readonly context: MethodCall; readonly authorization: Authorization } | undefined,
         options: CallOptions,
     ): Promise<unknown> {
         // place the call in the calling method's scope unless it has another
@@ -4248,8 +4243,7 @@ export class ObjectStore {
         caller: AccessContext,
         options: Pick<CallOptions, "as" | "expansion" | "requestId" | "parentId"> = {},
     ): Promise<{
-        context: MethodContext;
-        execution: StoreExecution;
+        context: MethodCall;
         method: Method;
         scope: string;
         targetId: string | undefined;
@@ -4277,7 +4271,7 @@ export class ObjectStore {
         const view = snapshot ?? transaction.view();
         const resolved = await object.resolve(name, fields, scope, view);
         const targetId = await ObjectStore.#targetId(object, name, { id, keyed }, scope, view);
-        const execution: StoreExecution = {
+        const execution: Execution = {
             kind: "store",
             store: this,
             authorization,
@@ -4292,7 +4286,7 @@ export class ObjectStore {
             options.as === undefined
                 ? { ...caller, now }
                 : AccessContext.of(await Grant.chain(transaction.view(), options.as, now), now);
-        const context: MethodContext = new MethodContext({
+        const context: MethodCall = new MethodCall({
             object,
             name,
             method,
@@ -4311,16 +4305,10 @@ export class ObjectStore {
         });
 
         // load the permitted target at the given revision
-        const target = await ObjectStore.#loaded(
-            context,
-            execution,
-            { id, targetId, revision },
-            snapshot,
-        );
+        const target = await ObjectStore.#loaded(context, { id, targetId, revision }, snapshot);
 
         return {
             context: target === undefined ? context : context.with({ target }),
-            execution,
             method,
             scope,
             targetId,
@@ -4335,7 +4323,7 @@ export class ObjectStore {
         input: JsonObject,
         caller: AccessContext,
         requestId: string,
-    ): Promise<{ readonly context: MethodContext; readonly execution: Execution }> {
+    ): Promise<MethodCall> {
         // parse the input, resolving the target's key, as the home does
         const method = object.method(name);
         const scope = object.readScope(name, input);
@@ -4352,7 +4340,7 @@ export class ObjectStore {
             callId: Identifier.create("call", this.environment),
             isPredicted: true,
         };
-        const context: MethodContext = new MethodContext({
+        const context: MethodCall = new MethodCall({
             object,
             name,
             method,
@@ -4370,9 +4358,9 @@ export class ObjectStore {
         });
 
         // load the target at the given revision, as the transaction has it
-        const target = await ObjectStore.#loaded(context, execution, { id, targetId, revision });
+        const target = await ObjectStore.#loaded(context, { id, targetId, revision });
 
-        return { context: target === undefined ? context : context.with({ target }), execution };
+        return target === undefined ? context : context.with({ target });
     }
 
     /** Parse a call's input by schema, splitting off routing fields and the requested view. */
@@ -4501,8 +4489,7 @@ export class ObjectStore {
 
     /** Load a call's permitted target through its requested view, absent without a target. */
     static async #target(
-        context: MethodContext,
-        execution: Execution,
+        context: MethodCall,
         targetId: string | undefined,
         snapshot: Snapshot | undefined,
     ): Promise<Row | undefined> {
@@ -4513,8 +4500,8 @@ export class ObjectStore {
         }
 
         // read a prediction's target as its transaction has it, refusing a missing one
-        if (execution.isPredicted) {
-            const row = await context.load(targetId, execution.transaction, dataflow.EVERYONE);
+        if (context.isPredicted) {
+            const row = await context.load(targetId, context.transaction, dataflow.EVERYONE);
             if (row === undefined) {
                 throw CallError.http("NOT_FOUND", {
                     message: `${object.name} '${targetId}' not found`,
@@ -4525,16 +4512,15 @@ export class ObjectStore {
         }
         // read the live permitted target, or the target in the view
         else if (snapshot === undefined) {
-            return execution.authorization.read(context, targetId, execution);
+            return context.authorization.read(context, targetId);
         } else {
-            return execution.authorization.readIn(context, targetId, snapshot, execution);
+            return context.authorization.readIn(context, targetId, snapshot);
         }
     }
 
     /** Load a call's target, refusing predefined, changed and blocked targets. */
     static async #loaded(
-        context: MethodContext,
-        execution: Execution,
+        context: MethodCall,
         address: {
             readonly id: unknown;
             readonly targetId: string | undefined;
@@ -4548,7 +4534,7 @@ export class ObjectStore {
         if (method.mutates && targetId !== undefined) {
             object.refusePredefined(targetId);
         }
-        const target = await ObjectStore.#target(context, execution, targetId, snapshot).catch(
+        const target = await ObjectStore.#target(context, targetId, snapshot).catch(
             (error: unknown) => {
                 throw ObjectStore.#addressed(object, id, targetId, error);
             },
@@ -4666,7 +4652,7 @@ export class ObjectStore {
 
                 return async () => {
                     // build and authorize the call, hiding a denial in a scope the caller cannot see
-                    const { context, execution } = await this.#context(
+                    const { context } = await this.#context(
                         reading,
                         authorization,
                         entry.object,
@@ -4678,7 +4664,7 @@ export class ObjectStore {
                         throw await this.#conceal(authorization, caller, undefined, error);
                     });
                     try {
-                        await method.authorize?.(context, execution);
+                        await method.authorize?.(context);
                     } catch (error) {
                         throw await this.#conceal(authorization, caller, context.target, error);
                     }
@@ -4692,7 +4678,7 @@ export class ObjectStore {
     /** Prepare a request's calls in order, reserving settlements first, rolling back on failure. */
     async #prepareEach(
         requestId: string,
-        builds: readonly ((() => Promise<MethodContext>) | undefined)[],
+        builds: readonly ((() => Promise<MethodCall>) | undefined)[],
     ): Promise<Prepared[]> {
         // prepare in order, with the reserved settlements
         const prepared: Prepared[] = [];
@@ -4721,9 +4707,9 @@ export class ObjectStore {
 
     /** Key a call's external work, stable across retries, and reserve a settlement if needed. */
     async #reserve(
-        context: MethodContext,
+        context: MethodCall,
         key: string,
-    ): Promise<{ readonly context: MethodContext; readonly settlement: string | undefined }> {
+    ): Promise<{ readonly context: MethodCall; readonly settlement: string | undefined }> {
         const keyed = context.with({ idempotencyKey: key });
 
         return {
@@ -4735,7 +4721,7 @@ export class ObjectStore {
     }
 
     /** Run a reserved call's prepare phase, parsing its value and recording it for settlement. */
-    async #prepareOne(context: MethodContext, settlement: string | undefined): Promise<Prepared> {
+    async #prepareOne(context: MethodCall, settlement: string | undefined): Promise<Prepared> {
         // run the prepare phase the method declares
         const { method } = context;
         const declared = method.prepared;
@@ -4847,7 +4833,7 @@ export class ObjectStore {
         const { prepared, from, writerId, requestId } = options;
         const writes = transaction.changes.writes("every");
         const earlier = object.text.length === 0 ? undefined : new Set(transaction.changes.changes);
-        const { context, execution, method, scope, targetId } = await this.#context(
+        const { context, method, scope, targetId } = await this.#context(
             transaction,
             authorization,
             this.served(object),
@@ -4884,7 +4870,13 @@ export class ObjectStore {
         const called = context.with({
             ...ObjectStore.#preparedFields(prepared),
             ...(writerId === undefined ? {} : { writerId }),
-            run: this.#invoker(transaction, authorization, context, execution.callId, options),
+            run: this.#invoker(
+                transaction,
+                authorization,
+                context,
+                context.execution.callId,
+                options,
+            ),
         });
 
         // authorize the call here unless prepared, or asked at its rows' home for a caller acting alone, which the home authorizes
@@ -4892,13 +4884,13 @@ export class ObjectStore {
         const isHomeQuery = this.#isHomeQuery(object, method);
         try {
             if (prepared === undefined && (!isHomeQuery || caller.actors.length > 0)) {
-                await method.authorize?.(called, execution);
+                await method.authorize?.(called);
             }
 
             // ask a query at its rows' home, else execute it here
             executed = isHomeQuery
                 ? await this.#queryHome(object, name, input, scope, caller)
-                : await method.execute(called, execution);
+                : await method.execute(called);
         }
         // hide a denial the caller cannot see
         catch (error) {
@@ -4907,7 +4899,7 @@ export class ObjectStore {
 
         // present the result, track changes and record the call
         const presented = await this.#present(
-            execution.view ?? transaction.view(),
+            context.snapshot,
             authorization,
             object,
             context,
@@ -4919,13 +4911,12 @@ export class ObjectStore {
                 earlier === undefined
                     ? []
                     : transaction.changes.changes.filter((change) => !earlier.has(change));
-            await ObjectStore.#change(execution, object, context.with({ id }), from, changes);
+            await ObjectStore.#change(object, context.with({ id }), from, changes);
         }
         this.#record(
             transaction,
             object,
             context,
-            execution,
             id,
             presented,
             caller,
@@ -4938,7 +4929,7 @@ export class ObjectStore {
     }
 
     /** Run a phase's calls outside its mutation, each a separate request under a derived key. */
-    #alone(parent: MethodContext): Run {
+    #alone(parent: MethodCall): Run {
         // key each run by the phase's external work and its place among the phase's runs
         const key = present(
             parent.idempotencyKey,
@@ -4966,7 +4957,7 @@ export class ObjectStore {
     #invoker(
         transaction: Transaction,
         authorization: Authorization,
-        parent: MethodContext,
+        parent: MethodCall,
         parentId: Identifier<"call">,
         options: CallOptions,
     ): Run {
@@ -5028,7 +5019,7 @@ export class ObjectStore {
         view: Snapshot,
         authorization: Authorization,
         object: ObjectType,
-        context: MethodContext,
+        context: MethodCall,
         executed: unknown,
     ): Promise<unknown> {
         const { method, scope } = context;
@@ -5162,9 +5153,8 @@ export class ObjectStore {
 
     /** Update an object for a call's writes beside its row, then record its history if tracked. */
     static async #change(
-        execution: StoreExecution,
         object: ObjectType,
-        context: MethodContext,
+        context: MethodCall,
         from: LogPosition | undefined,
         changes: readonly RowChange[],
     ): Promise<void> {
@@ -5176,7 +5166,7 @@ export class ObjectStore {
 
         // read the object after the call, leaving one the call removed
         const id = present(context.id, "the changed object");
-        const after = await execution.transaction.read(object.table).findFirst({ where: { id } });
+        const after = await context.transaction.read(object.table).findFirst({ where: { id } });
         if (after === undefined) {
             return;
         }
@@ -5194,7 +5184,7 @@ export class ObjectStore {
             RecordedRow.parse(before).revision !== RecordedRow.parse(after).revision;
         if (!isRowWritten && fields.length > 0) {
             const revised = Row.parse({ ...after, ...context.at(after).revised({}) });
-            await Execution.write(execution, context, {
+            await context.write({
                 table: object.table,
                 before: after,
                 after: revised,
@@ -5204,7 +5194,7 @@ export class ObjectStore {
         // record the change in the object's history
         if (history !== undefined) {
             const recorded = present(from, "the log position before a tracked call");
-            await TrackedHistory.record(history, context, execution, reference, fields, recorded);
+            await TrackedHistory.record(history, context, reference, fields, recorded);
         }
     }
 
@@ -5212,8 +5202,7 @@ export class ObjectStore {
     #record(
         transaction: Transaction,
         object: ObjectType,
-        context: MethodContext,
-        execution: StoreExecution,
+        context: MethodCall,
         id: string | undefined,
         presented: unknown,
         caller: AccessContext,
@@ -5222,7 +5211,7 @@ export class ObjectStore {
         isEffective: boolean,
     ): void {
         // record only a principal's calls, a nested call taking effect within its parent
-        if (execution.parentId !== undefined) {
+        if (context.execution.parentId !== undefined) {
             return;
         }
 
@@ -5241,7 +5230,7 @@ export class ObjectStore {
             outcome: sync.Outcome;
             id: Identifier<"call">;
         } = {
-            id: execution.callId,
+            id: context.execution.callId,
             target,
             details: {},
             outcome: {
@@ -5314,7 +5303,7 @@ export class ObjectStore {
     /** Build the fields a call takes from its prepared work: the value and the idempotency key. */
     static #preparedFields(
         work: Prepared,
-    ): Partial<Pick<MethodContext, "prepared" | "idempotencyKey">> {
+    ): Partial<Pick<MethodCall, "prepared" | "idempotencyKey">> {
         if (work === undefined) {
             return {};
         }

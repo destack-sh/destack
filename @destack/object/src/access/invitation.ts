@@ -7,7 +7,6 @@ import { schema } from "@destack/schema";
 import { defineMethod } from "../method/method.ts";
 import { type MethodBuilder } from "../method/builder.ts";
 import { defineObject } from "../object/object.ts";
-import { Execution } from "../method/execution.ts";
 import { ObjectPolicy } from "../object/access.ts";
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -51,18 +50,15 @@ export const invitation = defineObject(
                 input: schemas.scope.extend({ ...schemas.replay, ...InvitationInput.shape }),
                 output: access.Invitation.schema,
             }),
-            handler: async (context, execution) => {
+            handler: async (context) => {
                 // invite to the relationship on the object, in the scope it would live in
                 const { object, ...invited } = InvitationInput.parse(context.input);
                 const { relationship: offered, ...details } = InviteInput.parse(invited);
                 const relationship = { ...offered, object };
-                const store = Execution.store(execution, context);
-                await ObjectPolicy.requireScope(context, relationship, store);
-                const { type, row } = await ObjectPolicy.requireObject(
-                    object,
-                    { deleted: "exclude" },
-                    store,
-                );
+                await ObjectPolicy.requireScope(context, relationship);
+                const { type, row } = await ObjectPolicy.requireObject(context, object, {
+                    deleted: "exclude",
+                });
 
                 // capture the object's title, else the identifier people use for it, for the invitee
                 const { title: field } = type.presentation;
@@ -72,7 +68,10 @@ export const invitation = defineObject(
                         ? stored
                         : ObjectAppearance.identifier(type, row, undefined);
 
-                return Invitation.create({ ...details, title, relationship }, store.authorization);
+                return Invitation.create(
+                    { ...details, title, relationship },
+                    context.authorization,
+                );
             },
         }),
         accept: defineMethod<{
@@ -98,20 +97,17 @@ export const invitation = defineObject(
                 input: schemas.target.extend(schemas.replay),
                 output: access.Relationship.schema,
             }),
-            handler: async (context, execution) => {
+            handler: async (context) => {
                 // accept as the caller, on an object outside the trash
-                const store = Execution.store(execution, context);
                 const { relationship } = await Invitation.read(
-                    store.transaction,
+                    context.transaction,
                     context.target.id,
                 );
-                await ObjectPolicy.requireObject(
-                    relationship.object,
-                    { deleted: "exclude" },
-                    store,
-                );
+                await ObjectPolicy.requireObject(context, relationship.object, {
+                    deleted: "exclude",
+                });
 
-                return Invitation.accept(context.target.id, store.authorization);
+                return Invitation.accept(context.target.id, context.authorization);
             },
         }),
         delete: defineMethod<{
@@ -137,20 +133,17 @@ export const invitation = defineObject(
                 input: schemas.target.extend(schemas.replay),
                 output: access.Invitation.schema,
             }),
-            handler: async (context, execution) => {
+            handler: async (context) => {
                 // withdraw as its inviter, its addressee or a granter, on any object that exists
-                const store = Execution.store(execution, context);
                 const { relationship } = await Invitation.read(
-                    store.transaction,
+                    context.transaction,
                     context.target.id,
                 );
-                await ObjectPolicy.requireObject(
-                    relationship.object,
-                    { deleted: "include" },
-                    store,
-                );
+                await ObjectPolicy.requireObject(context, relationship.object, {
+                    deleted: "include",
+                });
 
-                return Invitation.withdraw(context.target.id, store.authorization);
+                return Invitation.withdraw(context.target.id, context.authorization);
             },
         }),
         list: method.list(),

@@ -4,7 +4,7 @@ import { ObjectReference, Subject } from "@destack/sync";
 import { schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
-import { MethodContext } from "../method/index.ts";
+import { MethodCall } from "../method/index.ts";
 
 import type { ObjectType } from "../object/index.ts";
 import { BranchEntry } from "./entry.ts";
@@ -98,7 +98,7 @@ export class Branch {
     }
 
     /** Remove the entries at some positions, refusing a position the branch does not have. */
-    async remove(context: MethodContext, positions: readonly number[]): Promise<void> {
+    async remove(context: MethodCall, positions: readonly number[]): Promise<void> {
         // find each entry, refusing a missing one
         const stored = await this.#stored();
         const removed = stored.filter((entry) => positions.includes(entry.position));
@@ -116,7 +116,7 @@ export class Branch {
     }
 
     /** Append calls after the branch's last one as the invoking caller's, returning them. */
-    async append(context: MethodContext, calls: readonly sync.Call[]): Promise<BranchEntry[]> {
+    async append(context: MethodCall, calls: readonly sync.Call[]): Promise<BranchEntry[]> {
         // number the calls after the last one, past any removed between
         const last = Math.max(0, ...(await this.#stored()).map(({ position }) => position));
         const { subject: author, actors } = context.caller;
@@ -143,7 +143,7 @@ export class Branch {
 
     /** Replay calls over rows and store the rows they change. */
     async build(
-        context: MethodContext,
+        context: MethodCall,
         state: BranchState,
         calls: readonly BranchEntry[],
         over: readonly BranchWrite[],
@@ -158,7 +158,7 @@ export class Branch {
     }
 
     /** Replace the branch's stored rows with some rows, writing only those that changed. */
-    async store(context: MethodContext, replaced: readonly BranchWrite[]): Promise<void> {
+    async store(context: MethodCall, replaced: readonly BranchWrite[]): Promise<void> {
         // match the stored rows by table and key
         const stored = await this.reader
             .read(this.types.change.table)
@@ -251,7 +251,7 @@ export class Branch {
 
     /** Replay calls as their authors over rows, returning the rows they leave changed. */
     async #replay(
-        context: MethodContext,
+        context: MethodCall,
         calls: readonly BranchEntry[],
         over: readonly BranchWrite[],
     ): Promise<{ readonly rows: BranchWrite[]; readonly tables: string[] }> {

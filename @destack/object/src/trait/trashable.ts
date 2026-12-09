@@ -2,8 +2,7 @@ import { Duration, present, schema } from "@destack/schema";
 import { type ColumnBuilder, integer, Now, type Row, type SelectRecord, TABLE } from "@destack/db";
 import { t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
-import type { MethodContext } from "../method/context.ts";
-import type { Execution } from "../method/execution.ts";
+import type { MethodCall } from "../method/call.ts";
 import { defineMethod, Method } from "../method/method.ts";
 import { type IdAddress, method, MethodBuilder } from "../method/builder.ts";
 import { Step } from "../method/step.ts";
@@ -209,7 +208,7 @@ export const Trashable = {
                 ...restorationShape(kind, permission),
                 isPredicted: true,
                 result: "object",
-                handler: (context, execution) => Trashable.restore(context, execution),
+                handler: (context) => Trashable.restore(context),
                 inverse: (step: Step) => {
                     // delete the restored object to its trash again
                     const call = Step.call(step, "delete", Step.target(step));
@@ -227,7 +226,7 @@ export const Trashable = {
                 result: "value",
                 ...(options.prepared === undefined ? {} : { prepared: options.prepared }),
                 handler: (context) => Trashable.purgeRetained(context),
-                async execute(this: Method, context: MethodContext, execution: Execution) {
+                async execute(this: Method, context: MethodCall) {
                     // require the type to implement the purge
                     if (this.hooks?.handle === undefined) {
                         throw new TypeError(
@@ -235,7 +234,7 @@ export const Trashable = {
                         );
                     }
 
-                    return Method.handle(this, context, execution);
+                    return Method.handle(this, context);
                 },
             });
         }
@@ -278,7 +277,7 @@ export const Trashable = {
     },
 
     /** Read the recovery of a call's served object type, which its host may set. */
-    readRecovery(context: MethodContext): TrashableDefinition {
+    readRecovery(context: MethodCall): TrashableDefinition {
         return present(
             context.object.lifecycle.trashable,
             `the recovery of ${context.object.name}`,
@@ -287,8 +286,7 @@ export const Trashable = {
 
     /** Clear a deletion that is still restorable. */
     async restore(
-        context: MethodContext<{ readonly table: TrashableTable }, unknown>,
-        execution: Execution,
+        context: MethodCall<{ readonly table: TrashableTable }, unknown>,
     ): Promise<SelectRecord<TrashableTable>> {
         // require an unpurged deletion within its window
         const { object } = context;
@@ -311,26 +309,21 @@ export const Trashable = {
         // restore it under a live parent, with the children trashed with it
         const row: Row = context.object.table[TABLE].row(target);
         const parentId = row["parentId"];
-        await execution.store.record.requireParentReady(
-            context,
+        await context.requireParentReady(
             parentId === undefined || parentId === null ? null : schema.string().parse(parentId),
         );
         const restored = await context.update({
             deletedAt: null,
             deletedBy: null,
         });
-        await execution.store.record.trashChildren(
-            context,
-            schema.string().parse(row["id"]),
-            "restore",
-        );
+        await context.trashChildren(schema.string().parse(row["id"]), "restore");
 
         return restored;
     },
 
     /** Purge an object in the trash, removing it at the loaded revision. */
     async purge(
-        context: MethodContext<{ readonly table: TrashableTable }, unknown>,
+        context: MethodCall<{ readonly table: TrashableTable }, unknown>,
     ): Promise<Record<string, never>> {
         Trashable.requireTrashed(context);
         await context.remove();
@@ -340,7 +333,7 @@ export const Trashable = {
 
     /** Purge a retained record in the trash, marking its content destroyed. */
     async purgeRetained(
-        context: MethodContext<{ readonly table: RetainedTable }, unknown>,
+        context: MethodCall<{ readonly table: RetainedTable }, unknown>,
     ): Promise<Record<string, never>> {
         Trashable.requireTrashed(context);
         await context.update({ purgedAt: context.now });
@@ -349,7 +342,7 @@ export const Trashable = {
     },
 
     /** Require an object in the trash, purged at most once. */
-    requireTrashed(context: MethodContext<{ readonly table: TrashableTable }, unknown>): void {
+    requireTrashed(context: MethodCall<{ readonly table: TrashableTable }, unknown>): void {
         const { object } = context;
         const target = context.target;
         if (target.deletedAt === null) {

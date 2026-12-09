@@ -25,7 +25,7 @@ import { PackageName } from "@destack/package";
 import { ObjectKey, type ObjectType } from "./object.ts";
 import type { MethodName } from "../method/procedure.ts";
 import { type ControlledRecord, Condition, Report, type Status, SYNCED } from "./status.ts";
-import type { ResultsOf } from "../method/context.ts";
+import type { ResultsOf } from "../method/call.ts";
 import type { MutateOptions, ObjectStore } from "../server/store.ts";
 import { CallSite } from "../method/site.ts";
 import { ObjectError } from "../error/error.ts";

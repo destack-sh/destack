@@ -644,7 +644,7 @@ declare const scope: string;
 await client.task.findMany({ scope, where: { isDone: false, due: { lt: "2027-01-01" } } });
 ```
 
-A method implementation takes a `MethodContext` with the call it answers.
+A method implementation takes the `MethodCall` it answers.
 
 ```ts
 import { t } from "@destack/locale";
@@ -669,7 +669,7 @@ A handler reads the call from these fields.
 ```ts
 import type { AccessContext } from "@destack/access";
 
-declare class MethodContext<Input, Row, Prepared> {
+declare class MethodCall<Input, Row, Prepared> {
     /** The input of the call. */
     input: Input;
     /** The identifier of the target or the created object. */
@@ -697,7 +697,7 @@ import type { Decision, ObjectType } from "@destack/object";
 import type { ObjectCollection } from "@destack/object/client";
 import type { Call, ObjectReference, Subject } from "@destack/sync";
 
-declare class MethodContext<Input, Row, Prepared> {
+declare class MethodCall<Input, Row, Prepared> {
     /** Read the rows of an object type. */
     read(object: ObjectType): ObjectCollection<ObjectType>;
     /** Read through a method as a caller. */

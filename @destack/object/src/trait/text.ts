@@ -12,7 +12,6 @@ import { Chunk, Containment, Undo } from "../text/chunk.ts";
 import { TEXT_READ, textChunkPolicy, textNodePolicy } from "../text/policy.ts";
 import { textChunkTable, textNodeTable, textRunTable } from "../text/table.ts";
 import type { TraitBehavior } from "./trait.ts";
-import { Execution } from "../method/execution.ts";
 
 import { t } from "@destack/locale";
 
@@ -176,7 +175,7 @@ export const Text = {
                 }),
                 output: Undo,
             }),
-            handler: (context, execution) => Chunk.edit(context, execution),
+            handler: (context) => Chunk.edit(context),
             inverse: (step) => {
                 // apply the recorded inverse edits
                 if (step.result === undefined) {
@@ -195,7 +194,7 @@ export const Text = {
                       ];
             },
             compose: (previous, next) => Chunk.compose(previous, next),
-            async execute(context, execution) {
+            async execute(context) {
                 // require the field's write permission when it guards writes
                 const field = schema.string().parse(context.input["field"]);
                 const guard = present(
@@ -215,7 +214,7 @@ export const Text = {
                     }
                 }
 
-                return Method.handle(this, context, execution);
+                return Method.handle(this, context);
             },
         });
     },
@@ -247,12 +246,12 @@ export const Text = {
                 }),
                 output: Containment,
             }),
-            handler: async (context, execution) => {
+            handler: async (context) => {
                 // look the elements up among the field's runs in the call's view
                 const field = schema.string().parse(context.input["field"]);
                 const elements = schema.array(TextElement).parse(context.input["elements"]);
                 const isContained = await Chunk.contains(
-                    Execution.snapshot(execution),
+                    context.snapshot,
                     context.reference(),
                     field,
                     elements,

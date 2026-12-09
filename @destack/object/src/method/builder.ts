@@ -2,7 +2,7 @@ import { present, type JsonObject, JsonValue, MergePatch, schema } from "@destac
 import type { PolicyDescription } from "@destack/access";
 import { type Expression, type InsertRecord, type JsonCondition, Table, TABLE } from "@destack/db";
 
-import { MethodContext } from "./context.ts";
+import type { MethodCall } from "./call.ts";
 import { ListPage } from "./page.ts";
 import { Step } from "./step.ts";
 import type * as sync from "@destack/sync";
@@ -36,10 +36,10 @@ import {
 } from "./procedure.ts";
 import { type InputObject, InputSchema } from "./input.ts";
 import { Casing } from "../object/name.ts";
+import { get, list } from "../query/list.ts";
+import { EventLog } from "../query/event.ts";
 import { ListFields, QueryFields, ViewFields } from "../replica/replica.ts";
 import type { ObjectType, CreatedField } from "../object/object.ts";
-
-import type { StoreExecution } from "./execution.ts";
 
 import { BatchIds, ObjectRecord, LabelFields } from "./record.ts";
 
@@ -246,10 +246,10 @@ function bulkUpdate<
             ObjectRecord.requireUnmoved(object, options.fields);
             ObjectRecord.requireUnpatched(object, options.fields);
         },
-        handler: (context, execution) =>
+        handler: (context) =>
             match === undefined
-                ? execution.store.record.updateItems(context, execution, options.fields)
-                : execution.store.record.updateMatching(context, execution, options.fields),
+                ? context.updateItems(options.fields)
+                : context.updateMatching(options.fields),
     };
 }
 
@@ -468,7 +468,7 @@ export class MethodBuilder<
                 input: schemas.target.extend(ViewFields),
                 output: schemas.read,
             }),
-            handler: (context, execution) => Promise.resolve(execution.store.record.get(context)),
+            handler: (context) => Promise.resolve(get(context)),
         });
     }
 
@@ -494,7 +494,7 @@ export class MethodBuilder<
                 input: schemas.scope.extend({ ...QueryFields, ...PageFields, ...ViewFields }),
                 output: ListPage.schema(schemas.read).extend(ListFields),
             }),
-            handler: (context, execution) => execution.store.record.list(context, execution),
+            handler: (context) => list(context),
         });
     }
 
@@ -538,10 +538,8 @@ export class MethodBuilder<
             procedure: (name, schemas) => ObjectRecord.createProcedure(name, schemas, options),
             ...(creator === undefined ? {} : { relate: ObjectRecord.relateCreator(creator) }),
             ...(onConflict === undefined ? {} : { onConflict }),
-            handler: (context, execution) =>
-                execution.store.record.createObject(context, execution, onConflict),
-            authorize: (context, execution) =>
-                execution.store.record.authorizeCreate(context, execution),
+            handler: (context) => context.createObject(onConflict),
+            authorize: (context) => context.authorizeCreate(),
             inverse: (step) => {
                 // restore an existing object a conflict updated, else delete the created one
                 if (step.before !== undefined) {
@@ -551,33 +549,28 @@ export class MethodBuilder<
 
                 return call === undefined ? undefined : [call];
             },
-            async execute(context, execution) {
+            async execute(context) {
                 // refuse a state no transition reaches from its initial one
                 Transitions.starts(context);
 
                 // predict the creation under the identifier its call carries, its home recording its access
-                if (execution.isPredicted) {
+                if (context.isPredicted) {
                     present(context.id, `the identifier of a predicted ${context.object.name}`);
 
-                    return Method.handle(this, context, execution);
+                    return Method.handle(this, context);
                 }
 
                 // append an events type's object to the event log
                 if (context.object.storage === "events") {
-                    const row = Table.complete(
-                        context.object.table,
-                        await execution.store.record.createdValues(context, execution),
-                    );
-                    await execution.store.record.append(context, execution, [row]);
+                    const row = Table.complete(context.object.table, await context.createdValues());
+                    await EventLog.append(context, [row]);
 
                     return row;
                 }
 
                 // insert under an unused identifier and record its access
-                const { row } = await execution.store.record.insertAuthorized(
-                    context,
-                    execution,
-                    (inserted) => Method.handle(this, inserted, execution),
+                const { row } = await context.insertAuthorized((inserted) =>
+                    Method.handle(this, inserted),
                 );
 
                 return row;
@@ -634,9 +627,8 @@ export class MethodBuilder<
             }),
             validate: (object) => ObjectRecord.requireUnrecorded(object),
             ...(creator === undefined ? {} : { relate: ObjectRecord.relateCreator(creator) }),
-            handler: (context, execution) => execution.store.record.createItems(context, execution),
-            authorize: (context, execution) =>
-                execution.store.record.authorizeItems(context, execution),
+            handler: (context) => context.createItems(),
+            authorize: (context) => context.authorizeItems(),
             inverse: (step) => ObjectRecord.deleteCreated(step),
         });
     }
@@ -705,28 +697,28 @@ export class MethodBuilder<
                 // read the written fields from JSON, each reference as one value
                 const table: Table = context.object.table;
                 const decoded = Table.parse(table, Object.fromEntries(patched));
-                const recorded: MethodContext<{ readonly table: Table }, unknown> = context;
+                const recorded: MethodCall<{ readonly table: Table }, unknown> = context;
 
                 return recorded.update(table[TABLE].record(decoded));
             },
             inverse: (step) => ObjectRecord.restoreUpdated(step),
             compose: (previous, next) => Step.compose(previous, next),
-            async execute(context, execution) {
+            async execute(context) {
                 // refuse changing managed fields and unwritable fields
                 const input: JsonObject = context.input;
                 const changed = Object.keys(input).filter((name) =>
                     Object.hasOwn(context.object.fields, name),
                 );
-                execution.store.record.requireUnmanagedFields(context, execution, changed);
-                if (!execution.isPredicted) {
-                    await execution.authorization.requireWritable(context, context.id, execution);
+                context.requireUnmanagedFields(changed);
+                if (!context.isPredicted) {
+                    await context.authorization.requireWritable(context, context.id);
                 }
 
                 // require the property values the call changes to fit their properties
                 const isCustomized =
                     context.object.isCustomizable && input["properties"] !== undefined;
-                if (isCustomized && !execution.isPredicted) {
-                    await execution.store.record.requireProperties(context);
+                if (isCustomized && !context.isPredicted) {
+                    await context.requireProperties();
                 }
 
                 // move each state the call changes only as a transition between the two states does
@@ -738,10 +730,10 @@ export class MethodBuilder<
                 );
                 for (const name of moved) {
                     const to = schema.string().parse(input[name]);
-                    await Transitions.require(context, name, to, execution.isPredicted);
+                    await Transitions.require(context, name, to, context.isPredicted);
                 }
 
-                return Method.handle(this, context, execution);
+                return Method.handle(this, context);
             },
         });
     }
@@ -839,7 +831,7 @@ export class MethodBuilder<
                     output: Empty,
                 };
             },
-            handler: (context, execution) => execution.store.record.deleteObject(context),
+            handler: (context) => context.deleteObject(),
             inverse: (step) => {
                 // restore from the trash
                 const call =
@@ -849,11 +841,11 @@ export class MethodBuilder<
 
                 return call === undefined ? undefined : [call];
             },
-            async execute(context, execution) {
+            async execute(context) {
                 // refuse managed objects
-                execution.store.record.requireUnmanaged(context, execution);
+                context.requireUnmanaged();
 
-                return Method.handle(this, context, execution);
+                return Method.handle(this, context);
             },
         });
     }
@@ -891,8 +883,7 @@ export class MethodBuilder<
                 output: BatchPayload,
             }),
             validate: (object) => ObjectRecord.requireUnrecorded(object),
-            handler: (context, execution) =>
-                execution.store.record.deleteMatching(context, execution),
+            handler: (context) => context.deleteMatching(),
         });
     }
 
@@ -973,8 +964,7 @@ export class MethodBuilder<
             ...declared,
             ...(isScoped
                 ? {
-                      authorize: (context: MethodContext, execution: StoreExecution) =>
-                          execution.store.record.authorizeScoped(context, execution, selected),
+                      authorize: (context: MethodCall) => context.authorizeScoped(selected),
                       // decide a plain query on its scope, else on the columns it writes or selects
                       validate: (object: ObjectType) =>
                           requireScoped(

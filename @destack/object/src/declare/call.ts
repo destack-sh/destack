@@ -36,8 +36,8 @@ export interface ActionResolution {
     readonly asked: readonly ActionInput[];
 }
 
-/** One call of a method an action makes, in the scope of the object it acts on. */
-export interface MethodCall {
+/** A method's input in the scope it runs in, as an action resolves one call. */
+interface ScopedInput {
     /** The scope, absent for the one the action runs in. */
     readonly scope: string | undefined;
     /** The method's input. */
@@ -356,7 +356,7 @@ export class ActionCall {
     }
 
     /** Write the calls of resolved inputs, refusing objects the action does not apply to. */
-    async calls(resolved: ActionArguments, runner: ActionRunner): Promise<MethodCall[]> {
+    async calls(resolved: ActionArguments, runner: ActionRunner): Promise<ScopedInput[]> {
         // refuse a missing input, and one whose value it does not take
         const { values, initial = {} } = resolved;
         const { object, method } = this;

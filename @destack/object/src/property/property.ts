@@ -6,8 +6,7 @@ import { type JsonObject, MergePatch, schema } from "@destack/schema";
 import type { SchemaIssue } from "@orpc/contract";
 import { refuseInput } from "../error/error.ts";
 import { Field, field } from "../field/field.ts";
-import type { MethodContext } from "../method/context.ts";
-import type { Execution } from "../method/execution.ts";
+import type { MethodCall } from "../method/call.ts";
 import { ObjectTypePool } from "../object/description.ts";
 import { defineObject, type ObjectType } from "../object/object.ts";
 import { archivable } from "../trait/archivable.ts";
@@ -134,7 +133,7 @@ export const Property = {
     /** Read the properties of a type in the call's space, archived ones too, or some keys alone. */
     async list(
         object: ObjectType,
-        context: MethodContext,
+        context: MethodCall,
         keys?: readonly string[],
     ): Promise<readonly Property[]> {
         const where = keys === undefined ? {} : { key: { in: [...keys] } };
@@ -210,13 +209,12 @@ export const Property = {
     async created(
         object: ObjectType,
         values: Readonly<Record<string, unknown>>,
-        context: MethodContext,
-        execution: Execution,
+        context: MethodCall,
     ): Promise<{ readonly properties: PropertyValues }> {
         // require the values it sets, where the server decides
         const properties = await Property.list(object, context);
         const given = PropertyValues.parse(values["properties"] ?? {});
-        if (!execution.isPredicted) {
+        if (!context.isPredicted) {
             Property.check(properties, given);
         }
 
@@ -228,7 +226,7 @@ export const Property = {
     },
 
     /** Require the values an update patches to fit their properties, reading those alone. */
-    async updated(object: ObjectType, change: unknown, context: MethodContext): Promise<void> {
+    async updated(object: ObjectType, change: unknown, context: MethodCall): Promise<void> {
         const values = PropertyValues.parse(change);
         const properties = await Property.list(object, context, Object.keys(values));
 
@@ -236,7 +234,7 @@ export const Property = {
     },
 
     /** Count the properties a space defines for a type, archived too, up to the most it takes. */
-    async count(of: ObjectTypeReference, context: MethodContext): Promise<number> {
+    async count(of: ObjectTypeReference, context: MethodCall): Promise<number> {
         const defined = await context
             .read(property)
             .findMany({ where: { of }, archived: "include", limit: MAX_PROPERTIES });

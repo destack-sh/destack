@@ -15,7 +15,7 @@ import type { ProcedureClient, ProcedureRouter } from "../procedure/index.ts";
 import { ObjectCollection } from "../client/collection.ts";
 import type { Package } from "../declare/package.ts";
 import type { ObjectType } from "../object/object.ts";
-import { MethodContext } from "../method/context.ts";
+import { MethodCall } from "../method/call.ts";
 import type { Server } from "../server/http.ts";
 import type { TestSigner } from "./store.ts";
 import { type ObjectConnectionOptions, ObjectConnection } from "../replica/connection.ts";
@@ -203,7 +203,7 @@ export class TestCaller {
         ]);
 
         // read the answer as the method's result, parsed by its output schema
-        const [result] = MethodContext.results([type], [called], [answered]);
+        const [result] = MethodCall.results([type], [called], [answered]);
 
         return result;
     }

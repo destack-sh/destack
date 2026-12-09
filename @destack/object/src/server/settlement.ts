@@ -3,7 +3,7 @@ import { and, eq, isNotNull, isNull, lte, now, or } from "@destack/db";
 import type { Controller, DatabaseConnection } from "@destack/db/database";
 import { type JsonValue, Uuid } from "@destack/schema";
 
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import { settlement, SettlementContext } from "../method/settlement.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectStore } from "./store.ts";
@@ -17,11 +17,7 @@ type Settlement = typeof settlement.$inferSelect;
 /** Settle calls' prepared work once, committing or rolling back by the recorded outcome. */
 export const Settlement = {
     /** Reserve a settlement for a call's external work by idempotency key, returning its id. */
-    async reserve(
-        database: DatabaseConnection,
-        context: MethodContext,
-        key: string,
-    ): Promise<string> {
+    async reserve(database: DatabaseConnection, context: MethodCall, key: string): Promise<string> {
         const id = Uuid.v7(context.environment);
         await database.transaction(
             async (transaction) =>
@@ -47,7 +43,7 @@ export const Settlement = {
     async record(
         database: DatabaseConnection,
         id: string,
-        context: MethodContext,
+        context: MethodCall,
         prepared: JsonValue,
     ): Promise<void> {
         const recorded = await database.transaction(
@@ -67,7 +63,7 @@ export const Settlement = {
     async commit(
         transaction: DatabaseConnection,
         id: string,
-        context: MethodContext,
+        context: MethodCall,
         at: number,
     ): Promise<void> {
         const committed = await transaction
@@ -183,7 +179,7 @@ export const Settlement = {
     },
 
     /** Refuse a call whose settlement a settler claimed after its grace passed. */
-    refuseOutlasted(context: MethodContext): never {
+    refuseOutlasted(context: MethodCall): never {
         throw ObjectError.of(
             "SETTLEMENT_UNAVAILABLE",
             `settlement of '${context.object.name}.${context.name}' is unavailable: exceeded its settlement grace period`,

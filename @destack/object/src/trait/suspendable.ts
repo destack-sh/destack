@@ -3,7 +3,6 @@ import { type Method } from "../method/method.ts";
 import { method } from "../method/builder.ts";
 import type { TraitPermission, TraitBehavior } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
-import { Execution } from "../method/execution.ts";
 import { t } from "@destack/locale";
 
 /** The methods suspendable scope objects take. */
@@ -53,16 +52,16 @@ export const Suspendable = {
     ): Method<{ kind: "custom"; permission: Permission; mutates: true }> {
         const inverse = kind === "suspend" ? "resume" : "suspend";
 
-        return Execution.handle(
-            method.mutation({
+        return method
+            .mutation({
                 title: t.context("action")`Change`,
                 permission,
                 inverse,
                 isPredicted: false,
-            }),
-            async (call, execution) => {
+            })
+            .replace(async (call) => {
                 // record it on the row, which the scope's home follows, and on the scope where it is home here
-                const store = Execution.store(execution, call);
+                const store = call.execution;
                 const target = await call.update({
                     suspendedAt: kind === "suspend" ? call.now : null,
                 });
@@ -73,12 +72,11 @@ export const Suspendable = {
                         reference.id,
                     )
                 ) {
-                    await store.authorization[kind](reference);
+                    await call.authorization[kind](reference);
                 }
 
                 return target;
-            },
-        );
+            });
     },
 };
 

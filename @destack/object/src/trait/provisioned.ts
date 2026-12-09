@@ -6,7 +6,6 @@ import { ResourcePlacement, ResourceRetention, Risk } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
-import { Execution } from "../method/execution.ts";
 import { Scope } from "@destack/sync";
 import { field } from "../field/field.ts";
 import { method, MethodBuilder } from "../method/builder.ts";
@@ -279,8 +278,8 @@ const restore = provisionedMethod
     .handle((context) => context.update({ deletedAt: null }));
 
 /** Write the desired states' digests and the approval threshold. */
-const specify = Execution.handle(
-    provisionedMethod.mutation({
+const specify = provisionedMethod
+    .mutation({
         title: t.context("action")`Specify`,
         permission: "declare",
         visibility: "installation",
@@ -292,11 +291,11 @@ const specify = Execution.handle(
             /** The least risk of a plan that waits for approval. */
             approval: Risk,
         }),
-    }),
-    async (call, execution) => {
+    })
+    .replace(async (call) => {
         // refuse a state without a blob, then write the digests
         const { states, drainingStates } = call.input;
-        const { blobs } = Execution.store(execution, call).store;
+        const { blobs } = call.execution.store;
         const missing = await blobs.missing([...new Set([...states, ...drainingStates])]);
         if (missing.length > 0) {
             throw ObjectError.of(
@@ -306,8 +305,7 @@ const specify = Execution.handle(
         }
 
         return await call.update(call.input);
-    },
-);
+    });
 
 /** Declare the methods every resource takes beside those of its kind. */
 function resourceMethods() {

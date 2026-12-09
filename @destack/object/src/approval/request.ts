@@ -19,7 +19,7 @@ import { Call, Subject } from "@destack/sync";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import type { ObjectReconciliation } from "../object/controller.ts";
 import { defineObject } from "../object/object.ts";
 import { Approval, approval, ApprovalQuorum, type ApprovalState } from "./approval.ts";
@@ -263,7 +263,7 @@ export class ChangeRequest {
     }
 
     /** Refuse applying a change whose approvals no longer approve it. */
-    async requireApproved(context: Pick<MethodContext, "read">): Promise<void> {
+    async requireApproved(context: Pick<MethodCall, "read">): Promise<void> {
         const approvals = await this.#approvals(ChangeRequest.#reader(context));
         if (this.#decide(approvals) !== "approved") {
             throw ObjectError.of(
@@ -274,7 +274,7 @@ export class ChangeRequest {
     }
 
     /** Make the approved call as its requester with its approvers, or as its one approver alone. */
-    async execute(context: MethodContext): Promise<JsonValue> {
+    async execute(context: MethodCall): Promise<JsonValue> {
         // run a review's call as its requester through its actors, with the subjects who approved it
         const approvals = await this.#approvals(ChangeRequest.#reader(context));
         const approved = approvals.filter((row) => row.state === "approved");
@@ -339,7 +339,7 @@ export class ChangeRequest {
     }
 
     /** Read a call's tables as a snapshot does. */
-    static #reader(context: Pick<MethodContext, "read">): Pick<Snapshot, "read"> {
+    static #reader(context: Pick<MethodCall, "read">): Pick<Snapshot, "read"> {
         return { read: <Read extends Table>(table: Read) => context.read(table) };
     }
 }

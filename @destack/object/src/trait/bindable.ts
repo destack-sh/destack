@@ -1,8 +1,7 @@
 import { principal, accessRelationship, Relationship } from "@destack/access";
 import { schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
-import { MethodContext } from "../method/context.ts";
-import { Execution } from "../method/execution.ts";
+import type { MethodCall } from "../method/call.ts";
 import { defineMethod, type Method } from "../method/method.ts";
 import type { Procedure } from "../method/procedure.ts";
 import { method } from "../method/builder.ts";
@@ -113,7 +112,7 @@ export const Bindable = {
             input: schemas.scope.extend(BindInput.shape),
             output: schema.object({}),
         }),
-        handler: async (context: MethodContext, execution: Execution) => {
+        handler: async (context: MethodCall) => {
             // replace the consumer's relationships with exactly those on the type's objects in the scope
             const { consumer, ids } = BindInput.parse(context.input);
             const { packageId } = context.object.policy.definition;
@@ -129,7 +128,7 @@ export const Bindable = {
                     relation: CONSUMER,
                     subject: consumer,
                 })),
-                Execution.store(execution, context).authorization,
+                context.authorization,
             );
 
             return {};

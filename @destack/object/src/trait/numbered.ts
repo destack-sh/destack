@@ -4,8 +4,7 @@ import type { Snapshot } from "@destack/db/database";
 import { JsonValue, present, schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { ObjectError } from "../error/error.ts";
-import type { CallLocation, MethodContext } from "../method/context.ts";
-import { Execution, type StoreExecution } from "../method/execution.ts";
+import type { MethodCall } from "../method/call.ts";
 import type { ObjectDefinition, ObjectType } from "../object/object.ts";
 import { type Erasure, type TraitBehavior, callableTrait, derivePermissions } from "./trait.ts";
 
@@ -195,7 +194,7 @@ export const Numbered = {
     async next(
         object: ObjectType,
         values: Readonly<Record<string, unknown>>,
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<number> {
         // count on from the counter, which no deletion lowers, starting at the first number
         const numbering = Numbered.numbering(object);
@@ -212,8 +211,7 @@ export const Numbered = {
     async created(
         object: ObjectType,
         values: Readonly<Record<string, unknown>>,
-        context: MethodContext,
-        location: CallLocation,
+        context: MethodCall,
     ): Promise<Readonly<Record<string, unknown>>> {
         // keep an assigned number, and leave one a later method issues unset
         const assigned = values["number"];
@@ -223,21 +221,18 @@ export const Numbered = {
             return { number: null };
         }
 
-        return Numbered.take(object, values, context, location);
+        return Numbered.take(object, values, context);
     },
 
     /** Take the next number, as the columns it writes: the number and any frozen identifier. */
     async take(
         object: ObjectType,
         values: Readonly<Record<string, unknown>>,
-        context: MethodContext,
-        location: CallLocation,
+        context: MethodCall,
     ): Promise<Readonly<Record<string, unknown>>> {
-        // refuse a sandbox, which cannot read its counter, and leave a prediction's number to its home
+        // leave a prediction's number to its home, refusing a sandbox, which cannot read its counter
         const numbering = Numbered.numbering(object);
-        if (location.kind === "sandbox") {
-            throw new TypeError(`${object.name} numbers only in its store, not in a hook`);
-        } else if (location.isPredicted) {
+        if (context.execution.isPredicted) {
             return { number: null };
         }
 
@@ -256,14 +251,13 @@ export const Numbered = {
         object: ObjectType,
         target: Readonly<Record<string, unknown>>,
         changes: Readonly<Record<string, unknown>>,
-        context: MethodContext,
-        location: CallLocation,
+        context: MethodCall,
     ): Promise<Readonly<Record<string, unknown>>> {
         // issue a number at the method issuing it, once
         const numbering = Numbered.numbering(object);
         const values = { ...target, ...changes };
         if (context.name === numbering.at && target["number"] === null) {
-            return Numbered.take(object, values, context, location);
+            return Numbered.take(object, values, context);
         }
 
         // keep the number of a target staying within its value
@@ -288,7 +282,7 @@ export const Numbered = {
         const was = { within: Numbered.within(object, target), number: target["number"] };
 
         return {
-            ...(await Numbered.take(object, values, context, location)),
+            ...(await Numbered.take(object, values, context)),
             ...(numbering.identifier === "live"
                 ? { formerNumbers: [...former, FormerNumber.parse(was)] }
                 : {}),
@@ -299,8 +293,7 @@ export const Numbered = {
     async raise(
         object: ObjectType,
         row: Readonly<Record<string, unknown>>,
-        context: MethodContext,
-        execution: StoreExecution,
+        context: MethodCall,
     ): Promise<void> {
         // record nothing for an object still waiting for its number
         if (row["number"] === null || row["number"] === undefined) {
@@ -314,7 +307,7 @@ export const Numbered = {
         if (before !== undefined && before.last >= issued) {
             return;
         }
-        await Execution.write(execution, context, {
+        await context.write({
             table: counter,
             before: before ?? null,
             after: { ...key, last: issued },
@@ -422,7 +415,7 @@ export const Numbered = {
     async withinKey(
         object: ObjectType,
         values: Readonly<Record<string, unknown>>,
-        reader: Pick<Snapshot, "read"> | Pick<MethodContext, "read">,
+        reader: Pick<Snapshot, "read"> | Pick<MethodCall, "read">,
     ): Promise<string | undefined> {
         // read none across the scope, or without identifiers
         const withinType = Numbered.withinType(object);

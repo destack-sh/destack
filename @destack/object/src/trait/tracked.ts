@@ -4,12 +4,11 @@ import { TABLE, type Row, Table, LogPosition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import type { ActivityTable } from "../history/activity.ts";
 import { defineMethod, type Method } from "../method/method.ts";
-import type { MethodContext } from "../method/context.ts";
+import type { MethodCall } from "../method/call.ts";
 import { Step } from "../method/step.ts";
 import type { ObjectOf, ObjectType } from "../object/object.ts";
 import type { Procedure, ReplayFields, TargetFields } from "../method/procedure.ts";
 import { type TraitPermission, type TraitBehavior, callableTrait } from "./trait.ts";
-import { Execution, type StoreExecution } from "../method/execution.ts";
 import { t } from "@destack/locale";
 import { Transitions } from "./transition.ts";
 import { Chunk } from "../text/chunk.ts";
@@ -97,14 +96,13 @@ export const Tracked = {
                 input: schemas.target.extend({ ...schemas.replay, at: LogPosition }),
                 output: Reversion,
             }),
-            handler: async (context, execution) => {
+            handler: async (context) => {
                 // write back the changed fields the history records, sensitive ones being unlogged
-                const snapshot = execution.transaction.database.log.at(
+                const snapshot = context.transaction.database.log.at(
                     LogPosition.parse(context.input["at"]),
                 );
                 const row = await Tracked.earlier(
                     context,
-                    Execution.store(execution, context),
                     present(
                         context.object.reading,
                         `the read permission of ${context.object.name}`,
@@ -126,20 +124,14 @@ export const Tracked = {
 
                 // return each text field to the position, as edits that merge with others'
                 const reference = context.reference();
-                const view = execution.transaction.view();
+                const view = context.transaction.view();
                 const inverse: Record<string, TextEdit[]> = {};
                 for (const field of context.object.text) {
                     const version = await Chunk.sequence(snapshot, context.scope, reference, field);
                     const text = await Chunk.sequence(view, context.scope, reference, field);
                     const edits = text.restore(version);
                     if (edits.length > 0) {
-                        inverse[field] = await Chunk.apply(
-                            context,
-                            execution,
-                            context.id,
-                            field,
-                            edits,
-                        );
+                        inverse[field] = await Chunk.apply(context, context.id, field, edits);
                     }
                 }
 
@@ -205,11 +197,10 @@ export const Tracked = {
 
     /** Read the call's object in a snapshot, readable by the caller then and now. */
     earlier(
-        context: MethodContext<{ readonly table: Table }, unknown>,
-        execution: StoreExecution,
+        context: MethodCall<{ readonly table: Table }, unknown>,
         permission: Permission,
         snapshot: Snapshot,
     ): Promise<Row> {
-        return execution.authorization.readIn(context, context.id, snapshot, execution, permission);
+        return context.authorization.readIn(context, context.id, snapshot, permission);
     },
 };

@@ -4,7 +4,6 @@ import { t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
 import { method } from "../method/builder.ts";
-import { Execution } from "../method/execution.ts";
 import type { Method } from "../method/method.ts";
 import { callableTrait, type TraitBehavior } from "./trait.ts";
 
@@ -119,15 +118,15 @@ export const Verifiable = {
 
     /** Declare verifying an object as the caller until a time, clearing its flag. */
     verify<const Permission extends string>(permission: Permission) {
-        return Execution.handle(
-            method.mutation({
+        return method
+            .mutation({
                 title: t.context("action")`Verify`,
                 permission,
                 input: VERIFY_INPUT,
                 inverse: "unverify",
                 isPredicted: true,
-            }),
-            async (call) => {
+            })
+            .replace(async (call) => {
                 // refuse a time already past
                 const { until } = call.input;
                 if (until !== null && until <= call.now) {
@@ -142,36 +141,35 @@ export const Verifiable = {
                     verifiedUntil: until,
                     flaggedBy: null,
                 });
-            },
-        );
+            });
     },
 
     /** Declare removing an object's verification. */
     unverify<const Permission extends string>(permission: Permission) {
-        return Execution.handle(
-            method.mutation({
+        return method
+            .mutation({
                 title: t.context("action")`Unverify`,
                 permission,
                 isPredicted: true,
-            }),
-            async (call) => await call.update({ verifiedBy: null, verifiedUntil: null }),
-        );
+            })
+            .replace(async (call) => await call.update({ verifiedBy: null, verifiedUntil: null }));
     },
 
     /** Declare flagging an object as outdated as the caller, which ends its verification. */
     flag<const Permission extends string>(permission: Permission) {
-        return Execution.handle(
-            method.mutation({
+        return method
+            .mutation({
                 title: t.context("action")`Flag as outdated`,
                 permission,
                 isPredicted: true,
-            }),
-            async (call) =>
-                await call.update({
-                    verifiedBy: null,
-                    verifiedUntil: null,
-                    flaggedBy: call.caller.subject,
-                }),
-        );
+            })
+            .replace(
+                async (call) =>
+                    await call.update({
+                        verifiedBy: null,
+                        verifiedUntil: null,
+                        flaggedBy: call.caller.subject,
+                    }),
+            );
     },
 };

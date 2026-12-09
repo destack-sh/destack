@@ -10,7 +10,7 @@ import { type JsonValue, schema, Uuid } from "@destack/schema";
 import type { ServerContext } from "../workload/workload.ts";
 import { type ObjectReference, Subject } from "@destack/sync";
 import type { graph } from "@destack/package";
-import type { MethodContext, MethodHooks } from "../method/context.ts";
+import type { MethodCall, MethodHooks } from "../method/call.ts";
 import { PHASES, type Phase } from "../method/method.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { EventView } from "../query/event.ts";
@@ -27,9 +27,9 @@ import {
 /** A mutation's call whose hook runs in the isolate, with the behaviour a handle phase wraps. */
 interface Session {
     /** The call. */
-    readonly context: MethodContext;
+    readonly context: MethodCall;
     /** Run the behaviour the hook wraps, absent outside a handle phase. */
-    readonly next?: (context?: MethodContext) => Promise<unknown>;
+    readonly next?: (context?: MethodCall) => Promise<unknown>;
     /** The race a request of the session lost, returned with the hook's failure. */
     lost?: FamilyFailure<DatabaseReason>;
 }
@@ -253,40 +253,37 @@ export class Isolate {
 
         // send each listed phase to the isolate
         const listed = new Set(phases);
-        const run = (
-            context: MethodContext,
-            hook: HandlerRequest["hook"],
-            next?: Session["next"],
-        ) => this.#run({ context, ...(next === undefined ? {} : { next }) }, hook);
+        const run = (context: MethodCall, hook: HandlerRequest["hook"], next?: Session["next"]) =>
+            this.#run({ context, ...(next === undefined ? {} : { next }) }, hook);
 
         return {
             ...(listed.has("authorize")
                 ? {
-                      authorize: async (context: MethodContext) => {
+                      authorize: async (context: MethodCall) => {
                           await run(context, { phase: "authorize" });
                       },
                   }
                 : {}),
             ...(listed.has("relate")
                 ? {
-                      relate: async (context: MethodContext, object: ObjectReference) =>
+                      relate: async (context: MethodCall, object: ObjectReference) =>
                           CreationRecord.parse(await run(context, { phase: "relate", object })),
                   }
                 : {}),
             ...(listed.has("expand")
                 ? {
-                      expand: async (context: MethodContext) =>
+                      expand: async (context: MethodCall) =>
                           schema.array(BranchEntry).parse(await run(context, { phase: "expand" })),
                   }
                 : {}),
             ...(listed.has("prepare")
-                ? { prepare: (context: MethodContext) => run(context, { phase: "prepare" }) }
+                ? { prepare: (context: MethodCall) => run(context, { phase: "prepare" }) }
                 : {}),
             ...(listed.has("handle")
                 ? {
                       handle: async (
-                          context: MethodContext,
-                          next: (context?: MethodContext) => Promise<unknown>,
+                          context: MethodCall,
+                          next: (context?: MethodCall) => Promise<unknown>,
                       ) =>
                           HookResult.decode(context, await run(context, { phase: "handle" }, next)),
                   }

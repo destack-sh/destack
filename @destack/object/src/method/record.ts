@@ -7,7 +7,7 @@ import { ObjectReference } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import { CallError } from "../error/call.ts";
 
-import { MethodContext } from "./context.ts";
+import type { MethodCall } from "./call.ts";
 import { type InputObject, InputSchema } from "./input.ts";
 
 import type { CreateOptions, Variants } from "./builder.ts";
@@ -215,7 +215,7 @@ export const ObjectRecord = {
     },
 
     /** Relate the caller to a new object, and a new scope's owner role to its holders. */
-    relateCreator(relation: string): (context: MethodContext, object: ObjectReference) => Creation {
+    relateCreator(relation: string): (context: MethodCall, object: ObjectReference) => Creation {
         return (call, object) => {
             // relate the creator
             const caller = call.caller.subject;

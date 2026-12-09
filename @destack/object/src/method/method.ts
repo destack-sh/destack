@@ -7,10 +7,10 @@ import type {
     HandleFunction,
     Handler,
     MethodResult,
-    MethodContext,
+    MethodCall,
     MethodHooks,
     PreparedOf,
-} from "./context.ts";
+} from "./call.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { MethodProcedure, ObjectSchema } from "./procedure.ts";
 import type {
@@ -27,7 +27,6 @@ import type { MethodKind } from "./kind.ts";
 import type { Step } from "./step.ts";
 import type { BranchEntry } from "../branch/entry.ts";
 import type { SettlementContext } from "./settlement.ts";
-import type { Execution, StoreExecution } from "./execution.ts";
 import type { MethodLimits } from "./limits.ts";
 import type { Message } from "@destack/locale";
 
@@ -258,25 +257,21 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     /** Derive the method's procedure under a name. */
     readonly procedure: (name: string, schema: ObjectSchema) => MethodProcedure;
     /** Change rows where a call executes, absent for a custom method nothing here handles. */
-    readonly handler?: (context: MethodContext, execution: Execution) => Promise<unknown>;
+    readonly handler?: (context: MethodCall) => Promise<unknown>;
     /** Execute a call around the handler where it executes. */
-    readonly execute: (
-        this: Method,
-        context: MethodContext,
-        execution: Execution,
-    ) => Promise<unknown>;
+    readonly execute: (this: Method, context: MethodCall) => Promise<unknown>;
     /** Authorize a call before its external work, where it executes. */
-    readonly authorize?: (context: MethodContext, execution: StoreExecution) => Promise<void>;
+    readonly authorize?: (context: MethodCall) => Promise<void>;
     /** Relate a new object to its owner and the subjects it starts with, for creations. */
     readonly relate?: (
-        context: MethodContext,
+        context: MethodCall,
         object: sync.ObjectReference,
     ) => Creation | Promise<Creation>;
     /** List the calls a mutation runs before this one as their callers, before the transaction. */
-    readonly expand?: (context: MethodContext) => Promise<readonly BranchEntry[]>;
+    readonly expand?: (context: MethodCall) => Promise<readonly BranchEntry[]>;
     /** Do external work before the transaction, on the server only. */
     readonly prepare?: (
-        context: MethodContext & {
+        context: MethodCall & {
             /** The key the work runs under, the same across the call's retries. */
             readonly idempotencyKey: string;
         },
@@ -309,6 +304,10 @@ export interface MethodDeclaration<
 > extends Method<Configuration> {
     /** Wrap the method in a handler or phases, leaving it no builder call source. */
     handle(handler: Handler<Configuration>): MethodDeclaration<Configuration>;
+    /** Replace the method's behaviour by a handler, leaving it no builder call source. */
+    replace(
+        handler: (context: MethodCall<Configuration>) => Promise<MethodResult<Configuration>>,
+    ): MethodDeclaration<Configuration>;
 }
 
 /** A method as a trait declares it. */
@@ -320,35 +319,27 @@ export type MethodDefinition<Configuration extends MethodConfiguration> = Omit<
     readonly isUndoable?: boolean;
     /** Authorize a call as the method types it before its external work, where it executes. */
     readonly authorize?: (
-        context: MethodContext<Configuration, PreparedOf<Configuration> | undefined>,
-        execution: StoreExecution,
+        context: MethodCall<Configuration, PreparedOf<Configuration> | undefined>,
     ) => Promise<void>;
     /** Change rows for a call as the method types it, absent for an unimplemented custom method. */
-    readonly handler?: (
-        context: MethodContext<Configuration>,
-        execution: Execution,
-    ) => Promise<unknown>;
+    readonly handler?: (context: MethodCall<Configuration>) => Promise<unknown>;
     /** Whether clients predict the method, true by default. */
     readonly isPredicted?: boolean;
     /** Execute a call as the method types it around `this.handler`. */
-    readonly execute?: (
-        this: Method,
-        context: MethodContext<Configuration>,
-        execution: Execution,
-    ) => Promise<unknown>;
+    readonly execute?: (this: Method, context: MethodCall<Configuration>) => Promise<unknown>;
 };
 
 /** What every method can report about itself. */
 export const Method = {
     /** Run a method's handler on a call, refusing a custom method no code here handles. */
-    handle(method: Method, context: MethodContext, execution: Execution): Promise<unknown> {
+    handle(method: Method, context: MethodCall): Promise<unknown> {
         if (method.handler === undefined) {
             throw new TypeError(
                 `object ${context.object.name} has no handler for '${context.name}'`,
             );
         }
 
-        return method.handler(context, execution);
+        return method.handler(context);
     },
 
     /** Read the identifier of the object a method returned. */
@@ -398,14 +389,31 @@ export const Method = {
     declaration<Configuration extends MethodConfiguration>(
         method: Method<Configuration>,
     ): MethodDeclaration<Configuration> {
-        return { ...method, handle: (handler) => Method.handled(method, handler) };
+        return {
+            ...method,
+            handle: (handler) => Method.handled(method, handler),
+            replace: (handler) => Method.replaced(method, handler),
+        };
+    },
+
+    /** Replace a method's behaviour by a handler, which reads where a call executes. */
+    replaced<Configuration extends MethodConfiguration>(
+        method: Method<Configuration>,
+        handler: (context: MethodCall<Configuration>) => Promise<MethodResult<Configuration>>,
+    ): MethodDeclaration<Configuration> {
+        const { source: _source, ...unsourced } = method;
+
+        return Method.declaration({
+            ...unsourced,
+            handler: (context: MethodCall) => handler(Method.requirePrepared(unsourced, context)),
+        });
     },
 
     /** Decide whether a context is one of a method: its target loaded, its caller identified. */
     isContext<Configuration extends MethodConfiguration>(
         declared: Method<Configuration>,
-        context: MethodContext,
-    ): context is MethodContext<Configuration, PreparedOf<Configuration> | undefined> {
+        context: MethodCall,
+    ): context is MethodCall<Configuration, PreparedOf<Configuration> | undefined> {
         // require the target a targeted method loads and the caller a mutation tells apart
         const isTargeted = !Method.loads(declared) || context.target !== undefined;
         const isIdentified = !declared.mutates || Caller.isIdentified(context.caller);
@@ -422,8 +430,8 @@ export const Method = {
     /** Decide whether a context is one of a method in its transaction, with its prepared work. */
     isPrepared<Configuration extends MethodConfiguration>(
         declared: Method<Configuration>,
-        context: MethodContext,
-    ): context is MethodContext<Configuration> {
+        context: MethodCall,
+    ): context is MethodCall<Configuration> {
         return (
             Method.isContext(declared, context) &&
             (declared.prepared === undefined || context.prepared !== undefined)
@@ -458,8 +466,8 @@ export const Method = {
     /** Read a call as a method types it before its prepared work, refusing one it cannot take. */
     requireContext<Configuration extends MethodConfiguration>(
         declared: Method<Configuration>,
-        context: MethodContext,
-    ): MethodContext<Configuration, PreparedOf<Configuration> | undefined> {
+        context: MethodCall,
+    ): MethodCall<Configuration, PreparedOf<Configuration> | undefined> {
         // refuse a call missing its target or its signer
         if (!Method.isContext(declared, context)) {
             throw new TypeError(
@@ -473,8 +481,8 @@ export const Method = {
     /** Read a call as a method types it in its transaction, refusing one it cannot take. */
     requirePrepared<Configuration extends MethodConfiguration>(
         declared: Method<Configuration>,
-        context: MethodContext,
-    ): MethodContext<Configuration> {
+        context: MethodCall,
+    ): MethodCall<Configuration> {
         // refuse a call missing its target, its signer or its prepared work
         if (!Method.isPrepared(declared, context)) {
             throw new TypeError(
@@ -486,7 +494,7 @@ export const Method = {
     },
 
     /** Read a prepare phase's context with the key its work runs under, refusing one without. */
-    requireKeyed<Context extends MethodContext>(
+    requireKeyed<Context extends MethodCall>(
         context: Context,
     ): Context & { readonly idempotencyKey: string } {
         // refuse a prepare outside a reserved settlement, which keys every prepare
@@ -500,7 +508,7 @@ export const Method = {
     },
 
     /** Decide whether a call runs under an idempotency key. */
-    isKeyed<Context extends MethodContext>(
+    isKeyed<Context extends MethodCall>(
         context: Context,
     ): context is Context & { readonly idempotencyKey: string } {
         return context.idempotencyKey !== undefined;
@@ -509,7 +517,7 @@ export const Method = {
     /** Read a result as a method types it, refusing one the method does not return. */
     requireResult<Configuration extends MethodConfiguration>(
         declared: Method<Configuration>,
-        context: MethodContext,
+        context: MethodCall,
         value: unknown,
     ): MethodResult<Configuration> {
         // refuse a result off the method's output
@@ -567,8 +575,8 @@ export const Method = {
         const authorize =
             declared.authorize === undefined && outer === undefined
                 ? undefined
-                : async (context: MethodContext, execution: StoreExecution) => {
-                      await declared.authorize?.(context, execution);
+                : async (context: MethodCall) => {
+                      await declared.authorize?.(context);
                       await outer?.(context);
                   };
         const { source, ...unsourced } = declared;
@@ -579,10 +587,8 @@ export const Method = {
             ...(wrapped === undefined
                 ? {}
                 : {
-                      handler: (context: MethodContext, execution: Execution) =>
-                          wrapped(context, (changed = context) =>
-                              Method.handle(declared, changed, execution),
-                          ),
+                      handler: (context: MethodCall) =>
+                          wrapped(context, (changed = context) => Method.handle(declared, changed)),
                       // predict a handled custom method its declaration leaves predicted
                       ...(source?.builder === "query" || source?.builder === "mutation"
                           ? { isPredicted: source.arguments[0].isPredicted !== false }
@@ -607,7 +613,7 @@ export const Method = {
         handler: MethodHooks<Configuration>,
     ): MethodHooks {
         const { authorize, relate, expand, prepare, handle, confirm, cancel } = handler;
-        const before = (context: MethodContext) => Method.requireContext(declared, context);
+        const before = (context: MethodCall) => Method.requireContext(declared, context);
 
         return {
             ...(authorize === undefined
@@ -662,14 +668,14 @@ export const Method = {
                 ? {}
                 : {
                       handle: (
-                          context: MethodContext,
-                          next: (context?: MethodContext) => Promise<unknown>,
+                          context: MethodCall,
+                          next: (context?: MethodCall) => Promise<unknown>,
                       ) => handle(context, (changed = context) => wrapped(changed, next)),
                   }),
             ...(authorize === undefined || base.authorize === undefined
                 ? {}
                 : {
-                      authorize: async (context: MethodContext) => {
+                      authorize: async (context: MethodCall) => {
                           await base.authorize?.(context);
                           await authorize(context);
                       },
@@ -695,19 +701,19 @@ export function defineMethod<Configuration extends MethodConfiguration>(
         ...(handler === undefined
             ? {}
             : {
-                  handler: (context: MethodContext, execution: Execution) =>
-                      handler(Method.requirePrepared(declared, context), execution),
+                  handler: (context: MethodCall) =>
+                      handler(Method.requirePrepared(declared, context)),
               }),
         ...(authorize === undefined
             ? {}
             : {
-                  authorize: (context: MethodContext, execution: StoreExecution) =>
-                      authorize(Method.requireContext(declared, context), execution),
+                  authorize: (context: MethodCall) =>
+                      authorize(Method.requireContext(declared, context)),
               }),
-        execute(this: Method, context: MethodContext, execution: Execution) {
+        execute(this: Method, context: MethodCall) {
             return execute === undefined
-                ? Method.handle(this, context, execution)
-                : execute.call(this, Method.requirePrepared(declared, context), execution);
+                ? Method.handle(this, context)
+                : execute.call(this, Method.requirePrepared(declared, context));
         },
     });
 
