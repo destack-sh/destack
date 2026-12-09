@@ -285,7 +285,7 @@ export const installation = defineObject(
             inputs: field.json(InstallationInputs).optional(),
             /** The table of the row its deploy waits for, absent while it waits for none. */
             waitTable: field.string().optional(),
-            /** The condition that row meets once ready, absent while it waits for none. */
+            /** The condition that row meets once it changes, absent while it waits for none. */
             waitCondition: field.json(Condition.schema).optional(),
             /** The revision that takes traffic now, absent before the space serves one. */
             current: field
