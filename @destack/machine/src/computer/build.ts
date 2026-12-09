@@ -132,7 +132,7 @@ export class Builder {
     /** Open a package directory's workspace with its publisher's members. */
     async #package(directory: string): Promise<WorkspacePackage> {
         const workspace = await Workspace.open(directory, this.#compilers, {
-            resolver: (dependency) => this.#release(dependency),
+            pull: (dependency) => this.#release(dependency),
             selection: "account",
             host: await this.#builtins(),
         });

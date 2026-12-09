@@ -849,13 +849,11 @@ export class Machine {
 
     /** Read the registry this machine's builds resolve Destack packages from: its universe's. */
     async registry(): Promise<WorkspaceRegistry> {
-        // send the builtins' scopes to its universe's npm address
-        const builtins = [...this.distribution.builtins.values()];
-        const scopes = builtins.map((each) => `@${PackageName.split(each.package.name).handle}`);
+        // send Destack scopes to its universe's npm address
         const enrollment = await this.enrolled("resolving Destack packages");
         const npm = UniverseOrigin.npm(enrollment.universe.origin, await this.universeId());
 
-        return { url: `${npm}/`, scopes: [...new Set(scopes)] };
+        return { url: `${npm}/` };
     }
 
     /** Read its universe's identifier from the issuer's metadata, once. */

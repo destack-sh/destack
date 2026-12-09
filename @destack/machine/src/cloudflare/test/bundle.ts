@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { modulePlugin } from "@destack/package/vite";
 import { ModuleTransformer } from "@destack/package/transform";
+import { Resolver } from "@destack/package/resolver";
 import { testHost } from "@destack/test/host";
 import { rolldown } from "rolldown";
 
@@ -14,7 +15,11 @@ export async function bundleWorker(module: URL): Promise<string> {
         external: [/^node:/u, /^cloudflare:/u],
         plugins: [
             modulePlugin(
-                new ModuleTransformer(testHost(), { source: import.meta.destack.package.version }),
+                new ModuleTransformer({
+                    resolver: new Resolver(testHost().files, {
+                        source: import.meta.destack.package.version,
+                    }),
+                }),
             ),
         ],
     });
