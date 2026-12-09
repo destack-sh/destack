@@ -54,8 +54,8 @@ export class ObjectViewCatalog {
         readonly property: typeof property;
     }>;
 
-    /** Follow a type's views in the view's space, and the person's arrangement of them. */
-    constructor(type: ObjectType) {
+    /** Follow a page's views of a type, the space's saved ones, and the person's arrangements. */
+    constructor(type: ObjectType, declared: readonly ObjectView[]) {
         // follow the space's saved views of the type
         this.#type = type;
         this.#key = ObjectTypeReference.key(type.typeReference);
@@ -84,12 +84,16 @@ export class ObjectViewCatalog {
 
         // list the views as the person sees them
         this.views = createMemo(() => {
-            // read the saved views over the declared ones
+            // read the saved views over the declared ones, each replacing the one of its name
             const stored = this.#saved().map((row): ObjectView => ({
                 name: row.name,
                 ...row.view,
             }));
-            const listed = type.viewsWith(stored);
+            const names = new Set(declared.map((view) => view.name));
+            const listed = [
+                ...declared.map((view) => stored.find((own) => own.name === view.name) ?? view),
+                ...stored.filter((own) => !names.has(own.name)),
+            ];
 
             // arrange each as the person did, else as it is
             const arrangements = this.#arrangements();

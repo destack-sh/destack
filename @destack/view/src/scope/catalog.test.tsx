@@ -11,7 +11,7 @@ import {
     type Field,
     field,
     objectView,
-    presentable,
+    ObjectView,
     property,
 } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
@@ -38,7 +38,15 @@ const USER = principal.user.reference(
     "user-01996ab0-0000-7000-8000-000000000012",
 );
 
-/** Cards of a space by state, declaring a view of the open ones, taking the space's properties. */
+/** The open cards, as a page declares them. */
+const OPEN = ObjectView.of({
+    name: "open",
+    title: t`Open`,
+    where: { state: "open" },
+    layout: { kind: "list" },
+});
+
+/** Cards of a space by state, taking the space's properties. */
 const card = defineObject({
     name: "card",
     plural: "cards",
@@ -46,19 +54,7 @@ const card = defineObject({
     scope: [principal.space],
     fields: { title: field.string(), state: field.enum(["open", "done"]).default("open") },
     access: { permissions: { read: through("scope", "read") } },
-    traits: [
-        presentable({
-            views: [
-                {
-                    name: "open",
-                    title: t`Open`,
-                    where: { state: "open" },
-                    layout: { kind: "list" },
-                },
-            ],
-        }),
-        customizable(),
-    ],
+    traits: [customizable()],
 });
 
 /** List fields as name and type. */
@@ -70,7 +66,7 @@ function described(fields: Readonly<Record<string, Field>>): string {
 
 /** List a catalog's views, starred where the person arranged them, and its properties. */
 function Views() {
-    const catalog = new ObjectViewCatalog(card);
+    const catalog = new ObjectViewCatalog(card, [OPEN]);
     const describe = () =>
         catalog
             .views()

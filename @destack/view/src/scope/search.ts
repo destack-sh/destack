@@ -43,7 +43,9 @@ export interface SearchState {
 /** Search objects as a person types, of one scope or all of the view, correcting typos. */
 export function useSearch(
     text: Accessor<string | undefined>,
-    options: Omit<SearchOptions, "where"> & {
+    options: Omit<SearchOptions, "where" | "types"> & {
+        /** The types it finds, or every searchable one of each scope. */
+        readonly types: SearchOptions["types"] | "any";
         /** The condition the objects meet, any when absent. */
         readonly where?: Accessor<JsonCondition> | undefined;
         /** The scope the objects are in, any of the view when absent. */
@@ -91,9 +93,12 @@ export function useSearch(
         // search each scope for the types it has
         const { typed, replicas, where: condition } = search;
         const searches = replicas.map((replica) => {
-            const held = types.filter((type) =>
-                replica.$objects.value.some((each) => each.same(type)),
-            );
+            const held =
+                types === "any"
+                    ? actions.searchable("any", replica)
+                    : types.filter((type) =>
+                          replica.$objects.value.some((each) => each.same(type)),
+                      );
 
             return {
                 replica,

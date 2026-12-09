@@ -60,8 +60,8 @@ async function open(
     // take the open replica of the scope, else open it
     const replica = mount.clients().get(scope) ?? (await mount.open(scope, signal));
 
-    // hold the type, as another app's types are held once a view reads them
-    await replica.$declare([object.typeReference]);
+    // hold the type and its extensions, as another app's types are held once a view reads them
+    await replica.$declare([object, ...object.extensions].map((type) => type.typeReference));
 
     return replica;
 }

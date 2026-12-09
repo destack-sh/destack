@@ -695,12 +695,16 @@ export class ActionRegistry {
         const machine = field === undefined ? undefined : call?.object.fields[field]?.machine;
         const on = this.#on(action, element);
         const [first] = on;
-        if (
-            call === undefined ||
-            field === undefined ||
-            machine === undefined ||
-            first === undefined
-        ) {
+        if (call === undefined || field === undefined || machine === undefined) {
+            return undefined;
+        }
+
+        // start a created object at the initial state, since the objects it is on are its hosts
+        if (call.object.methods[call.method]?.kind === "create") {
+            return new Set([machine.initial]);
+        }
+        // leave the states open without objects
+        else if (first === undefined) {
             return undefined;
         }
 
@@ -973,21 +977,23 @@ export class ActionRegistry {
         }
     }
 
-    /** List the types a value takes: its own, else stored searched ones at the replica's level. */
+    /** List the types a search takes: the given ones, else the replica's stored searched hosts. */
     searchable(
-        value: Extract<ActionValue, { readonly kind: "object" }>,
+        types: readonly ObjectType[] | "any",
         client: Pick<ObjectReplica, "$scope" | "$objects">,
     ): readonly ObjectType[] {
+        // leave out extensions, which their hosts find as their own text
         const isGlobal = client.$scope === Scope.universe.id;
 
-        return value.types === "any"
+        return types === "any"
             ? client.$objects.value.filter(
                   (type) =>
                       type.storage === "durable" &&
                       type.search !== undefined &&
-                      type.isGlobal === isGlobal,
+                      type.isGlobal === isGlobal &&
+                      type.parent?.once !== true,
               )
-            : value.types;
+            : types;
     }
 
     /** Find the objects a person picks for a value: its type's, meeting its condition and text. */
@@ -1004,7 +1010,7 @@ export class ActionRegistry {
             return [];
         }
         const live = client.$search(text, {
-            types: this.searchable(value, client),
+            types: this.searchable(value.types, client),
             where,
             limit: CHOICES,
         });

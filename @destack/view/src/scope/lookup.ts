@@ -197,7 +197,7 @@ async function* follow(
     // follow the objects live by id
     else {
         const where = { id: { in: [...ids] } };
-        const live = replica.$collection(type).findMany({ where }).subscribe();
+        const live = replica.$collection(type).findMany({ where, with: type.extended }).subscribe();
         try {
             for await (const rows of Subscription.values(live, signal)) {
                 const byId = new Map(rows.map((row) => [schema.string().parse(row["id"]), row]));
@@ -221,7 +221,9 @@ async function readObject(
     }
 
     // read it once the replica has it
-    const query = replica.$collection(type).findMany({ where: { id: { in: [reference.id] } } });
+    const query = replica
+        .$collection(type)
+        .findMany({ where: { id: { in: [reference.id] } }, with: type.extended });
     const [row] = await readOnce(query, mount.context.view, mount.signal);
 
     return row === undefined ? undefined : { type, row };

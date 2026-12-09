@@ -1170,21 +1170,7 @@ test("take stored types people search at a replica's level for any object", () =
     };
     const actions = new ActionRegistry();
 
-    expect(
-        actions
-            .searchable(
-                {
-                    kind: "object",
-                    types: "any",
-                    source: "picked",
-                    where: undefined,
-                    within: undefined,
-                    under: undefined,
-                },
-                replica,
-            )
-            .map(({ name }) => name),
-    ).toEqual(["card"]);
+    expect(actions.searchable("any", replica).map(({ name }) => name)).toEqual(["card"]);
 });
 
 test("give the page a place that follows its component", () => {
