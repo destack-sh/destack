@@ -1,4 +1,5 @@
-import type { FileSystem } from "@destack/environment";
+import type { Environment, FileSystem } from "@destack/environment";
+import { TelemetryScope } from "@destack/telemetry";
 import type {
     InputOptions,
     OutputAsset,
@@ -41,6 +42,8 @@ export class BuildWatch implements AsyncDisposable {
     readonly #engine: DevEngine;
     /** The files the bundle's modules come from. */
     readonly #files: FileSystem;
+    /** The telemetry each wait for an output logs to. */
+    readonly #scope: TelemetryScope;
     /** The bytes of each package file when the bundle last loaded it, by path. */
     readonly #read: ReadonlyMap<string, Uint8Array>;
     /** The recorder of a Vite bundle's stylesheets, absent for a bundle without Vite. */
@@ -59,14 +62,15 @@ export class BuildWatch implements AsyncDisposable {
     /** Wrap a started engine, the bytes it read, a Vite bundle's recorder and its first output. */
     private constructor(
         engine: DevEngine,
-        files: FileSystem,
+        environment: Environment<"files">,
         read: ReadonlyMap<string, Uint8Array>,
         recorder: BundleRecorder | undefined,
         first: BuildWatchOutput | undefined,
     ) {
         // wrap the engine, its files, the bytes it read, the recorder and the first output
         this.#engine = engine;
-        this.#files = files;
+        this.#files = environment.files;
+        this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         this.#read = read;
         this.#recorder = recorder;
         this.#first = first;
@@ -77,10 +81,13 @@ export class BuildWatch implements AsyncDisposable {
         input: InputOptions,
         output: OutputOptions,
         directory: string,
-        files: FileSystem,
+        environment: Environment<"files">,
         recorder: BundleRecorder | undefined,
         first: BuildWatchOutput | undefined,
     ): Promise<BuildWatch> {
+        // read through the environment's files
+        const { files } = environment;
+
         // read and watch each package file the bundle loads, leaving the load to the other plugins
         const read = new Map<string, Uint8Array>();
         const reading: Plugin = {
@@ -111,7 +118,7 @@ export class BuildWatch implements AsyncDisposable {
                 watch: { skipWrite: true },
             },
         );
-        const watch = new BuildWatch(engine, files, read, recorder, first);
+        const watch = new BuildWatch(engine, environment, read, recorder, first);
         received.take = (result) => watch.#take(result);
         await engine.run();
 
@@ -165,35 +172,49 @@ export class BuildWatch implements AsyncDisposable {
         // wait for the build running now
         await this.#engineCall(() => this.#engine.ensureCurrentBuildFinish());
 
-        // build a failed output again in full, as its graph lacks the files that broke it
-        if (this.#output !== undefined && this.#output.result instanceof Error) {
-            const next = this.#next.promise;
-            await this.#engineCall(() => this.#engine.triggerFullBuild());
-            await next;
-
-            // break a bundle that still fails on a file it read before that file changed
-            const missed = await this.#missed();
-            if (this.#output.result instanceof Error && missed !== undefined) {
-                const broken = BuildError.of(
-                    "BUNDLE_BROKEN",
-                    `bundle is broken: it missed a change to '${missed}'`,
-                    { cause: this.#output.result },
-                );
-                this.#output = { ...this.#output, result: broken, imports: undefined };
+        // wait until the newest output reflects the files on disk, or a full build failed on them
+        for (;;) {
+            const output = this.#output;
+            // build a failed output again in full, as its graph lacks the files that broke it
+            if (output !== undefined && output.result instanceof Error) {
+                await this.#rebuild();
 
                 return;
             }
-        }
-
-        // wait until the newest output reflects the files on disk
-        while (this.#output === undefined || !(await this.#isCurrent(this.#output.modules))) {
-            // wait for the next output, starting a full build when the watcher saw no change
-            const next = this.#next.promise;
-            const state = await this.#engineCall(() => this.#engine.getBundleState());
-            if (this.#output !== undefined && !state.hasStaleOutput) {
-                await this.#engineCall(() => this.#engine.triggerFullBuild());
+            // take a current output
+            else if (output !== undefined && (await this.#isCurrent(output.modules))) {
+                return;
             }
-            await next;
+            // build in full and wait for its output, as a stale engine may never rebuild on its own
+            else {
+                this.#scope.log.debug("destack.bundle.waited", {
+                    "destack.bundle.builds": this.#builds,
+                });
+                const next = this.#next.promise;
+                await this.#engineCall(() => this.#engine.triggerFullBuild());
+                await next;
+            }
+        }
+    }
+
+    /** Build the bundle again in full, breaking it when it still fails on a file it missed. */
+    async #rebuild(): Promise<void> {
+        // build in full and wait for its output
+        this.#scope.log.debug("destack.bundle.rebuilt", { "destack.bundle.builds": this.#builds });
+        const next = this.#next.promise;
+        await this.#engineCall(() => this.#engine.triggerFullBuild());
+        await next;
+
+        // break a bundle that still fails on a file it read before that file changed
+        const output = present(this.#output, "the output");
+        const missed = await this.#missed();
+        if (output.result instanceof Error && missed !== undefined) {
+            const broken = BuildError.of(
+                "BUNDLE_BROKEN",
+                `bundle is broken: it missed a change to '${missed}'`,
+                { cause: output.result },
+            );
+            this.#output = { ...output, result: broken, imports: undefined };
         }
     }
 
