@@ -39,7 +39,7 @@ const MACHINE_RUNTIMES: Readonly<Record<BuildLayerMachine, readonly Runtime[]>> 
 };
 
 /** The cache key of a layer's layout: a raise makes every written layer stale. */
-export const LAYER_CACHE_KEY = 16;
+export const LAYER_CACHE_KEY = 17;
 
 /** The bytes of a file table's header: the row count, a little-endian u32. */
 const FILES_HEADER = 4;
@@ -87,6 +87,8 @@ export const BuildLayerIndex = schema.object({
     attachments: schema.record(Digest, schema.array(PackageFile)),
     /** The byte count of each layered build's manifest, by the manifest's digest. */
     builds: schema.record(Digest, schema.int()),
+    /** The byte count of each shipped image's stored form, by the image's digest. */
+    sizes: schema.record(Digest, schema.int()),
     /** The machine the layer ships builds to, which decides what it dropped. */
     machine: schema.enum(LAYER_MACHINES),
 });
@@ -260,6 +262,7 @@ export class BuildLayer {
                 bundles: [],
                 attachments: {},
                 builds: {},
+                sizes: {},
                 machine: "computer",
             },
             new BuildLayerTable(new Uint8Array()),
@@ -357,6 +360,12 @@ export class BuildLayer {
                 [...attachments].map(([image, attached]) => [image, [...attached]] as const),
             ),
             builds,
+            sizes: Object.fromEntries(
+                [...images].map(([image, value]) => [
+                    image,
+                    BuildImage.serialize(value).byteLength,
+                ]),
+            ),
             machine,
         };
         await files.writeTextFile(files.join(directory, LAYER_INDEX), JSON.stringify(index));
@@ -561,11 +570,11 @@ export class BuildLayer {
 
     /** Read a layered blob's byte count: an image's, a manifest's or a file's, absent for none. */
     size(digest: Digest): number | undefined {
-        const image = this.#index.images[digest];
-
-        return image === undefined
-            ? (this.#index.builds[digest] ?? this.#files.find(digest)?.size)
-            : BuildImage.serialize(image).byteLength;
+        return (
+            this.#index.sizes[digest] ??
+            this.#index.builds[digest] ??
+            this.#files.find(digest)?.size
+        );
     }
 
     /** Read a layered build's manifest once, absent for a build outside the layer. */
