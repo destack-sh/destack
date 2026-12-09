@@ -66,6 +66,8 @@ export type FieldCondition<Value extends Comparable = Comparable> = {
     readonly in?: readonly Value[];
     /** Match none of some values. */
     readonly notIn?: readonly Value[];
+    /** Match a list with this value. */
+    readonly has?: Value;
     /** Match text by a pattern, `%` any run and `_` any one character. */
     readonly like?: Value & string;
     /** Match text by a pattern, ignoring ASCII case. */
@@ -124,8 +126,30 @@ export type LengthCondition = {
 type ComparableOf<Value> =
     Exclude<JsonOf<Value>, null> extends Comparable ? Exclude<JsonOf<Value>, null> : never;
 
+/** The value a list field holds, never for another field. */
+type ElementOf<Value> =
+    Exclude<JsonOf<Value>, null> extends readonly (infer Element)[]
+        ? Element extends Comparable
+            ? Element
+            : never
+        : never;
+
+/** The comparisons of a list field. */
+type ListCondition<Value extends Comparable = Comparable> = Pick<
+    FieldCondition<Value>,
+    "has" | "isNull" | "isNotNull"
+>;
+
 /** A condition on a known row's fields and relations. */
 type KnownCondition<Row, Related, Composite extends PropertyKey = never> = {
+    readonly [
+        Name in keyof Row as Name extends Composite
+            ? never
+            : [ElementOf<Row[Name]>] extends [never]
+              ? never
+              : Name
+    ]?: ListCondition<ElementOf<Row[Name]>>;
+} & {
     readonly [
         Name in keyof Row as Name extends Composite
             ? never
@@ -454,6 +478,9 @@ function valuePredicates(name: string, field: FieldCondition): Predicate[] {
     if (field.notIn !== undefined) {
         predicates.push({ kind: "not", predicate: { kind: "oneOf", name, values: field.notIn } });
     }
+    if (field.has !== undefined) {
+        predicates.push({ kind: "has", name, value: field.has });
+    }
 
     // match missing and present values
     if (field.isNull === true) {
@@ -594,6 +621,13 @@ function readComparisons(value: unknown): FieldCondition | undefined {
                     return undefined;
                 }
                 comparisons[operator] = read;
+                break;
+            }
+            case "has": {
+                if (!isComparable(operand)) {
+                    return undefined;
+                }
+                comparisons[operator] = operand;
                 break;
             }
             case "like":

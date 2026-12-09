@@ -72,6 +72,7 @@ export type Predicate =
           readonly value: Comparable | Placeholder | FieldReference;
       }
     | { readonly kind: "oneOf"; readonly name: string; readonly values: readonly Comparable[] }
+    | { readonly kind: "has"; readonly name: string; readonly value: Comparable }
     | { readonly kind: "missing"; readonly name: string }
     | {
           readonly kind: "like";
@@ -153,6 +154,7 @@ function fields(predicate: Predicate): Set<string> {
         if (
             visited.kind === "compare" ||
             visited.kind === "oneOf" ||
+            visited.kind === "has" ||
             visited.kind === "missing" ||
             visited.kind === "like" ||
             visited.kind === "characters" ||
@@ -192,6 +194,7 @@ function rename(predicate: Predicate, name: (field: string) => string): Predicat
                     : predicate.value,
             };
         case "oneOf":
+        case "has":
         case "missing":
         case "like":
         case "characters":
@@ -220,6 +223,7 @@ function rename(predicate: Predicate, name: (field: string) => string): Predicat
 function size(predicate: Predicate): number {
     switch (predicate.kind) {
         case "compare":
+        case "has":
         case "missing":
         case "like":
         case "characters":
@@ -274,8 +278,21 @@ function requireComparable(
             visited.kind === "length"
         ) {
             requireText(table, visited.name);
+        } else if (visited.kind === "has") {
+            requireList(table, visited.name);
         }
     });
+}
+
+/** Require a list's field to be a JSON column. */
+function requireList(table: Table, name: string): void {
+    const column = columnOf(table, name);
+    if (column.definition.kind !== "json") {
+        throw DatabaseError.of(
+            "QUERY_INVALID",
+            `field '${name}' is invalid: matches lists, not ${column.definition.kind}`,
+        );
+    }
 }
 
 /** Require two columns that order as the same values, which a comparison of fields reads. */
@@ -371,6 +388,16 @@ function render(predicate: Predicate, binding: Binding<SQLWrapper>): SQL {
 
             return inArray(field, values);
         }
+        case "has": {
+            // match a JSON list with the value, unknown for a missing list
+            const field = binding.field(predicate.name);
+            const value = predicate.value;
+
+            return dialectSQL({
+                postgresql: sql`(${field} @> ${JSON.stringify([value])}::jsonb)`,
+                sqlite: sql`(CASE WHEN ${field} IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM json_each(${field}) WHERE value = ${value}) END)`,
+            });
+        }
         case "missing":
             return sql`(${binding.field(predicate.name)} IS NULL)`;
         case "like":
@@ -432,6 +459,8 @@ function key(predicate: Predicate, literals: Comparable[]): string {
             literals.push(...predicate.values);
 
             return `(${predicate.name} in ${predicate.values.length})`;
+        case "has":
+            return `(${predicate.name} has ${JSON.stringify(predicate.value)})`;
         case "missing":
             return `(${predicate.name} null)`;
         case "like":
@@ -614,6 +643,8 @@ function compile(predicate: Predicate, table?: Table): Match {
             return compileCompare(predicate, table);
         case "oneOf":
             return compileOneOf(predicate, table);
+        case "has":
+            return compileHas(predicate);
         case "missing":
             return compileMissing(predicate);
         case "like":
@@ -694,6 +725,26 @@ function compileOneOf(
         }
 
         return values.some((entry) => Order.values(value, entry) === 0);
+    };
+}
+
+/** Compile a match of a list with a value, unknown for a missing list. */
+function compileHas(predicate: Extract<Predicate, { readonly kind: "has" }>): Match {
+    const { name, value } = predicate;
+
+    return (binding) => {
+        // match the list, unknown for a missing value
+        const list = binding.field(name);
+        if (list === null || list === undefined) {
+            return undefined;
+        } else if (!Array.isArray(list)) {
+            throw DatabaseError.of(
+                "QUERY_INVALID",
+                `field '${name}' is invalid: matches lists, not '${typeof list}'`,
+            );
+        }
+
+        return list.some((entry: unknown) => entry === value);
     };
 }
 

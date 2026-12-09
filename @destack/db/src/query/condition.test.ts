@@ -34,6 +34,8 @@ const sample = defineTable("condition_sample", {
     editedAt: integer("edited_at"),
     /** Values of the other columns under keys of one object, a key missing for a null. */
     extra: json("extra", schema.record(schema.string(), schema.json())),
+    /** A list of texts and numbers, empty, or missing. */
+    tags: json("tags", schema.array(schema.union([schema.string(), schema.number()]))),
 });
 
 /** The literal values of each column. */
@@ -45,6 +47,19 @@ const VALUES: Readonly<Record<string, readonly Scalar[]>> = {
     views: ["-9007199254740993", "0", "9007199254740993", null],
     editedAt: [0, 1790244000123, 1790244000124, null],
 };
+
+/** The lists rows hold, a missing one among them. */
+const LISTS: readonly (readonly (string | number)[] | null)[] = [
+    [],
+    ["a"],
+    ["a", "b"],
+    [1, "1"],
+    [0],
+    null,
+];
+
+/** The values drawn against the lists. */
+const LISTED: readonly (string | number)[] = ["a", "b", "1", 1, 0];
 
 /** The columns whose values the JSON column also holds by key: all but the exact integers. */
 const KEYED = ["name", "count", "ratio", "isOpen", "editedAt"];
@@ -117,7 +132,7 @@ function draw(seed: { value: number }, depth: number): Condition {
     const name = fieldOf(column, seed);
     const named = fieldOf("name", seed);
     const values = listed.filter((value): value is Comparable => value !== null);
-    const choice = Math.floor(random(seed) * (depth === 0 ? 10 : 15));
+    const choice = Math.floor(random(seed) * (depth === 0 ? 11 : 16));
 
     // compare with a value
     if (choice === 0) {
@@ -163,18 +178,22 @@ function draw(seed: { value: number }, depth: number): Condition {
     else if (choice === 9) {
         return { [named]: { characters: pick(CHARACTER_SETS, seed) } };
     }
-    // combine operators on one field
+    // match a list with a value
     else if (choice === 10) {
+        return { tags: { has: pick(LISTED, seed) } };
+    }
+    // combine operators on one field
+    else if (choice === 11) {
         const operator = pick(["eq", "gte"] as const, seed);
 
         return { [name]: { OR: [{ isNull: true }, { NOT: { [operator]: pick(values, seed) } }] } };
-    } else if (choice === 11) {
+    } else if (choice === 12) {
         return { [name]: { AND: [{ isNotNull: true }, { ne: pick(values, seed) }] } };
     }
     // combine conditions
-    else if (choice === 12) {
+    else if (choice === 13) {
         return { AND: [draw(seed, depth - 1), draw(seed, depth - 1)] };
-    } else if (choice === 13) {
+    } else if (choice === 14) {
         return { OR: [draw(seed, depth - 1), draw(seed, depth - 1)] };
     }
     // negate a condition
@@ -205,6 +224,7 @@ test("decide random conditions alike", async () => {
                     ([name, values]) => [name, pick(values, seed)] as const,
                 ),
                 ["extra", extraOf(seed)],
+                ["tags", pick(LISTS, seed)],
             ]),
         ),
     );
@@ -279,6 +299,13 @@ test("refuse mismatched comparisons", async () => {
         "BAD_REQUEST",
         "QUERY_INVALID",
         "column 'missing' is invalid: unknown to 'condition_sample'",
+    ]);
+
+    // match lists only in JSON columns
+    expect(await refusal(() => requireCondition({ name: { has: "a" } }))).toEqual([
+        "BAD_REQUEST",
+        "QUERY_INVALID",
+        "field 'name' is invalid: matches lists, not text",
     ]);
 });
 
