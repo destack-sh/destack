@@ -1,7 +1,7 @@
 import { space } from "@destack/account/object";
 import type { Row, Table } from "@destack/db";
 import type { Controller, DatabaseHandle } from "@destack/db/database";
-import type { BindingKind, MethodContext, ObjectType, ResourceType } from "@destack/object";
+import type { BindingKind, MethodCall, ObjectType, ResourceType } from "@destack/object";
 import type { AccessContext } from "@destack/access";
 import type { ObjectStore, PackageImplementation } from "@destack/object/server";
 import type { Kind, Provisioning } from "@destack/package";
@@ -60,13 +60,13 @@ export interface ObjectBindingKind<
     ) => JsonObject | undefined;
     /** Report whether a bound target is ready to run with, reading it alone. */
     readonly ready: (
-        context: MethodContext,
+        context: MethodCall,
         bound: Binding,
         requirement: ResourceRequirement,
     ) => Promise<boolean>;
     /** Start making a bound target ready to capture once its parent is provisioned. */
     readonly prepare: (
-        context: MethodContext,
+        context: MethodCall,
         declarer: AccessContext,
         bound: Binding,
         requirement: ResourceRequirement,

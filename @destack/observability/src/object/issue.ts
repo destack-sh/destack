@@ -5,7 +5,7 @@ import { argument, plural, t } from "@destack/locale";
 import { notice, announcement, subscription } from "@destack/notification/object";
 import { defineNotification } from "@destack/notification/declare";
 import { none, through } from "@destack/access";
-import { type MethodContext, type ObjectOf, defineObject, field } from "@destack/object";
+import { type MethodCall, type ObjectOf, defineObject, field } from "@destack/object";
 import { ObservabilityError } from "../error/error.ts";
 import { graph } from "@destack/package";
 import { Digest, Instant, schema, type Uuid } from "@destack/schema";
@@ -357,7 +357,7 @@ export const Issue = {
         call: {
             readonly target: Issue;
             readonly now: number;
-            readonly read: MethodContext["read"];
+            readonly read: MethodCall["read"];
         },
         until: Until,
     ): Promise<void> {

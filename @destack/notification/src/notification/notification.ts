@@ -1,5 +1,5 @@
 import { type Localization, Message } from "@destack/locale";
-import { MethodContext, type MethodContextOf, type ResultOf } from "@destack/object";
+import { MethodCall, type MethodCallOf, type ResultOf } from "@destack/object";
 import { defineKind, PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { Duration, JsonValue, present, schema, toJsonSchema, zip } from "@destack/schema";
@@ -230,7 +230,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
     /** Record a notice for each named recipient, replacing or joining their existing one. */
     async notify(
         localize: (recipient: Subject) => Promise<Localization>,
-        context: MethodContext,
+        context: MethodCall,
         post: NotifyInput,
         at: { readonly occurredAt: number; readonly actor: Subject },
     ): Promise<ResultOf<typeof notice, "notify">> {
@@ -264,7 +264,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
 
     /** Post or replace the announcement of a post to an audience. */
     async announce(
-        context: MethodContextOf<typeof announcement, "announce">,
+        context: MethodCallOf<typeof announcement, "announce">,
     ): Promise<ResultOf<typeof announcement, "announce">> {
         // require a small payload
         const { parent: source, audience, key } = context.input;
@@ -311,7 +311,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
     async act(
         name: string,
         text: string | undefined,
-        context: MethodContextOf<typeof notice, "act">,
+        context: MethodCallOf<typeof notice, "act">,
     ): Promise<ResultOf<typeof notice, "act">> {
         // require a declared action
         const declared = this.actions.find((action) => action.name === name);
@@ -388,7 +388,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
     }
 
     /** List each recipient once, leaving out the caller. */
-    static #recipients(context: MethodContext, recipients: readonly Subject[]): Subject[] {
+    static #recipients(context: MethodCall, recipients: readonly Subject[]): Subject[] {
         const { subject } = context.caller;
         const others = recipients.filter(
             (recipient) => subject === undefined || !Subject.same(recipient, subject),
@@ -401,7 +401,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
 
     /** Read the notices a post replaces by its key, or joins in its thread, by recipient. */
     async #existing(
-        context: MethodContext,
+        context: MethodCall,
         post: NotifyInput,
         recipients: readonly Subject[],
         occurrence: { readonly thread: string; readonly occurredAt: number },
@@ -476,7 +476,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
 
     /** Read the announcement of a source under a key, absent before one. */
     async #announced(
-        context: MethodContext,
+        context: MethodCall,
         source: ObjectReference,
         key: string,
     ): Promise<Announcement | undefined> {
@@ -508,4 +508,4 @@ interface Occurrence {
 }
 
 /** The notify method's input: a post's source, recipients, reason and payload. */
-export type NotifyInput = MethodContextOf<typeof notice, "notify">["input"];
+export type NotifyInput = MethodCallOf<typeof notice, "notify">["input"];

@@ -4,7 +4,7 @@ import { type Call, ObjectReference, Scope } from "@destack/sync";
 import { EventTime } from "@destack/event";
 import { account } from "@destack/account/object";
 import type { Table } from "@destack/db";
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import { type Identifier, present } from "@destack/schema";
 import { CallError } from "@destack/object";
 import type { ReleaseReader } from "../release/reader.ts";
@@ -70,7 +70,7 @@ export class Rating {
     /** Who publishes each package's SKUs to the home's buyers. */
     readonly #publisher: Publisher;
     /** The call the page is rated in. */
-    readonly #context: MethodContext;
+    readonly #context: MethodCall;
     /** The open lines of each subscription's current period, by subscription. */
     readonly #lines: Map<string, readonly Charge[]>;
     /** The billed cost of each line of a subscription's period as the page rates it. */
@@ -82,7 +82,7 @@ export class Rating {
         granting: Awaited<ReturnType<typeof Subscription.granting>>,
         releases: ReleaseReader,
         publisher: Publisher,
-        context: MethodContext,
+        context: MethodCall,
     ) {
         // set the account, its terms and how to read and write its lines
         this.account = owner;
@@ -101,7 +101,7 @@ export class Rating {
         accountId: Identifier<"account">,
         releases: ReleaseReader,
         publisher: Publisher,
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<Rating> {
         // read the account's reference in its container, and its granting subscriptions
         const reader = { read: <Read extends Table>(table: Read) => context.read(table) };

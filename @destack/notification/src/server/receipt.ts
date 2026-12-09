@@ -1,6 +1,6 @@
 import type { ObjectReference } from "@destack/sync";
 import { present, schema } from "@destack/schema";
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import { notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
 import { receipt } from "../object/receipt.ts";
@@ -34,7 +34,7 @@ export function implementReceipt(): typeof receipt {
 }
 
 /** Mark the home's notifications of an object's notices read now. */
-async function readNotifications(context: MethodContext, object: ObjectReference): Promise<void> {
+async function readNotifications(context: MethodCall, object: ObjectReference): Promise<void> {
     // find the object's notices in the home
     const { packageId, type, id } = object;
     const notices = await context.read(notice).findMany({

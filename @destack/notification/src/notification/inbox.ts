@@ -1,4 +1,4 @@
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import type { Subject } from "@destack/sync";
 import { Notice, notice } from "../object/notice.ts";
 import type { Notification } from "../object/notification.ts";
@@ -37,7 +37,7 @@ export class InboxEntry {
 
     /** Read a notification's entry with its notice, absent while the home lacks the notice. */
     static async read(
-        context: Pick<MethodContext, "read" | "now">,
+        context: Pick<MethodCall, "read" | "now">,
         notification: Notification,
     ): Promise<InboxEntry | undefined> {
         const occurrence = await context

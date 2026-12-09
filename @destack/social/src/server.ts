@@ -1,5 +1,5 @@
 import type { ObjectReference } from "@destack/sync";
-import { type MethodContext, textChunk, TextSpan } from "@destack/object";
+import { type MethodCall, textChunk, TextSpan } from "@destack/object";
 import { schema } from "@destack/schema";
 import { implementPackage } from "@destack/object/server";
 import { implementWorkflow } from "@destack/workflow/server";
@@ -175,7 +175,7 @@ export default implementPackage(socialPackage, {
 });
 
 /** Select the caller's own mark on an object. */
-function owned(context: MethodContext, object: ObjectReference) {
+function owned(context: MethodCall, object: ObjectReference) {
     return {
         object: {
             packageId: object.packageId,

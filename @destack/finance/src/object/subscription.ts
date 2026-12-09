@@ -4,13 +4,7 @@ import { through } from "@destack/access";
 import { account, space } from "@destack/account/object";
 import { Table, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import {
-    type MethodContext,
-    type MethodContextOf,
-    defineObject,
-    field,
-    nested,
-} from "@destack/object";
+import { type MethodCall, type MethodCallOf, defineObject, field, nested } from "@destack/object";
 import { type Identifier, present, schema } from "@destack/schema";
 import { Currency } from "../rate/amount.ts";
 import { BILLING_PERMISSIONS } from "./billing.ts";
@@ -367,7 +361,7 @@ export const Subscription = {
     async requireNone(
         accountId: Identifier<"account">,
         sold: { readonly id: string },
-        context: Pick<MethodContext, "read">,
+        context: Pick<MethodCall, "read">,
     ): Promise<void> {
         const granting = await context.read(subscription).findMany({
             where: { account: { id: accountId }, status: { in: [...GRANTING_STATES] } },
@@ -387,7 +381,7 @@ export const Subscription = {
             readonly price: Price;
         })[],
         provided: ProviderSubscription,
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<Subscription> {
         // open it for the provider's period, spending nothing past its included usage
         const includedUsage = SubscriptionItem.includedUsage(
@@ -423,7 +417,7 @@ export const Subscription = {
     },
 
     /** Follow a subscription as the provider bills it: its period, its state and its items. */
-    async sync(context: MethodContextOf<typeof subscription, "sync">): Promise<Subscription> {
+    async sync(context: MethodCallOf<typeof subscription, "sync">): Promise<Subscription> {
         // record the provider's period, trial and cancellation
         const provided = context.input;
         const recorded = await context.update({
@@ -475,7 +469,7 @@ export const SubscriptionItem = {
     /** Read the prices of the provider's items by the identifiers it has for them. */
     async prices(
         items: ProviderSubscription["items"],
-        context: Pick<MethodContext, "read">,
+        context: Pick<MethodCall, "read">,
     ): Promise<(Pick<SubscriptionItem, "quantity" | "providerId"> & { readonly price: Price })[]> {
         // read the mirrored prices
         if (items.length === 0) {
@@ -503,7 +497,7 @@ export const SubscriptionItem = {
     async replaceMetered(
         subscriptionId: string,
         prices: readonly Price[],
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<void> {
         // delete the stored metered items
         const stored = await context.read(subscriptionItem).findMany({
@@ -555,7 +549,7 @@ export const SubscriptionItem = {
 async function syncItems(
     subscriptionId: string,
     provided: ProviderSubscription,
-    context: MethodContext,
+    context: MethodCall,
 ): Promise<void> {
     // delete the items the provider dropped, and follow the quantities of the others
     const stored = await context.read(subscriptionItem).findMany({
@@ -590,7 +584,7 @@ async function syncItems(
 async function move(
     row: Subscription,
     transition: Transition,
-    context: MethodContext,
+    context: MethodCall,
 ): Promise<Subscription> {
     const [moved] = await context.mutate(context.self, [
         subscription.call(transition, { ...subscription.target(row) }),

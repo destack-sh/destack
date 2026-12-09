@@ -1,6 +1,6 @@
 import { Account } from "@destack/account/object";
 import { FinanceError } from "../error/error.ts";
-import type { MethodContext, MethodContextOf, NextOf, SettlementContext } from "@destack/object";
+import type { MethodCall, MethodCallOf, NextOf, SettlementContext } from "@destack/object";
 import type { Snapshot } from "@destack/db/database";
 import { found, type Identifier, present, zip } from "@destack/schema";
 import type { Period } from "../rate/period.ts";
@@ -40,7 +40,7 @@ interface Offering {
 /** The offerings buyers subscribe to. */
 const Offering = {
     /** Read a product's offering in a currency, a default product's without prices. */
-    async read(wanted: Purchasable, context: Pick<MethodContext, "read">): Promise<Offering> {
+    async read(wanted: Purchasable, context: Pick<MethodCall, "read">): Promise<Offering> {
         // read the product on sale
         const row = await context
             .read(product)
@@ -110,8 +110,8 @@ export class Billing {
 
     /** Open the provider's checkout session for the mirrored customer. */
     async prepareCheckout(
-        context: MethodContextOf<typeof checkoutSession, "create", unknown>,
-    ): Promise<MethodContextOf<typeof checkoutSession, "create">["prepared"]> {
+        context: MethodCallOf<typeof checkoutSession, "create", unknown>,
+    ): Promise<MethodCallOf<typeof checkoutSession, "create">["prepared"]> {
         // require a buyer without a subscription to the seller
         const accountId = context.input.account.id;
         const offering = await Offering.read(Purchasable.of(context.input), context);
@@ -154,7 +154,7 @@ export class Billing {
 
     /** Open a checkout session at the provider's page. */
     async openCheckout(
-        context: MethodContextOf<typeof checkoutSession, "create">,
+        context: MethodCallOf<typeof checkoutSession, "create">,
         next: NextOf<typeof checkoutSession, "create">,
     ): Promise<CheckoutSession> {
         // record the buyer's customer and the prices mirrored
@@ -191,7 +191,7 @@ export class Billing {
     /** Expire a prepared session at the provider once its checkout rolled back. */
     async cancelCheckout(
         context: SettlementContext,
-        prepared: MethodContextOf<typeof checkoutSession, "create">["prepared"] | undefined,
+        prepared: MethodCallOf<typeof checkoutSession, "create">["prepared"] | undefined,
     ): Promise<void> {
         // expire the session it opened, none when it prepared nothing
         if (prepared !== undefined) {
@@ -202,7 +202,7 @@ export class Billing {
 
     /** Change a subscription's prices, or close its period for the default product. */
     async prepareChange(
-        context: MethodContextOf<typeof subscription, "change", unknown> & {
+        context: MethodCallOf<typeof subscription, "change", unknown> & {
             /** The key the change's provider calls run under. */
             readonly idempotencyKey: string;
         },
@@ -261,7 +261,7 @@ export class Billing {
     }
 
     /** Change a subscription's plan as prepared: new prices, or close for the default product. */
-    async change(context: MethodContextOf<typeof subscription, "change">): Promise<Subscription> {
+    async change(context: MethodCallOf<typeof subscription, "change">): Promise<Subscription> {
         // close the period for the default product, the provider's webhook canceling the subscription
         const work = context.prepared;
         const current = context.target;
@@ -291,7 +291,7 @@ export class Billing {
 
     /** Add an ended period's lines to the provider's draft invoice of its renewal. */
     prepareClose(
-        context: MethodContextOf<typeof subscription, "closePeriod", unknown>,
+        context: MethodCallOf<typeof subscription, "closePeriod", unknown>,
     ): Promise<PeriodClose> {
         // bill the period's lines onto the draft under the close's key
         const { periodStart, periodEnd, invoice } = context.input;
@@ -303,7 +303,7 @@ export class Billing {
 
     /** Close an ended period as prepared. */
     static async close(
-        context: MethodContextOf<typeof subscription, "closePeriod">,
+        context: MethodCallOf<typeof subscription, "closePeriod">,
     ): Promise<Subscription> {
         const row = context.target;
         await Billing.#invoice(
@@ -318,7 +318,7 @@ export class Billing {
 
     /** Settle a session with the subscription the provider started, with its metered prices. */
     static async settle(
-        context: MethodContextOf<typeof checkoutSession, "settle">,
+        context: MethodCallOf<typeof checkoutSession, "settle">,
     ): Promise<CheckoutSession> {
         // start the subscription to the provider's items and the offering's metered prices
         const session = context.target;
@@ -350,7 +350,7 @@ export class Billing {
     static async #record(
         accountId: Identifier<"account">,
         providerId: string,
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<void> {
         const [buyer] = await context
             .read(customer)
@@ -363,7 +363,7 @@ export class Billing {
     static async #recordMirror(
         offering: Offering,
         mirrored: PriceMirror,
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<void> {
         const recorded = mirrored.product === null ? [] : [mirrored.product];
         await context.mutate(context.self, [
@@ -408,7 +408,7 @@ export class Billing {
         accountId: Identifier<"account">,
         provider: PaymentProvider,
         key: string,
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<string> {
         const [buyer] = await context
             .read(customer)
@@ -509,7 +509,7 @@ export class Billing {
         row: Subscription,
         period: Period,
         closed: PeriodClose,
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<void> {
         // refuse a period whose open lines differ from those billed
         const { lines, currency } = await Charge.draw(row, period.start, context);

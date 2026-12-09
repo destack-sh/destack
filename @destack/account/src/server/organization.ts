@@ -1,6 +1,6 @@
 import { Caller, principal } from "@destack/access";
 import { Region } from "../object/region.ts";
-import type { MethodContextOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
 import { Subject } from "@destack/sync";
 import { account } from "../object/account.ts";
 import { organization } from "../object/organization.ts";
@@ -33,7 +33,7 @@ export function implementOrganization(): typeof organization {
 
 /** Create an organization with its account, which pays for it and stores its home. */
 async function create(
-    context: MethodContextOf<typeof organization, "create">,
+    context: MethodCallOf<typeof organization, "create">,
     next: NextOf<typeof organization, "create">,
 ): Promise<ResultOf<typeof organization, "create">> {
     // refuse any creator but a user or the account package acting as itself
@@ -67,7 +67,7 @@ async function create(
 
 /** Change an organization, refusing a payer outside its accounts. */
 async function update(
-    context: MethodContextOf<typeof organization, "update">,
+    context: MethodCallOf<typeof organization, "update">,
     next: NextOf<typeof organization, "update">,
 ): Promise<ResultOf<typeof organization, "update">> {
     // refuse a payer outside the organization's accounts

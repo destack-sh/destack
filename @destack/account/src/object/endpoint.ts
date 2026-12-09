@@ -1,6 +1,6 @@
 import { none, through } from "@destack/access";
 import type { SelectRecord } from "@destack/db";
-import { defineObject, field, type MethodContext } from "@destack/object";
+import { defineObject, field, type MethodCall } from "@destack/object";
 import { type Identifier, schema } from "@destack/schema";
 import { account } from "./account.ts";
 import { machine } from "./machine.ts";
@@ -63,7 +63,7 @@ export const Endpoint = {
 
     /** Create or replace a machine's endpoint as the universe, its calling method gating it. */
     async upsert(
-        context: Pick<MethodContext, "read" | "mutate" | "self" | "scope">,
+        context: Pick<MethodCall, "read" | "mutate" | "self" | "scope">,
         machineId: Identifier<"machine">,
         published: Pick<Endpoint, "url" | "relay" | "lapsesAt">,
     ): Promise<void> {

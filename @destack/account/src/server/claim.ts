@@ -1,4 +1,4 @@
-import { Claim, claimTable, type MethodContextOf, type ResultOf } from "@destack/object";
+import { Claim, claimTable, type MethodCallOf, type ResultOf } from "@destack/object";
 import { Account, account } from "../object/account.ts";
 import { claim } from "../object/claim.ts";
 
@@ -9,7 +9,7 @@ export function implementClaim(): typeof claim {
 
 /** Read the account holding a handle or a lookalike, and the account paying for it. */
 async function holder(
-    context: MethodContextOf<typeof claim, "holder">,
+    context: MethodCallOf<typeof claim, "holder">,
 ): Promise<ResultOf<typeof claim, "holder">> {
     // find the claim's object, none for a free handle
     const key = Claim.key(account, "lookalike", [context.input.handle]);

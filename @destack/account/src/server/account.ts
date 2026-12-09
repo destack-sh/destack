@@ -1,4 +1,4 @@
-import { type MethodContextOf, type NextOf, type ResultOf } from "@destack/object";
+import { type MethodCallOf, type NextOf, type ResultOf } from "@destack/object";
 import { Account, HOME_SPACE, account } from "../object/account.ts";
 import { space } from "../object/space.ts";
 
@@ -16,7 +16,7 @@ export function implementAccount(): typeof account {
 
 /** Create an account with its home space. */
 async function create(
-    context: MethodContextOf<typeof account, "create">,
+    context: MethodCallOf<typeof account, "create">,
     next: NextOf<typeof account, "create">,
 ): Promise<ResultOf<typeof account, "create">> {
     // create the account

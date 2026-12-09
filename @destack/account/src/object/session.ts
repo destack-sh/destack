@@ -1,7 +1,7 @@
 import { AccessContext, accessGrant, type AuthenticationAssurance, Caller } from "@destack/access";
 import { and, eq, gt, isNotNull, isNull, or, type SelectRecord, Table } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
-import { type MethodContext, defineAuditAction, defineObject, field, grant } from "@destack/object";
+import { type MethodCall, defineAuditAction, defineObject, field, grant } from "@destack/object";
 import { schema } from "@destack/schema";
 import { type Call, type ObjectReference, RequestId } from "@destack/sync";
 import type { ObjectStore } from "@destack/object/server";
@@ -275,7 +275,7 @@ export const Session = {
 };
 
 /** End every active session of the target's user but the target. */
-async function revokeOthers(context: MethodContext, current: Session["id"]): Promise<void> {
+async function revokeOthers(context: MethodCall, current: Session["id"]): Promise<void> {
     // read the other active sessions
     const others = await context.read(session).findMany({
         where: {

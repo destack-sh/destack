@@ -1,4 +1,4 @@
-import type { MethodContextOf, NextOf, ObjectReconciliation, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ObjectReconciliation, ResultOf } from "@destack/object";
 import { accessRelationship, principal } from "@destack/access";
 import { type Call, Scope } from "@destack/sync";
 import type { SelectRecord } from "@destack/db";
@@ -83,7 +83,7 @@ export function implementSpace(
 
 /** Read a space's address from its name and its account's handle. */
 async function address(
-    context: MethodContextOf<typeof space, "address">,
+    context: MethodCallOf<typeof space, "address">,
 ): Promise<ResultOf<typeof space, "address">> {
     const { target } = context;
     const owner = present(
@@ -98,7 +98,7 @@ async function address(
 
 /** Locate the space's placement and its machine's URL. */
 async function locate(
-    context: MethodContextOf<typeof space, "locate">,
+    context: MethodCallOf<typeof space, "locate">,
 ): Promise<ResultOf<typeof space, "locate">> {
     const spaceId = space.identifier(context.target.id);
 
@@ -107,7 +107,7 @@ async function locate(
 
 /** Create a space with its Home, placed at the first epoch once a machine takes it. */
 async function create(
-    context: MethodContextOf<typeof space, "create">,
+    context: MethodCallOf<typeof space, "create">,
     next: NextOf<typeof space, "create">,
     home: Home,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
@@ -156,7 +156,7 @@ async function create(
 
 /** Update a space, deciding its placement again when its tenancy changes. */
 async function update(
-    context: MethodContextOf<typeof space, "update">,
+    context: MethodCallOf<typeof space, "update">,
     next: NextOf<typeof space, "update">,
 ): Promise<ResultOf<typeof space, "update">> {
     // update the space

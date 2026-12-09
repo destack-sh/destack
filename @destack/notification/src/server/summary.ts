@@ -1,6 +1,6 @@
 import { now } from "@destack/db";
 import { t } from "@destack/locale";
-import type { MethodContextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, ResultOf } from "@destack/object";
 import { Duration, nth, TimeZone } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
 import type { NotificationContent } from "../notification/content.ts";
@@ -34,7 +34,7 @@ export function implementSummary(server: NotificationServer): typeof summary {
 
 /** Send a scheduled summary to each summary destination, once. */
 async function send(
-    context: MethodContextOf<typeof summary, "send">,
+    context: MethodCallOf<typeof summary, "send">,
     server: NotificationServer,
 ): Promise<ResultOf<typeof summary, "send">> {
     // read the notifications waiting for the summary, with their notices

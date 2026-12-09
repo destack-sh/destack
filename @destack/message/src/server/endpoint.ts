@@ -6,7 +6,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import {
     CallEvent,
     call,
-    type MethodContext,
+    type MethodCall,
     type ObjectReconciliation,
     type Decision,
     Report,
@@ -344,7 +344,7 @@ function requireHeader(authentication: WebhookAuthentication): void {
 }
 
 /** Bind the installation as a consumer of an endpoint's secret, as the caller. */
-async function consume(mutation: MethodContext, reference: ObjectReference): Promise<void> {
+async function consume(mutation: MethodCall, reference: ObjectReference): Promise<void> {
     const consumer = Caller.principal(mutation.self);
     await mutation.mutate(mutation.caller, [
         secret.call("bindConsumer", { ...secretTarget(reference), consumer }),
@@ -352,7 +352,7 @@ async function consume(mutation: MethodContext, reference: ObjectReference): Pro
 }
 
 /** Release the installation's use of a secret no endpoint of its scope names any longer. */
-async function releaseUnused(mutation: MethodContext, reference: ObjectReference): Promise<void> {
+async function releaseUnused(mutation: MethodCall, reference: ObjectReference): Promise<void> {
     // skip a secret another endpoint still uses
     const key = ObjectReference.key(reference);
     const others = await mutation.read(endpoint).findMany({ where: { scope: mutation.scope } });

@@ -105,14 +105,14 @@ export async function isKnownToken(secret: Secret, token: string): Promise<boole
 An installation stores a credential with a `vault`'s `put` call.
 
 ```ts
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import type { Identifier } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { vault } from "@destack/vault/object";
 
 /** Store a GitHub token in the package's vault, as the installation the method runs for. */
 export async function storeToken(
-    call: MethodContext,
+    call: MethodCall,
     keys: ObjectReference,
     secret: Identifier<"secret">,
     token: string,

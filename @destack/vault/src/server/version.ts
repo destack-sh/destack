@@ -1,4 +1,4 @@
-import { Numbered, type MethodContext } from "@destack/object";
+import { Numbered, type MethodCall } from "@destack/object";
 import type { SelectRecord, RecordImage } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { Binding } from "@destack/installation/object";
@@ -15,7 +15,7 @@ export const SecretVersion = {
     async access(
         target: RecordImage<typeof secret.table>,
         version: number | undefined,
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<SecretReading> {
         // refuse a secret without a selected version
         const number = version ?? target.currentVersion;
@@ -61,7 +61,7 @@ export const SecretVersion = {
     async versions(
         target: RecordImage<typeof secret.table>,
         version: number | undefined,
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<[SecretReading, ...SecretReading[]]> {
         // read the selected version as the caller may read it
         const selected = await SecretVersion.access(target, version, context);
@@ -128,7 +128,7 @@ export const SecretVersion = {
 
     /** Find one numbered version of a secret, absent when it has none. */
     async find(
-        context: Pick<MethodContext, "reveal">,
+        context: Pick<MethodCall, "reveal">,
         secretId: SelectRecord<typeof secret.table>["id"],
         version: number,
     ): Promise<SecretVersion | undefined> {

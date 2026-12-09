@@ -23,7 +23,7 @@ import {
     Installation,
     installation,
 } from "@destack/installation/object";
-import { MethodContext } from "@destack/object";
+import { MethodCall } from "@destack/object";
 import type { CommitSource } from "../installation/build.ts";
 import type { RunnerContext } from "./runner.ts";
 import { WorkingTree } from "./checkout/index.ts";
@@ -74,7 +74,7 @@ export class Builder {
         // read the build as the run's actor
         const { scope, signal } = context;
         const read = build.call("get", build.target({ scope, id }));
-        const [input] = MethodContext.results([build], [read], [await context.call(read)]);
+        const [input] = MethodCall.results([build], [read], [await context.call(read)]);
 
         // compile only for subjects who operate this machine
         for (const subject of await this.#consenters(input)) {

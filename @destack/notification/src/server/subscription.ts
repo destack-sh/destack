@@ -1,4 +1,4 @@
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import { present } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { NotificationError } from "../error/error.ts";
@@ -54,7 +54,7 @@ export function implementSubscription(): typeof subscription {
 }
 
 /** Find a principal's subscription to the call's parent, absent before one. */
-async function find(call: MethodContext, owner: Subject): Promise<Subscription | undefined> {
+async function find(call: MethodCall, owner: Subject): Promise<Subscription | undefined> {
     const parent = call.requireParent();
     const [existing] = await call.read(subscription).findMany({
         where: {

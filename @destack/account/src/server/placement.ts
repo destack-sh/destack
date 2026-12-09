@@ -1,10 +1,5 @@
 import { Caller, principal, Relationship } from "@destack/access";
-import type {
-    MethodContext,
-    MethodContextOf,
-    ObjectReconciliation,
-    ResultOf,
-} from "@destack/object";
+import type { MethodCall, MethodCallOf, ObjectReconciliation, ResultOf } from "@destack/object";
 import type { SelectRecord } from "@destack/db";
 import type { Snapshot, Watch } from "@destack/db/database";
 import { canonicalize, type DigestCrypto, type Identifier, present, schema } from "@destack/schema";
@@ -86,7 +81,7 @@ export function implementPlacement(
 
 /** Serve a space at an epoch as the calling machine, ending any move. */
 async function place(
-    context: MethodContextOf<typeof placement, "place">,
+    context: MethodCallOf<typeof placement, "place">,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
 ): Promise<ResultOf<typeof placement, "place">> {
     // read the calling machine and its epoch
@@ -132,7 +127,7 @@ async function place(
 
 /** Mark a space as moving to a target machine, as the machine serving it at its epoch. */
 async function move(
-    context: MethodContextOf<typeof placement, "move">,
+    context: MethodCallOf<typeof placement, "move">,
 ): Promise<ResultOf<typeof placement, "move">> {
     // refuse moving a machine's local or sandbox space, then mark the move at the machine's epoch
     const { target } = context;
@@ -165,7 +160,7 @@ async function move(
 
 /** Let a machine serve a placed space and its account, which the account's sellers meter by. */
 async function serve(
-    context: MethodContext,
+    context: MethodCall,
     row: Pick<SelectRecord<typeof placement.table>, "space" | "scope">,
     machineId: Identifier<"machine">,
 ): Promise<void> {
@@ -184,7 +179,7 @@ async function serve(
 
 /** End a machine's serving of a placed space, and of its account once it serves none else. */
 async function unserve(
-    context: MethodContext,
+    context: MethodCall,
     row: Pick<SelectRecord<typeof placement.table>, "space" | "scope">,
     machineId: Identifier<"machine">,
 ): Promise<void> {
@@ -215,7 +210,7 @@ async function unserve(
 
 /** Revoke the receivers of a space's moves but a kept machine, as the store. */
 async function releaseReceivers(
-    context: MethodContext,
+    context: MethodCall,
     row: Pick<SelectRecord<typeof placement.table>, "space" | "scope">,
     kept: Identifier<"machine"> | null,
 ): Promise<void> {
@@ -233,7 +228,7 @@ async function releaseReceivers(
 
 /** Decide where a space's tenancy places it, recording a changed decision. */
 async function decide(
-    context: MethodContextOf<typeof placement, "decide">,
+    context: MethodCallOf<typeof placement, "decide">,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
 ): Promise<ResultOf<typeof placement, "decide">> {
     const { target } = context;
@@ -406,7 +401,7 @@ async function tenancyMachine(
 
 /** End a space's placement as the machine serving it, its work with it. */
 async function withdraw(
-    context: MethodContextOf<typeof placement, "withdraw">,
+    context: MethodCallOf<typeof placement, "withdraw">,
 ): Promise<ResultOf<typeof placement, "withdraw">> {
     // remove the placement at the machine's epoch, which removes the work its assignments give
     const { target } = context;
@@ -419,7 +414,7 @@ async function withdraw(
 
 /** Record whether the machine serves the space yet, as the machine serving it at its epoch. */
 async function report(
-    context: MethodContextOf<typeof placement, "report">,
+    context: MethodCallOf<typeof placement, "report">,
 ): Promise<ResultOf<typeof placement, "report">> {
     Placement.requireServed(context.target, context.input.epoch);
 
@@ -428,7 +423,7 @@ async function report(
 
 /** Give a machine work in a space once, as the machine serving it at its epoch. */
 async function assign(
-    context: MethodContextOf<typeof placement, "assign">,
+    context: MethodCallOf<typeof placement, "assign">,
 ): Promise<ResultOf<typeof placement, "assign">> {
     // read the machine's work in the space at the machine's epoch
     const { target } = context;
@@ -449,7 +444,7 @@ async function assign(
 
 /** Withdraw a machine's work in a space, as the machine serving it at its epoch. */
 async function unassign(
-    context: MethodContextOf<typeof placement, "unassign">,
+    context: MethodCallOf<typeof placement, "unassign">,
 ): Promise<ResultOf<typeof placement, "unassign">> {
     // end the machine's work at the machine's epoch
     const { target } = context;
@@ -468,7 +463,7 @@ async function unassign(
 }
 
 /** Read an account's reference, the object its serving machines relate to. */
-async function accountOf(context: MethodContext, accountId: string): Promise<ObjectReference> {
+async function accountOf(context: MethodCall, accountId: string): Promise<ObjectReference> {
     const owner = await Account.of(context, accountId);
 
     return account.reference(owner.scope, owner.id);

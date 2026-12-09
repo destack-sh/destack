@@ -11,7 +11,7 @@ import { account, claim, space } from "@destack/account/object";
 import {
     Claim,
     claimTable,
-    type MethodContext,
+    type MethodCall,
     type ObjectType,
     type Fetch,
     PackageMount,
@@ -67,7 +67,7 @@ export interface ForgeOptions {
 /** The reads a name lookup takes: claims it follows on demand, and the replicated rows. */
 export interface ClaimReader {
     /** Follow a claim's key on demand, until its rows are here. */
-    readonly acquire: MethodContext["acquire"];
+    readonly acquire: MethodCall["acquire"];
     /** Read the replicated rows. */
     readonly read: Snapshot["read"];
 }
@@ -262,7 +262,7 @@ export class Forge {
     /** Find the version of a package's newest release. */
     static async newest(
         packageId: Identifier<"package">,
-        context: Pick<MethodContext, "read">,
+        context: Pick<MethodCall, "read">,
     ): Promise<string | undefined> {
         const published = await context
             .read(release)

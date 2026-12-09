@@ -9,7 +9,7 @@ import {
     principal,
 } from "@destack/access";
 import { Snapshot } from "@destack/db/database";
-import { grant, type MethodContext, PackageDescription, role } from "@destack/object";
+import { grant, type MethodCall, PackageDescription, role } from "@destack/object";
 import { canonicalize, present } from "@destack/schema";
 import { type Call, Scope, type Subject } from "@destack/sync";
 
@@ -28,7 +28,7 @@ export interface AccessChange {
 export const InstallationAccess = {
     /** Upsert an installation's roles in its space and its space's grant, each as its caller. */
     async upsert(
-        context: MethodContext,
+        context: MethodCall,
         target: Installation,
         description: PackageDescription | undefined,
     ): Promise<void> {

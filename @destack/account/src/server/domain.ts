@@ -1,4 +1,4 @@
-import type { MethodContextOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
 import { type Identifier, schema } from "@destack/schema";
 import type { DnsResolver } from "./dns-resolver.ts";
 import { account } from "../object/account.ts";
@@ -49,7 +49,7 @@ export function implementDomain(options: DomainOptions): typeof domain {
 
 /** Require an unverified claim, its domain free of other verified claims. */
 async function verify(
-    context: Pick<MethodContextOf<typeof domain, "verify">, "target" | "read">,
+    context: Pick<MethodCallOf<typeof domain, "verify">, "target" | "read">,
     options: DomainOptions,
 ): Promise<DomainChallenge> {
     // read the claim and any verified claim of its domain
@@ -88,7 +88,7 @@ async function verify(
 
 /** Delete a domain, refusing while a hostname below it serves an account it covers. */
 async function remove(
-    context: MethodContextOf<typeof domain, "delete">,
+    context: MethodCallOf<typeof domain, "delete">,
     next: NextOf<typeof domain, "delete">,
 ): Promise<ResultOf<typeof domain, "delete">> {
     // read the hostnames of the domain's account or its organization's accounts

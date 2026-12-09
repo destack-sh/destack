@@ -27,7 +27,7 @@ import {
     PackageDescription,
     SERVER_EXPORT,
     type Decision,
-    type MethodContextOf,
+    type MethodCallOf,
     type Report,
 } from "@destack/object";
 import { type DependencyRelease, type PackageBuild, PackageId } from "@destack/package";
@@ -209,7 +209,7 @@ export class InstallationTarget {
 
     /** Record the row its source resolved to, reporting it waiting while unpublished. */
     async select(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: MethodCallOf<typeof installation, "reconcile">,
         resolved: InstallationTarget | undefined,
     ): Promise<Installation | undefined> {
         // wait while the source names nothing yet

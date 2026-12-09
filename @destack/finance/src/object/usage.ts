@@ -5,7 +5,7 @@ import { Table } from "@destack/db";
 import { argument, plural, select, t } from "@destack/locale";
 import { defineNotification } from "@destack/notification/declare";
 import { type EventKind, EventTime, type SERIES_FOLDS } from "@destack/event";
-import { type MethodContext, type EventOf, CallError } from "@destack/object";
+import { type MethodCall, type EventOf, CallError } from "@destack/object";
 import type { EventView } from "@destack/object/server";
 import { usage } from "@destack/installation/object";
 import type { Meter } from "@destack/telemetry/meter";
@@ -104,7 +104,7 @@ export const Usage = {
     },
 
     /** Read the usage events' series through a call. */
-    series(context: Pick<MethodContext, "events">): UsageSeries {
+    series(context: Pick<MethodCall, "events">): UsageSeries {
         return context.events(usage.eventKind());
     },
 

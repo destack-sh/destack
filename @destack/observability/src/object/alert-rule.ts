@@ -17,7 +17,7 @@ import {
     defineObject,
     field,
     Method,
-    type MethodContext,
+    type MethodCall,
     type ObjectReconciliation,
     type ObjectType,
     Report,
@@ -255,7 +255,7 @@ export class AlertRule {
 
     /** Read the rule that raised an alert. */
     static async read(
-        context: Pick<MethodContext, "read">,
+        context: Pick<MethodCall, "read">,
         raised: Pick<Alert, "rule">,
     ): Promise<AlertRule> {
         const row = await context.read(alertRule).findFirst({ where: { id: raised.rule.id } });
@@ -287,7 +287,7 @@ export class AlertRule {
     /** Refuse call actions without the respond capability, or by a writer not managing the rule. */
     static async requireCalls(
         rule: Pick<SelectRecord<typeof alertRule.table>, "scope" | "id" | "actions">,
-        writing: Pick<MethodContext, "require" | "enabled">,
+        writing: Pick<MethodCall, "require" | "enabled">,
     ): Promise<void> {
         // let only a rule's managers have it call installations, where the space enables responses
         if (rule.actions.some((action) => action.kind === "call")) {
@@ -514,7 +514,7 @@ export class AlertRule {
     }
 
     /** Read the space's active silences once, for announcing and responding to one change. */
-    async silences(context: MethodContext): Promise<Silence[]> {
+    async silences(context: MethodCall): Promise<Silence[]> {
         const rows = await context
             .read(silence)
             .findMany({ where: { scope: this.row.scope, endsAt: { gt: context.now } } });
@@ -524,7 +524,7 @@ export class AlertRule {
 
     /** Announce a fired or resolved alert to the rule's followers, unless a silence covers it. */
     async announce(
-        context: MethodContext,
+        context: MethodCall,
         row: Alert,
         change: "fired" | "resolved",
         silences: readonly Silence[],
@@ -554,7 +554,7 @@ export class AlertRule {
     }
 
     /** Start the response to a fired alert as the rule's author, unless silenced. */
-    async respond(context: MethodContext, row: Alert, silences: readonly Silence[]): Promise<void> {
+    async respond(context: MethodCall, row: Alert, silences: readonly Silence[]): Promise<void> {
         // respond only for a calling rule
         if (!this.#isCalling || silences.some((each) => each.covers(row, context.now))) {
             return;

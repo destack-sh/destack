@@ -3,8 +3,8 @@ import { Lease, LEASE_MILLISECONDS, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import {
     Limits,
-    type MethodContext,
-    type MethodContextOf,
+    type MethodCall,
+    type MethodCallOf,
     type NextOf,
     type ObjectReconciliation,
     type ObjectType,
@@ -74,7 +74,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
     /** Create a run, answering its key's live run or replacing it before it began. */
     static async create<Input, Output, Waits extends ObjectType>(
         workflow: Workflow<Input, Output, Waits>,
-        context: MethodContextOf<RunType, "create">,
+        context: MethodCallOf<RunType, "create">,
         next: NextOf<RunType, "create">,
     ): Promise<Run["row"]> {
         // find the live run of the key
@@ -125,9 +125,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
     }
 
     /** Run the run again from a step, forgetting that step and every later one. */
-    async reset(
-        context: MethodContextOf<RunType, "reset">,
-    ): Promise<{ readonly forgotten: number }> {
+    async reset(context: MethodCallOf<RunType, "reset">): Promise<{ readonly forgotten: number }> {
         // find the step the run starts again at
         const { step: name } = context.input;
         const [from] = await context
@@ -166,10 +164,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
     /** End a run through a transition, cancelling in the same call the children ending with it. */
     static async end<Input, Output, Waits extends ObjectType, Ended>(
         workflow: Workflow<Input, Output, Waits>,
-        context: Pick<
-            MethodContext,
-            "read" | "objects" | "mutate" | "self" | "now" | "environment"
-        >,
+        context: Pick<MethodCall, "read" | "objects" | "mutate" | "self" | "now" | "environment">,
         target: Run["row"],
         state: EndedState,
         next: () => Promise<Ended>,
@@ -189,7 +184,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
 
     /** Record a run ending by the state it ends in, with its time since it was created. */
     static #count(
-        context: Pick<MethodContext, "now" | "environment">,
+        context: Pick<MethodCall, "now" | "environment">,
         target: Run["row"],
         state: EndedState,
     ): void {
@@ -204,7 +199,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
     }
 
     /** Build the calls cancelling the run's live children and failing its open placed steps. */
-    async close(context: Pick<MethodContext, "read" | "objects" | "now">): Promise<Call[]> {
+    async close(context: Pick<MethodCall, "read" | "objects" | "now">): Promise<Call[]> {
         // read the run's steps
         const { step: stepType } = this.workflow;
         const steps = await context.read(this.workflow.step.table).findMany({

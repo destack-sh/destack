@@ -1,7 +1,7 @@
 import { and, eq, now, Table } from "@destack/db";
 import {
     type Condition,
-    type MethodContextOf,
+    type MethodCallOf,
     type ObjectReconciliation,
     PROVISION_CONDITION,
     Report,
@@ -157,7 +157,7 @@ async function lease(
 
 /** Mark a connection disconnected and due now, for its controller to withdraw its credential. */
 async function disconnect(
-    context: MethodContextOf<typeof connection, "disconnect">,
+    context: MethodCallOf<typeof connection, "disconnect">,
 ): Promise<ResultOf<typeof connection, "disconnect">> {
     // decide it disconnected under the refresh condition
     const fields = { expiresAt: null, renewAt: context.now };
@@ -447,7 +447,7 @@ function requireInstallable(
 }
 
 /** Refuse a connection without the client its kind authorizes through. */
-function requireClient(input: MethodContextOf<typeof connection, "create">["input"]): void {
+function requireClient(input: MethodCallOf<typeof connection, "create">["input"]): void {
     // read whether the connection has a client: its integration, or one its resource's server registers
     const { protocol } = input;
     const hasClient = input.integration !== undefined || protocol.kind === "authorization-code";

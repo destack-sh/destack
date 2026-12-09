@@ -1,4 +1,4 @@
-import type { MethodContext, MethodContextOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCall, MethodCallOf, NextOf, ResultOf } from "@destack/object";
 import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { Revocation } from "../credential/revocation.ts";
@@ -15,7 +15,7 @@ export function implementKey(): typeof key {
 
 /** Rotate a standing client or machine key. */
 async function create(
-    context: MethodContextOf<typeof key, "create">,
+    context: MethodCallOf<typeof key, "create">,
     next: NextOf<typeof key, "create">,
 ): Promise<ResultOf<typeof key, "create">> {
     // find the standing holder in the key's scope
@@ -47,7 +47,7 @@ async function create(
 }
 
 /** Find the standing client or machine a key belongs to, with the report of its proven contact. */
-async function holderOf(context: MethodContext, parent: ObjectReference) {
+async function holderOf(context: MethodCall, parent: ObjectReference) {
     // find a client of the user
     if (client.is(parent)) {
         const id = schema.identifier("client").parse(parent.id);

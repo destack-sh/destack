@@ -9,7 +9,7 @@ import { user } from "./user.ts";
 import {
     defineObject,
     field,
-    type MethodContext,
+    type MethodCall,
     type ObjectType,
     proof,
     CallError,
@@ -128,7 +128,7 @@ export const Key = {
     },
 
     /** Read the unrevoked keys of a client or machine. */
-    unrevoked(context: Pick<MethodContext, "read">, parent: ObjectType, parentId: string) {
+    unrevoked(context: Pick<MethodCall, "read">, parent: ObjectType, parentId: string) {
         return context.read(key).findMany({
             where: {
                 parent: {
@@ -176,7 +176,7 @@ export const Key = {
 
     /** Spend a verified proof once in the call's mutation, refusing a proof its key used before. */
     async spend(
-        context: Pick<MethodContext, "mutate" | "self" | "environment">,
+        context: Pick<MethodCall, "mutate" | "self" | "environment">,
         presented: Proof,
     ): Promise<void> {
         const spent = JSON.stringify([presented.thumbprint, presented.id]);

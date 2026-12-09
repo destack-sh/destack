@@ -1,5 +1,5 @@
 import { AccessError, Relationship } from "@destack/access";
-import { type MethodContext, relationship } from "@destack/object";
+import { type MethodCall, relationship } from "@destack/object";
 import type { ObjectReference, Subject } from "@destack/sync";
 
 /** One relationship of a subject to an object through a relation. */
@@ -15,14 +15,14 @@ export interface RelatedFields {
 /** The relationships the store writes as itself. */
 export const StoreRelationship = {
     /** Relate a subject to an object, keeping the same relationship it has. */
-    async touch(context: MethodContext, fields: RelatedFields): Promise<void> {
+    async touch(context: MethodCall, fields: RelatedFields): Promise<void> {
         await context.mutate(context.self, [
             relationship.call("touch", { ...relationship.in(fields.object.scope), ...fields }),
         ]);
     },
 
     /** Delete a subject's relationship to an object, refusing one it lacks. */
-    async delete(context: MethodContext, fields: RelatedFields): Promise<void> {
+    async delete(context: MethodCall, fields: RelatedFields): Promise<void> {
         // find the relationship
         const { object, relation, subject } = fields;
         const [related] = await Relationship.read(context, object, { relation, subject });

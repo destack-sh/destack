@@ -1,5 +1,5 @@
 import type { SelectRecord } from "@destack/db";
-import { BATCH_LIMIT, type MethodContextOf, type Fetch } from "@destack/object";
+import { BATCH_LIMIT, type MethodCallOf, type Fetch } from "@destack/object";
 import type { Runner } from "@destack/connection/server";
 import { type Lease, type LeaseMode, SecretReading } from "@destack/resource";
 import { ForgeError } from "../error/index.ts";
@@ -29,8 +29,8 @@ type Row = SelectRecord<typeof repository.table>;
 
 /** A call recording a listing of a repository's references. */
 type RecordCall =
-    | MethodContextOf<typeof repository, "refresh">
-    | MethodContextOf<typeof repository, "report">;
+    | MethodCallOf<typeof repository, "refresh">
+    | MethodCallOf<typeof repository, "report">;
 
 /** Where repositories live: the platform's storage and Git remotes. */
 export interface RepositoryOptions {
@@ -232,7 +232,7 @@ export class RepositoryHosting {
     }
 
     /** Prepare the origin an update moves to, none when it changes none of its fields. */
-    move(context: MethodContextOf<typeof repository, "update", unknown>): OriginMove {
+    move(context: MethodCallOf<typeof repository, "update", unknown>): OriginMove {
         // leave the origin when the update changes none of its fields
         const target = context.target;
         const given: { readonly [Name in (typeof ORIGIN_FIELDS)[number]]?: unknown } =

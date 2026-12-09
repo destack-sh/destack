@@ -19,7 +19,7 @@ import {
     claimTable,
     defineObject,
     field,
-    type MethodContext,
+    type MethodCall,
     trashable,
     shareable,
 } from "@destack/object";
@@ -233,7 +233,7 @@ export const Account = {
     },
 
     /** Relate a new account's owner, home and merchant. */
-    async creation(context: MethodContext, object: ObjectReference): Promise<Creation> {
+    async creation(context: MethodCall, object: ObjectReference): Promise<Creation> {
         // read the region the account stores data in
         const regionId = region.identifier(ObjectReference.parse(context.input["region"]).id);
 

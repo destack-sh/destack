@@ -1,5 +1,5 @@
 import type { Destination } from "@destack/message/object";
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import { Instant, schema, TimeZone } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import type { Subject } from "@destack/sync";
@@ -77,7 +77,7 @@ export class Settings {
 
     /** Resolve a person's settings for each notice's package and space, in one read. */
     static async read(
-        context: MethodContext,
+        context: MethodCall,
         person: Subject,
         occurrences: readonly Notice[],
     ): Promise<readonly Settings[]> {

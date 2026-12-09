@@ -1,4 +1,4 @@
-import type { MethodContextOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
 import { application } from "../object/application.ts";
 import { OAuthConsent } from "../object/oauth-consent.ts";
 
@@ -22,7 +22,7 @@ export function implementApplication(): typeof application {
 
 /** Register a client under a new random public identifier. */
 async function create(
-    context: MethodContextOf<typeof application, "create">,
+    context: MethodCallOf<typeof application, "create">,
     next: NextOf<typeof application, "create">,
 ): Promise<ResultOf<typeof application, "create">> {
     // draw the public identifier

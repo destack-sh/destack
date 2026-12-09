@@ -13,7 +13,7 @@ import { type ObjectRemote, ObjectCollection } from "@destack/object/client";
 import { AccessContext, Caller, principal } from "@destack/access";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import type { IdentityKeystore } from "@destack/account/identity";
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import type { MountFetch } from "@destack/object/server";
 import type { Runtime } from "../runtime/index.ts";
 import { ResourceId, type Rewrapper, type BlobEntry } from "@destack/resource";
@@ -406,7 +406,7 @@ export const SourceHandoff = {
     /** Request a snapshot of a space's resource for a recipient once, answering its digest. */
     async snapshot(
         providers: ProviderIndex,
-        context: Pick<MethodContext, "mutate" | "now" | "read">,
+        context: Pick<MethodCall, "mutate" | "now" | "read">,
         input: {
             readonly spaceId: Identifier<"space">;
             readonly resourceId: ResourceId;

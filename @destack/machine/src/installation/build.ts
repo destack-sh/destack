@@ -4,7 +4,7 @@ import { setting, SettingValue } from "@destack/setting/object";
 import { buildRetention } from "@destack/installation/setting";
 import { BuildStore, BuildStoreServer } from "@destack/build/store";
 import {
-    type MethodContextOf,
+    type MethodCallOf,
     type NextOf,
     Limits,
     ObjectDescription,
@@ -287,7 +287,7 @@ export function implementBuild(options: BuildOptions) {
 
 /** Cancel a running build and its compile, whose runner then stops. */
 async function cancel(
-    context: MethodContextOf<typeof build, "cancel">,
+    context: MethodCallOf<typeof build, "cancel">,
     next: NextOf<typeof build, "cancel">,
 ): Promise<ResultOf<typeof build, "cancel">> {
     // refuse a finished build
@@ -321,7 +321,7 @@ async function cancel(
 /** Describe the grant the space's stack asks its caller's person for to publish. */
 async function publishRequest(
     context: Pick<
-        MethodContextOf<typeof build, "publish">,
+        MethodCallOf<typeof build, "publish">,
         "scope" | "environment" | "read" | "input"
     >,
 ): Promise<GrantRequest> {

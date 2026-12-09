@@ -7,7 +7,7 @@ import { type Allowance, type UsageState, USAGE_STATES } from "../feature/allowa
 import { quota, type Quota } from "./quota.ts";
 import { Table, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { type IdentifierOf, type MethodContext, defineObject, field } from "@destack/object";
+import { type IdentifierOf, type MethodCall, defineObject, field } from "@destack/object";
 import type { Call, ObjectReference } from "@destack/sync";
 import { present, schema, type Identifier } from "@destack/schema";
 import { notice, announcement } from "@destack/notification/object";
@@ -158,7 +158,7 @@ export const Customer = {
     async announce(
         accountId: IdentifierOf<typeof account>,
         alert: UsageAlert,
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<void> {
         // skip a state announced this billing period
         const opened = await Customer.open(accountId, context);
@@ -282,7 +282,7 @@ export const Customer = {
     },
 
     /** Read an account's customer, opening one under the account's name for an account without. */
-    async open(accountId: Identifier<"account">, context: MethodContext): Promise<Customer> {
+    async open(accountId: Identifier<"account">, context: MethodCall): Promise<Customer> {
         // read the account's customer
         const [row] = await context
             .read(customer)
@@ -312,7 +312,7 @@ export const Customer = {
     /** Require an account's customer before the account subscribes or buys. */
     async require(
         accountId: Identifier<"account">,
-        context: Pick<MethodContext, "read">,
+        context: Pick<MethodCall, "read">,
     ): Promise<void> {
         const [row] = await context
             .read(customer)

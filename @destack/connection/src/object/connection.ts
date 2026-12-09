@@ -2,7 +2,7 @@ import { type SelectRecord } from "@destack/db";
 import { ConnectionError } from "../error/error.ts";
 import { permission, relation, through, union } from "@destack/access";
 import {
-    type MethodContextOf,
+    type MethodCallOf,
     CONSUMER,
     defineObject,
     field,
@@ -341,7 +341,7 @@ export const Connection = {
 
     /** Require a token exchange's source to be a same-scope connection the caller manages. */
     async requireSource(
-        context: MethodContextOf<typeof connection, "create", unknown>,
+        context: MethodCallOf<typeof connection, "create", unknown>,
     ): Promise<void> {
         // check only a token exchange
         const { protocol } = context.input;

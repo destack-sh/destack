@@ -1,7 +1,7 @@
 import { GrantRequest } from "../authentication/request.ts";
 import type { SelectRecord } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
-import { type MethodContext, defineObject, field } from "@destack/object";
+import { type MethodCall, defineObject, field } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { present, schema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
@@ -139,7 +139,7 @@ export const OAuthConsent = {
 
     /** Revoke every user's consent to a deleted or revoked client, ending its refresh tokens. */
     async withdraw(
-        context: Pick<MethodContext, "read" | "mutate" | "self">,
+        context: Pick<MethodCall, "read" | "mutate" | "self">,
         clientId: string,
     ): Promise<void> {
         // revoke the consents in one mutation as the store

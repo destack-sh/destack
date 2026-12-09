@@ -1,12 +1,6 @@
 import { Subject } from "@destack/sync";
 import { nth, present, TimeZone, zip } from "@destack/schema";
-import {
-    type MethodContextOf,
-    type NextOf,
-    type ResultOf,
-    Claim,
-    claimTable,
-} from "@destack/object";
+import { type MethodCallOf, type NextOf, type ResultOf, Claim, claimTable } from "@destack/object";
 import { Account, account } from "../object/account.ts";
 import { AccountHandle, type HandleAvailability } from "../address/handle.ts";
 import { user } from "../object/user.ts";
@@ -53,7 +47,7 @@ export function implementUser(): typeof user {
 
 /** Change a user. */
 async function update(
-    context: MethodContextOf<typeof user, "update">,
+    context: MethodCallOf<typeof user, "update">,
     next: NextOf<typeof user, "update">,
 ): Promise<ResultOf<typeof user, "update">> {
     // refuse an unknown time zone
@@ -67,7 +61,7 @@ async function update(
 
 /** Suggest a free handle to a user, past the ones accounts claim. */
 async function suggestHandle(
-    context: MethodContextOf<typeof user, "suggestHandle">,
+    context: MethodCallOf<typeof user, "suggestHandle">,
 ): Promise<{ handle: string }> {
     // make the stem a valid handle
     const { target } = context;
@@ -98,7 +92,7 @@ async function suggestHandle(
 
 /** Report to a user whether a handle is free, claimed by an account, or not a handle at all. */
 async function checkHandle(
-    context: MethodContextOf<typeof user, "checkHandle">,
+    context: MethodCallOf<typeof user, "checkHandle">,
 ): Promise<{ handle: string; availability: HandleAvailability }> {
     const { handle } = context.input;
 

@@ -17,7 +17,7 @@ import {
     Egress,
     Report,
     PackageMount,
-    type MethodContext,
+    type MethodCall,
     type ResultsOf,
     type Fetch,
 } from "@destack/object";
@@ -95,7 +95,7 @@ export interface IntegrationClient {
 }
 
 /** What runs a token source's reads and vault calls: a call, a settlement, or the store. */
-export type Runner = Pick<MethodContext, "now" | "self" | "environment"> &
+export type Runner = Pick<MethodCall, "now" | "self" | "environment"> &
     Pick<Snapshot, "read"> & {
         /** Read through a method as a caller. */
         readonly query: <Result>(caller: AccessContext, call: Call<Result>) => Promise<Result>;

@@ -2,7 +2,7 @@ import * as accountObject from "@destack/account/object";
 import { type LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Destination } from "@destack/message/object";
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import { type Identifier, present, schema } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 
@@ -43,10 +43,7 @@ export class Recipient {
     }
 
     /** Read the language a principal reads: a person's profile's, else the messages' own. */
-    static async locale(
-        context: Pick<MethodContext, "read">,
-        subject: Subject,
-    ): Promise<LocaleTag> {
+    static async locale(context: Pick<MethodCall, "read">, subject: Subject): Promise<LocaleTag> {
         // read the messages as authored for a principal without a profile, such as an agent
         if (!principal.user.is(subject)) {
             return SOURCE_LOCALE;
@@ -61,7 +58,7 @@ export class Recipient {
     }
 
     /** Read where a person receives notifications through account's query, acting for the home. */
-    static async read(context: MethodContext, person: Subject): Promise<Recipient> {
+    static async read(context: MethodCall, person: Subject): Promise<Recipient> {
         const id = schema.identifier("user").parse(person.id);
         const call = accountObject.user.call("recipient", { id });
 
@@ -69,7 +66,7 @@ export class Recipient {
     }
 
     /** List the destinations a call may send to, pushing only where the installation may push. */
-    reachable(context: MethodContext): RecipientDestination[] {
+    reachable(context: MethodCall): RecipientDestination[] {
         return this.destinations.filter(
             (to) => to.channel !== "push" || context.enabled(PUSH_CAPABILITY),
         );

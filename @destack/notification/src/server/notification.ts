@@ -2,7 +2,7 @@ import { now } from "@destack/db";
 import { Account } from "@destack/account/object";
 import { Subject } from "@destack/sync";
 import { Destination } from "@destack/message/object";
-import type { MethodContextOf, ObjectReconciliation, ResultOf } from "@destack/object";
+import type { MethodCallOf, ObjectReconciliation, ResultOf } from "@destack/object";
 import { Duration, type Identifier, nth, present, schema } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
 import { InboxEntry } from "../notification/inbox.ts";
@@ -74,7 +74,7 @@ async function plan(
 
 /** Deliver the last occurrence to each destination due now, deferring the others. */
 async function deliver(
-    context: MethodContextOf<typeof notification, "deliver">,
+    context: MethodCallOf<typeof notification, "deliver">,
     server: NotificationServer,
 ): Promise<ResultOf<typeof notification, "deliver">> {
     // finish a delivery whose notice the home lost, as after a revoked share

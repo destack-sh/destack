@@ -5,7 +5,7 @@ import {
     INVITATION_PAGE,
     Invitation,
 } from "@destack/access";
-import type { MethodContextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, ResultOf } from "@destack/object";
 import { Scope } from "@destack/sync";
 import { SpaceAddress } from "../address/address.ts";
 import { account } from "../object/account.ts";
@@ -14,7 +14,7 @@ import { user } from "../object/user.ts";
 
 /** List the addresses of the spaces a user has a role in, their own accounts' aside. */
 export async function shared(
-    context: MethodContextOf<typeof user, "shared">,
+    context: MethodCallOf<typeof user, "shared">,
 ): Promise<ResultOf<typeof user, "shared">> {
     // read the user's own relationships to spaces, leaving those anyone has
     const person = principal.user.reference(Scope.universe.id, context.target.id);
@@ -43,7 +43,7 @@ export async function shared(
 
 /** List the pending invitations addressed to a user, or to the user's email once verified. */
 export async function invited(
-    context: MethodContextOf<typeof user, "invited">,
+    context: MethodCallOf<typeof user, "invited">,
 ): Promise<ResultOf<typeof user, "invited">> {
     // address the user and the email's contact
     const { target } = context;

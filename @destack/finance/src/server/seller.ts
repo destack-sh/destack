@@ -1,4 +1,4 @@
-import type { MethodContextOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
 import { FinanceError } from "../error/error.ts";
 import { seller } from "../object/index.ts";
 import type { Billing } from "./billing.ts";
@@ -20,7 +20,7 @@ export function implementSeller(billing: Billing): typeof seller {
 
 /** Create a seller, activating the platform's own at once. */
 async function create(
-    context: MethodContextOf<typeof seller, "create">,
+    context: MethodCallOf<typeof seller, "create">,
     next: NextOf<typeof seller, "create">,
     billing: Billing,
 ): Promise<ResultOf<typeof seller, "create">> {
@@ -38,7 +38,7 @@ async function create(
 
 /** Open a seller's connected account once in its country, then its onboarding page. */
 async function prepareOnboard(
-    context: MethodContextOf<typeof seller, "onboard", unknown>,
+    context: MethodCallOf<typeof seller, "onboard", unknown>,
     billing: Billing,
 ): Promise<{ readonly url: string; readonly providerId: string; readonly country: string }> {
     // refuse the platform's own seller without a connected account
@@ -69,7 +69,7 @@ async function prepareOnboard(
 
 /** Record a connected account opened for a seller's onboarding, answering its page. */
 async function onboard(
-    context: MethodContextOf<typeof seller, "onboard">,
+    context: MethodCallOf<typeof seller, "onboard">,
 ): Promise<ResultOf<typeof seller, "onboard">> {
     // record a connected account opened now, with its country
     const { url, providerId, country } = context.prepared;

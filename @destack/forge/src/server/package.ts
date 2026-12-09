@@ -7,7 +7,7 @@ import {
     PackageName,
     PublishConfiguration,
 } from "@destack/package";
-import { type MethodContextOf, PackageDescription, type ResultOf } from "@destack/object";
+import { type MethodCallOf, PackageDescription, type ResultOf } from "@destack/object";
 import { type Digest, present, schema, Version } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { NpmTarball } from "@destack/registry/npm";
@@ -37,7 +37,7 @@ const PackageAccess = schema.looseObject({
 });
 
 /** A package a publish releases, checked before its transaction. */
-type Publication = MethodContextOf<typeof packageObject, "publish">["prepared"][number];
+type Publication = MethodCallOf<typeof packageObject, "publish">["prepared"][number];
 
 /** Implement packages of the forge's space. */
 export function implementPackageObject(
@@ -57,7 +57,7 @@ export function implementPackageObject(
 
 /** Check and copy up each of the account's packages in pushed images, required ones first. */
 async function prepare(
-    context: MethodContextOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
+    context: MethodCallOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
     store: BuildStore,
     distribution: Distribution,
 ): Promise<readonly Publication[]> {
@@ -122,7 +122,7 @@ async function prepare(
 }
 /** Check and copy up one package's image before the publish's transaction. */
 async function check(
-    context: MethodContextOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
+    context: MethodCallOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
     store: BuildStore,
     distribution: Distribution,
     image: Digest,
@@ -233,7 +233,7 @@ async function presentationOf(contents: BuildReader): Promise<Candidate["present
 
 /** Refuse a hosted locked package whose locked version is unreleased or yanked, like Cargo. */
 async function requirePublished(
-    context: MethodContextOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
+    context: MethodCallOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
     root: PackageId,
     entries: Readonly<Record<string, DependencyRelease>>,
     publishing: ReadonlySet<string>,
@@ -275,7 +275,7 @@ async function requirePublished(
 }
 /** Create each checked package once and insert its release, required ones first. */
 async function publish(
-    context: MethodContextOf<typeof packageObject, "publish">,
+    context: MethodCallOf<typeof packageObject, "publish">,
 ): Promise<ResultOf<typeof packageObject, "publish">> {
     // publish each package in the order its checks ran, required ones first
     const { account } = context.input;
@@ -317,7 +317,7 @@ async function publish(
 }
 /** Read the version the package's next release takes. */
 async function next(
-    context: MethodContextOf<typeof packageObject, "next">,
+    context: MethodCallOf<typeof packageObject, "next">,
 ): Promise<ResultOf<typeof packageObject, "next">> {
     // read the package's newest release, yanked or not
     const newest = await Forge.newest(context.target.id, context);

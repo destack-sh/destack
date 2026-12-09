@@ -1,4 +1,4 @@
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import { type Group, group } from "../object/group.ts";
 import { type RelatedFields, StoreRelationship } from "./relationship.ts";
 
@@ -34,7 +34,7 @@ export function implementGroup(): typeof group {
 /** The relationship of a parent group to the members of a group nested in it. */
 const Nesting = {
     /** Make a group's members members of its parent, if it has one. */
-    async relate(context: MethodContext, row: Group): Promise<void> {
+    async relate(context: MethodCall, row: Group): Promise<void> {
         const nesting = Nesting.of(row);
         if (nesting !== undefined) {
             await StoreRelationship.touch(context, nesting);
@@ -42,7 +42,7 @@ const Nesting = {
     },
 
     /** Revoke the relationship of a group's parent to the group's members, if it has a parent. */
-    async release(context: MethodContext, row: Group): Promise<void> {
+    async release(context: MethodCall, row: Group): Promise<void> {
         const nesting = Nesting.of(row);
         if (nesting !== undefined) {
             await StoreRelationship.delete(context, nesting);

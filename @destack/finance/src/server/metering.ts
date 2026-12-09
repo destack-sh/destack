@@ -2,7 +2,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { Claim, LATEST_CHANNEL, PackageMount } from "@destack/object";
 import { Account, claim } from "@destack/account/object";
 import type { Call } from "@destack/sync";
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import type { AccessContext } from "@destack/access";
 import { ObjectCollection } from "@destack/object/client";
 import type { ServerContext } from "@destack/object/workload";
@@ -36,13 +36,13 @@ export class Metering {
     }
 
     /** Find the account selling each handle's packages, its holder's payer at the universe. */
-    publisher(context: Pick<MethodContext, "query" | "self">): Publisher {
+    publisher(context: Pick<MethodCall, "query" | "self">): Publisher {
         return async (handle) =>
             (await context.query(context.self, claim.call("holder", { handle })))?.payer ?? null;
     }
 
     /** Read the packages' latest releases at their publishers' forges, each parsed once. */
-    reader(source: Pick<MethodContext, "query">, caller: AccessContext): ReleaseReader {
+    reader(source: Pick<MethodCall, "query">, caller: AccessContext): ReleaseReader {
         return new ReleaseReader(async (packageId) => {
             // find the home of the package's publisher, whose forge serves its releases
             // NOTE #Performance: each reader asks the universe and the forge again per package
@@ -86,7 +86,7 @@ export class Metering {
     async rate(
         payer: Identifier<"account">,
         page: readonly Usage[],
-        context: MethodContext,
+        context: MethodCall,
     ): Promise<void> {
         // keep the page's uses their declarations accept, reporting the ones they refuse
         const releases = this.reader(context, context.self);

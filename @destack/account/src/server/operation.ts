@@ -1,5 +1,5 @@
 import type { Crypto } from "@destack/environment";
-import type { MethodContextOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
 import { IdentityOperation, type PublicKey } from "@destack/identity";
 import { Identity, identity, operation, type Operation } from "../object/identity.ts";
 import { present } from "@destack/schema";
@@ -17,7 +17,7 @@ export function implementOperation(): typeof operation {
 
 /** Append a signed operation after one of the identity's current operations. */
 async function create(
-    context: MethodContextOf<typeof operation, "create">,
+    context: MethodCallOf<typeof operation, "create">,
     next: NextOf<typeof operation, "create">,
 ): Promise<ResultOf<typeof operation, "create">> {
     // read the identity's subject, then the operation and the identity's log

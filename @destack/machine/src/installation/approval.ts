@@ -6,7 +6,7 @@ import {
     AWAITING_APPROVAL,
     changeRequest,
     type ChangeRequest,
-    MethodContext,
+    MethodCall,
     type Report,
     Provisioned,
     type ResourceType,
@@ -122,7 +122,7 @@ export class Approval {
     }
 
     /** Keep one change request open for the plan an installation waits on, failing if rejected. */
-    async request(rolled: Pick<Installation, "id" | "scope">, call: MethodContext): Promise<void> {
+    async request(rolled: Pick<Installation, "id" | "scope">, call: MethodCall): Promise<void> {
         // read the plan waiting and its digest, none when nothing waits
         const plan = this.plan();
         const { crypto } = call.environment;
@@ -232,7 +232,7 @@ export class Approval {
     /** Accept each waiting plan on its object as the space, where the object lives. */
     async approve(
         reviewed: string,
-        context: Pick<MethodContext, "mutate" | "self" | "environment">,
+        context: Pick<MethodCall, "mutate" | "self" | "environment">,
     ): Promise<Plan> {
         // require the plan waiting now
         const plan = this.plan();

@@ -1,13 +1,7 @@
 import { none, permission, principal, relation, through, union } from "@destack/access";
 import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import {
-    type MethodContext,
-    type MethodInput,
-    defineObject,
-    field,
-    trashable,
-} from "@destack/object";
+import { type MethodCall, type MethodInput, defineObject, field, trashable } from "@destack/object";
 import { ServerRuntime } from "@destack/package/runtime";
 import { canonicalize, type Identifier, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
@@ -430,7 +424,7 @@ export const Machine = {
 
     /** Take a preferred machine name, or its first free numbered variant in the account. */
     async uniqueName(
-        context: Pick<MethodContext, "read">,
+        context: Pick<MethodCall, "read">,
         accountId: string,
         preferred: string,
     ): Promise<string> {

@@ -1,4 +1,4 @@
-import { type MethodContext, relationship, type RowShape, Shape } from "@destack/object";
+import { type MethodCall, relationship, type RowShape, Shape } from "@destack/object";
 import type { Snapshot } from "@destack/db/database";
 import { principal } from "@destack/access";
 import { Account, space } from "@destack/account/object";
@@ -58,7 +58,7 @@ export class NotificationServer {
 
     /** Read a notification the space's installed release declares, refusing an undeclared one. */
     async notification(
-        context: Pick<MethodContext, "declarations">,
+        context: Pick<MethodCall, "declarations">,
         packageId: PackageId,
         name: string,
     ): Promise<NotificationType> {
@@ -84,7 +84,7 @@ export class NotificationServer {
 
     /** Notify a notice's recipients of an occurrence, rendered in each person's locale. */
     async notify(
-        context: MethodContext,
+        context: MethodCall,
         input: NotifyInput,
         at: { readonly occurredAt: number; readonly actor: Subject },
     ): Promise<void> {
@@ -98,7 +98,7 @@ export class NotificationServer {
 
     /** Bind a locale to the translations of the release a call's space installs. */
     async localization(
-        context: Pick<MethodContext, "catalogs">,
+        context: Pick<MethodCall, "catalogs">,
         packageId: PackageId,
         tag: LocaleTag,
     ): Promise<Localization> {

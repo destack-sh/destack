@@ -1,6 +1,6 @@
 import type { UniverseOrigin } from "@destack/account/address";
 import { hostname } from "@destack/account/object";
-import { type MethodContext } from "@destack/object";
+import { type MethodCall } from "@destack/object";
 import { Route, route, type RouteRule } from "@destack/installation/object";
 import { InstallationError } from "@destack/installation/error";
 
@@ -74,7 +74,7 @@ function requireRules(hasInstallation: boolean, rules: readonly RouteRule[]): vo
 }
 
 /** Require a hostname of the space's account by name, the only hostnames its store follows. */
-async function requireHostname(call: MethodContext, name: string): Promise<void> {
+async function requireHostname(call: MethodCall, name: string): Promise<void> {
     // refuse a hostname the space's account lacks
     const [owned] = await call.read(hostname).findMany({ where: { name } });
     if (owned === undefined) {

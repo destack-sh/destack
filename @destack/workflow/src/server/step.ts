@@ -3,7 +3,7 @@ import { Condition, eq, type JsonCondition, Namespace, TABLE } from "@destack/db
 import type { Transaction } from "@destack/db/database";
 import {
     CallSite,
-    MethodContext,
+    MethodCall,
     type ObjectCall,
     ObjectType,
     type Approval,
@@ -314,7 +314,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
         if (request.state === "applied") {
             const output = request.output ?? null;
             await this.#complete(name, { output });
-            const [result] = MethodContext.results(this.#store.objects, [call], [output]);
+            const [result] = MethodCall.results(this.#store.objects, [call], [output]);
 
             return result;
         } else if (request.state === "failed") {
@@ -447,7 +447,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
         // answer a recorded wait again: its listing's first object, or none past its timeout
         const recordedStep = this.#take(name);
         const first = (page: JsonValue): Item | undefined =>
-            MethodContext.results(this.#store.objects, [listing], [page])[0].items[0];
+            MethodCall.results(this.#store.objects, [listing], [page])[0].items[0];
         const completed = Step.#completed(recordedStep);
         if (completed !== undefined) {
             const replayed = this.#replay(completed);
@@ -728,7 +728,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
 
     /** Answer a recorded call or read again by its method's output, its failure thrown again. */
     #answer<Result>(call: sync.Call<Result>, recordedStep: StepRecord): Result {
-        const [result] = MethodContext.results(
+        const [result] = MethodCall.results(
             this.#store.objects,
             [call],
             [this.#replay(recordedStep)],

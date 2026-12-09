@@ -26,8 +26,8 @@ import {
     Report,
     InstallationBindingSpec,
     InstallationKind,
-    type MethodContext,
-    type MethodContextOf,
+    type MethodCall,
+    type MethodCallOf,
     PackageDescription,
     RelationGraph,
     SYNCED,
@@ -133,8 +133,8 @@ interface BuildWorkload {
 
 /** A call planning or deploying an installation. */
 type InstallationCall =
-    | MethodContextOf<typeof installation, "reconcile">
-    | MethodContextOf<typeof installation, "deploy">;
+    | MethodCallOf<typeof installation, "reconcile">
+    | MethodCallOf<typeof installation, "deploy">;
 
 /** Why an application refuses to deploy a build, the lasting failure its Synced records. */
 type Refusal = FamilyError<InstallationReason>;
@@ -670,7 +670,7 @@ export class InstallationController {
 
     /** Revise the installation: a build at its bindings, retaining each revision once. */
     async revise(
-        call: MethodContext,
+        call: MethodCall,
         input: RevisionDescription & {
             readonly build: Identifier<"build">;
         },
@@ -722,7 +722,7 @@ export class InstallationController {
 
     /** Declare the revision's and live deployments' requirements, answering a deferred wait. */
     async #redeclare(
-        call: MethodContext,
+        call: MethodCall,
         revision: InstallationRevision,
     ): Promise<PlanWait | undefined> {
         return await this.#options.binder.declare(
@@ -737,7 +737,7 @@ export class InstallationController {
     }
 
     /** Read the requirements of the revisions the installation's live deployments still run. */
-    async #running(call: MethodContext): Promise<ResourceRequirement[]> {
+    async #running(call: MethodCall): Promise<ResourceRequirement[]> {
         // read the revisions the live deployments run
         const target = this.#target;
         const live = await call.read(deployment).findMany({

@@ -1,8 +1,8 @@
 import { principal, WILDCARD } from "@destack/access";
 import {
     grant,
-    type MethodContext,
-    type MethodContextOf,
+    type MethodCall,
+    type MethodCallOf,
     type NextOf,
     type ResultOf,
     SCOPE_READ,
@@ -33,7 +33,7 @@ export function implementClient(): typeof client {
 
 /** Register a client as active now, linking a calling session that runs on no client yet. */
 async function create(
-    context: MethodContextOf<typeof client, "create">,
+    context: MethodCallOf<typeof client, "create">,
     next: NextOf<typeof client, "create">,
 ): Promise<ResultOf<typeof client, "create">> {
     // create the client
@@ -63,8 +63,8 @@ async function create(
 
 /** Add a federated client of an account, a publisher of the account while it stands. */
 async function trust(
-    context: MethodContext,
-    next: (context: MethodContext) => Promise<Client>,
+    context: MethodCall,
+    next: (context: MethodCall) => Promise<Client>,
 ): Promise<Client> {
     // add it as a federated client
     const created = await next(context.with({ input: { ...context.input, kind: "federated" } }));
@@ -76,7 +76,7 @@ async function trust(
 }
 
 /** Read the relationship letting an account's client publish under the account's name. */
-async function publishing(context: MethodContext, row: Client): Promise<RelatedFields> {
+async function publishing(context: MethodCall, row: Client): Promise<RelatedFields> {
     const owner = await Account.of(context, row.scope);
 
     return {
@@ -88,7 +88,7 @@ async function publishing(context: MethodContext, row: Client): Promise<RelatedF
 
 /** Issue a token client with the person's grant of its permissions to it, until its expiry. */
 async function issue(
-    context: MethodContextOf<typeof client, "issue">,
+    context: MethodCallOf<typeof client, "issue">,
     next: NextOf<typeof client, "issue">,
 ): Promise<ResultOf<typeof client, "issue">> {
     // require an expiry and permissions the person may grant
@@ -113,7 +113,7 @@ async function issue(
 
 /** Prove the caller holds one of the client's keys, recording its proven contact. */
 async function prove(
-    context: MethodContextOf<typeof client, "prove">,
+    context: MethodCallOf<typeof client, "prove">,
 ): Promise<ResultOf<typeof client, "prove">> {
     await requireProof(context, context.input.request);
 
@@ -122,7 +122,7 @@ async function prove(
 
 /** Attach the calling session to a client by a proof of one of its keys. */
 async function link(
-    context: MethodContextOf<typeof client, "link">,
+    context: MethodCallOf<typeof client, "link">,
 ): Promise<ResultOf<typeof client, "link">> {
     // prove a key of the client, then link the calling session
     await requireProof(context);
@@ -138,7 +138,7 @@ async function link(
 
 /** Require a proof of a standing key of the unrevoked client for a request if any, spending it. */
 async function requireProof(
-    context: MethodContextOf<typeof client, "prove" | "link">,
+    context: MethodCallOf<typeof client, "prove" | "link">,
     request?: ProofRequest,
 ): Promise<void> {
     // find the client's authenticating key the proof was signed with
@@ -172,7 +172,7 @@ async function requireProof(
 
 /** Store a browser client's Web Push subscription. */
 async function subscribe(
-    context: MethodContextOf<typeof client, "subscribe">,
+    context: MethodCallOf<typeof client, "subscribe">,
 ): Promise<ResultOf<typeof client, "subscribe">> {
     // refuse a withdrawn or non-browser client
     const { target } = context;
@@ -189,7 +189,7 @@ async function subscribe(
 
 /** Withdraw a client, ending its keys, sessions, grants, consents and OAuth tokens with it. */
 async function revoke(
-    context: MethodContextOf<typeof client, "revoke">,
+    context: MethodCallOf<typeof client, "revoke">,
 ): Promise<ResultOf<typeof client, "revoke">> {
     // read the client's standing keys and sessions
     const { target } = context;
@@ -220,7 +220,7 @@ async function revoke(
 }
 
 /** Read the session a call authenticated with, and refuse a call without one. */
-function callingSession(context: MethodContext): Session["id"] {
+function callingSession(context: MethodCall): Session["id"] {
     // read the session credential the call presented
     const { credential } = context.caller;
     if (credential?.kind !== "session") {
@@ -231,7 +231,7 @@ function callingSession(context: MethodContext): Session["id"] {
 }
 
 /** Require a token's expiry within its lifetime and its permissions declared and usable. */
-async function requireIssuable(context: MethodContextOf<typeof client, "issue">): Promise<void> {
+async function requireIssuable(context: MethodCallOf<typeof client, "issue">): Promise<void> {
     // require an expiry in the future within the longest lifetime
     const issued = context.input;
     if (issued.expiresAt <= context.now || issued.expiresAt > context.now + LIFETIME_MILLISECONDS) {
@@ -295,7 +295,7 @@ async function requireIssuable(context: MethodContextOf<typeof client, "issue">)
 }
 
 /** List the scopes a user's token may act in. */
-async function userScopes(context: MethodContext, scopes: readonly string[]): Promise<string[]> {
+async function userScopes(context: MethodCall, scopes: readonly string[]): Promise<string[]> {
     // find the named accounts, organizations and spaces
     const accounts = await context
         .read(account)

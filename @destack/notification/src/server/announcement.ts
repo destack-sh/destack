@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import { activity, type MethodContext, type MethodContextOf, type ResultOf } from "@destack/object";
+import { activity, type MethodCall, type MethodCallOf, type ResultOf } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { Ordinal, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
@@ -66,7 +66,7 @@ export function implementAnnouncement(server: NotificationServer): typeof announ
 
 /** Expand an announcement's next batch into its recipients' notices. */
 async function expand(
-    context: MethodContextOf<typeof announcement, "expand">,
+    context: MethodCallOf<typeof announcement, "expand">,
     server: NotificationServer,
 ): Promise<ResultOf<typeof announcement, "expand">> {
     // read the source and the page after the cursor
@@ -106,7 +106,7 @@ async function expand(
 
 /** Read a page of an announcement's audience. */
 async function readAudience(
-    context: MethodContextOf<typeof announcement, "expand">,
+    context: MethodCallOf<typeof announcement, "expand">,
     source: ObjectReference,
     page: Page,
 ): Promise<readonly Addressee[]> {
@@ -152,7 +152,7 @@ async function readAudience(
 
 /** Read a page of the users with a permission on an object. */
 async function readPermitted(
-    context: MethodContext,
+    context: MethodCall,
     source: ObjectReference,
     permission: string,
     page: Page,

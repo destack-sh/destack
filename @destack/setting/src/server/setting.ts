@@ -1,4 +1,4 @@
-import type { MethodContext, ObjectType } from "@destack/object";
+import type { MethodCall, ObjectType } from "@destack/object";
 import type { DeclarationReference } from "@destack/package/declare";
 import { canonicalize, schema } from "@destack/schema";
 import { Manager } from "@destack/access";
@@ -96,7 +96,7 @@ export function implementSetting(options: SettingOptions) {
 async function requireDeclared(
     value: Parameters<typeof SettingPlacement.of>[0] &
         Pick<SettingValue, "packageId" | "name" | "mode" | "value" | "release" | "edition">,
-    context: Pick<MethodContext, "declarations">,
+    context: Pick<MethodCall, "declarations">,
 ): Promise<void> {
     // read the value's setting, refusing one its release does not declare
     const placement = SettingPlacement.of(value);
@@ -115,7 +115,7 @@ async function requireDeclared(
 
 /** Find a setting in the release of its package the scope runs, or the given version. */
 async function findSetting(
-    context: Pick<MethodContext, "declarations">,
+    context: Pick<MethodCall, "declarations">,
     reference: DeclarationReference,
     version?: string,
 ): Promise<Setting> {

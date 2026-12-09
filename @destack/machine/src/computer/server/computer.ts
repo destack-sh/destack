@@ -12,7 +12,7 @@ import type { Session, UserIdentity } from "@destack/account/client";
 import {
     defineMount,
     type CallKey,
-    type MethodContextOf,
+    type MethodCallOf,
     ObjectError,
     type ObjectType,
     Package,
@@ -483,7 +483,7 @@ export class ComputerServer {
     }
 
     /** Enroll this machine with the universe as the approving person. */
-    async #enroll(context: MethodContextOf<typeof computer, "enroll", unknown>) {
+    async #enroll(context: MethodCallOf<typeof computer, "enroll", unknown>) {
         // refuse enrolling twice and enrolling a revoked identity again
         const target = context.target;
         // refuse an enrolled machine
@@ -520,7 +520,7 @@ export class ComputerServer {
     }
 
     /** Host the person's account and create their local and sandbox spaces it lacks. */
-    async #provision(context: MethodContextOf<typeof computer, "provision", unknown>): Promise<{}> {
+    async #provision(context: MethodCallOf<typeof computer, "provision", unknown>): Promise<{}> {
         // refuse an unenrolled or managed machine, and wait until the machine serves to place spaces on it
         const { target, input } = context;
         const { enrollment } = target;

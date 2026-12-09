@@ -6,7 +6,7 @@ import { type SelectRecord } from "@destack/db";
 import { notice, announcement, Subscription, subscription } from "@destack/notification/object";
 import { defineNotification } from "@destack/notification/declare";
 import {
-    MethodContext,
+    MethodCall,
     Containment,
     defineObject,
     field,
@@ -190,7 +190,7 @@ export class Comment {
     }
 
     /** Require a selection within a text field of the comment's host. */
-    static async requireSelection(context: MethodContext, selection: TextSelection): Promise<void> {
+    static async requireSelection(context: MethodCall, selection: TextSelection): Promise<void> {
         // find the host's type and the selected elements
         const host = context.requireParent();
         const type = present(

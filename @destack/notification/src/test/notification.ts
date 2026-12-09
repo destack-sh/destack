@@ -9,7 +9,7 @@ import { type TestMailAnswer, TestMailTransport } from "@destack/mail/test";
 import { mailConnector } from "@destack/mail/transport";
 import { MAIL_PROVIDER, subscribeBrowser, TestMessage, type Browser } from "@destack/message/test";
 import { message, SEND_CONDITION } from "@destack/message/object";
-import { MethodContext, ViewSource } from "@destack/object";
+import { MethodCall, ViewSource } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { implementPackage } from "@destack/object/server";
 import { testBuild, type TestCaller } from "@destack/object/test";
@@ -407,7 +407,7 @@ export class TestNotification implements AsyncDisposable {
         const answered: unknown = await Reflect.apply(procedure, undefined, [argument]);
 
         // read the answer as the method's result, parsed by its output schema
-        const [result] = MethodContext.results([type], [called], [answered]);
+        const [result] = MethodCall.results([type], [called], [answered]);
 
         return result;
     }

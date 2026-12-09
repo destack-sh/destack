@@ -1,5 +1,5 @@
 import { accessGrant, principal } from "@destack/access";
-import type { MethodContextOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
 import { grant } from "@destack/object";
 import { Scope, Subject } from "@destack/sync";
 import { oauthConsent } from "../object/oauth-consent.ts";
@@ -11,7 +11,7 @@ export function implementOAuthConsent(): typeof oauthConsent {
 
 /** Revoke a consent with the grant it gave its installation, as the person. */
 async function revoke(
-    context: MethodContextOf<typeof oauthConsent, "revoke">,
+    context: MethodCallOf<typeof oauthConsent, "revoke">,
     next: NextOf<typeof oauthConsent, "revoke">,
 ): Promise<ResultOf<typeof oauthConsent, "revoke">> {
     // find the grant the consent gave, if it still stands

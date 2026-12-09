@@ -1,4 +1,4 @@
-import { LATEST_CHANNEL, type MethodContextOf, type NextOf, type ResultOf } from "@destack/object";
+import { LATEST_CHANNEL, type MethodCallOf, type NextOf, type ResultOf } from "@destack/object";
 import { channel, release } from "@destack/registry/object";
 import type { Identifier } from "@destack/schema";
 import { ForgeError } from "../error/index.ts";
@@ -10,7 +10,7 @@ export function implementChannel(): typeof channel {
 
 /** Create a channel, or move an existing one, at an unyanked release. */
 async function create(
-    context: MethodContextOf<typeof channel, "create">,
+    context: MethodCallOf<typeof channel, "create">,
     next: NextOf<typeof channel, "create">,
 ): Promise<ResultOf<typeof channel, "create">> {
     await requireUnyanked(context, context.input.release.id);
@@ -20,7 +20,7 @@ async function create(
 
 /** Move a channel to an unyanked release. */
 async function update(
-    context: MethodContextOf<typeof channel, "update">,
+    context: MethodCallOf<typeof channel, "update">,
     next: NextOf<typeof channel, "update">,
 ): Promise<ResultOf<typeof channel, "update">> {
     // check the release it moves to, if any
@@ -34,7 +34,7 @@ async function update(
 
 /** Delete a channel, refusing latest while its package has a release new installs take. */
 async function remove(
-    context: MethodContextOf<typeof channel, "delete">,
+    context: MethodCallOf<typeof channel, "delete">,
     next: NextOf<typeof channel, "delete">,
 ): Promise<ResultOf<typeof channel, "delete">> {
     // read whether the package has an unyanked release
@@ -57,7 +57,7 @@ async function remove(
 
 /** Refuse pointing a channel at a yanked release, which new installs never take. */
 async function requireUnyanked(
-    context: Pick<MethodContextOf<typeof channel, "create">, "read">,
+    context: Pick<MethodCallOf<typeof channel, "create">, "read">,
     id: Identifier<"release">,
 ): Promise<void> {
     // read the release, leaving a missing one to the reference's own check

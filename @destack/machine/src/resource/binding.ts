@@ -16,7 +16,7 @@ import { MAIN_DATABASE } from "@destack/installation/declare";
 import {
     type BindingKind,
     type BindingSelection,
-    type MethodContext,
+    type MethodCall,
     type ObjectType,
     Provisioned,
     type Resource,
@@ -206,7 +206,7 @@ export class Binder {
 
     /** Bind each requirement to its installation's selected target, else to its declared record. */
     async bind(
-        context: MethodContext,
+        context: MethodCall,
         target: Installation,
         requirements: readonly ResourceRequirement[],
         running: readonly ResourceRequirement[],
@@ -265,7 +265,7 @@ export class Binder {
 
     /** Resolve a requirement to its selected target, at that target's version unless pinned. */
     async #select(
-        context: MethodContext,
+        context: MethodCall,
         target: Installation,
         requirement: ResourceRequirement,
         declared: BindingSelection,
@@ -383,7 +383,7 @@ export class Binder {
 
     /** Declare the installation's own and running targets, answering a deferred one's wait. */
     async declare(
-        context: MethodContext,
+        context: MethodCall,
         target: Installation,
         declared: {
             readonly requirements: readonly ResourceRequirement[];
@@ -424,7 +424,7 @@ export class Binder {
 
     /** Retire a removed installation's records: its own kinds' while it runs, then the others. */
     async retire(
-        context: MethodContext,
+        context: MethodCall,
         target: Installation,
         kept: readonly ResourceRequirement[],
         bindings: readonly Binding[],
@@ -453,7 +453,7 @@ export class Binder {
     }
 
     /** Report whether a removed installation still manages records its own code finalizes. */
-    async isFinalizing(context: MethodContext, target: Installation): Promise<boolean> {
+    async isFinalizing(context: MethodCall, target: Installation): Promise<boolean> {
         const own = this.targets().filter((object) => object.package.id === target.packageId);
         for (const object of own) {
             const [row] = await context.read(Binder.#declarable(object).table).findMany({
@@ -468,7 +468,7 @@ export class Binder {
     }
 
     /** Let go of the retired records a removed installation still manages, which types keep. */
-    async disown(context: MethodContext, target: Installation): Promise<void> {
+    async disown(context: MethodCall, target: Installation): Promise<void> {
         // release each managed record by its declared name, one document per declaring package
         for (const packageId of await this.#managers(context, target)) {
             const released = [];
@@ -487,7 +487,7 @@ export class Binder {
 
     /** Declare an installation's own targets as their manager, one document per package. */
     async #declare(
-        context: MethodContext,
+        context: MethodCall,
         target: Installation,
         requirements: readonly ResourceRequirement[],
         bindings: readonly Binding[],
@@ -551,7 +551,7 @@ export class Binder {
 
     /** Apply an installation's document of one package's declarations in the call's transaction. */
     async #apply(
-        context: MethodContext,
+        context: MethodCall,
         target: Installation,
         packageId: PackageId,
         document: JsonObject,
@@ -576,7 +576,7 @@ export class Binder {
     }
 
     /** List the packages whose declarations an installation's records are managed under. */
-    async #managers(context: MethodContext, target: Installation): Promise<readonly PackageId[]> {
+    async #managers(context: MethodCall, target: Installation): Promise<readonly PackageId[]> {
         const packages = new Set<PackageId>();
         for (const type of this.targets()) {
             const rows = await context.read(Binder.#declarable(type).table).findMany({
@@ -592,7 +592,7 @@ export class Binder {
 
     /** Find the record an installation manages for a requirement, absent while it waits. */
     async #managed(
-        context: MethodContext,
+        context: MethodCall,
         target: Installation,
         requirement: ResourceRequirement,
     ): Promise<{ readonly id: string } | undefined> {
@@ -609,7 +609,7 @@ export class Binder {
 
     /** Find a retained, unmanaged resource of a requirement's declaration, to adopt again. */
     async #retained(
-        context: MethodContext,
+        context: MethodCall,
         target: Installation,
         requirement: ResourceRequirement,
     ): Promise<string | undefined> {
@@ -672,7 +672,7 @@ export class Binder {
 
     /** Ready the resources a revision requires at its states, answering the first not ready. */
     async ready(
-        context: MethodContext,
+        context: MethodCall,
         target: Installation,
         revision: Pick<InstallationRevision, "bindings" | "states">,
         requirements: readonly ResourceRequirement[],
@@ -752,7 +752,7 @@ export class Binder {
 
     /** Ready an object target, preparing it once its parent is provisioned. */
     static async #readyObject(
-        context: MethodContext,
+        context: MethodCall,
         bindable: ObjectBindingKind,
         declarer: AccessContext,
         bound: Binding,
@@ -788,7 +788,7 @@ export class Binder {
 
     /** Report whether a nested target's parent is provisioned, true for a target without one. */
     static async #isParentProvisioned(
-        context: MethodContext,
+        context: MethodCall,
         object: ObjectType,
         row: Row,
     ): Promise<boolean> {
@@ -817,7 +817,7 @@ export class Binder {
     }
 
     /** Relate an installation as consumer of the objects its live deployments' revisions bind. */
-    async relate(context: MethodContext, target: Installation): Promise<void> {
+    async relate(context: MethodCall, target: Installation): Promise<void> {
         // read the bindings of its revisions and the objects they allow
         const scope = TelemetryScope.of(import.meta.destack.package, context.environment.telemetry);
         const bound = await scope.span("destack.binder.relate.read", {}, async () =>
@@ -855,7 +855,7 @@ export class Binder {
     }
 
     /** Read the bindings of an installation's revisions to its own space. */
-    async #bound(context: MethodContext, target: Installation): Promise<Binding[]> {
+    async #bound(context: MethodCall, target: Installation): Promise<Binding[]> {
         // read the revisions it runs: its live deployments', and the applied one of a live installation
         const live = await context.read(deployment.table).findMany({
             where: {
@@ -885,7 +885,7 @@ export class Binder {
 
     /** Read the objects an installation's bindings allow. */
     async #uses(
-        context: MethodContext,
+        context: MethodCall,
         target: Installation,
         bound: readonly Binding[],
     ): Promise<ObjectReference[]> {
@@ -902,7 +902,7 @@ export class Binder {
     }
 
     /** Group an installation's used objects by type. */
-    async #consumed(context: MethodContext, wanted: readonly ObjectReference[]) {
+    async #consumed(context: MethodCall, wanted: readonly ObjectReference[]) {
         // list the objects of each used type the space serves, since only its installed packages store objects
         const used = [...new Set(this.#kinds.flatMap((kind) => kind.used))].filter((object) =>
             context.objects.some((served) => served.same(object)),
@@ -934,16 +934,12 @@ export class Binder {
     }
 
     /** Read who declares an installation's records: itself for its kind, else its consenter. */
-    static #declarer(
-        context: MethodContext,
-        target: Installation,
-        object: ObjectType,
-    ): AccessContext {
+    static #declarer(context: MethodCall, target: Installation, object: ObjectType): AccessContext {
         return AccessContext.of(Binder.#caller(context, target, object), context.now);
     }
 
     /** Read the caller declaring an installation's records of a type, acting through the stack. */
-    static #caller(context: MethodContext, target: Installation, object: ObjectType): Caller {
+    static #caller(context: MethodCall, target: Installation, object: ObjectType): Caller {
         const owner = principal.installation.reference(target.scope, target.id);
         const declarer =
             object.package.id === target.packageId ? owner : Installation.consenter(target);
@@ -1070,7 +1066,7 @@ export class Binder {
 
     /** Migrate the space's own database to its desired states at the call's commit. */
     static #migrateAtCommit(
-        call: Pick<MethodContext, "execution">,
+        call: Pick<MethodCall, "execution">,
         manager: string,
         states: readonly unknown[],
         purged: readonly string[],

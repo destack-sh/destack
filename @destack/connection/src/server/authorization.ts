@@ -2,7 +2,7 @@ import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import {
     type Decision,
-    type MethodContextOf,
+    type MethodCallOf,
     type ObjectReconciliation,
     Report,
     type ResultOf,
@@ -46,7 +46,7 @@ export class ConnectionAuthorization {
 
     /** Start authorizing a connection, or start a device authorization. */
     async start(
-        context: MethodContextOf<typeof connection, "authorize", unknown>,
+        context: MethodCallOf<typeof connection, "authorize", unknown>,
     ): Promise<AuthorizationStart> {
         // refuse a kind no person authorizes
         const target = context.target;
@@ -66,7 +66,7 @@ export class ConnectionAuthorization {
 
     /** Record a started authorization bound to its person and session, and a registered client. */
     async started(
-        context: MethodContextOf<typeof connection, "authorize">,
+        context: MethodCallOf<typeof connection, "authorize">,
     ): Promise<ResultOf<typeof connection, "authorize">> {
         // reference the client its registration created
         const target = context.target;
@@ -99,7 +99,7 @@ export class ConnectionAuthorization {
 
     /** Exchange an authorization's redirect for the credential, stored before commit. */
     async exchange(
-        context: MethodContextOf<typeof connection, "complete", unknown>,
+        context: MethodCallOf<typeof connection, "complete", unknown>,
     ): Promise<AuthorizationGrant> {
         // find the request by its state for the person and session that started it (RFC 9700 4.7)
         const target = context.target;
@@ -153,7 +153,7 @@ export class ConnectionAuthorization {
 
     /** Mark a connection authorized by its completed authorization and use the request up. */
     async complete(
-        context: MethodContextOf<typeof connection, "complete">,
+        context: MethodCallOf<typeof connection, "complete">,
     ): Promise<ResultOf<typeof connection, "complete">> {
         // use the request up
         const target = context.target;
@@ -227,7 +227,7 @@ export class ConnectionAuthorization {
 
     /** Send a person to an installation or authorization page in a browser. */
     async #startPage(
-        context: MethodContextOf<typeof connection, "authorize", unknown>,
+        context: MethodCallOf<typeof connection, "authorize", unknown>,
         target: Connection,
     ): Promise<AuthorizationStart> {
         // require a redirect URI
@@ -283,7 +283,7 @@ export class ConnectionAuthorization {
 
     /** Start a device authorization (RFC 8628 3.1) through the integration's server. */
     async #startDevice(
-        context: MethodContextOf<typeof connection, "authorize", unknown>,
+        context: MethodCallOf<typeof connection, "authorize", unknown>,
     ): Promise<AuthorizationStart> {
         // ask the integration's server for a device code
         const target = context.target;
@@ -298,7 +298,7 @@ export class ConnectionAuthorization {
 
     /** Register the client of a connection without an integration. */
     async #register(
-        context: MethodContextOf<typeof connection, "authorize", unknown>,
+        context: MethodCallOf<typeof connection, "authorize", unknown>,
         target: Connection,
         redirectUri: string,
     ): Promise<Integration> {
@@ -458,7 +458,7 @@ function installationPage(installed: Integration, state: string): URL {
 
 /** Read the person and session calling, refusing any other caller. */
 function requirePerson(
-    context: MethodContextOf<typeof connection, "authorize" | "complete", unknown>,
+    context: MethodCallOf<typeof connection, "authorize" | "complete", unknown>,
 ): {
     readonly userId: string;
     readonly session: string;
@@ -477,7 +477,7 @@ function requirePerson(
 
 /** Find a connection's pending browser authorization by its state. */
 async function findRequest(
-    context: MethodContextOf<typeof connection, "complete", unknown>,
+    context: MethodCallOf<typeof connection, "complete", unknown>,
     target: Connection,
     state: string | undefined,
 ): Promise<AuthorizationRequest> {

@@ -1,4 +1,4 @@
-import { LATEST_CHANNEL, type MethodContextOf, type NextOf, type ResultOf } from "@destack/object";
+import { LATEST_CHANNEL, type MethodCallOf, type NextOf, type ResultOf } from "@destack/object";
 import { Vocabulary } from "@destack/resource";
 import { Version } from "@destack/schema";
 import { ForgeError } from "../error/index.ts";
@@ -14,7 +14,7 @@ export function implementRelease(): typeof release {
 
 /** Insert a release of an unused version, or answer this image's. */
 async function create(
-    context: MethodContextOf<typeof release, "create">,
+    context: MethodCallOf<typeof release, "create">,
     next: NextOf<typeof release, "create">,
 ): Promise<ResultOf<typeof release, "create">> {
     // answer the release this image published at its version
@@ -25,7 +25,7 @@ async function create(
 }
 /** Insert a release of a version after the newest, advancing the vocabulary. */
 async function insert(
-    context: MethodContextOf<typeof release, "create">,
+    context: MethodCallOf<typeof release, "create">,
     next: NextOf<typeof release, "create">,
     packed: Candidate,
 ): Promise<ResultOf<typeof release, "create">> {
@@ -38,7 +38,7 @@ async function insert(
 }
 /** Read the release of the image's version, refusing one of another image or a yanked one. */
 async function existing(
-    context: MethodContextOf<typeof release, "create">,
+    context: MethodCallOf<typeof release, "create">,
     packed: Candidate,
 ): Promise<ResultOf<typeof release, "create"> | undefined> {
     // read the release of the version
@@ -64,13 +64,13 @@ async function existing(
 }
 /** Deprecate a release with the warning installers show, or withdraw its deprecation. */
 async function deprecate(
-    context: MethodContextOf<typeof release, "deprecate">,
+    context: MethodCallOf<typeof release, "deprecate">,
 ): Promise<ResultOf<typeof release, "deprecate">> {
     return context.update({ deprecation: context.input.message });
 }
 /** Yank a release from new installs, or restore it, moving the channels on it to match. */
 async function yank(
-    context: MethodContextOf<typeof release, "yank">,
+    context: MethodCallOf<typeof release, "yank">,
 ): Promise<ResultOf<typeof release, "yank">> {
     // read the package's other unyanked releases, newest first, and its channels
     const target = context.target;
@@ -118,7 +118,7 @@ async function yank(
 }
 /** Refuse a version before the package's newest release. */
 async function requireNextVersion(
-    context: MethodContextOf<typeof release, "create">,
+    context: MethodCallOf<typeof release, "create">,
     packed: Candidate,
 ): Promise<void> {
     // order every version after the newest release, dev builds in any order among themselves
@@ -132,7 +132,7 @@ async function requireNextVersion(
 }
 /** Advance the package's vocabulary, role and look to a release. */
 async function advance(
-    context: MethodContextOf<typeof release, "create">,
+    context: MethodCallOf<typeof release, "create">,
     packed: Candidate,
 ): Promise<void> {
     // read the package's vocabulary

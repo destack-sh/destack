@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import type { MethodContext, MethodContextOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCall, MethodCallOf, NextOf, ResultOf } from "@destack/object";
 import { Proof, type PublicKey } from "@destack/identity";
 import type { SelectRecord } from "@destack/db";
 import { Endpoint, endpoint } from "../object/endpoint.ts";
@@ -38,7 +38,7 @@ export function implementMachine(universe: UniverseOrigin): typeof machine {
 
 /** Enroll a machine under the first free variant of its name, with the key in its proof. */
 async function enroll(
-    context: MethodContextOf<typeof machine, "enroll">,
+    context: MethodCallOf<typeof machine, "enroll">,
     next: NextOf<typeof machine, "enroll">,
 ): Promise<ResultOf<typeof machine, "enroll">> {
     // require the right to operate the region a managed machine would serve
@@ -69,7 +69,7 @@ async function enroll(
 
 /** Store a machine the universe declares with its key, as the store trusting the declaration. */
 async function declare(
-    context: MethodContextOf<typeof machine, "declare">,
+    context: MethodCallOf<typeof machine, "declare">,
     next: NextOf<typeof machine, "declare">,
 ): Promise<ResultOf<typeof machine, "declare">> {
     // create the machine with its key and its endpoint at its origin
@@ -86,7 +86,7 @@ async function declare(
 
 /** Read the relay of the machine's account region, where it opens its tunnel. */
 async function tunnel(
-    context: MethodContextOf<typeof machine, "tunnel">,
+    context: MethodCallOf<typeof machine, "tunnel">,
 ): Promise<ResultOf<typeof machine, "tunnel">> {
     const owned = await Account.of(context, context.scope);
     const found = await Region.require(context, owned.region.id);
@@ -96,7 +96,7 @@ async function tunnel(
 
 /** Record a self-hosted machine's tunnel at its origin. */
 async function relay(
-    context: MethodContextOf<typeof machine, "relay">,
+    context: MethodCallOf<typeof machine, "relay">,
     universe: UniverseOrigin,
 ): Promise<ResultOf<typeof machine, "relay">> {
     // require a self-hosted machine, as a managed one answers at its URL
@@ -119,7 +119,7 @@ async function relay(
 
 /** Delete a machine, revoking its keys and its endpoint. */
 async function remove(
-    context: MethodContextOf<typeof machine, "delete">,
+    context: MethodCallOf<typeof machine, "delete">,
     next: NextOf<typeof machine, "delete">,
 ): Promise<ResultOf<typeof machine, "delete">> {
     // end the machine's keys
@@ -138,7 +138,7 @@ async function remove(
 
 /** Move a machine to a status, suspending its keys while it is disabled. */
 async function transition(
-    context: MethodContextOf<typeof machine, "enable" | "drain" | "disable">,
+    context: MethodCallOf<typeof machine, "enable" | "drain" | "disable">,
     status: Machine["status"],
 ): Promise<ResultOf<typeof machine, "enable" | "drain" | "disable">> {
     // suspend the keys on disabling
@@ -155,14 +155,14 @@ async function transition(
 
 /** Rename a machine. */
 async function rename(
-    context: MethodContextOf<typeof machine, "rename">,
+    context: MethodCallOf<typeof machine, "rename">,
 ): Promise<ResultOf<typeof machine, "rename">> {
     return context.update({ name: context.input.name });
 }
 
 /** Host an account on the machine: relate it as a tenant, once. */
 async function host(
-    context: MethodContextOf<typeof machine, "host">,
+    context: MethodCallOf<typeof machine, "host">,
 ): Promise<ResultOf<typeof machine, "host">> {
     // relate the account as a tenant of the machine, unless it is one
     const { target } = context;
@@ -178,7 +178,7 @@ async function host(
 
 /** Enroll a new machine's first key. */
 async function enrollKey(
-    context: MethodContext,
+    context: MethodCall,
     created: SelectRecord<typeof machine.table>,
     publicKey: PublicKey,
 ): Promise<void> {
@@ -193,7 +193,7 @@ async function enrollKey(
 
 /** Invoke a method on each of a machine's unrevoked keys as the store. */
 async function invokeKeys(
-    context: MethodContext,
+    context: MethodCall,
     machineId: Machine["id"],
     name: "revoke" | "suspend" | "resume",
 ): Promise<void> {

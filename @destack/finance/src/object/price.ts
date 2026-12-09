@@ -4,7 +4,7 @@ import { through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { type Row, TABLE, Table, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { type MethodContext, defineObject, field, archivable, nested } from "@destack/object";
+import { type MethodCall, defineObject, field, archivable, nested } from "@destack/object";
 import { Ordinal, present, schema } from "@destack/schema";
 import type { ReleaseReader } from "../release/reader.ts";
 import { Amount, Currency, DecimalAmount } from "../rate/amount.ts";
@@ -266,7 +266,7 @@ export const Price = {
     /** Refuse prices on a product marked every account's default. */
     async requireNone(
         row: { readonly id: string; readonly isDefault?: boolean },
-        context: Pick<MethodContext, "read">,
+        context: Pick<MethodCall, "read">,
     ): Promise<void> {
         // refuse marking a product with prices as the default
         if (row.isDefault !== true) {

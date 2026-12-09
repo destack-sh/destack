@@ -1,5 +1,5 @@
 import { Caller, principal } from "@destack/access";
-import type { MethodContextOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
 import { IdentityOperation } from "@destack/identity";
 import { schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
@@ -19,7 +19,7 @@ export function implementIdentity(): typeof identity {
 
 /** Start an identity as the machine serving its space, or as the store for the universe. */
 async function create(
-    context: MethodContextOf<typeof identity, "create">,
+    context: MethodCallOf<typeof identity, "create">,
     next: NextOf<typeof identity, "create">,
 ): Promise<ResultOf<typeof identity, "create">> {
     // require the identity's first operation

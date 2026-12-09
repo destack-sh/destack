@@ -1,4 +1,4 @@
-import type { MethodContext, MethodContextOf, ResultOf } from "@destack/object";
+import type { MethodCall, MethodCallOf, ResultOf } from "@destack/object";
 import { Caller } from "@destack/access";
 import { schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
@@ -62,7 +62,7 @@ export function implementBucket(host: BucketHost) {
 /** List a page of a bucket's files. */
 function listFiles(
     host: BucketHost,
-    context: MethodContextOf<typeof bucket, "files">,
+    context: MethodCallOf<typeof bucket, "files">,
 ): Promise<ResultOf<typeof bucket, "files">> {
     return withBucket(host, context, async (opened) => {
         // list a page of files
@@ -85,7 +85,7 @@ function listFiles(
 /** Read one file's metadata, null for a missing file. */
 function headFile(
     host: BucketHost,
-    context: MethodContextOf<typeof bucket, "file">,
+    context: MethodCallOf<typeof bucket, "file">,
 ): Promise<ResultOf<typeof bucket, "file">> {
     return withBucket(host, context, async (opened) => {
         const file = await opened.head(context.input.key);
@@ -95,7 +95,7 @@ function headFile(
 }
 
 /** Require the right to upload for a write. */
-async function authorizeOpen(context: MethodContextOf<typeof bucket, "open">): Promise<void> {
+async function authorizeOpen(context: MethodCallOf<typeof bucket, "open">): Promise<void> {
     if (context.input.mode === "write") {
         await context.require(bucket.permission("write"), context.reference());
         requireWriter(context);
@@ -106,7 +106,7 @@ async function authorizeOpen(context: MethodContextOf<typeof bucket, "open">): P
 /** Presign a lease reading or writing one file's body. */
 function openLease(
     host: BucketHost,
-    context: MethodContextOf<typeof bucket, "open">,
+    context: MethodCallOf<typeof bucket, "open">,
 ): Promise<ResultOf<typeof bucket, "open">> {
     // bind a read's range and entity tag
     const input = context.input;
@@ -148,7 +148,7 @@ function openLease(
 /** Delete some files of a bucket. */
 function removeFiles(
     host: BucketHost,
-    context: MethodContextOf<typeof bucket, "remove">,
+    context: MethodCallOf<typeof bucket, "remove">,
 ): Promise<ResultOf<typeof bucket, "remove">> {
     return withBucket(host, context, async (opened) => {
         await opened.delete(context.input.keys);
@@ -160,7 +160,7 @@ function removeFiles(
 /** Create a multipart upload with the metadata its file receives. */
 function createUpload(
     host: BucketHost,
-    context: MethodContextOf<typeof bucket, "createUpload">,
+    context: MethodCallOf<typeof bucket, "createUpload">,
 ): Promise<ResultOf<typeof bucket, "createUpload">> {
     return withBucket(host, context, async (opened) => {
         // create the upload with the metadata its file receives
@@ -181,7 +181,7 @@ function createUpload(
 /** Presign a lease writing one part of a multipart upload. */
 function uploadPart(
     host: BucketHost,
-    context: MethodContextOf<typeof bucket, "uploadPart">,
+    context: MethodCallOf<typeof bucket, "uploadPart">,
 ): Promise<ResultOf<typeof bucket, "uploadPart">> {
     // bind the part's length and number
     const input = context.input;
@@ -205,7 +205,7 @@ function uploadPart(
 /** Complete a multipart upload from its parts. */
 function completeUpload(
     host: BucketHost,
-    context: MethodContextOf<typeof bucket, "completeUpload">,
+    context: MethodCallOf<typeof bucket, "completeUpload">,
 ): Promise<ResultOf<typeof bucket, "completeUpload">> {
     return withBucket(host, context, async (opened) => {
         // assemble the parts by their entity tags without quotes
@@ -223,7 +223,7 @@ function completeUpload(
 /** Abort a multipart upload. */
 function abortUpload(
     host: BucketHost,
-    context: MethodContextOf<typeof bucket, "abortUpload">,
+    context: MethodCallOf<typeof bucket, "abortUpload">,
 ): Promise<ResultOf<typeof bucket, "abortUpload">> {
     return withBucket(host, context, async (opened) => {
         const input = context.input;
@@ -234,7 +234,7 @@ function abortUpload(
 }
 
 /** A bucket method's context on a loaded bucket. */
-type BucketContext = MethodContext<{ readonly table: (typeof bucket)["table"] }, unknown>;
+type BucketContext = MethodCall<{ readonly table: (typeof bucket)["table"] }, unknown>;
 
 /** Read the bucket a call targets. */
 function reference(context: BucketContext): BucketReference {

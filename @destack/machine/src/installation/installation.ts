@@ -30,8 +30,8 @@ import type { Relation } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { STATE_ATTRIBUTE } from "@destack/environment";
 import {
-    type MethodContext,
-    type MethodContextOf,
+    type MethodCall,
+    type MethodCallOf,
     ObjectController,
     type ObjectReconciliation,
     type ObjectType,
@@ -319,9 +319,7 @@ export function followChannels(host: Subject): readonly RowShape[] {
 }
 
 /** Read a call's installation after its writes. */
-async function stored(
-    call: MethodContext & { readonly target: Installation },
-): Promise<Installation> {
+async function stored(call: MethodCall & { readonly target: Installation }): Promise<Installation> {
     const read = await call.read(installation.table).findFirst({ where: { id: call.target.id } });
 
     return present(read, `the installation ${call.target.id}`);
@@ -449,7 +447,7 @@ function refuseHome(target: Installation, home: PackageId): void {
 
 /** Refuse uninstalling an installation another requires. */
 async function refuseDependents(
-    call: MethodContext,
+    call: MethodCall,
     target: Installation,
     options: Pick<InstallationOptions, "space">,
 ): Promise<void> {
@@ -584,7 +582,7 @@ function askedOf(
 
 /** Describe the permissions an installation requests of its opener, in the scopes they place. */
 async function requested(
-    context: MethodContextOf<typeof installation, "open">,
+    context: MethodCallOf<typeof installation, "open">,
     target: Installation,
     asked: PermissionSet,
     options: Pick<InstallationOptions, "accounts" | "known">,
@@ -645,7 +643,7 @@ async function requested(
 
 /** Open a view the installation's applied revision declares at a location, in the opener's home. */
 async function open(
-    context: MethodContextOf<typeof installation, "open">,
+    context: MethodCallOf<typeof installation, "open">,
     target: Installation,
     options: Pick<InstallationOptions, "accounts" | "space" | "known">,
 ): Promise<ResultOf<typeof installation, "open">> {

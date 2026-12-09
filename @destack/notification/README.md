@@ -16,7 +16,7 @@ For example, this is how you declare a notification, then notify the people a co
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineNotification } from "@destack/notification/declare";
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import { schema } from "@destack/schema";
 import type { ObjectReference, Subject } from "@destack/sync";
 
@@ -34,7 +34,7 @@ export const mention = defineNotification({
 
 /** Notify the people a comment mentions, from the method that posts it. */
 export async function notifyMentions(
-    call: MethodContext,
+    call: MethodCall,
     comment: ObjectReference,
     mentioned: readonly Subject[],
     excerpt: string,
@@ -136,7 +136,7 @@ A notice has a `source`, a `payload`, and `recipients` with a `reason` or an `au
 import { argument, plural, t } from "@destack/locale";
 import { defineNotification } from "@destack/notification/declare";
 import { Subscription } from "@destack/notification/object";
-import type { MethodContext } from "@destack/object";
+import type { MethodCall } from "@destack/object";
 import { schema } from "@destack/schema";
 import type { ObjectReference, Subject } from "@destack/sync";
 
@@ -154,7 +154,7 @@ const change = defineNotification({
 
 /** Subscribe an assignee to a document, and announce a change to its subscribers. */
 export async function assignAndAnnounce(
-    call: MethodContext,
+    call: MethodCall,
     document: ObjectReference,
     assignee: Subject,
 ) {

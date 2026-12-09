@@ -1,5 +1,5 @@
 import { anyone, InstallationId, principal, type Creation } from "@destack/access";
-import type { MethodContextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, ResultOf } from "@destack/object";
 import { present } from "@destack/schema";
 import { ConnectionError } from "../error/error.ts";
 import { integration, type Registration } from "../object/integration.ts";
@@ -68,7 +68,7 @@ export function implementIntegration(tokens: ConnectionCredential): typeof integ
 
 /** Relate anyone to a public integration, and the installation issuing its tokens. */
 async function relate(
-    context: MethodContextOf<typeof integration, "create", unknown>,
+    context: MethodCallOf<typeof integration, "create", unknown>,
 ): Promise<Creation> {
     // relate anyone to a public one
     const { input } = context;
@@ -100,7 +100,7 @@ async function relate(
 }
 
 /** Require a secret exactly when the client authenticates with one, none for an installed app. */
-function requireSecret(context: MethodContextOf<typeof integration, "create", unknown>): void {
+function requireSecret(context: MethodCallOf<typeof integration, "create", unknown>): void {
     // refuse a secret for an installed app
     const { issuer, authentication, secret } = context.input;
     if (issuer.kind === "installation" && secret !== undefined) {
@@ -121,7 +121,7 @@ function requireSecret(context: MethodContextOf<typeof integration, "create", un
 
 /** Store a created integration's secret. */
 async function keepSecret(
-    context: MethodContextOf<typeof integration, "create", unknown>,
+    context: MethodCallOf<typeof integration, "create", unknown>,
     tokens: ConnectionCredential,
 ): Promise<{}> {
     // write the secret of a confidential client
@@ -176,7 +176,7 @@ async function register(
 
 /** Delete an integration, destroying a confidential client's secret with it. */
 async function destroy(
-    context: MethodContextOf<typeof integration, "delete">,
+    context: MethodCallOf<typeof integration, "delete">,
     next: () => Promise<ResultOf<typeof integration, "delete">>,
     tokens: ConnectionCredential,
 ): Promise<ResultOf<typeof integration, "delete">> {
@@ -192,7 +192,7 @@ async function destroy(
 
 /** Call the target integration's server as its client, with its secret. */
 async function client(
-    context: MethodContextOf<
+    context: MethodCallOf<
         typeof integration,
         "requestToken" | "revokeToken" | "authorizeDevice",
         unknown
