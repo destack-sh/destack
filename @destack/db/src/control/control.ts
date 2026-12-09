@@ -1297,11 +1297,16 @@ export class ControlLoop {
             const isResumed = await this.#resume(set, active, until, signal);
 
             // log whether the set continued from its position or listed its jobs
+            const checkpoint =
+                set.position === undefined ? undefined : this.#checkpointed.get(set.position);
             this.#instruments.log.info("destack.controller.set.activated", {
                 "db.namespace": this.database.state.name,
                 ...(set.position === undefined
                     ? {}
                     : { "destack.controller.position": set.position }),
+                ...(checkpoint === undefined
+                    ? {}
+                    : { "destack.controller.checkpoint": checkpoint }),
                 "destack.controller.jobs": active.map((job) => job.name),
                 "destack.controller.resumed": isResumed,
             });
