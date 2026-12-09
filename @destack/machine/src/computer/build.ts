@@ -278,11 +278,9 @@ export class Builder {
         }
 
         // switch the checkout's mirror to the commit
-        return await this.#switch(found, source, isFrozen, signal, async () => {
-            const { path, isLockfileChanged } = await git.mirror(found, source.commit);
-
-            return { tree: path, isInstalling: isLockfileChanged || !isFrozen };
-        });
+        return await this.#switch(found, source, isFrozen, signal, () =>
+            git.mirror(found, source.commit),
+        );
     }
 
     /** Switch a space's repository tree to a fetched commit. */
@@ -302,7 +300,7 @@ export class Builder {
             await GitLease.fetch(lease, source.commit, tree, environment, signal);
             await new Git(environment).switch(tree, source.commit);
 
-            return { tree, isInstalling: true };
+            return tree;
         });
     }
 
@@ -312,18 +310,16 @@ export class Builder {
         source: CommitSource,
         isFrozen: boolean,
         signal: AbortSignal,
-        switchTree: () => Promise<{ readonly tree: string; readonly isInstalling: boolean }>,
+        switchTree: () => Promise<string>,
     ): Promise<SourceDirectory> {
         // wait for the tree's current build
         const end = await this.#enter(key);
 
-        // switch it, installing when asked
+        // switch it and install every time, so the build reads the commit's dependencies
         try {
-            const { tree, isInstalling } = await switchTree();
-            if (isInstalling) {
-                const registry = await this.#machine.registry();
-                await Workspace.install(tree, this.#environment, { isFrozen, signal, registry });
-            }
+            const tree = await switchTree();
+            const registry = await this.#machine.registry();
+            await Workspace.install(tree, this.#environment, { isFrozen, signal, registry });
 
             return {
                 directory: WorkingTree.package(tree, source.directory).path,

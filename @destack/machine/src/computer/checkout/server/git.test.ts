@@ -221,42 +221,37 @@ test("mirror snapshots", async () => {
     const first = await new Git(host).mirror(repository, head);
 
     // install into the mirror and leave a stray file, then mirror a snapshot of an edit
-    await files.mkdir(join(first.path, "node_modules"));
-    await files.writeTextFile(join(first.path, "node_modules", "kept.js"), "\n");
-    await files.writeTextFile(join(first.path, "stray.ts"), "\n");
+    await files.mkdir(join(first, "node_modules"));
+    await files.writeTextFile(join(first, "node_modules", "kept.js"), "\n");
+    await files.writeTextFile(join(first, "stray.ts"), "\n");
     await files.writeTextFile(join(repository, "README.md"), "# Edited\n");
     const edited = (await new Git(host).snapshot(repository, "Snapshot", AUTHOR)).commit;
     const second = await new Git(host).mirror(repository, edited);
-    const listed = (await files.readDirectory(second.path)).map((entry) => entry.name).toSorted();
-    const readme = await files.readTextFile(join(second.path, "README.md"));
+    const listed = (await files.readDirectory(second)).map((entry) => entry.name).toSorted();
+    const readme = await files.readTextFile(join(second, "README.md"));
 
-    // mirror a snapshot that changes the lockfile, then remove the mirror
-    await files.writeTextFile(join(repository, "bun.lock"), "{ }\n");
-    const locked = (await new Git(host).snapshot(repository, "Snapshot", AUTHOR)).commit;
-    const third = await new Git(host).mirror(repository, locked);
+    // remove the mirror
     const removed = await new Git(host).removeMirror(repository);
 
     // keep the mirror in the Git directory, and leave the person's HEAD and index unchanged
     expect([
         first,
-        second.isLockfileChanged,
+        second,
         listed,
         readme,
-        third.isLockfileChanged,
         removed,
-        await files.exists(first.path),
+        await files.exists(first),
         await git(repository, "rev-parse", "HEAD"),
         await git(repository, "status", "--porcelain"),
     ]).toEqual([
-        { path: join(repository, ".git", "destack-build"), isLockfileChanged: true },
-        false,
+        join(repository, ".git", "destack-build"),
+        join(repository, ".git", "destack-build"),
         [".git", "README.md", "bun.lock", "node_modules"],
         "# Edited\n",
-        true,
         join(repository, ".git", "destack-build"),
         false,
         head,
-        "M README.md\n M bun.lock",
+        "M README.md",
     ]);
 });
 
@@ -277,15 +272,11 @@ test("switch a new working tree", async () => {
     await git(tree, "fetch", "--quiet", repository, head);
 
     // switch the new tree to the commit, then to it again
-    const first = await new Git(host).switch(tree, head);
-    const second = await new Git(host).switch(tree, head);
+    await new Git(host).switch(tree, head);
+    await new Git(host).switch(tree, head);
 
-    // count a new tree's lockfiles as changed, and check the commit out
-    expect([first, second, await files.readTextFile(join(tree, "README.md"))]).toEqual([
-        true,
-        false,
-        "# Site\n",
-    ]);
+    // check the commit out
+    expect(await files.readTextFile(join(tree, "README.md"))).toBe("# Site\n");
 });
 
 test("initialize clone and relocate", async () => {

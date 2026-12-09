@@ -26,9 +26,6 @@ const MIRROR_DIRECTORY = "destack-build";
 /** How long writing a mirror's files may take: 1 minute, 100k files at about 2k files a second. */
 const MIRROR_MILLISECONDS = 60_000;
 
-/** The lockfiles whose change makes a mirror install its dependencies again. */
-const LOCKFILES = ":(glob)**/bun.lock";
-
 /** The null device of each operating system, Git's global configuration file. */
 const NULL_DEVICE = { darwin: "/dev/null", linux: "/dev/null", win32: "\\\\.\\nul" } as const;
 
@@ -325,10 +322,7 @@ export class Git {
     }
 
     /** Move a working tree's build mirror to a commit, creating it once. */
-    async mirror(
-        root: string,
-        commit: string,
-    ): Promise<{ readonly path: string; readonly isLockfileChanged: boolean }> {
+    async mirror(root: string, commit: string): Promise<string> {
         // place the mirror in the repository's Git directory
         const path = await this.#mirrorPath(root);
 
@@ -339,40 +333,22 @@ export class Git {
                 [...this.#hooks, "worktree", "add", "--detach", "--force", path, commit],
                 { timeout: MIRROR_MILLISECONDS },
             );
-
-            return { path, isLockfileChanged: true };
+        }
+        // move it to the commit
+        else {
+            await this.switch(path, commit);
         }
 
-        return { path, isLockfileChanged: await this.switch(path, commit) };
+        return path;
     }
 
-    /** Check a working tree out at a commit, and report whether its lockfiles changed. */
-    async switch(path: string, commit: string): Promise<boolean> {
-        // read the tree's commit
-        const head = ["rev-parse", "--verify", "--quiet", "HEAD"];
-        const read = await this.#run(path, head, {
-            timeout: GIT_TIMEOUT_MILLISECONDS,
-            accepted: [1],
-        });
-        const previous = read.code === 0 ? read.output.trim() : undefined;
-
+    /** Check a working tree out at a commit. */
+    async switch(path: string, commit: string): Promise<void> {
         // move it to the commit, removing the files the commit lacks except installed dependencies
         const writing = { timeout: MIRROR_MILLISECONDS };
         const checkout = [...this.#hooks, "checkout", "--quiet", "--force", "--detach", commit];
         await this.#run(path, checkout, writing);
         await this.#run(path, ["clean", "-ffdxq", "--exclude=node_modules"], writing);
-
-        // compare the lockfiles of the previous commit and this one
-        if (previous === undefined) {
-            return true;
-        }
-        const compared = ["diff", "--quiet", previous, commit, "--", LOCKFILES];
-        const { code } = await this.#run(path, compared, {
-            timeout: GIT_TIMEOUT_MILLISECONDS,
-            accepted: [1],
-        });
-
-        return code === 1;
     }
 
     /** Remove a working tree's build mirror, answering its path, absent without one. */
