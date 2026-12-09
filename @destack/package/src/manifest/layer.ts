@@ -39,7 +39,7 @@ const MACHINE_RUNTIMES: Readonly<Record<BuildLayerMachine, readonly Runtime[]>> 
 };
 
 /** The cache key of a layer's layout: a raise makes every written layer stale. */
-export const LAYER_CACHE_KEY = 15;
+export const LAYER_CACHE_KEY = 16;
 
 /** The bytes of a file table's header: the row count, a little-endian u32. */
 const FILES_HEADER = 4;
@@ -59,6 +59,20 @@ const MAXIMUM_FILE_BYTES = 0xff_ff_ff_ff;
 /** The directory of a layer's files and manifests, each named by its digest. */
 export const LAYER_BLOBS = "blobs";
 
+/** A shipped bundle with the link that finds it: its runtime, its images and the bundles below. */
+export const BuildLayerBundle = schema.object({
+    /** The digest of the bundle's stored form. */
+    digest: Digest,
+    /** The runtime of its code. */
+    runtime: Runtime,
+    /** The images it links. */
+    images: schema.array(Digest),
+    /** The digests of the bundles its imports resolve to. */
+    below: schema.array(Digest),
+});
+/** A shipped bundle with the link that finds it: its runtime, its images and the bundles below. */
+export type BuildLayerBundle = schema.Infer<typeof BuildLayerBundle>;
+
 /** The index of a layer directory, written once with it, so opening it reads one file. */
 export const BuildLayerIndex = schema.object({
     /** The cache key the layer was written under. */
@@ -67,8 +81,8 @@ export const BuildLayerIndex = schema.object({
     releases: schema.array(Digest),
     /** Each shipped image, by its digest. */
     images: schema.record(Digest, BuildImage),
-    /** The shipped bundles by digest. */
-    bundles: schema.array(Digest),
+    /** The shipped bundles, each with its link. */
+    bundles: schema.array(BuildLayerBundle),
     /** The files attached to each shipped image, such as its npm tarball. */
     attachments: schema.record(Digest, schema.array(PackageFile)),
     /** The byte count of each layered build's manifest, by the manifest's digest. */
@@ -296,7 +310,7 @@ export class BuildLayer {
     static async writeIndex(
         directory: string,
         images: ReadonlyMap<Digest, BuildImage>,
-        bundles: readonly Digest[],
+        bundles: readonly BuildLayerBundle[],
         attachments: ReadonlyMap<Digest, readonly PackageFile[]>,
         builds: BuildLayerIndex["builds"],
         references: ReadonlyMap<Digest, readonly Pick<PackageFile, "digest" | "size">[]>,
@@ -358,9 +372,14 @@ export class BuildLayer {
         return this.#index.releases;
     }
 
-    /** List the shipped bundles by digest. */
-    get bundles(): readonly Digest[] {
+    /** List the shipped bundles, each with its link. */
+    get bundles(): readonly BuildLayerBundle[] {
         return this.#index.bundles;
+    }
+
+    /** Report whether the layer ships a bundle. */
+    hasBundle(digest: Digest): boolean {
+        return this.#index.bundles.some((bundle) => bundle.digest === digest);
     }
 
     /** Refuse a build's file the layer dropped: a source map, or an output file. */
