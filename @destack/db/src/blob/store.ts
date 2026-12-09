@@ -376,9 +376,13 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         return digests.filter((digest) => !stored.has(digest));
     }
 
-    /** Write a JSON value's canonical form as a blob before a row refers to it. */
-    writeJson(value: JsonValue): Promise<Digest> {
-        return this.write(chunks(new TextEncoder().encode(canonicalize(value))));
+    /** Put a JSON value's canonical form as a blob before a row refers to it. */
+    async writeJson(value: JsonValue): Promise<Digest> {
+        // lease its blob once stored, else store it
+        const upload = await BlobUpload.json(value, this.database.state.environment.crypto);
+        await this.put([upload]);
+
+        return upload.digest;
     }
 
     /** Read a JSON blob's value, parsed once by the schema its writer wrote it with. */
