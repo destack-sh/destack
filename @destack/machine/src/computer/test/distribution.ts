@@ -38,7 +38,9 @@ import {
     Version,
 } from "@destack/schema";
 import { inject, onTestFinished, type TestProject } from "@destack/test";
-import { testImageStore } from "@destack/test/scenario";
+import { Driver, testImageStore } from "@destack/test/scenario";
+import type { Scenario } from "@destack/scenario";
+import { MachineDriver } from "../../test/driver.ts";
 import { testHost } from "@destack/test/host";
 import type { Machine } from "../../machine/index.ts";
 import { MachineError } from "../../error/index.ts";
@@ -159,9 +161,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             readonly fixtures?: Readonly<Record<string, string>>;
             /** Build an image the tests restore, outside any test's timeout. */
             readonly images?: readonly ((run: TestRun) => Promise<unknown>)[];
+            /** The machine scenarios whose images the tests start from, built before they run. */
+            readonly scenarios?: readonly Scenario[];
         } = {},
     ): (project: TestProject) => Promise<() => Promise<void>> {
-        const { fixtures = {}, images = [] } = options;
+        const { fixtures = {}, images = [], scenarios = [] } = options;
 
         return async (project) => {
             // build the images and the layer
@@ -199,6 +203,13 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             const { files } = host;
             const trash = await files.makeTemporaryDirectory("destack-machine-trash-");
             project.provide("trash", trash);
+
+            // build the scenarios' images, outside the tests' timeouts
+            await TestDistribution.#phase("scenarios", async () => {
+                for (const each of scenarios) {
+                    await Driver.image(each, MachineDriver);
+                }
+            });
 
             return async () => {
                 await release();

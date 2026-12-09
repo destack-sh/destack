@@ -43,7 +43,7 @@ import { inject, onTestFinished } from "@destack/test";
 import { Driver } from "@destack/test/scenario";
 import { TestComputerImage } from "./image.ts";
 import type { Scenario } from "@destack/scenario";
-import { home } from "../../scenario/home.ts";
+import * as scenarios from "../../scenario/home.ts";
 import { HOME, MachineDriver, MachineWorldRecord } from "../../test/driver.ts";
 import { Universe } from "@destack/universe";
 import { TEST_UNIVERSE, TestUniverse, UniverseWorld } from "@destack/universe/test";
@@ -252,16 +252,17 @@ export class TestComputer implements AsyncDisposable {
         return `${prefix}-${id.slice(-NAME_SUFFIX_LENGTH)}`;
     }
 
-    /** Start the universe in a world, by default the home scenario's, without its computers. */
+    /** Start the universe in a world, by default the universe scenario's. */
     static async world(
         options: {
-            /** The world to start in and image the universe in, the home scenario's by default. */
+            /** The world to start the universe in, the universe scenario's by default. */
             readonly simulation?: Simulation;
         } = {},
         defer: Defer = onTestFinished,
     ): Promise<TestWorld> {
         // open the universe's database, a copy of the image's when restored
-        const simulation = options.simulation ?? (await Driver.world(home, MachineDriver));
+        const simulation =
+            options.simulation ?? (await Driver.world(scenarios.universe, MachineDriver));
         const storage = await TestDatabase.open(Universe.database, {
             simulation,
             mount: UNIVERSE_DATABASE_MOUNT,
@@ -558,7 +559,7 @@ export class TestComputer implements AsyncDisposable {
         readonly organizations: ReadonlyMap<string, Identifier<"account">>;
     }> {
         // build the home in a given world, in a fresh state directory
-        const { from = home, world: given, ...started } = options;
+        const { from = scenarios.home, world: given, ...started } = options;
         if (given !== undefined) {
             const { files } = given.simulation.environment(FILES_NODE);
             const state = await TestComputer.#directory(files, defer);
@@ -585,10 +586,13 @@ export class TestComputer implements AsyncDisposable {
         );
         await computer.ready(world.owner.home);
 
+        // read the owner's login and organizations the scenario recorded
+        const served = present(record.served, "the scenario's served home");
+
         return {
             home: computer,
-            login: record.login,
-            organizations: new Map(Object.entries(record.organizations)),
+            login: served.login,
+            organizations: new Map(Object.entries(served.organizations)),
         };
     }
 

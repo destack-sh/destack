@@ -25,7 +25,7 @@ const InstallationName = schema.string().min(1);
 export const MachineAction = schema.union([
     // computers
     schema.object({
-        /** Start a personal computer, sign the owner in and enroll it in the owner's account. */
+        /** Start a computer with the owner signed in: the home's, else one enrolled through it. */
         open: ComputerName,
     }),
     schema.object({
