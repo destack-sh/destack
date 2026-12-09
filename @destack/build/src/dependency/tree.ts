@@ -215,6 +215,15 @@ export class BuildTree {
                 .map((entry) => [entry.manifest, entry] as const),
         );
 
+        // log the tree's kind, its workspace and the packages it places
+        store.scope.log.info("destack.build.tree.materialized", {
+            "destack.build.tree.kind": scope.kind,
+            "destack.build.tree.workspace": workspace ?? "none",
+            "destack.package.names": [...placed.values()]
+                .map((entry) => entry.package.name)
+                .toSorted(),
+        });
+
         // read what each build links among the placed builds, in its span
         const read = new Map<
             Digest,
