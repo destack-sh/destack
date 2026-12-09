@@ -275,7 +275,7 @@ test("build browser re-exports", async () => {
 });
 
 test("link the engine packages an engine app imports", async () => {
-    // write an engine of one library, and an app on it importing the library
+    // write an engine of one library, and an app on it under the engine's handle importing the library
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
@@ -288,7 +288,7 @@ test("link the engine packages an engine app imports", async () => {
         "export const lamp = true;\n",
         files,
     );
-    const workspaces = { app: { name: "@fixture/app" } };
+    const workspaces = { app: { name: "@destack/app" } };
     await files.writeTextFile(
         join(root, "bun.lock"),
         JSON.stringify({ lockfileVersion: 2, workspaces, packages: {} }),
@@ -297,7 +297,7 @@ test("link the engine packages an engine app imports", async () => {
     await writePackage(
         directory,
         {
-            name: "@fixture/app",
+            name: "@destack/app",
             exports: { ".": "./src/index.ts" },
             engines: { destack: ">=2026.9.0" },
         },
@@ -337,8 +337,11 @@ test("link the engine packages an engine app imports", async () => {
     const app = await workspace.package();
     const image = await store.image(await app.image(await (await app.build({ outputs })).digest()));
 
-    // link the library, which the app's runtime tree places
-    expect(Object.keys(BuildImage.links(image, image.root))).toEqual(["@destack/lamp"]);
+    // compile the app alone, linking the engine's library, which the app's runtime tree places
+    expect({
+        members: app.members.map((member) => member.name),
+        links: Object.keys(BuildImage.links(image, image.root)),
+    }).toEqual({ members: ["@destack/app"], links: ["@destack/lamp"] });
 });
 
 test("stamp the toolchain's version only within its closure", async () => {

@@ -603,9 +603,12 @@ export class Workspace {
         const account = PackageName.split(
             (await readPackageJson(root, files, {}, packages)).package.name,
         ).handle;
+
+        // compile the account's own packages, taking the engine's from the engine alone
         const scope = this.#selection === "all" ? "" : account;
         const compiled = (name: string) =>
-            this.#selection === "all" || PackageName.split(name).handle === account;
+            this.#selection === "all" ||
+            (PackageName.split(name).handle === account && !packages.has(name));
 
         // walk the members it requires
         let members = this.#members.get(scope);
