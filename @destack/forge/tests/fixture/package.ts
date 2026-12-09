@@ -78,7 +78,15 @@ export class FixtureSource {
         const builds: BuildReader[] = [];
         for (const version of versions) {
             const given = { [name]: Version.parse(version) };
-            builds.push(await this.#build({ outputs, dependencies, links: {}, versions: given }));
+            builds.push(
+                await this.#build({
+                    outputs,
+                    dependencies,
+                    links: {},
+                    engine: {},
+                    versions: given,
+                }),
+            );
         }
 
         return builds;

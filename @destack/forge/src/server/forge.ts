@@ -16,7 +16,6 @@ import {
     type Fetch,
     PackageMount,
     CallError,
-    LATEST_CHANNEL,
 } from "@destack/object";
 import type { ObjectStore, ImplementationInput, RequestContext } from "@destack/object/server";
 import { type Distribution, PackageName } from "@destack/package";
@@ -24,7 +23,7 @@ import { type Digest, type Identifier, present, schema, Version } from "@destack
 import { RequestId, type ObjectReference, Scope } from "@destack/sync";
 import type { PackageContext } from "@destack/object/workload";
 import { channel, packageObject, reference, release, repository } from "@destack/registry/object";
-import { NPM_PREFIX_HEADER, NpmPackument, NpmTarball } from "@destack/registry/npm";
+import { NPM_PREFIX_HEADER, NpmPackument } from "@destack/registry/npm";
 import forgePackage from "../package.ts";
 import { credentialVault, repositoryStorage } from "../stack/index.ts";
 import type { GitStorage } from "@destack/git";
@@ -81,14 +80,6 @@ const NPM_PREFIX = /^\/\.npm\/([^/]+)$/u;
 /** The path npm clients ask below the mount: a package, or a release's tarball below `/-/`. */
 const NPM_PATH = /\/@([^/]+)\/([^/]+?)(\/-\/[^/]+?-(\d[^/]*)\.tgz)?$/u;
 
-/** A builtin of the host's distribution, as npm clients install it. */
-interface Builtin {
-    /** The version npm clients see it at. */
-    readonly version: string;
-    /** The tarball and what a listing says of it. */
-    readonly tarball: NonNullable<Awaited<ReturnType<typeof NpmTarball.read>>>;
-}
-
 /** The forge's repositories and packages as objects. */
 export class Forge {
     /** The handled types the forge serves. */
@@ -99,8 +90,6 @@ export class Forge {
     readonly #options: ForgeOptions;
     /** Where repositories live: the forge's storage and Git remotes. */
     readonly #repositories: RepositoryHosting;
-    /** The host's releases npm clients install, by name. */
-    readonly #builtins = new Map<string, Promise<Builtin>>();
 
     /** Serve the forge over its home's storage and stores. */
     constructor(options: ForgeOptions) {
@@ -373,28 +362,9 @@ export class Forge {
         }
         const npm = UniverseOrigin.npm(this.#options.universe, id.data);
 
-        // answer a builtin of the host's distribution where no package claims its name
+        // refuse a name no package claims
         if (found === undefined) {
-            const builtin = await this.#builtin(full);
-            if (builtin === undefined) {
-                throw ForgeError.of("PACKAGE_NOT_FOUND", `package '${full}' not found`);
-            } else if (version !== undefined && version !== builtin.version) {
-                throw ForgeError.of("RELEASE_NOT_FOUND", `release '${version}' not found`);
-            } else if (version !== undefined) {
-                return new Response(builtin.tarball.bytes, {
-                    headers: { "content-type": "application/octet-stream" },
-                });
-            }
-
-            return Response.json(
-                NpmPackument.of(full, { [LATEST_CHANNEL]: builtin.version }, [
-                    {
-                        version: builtin.version,
-                        listed: builtin.tarball.listed,
-                        tarball: `${npm}/${full}/-/${name}-${builtin.version}.tgz`,
-                    },
-                ]),
-            );
+            throw ForgeError.of("PACKAGE_NOT_FOUND", `package '${full}' not found`);
         }
         // refuse a package the caller cannot read, as if it did not exist
         await Forge.conceal("PACKAGE_NOT_FOUND", `package '${full}' not found`, () =>
@@ -444,38 +414,6 @@ export class Forge {
         );
 
         return Response.json(listing);
-    }
-
-    /** Read the host's release of a package name, once. */
-    #builtin(name: string): Promise<Builtin> | undefined {
-        const { distribution } = this.#options;
-        const found = [...distribution.releases.values()].find(
-            (each) => each.package.name === name,
-        );
-
-        // answer none for a name the host ships no release of
-        if (found === undefined) {
-            return undefined;
-        }
-        // read the image's tarball once
-        else {
-            const { image, package: released } = found;
-            const reading =
-                this.#builtins.get(name) ??
-                NpmTarball.read(this.store, image).then((tarball) => {
-                    if (tarball === undefined) {
-                        throw ForgeError.of(
-                            "RELEASE_NOT_FOUND",
-                            `npm tarball of '${name}' not found: its image carries none`,
-                        );
-                    }
-
-                    return { version: released.version, tarball };
-                });
-            this.#builtins.set(name, reading);
-
-            return reading;
-        }
     }
 
     /** Answer Git's smart HTTP below a repository, as the caller's open of it allows. */
