@@ -9,7 +9,7 @@ permissions:
     contents: read
 
 env:
-    # the shared test store: test files that passed over each package closure, with their durations
+    # the shared test store: the last durations of each package's test files and check
     DESTACK_CI_STORE: https://27c0d00fb3a27a4ccbf46a3cceab9301.r2.cloudflarestorage.com/destack-ci
     DESTACK_CI_STORE_KEY_ID: ${{ secrets.DESTACK_CI_STORE_KEY_ID }}
     DESTACK_CI_STORE_TOKEN: ${{ secrets.DESTACK_CI_STORE_TOKEN }}
@@ -20,20 +20,16 @@ concurrency:
 
 jobs:
     repository:
-        name: Check the repository, list affected packages
+        name: Check the repository, schedule the packages
         runs-on: ubuntu-24.04
         timeout-minutes: 10
         outputs:
-            runners: ${{ steps.affected.outputs.runners }}
+            runners: ${{ steps.schedule.outputs.runners }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-                  # the merge base with the target branch, or the pushed range, selects the affected packages
-                  fetch-depth: 0
-                  # fetch commits alone, as git fetches the trees and blobs a diff or checkout reads
-                  filter: tree:0
             - name: Set up platform tools
               uses: ./.github/actions/setup-platform
             - name: Install actionlint
@@ -49,37 +45,17 @@ jobs:
                   sudo install actionlint /usr/local/bin/actionlint
             - name: Check the workflows, the repository's documents and the shared settings
               run: just check-repository
-            - name: List affected packages and divide them across the runners
-              id: affected
-              env:
-                  EVENT: ${{ github.event_name }}
-                  BASE_REF: ${{ github.base_ref }}
-                  BEFORE: ${{ github.event.before }}
-                  FORCED: ${{ github.event.forced }}
+            - name: Divide every package across the runners
+              id: schedule
               run: |
-                  # check the affected packages, or every package for a release or a forced push
-                  base=""
-                  if [ "$EVENT" = pull_request ]; then
-                      base="origin/$BASE_REF"
-                  elif [ "$EVENT" = push ] && [ "$FORCED" != true ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
-                      base="$BEFORE"
-                  fi
-                  packages="$(just affected "$base")"
-                  echo "$packages"
-
-                  # divide the packages across the runners, if any
-                  runners="[]"
-                  if [ -n "$packages" ]; then
-                      # shellcheck disable=SC2086
-                      runners="$(just schedule $packages)"
-                  fi
+                  # shellcheck disable=SC2046
+                  runners="$(just schedule $(just packages))"
                   echo "runners=$runners" >> "$GITHUB_OUTPUT"
                   jq --raw-output '.[] | "runner \(.runner): \(.milliseconds / 1000 | round) s, " + ([.work[].package] | join(" "))' <<< "$runners"
 
     check:
         name: Check ${{ matrix.runner }} of ${{ strategy.job-total }}
         needs: [repository]
-        if: needs.repository.outputs.runners != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 20
         strategy:
@@ -180,7 +156,7 @@ jobs:
                       mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
                       echo "::group::$package"
 
-                      # check the package on its one runner, then test its files not yet passed
+                      # check the package on its one runner, then test its files
                       if [ "$(jq --raw-output .isChecked <<< "$item")" = true ]; then
                           just check-package "$package" || failed+=("$package checks")
                       fi

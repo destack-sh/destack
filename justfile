@@ -45,58 +45,36 @@ check-repository:
     bun run destack-check check README.md AGENTS.md ARCHITECTURE.md CONTRIBUTING.md SECURITY.md @platform/site/content
     bun run destack-check format-check @platform/company/public
 
-# check, test and bench the packages changed since a base
-check base="": (postgres "up")
+# check, test and bench every package
+check: (postgres "up")
     #!/usr/bin/env bash
     set -euo pipefail
     just check-repository
-    base="{{base}}"
-    for directory in $(just affected "${base:-$(git merge-base HEAD origin/main)}"); do
+    for directory in $(just packages); do
         echo "check $directory"
         just check-package "$directory"
         just test "$directory"
         just test "$directory" --bench
     done
 
-# check the changed packages with their unit tests alone
+# check every package with its unit tests alone, linting the modules changed since a base
 check-fast base="":
     #!/usr/bin/env bash
     set -euo pipefail
     just check-repository
     base="{{base}}"
     base="${base:-$(git merge-base HEAD origin/main)}"
-    for directory in $(just affected "$base"); do
+    for directory in $(just packages); do
         echo "check $directory"
-        # lint only the modules changed since the base
         just check-package "$directory" --since "$base"
         just test "$directory" --fast
     done
 
-# check and test every package in every tier
-check-all: (postgres "up")
+# list every package with sources, without test fixtures
+packages:
     #!/usr/bin/env bash
     set -euo pipefail
-    just check-repository
-    for directory in $(just affected); do
-        echo "check $directory"
-        just check-package "$directory"
-        just test "$directory"
-    done
-
-# list the packages changed since a base and their dependents, else every package
-affected base="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    directories="*"
-    if [ -n "{{base}}" ]; then
-        directories="$(bun run destack-check affected "{{base}}")"
-    fi
-    # list every package for a change reaching all of them
-    if [ "$directories" = "*" ]; then
-        directories="$(printf '%s\n' @destack/* @platform/*)"
-    fi
-    # keep packages with sources, without test fixtures
-    for directory in $directories; do
+    for directory in @destack/* @platform/*; do
         if [ -f "$directory/package.json" ] && [ -d "$directory/src" ] && [[ "$directory" != */tests/* ]]; then
             echo "$directory"
         fi
