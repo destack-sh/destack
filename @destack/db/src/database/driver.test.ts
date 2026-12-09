@@ -69,8 +69,8 @@ test("count statements and waits", async () => {
     expect(grown).toEqual(statements);
 });
 
-test("show each statement's text on its span, not a script's", async () => {
-    // open a database on a recorded telemetry, then read and run a script inside a span
+test("span a slow statement with its text, and count the rest on the enclosing span", async () => {
+    // open a database on a recorded telemetry, then read a note and count far inside a span
     await using simulation = testSimulation();
     const world = simulation.environment("test");
     const telemetry = new SimulatedTelemetry(world);
@@ -82,29 +82,30 @@ test("show each statement's text on its span, not a script's", async () => {
     const { database } = storage;
     const scope = TelemetryScope.of(import.meta.destack.package, telemetry);
     const opened = telemetry.spans.length;
+    const slow =
+        "WITH RECURSIVE counted(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM counted WHERE n < 1000000) SELECT count(*) AS total FROM counted";
     await scope.span("test.read", {}, async () => {
         await database
             .select({ id: note.id })
             .from(note)
             .where(sql`${note.id} = ${"a"}`);
+        await database.all(sql.raw(slow));
         await database.executeScript("SELECT 1");
     });
 
-    // expect the select's text with its value as a marker, and no text on the script, past the setup's spans
-    const texts = telemetry.spans
-        .slice(opened)
-        .filter((span) => span.name === "SELECT" || span.name === "SCRIPT")
+    // span the slow count with its text, a network's round trip possibly slowing the script, and count all three
+    const spans = telemetry.spans.slice(opened);
+    const texts = spans
+        .filter((span) => span.name === "WITH")
         .map((span) => [span.name, span.attributes["db.query.text"]]);
-    const { schema } = database.state;
-    const table = `${schema === undefined ? "" : `"${schema}".`}"${note[TABLE].sqlName}"`;
-    const marker = database.dialect === "sqlite" ? "?1" : "$1";
-    expect(texts).toEqual([
-        ["SELECT", `SELECT ${table}."id" FROM ${table} WHERE ${table}."id" = ${marker}`],
-        ["SCRIPT", undefined],
-    ]);
+    const read = spans.find((span) => span.name === "test.read");
+    expect({ texts, statements: read?.attributes["db.client.operation.count"] }).toEqual({
+        texts: [["WITH", slow]],
+        statements: 3,
+    });
 });
 
-test("span each statement inside a transaction", async () => {
+test("count each statement inside a transaction on the enclosing span", async () => {
     // open a database on a recorded telemetry, then read in a transaction inside a span
     await using simulation = testSimulation();
     const world = simulation.environment("test");
@@ -127,13 +128,9 @@ test("span each statement inside a transaction", async () => {
         });
     });
 
-    // expect each statement on the notes to have its span: the plain read, then the commit's read, its row check and its insert
-    const table = note[TABLE].sqlName;
-    const named = telemetry.spans
-        .slice(opened)
-        .filter((span) => String(span.attributes["db.query.text"]).includes(`"${table}"`))
-        .map((span) => span.name);
-    expect(named).toEqual(["SELECT", "SELECT", "SELECT", "INSERT"]);
+    // count the commit's insert among the statements on the enclosing span
+    const read = telemetry.spans.slice(opened).find((span) => span.name === "test.read");
+    expect(read?.attributes["db.client.operation.write.count"]).toEqual(1);
 });
 
 test("announce every write", async () => {
@@ -295,15 +292,9 @@ testOn("sqlite")(
             }),
         );
 
-        // expect both writes in the transaction's span
+        // expect both writes on the transaction's span
         const { spans } = simulation.telemetry;
-        const names = new Map(spans.map((span) => [span.spanContext().spanId, span.name]));
-        const writes = spans
-            .filter((span) => span.name === "INSERT")
-            .map((span) => [names.get(span.parentSpanContext?.spanId ?? ""), span.name]);
-        expect(writes).toEqual([
-            ["destack.transaction.run", "INSERT"],
-            ["destack.transaction.run", "INSERT"],
-        ]);
+        const run = spans.findLast((span) => span.name === "destack.transaction.run");
+        expect(run?.attributes["db.client.operation.write.count"]).toEqual(2);
     },
 );

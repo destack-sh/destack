@@ -8,6 +8,9 @@ import { SpanPath } from "@destack/environment";
 import { type Context, createContextKey } from "@destack/telemetry";
 import { LOG_TABLES } from "../log/schema.ts";
 
+/** The milliseconds in a second. */
+const MILLISECONDS_PER_SECOND = 1000;
+
 /** The operations that change rows. */
 const WRITE_OPERATIONS: ReadonlySet<string> = new Set(["INSERT", "UPDATE", "DELETE"]);
 
@@ -19,6 +22,14 @@ const DURATION = "db.client.operation.duration";
 
 /** The span total of a transaction's time between its statements, its idle time. */
 const IDLE = "destack.transaction.idle_time";
+
+/**
+ * The seconds past which a statement gets a span of its own, as a slow query log's threshold.
+ *
+ * A SQLite point read takes about 15 microseconds through the driver, a span about 20 more.
+ * One millisecond keeps the statements that cost 50 point reads or more.
+ */
+const SLOW_STATEMENT_SECONDS = 0.001;
 
 /** The context key of a transaction's statement time, apart from concurrent work on its span. */
 const STATEMENT_TIME = createContextKey("destack.transaction.statement_time");
@@ -123,8 +134,16 @@ export class DatabaseDriver {
         const { context } = state.environment.telemetry;
         let rows = 0;
 
+        // show each statement's text on a slow one's span, except a script's megabytes
+        const spanned =
+            statement.operation === "SCRIPT"
+                ? attributes
+                : { ...attributes, "db.query.text": statement.text };
+
         // measure the run, adding it to the totals of the spans running as it starts
         const isTransaction = operation === "TRANSACTION";
+        const { clock } = state.environment;
+        const started = clock.now();
         const measured = () => {
             // count a transaction's statements in its own context, a statement in its transaction's
             const entered = context.active();
@@ -163,23 +182,25 @@ export class DatabaseDriver {
                             "db.response.returned_rows": rows,
                         });
                         state.rows.add(rows, attributes);
+
+                        // span a slow statement over its time
+                        if (!isTransaction && seconds >= SLOW_STATEMENT_SECONDS) {
+                            state.scope.span.record(operation ?? "QUERY", spanned, {
+                                start: started,
+                                end: clock.now(),
+                                elapsed: seconds * MILLISECONDS_PER_SECOND,
+                            });
+                        }
                     },
                 ),
             );
         };
 
-        // run a transaction outside any span in a client span of its own, and each statement inside one
+        // run a transaction outside any span in a client span of its own, and a statement on its span's totals
         const isRunning = SpanPath.of(context.active()) !== undefined;
-        const isSpanned = isTransaction ? !isRunning : isRunning;
 
-        // show each statement's text on its span, except a script's megabytes
-        const spanned =
-            statement.operation === "SCRIPT"
-                ? attributes
-                : { ...attributes, "db.query.text": statement.text };
-
-        return isSpanned
-            ? state.scope.span(operation ?? "QUERY", spanned, measured, {
+        return isTransaction && !isRunning
+            ? state.scope.span(operation ?? "QUERY", attributes, measured, {
                   kind: "client",
                   duration: false,
               })
