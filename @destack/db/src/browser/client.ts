@@ -11,12 +11,13 @@ import {
     SqliteSavepoint,
     SqliteWorkQueue,
     MEMORY_POOL,
-    type SqliteConnectionClient,
+    type SqliteImageClient,
     type SqliteLocking,
     type SqliteQueryClient,
     type SqliteTurn,
 } from "../sqlite/client.ts";
 import { CoalescingVfs } from "./vfs.ts";
+import { present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 
 /** The most log pages before a commit checkpoints itself, 4 MB, which a reopen replays in 0.3 s. */
@@ -120,7 +121,7 @@ export class WasmQuery implements SqliteQueryClient {
 }
 
 /** A connection client over one SQLite WebAssembly database, one transaction at a time. */
-export class WasmClient extends WasmQuery implements SqliteConnectionClient {
+export class WasmClient extends WasmQuery implements SqliteImageClient {
     /** The realm's SQLite runtime, compiled and instantiated once, as a realm loads a library. */
     static #runtime: ReturnType<typeof init> | undefined;
 
@@ -199,6 +200,44 @@ export class WasmClient extends WasmQuery implements SqliteConnectionClient {
         await this.#queue.run(async () => {
             this.statements.close();
             this.database.close();
+        }, this.#environment);
+    }
+
+    /** Open an empty database in memory. */
+    empty(environment: DatabaseEnvironment): Promise<WasmClient> {
+        return WasmClient.memory(environment);
+    }
+
+    /** Read the database as one image, after its earlier work. */
+    async serialize(): Promise<Uint8Array> {
+        const sqlite = await WasmClient.#sqlite(this.#environment);
+
+        return await this.#queue.run(async () => {
+            const pointer = present(this.database.pointer, "the database's pointer");
+
+            return sqlite.capi.sqlite3_js_db_export(pointer);
+        }, this.#environment);
+    }
+
+    /** Replace the database with an image, after its earlier work. */
+    async deserialize(image: Uint8Array): Promise<void> {
+        const sqlite = await WasmClient.#sqlite(this.#environment);
+        await this.#queue.run(async () => {
+            // finalize the statements prepared over the replaced database
+            this.statements.close();
+
+            // hand SQLite a copy it frees and grows itself
+            const { capi } = sqlite;
+            const pointer = present(this.database.pointer, "the database's pointer");
+            const copied = sqlite.wasm.allocFromTypedArray(image);
+            const flags = capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_RESIZEABLE;
+            const length = image.byteLength;
+            const code = capi.sqlite3_deserialize(pointer, "main", copied, length, length, flags);
+
+            // fail loudly on a refused image
+            if (code !== capi.SQLITE_OK) {
+                throw new TypeError(`cannot deserialize the database: SQLite answered ${code}`);
+            }
         }, this.#environment);
     }
 

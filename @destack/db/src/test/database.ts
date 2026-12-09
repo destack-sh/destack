@@ -5,7 +5,7 @@ import { testHost } from "@destack/test/host";
 import { BunFileSystem } from "@destack/environment/bun";
 import { type Simulation, SimulatedClock, SimulatedRandom } from "@destack/environment/simulation";
 import { finished } from "node:stream/promises";
-import type { DatabaseConnection, DatabaseEnvironment } from "../database/connection.ts";
+import { DatabaseConnection, type DatabaseEnvironment } from "../database/connection.ts";
 import type { Model } from "../query/model.ts";
 import { Dialect } from "../dialect/dialect.ts";
 import { TABLE, Table } from "../table/table.ts";
@@ -941,31 +941,17 @@ function templateEnvironment(): DatabaseEnvironment {
     };
 }
 
-/** Migrate a SQLite file once per declared state, stored in the run's images under its digest. */
+/** Migrate a SQLite file once per declaration, stored in the run's images under its stamp. */
 async function sqliteTemplate(
     tables: readonly Table[],
     isReplica: boolean,
     replicated: ReadonlySet<string>,
 ): Promise<string> {
-    // name the file by the digest of the state, the statements creating it, log and records
-    const state = declareState(tables, "sqlite", { isReplica, replicated });
-    const created = planTables({
-        applied: [],
-        existing: [],
-        declared: state,
-        dialect: "sqlite",
-        changed: new Set(),
-        empty: new Set(),
-    });
-    const layout = JSON.stringify([
-        state,
-        created.steps.map((step) => step.statements),
-        createLog("sqlite"),
-        createState(),
-        createStamp(),
-    ]);
+    // key the file by the declaration's stamp, as a page's templates are
+    const options = { isReplica, replicated, others: [] };
+    const stamp = await DatabaseConnection.stamp(tables, options, "sqlite", templateEnvironment());
     const directory = join((await testImageStore()).directory, TEMPLATE_DIRECTORY);
-    const file = join(directory, `${await digestOf(layout, HOST.crypto)}.db`);
+    const file = join(directory, `${stamp}.db`);
 
     // reuse the file another test migrated for the state and log
     if (await HOST.files.exists(file)) {
@@ -979,7 +965,7 @@ async function sqliteTemplate(
     const database = await sqlite.connectBunSqlite(written, tables, {
         environment: templateEnvironment(),
     });
-    await database.migrate(tables, { isReplica, replicated });
+    await database.migrate(tables, options);
     await database.executeScript("PRAGMA journal_mode = DELETE");
     await database.close();
 

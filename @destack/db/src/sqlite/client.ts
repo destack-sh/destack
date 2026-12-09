@@ -57,6 +57,16 @@ export interface SqliteConnectionClient extends SqliteQueryClient {
     readonly turn: <Value>(work: (turn: SqliteTurn) => Promise<Value>) => Promise<Value>;
 }
 
+/** A SQLite connection that reads and replaces its database as one image. */
+export interface SqliteImageClient extends SqliteConnectionClient {
+    /** Read the database as one image. */
+    readonly serialize: () => Promise<Uint8Array>;
+    /** Replace the database with an image. */
+    readonly deserialize: (image: Uint8Array) => Promise<void>;
+    /** Open an empty database in memory on the same engine. */
+    readonly empty: (environment: DatabaseEnvironment) => Promise<SqliteImageClient>;
+}
+
 /** The prepared statements of one connection by text, least recently used first. */
 export class SqliteStatementCache<Statement> {
     /** Prepare a text's statement. */

@@ -47,6 +47,9 @@ const MILLISECONDS_PER_SECOND = 1000;
 /** The tracker topic a loop announces releasing its locks on. */
 const RELEASED_TOPIC = "control/released";
 
+/** The lock names a release broadcast lists. */
+const RELEASED_LOCKS = schema.array(schema.string());
+
 /** The retry of a failed reconciliation, doubling from a second up to 5 minutes. */
 const RETRY = RetryPolicy.of({ maximumInterval: 5 * 60_000 });
 
@@ -363,8 +366,6 @@ export class ControlLoop {
     readonly #tracker?: Tracker;
     /** The holder of the controllers' locks, when other connections share the database. */
     readonly #holder?: LockHolder;
-    /** The count of other holders' releases and stops, which a refused take compares. */
-    #releases = 0;
     /** The host's wake-up for the earliest due key. */
     readonly #alarm?: Alarm;
     /** The clock keys come due at, the database's. */
@@ -759,7 +760,7 @@ export class ControlLoop {
 
         // release them for other holders
         await holder.release(names);
-        this.#tracker?.broadcast(RELEASED_TOPIC, null);
+        this.#tracker?.broadcast(RELEASED_TOPIC, names);
     }
 
     /** List a running job again, keeping the loop busy until listed. */
@@ -855,14 +856,16 @@ export class ControlLoop {
         // run the waiting keys again once another holder releases its locks or stops, or the tracker syncs
         const tracker = this.#tracker;
         const unwatch = [
-            tracker?.watchStopped(() => this.#requeueWaiting()),
-            tracker?.listen(RELEASED_TOPIC, () => this.#requeueWaiting()),
+            tracker?.watchStopped(() => this.#requeueWaiting("every")),
+            tracker?.listen(RELEASED_TOPIC, ({ event }) =>
+                this.#requeueWaiting(new Set(RELEASED_LOCKS.parse(event))),
+            ),
         ];
         if (tracker !== undefined) {
             this.#track(
                 abortable(tracker.waitSynced(), running).then(() => {
                     if (!this.#isStopped) {
-                        this.#requeueWaiting();
+                        this.#requeueWaiting("every");
                     }
                 }),
             );
@@ -916,12 +919,14 @@ export class ControlLoop {
 
             // leave a closing database's locks for the next instance to take over
             if (tracker !== undefined && !this.database.state.isClosing) {
-                const taking = this.#jobs.flatMap((job) => job.leading ?? []);
-                const leading = await Promise.all(taking);
-                if (leading.some(Boolean)) {
+                const taking = this.#jobs.map(async (job) =>
+                    (await job.leading) === true ? [ControlLoop.#lockName(job)] : [],
+                );
+                const names = (await Promise.all(taking)).flat();
+                if (names.length > 0) {
                     await present(this.#holder, "the loop's lock holder").release();
                 }
-                tracker.broadcast(RELEASED_TOPIC, null);
+                tracker.broadcast(RELEASED_TOPIC, names);
             }
         }
         signal.throwIfAborted();
@@ -2636,7 +2641,7 @@ export class ControlLoop {
 
         // lead the controller, its keys sharing one take of its lock, counting the releases since
         const { controller, key } = work;
-        const releases = this.#releases;
+        const { releases } = controller;
         let { leading } = controller;
         if (leading === undefined) {
             // take it once a release of a removed job of its name ends
@@ -2655,7 +2660,7 @@ export class ControlLoop {
                 controller.leading = undefined;
             }
             // wait for the next release
-            if (this.#releases === releases) {
+            if (controller.releases === releases) {
                 controller.waiting.add(key);
             }
             // take the lock again at once after a release during the take
@@ -2717,10 +2722,22 @@ export class ControlLoop {
         }
     }
 
-    /** Run every waiting key again. */
-    #requeueWaiting(): void {
-        this.#releases += 1;
-        for (const job of this.#jobs) {
+    /** Run the keys waiting for some released locks again, or for every lock. */
+    #requeueWaiting(released: ReadonlySet<string> | "every"): void {
+        // run again the keys of the released locks, or of every lock once a holder stopped
+        const jobs = this.#jobs.filter(
+            (job) => released === "every" || released.has(ControlLoop.#lockName(job)),
+        );
+        for (const job of jobs) {
+            // log the keys run again
+            job.releases += 1;
+            if (job.waiting.size > 0) {
+                this.#instruments.log.info("destack.controller.requeued", {
+                    "db.namespace": this.database.state.name,
+                    "destack.controller.name": job.name,
+                    "destack.controller.keys": [...job.waiting],
+                });
+            }
             for (const key of job.waiting) {
                 this.#enqueue(job, key, this.#clock.now(), "release");
             }
@@ -2772,6 +2789,8 @@ class Job {
     leading: Promise<boolean> | undefined = undefined;
     /** The keys waiting for another holder's lock, run again once it releases or stops. */
     readonly waiting = new Set<string>();
+    /** The count of its lock's releases by other holders, which a refused take compares. */
+    releases = 0;
     /** Its latest listing, awaited by the next one. */
     listing: Promise<void> = Promise.resolve();
     /** When it lists its rows again as the earliest waiting one comes due, absent for never. */

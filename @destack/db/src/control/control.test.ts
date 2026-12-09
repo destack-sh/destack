@@ -1230,6 +1230,52 @@ test("lock keys across instances", async () => {
     await expect.poll(() => reconciled).toEqual([holder, holder === "first" ? "second" : "first"]);
 });
 
+test("run again only the keys of a released lock", async () => {
+    // run two instances of the loop over two connections to one database
+    await using simulation = testSimulation();
+    const { storage, database, write, telemetry } = await openJobs(simulation);
+    const other = await storage.connect([job, note, lock]);
+    onTestFinished(() => other.close());
+    await write([{ id: "shared", status: "open", dueAt: 0 }]);
+
+    // lead both controllers on the first instance, leaving the second's keys waiting
+    const controllerOf = (name: string): Controller<typeof job> => ({
+        name,
+        table: job,
+        when: { status: "open" },
+        reconcile: async () => {},
+    });
+    const setOf = (names: readonly string[]) => ({
+        projections: [],
+        controllers: names.map((name) => controllerOf(name)),
+        cursors: [],
+    });
+    const first = new ControlLoop(database, [setOf(["a", "b"])]);
+    const second = new ControlLoop(other, [setOf(["a", "b"])]);
+    const runs = [first, second].map((loop) => {
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
+
+        return tasks;
+    });
+    onTestFinished(async () => {
+        await Promise.all(runs.map((tasks) => tasks.close()));
+    });
+    await first.idle();
+    await second.idle();
+
+    // remove one controller from the first instance, releasing its lock alone
+    first.update([setOf(["b"])]);
+
+    // run again the waiting key of the released lock, leaving the other lock's waiting
+    const requeued = () =>
+        telemetry
+            .records()
+            .filter((record) => record.event === "destack.controller.requeued")
+            .map((record) => record.attributes["destack.controller.name"]);
+    await waitEqual(simulation, requeued, ["a"]);
+});
+
 test("refuse a running reconciliation as unavailable once its loop stops", async () => {
     // hold one job's reconciliation until its signal aborts, keeping the abort's reason
     await using simulation = testSimulation();

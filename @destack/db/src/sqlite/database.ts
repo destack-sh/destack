@@ -1,5 +1,5 @@
 import type { DatabaseEnvironment } from "../database/connection.ts";
-import type { SqliteConnectionClient } from "./client.ts";
+import type { SqliteConnectionClient, SqliteImageClient } from "./client.ts";
 import {
     DatabaseConnectionState,
     DatabaseConnection,
@@ -8,6 +8,7 @@ import {
     type Locality,
 } from "../database/connection.ts";
 import type { Channel } from "../channel/channel.ts";
+import { sql } from "../sql/index.ts";
 import { DatabaseDriver } from "../database/driver.ts";
 import { SqliteSession } from "../database/session.ts";
 import type * as declaration from "../declare/database.ts";
@@ -22,6 +23,8 @@ export class SqliteDatabase<
 > extends DatabaseConnection<Models> {
     /** The SQLite connection client. */
     readonly $client: Client;
+    /** The images of migrated templates by migration stamp, which an empty database copies. */
+    readonly #images: Map<string, Promise<Uint8Array>> | undefined;
 
     /** Bind tables to a SQLite connection, within a shared store's namespace when given. */
     constructor(
@@ -29,7 +32,10 @@ export class SqliteDatabase<
         tables: declaration.DatabaseSchema<Models> | readonly Table[],
         locality: Locality,
         role: DatabaseConnectionRole,
-        options: SqliteConnectOptions & { readonly namespace?: string; readonly name: string },
+        options: SqliteConnectOptions & {
+            readonly namespace?: string;
+            readonly name: string;
+        } & SqliteImageOptions<Client>,
     ) {
         // declare the distinct tables
         const declared = "tables" in tables ? tables.tables : [...new Set(tables)];
@@ -54,6 +60,61 @@ export class SqliteDatabase<
             "tables" in tables ? tables.relations : new Relations<Models>(),
         );
         this.$client = client;
+        this.#images = options.images;
+    }
+
+    /** Copy a stamp's migrated template into the empty database, migrating it once on a miss. */
+    override async copyTemplate(
+        stamp: () => Promise<string>,
+        migrate: (template: DatabaseConnection) => Promise<void>,
+    ): Promise<boolean> {
+        // migrate without images
+        const images = this.#images;
+        if (images === undefined) {
+            return false;
+        }
+
+        // refuse images beside a client that cannot read them
+        const client: SqliteConnectionClient = this.$client;
+        if (!isImageClient(client)) {
+            throw new TypeError(
+                `cannot copy a template into '${this.state.name}': its client reads no images`,
+            );
+        }
+
+        // leave a database with any table, read without virtual tables, which SQLite's deserialize breaks
+        const [table] = await this.all(sql`SELECT name FROM sqlite_schema LIMIT 1`);
+        if (table !== undefined) {
+            return false;
+        }
+
+        // read the stamp's image, migrated once, then replace the database with it
+        const stamped = await stamp();
+        let image = images.get(stamped);
+        if (image === undefined) {
+            image = SqliteDatabase.#template(client, migrate, this.state.environment);
+            images.set(stamped, image);
+        }
+        await client.deserialize(await image);
+
+        return true;
+    }
+
+    /** Migrate a template in an empty database, read as an image. */
+    static async #template(
+        client: SqliteImageClient,
+        migrate: (template: DatabaseConnection) => Promise<void>,
+        environment: DatabaseEnvironment,
+    ): Promise<Uint8Array> {
+        // open the template in an empty database beside it
+        const empty = await client.empty(environment);
+        await using template = new SqliteDatabase(empty, [], "embedded", "writer", {
+            environment,
+            name: "template",
+        });
+        await migrate(template);
+
+        return await empty.serialize();
     }
 
     /** Close the database when its owner's scope ends. */
@@ -67,10 +128,21 @@ export class SqliteDatabase<
     }
 }
 
+/** The images of migrated templates by stamp, for an image client only. */
+export type SqliteImageOptions<Client extends SqliteConnectionClient> =
+    Client extends SqliteImageClient
+        ? { readonly images?: Map<string, Promise<Uint8Array>> }
+        : { readonly images?: never };
+
 /** The options of a SQLite connection. */
 export interface SqliteConnectOptions {
     /** Open a channel of a name to the database's other connections, absent for a sole writer. */
     readonly openChannel?: (name: string) => Channel<unknown>;
     /** The clock, randomness, crypto and telemetry the connection runs on. */
     readonly environment: DatabaseEnvironment;
+}
+
+/** Check whether a client reads and replaces its database as one image. */
+function isImageClient(client: SqliteConnectionClient): client is SqliteImageClient {
+    return "deserialize" in client;
 }

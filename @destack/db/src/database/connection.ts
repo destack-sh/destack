@@ -70,7 +70,7 @@ import type { Model } from "../query/model.ts";
 import type { Row } from "../table/row.ts";
 
 /** How a migration ended: applied, or skipped as the database applied the same declaration last. */
-type MigrationOutcome = "applied" | "stamped";
+type MigrationOutcome = "applied" | "copied" | "stamped";
 
 /** The statement shapes a connection keeps rendered, as many as its prepared texts. */
 const RENDERED_SHAPES = 512;
@@ -384,7 +384,7 @@ export class DatabaseConnection<
 
         return await this.state.scope.span(
             "destack.database.migrate",
-            { "destack.migration.manager": manager },
+            { "db.namespace": this.state.name, "destack.migration.manager": manager },
             async (span) => {
                 // migrate, then record its outcome, the stamp it found and its steps
                 const migrated = await this.#migrate(tables, options);
@@ -410,6 +410,62 @@ export class DatabaseConnection<
         );
     }
 
+    /** Digest a declaration's stamp, describing it unless given its description. */
+    static async stamp(
+        tables: readonly Table[],
+        options: StampOptions,
+        dialect: Dialect,
+        environment: Pick<DatabaseEnvironment, "build" | "crypto">,
+        describe?: () => Promise<Description>,
+    ): Promise<string> {
+        // stamp by the build only when every table's package is a release, since source changes under one build
+        const {
+            manager: _manager,
+            states = [],
+            local = [],
+            purged = [],
+            replicated,
+            others,
+            ...declaring
+        } = options;
+        const { build } = environment;
+        const releases = [...tables, ...local].map(
+            (table) => [table[TABLE].sqlName, table[TABLE].package.version] as const,
+        );
+        const isBuilt =
+            build !== null && releases.every(([, version]) => Version.isRelease(version));
+
+        // stamp the format and the build's tables, else their description, in key order
+        const replicas = tables
+            .map((table) => table[TABLE].sqlName)
+            .filter((name) => replicated.has(name));
+        const described = isBuilt
+            ? {
+                  build,
+                  releases,
+                  local: local.map((table) => table[TABLE].sqlName),
+                  replicated: replicas.toSorted(),
+                  isReplica: declaring.isReplica === true,
+                  states,
+              }
+            : {
+                  declared: await (describe?.() ??
+                      DatabaseConnection.describe(
+                          tables,
+                          { ...declaring, states, local, replicated },
+                          dialect,
+                      )),
+              };
+        const stamped = {
+            format: DATABASE_FORMAT.tag,
+            ...described,
+            ...(others.length === 0 ? {} : { left: others }),
+            ...(purged.length === 0 ? {} : { purged }),
+        };
+
+        return await Digest.of(JSON.stringify(stamped), environment.crypto);
+    }
+
     /** Plan and apply a manager's tables unless it applied the same declaration last. */
     async #migrate(
         tables: readonly Table[],
@@ -428,11 +484,51 @@ export class DatabaseConnection<
             ...declaring
         } = options;
         const { scope } = this.state;
-        const { build } = this.state.environment;
         const replicated = declaring.replicated ?? this.state.declaredReplicas;
         const replicas = new Set(
             tables.map((table) => table[TABLE].sqlName).filter((name) => replicated.has(name)),
         );
+
+        // describe the declaration once, for its stamp or its plan
+        let described: Promise<Description> | undefined;
+        const describe = () =>
+            (described ??= scope.span("destack.database.declare", {}, () =>
+                DatabaseConnection.describe(
+                    tables,
+                    { ...declaring, states, local, replicated },
+                    this.dialect,
+                ),
+            ));
+
+        // stamp the declaration with the tables left to others
+        const stampOf = (others: readonly string[]) =>
+            scope.span("destack.database.stamp", {}, () =>
+                DatabaseConnection.stamp(
+                    tables,
+                    { ...options, replicated, others },
+                    this.dialect,
+                    this.state.environment,
+                    describe,
+                ),
+            );
+
+        // copy a migrated template into an empty database before reading it, as PostgreSQL's template databases do
+        const migrate = async (template: DatabaseConnection) => {
+            await template.migrate(tables, { ...options, replicated });
+        };
+        const isCopied = await scope.span("destack.database.copy", {}, () =>
+            this.copyTemplate(async () => await stampOf([]), migrate),
+        );
+        if (isCopied) {
+            // give the copy's log its own identity, then declare the tables as a stamped migration does
+            await this.log.restart();
+            this.state.declare(tables);
+            if (replicas.size > 0) {
+                await this.#readApplied();
+            }
+
+            return { plan: emptyPlan(this.dialect), outcome: "copied", stamp: "new" };
+        }
 
         // list the replicated tables another manager applied, which the plan leaves to it
         const existing = await this.#list();
@@ -441,39 +537,7 @@ export class DatabaseConnection<
             .filter(([name, applier]) => applier !== manager && replicas.has(name))
             .map(([name]) => name)
             .toSorted();
-
-        // stamp by the build only when every table's package is a release, since source changes under one build
-        const releases = [...tables, ...local].map(
-            (table) => [table[TABLE].sqlName, table[TABLE].package.version] as const,
-        );
-        const isBuilt =
-            build !== null && releases.every(([, version]) => Version.isRelease(version));
-
-        // describe the tables up front when the build does not stamp them
-        const describe = () => this.#describe(tables, { ...declaring, states, local, replicated });
-        const declared = isBuilt ? undefined : await describe();
-
-        // stamp the format and the build's tables, else their description, in key order
-        const stamp = await scope.span("destack.database.stamp", {}, () =>
-            Digest.of(
-                JSON.stringify({
-                    format: DATABASE_FORMAT.tag,
-                    ...(!isBuilt
-                        ? { declared }
-                        : {
-                              build,
-                              releases,
-                              local: local.map((table) => table[TABLE].sqlName),
-                              replicated: [...replicas].toSorted(),
-                              isReplica: declaring.isReplica === true,
-                              states,
-                          }),
-                    ...(left.length === 0 ? {} : { left }),
-                    ...(purged.length === 0 ? {} : { purged }),
-                }),
-                this.state.environment.crypto,
-            ),
-        );
+        const stamp = await stampOf(left);
 
         // skip a declaration the manager applied last with the same tables left to others
         const stamped = await readStamp(this, manager, existing);
@@ -484,23 +548,11 @@ export class DatabaseConnection<
                 await this.#readApplied();
             }
 
-            return {
-                plan: {
-                    steps: [],
-                    dialect: this.dialect,
-                    before: [],
-                    after: [],
-                    restored: [],
-                    state: [],
-                    dropped: [],
-                },
-                outcome: "stamped",
-                stamp: stamped.kind,
-            };
+            return { plan: emptyPlan(this.dialect), outcome: "stamped", stamp: stamped.kind };
         }
 
         // plan the declared and given tables, then apply the plan and stamp the declaration
-        const merged = mergeStates(declared ?? (await describe()));
+        const merged = mergeStates(await describe());
         const plan = await scope.span("destack.database.plan", {}, () =>
             this.plan({ ...merged, purged }, manager),
         );
@@ -516,22 +568,28 @@ export class DatabaseConnection<
         return { plan, outcome: "applied", stamp: stamped.kind };
     }
 
+    /** Copy a stamp's migrated template into the empty database, answering whether it did. */
+    async copyTemplate(
+        _stamp: () => Promise<string>,
+        _migrate: (template: DatabaseConnection) => Promise<void>,
+    ): Promise<boolean> {
+        return false;
+    }
+
     /** Describe a migration's stored states, its local tables and its tables, in this order. */
-    async #describe(
+    static describe(
         tables: readonly Table[],
-        options: DeclareOptions & {
-            readonly states: readonly (readonly TableState[])[];
-            readonly local: readonly Table[];
-        },
-    ): Promise<(readonly TableState[])[]> {
+        options: DescribeOptions,
+        dialect: Dialect,
+    ): Description {
         // describe the local tables as plain tables
         const { states, local, ...declaring } = options;
 
-        return await this.state.scope.span("destack.database.declare", {}, () => [
+        return [
             ...states,
-            ...(local.length === 0 ? [] : [declareState(local, this.dialect)]),
-            declareState(tables, this.dialect, declaring),
-        ]);
+            ...(local.length === 0 ? [] : [declareState(local, dialect)]),
+            declareState(tables, dialect, declaring),
+        ];
     }
 
     /** List the database's tables, bringing a database from before managers up to date first. */
@@ -840,6 +898,25 @@ export interface MigrateOptions extends DeclareOptions {
     readonly manager?: string;
     /** The packages whose kept tables the migration drops, by id, as a data deletion asks. */
     readonly purged?: readonly string[];
+}
+
+/** A migration's described states: its stored ones, its local tables' and its tables'. */
+type Description = (readonly TableState[])[];
+
+/** What a description reads beside the tables: the stored states and the local tables. */
+interface DescribeOptions extends DeclareOptions {
+    /** The stored states, described first. */
+    readonly states: readonly (readonly TableState[])[];
+    /** The local tables, described as plain tables. */
+    readonly local: readonly Table[];
+}
+
+/** What a declaration's stamp digests beside its tables. */
+export interface StampOptions extends MigrateOptions {
+    /** The replicated tables of the database. */
+    readonly replicated: ReadonlySet<string>;
+    /** The replicated tables other managers apply, which the stamp leaves to them. */
+    readonly others: readonly string[];
 }
 
 /** Whether a connection writes its database, or only reads one others write unseen. */
@@ -1324,4 +1401,9 @@ export function requireDistinct(tables: readonly Table[], dialect: Dialect): voi
             relations.add(name);
         }
     }
+}
+
+/** Plan nothing in a dialect, as a stamped or copied migration does. */
+function emptyPlan(dialect: Dialect): TablePlan {
+    return { steps: [], dialect, before: [], after: [], restored: [], state: [], dropped: [] };
 }

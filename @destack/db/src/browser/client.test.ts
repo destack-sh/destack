@@ -1,6 +1,7 @@
 import { expect, onTestFinished, testOn, vi } from "@destack/test";
 import init from "@sqlite.org/sqlite-wasm";
-import { asc, eq } from "../index.ts";
+import { asc, eq, sql, TABLE } from "../index.ts";
+import { DatabaseConnection } from "../database/connection.ts";
 import { WasmClient } from "./client.ts";
 import { connectWasmSqlite } from "./connection.ts";
 import { changeTables, note } from "../log/test/fixture.ts";
@@ -113,4 +114,71 @@ onSqlite("checkpoint a browser database once its commits rest, never inside a co
         during: 0,
         after: ["PRAGMA wal_checkpoint(PASSIVE)"],
     });
+});
+
+onSqlite("copy one migrated template into each empty database, each with its own log", async () => {
+    // open two empty databases over one map of images
+    const world = testSimulation().environment("test");
+    const images = new Map<string, Promise<Uint8Array>>();
+    const open = async (name: string) => {
+        const database = connectWasmSqlite(await WasmClient.memory(world), changeTables, {
+            name,
+            environment: world,
+            images,
+        });
+        onTestFinished(() => database.close());
+
+        return database;
+    };
+    const first = await open("first");
+    const second = await open("second");
+
+    // migrate both as replicas with local tables, as a device's replica does
+    const options = { isReplica: true, replicated: new Set([note[TABLE].sqlName]) };
+    const plans = [
+        await first.migrate(changeTables, options),
+        await second.migrate(changeTables, options),
+    ];
+    const stamp = await DatabaseConnection.stamp(
+        changeTables,
+        { ...options, others: [] },
+        "sqlite",
+        world,
+    );
+
+    // read each database's tables and log identity
+    const describe = async (database: typeof first) => ({
+        tables: await database.all(sql`SELECT type, name, sql FROM sqlite_schema ORDER BY name`),
+        log: await database.all(sql`SELECT log FROM __destack_log_epoch`),
+    });
+    const [left, right] = [await describe(first), await describe(second)];
+
+    // expect one image under the declaration's stamp, copied twice without steps, the same tables and two logs
+    expect({
+        images: [...images.keys()],
+        steps: plans.map((plan) => plan.steps.length),
+        isSame: JSON.stringify(left.tables) === JSON.stringify(right.tables),
+        isLogged: left.log.length === 1 && right.log.length === 1,
+        isDistinct: JSON.stringify(left.log) !== JSON.stringify(right.log),
+    }).toEqual({ images: [stamp], steps: [0, 0], isSame: true, isLogged: true, isDistinct: true });
+
+    // write and log in both alike
+    const values = {
+        id: "a",
+        title: "First",
+        scope: "inbox",
+        subtitle: null,
+        views: 1n,
+        labels: [],
+        editedAt: 1790244000123,
+        attachment: new Uint8Array(),
+    };
+    const positions = [];
+    for (const database of [first, second]) {
+        await database.transaction((transaction) =>
+            transaction.insert(note).values(values).execute(),
+        );
+        positions.push((await database.log.position()).sequence);
+    }
+    expect(positions[0]).toBe(positions[1]);
 });
