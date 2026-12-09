@@ -20,15 +20,25 @@ async function main(): Promise<void> {
         strict: true,
     });
 
+    // require every option, which the stage always passes
+    const required = (name: keyof typeof values): string => {
+        const value = values[name];
+        if (value === undefined) {
+            throw new Error(`option '--${name}' is missing`);
+        }
+
+        return value;
+    };
+
     // start the Worker locally with its assets unwatched, since the stage restarts it on each release
     await unstable_startWorker({
-        config: values.config,
+        config: required("config"),
         dev: {
             remote: false,
-            server: { hostname: values.ip, port: Number(values.port) },
-            inspector: { port: Number(values["inspector-port"]) },
-            persist: values["persist-to"],
-            registry: values.registry,
+            server: { hostname: required("ip"), port: Number(required("port")) },
+            inspector: { port: Number(required("inspector-port")) },
+            persist: required("persist-to"),
+            registry: required("registry"),
             watch: false,
         },
     });
