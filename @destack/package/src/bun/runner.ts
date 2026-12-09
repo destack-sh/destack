@@ -236,7 +236,7 @@ export class ModuleRunner {
         // import another package the server keeps external at its build, not at its source
         const module =
             isPackage && !isShared && "externalize" in fetched
-                ? { externalize: this.#resolve(url), type: fetched.type }
+                ? { externalize: this.#resolve(url, importer), type: fetched.type }
                 : fetched;
         const id = "externalize" in module ? module.externalize : module.id;
         this.#ids.set(url, id);
@@ -316,8 +316,17 @@ export class ModuleRunner {
     }
 
     /** Resolve another package to its build, as the build's own directory finds it. */
-    #resolve(specifier: string): string {
-        return pathToFileURL(this.#program.loader.resolve(specifier, this.#directory)).href;
+    #resolve(specifier: string, importer: string | undefined): string {
+        // refuse a package the build's directory lacks, naming its importer
+        try {
+            return pathToFileURL(this.#program.loader.resolve(specifier, this.#directory)).href;
+        } catch (cause) {
+            throw PackageError.of(
+                "DEVELOPMENT_BROKEN",
+                `package '${specifier}' of '${importer ?? "the entry"}' is invalid: missing from '${this.#directory}'`,
+                { cause },
+            );
+        }
     }
 
     /** Import a module natively, naming its import chain when it cannot. */
