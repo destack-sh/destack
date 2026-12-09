@@ -7,7 +7,7 @@ import type { ImportMap } from "./output.ts";
 import type { Runtime } from "../runtime/index.ts";
 
 /** The format of an image. */
-export const IMAGE_FORMAT = new Format("@destack/package", "image", { current: 3, oldest: 3 });
+export const IMAGE_FORMAT = new Format("@destack/package", "image", { current: 4, oldest: 4 });
 
 /** A root build and every build it runs with, each with the build its requirements resolve to. */
 const image = schema
@@ -128,47 +128,6 @@ export const BuildImage = Object.assign(image, {
         return entries;
     },
 
-    /** Map each package the host serves its apps to its build, from the linked images. */
-    async host(
-        linked: ReadonlyMap<string, BuildImage>,
-        read: (manifest: Digest) => Promise<BuildManifest>,
-        runtime?: Runtime,
-    ): Promise<Map<string, Digest>> {
-        // read the linked images' manifests at once, ordered by image name
-        const ordered = [...linked].toSorted(([left], [right]) => (left < right ? -1 : 1));
-        const builds = ordered.flatMap(([, each]) => BuildImage.builds(each));
-        const manifests = await Promise.all(
-            builds.map(async (build) => [build, await read(build)] as const),
-        );
-
-        // take each Destack build with an output for the runtime, the first image by name deciding a package two of them build
-        const found = new Map<string, Digest>();
-        for (const [build, manifest] of manifests) {
-            const isRun =
-                runtime === undefined || BuildManifest.outputs(manifest, runtime).length > 0;
-            if (BuildManifest.isPackage(manifest) && isRun && !found.has(manifest.package.name)) {
-                found.set(manifest.package.name, build);
-            }
-        }
-
-        return found;
-    },
-
-    /** List the builds an image runs: its root and what it reaches past what the host provides. */
-    runs(value: BuildImage, host: ReadonlySet<string>): Digest[] {
-        // walk the root's dependencies, leaving each package the host serves to the host's build
-        const reached = new Set<Digest>([value.root]);
-        for (const build of reached) {
-            for (const [name, dependency] of Object.entries(value.builds[build] ?? {})) {
-                if (!host.has(name)) {
-                    reached.add(dependency);
-                }
-            }
-        }
-
-        return [...reached];
-    },
-
     /** List every build an image has: its root's, then the others in digest order. */
     builds(value: BuildImage): Digest[] {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- an image keys its builds by digest
@@ -178,10 +137,6 @@ export const BuildImage = Object.assign(image, {
         return [value.root, ...others.toSorted()];
     },
 
-    /** Report whether an image lists a build. */
-    lists(value: BuildImage, build: Digest): boolean {
-        return Object.hasOwn(value.builds, build);
-    },
     /** Read the build each requirement of a listed build resolves to, by name. */
     links(value: BuildImage, build: Digest): Readonly<Record<string, Digest>> {
         return present(value.builds[build], `build '${build}' of image root '${value.root}'`);
@@ -352,37 +307,38 @@ export const BuildImage = Object.assign(image, {
         return loaded;
     },
 
-    /** Map an image's modules on a runtime below a URL prefix, builtins at their linked builds. */
+    /** Map an image's modules on a runtime below a URL prefix. */
     async imports(
         value: BuildImage,
         runtime: Runtime,
         base: string,
-        linked: ReadonlyMap<string, BuildImage>,
         read: (manifest: Digest) => Promise<BuildManifest>,
-        entries: "run" | "export" = "run",
     ): Promise<ImportMap> {
-        // read the builds the root's modules import on the runtime, from what it runs or from every export
-        const loaded = await BuildImage.loads(value, runtime, read, entries);
-        const host = await BuildImage.host(linked, read, runtime);
-        const links = [...linked.values()].flatMap((each) => Object.entries(each.builds));
-        const builtins = BuildImage.of(value.root, Object.fromEntries(links));
-
-        // read the npm units the linked builtins link, by package name, which the root's side takes when they meet its range
-        const platform = new Map<string, { readonly digest: Digest; readonly version: string }[]>();
-        for (const [build] of links) {
-            const digest = Digest.parse(build);
-            const manifest = await read(digest);
-            if (!BuildManifest.isPackage(manifest)) {
-                const { name, version } = manifest.package;
-                platform.set(name, [...(platform.get(name) ?? []), { digest, version }]);
+        // read the npm units the Destack builds past the root link, by name
+        const shared = new Map<string, Map<Digest, string>>();
+        for (const build of BuildImage.builds(value)) {
+            const manifest = await read(build);
+            const links =
+                BuildManifest.isPackage(manifest) && build !== value.root
+                    ? Object.values(BuildImage.links(value, build))
+                    : [];
+            for (const unit of links) {
+                const linked = await read(unit);
+                if (!BuildManifest.isPackage(linked)) {
+                    const { name, version } = linked.package;
+                    shared.set(
+                        name,
+                        (shared.get(name) ?? new Map<Digest, string>()).set(unit, version),
+                    );
+                }
             }
         }
 
         // map each dependency's exports in its dependent's scope
         const map: ImportMap = { imports: {}, scopes: {} };
-        const visited = new Set<string>([`${value.root} app`]);
-        const pending = [{ digest: value.root, scope: map.imports, isLinked: false }];
-        for (const { digest, scope, isLinked } of pending) {
+        const visited = new Set<Digest>([value.root]);
+        const pending = [{ digest: value.root, scope: map.imports }];
+        for (const { digest, scope } of pending) {
             const dependent = await read(digest);
             const own = dependent.package.name;
             for (const output of BuildManifest.outputs(dependent, runtime)) {
@@ -395,37 +351,22 @@ export const BuildImage = Object.assign(image, {
                 const dependencies = [...names].flatMap((name) => {
                     // take the build itself for its package's name, as a package imports its exports by it
                     if (name === own) {
-                        return [{ name, manifest: digest, isLinked }];
+                        return [{ name, manifest: digest }];
                     }
 
-                    // take the platform's build of an npm package it links at a version the dependent accepts, so the page loads one copy
+                    // take a shared unit of an npm package at a version the dependent accepts, so the page loads one copy
                     const range = dependent.requires[name];
-                    const unit =
-                        isLinked || range === undefined
-                            ? undefined
-                            : platform
-                                  .get(name)
-                                  ?.find((each) => Version.meets(each.version, range));
+                    const unit = [...(shared.get(name) ?? [])].find(
+                        ([, version]) => range !== undefined && Version.meets(version, range),
+                    );
                     if (unit !== undefined) {
-                        return [{ name, manifest: unit.digest, isLinked: true }];
-                    }
-
-                    // take the host's build of a package it provides, so the host and its apps share one instance of it
-                    const hosted = isLinked ? undefined : host.get(name);
-                    if (hosted !== undefined) {
-                        return [{ name, manifest: hosted, isLinked: true }];
+                        return [{ name, manifest: unit[0] }];
                     }
 
                     // take the image's build of a name
-                    const pinned = isLinked ? undefined : BuildImage.resolve(value, digest, name);
-                    const isPinned = pinned !== undefined && loaded.has(pinned);
-                    const manifest = isPinned
-                        ? pinned
-                        : ((BuildImage.lists(builtins, digest)
-                              ? BuildImage.resolve(builtins, digest, name)
-                              : undefined) ?? linked.get(name)?.root);
+                    const pinned = BuildImage.resolve(value, digest, name);
 
-                    return manifest === undefined ? [] : [{ name, manifest, isLinked: !isPinned }];
+                    return pinned === undefined ? [] : [{ name, manifest: pinned }];
                 });
                 for (const dependency of dependencies) {
                     // map the dependency's exports to its files below its build's prefix
@@ -438,15 +379,10 @@ export const BuildImage = Object.assign(image, {
                         }
                     }
 
-                    // map the dependency's own imports in its scope once per side
-                    const side = `${manifest} ${dependency.isLinked ? "linked" : "app"}`;
-                    if (!visited.has(side)) {
-                        visited.add(side);
-                        pending.push({
-                            digest: manifest,
-                            scope: (map.scopes[prefix] ??= {}),
-                            isLinked: dependency.isLinked,
-                        });
+                    // map the dependency's own imports in its scope once
+                    if (!visited.has(manifest)) {
+                        visited.add(manifest);
+                        pending.push({ digest: manifest, scope: (map.scopes[prefix] ??= {}) });
                     }
                 }
             }
@@ -460,11 +396,10 @@ export const BuildImage = Object.assign(image, {
         value: BuildImage,
         runtime: Runtime,
         base: string,
-        linked: ReadonlyMap<string, BuildImage>,
         read: (manifest: Digest) => Promise<BuildManifest>,
     ): Promise<ImportMap> {
         // map every export the image's builds import
-        const map = await BuildImage.imports(value, runtime, base, linked, read, "export");
+        const map = await BuildImage.imports(value, runtime, base, read);
 
         // map the root's exports at the top, below its build's prefix
         const prefix = `${base}${value.root}/`;

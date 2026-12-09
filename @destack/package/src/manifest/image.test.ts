@@ -53,25 +53,6 @@ test("digest an image in any order", async () => {
     ]).toEqual([true, [APP, ENVIFY, TOKENIZER, TOKENS_4, TOKENS_10], TOKENS_4, TOKENS_10]);
 });
 
-test("list an image's builds", () => {
-    // run the app's tokenizer, and the host's envify with the tokens only envify reaches
-    const image = BuildImage.of(APP, {
-        [APP]: { envify: ENVIFY, tokenizer: TOKENIZER },
-        [ENVIFY]: { tokens: TOKENS_4 },
-        [TOKENIZER]: { tokens: TOKENS_10 },
-        [TOKENS_4]: {},
-        [TOKENS_10]: {},
-    });
-
-    expect({
-        hosted: BuildImage.runs(image, new Set(["envify"])).toSorted(),
-        own: BuildImage.runs(image, new Set()).toSorted(),
-    }).toEqual({
-        hosted: [APP, TOKENIZER, TOKENS_10].toSorted(),
-        own: [APP, ENVIFY, TOKENIZER, TOKENS_4, TOKENS_10].toSorted(),
-    });
-});
-
 test("refuse unlisted builds", () => {
     // refuse an app resolving js-tokens to an unlisted build
     const parsed = BuildImage.safeParse({
@@ -234,7 +215,7 @@ test("map browser modules by scope", async () => {
         [middle]: { "@example/deep": deep },
         [deep]: {},
     });
-    const map = await BuildImage.imports(image, "browser", "/.destack/build/", new Map(), read);
+    const map = await BuildImage.imports(image, "browser", "/.destack/build/", read);
 
     expect({
         map,
@@ -273,148 +254,13 @@ test("scope an image for a shared process", async () => {
 
     // map the application's exports at the top and its imports in its own scope
     const image = imageOf(application, { "@example/library": library });
-    const map = await BuildImage.scope(image, "browser", "/b/", new Map(), read);
+    const map = await BuildImage.scope(image, "browser", "/b/", read);
     expect(map).toEqual({
         imports: { "@example/answer/view": `/b/${application}/browser/view.js` },
         scopes: {
             [`/b/${application}/`]: { "@example/library": `/b/${library}/browser/index.js` },
             [`/b/${library}/`]: {},
         },
-    });
-});
-
-test("remap libraries builtins import", async () => {
-    // store a library whose stack export imports an extra library, and a builtin importing that export
-    const { crypto } = testSimulation().environment("test");
-    const { put, read } = stored();
-    const extra = await put(
-        await written({ "src/extra.ts": "export {};\n" }, crypto, browserOutputs({ ".": [] })),
-    );
-    const shared = await put(
-        await written(
-            { "src/shared.ts": "export {};\n" },
-            crypto,
-            browserOutputs({ ".": [], "./stack": ["@example/extra"] }),
-        ),
-    );
-    const view = {
-        id: PackageId.parse("package-00000000-0000-7000-8000-00000000a005"),
-        name: "@example/view",
-        version: "2026.11.0",
-    };
-    const linked = await put(
-        await written(
-            { "src/view.ts": "export {};\n" },
-            crypto,
-            browserOutputs({ ".": ["@example/shared/stack"] }),
-            view,
-        ),
-    );
-
-    // reach the library's root from the application's view before the builtin
-    const application = await put(
-        await written(
-            SOURCES,
-            crypto,
-            browserOutputs({ "./view": ["@example/shared", "@example/view"] }, "./view"),
-        ),
-    );
-    const map = await BuildImage.imports(
-        imageOf(application, { "@example/extra": extra, "@example/shared": shared }),
-        "browser",
-        "/.destack/build/",
-        new Map([
-            [
-                view.name,
-                BuildImage.of(linked, {
-                    [linked]: { "@example/shared": shared },
-                    [shared]: { "@example/extra": extra },
-                    [extra]: {},
-                }),
-            ],
-        ]),
-        read,
-    );
-
-    // map the extra library in the shared library's scope, which the builtin's import needs
-    expect(map.scopes).toEqual({
-        [`/.destack/build/${shared}/`]: {
-            "@example/extra": `/.destack/build/${extra}/browser/index.js`,
-        },
-        [`/.destack/build/${linked}/`]: {
-            "@example/shared": `/.destack/build/${shared}/browser/index.js`,
-            "@example/shared/stack": `/.destack/build/${shared}/browser/stack.js`,
-        },
-        [`/.destack/build/${extra}/`]: {},
-    });
-});
-
-test("map builtins at their linked build", async () => {
-    // store the linked builtin importing a deep library
-    const { crypto } = testSimulation().environment("test");
-    const { put, read } = stored();
-    const deep = await put(
-        await written({ "src/deep.ts": "export {};\n" }, crypto, browserOutputs({ ".": [] })),
-    );
-    const view = {
-        id: PackageId.parse("package-00000000-0000-7000-8000-00000000a005"),
-        name: "@example/view",
-        version: "2026.11.0",
-    };
-    const linked = await put(
-        await written(
-            { "src/view.ts": "export {};\n" },
-            crypto,
-            browserOutputs({ ".": ["@example/deep"] }),
-            view,
-        ),
-    );
-    const middle = await put(
-        await written(
-            { "src/middle.ts": "export {};\n" },
-            crypto,
-            browserOutputs({ ".": ["@example/view"] }),
-        ),
-    );
-    const application = await put(
-        await written(
-            SOURCES,
-            crypto,
-            browserOutputs({ "./view": ["@example/middle", "@example/view"] }, "./view"),
-        ),
-    );
-
-    // map the builtin at the linked build in every scope, and its own imports in its scope
-    const map = await BuildImage.imports(
-        imageOf(application, { "@example/middle": middle }),
-        "browser",
-        "/.destack/build/",
-        new Map([
-            [view.name, BuildImage.of(linked, { [linked]: { "@example/deep": deep }, [deep]: {} })],
-        ]),
-        read,
-    );
-
-    expect({
-        map,
-        builds: new Set([application, ...ImportMap.builds(map, "/.destack/build/")]),
-    }).toEqual({
-        map: {
-            imports: {
-                "@example/middle": `/.destack/build/${middle}/browser/index.js`,
-                "@example/view": `/.destack/build/${linked}/browser/index.js`,
-            },
-            scopes: {
-                [`/.destack/build/${middle}/`]: {
-                    "@example/view": `/.destack/build/${linked}/browser/index.js`,
-                },
-                [`/.destack/build/${linked}/`]: {
-                    "@example/deep": `/.destack/build/${deep}/browser/index.js`,
-                },
-                [`/.destack/build/${deep}/`]: {},
-            },
-        },
-        builds: new Set([application, middle, linked, deep]),
     });
 });
 
@@ -458,16 +304,17 @@ test("map npm packages to units", async () => {
     const accepting = await put(await application("^1.0.0"));
     const refusing = await put(await application("^2.0.0"));
 
-    // map each application's npm import: the platform's unit where its range accepts it, else its own
-    const builtins = new Map([
-        [builtin.name, BuildImage.of(linked, { [linked]: { tiny: platform }, [platform]: {} })],
-    ]);
+    // map each application's npm import: the builtin's unit where its range accepts it, else its own
     const mapped = (root: typeof accepting) =>
         BuildImage.imports(
-            imageOf(root, { tiny: own }),
+            BuildImage.of(root, {
+                [root]: { tiny: own, [builtin.name]: linked },
+                [own]: {},
+                [linked]: { tiny: platform },
+                [platform]: {},
+            }),
             "browser",
             "/.destack/build/",
-            builtins,
             read,
         );
     const [accepted, refused] = await Promise.all([mapped(accepting), mapped(refusing)]);
@@ -516,8 +363,8 @@ test("digest the image beside its format", async () => {
     // compare the digest beside the tag: a changed shape takes a raised number and a new digest
     const { crypto } = testSimulation().environment("test");
     expect(await IMAGE_FORMAT.describe(toJsonShape(BuildImage), crypto)).toEqual({
-        format: "destack.package.image/3",
-        oldest: 3,
-        digest: "0937405b496d02c50ff315623048e455dab89dbe6a9fdfefc71c0997389165ce",
+        format: "destack.package.image/4",
+        oldest: 4,
+        digest: "4fa7a7c0b502f6ae85f94d43c6fe8c9500a8109a9630ec048d014e53cb1b5f1e",
     });
 });
