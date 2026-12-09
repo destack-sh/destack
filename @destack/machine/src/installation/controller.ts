@@ -1154,7 +1154,7 @@ export class InstallationController {
                 Object.values(output.workloads).some((workload) => workload.kind === "hook"),
             );
         if (isHooked && !isServed) {
-            const message = `${build.manifest.package.name} routes hooks, but its dependencies do not serve them: declare @destack/installation`;
+            const message = `${build.manifest.package.name} routes hooks, but its build's workloads do not serve them`;
 
             return InstallationError.of("HOOK_BLOCKED", message);
         }
