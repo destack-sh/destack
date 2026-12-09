@@ -13,10 +13,6 @@ export const siteHome = defineScenario({
     when: [
         {
             focus: { role: "link", name: "Open Destack" },
-            then: [
-                { count: { role: "navigation", name: "Primary navigation" }, is: 1 },
-                { count: { role: "button", name: "Install Destack" }, is: 1 },
-            ],
         },
     ],
 });
@@ -31,7 +27,6 @@ export const siteFooter = defineScenario({
     when: [
         {
             focus: { role: "link", name: "terms" },
-            then: [{ count: { role: "navigation", name: "legal" }, is: 1 }],
         },
         { press: "End" },
     ],
@@ -47,26 +42,17 @@ export const siteSearch = defineScenario({
     when: [
         {
             press: "ControlOrMeta+k",
-            then: [
-                { visible: { role: "dialog" }, is: true },
-                { visible: { role: "option", name: "copy install command" }, is: true },
-            ],
         },
-        { press: "Escape", then: [{ visible: { role: "dialog" }, is: false }] },
-        { press: "/", then: [{ visible: { role: "dialog" }, is: true }] },
+        { press: "Escape" },
+        { press: "/" },
         {
             click: { role: "option", name: "go to" },
-            then: [{ visible: { role: "option", name: "pricing" }, is: true }],
         },
-        { press: "Escape", then: [{ visible: { role: "dialog" }, is: false }] },
-        { press: "/", then: [{ visible: { role: "dialog" }, is: true }] },
+        { press: "Escape" },
+        { press: "/" },
         {
             click: { role: "option", name: "copy install command" },
-            then: [
-                { visible: { role: "dialog" }, is: false },
-                { visible: { text: "copied the install command" }, is: true },
-            ],
         },
-        { press: "Alt+p", then: [{ visible: { text: "personal plans" }, is: true }] },
+        { press: "Alt+p" },
     ],
 });

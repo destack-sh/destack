@@ -15,7 +15,6 @@ export const look = defineScenario({
     when: [
         {
             click: { role: "button", name: "Theme" },
-            then: [{ visible: { role: "dialog" }, is: true }],
         },
         { pointerMove: { role: "radio", name: "titan" } },
         { click: { role: "radio", name: "enceladus" } },

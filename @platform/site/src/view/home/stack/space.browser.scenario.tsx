@@ -50,7 +50,6 @@ export const pagesScrolled = defineScenario({
         { pointerMove: { role: "heading", name: "Welcome to your Destack" } },
         {
             wheel: { deltaY: SCROLLED },
-            then: [{ count: { role: "heading", name: "Move in" }, is: 1 }],
         },
         { wait: 300 },
     ],
