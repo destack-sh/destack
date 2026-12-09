@@ -11,6 +11,8 @@ const FNV = { basis: 0x811c9dc5, prime: 0x01000193 } as const;
 export class SimulatedRandom implements Random {
     /** The generator's four 32-bit words of state. */
     readonly #state: Uint32Array;
+    /** The 32-bit words the generator drew so far. */
+    #draws = 0;
     /** The last UUIDv7 the generator drew. */
     readonly sequence: UuidSequence = Uuid.sequence();
 
@@ -51,6 +53,11 @@ export class SimulatedRandom implements Random {
         return (value ^ (value >>> 16)) >>> 0;
     }
 
+    /** The 32-bit words the generator drew so far. */
+    get draws(): number {
+        return this.#draws;
+    }
+
     /** Fill some bytes with the next values of the generator. */
     bytes(length: number): Uint8Array<ArrayBuffer> {
         const bytes = new Uint8Array(length);
@@ -66,7 +73,8 @@ export class SimulatedRandom implements Random {
 
     /** Advance sfc32 one step, answering its next 32-bit word. */
     #next(): number {
-        // advance sfc32
+        // advance sfc32, counting the draw
+        this.#draws += 1;
         const state = this.#state;
         const [first = 0, second = 0, third = 0, count = 0] = state;
         const counter = (count + 1) >>> 0;

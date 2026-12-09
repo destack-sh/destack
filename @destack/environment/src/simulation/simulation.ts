@@ -1,4 +1,5 @@
 import { Crypto } from "../crypto/crypto.ts";
+import { SimulatedCrypto } from "../crypto/simulated.ts";
 import { Environment, type HostCapability } from "../environment/environment.ts";
 import type { Host } from "../host/host.ts";
 import { SimulatedOpener } from "../opener/opener.ts";
@@ -56,7 +57,7 @@ const HOST: Omit<Host, "home"> = {
 /** The variable that runs every world with jitter, exposing unscheduled real work, when `1`. */
 const JITTER_VARIABLE = "DESTACK_SIMULATION_JITTER";
 
-/** The variable that prints each world's span tree and histograms as it ends, when `tree`. */
+/** The variable that streams each world's logs and events and prints its span tree, when `tree`. */
 const TELEMETRY_VARIABLE = "DESTACK_TELEMETRY";
 
 /** The marker a world's root takes in its fingerprint, the same in every play. */
@@ -159,14 +160,16 @@ export type SimulationEvent =
           readonly by: number;
       }
     | {
-          /** A settled operation completed: short ones in begin order, long ones at idle. */
+          /** A settled operation completed: short ones per turn, the others at idle. */
           readonly kind: "completion";
           /** When, in the simulation's UTC epoch milliseconds. */
           readonly at: number;
           /** The order the operation began in among the short or the long ones. */
           readonly order: number;
-          /** How long the operation may run: short as a file read, long as a compile. */
-          readonly length: "short" | "long";
+          /** Its queue: short as a file read, long as a compile, unordered as a lock. */
+          readonly queue: "short" | "long" | "unordered";
+          /** The words the world's randomness drew before the operation completed. */
+          readonly draws: number;
       };
 
 /** Start a node's work in its environment, stopping it once the signal aborts. */
@@ -252,6 +255,11 @@ export class SimulatedNode {
         this.#process = new InstrumentedProcess(this.#simulated, this.environment.telemetry);
         this.#release();
     }
+
+    /** End the node with its world, killing the children its process started. */
+    end(): void {
+        this.#simulated.release();
+    }
 }
 
 /** How a simulation's nodes run, beside its seed and start. */
@@ -296,8 +304,11 @@ export const SimulationOptions = {
     of(
         process: Pick<Process, "variables"> & Partial<Pick<Process, "stderr">>,
         runtime: SimulationRuntime,
-    ): Pick<SimulationOptions, "runtime" | "isJittered" | "isRecordingSites" | "logs" | "report"> {
-        // stream the world's logs and write its span tree when the run reads it back as a tree
+    ): Pick<
+        SimulationOptions,
+        "runtime" | "isJittered" | "isRecordingSites" | "isTracing" | "logs" | "report"
+    > {
+        // stream the world's logs and events, and write its span tree, when the run reads it back as a tree
         const { variables, stderr } = process;
         const tree = variables[TELEMETRY_VARIABLE] === "tree" ? stderr : undefined;
         const base = {
@@ -311,6 +322,7 @@ export const SimulationOptions = {
 
         return {
             ...base,
+            isTracing: true,
             logs: new LineExporter((line) => tree.writeSync(line), LineExporter.options(variables)),
             report: async (telemetry) => {
                 tree.writeSync(`${await telemetry.describe()}\n`);
@@ -337,6 +349,8 @@ export class Simulation {
     readonly scheduler: SimulatedScheduler;
     /** The seeded randomness. */
     readonly random: SimulatedRandom;
+    /** The crypto every node shares, so a key one node made signs on another. */
+    readonly #crypto: Crypto;
     /** The network between the nodes. */
     readonly network: SimulatedNetwork;
     /** The worker threads, each a node running the body defined for its module. */
@@ -401,12 +415,13 @@ export class Simulation {
 
     /** Start a simulation at a time from a seed. */
     constructor(options: SimulationOptions & { readonly seed: number; readonly start: number }) {
-        // create the clock, randomness and network
+        // create the clock, randomness, crypto and network
         this.seed = options.seed;
         const owned = SimulatedClock.owned(options.start);
         this.clock = owned.clock;
         this.#setTime = owned.move;
         this.random = new SimulatedRandom(options.seed);
+        this.#crypto = new SimulatedCrypto(options.runtime.crypto, this.random);
         // draw the telemetry's identifiers from a split seed, so tracing never shifts the world's draws
         const identifiers = new SimulatedRandom(
             SimulatedRandom.split(options.seed, TELEMETRY_LABEL),
@@ -500,6 +515,7 @@ export class Simulation {
 
     /** Image the world at its time: each mount written below the directory, by its name. */
     async image(directory: string): Promise<SimulationImage> {
+        // NOTE #Robustness: mounts record absolute paths below the directory, so images do not relocate
         const time = this.clock.now();
         const written = await Promise.all(
             [...this.#mounts].map(
@@ -524,6 +540,11 @@ export class Simulation {
             this.#logInFlight("abandoned", SeverityNumber.INFO, {
                 attributes: { [STATE_ATTRIBUTE]: "world" },
             });
+        }
+
+        // end each node, so no child a test left outlives its world or waits on it
+        for (const node of this.#nodes.values()) {
+            node.end();
         }
 
         // warn when a step stalls
@@ -579,11 +600,12 @@ export class Simulation {
             this.#fingerprint = hash;
         }
 
-        // emit it into the world's telemetry at its time while tracing
+        // emit it into the world's telemetry at its time while tracing, as a debug record
         if (this.#options.isTracing === true) {
             const { kind, at, ...fields } = event;
             this.telemetry.loggers.getLogger(SIMULATION_SCOPE).emit({
                 eventName: `${SIMULATION_SCOPE}.${kind}`,
+                severityNumber: SeverityNumber.DEBUG,
                 timestamp: at,
                 observedTimestamp: at,
                 attributes: Object.fromEntries(
@@ -620,7 +642,7 @@ export class Simulation {
             clock: this.#clockOf(name),
             scheduler,
             random,
-            crypto: Crypto.run(this.#options.runtime.crypto, scheduler),
+            crypto: Crypto.run(this.#crypto, scheduler),
             network: this.network.of(name),
             compression: this.#options.runtime.compression,
             telemetry: this.telemetry.host(name),
@@ -771,6 +793,7 @@ export class Simulation {
         const logger = this.telemetry.loggers.getLogger(SIMULATION_SCOPE);
         const waits = this.waiting();
         const pending = this.scheduler.pendingAttributes();
+        const blocked = this.scheduler.blockedAttributes();
         const running = this.telemetry.running();
         logger.emit({
             ...record,
@@ -782,6 +805,7 @@ export class Simulation {
                 ...record.attributes,
                 [`${SIMULATION_SCOPE}.pending.count`]: waits.length + pending.length,
                 [`${SIMULATION_SCOPE}.running.count`]: running.length,
+                [`${SIMULATION_SCOPE}.blocked.count`]: blocked.length,
             },
         });
 
@@ -800,6 +824,17 @@ export class Simulation {
         for (const attributes of pending) {
             logger.emit({
                 eventName: `${SIMULATION_SCOPE}.work.pending`,
+                timestamp: at,
+                observedTimestamp: at,
+                severityNumber,
+                attributes,
+            });
+        }
+
+        // log each blocked world work with what it waits for
+        for (const attributes of blocked) {
+            logger.emit({
+                eventName: `${SIMULATION_SCOPE}.work.blocked`,
                 timestamp: at,
                 observedTimestamp: at,
                 severityNumber,
@@ -1050,21 +1085,30 @@ export class Simulation {
                 if (isMoving || scheduler.real === 0) {
                     await yieldToEventLoop();
                 }
-                // complete the settled short operations from the next one in begin order, as the world stands still
-                else if (scheduler.isNextSettled) {
-                    const at = clock.now();
-                    for (const order of scheduler.completeShort()) {
-                        this.record({ kind: "completion", at, order, length: "short" });
-                    }
+                // complete the next short operation in begin order once settled, as the world stands still
+                else if (scheduler.isNextShortSettled) {
+                    const order = scheduler.completeShort();
+                    const { draws } = this.random;
+                    this.record({
+                        kind: "completion",
+                        at: clock.now(),
+                        order,
+                        queue: "short",
+                        draws,
+                    });
                     busy = 0;
                     await yieldToEventLoop();
                 }
-                // complete the settled long operations once idle, every short one completed
-                else if (scheduler.settledLong > 0 && scheduler.isShortCompleted) {
-                    const at = clock.now();
-                    for (const order of scheduler.completeLong()) {
-                        this.record({ kind: "completion", at, order, length: "long" });
-                    }
+                // complete the next long operation in begin order once idle, else a settled unordered one
+                else if (
+                    (scheduler.isNextLongSettled || scheduler.isUnorderedSettled) &&
+                    scheduler.isShortCompleted
+                ) {
+                    const queue = scheduler.isNextLongSettled ? "long" : "unordered";
+                    const order =
+                        queue === "long" ? scheduler.completeLong() : scheduler.completeUnordered();
+                    const { draws } = this.random;
+                    this.record({ kind: "completion", at: clock.now(), order, queue, draws });
                     busy = 0;
                     await yieldToEventLoop();
                 }

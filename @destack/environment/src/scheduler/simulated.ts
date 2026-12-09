@@ -1,10 +1,11 @@
+import { present } from "@destack/schema";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { Failure } from "@destack/error";
 import { yieldToEventLoop } from "../clock/wait.ts";
 import { recordSpanException } from "../telemetry/exception.ts";
 import type { Telemetry } from "../telemetry/telemetry.ts";
-import type { RunOptions, Scheduler } from "./scheduler.ts";
+import type { BlockAttributes, RunOptions, Scheduler, WaitOptions } from "./scheduler.ts";
 import type { Simulation } from "../simulation/simulation.ts";
 
 /** The variable that records where each world's work began, listed in its failures, when `1`. */
@@ -33,7 +34,7 @@ interface Flight {
 
 /** A settled operation the loop has not completed yet. */
 interface Completion {
-    /** The order the operation began in among the short or the long ones. */
+    /** The order the operation began in among the short, the long or the unordered ones. */
     readonly order: number;
     /** Complete the operation with what it settled with. */
     readonly complete: () => void;
@@ -41,7 +42,7 @@ interface Completion {
     readonly fail: (error: unknown) => void;
 }
 
-/** A world's scheduler: short operations complete in the order they began, long ones at idle. */
+/** A world's scheduler: operations complete one at a time in begin order, long ones at idle. */
 export class SimulatedScheduler implements Scheduler {
     /** Whether a loop completes settled operations, instead of completing them at once. */
     #isOrdered: boolean;
@@ -49,18 +50,22 @@ export class SimulatedScheduler implements Scheduler {
     readonly #isRecordingSites: boolean;
     /** The work in flight. */
     readonly #flights = new Set<Flight>();
+    /** The world work queued behind other world work, each with its description. */
+    readonly #blocked = new Set<() => BlockAttributes>();
     /** The operations in flight, not completed yet. */
     #real = 0;
     /** The operations running, not settled yet, and those of them that run short. */
     #running = { all: 0, short: 0 };
-    /** The order the next short and the next long operation begin in. */
-    readonly #sequence = { short: 0, long: 0 };
-    /** The order of the next short operation to complete. */
-    #next = 0;
+    /** The order the next short, long and unordered operation begin in. */
+    readonly #sequence = { short: 0, long: 0, unordered: 0 };
+    /** The order of the next short and the next long operation to complete. */
+    readonly #next = { short: 0, long: 0 };
     /** The settled short operations the loop has not completed yet, by their order. */
     readonly #short = new Map<number, Completion>();
-    /** The settled long operations the loop has not completed yet, in their order. */
-    readonly #long: Completion[] = [];
+    /** The settled long operations the loop has not completed yet, by their order. */
+    readonly #long = new Map<number, Completion>();
+    /** The settled unordered operations the loop has not completed yet, by their begin order. */
+    readonly #unordered = new Map<number, Completion>();
     /** The work settled so far. */
     #settled = 0;
     /** The waiters for the next work to begin or settle. */
@@ -156,14 +161,27 @@ export class SimulatedScheduler implements Scheduler {
     }
 
     /** Wait for real work outside the world, completing it as a long operation at idle. */
-    waitUntil<Value>(settled: Promise<Value>): Promise<Value> {
+    waitUntil<Value>(settled: Promise<Value>, options: WaitOptions = {}): Promise<Value> {
         // wait for real work a running operation begins as part of it, as the world sees it whole
         if (this.#runningOperation() !== undefined) {
             return settled;
         }
 
-        // complete it as a long operation
-        return this.#deferLong(settled, this.#flight("operation", true));
+        // complete it outside the long order once it may wait on later work, else as a long one
+        const flight = this.#flight("operation", true);
+        if (options.isOrdered === false) {
+            const order = this.#sequence.unordered;
+            this.#sequence.unordered += 1;
+
+            return this.#count(
+                this.#defer(settled, flight, (completion) =>
+                    this.#unordered.set(order, { ...completion, order }),
+                ),
+                flight,
+            );
+        }
+
+        return this.#deferLong(settled, flight);
     }
 
     /** Defer a long operation's completion until the world is idle, in the order it began. */
@@ -172,10 +190,9 @@ export class SimulatedScheduler implements Scheduler {
         this.#sequence.long += 1;
 
         return this.#count(
-            this.#defer(work, flight, (completion) => {
-                this.#long.push({ ...completion, order });
-                this.#long.sort((left, right) => left.order - right.order);
-            }),
+            this.#defer(work, flight, (completion) =>
+                this.#long.set(order, { ...completion, order }),
+            ),
             flight,
         );
     }
@@ -203,44 +220,50 @@ export class SimulatedScheduler implements Scheduler {
         return this.#count(Promise.try(start), flight);
     }
 
-    /** Complete the settled short operations in the order they began. */
-    completeShort(): readonly number[] {
-        // complete the settled run of short operations from the next one
-        const completed: number[] = [];
-        for (
-            let completion = this.#short.get(this.#next);
-            completion !== undefined;
-            completion = this.#short.get(this.#next)
-        ) {
-            this.#short.delete(this.#next);
-            completion.complete();
-            completed.push(this.#next);
-            this.#next += 1;
-        }
-
-        return completed;
+    /** Complete the next short operation, one per turn, so host timing never batches the world. */
+    completeShort(): number {
+        return this.#complete(this.#short, "short");
     }
 
-    /** Complete the settled long operations in the order they began, as the world is idle. */
-    completeLong(): readonly number[] {
-        const completions = this.#long.splice(0);
-        for (const each of completions) {
-            each.complete();
-        }
+    /** Complete the next long operation in begin order, one per idle. */
+    completeLong(): number {
+        return this.#complete(this.#long, "long");
+    }
 
-        return completions.map(({ order }) => order);
+    /** Complete the earliest settled unordered operation. */
+    completeUnordered(): number {
+        // take the unordered one that began first among the settled ones
+        const order = Math.min(...this.#unordered.keys());
+        const completion = present(this.#unordered.get(order), "a settled unordered operation");
+        this.#unordered.delete(order);
+        completion.complete();
+
+        return order;
+    }
+
+    /** Complete the next settled operation of a length in begin order, answering its order. */
+    #complete(pending: Map<number, Completion>, length: "short" | "long"): number {
+        // take the next operation, which the loop completes only once settled
+        const order = this.#next[length];
+        const completion = present(pending.get(order), `the next settled ${length} operation`);
+        pending.delete(order);
+        this.#next[length] += 1;
+        completion.complete();
+
+        return order;
     }
 
     /** Complete operations at once from now on, settled ones first, once no loop orders them. */
     detach(): void {
         this.#isOrdered = false;
-        for (const [order, completion] of [...this.#short].toSorted(
-            ([left], [right]) => left - right,
-        )) {
-            this.#short.delete(order);
-            completion.complete();
+        for (const pending of [this.#short, this.#long, this.#unordered]) {
+            for (const [order, completion] of [...pending].toSorted(
+                ([left], [right]) => left - right,
+            )) {
+                pending.delete(order);
+                completion.complete();
+            }
         }
-        this.completeLong();
     }
 
     /** Fail the world with its first failure, returning how many settled completions it refused. */
@@ -251,8 +274,14 @@ export class SimulatedScheduler implements Scheduler {
         this.#wake();
 
         // fail the settled completions
-        const completions = [...this.#short.values(), ...this.#long.splice(0)];
+        const completions = [
+            ...this.#short.values(),
+            ...this.#long.values(),
+            ...this.#unordered.values(),
+        ];
         this.#short.clear();
+        this.#long.clear();
+        this.#unordered.clear();
         for (const each of completions) {
             each.fail(this.#failure.error);
         }
@@ -297,6 +326,18 @@ export class SimulatedScheduler implements Scheduler {
         );
     }
 
+    /** Note world work queued behind other world work until it settles. */
+    block(settled: Promise<unknown>, describe: () => BlockAttributes): void {
+        this.#blocked.add(describe);
+        const unblock = () => this.#blocked.delete(describe);
+        settled.then(unblock, unblock);
+    }
+
+    /** List the blocked world work as log records' attributes, described as it stands now. */
+    blockedAttributes(): BlockAttributes[] {
+        return [...this.#blocked].map((describe) => describe());
+    }
+
     /** List the work in flight as a log record's attributes: its kind, settling and call sites. */
     pendingAttributes(): Record<string, string | boolean>[] {
         return [...this.#flights].map(({ kind, began, isSettled }) => ({
@@ -321,19 +362,24 @@ export class SimulatedScheduler implements Scheduler {
         return { ...this.#running };
     }
 
-    /** Whether the next short operation in begin order settled, so the settled run completes. */
-    get isNextSettled(): boolean {
-        return this.#short.has(this.#next);
+    /** Whether the next short operation in begin order settled, so the loop completes it. */
+    get isNextShortSettled(): boolean {
+        return this.#short.has(this.#next.short);
     }
 
     /** Whether every short operation begun so far completed, so long ones may. */
     get isShortCompleted(): boolean {
-        return this.#next === this.#sequence.short;
+        return this.#next.short === this.#sequence.short;
     }
 
-    /** The settled long operations the loop has not completed yet. */
-    get settledLong(): number {
-        return this.#long.length;
+    /** Whether the next long operation in begin order settled, so the loop completes it at idle. */
+    get isNextLongSettled(): boolean {
+        return this.#long.has(this.#next.long);
+    }
+
+    /** Whether an unordered operation settled, so the loop completes one at idle. */
+    get isUnorderedSettled(): boolean {
+        return this.#unordered.size > 0;
     }
 
     /** The work settled so far. */

@@ -207,9 +207,9 @@ export class SimulatedProcess implements Process {
         );
     }
 
-    /** Read the CPU time the node used, none, as its work runs in the host's process. */
+    /** Read the CPU time and memory the node used, none, as its work runs in the host's process. */
     usage(): ProcessUsage {
-        return { user: 0, system: 0 };
+        return { user: 0, system: 0, memory: 0 };
     }
 
     /** Read the simulated machine's memory for more work, the same at every run. */
@@ -281,8 +281,9 @@ export class SimulatedProcess implements Process {
             return child;
         }
 
-        // wait for its exit and each read of its output as long operations, writing its input as it is
-        const exited = this.#scheduler.waitUntil(child.exited);
+        // wait for each read of its output as a long operation, and for its exit outside their order,
+        //  as the child may exit only once the world reads its output
+        const exited = this.#scheduler.waitUntil(child.exited, { isOrdered: false });
         const stdout = this.#readable(child.stdout);
         const stderr = this.#readable(child.stderr);
 

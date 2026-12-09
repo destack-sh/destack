@@ -145,14 +145,17 @@ test("trace work as spans", async () => {
 });
 
 test("log unfinished work", async () => {
-    // leave a span running in a world, then log its unfinished work
+    // leave a span running and a turn blocked in a world, then log its unfinished work
     await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
     const tracer = simulation.telemetry.tracers.getTracer("notes");
     const span = tracer.startSpan("note.read", { attributes: { step: 3 } });
+    const turn = Promise.withResolvers<void>();
+    simulation.scheduler.block(turn.promise, () => ({ "destack.turn.holder": "note.write" }));
     simulation.logUnfinished();
     span.end();
+    turn.resolve();
 
-    // expect the warn record with its counts, then the span's own record in the span's trace
+    // expect the warn record with its counts, the blocked turn, then the span's own record in its trace
     const context = span.spanContext();
     const records = simulation.telemetry.logs.map((record) => ({
         name: record.eventName,
@@ -168,8 +171,15 @@ test("log unfinished work", async () => {
             attributes: {
                 "destack.simulation.pending.count": 0,
                 "destack.simulation.running.count": 1,
+                "destack.simulation.blocked.count": 1,
                 duration_ms: undefined,
             },
+        },
+        {
+            name: "destack.simulation.work.blocked",
+            severity: SeverityNumber.WARN,
+            span: undefined,
+            attributes: { "destack.turn.holder": "note.write", duration_ms: undefined },
         },
         {
             name: "destack.simulation.span.running",
@@ -1571,7 +1581,7 @@ test("complete operations in order", async () => {
         .filter((record) => record.eventName === "destack.simulation.completion")
         .map((record) => [
             record.attributes["destack.simulation.order"],
-            record.attributes["destack.simulation.length"],
+            record.attributes["destack.simulation.queue"],
         ]);
     expect({ order, completed, pending, completions }).toEqual({
         order: ["second", "first"],
@@ -1581,6 +1591,75 @@ test("complete operations in order", async () => {
             [0, "short"],
             [1, "short"],
             [0, "long"],
+        ],
+    });
+});
+
+test("complete long operations one per idle in begin order", async () => {
+    // begin two long operations, then settle them on the host in reverse
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 1,
+        start: START,
+        isTracing: true,
+    });
+    const { scheduler } = simulation;
+    const [first, second] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const completed: string[] = [];
+    void scheduler.waitUntil(first.promise).then(() => completed.push("first"));
+    void scheduler.waitUntil(second.promise).then(() => completed.push("second"));
+    second.resolve();
+    first.resolve();
+    await simulation.idle();
+
+    // complete the first, then the second, each alone
+    const completions = simulation.telemetry.logs
+        .filter((record) => record.eventName === "destack.simulation.completion")
+        .map((record) => [
+            record.attributes["destack.simulation.order"],
+            record.attributes["destack.simulation.queue"],
+        ]);
+    expect({ completed, completions }).toEqual({
+        completed: ["first", "second"],
+        completions: [
+            [0, "long"],
+            [1, "long"],
+        ],
+    });
+});
+
+test("complete later long operations while an unordered one waits on them", async () => {
+    // hold an unordered operation until a later long one completes, as a child's exit waits on its read
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 1,
+        start: START,
+        isTracing: true,
+    });
+    const { scheduler } = simulation;
+    const read = Promise.withResolvers<void>();
+    const completed: string[] = [];
+    void scheduler
+        .waitUntil(read.promise, { isOrdered: false })
+        .then(() => completed.push("exited"));
+    void scheduler
+        .waitUntil(Promise.resolve())
+        .then(() => completed.push("read"))
+        .then(() => read.resolve());
+    await simulation.idle();
+
+    // complete the later long one first, then the unordered one, each first of its kind
+    const completions = simulation.telemetry.logs
+        .filter((record) => record.eventName === "destack.simulation.completion")
+        .map((record) => [
+            record.attributes["destack.simulation.queue"],
+            record.attributes["destack.simulation.order"],
+        ]);
+    expect({ completed, completions }).toEqual({
+        completed: ["read", "exited"],
+        completions: [
+            ["long", 0],
+            ["unordered", 0],
         ],
     });
 });
@@ -1601,6 +1680,23 @@ test("leave service children untracked", async () => {
     await child.exited;
 
     expect({ during, moved }).toEqual({ during: 0, moved: 60_000 });
+});
+
+test("kill a node's children once the world ends", async () => {
+    // spawn a long child and read its output, which never comes
+    const simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    const child = simulation.environment("node").process.spawn(["/bin/sleep", "60"]);
+    const read = child.stdout.getReader().read();
+
+    // end the world without killing the child, then read how it exited
+    await simulation[Symbol.asyncDispose]();
+    const [code, output] = await Promise.all([child.exited, read]);
+
+    expect({ code, signal: child.signal, output }).toEqual({
+        code: 137,
+        signal: "SIGKILL",
+        output: { done: true, value: undefined },
+    });
 });
 
 test("restore with skew and files", async () => {
@@ -1979,6 +2075,34 @@ test("run real work within an operation", async () => {
         whole: ["inner", "lived"],
         inFlight: 0,
     });
+});
+
+test("stream the world's events under the telemetry tree", async () => {
+    // run one short operation in a world streaming its records as a tree at debug
+    const lines: string[] = [];
+    const stderr = {
+        write: async (chunk: string | Uint8Array) => {
+            lines.push(String(chunk));
+        },
+        writeSync: (chunk: string | Uint8Array) => {
+            lines.push(String(chunk));
+        },
+        isTerminal: false,
+        columns: undefined,
+        rows: undefined,
+    };
+    const variables = { DESTACK_TELEMETRY: "tree", DESTACK_LOG_LEVEL: "debug" };
+    await using simulation = new Simulation({
+        ...SimulationOptions.of({ variables, stderr }, new BunSimulationRuntime()),
+        seed: 3,
+        start: START,
+    });
+    await simulation.wait(simulation.scheduler.run(async () => {}));
+
+    // expect the operation's completion as a debug line
+    expect(lines.filter((line) => line.includes("destack.simulation.completion"))).toEqual([
+        "00:00:00 DEBUG destack.simulation.completion destack.simulation.order=0 destack.simulation.queue=short destack.simulation.draws=0\n",
+    ]);
 });
 
 /** Record when the world sees each operation and timer settle, with or without jitter. */
