@@ -64,16 +64,7 @@ export const log = defineObject(
             delivery: "at-most-once",
             subject: "person",
         },
-        presentable: {
-            views: [
-                {
-                    name: "feed",
-                    title: t.context("option")`Feed`,
-                    layout: { kind: "feed" },
-                    fields: ["severity", "name", "attributes"],
-                },
-            ],
-        },
+        presentable: { card: ["severity", "attributes"] },
         fields: {
             /** The record, its personal attributes concealed unless the reader may reveal them. */
             data: field.json(LogData).guard({ read: "reveal" }),

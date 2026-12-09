@@ -59,26 +59,7 @@ export const span = defineObject(
             delivery: "at-most-once",
             subject: "person",
         },
-        presentable: {
-            views: [
-                {
-                    name: "waterfall",
-                    title: t.context("option")`Waterfall`,
-                    layout: {
-                        kind: "timeline",
-                        start: "time",
-                        end: { duration: "duration" },
-                        unit: "microsecond",
-                        failed: { field: "status", value: "error" },
-                    },
-                },
-                {
-                    name: "tree",
-                    title: t.context("option")`Tree`,
-                    layout: { kind: "tree", id: "span", parent: "parent" },
-                },
-            ],
-        },
+        timed: { start: "time", duration: "duration" },
         fields: {
             /** The span, as 16 hexadecimal digits. */
             span: field.string(),
@@ -93,11 +74,15 @@ export const span = defineObject(
             /** The trace, as 32 hexadecimal digits. */
             trace: field.string(),
             /** The parent span, absent for a trace's root. */
-            parent: field.string().optional(),
+            parent: field.string().optional().references("span"),
             /** The outcome: unset, ok or error. */
-            status: field.enum(SPAN_STATUSES),
+            status: field.enum(SPAN_STATUSES, {
+                unset: { title: t.context("option")`Unset` },
+                ok: { title: t.context("option")`OK`, outcome: "success" },
+                error: { title: t.context("option")`Error`, outcome: "failure" },
+            }),
             /** The duration, in microseconds. */
-            duration: field.integer(),
+            duration: field.duration("microsecond"),
             /** The issue an exception it recorded is grouped into. */
             issue: field.string().optional(),
             /** The session it was recorded in. */
