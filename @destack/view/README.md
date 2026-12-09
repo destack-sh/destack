@@ -576,12 +576,14 @@ With `viewInteraction`, a scenario clicks, types and moves the pointer the way a
 | `press`       | presses a key, such as `Control+r` |
 | `fill`        | replaces the value of a field      |
 
-The file name sets where a scenario plays.
+Scenarios run in a test DOM, and in Chromium with `--open`, `--matrix` or screenshots.
+Journeys through app pages in `*.browser.scenario.tsx` always run in Chromium.
 
-| File                     | Where it plays |
-| ------------------------ | -------------- |
-| `*.scenario.tsx`         | a test DOM     |
-| `*.browser.scenario.tsx` | Chromium       |
+```sh
+destack test ./tasks
+destack test ./tasks --open
+destack test ./tasks --observe screenshot.png --matrix theme.appearance=light,dark
+```
 
 ## Examples
 
