@@ -1,7 +1,7 @@
 import { testSimulation } from "@destack/test/world";
 import { TestTelemetry } from "@destack/telemetry/test";
 import { expect, refusal, test } from "@destack/test";
-import { WebSocketClosure } from "@destack/environment";
+import { REFUSAL_PROTOCOL, WebSocketClosure } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import {
@@ -322,12 +322,12 @@ test("drop silent relays", async () => {
     expect([relay.connections, telemetry.records(), statuses]).toEqual([
         [
             {
-                protocols: `${SESSION_FORMAT.token}, destack.bearer.dG9rZW4`,
+                protocols: `${SESSION_FORMAT.token}, ${REFUSAL_PROTOCOL}, destack.bearer.dG9rZW4`,
                 messages: [ping, PING_MESSAGE],
                 closed: WebSocketClosure.normal,
             },
             {
-                protocols: `${SESSION_FORMAT.token}, destack.bearer.dG9rZW4`,
+                protocols: `${SESSION_FORMAT.token}, ${REFUSAL_PROTOCOL}, destack.bearer.dG9rZW4`,
                 messages: [ping],
                 closed: WebSocketClosure.normal,
             },
@@ -339,6 +339,48 @@ test("drop silent relays", async () => {
         ],
         [],
     ]);
+});
+
+test("warn of refused tunnels", async () => {
+    // dial a relay that refuses each upgrade, stating its failure on the refusal subprotocol
+    await using simulation = testSimulation();
+    const statuses: TunnelStatus[] = [];
+    using telemetry = TestTelemetry.of(simulation.telemetry);
+    const failure = JSON.stringify({ code: "UNAUTHORIZED", message: "token lapsed" });
+    const listener = simulation.network.server("relay").http<undefined>({
+        hostname: "relay.test",
+        port: 80,
+        fetch: (request) =>
+            metadata(request) ?? {
+                attachment: undefined,
+                headers: { "sec-websocket-protocol": REFUSAL_PROTOCOL },
+            },
+        websocket: {
+            open: (socket) => {
+                void socket.send(failure);
+                socket.close(WebSocketClosure.policy, "upgrade refused: TOKEN_LAPSED");
+            },
+            message: () => {},
+        },
+    });
+    const url = `${listener.url.origin}/tunnel`;
+    const client = TunnelClient.open({
+        url: async () => url,
+        machineId: MACHINE,
+        token: async () => "token",
+        fetch: async () => new Response(null, { status: 204 }),
+        websocket: refuseUpgrade,
+        renewed: () => {},
+        changed: (status) => void statuses.push(status),
+        environment: simulation.environment("machine"),
+        retry: { initialInterval: 10, maximumInterval: 10 },
+    });
+
+    // warn of each refusal as stated, never of the close, and never open
+    await simulation.waitUntil(() => telemetry.records().length === 2);
+    await client.close();
+    const refused = warning(`relay refused the tunnel to ${url}: '${failure}'`);
+    expect([telemetry.records(), statuses]).toEqual([[refused, refused], []]);
 });
 
 test("report tunnel state", async () => {

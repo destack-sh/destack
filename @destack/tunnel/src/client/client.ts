@@ -9,7 +9,12 @@ import {
     TunnelProtocol,
     WebSocketFrame,
 } from "../session/index.ts";
-import { type ClientSocket, type Environment, WebSocketMessage } from "@destack/environment";
+import {
+    type ClientSocket,
+    type Environment,
+    REFUSAL_PROTOCOL,
+    WebSocketMessage,
+} from "@destack/environment";
 import { type Identifier, schema } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { TunnelError } from "../error/index.ts";
@@ -259,8 +264,13 @@ export class TunnelClient {
 
     /** Start a session over an opened socket. */
     #start(dial: Dial): void {
-        // run the session over the socket
+        // leave a refused socket, which states its refusal and closes
         const socket = dial.socket;
+        if (socket.protocol === REFUSAL_PROTOCOL) {
+            return;
+        }
+
+        // run the session over the socket
         const session = new Session(
             { send: (message) => socket.send(message), close: () => socket.close() },
             "client",
@@ -296,20 +306,23 @@ export class TunnelClient {
 
     /** Pass a binary frame to the session, and take a liveness answer. */
     #receive(dial: Dial, event: MessageEvent): void {
+        // warn of the refusal a refused socket states as a call error's body
+        if (dial.socket.protocol === REFUSAL_PROTOCOL) {
+            this.#instruments.captureMessage(
+                `relay refused the tunnel to ${dial.url}: '${String(event.data)}'`,
+                { level: "warn" },
+            );
+        }
         // read a binary frame
-        if (event.data instanceof ArrayBuffer) {
+        else if (event.data instanceof ArrayBuffer) {
             dial.session?.receive(new Uint8Array(event.data));
         }
         // take the answer to a liveness probe
         else if (event.data === PONG_MESSAGE) {
             dial.isAlive = true;
         }
-        // warn of the refusal a relay states as text, and close
+        // refuse other text
         else {
-            this.#instruments.captureMessage(
-                `relay refused the tunnel to ${dial.url}: '${String(event.data)}'`,
-                { level: "warn" },
-            );
             dial.socket.close(UNSUPPORTED_DATA, "the relay sends binary frames only");
         }
     }
@@ -341,8 +354,8 @@ export class TunnelClient {
         if (isOpened && !this.#tasks.signal.aborted) {
             this.#options.changed("dialing");
         }
-        // warn of a socket that closed before its tunnel opened
-        else if (!isOpened) {
+        // warn of a socket that closed before its tunnel opened, unless it stated its refusal
+        else if (!isOpened && dial.socket.protocol !== REFUSAL_PROTOCOL) {
             this.#warn(`${dial.url} closed with ${String(closed.code)} '${closed.reason}'`);
         }
     }

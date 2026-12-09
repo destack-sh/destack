@@ -1,4 +1,4 @@
-import { BearerProtocol, type WebSocketUpgrade } from "@destack/environment";
+import { BearerProtocol, REFUSAL_PROTOCOL, type WebSocketUpgrade } from "@destack/environment";
 import { Format, type FormatToken, schema } from "@destack/schema";
 
 /** The format of a machine's tunnel, offered and selected as a WebSocket subprotocol. */
@@ -12,9 +12,9 @@ export const PONG_MESSAGE = "pong";
 
 /** The subprotocols a machine opens its tunnel with. */
 export const TunnelProtocol = {
-    /** List the tunnel format and the bearer token a machine offers. */
+    /** List the tunnel format, the refusal subprotocol and the bearer token a machine offers. */
     offer(token: string): string[] {
-        return [SESSION_FORMAT.token, BearerProtocol.write(token)];
+        return [SESSION_FORMAT.token, REFUSAL_PROTOCOL, BearerProtocol.write(token)];
     },
 
     /** Select the tunnel format among an upgrade's offers, refusing one without it. */
