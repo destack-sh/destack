@@ -43,7 +43,7 @@ Model the problem with the fewest, most pristine nouns and verbs that represent 
 
 ### Modeling (DM)
 
-Solve the real problem:
+Understand and solve the *real* problem:
 - **DM01** Code MUST solve real world problems and model them with the fewest, most pristine nouns and verbs the target machine understands well, using the fewest resources the expected hardware and usage allow.
 - **DM02** Designs SHOULD follow good relevant prior art, especially in terminology, configuration, interfaces, and behavior where sensible.
 - **DM03** External code and documentation MUST be treated with suspicion; most of it is not very good.
@@ -69,19 +69,22 @@ Model with granular, reusable, composable parts; and compose them:
 Put verbs on appropriate nouns:
 - **DM40** Associated functions SHOULD live on their noun when one presents itself, even when they use no state.
 - **DM41** Verbs SHOULD live on the noun that performs them, such as `authorization.grant` or `Scope.own`, instead of exported free functions; modules MAY keep their helpers unexported behind that noun.
-- **DM42** Instance nouns (or even singleton nouns) SHOULD be preferred over static nouns that act as just "namespaces"; that is, reshaping to allow the logic to live on "instances" SHOULD BE preferred over both static methods and generic free functions (where feasible).
+- **DM42** Instance nouns (or even singleton nouns) SHOULD be preferred over static nouns that act as "namespace bags"; that is, reshaping to allow the logic to live on "instances" SHOULD BE preferred over both static methods and generic free functions.
 - **DM43** Functions that *could* be methods on instances SHOULD be methods on instances: `foo(definition: &Definition) -> bool` becomes `Definition.foo` (this applies to both free functions and static methods); having loads of static methods / free functions that carry a related set of state is a strong smell that we SHOULD introduce proper nouns.
 - **DM44** Method matrices such as `x_for_y` SHOULD be replaced by realigned state and construction flows.
 - **DM45** Functions SHOULD operate on individual "units", with callers looping / mapping, instead of taking entire collections / arrays (wherever feasible).
 - **DM46** "Clean" verbs on nouns SHOULD be preferred over "verb noun" constructions where feasible, or in any case where the target noun is inferrable or plausibly redundant (e.g., `Registry.pull` is better than `Registry.pullRepository`).
 
-Make mutation obvious and minimal:
+Keep state and mutation obvious and minimal:
 - **DM50** Mutating methods MUST make the mutation obvious in name and signature.
 - **DM51** Methods SHOULD return mutated state or take the mutator instead of mutating internally, where performance allows: `resolve_x` returns the resolved value instead of filling a cache and returning nothing.
+- **DM52** The scope, breadth and depth of state and its mutation SHOULD be minimised; prefer solutions (with similar performance) that do not require direct mutation.
 
-Seek symmetry across all scales:
-- **DM60** Designs SHOULD aim for symmetry at every scale (types, functions, files, modules, subsystems) and generalise it and enforce it, even if just informally when no language interface is needed.
-- **DM61** Sum type variants SHOULD be conceptually and lexically symmetric; asymmetric variants often signal a model problem.
+Build and maintain a coherent model (across all scales):
+- **DM60** The system design SHOULD follow a coherent dictionary of concepts - to oversimplify, its nouns and verbs - across all scales (systems, packages, modules, files, types, nouns, verbs, code blocks).
+- **DM61** To maintain model coherence, designs SHOULD aim for symmetry within and across every scale, and generalise it and enforce it with typechecking, lints, or conventions.
+- **DM62** Modeling symmetry SHOULD be reified in all domains like package naming and organisation, folder structure and naming, file naming and layout, type / field / noun / verb names (also see WN)
+- **DM63** Sum type variants SHOULD be conceptually and lexically symmetric; asymmetric variants often signal a model problem.
 
 Lay out code in a consistent order:
 - **DM70** Files SHOULD order constants first, then the most important nouns, then inner nouns, then free functions, then tests.
@@ -92,7 +95,7 @@ Lay out code in a consistent order:
 Make invariants crisp, strong and early:
 - **DI01** Invariants MUST be clear and crisp; unclear invariants are design issues to surface and discuss.
 - **DI02** Invariants SHOULD be strong, since strong invariants force consumers into the right model.
-- **DI03** Requirements and invariants SHOULD be encoded as early as possible: compiler, then linter, then unit tests, then later stages.
+- **DI03** Requirements and invariants SHOULD be enforced as early *and* as upstream as possible: compiler / typechecking, then linter, then unit tests, then scenario / integration tests, only then later stages like telemetry.
 
 Fail loudly and fix at the owner:
 - **DI10** Violated invariants MUST fail loudly, especially invariants from other subsystems, and especially from subsystems we control.
@@ -443,9 +446,9 @@ Rewrite as understanding grows, toward the final shape, always rewrite: generali
 
 Question what exists, keep what is intended:
 - **RS01** Code SHOULD be refactored, cleaned, re-audited and semantically compressed continuously; nothing is final.
-- **RS02** We MUST NOT assume existing code is good because it exists, is in use or is tested.
-- **RS03** Failing tests MAY be wrong instead of the new code.
-- **RS04** Tests and expectations SHOULD NOT change without explicit prior discussion (for substantial behavior changes) or at least reporting later (when in scope and directionally agreed).
+- **RS02** We MUST NOT assume existing code or any other reified state is good simply because it exists, is in use or is tested / has tests.
+- **RS03** Failing tests and other test criteria MAY be wrong instead of the new code.
+- **RS04** Tests and expectations SHOULD NOT change without explicit prior discussion (for substantial behavior changes) or reporting later before committing (when in scope and directionally agreed).
 - **RS05** Stubs that clearly mark an unfinished shape SHOULD NOT be removed when they are meant to be filled in later; ask when unsure.
 
 Earn every part of the final model:
@@ -477,10 +480,11 @@ Surface issues in other systems:
 ### Debugging (RD)
 
 Understand the model, enforce the right model everywhere, correct the model in totality:
-- **RD01** Bugs MUST be treated as "model misalignment", not as a natural phenomenon; correct systems come from clarity, simplicity, strong invariants and clear expectations.
-- **RD02** Issues of any kind MUST be treated as challenges to the model, answered by the model's long term shape rather than by standalone fixes.
-- **RD03** "Fixes" SHOULD NOT be additive or applied en masse; checking invariants is fine, making bad states impossible is better, and simplifying / compressing the model or avoiding the problem alltogether is best.
+- **RD01** Bugs MUST be treated as "model misalignment", not as some natural phenomenon; correct systems come from clarity, simplicity, strong invariants and clear expectations.
+- **RD02** Issues of any kind MUST be treated as challenges to the model, answered by the model's long term shape rather than by standalone "fixes".
+- **RD03** "Fixes" SHOULD NOT be additive or patch-in-place; checking invariants is fine, making bad states impossible is better, and simplifying / compressing the model or avoiding the problem alltogether is best.
 - **RD04** Failures SHOULD act as a "searchlight": study the model they expose, find its gaps, enforce the right invariants, and correct the model in the most general, compressed, subtractive way *in totality* (i.e. in all places where this comes up).
+- **RD05** Every issue, "bug", unexpected behavior (i.e. anything that must be "fixed", that is, corrected) MUST FIRST begin with a proper RCA in the style of "Five Whys" that challenge the model (both reified in code and in the plan, or any prior "rulings"). 
 
 Make debugging simple and keep it fast:
 - **RD10** Failures SHOULD NOT be debugged using bissections or anything that is, in effect, a bissection-like approach because that is way too slow.
@@ -588,7 +592,7 @@ Pick the commit type:
 Write boring, plain commit messages:
 - **SC30** Commit messages MUST be boring like boiled potatoes and dry bread: what changed, as plainly as possible, without a story (I repeat: *zero* storytelling in commits).
 - **SC31** Commit messages MUST NOT mention meta context such as "part 1" or "landed feature X".
-- **SC32** Commit messages SHOULD use simple verbs (e.g., add, remove, rename X -> Y, reshape, move, update X -> Y) and specific code concepts (e.g., Player.move, CharacterController).
+- **SC32** Commit messages SHOULD use simple verbs (e.g., add, remove, rename X -> Y, reshape, move, update X -> Y) and specific code concepts with their relevant path ad noun included (e.g., Player.move, CharacterController, Enum.Option).
 - **SC33** Commit messages SHOULD name code concepts as proper nouns, not files: `add SiteTable, rename Foo -> Bar`.
 - **SC34** Commit messages SHOULD follow the style of the last 50 or so commits when in doubt.
 - **SC35** Commit messages MUST NOT mention non-human authors or contributors: no co-authors and no bylines.
