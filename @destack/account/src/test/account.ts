@@ -3,7 +3,7 @@ import { Bookmark } from "@destack/object/client";
 import type { Environment, HostCapability } from "@destack/environment";
 import { eq, defineDatabase } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { TestDatabase, FixtureWorld } from "@destack/db/test";
+import { TestDatabase, type TestRun } from "@destack/db/test";
 import { Scope, Subject, RequestId } from "@destack/sync";
 import { InstallationId, type Policy, principal, type Relationship } from "@destack/access";
 import {
@@ -65,9 +65,16 @@ import { freshHandle, TestPerson, type TestSignIn } from "./person.ts";
 import { authenticatorCode, Enrollment } from "./authenticator.ts";
 import { sudo } from "../authentication/sudo.ts";
 import { LocalTransport } from "@destack/mail/local";
-import { Simulation, type SimulatedClock } from "@destack/environment/simulation";
+import {
+    Simulation,
+    type SimulatedClock,
+    type SimulationImage,
+} from "@destack/environment/simulation";
 import { Pkce } from "@destack/access/token";
-import { testSimulation } from "@destack/test/world";
+import { testSimulation, testSimulationOptions } from "@destack/test/world";
+import { testImageStore } from "@destack/test/scenario";
+import { testHost } from "@destack/test/host";
+import { join } from "node:path";
 import { ANY_NUMBER } from "./fixture.ts";
 
 /** The universe's origin. */
@@ -84,6 +91,12 @@ const WORLD_START = Date.UTC(2026, 9, 1);
 
 /** The node the universe's calls run as in the fixture's world. */
 const WORLD_NODE = "universe";
+
+/** The mount of a fixture's universe database in its world's images. */
+const DATABASE_MOUNT = "database/universe";
+
+/** The mount of what a fixture's copies share in its world's images. */
+const VALUE_MOUNT = "world";
 
 /** The parent domains of the universe's names. */
 export const DOMAINS: UniverseOrigin["domains"] = {
@@ -288,8 +301,8 @@ type ServeOptions = TestAccountOptions & {
     readonly homes: HomeServer;
 };
 
-/** The rows an account fixture writes, and the world a further write puts on them. */
-export interface AccountFixtureOptions<World extends JsonValue> {
+/** An account fixture: the rows it writes, and the world a further write puts on them. */
+export interface AccountFixture<World extends JsonValue> {
     /** The fixture's name in its run. */
     readonly name: string;
     /** The app every space installs, HOME by default. */
@@ -454,54 +467,59 @@ export class TestAccount implements AsyncDisposable {
         return this.simulation.environment(WORLD_NODE);
     }
 
-    /** Define the fixture world of the account rows, and the world a further write puts on them. */
-    static fixture<World extends JsonValue>(
-        options: AccountFixtureOptions<World>,
-    ): FixtureWorld<AccountFixtureValue<World>, AccountFixtureDatabases> {
-        // write the rows with the fixture's Home and homes
-        const home = options.home ?? HOME;
-        const homes = options.homes ?? "fixture";
-        const world = options.world;
+    /** Read a fixture's image in a run, writing its rows and world the first time. */
+    static async image<World extends JsonValue>(
+        fixture: AccountFixture<World>,
+        run: TestRun,
+    ): Promise<SimulationImage> {
+        return await run.store.image(`world/${fixture.name}`, async (directory) => {
+            // open the universe's database in a fresh world, mounted in its images
+            await using simulation = new Simulation({
+                ...testSimulationOptions(),
+                seed: WORLD_SEED,
+                start: WORLD_START,
+            });
+            const storage = await TestDatabase.open(TestAccount.database, {
+                simulation,
+                mount: DATABASE_MOUNT,
+                environment: simulation.environment(WORLD_NODE),
+                ...(run.dialect === undefined ? {} : { dialect: run.dialect }),
+            });
 
-        return {
-            name: options.name,
-            databases: { universe: TestAccount.database },
-            value: schema.object({
-                keys: AccountKeys.schema,
-                sessions: schema.record(schema.string(), TestSession),
-                home: Home,
-                homes: schema.enum(["fixture", "machine"]),
-                world: world.value,
-            }),
-            seed: WORLD_SEED,
-            start: WORLD_START,
-            build: async ({ databases: { universe: storage }, directory, simulation }) => {
-                // write and serve the fixture's rows, then the world over them
-                const served = {
-                    ...options.serve,
-                    home,
-                    homes,
-                    simulation,
-                };
-                const { keys, sessions } = await TestAccount.#write(storage, served);
-                const accounts = await TestAccount.#over(
-                    storage,
-                    await TestAccount.#serve(storage, keys, served),
-                    keys,
-                    { ...served, sessions },
-                );
-                const value = await world.write(accounts, directory);
-                await accounts.close();
+            // write and serve the fixture's rows, then the world over them
+            const home = fixture.home ?? HOME;
+            const homes = fixture.homes ?? "fixture";
+            const served = { ...fixture.serve, home, homes, simulation };
+            const { keys, sessions } = await TestAccount.#write(storage, served);
+            const accounts = await TestAccount.#over(
+                storage,
+                await TestAccount.#serve(storage, keys, served),
+                keys,
+                { ...served, sessions },
+            );
+            const files = join(directory, "files");
+            await testHost().files.mkdir(files, { recursive: true });
+            const world = await fixture.world.write(accounts, files);
+            await accounts.close();
 
-                return { keys: keys.value(), sessions, home, homes, world: value };
-            },
-        };
+            // image the world once its work settled, with what its copies share
+            const value: AccountFixtureValue<World> = {
+                keys: keys.value(),
+                sessions,
+                home,
+                homes,
+                world,
+            };
+            simulation.mount(VALUE_MOUNT, async () => value);
+            await simulation.idle();
+
+            return await simulation.image(directory);
+        });
     }
 
     /** Write and serve the fixture's rows in a fresh database, as a simulation builds one. */
     static async create(
-        options: TestAccountOptions &
-            Partial<Pick<AccountFixtureOptions<null>, "home" | "homes">> = {},
+        options: TestAccountOptions & Partial<Pick<AccountFixture<null>, "home" | "homes">> = {},
     ): Promise<TestAccount> {
         // write the fixture's rows with the given Home and homes, the defaults when absent
         const simulation = TestAccount.#world();
@@ -529,17 +547,34 @@ export class TestAccount implements AsyncDisposable {
 
     /** Serve a copy of a fixture's rows, with the world its write put on them. */
     static async copy<World extends JsonValue>(
-        fixture: FixtureWorld<AccountFixtureValue<World>, AccountFixtureDatabases>,
+        fixture: AccountFixture<World>,
         options: TestAccountOptions = {},
     ): Promise<{ readonly accounts: TestAccount; readonly world: World }> {
-        // copy the fixture's world
-        const { simulation, databases, value } = await FixtureWorld.copy(fixture);
+        // restore the fixture's world and its universe's database
+        const image = await TestAccount.image(fixture, {
+            store: await testImageStore(),
+            variables: {},
+        });
+        const simulation = testSimulation({ image });
+        const value = schema
+            .object({
+                keys: AccountKeys.schema,
+                sessions: schema.record(schema.string(), TestSession),
+                home: Home,
+                homes: schema.enum(["fixture", "machine"]),
+                world: fixture.world.value,
+            })
+            .parse(simulation.restored(VALUE_MOUNT));
+        const storage = await TestDatabase.open(TestAccount.database, {
+            simulation,
+            mount: DATABASE_MOUNT,
+            environment: simulation.environment(WORLD_NODE),
+        });
 
         // serve it with the keys, Home and homes the fixture's write ended with
         const keys = AccountKeys.of(value.keys);
         const { home, homes, sessions } = value;
         const serving = { ...options, home, homes, simulation };
-        const storage = databases.universe;
         const served = await TestAccount.#serve(storage, keys, serving);
 
         return {
@@ -1500,14 +1535,11 @@ class AccountKeys {
     }
 }
 
-/** The one database an account fixture writes: the universe's. */
-type AccountFixtureDatabases = { readonly universe: typeof TestAccount.database };
-
 /** The keychains' secrets, as an account fixture's value stores them. */
 type AccountKeysValue = schema.Infer<typeof AccountKeys.schema>;
 
 /** The account fixture's rows with the default Home and the fixture's homes, which tests copy. */
-export const ACCOUNT_FIXTURE = TestAccount.fixture({
+export const ACCOUNT_FIXTURE: AccountFixture<null> = {
     name: "account",
     world: { value: schema.null(), write: async () => null },
-});
+};
