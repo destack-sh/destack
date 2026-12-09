@@ -42,7 +42,6 @@
         "@destack/environment": "workspace:*",
         "@destack/forge": "workspace:*",
         "@destack/message": "workspace:*",
-        "@destack/observability": "workspace:*",
         "@destack/registry": "workspace:*",
         "@destack/resource": "workspace:*"
     },
@@ -59,7 +58,7 @@
         "@destack/message": {
             "optional": true
         },
-        "@destack/observability": {
+        "@destack/forge": {
             "optional": true
         },
         "@destack/registry": {
@@ -76,7 +75,6 @@
         "@destack/forge": "workspace:*",
         "@destack/machine": "workspace:*",
         "@destack/message": "workspace:*",
-        "@destack/observability": "workspace:*",
         "@destack/registry": "workspace:*",
         "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
