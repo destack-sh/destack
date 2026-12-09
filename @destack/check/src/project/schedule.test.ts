@@ -28,7 +28,7 @@ test("schedule passed packages alone", async () => {
         testHost(),
     );
     const { TestPlan } = await import("@destack/test/plan");
-    const planned = await TestPlan.of(project.directory, testHost().files);
+    const planned = await TestPlan.of(project.directory, testHost().files, "dom");
     const durations = new Map(project.files(planned, {}).map((file) => [file, 100]));
     const scratch = await testHost().files.makeTemporaryDirectory("schedule-");
     onTestFinished(() => testHost().files.remove(scratch, { recursive: true }));

@@ -172,7 +172,12 @@ export class Project {
     async test(options: TestOptions = {}): Promise<number> {
         // plan the tests with the test kit and Vitest
         const { TestPlan } = await import("@destack/test/plan");
-        const planned = await TestPlan.of(this.directory, this.environment.files);
+        const view = TestPlan.view({
+            isOpen: options.mode === "open",
+            isMatrix: (options.matrix ?? []).length > 0,
+            observe: options.observe ?? [],
+        });
+        const planned = await TestPlan.of(this.directory, this.environment.files, view);
         const hasNode = planned.targets.some((target) => target.kind === "node");
 
         // run listings, updates, benches, filtered, observed and matrix runs and lone packages as asked

@@ -76,7 +76,7 @@ export class Schedule {
         const read = await eachLimited(packages, PACKAGE_CONCURRENCY, async (name) => {
             // list the files not yet passed over the package's inputs
             const project = await Project.open(join(root, name), environment);
-            const planned = await TestPlan.of(project.directory, environment.files);
+            const planned = await TestPlan.of(project.directory, environment.files, "dom");
             const inputs = await project.inputs({});
             const passed = await store.passed(project.directory, name, inputs);
             const missing = project.files(planned, {}).filter((file) => !passed.has(file));
