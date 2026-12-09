@@ -16,12 +16,13 @@ import {
     type Table,
     type Change,
 } from "@destack/db";
-import type {
-    Cursor,
-    DatabaseConnection,
-    Controller,
-    Following,
-    Snapshot,
+import {
+    type Cursor,
+    type DatabaseConnection,
+    type Controller,
+    type Following,
+    ReadSet,
+    type Snapshot,
 } from "@destack/db/database";
 import { canonicalize, Digest, schema, present } from "@destack/schema";
 import { ObjectQueryInput } from "../replica/replica.ts";
@@ -58,6 +59,8 @@ export class ObjectSink {
     #listed: number | undefined;
     /** The store's catalog version the requests were listed at. */
     #listedVersion = "";
+    /** What the last listing read, which a change must touch to list the requests again. */
+    #listedReads = new ReadSet();
 
     /** Follow the replicas a store's subscriber asks for into its database. */
     constructor(store: ObjectStore) {
@@ -365,7 +368,7 @@ export class ObjectSink {
             );
     }
 
-    /** List the requested replicas, reusing untouched keys, and write the changed requests. */
+    /** List the requested replicas again once a change touches what they read, and move past it. */
     async #request(subscriber: Subscriber): Promise<void> {
         // read the changes since the last listing, listing every key afresh at the first or once the log dropped them
         const { database, version } = this.store;
@@ -373,8 +376,67 @@ export class ObjectSink {
         const position = await database.log.position();
         const changes = await this.#changes(position.sequence, version);
 
+        // list again when a change touches what the last listing read
+        const reads = this.#listedReads;
+        const touched = changes?.filter((change) => reads.touches(change));
+        const isUntouched = touched?.length === 0 && evictions === this.#listedEvictions;
+        if (!isUntouched) {
+            const tables = touched?.map((change) => change.table[TABLE].sqlName) ?? [];
+            const attributes = {
+                "destack.replica.reason": this.#reason(version, touched),
+                "destack.replica.touched": [...new Set(tables)],
+            };
+            this.#listedReads = await database.state.scope.span(
+                "destack.replica.request.list",
+                attributes,
+                () => this.#list(subscriber, changes),
+            );
+        }
+
+        // move past the changes
+        this.#listed = position.sequence;
+        this.#listedVersion = version;
+        this.#listedEvictions = evictions;
+        await database.log.advance(
+            { name: SUBSCRIPTIONS_CURSOR, tables: this.#replicaWatches() },
+            position.sequence,
+            this.store.clock.now(),
+        );
+    }
+
+    /** Tell why the requests list again: first, for a new catalog, unread or touched changes. */
+    #reason(
+        version: string,
+        touched: readonly Change[] | undefined,
+    ): "first" | "catalog" | "unread" | "touched" | "evicted" {
+        // list at the first listing
+        if (this.#listed === undefined) {
+            return "first";
+        }
+        // list for another catalog
+        else if (version !== this.#listedVersion) {
+            return "catalog";
+        }
+        // list once the log lacks the changes, such as an unlogged table's
+        else if (touched === undefined) {
+            return "unread";
+        }
+        // list for the changes touching the last listing's reads
+        else if (touched.length > 0) {
+            return "touched";
+        }
+        // list after an eviction
+        else {
+            return "evicted";
+        }
+    }
+
+    /** List the requested replicas, reusing untouched keys, and write the changed requests. */
+    async #list(subscriber: Subscriber, changes: readonly Change[] | undefined): Promise<ReadSet> {
         // list the requests, a primary following nothing at its own scope, whose rows it writes here
-        const view = database.snapshot();
+        const { database } = this.store;
+        const reads = new ReadSet();
+        const view = database.snapshot().recording(reads);
         const { scope } = this.store;
         const chain = (await this.store.chain(view))?.kind;
         const isPrimary = chain === "home" || chain === "pending";
@@ -428,14 +490,8 @@ export class ObjectSink {
                 }
             });
         }
-        this.#listed = position.sequence;
-        this.#listedVersion = version;
-        this.#listedEvictions = evictions;
-        await database.log.advance(
-            { name: SUBSCRIPTIONS_CURSOR, tables: this.#replicaWatches() },
-            position.sequence,
-            this.store.clock.now(),
-        );
+
+        return reads;
     }
 
     /** Read the watched changes since the last listing up to a sequence, absent to list afresh. */

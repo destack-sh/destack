@@ -1,8 +1,9 @@
 import { ReplicaSet, RequestId, Scope } from "@destack/sync";
 import type { Environment } from "@destack/environment";
 import { testSimulation, followReplicas, serversOf, testEvents } from "../test/index.ts";
+import { Recording } from "@destack/test/scenario";
 import { testCallKey } from "../test/context.ts";
-import { TestDatabase } from "@destack/db/test";
+import { reconciliation, TestDatabase } from "@destack/db/test";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { AccessContext, Caller, none, principal, relation } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
@@ -17,6 +18,9 @@ import { argument, plural, t } from "@destack/locale";
 import { users } from "../../tests/fixture/user.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { note } from "../test/note.ts";
+
+/** Another person of the universe, who joined the space. */
+const bobId = schema.identifier("person").parse("person-01996ab0-0000-7000-8000-000000000044");
 
 /** A person of the universe, who joined the space. */
 const adaId = schema.identifier("person").parse("person-01996ab0-0000-7000-8000-000000000042");
@@ -253,6 +257,55 @@ test("answer at the rows' home", async () => {
         unchanged: "Ada",
         renamed: "Ada L.",
         home: "Ada L.",
+    });
+});
+
+test("skip listing the requests for changes the last listing did not read", async () => {
+    // run in a world of its own, following ada at home
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const start = await Recording.read(simulation.telemetry);
+    const { store, database } = await serveHome(world);
+    const subscriber = present(store.subscriber, "the store's subscriber");
+    const access = new TestAccess(database, world);
+    const bob = person.reference(Scope.universe.id, bobId);
+
+    // read why the requests listed since a reading
+    const reasons = async (before: Recording) => {
+        const { spans } = (await Recording.read(simulation.telemetry)).since(before);
+
+        return spans
+            .filter((span) => span.name === "destack.replica.request.list")
+            .map((span) => span.attributes["destack.replica.reason"]);
+    };
+    const request = async () => {
+        const before = await Recording.read(simulation.telemetry);
+        await store.sink.cursor(subscriber).take(reconciliation());
+
+        return await reasons(before);
+    };
+    const first = await reasons(start);
+
+    // request without changes, after bob joins, then after ada's replicated row changes
+    const unchanged = await request();
+    await access.replicateScope(bob, person.policy);
+    await access.replicateRelationship(bob, "joined", space);
+    const elsewhere = await request();
+    await database.transaction((transaction) =>
+        transaction
+            .update(person.table)
+            .set({ name: "Ada L." })
+            .where(eq(person.table.id, adaId))
+            .execute(),
+    );
+    const renamed = await request();
+
+    // list at the first request alone, as no later change touches what the listing read
+    expect({ first, unchanged, elsewhere, renamed }).toEqual({
+        first: ["first"],
+        unchanged: [],
+        elsewhere: [],
+        renamed: [],
     });
 });
 
