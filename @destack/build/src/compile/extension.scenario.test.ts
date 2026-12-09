@@ -210,6 +210,7 @@ test("apply dependency extensions", async () => {
         await readPackageJson(directory, files),
         await BuildTree.read({}, files),
         new Resolver(files, { source: import.meta.destack.package.version }),
+        new Map(),
     );
     await using store = await LocalBuildStore.temporary(environment);
     await using compiler = await Compiler.start(directory, {
@@ -261,6 +262,7 @@ test("skip development extensions", async () => {
                 await readPackageJson(directory, files),
                 await BuildTree.read({}, files),
                 new Resolver(files, { source: import.meta.destack.package.version }),
+                new Map(),
             )
         ).map((entry) => entry.directory);
     // build without the development dependency's extension
@@ -347,6 +349,7 @@ test("load listed extensions", async () => {
             await readPackageJson(directory, files),
             await BuildTree.read({}, files),
             new Resolver(files, { source: import.meta.destack.package.version }),
+            new Map(),
         );
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());

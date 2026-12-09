@@ -3,6 +3,7 @@ import { Program } from "@destack/package/bun";
 import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
 import { expect, refusal, test } from "@destack/test";
+import { PackageJson } from "@destack/package";
 import { Project, readPackageJson } from "./source.ts";
 
 /** Write a package whose destack.json overrides the runtimes of some exports. */
@@ -74,8 +75,8 @@ test("expand pattern exports", async () => {
     expect(Object.keys(source.exports).toSorted()).toEqual([".", "./icons/a", "./icons/nested/b"]);
 });
 
-test("require imported engine packages and refuse listed ones", async () => {
-    // write an app on the engine importing two engine packages, one dynamically, and one npm package
+test("make the engine's packages available and refuse listed ones", async () => {
+    // write an app on the engine
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
     const directory = await writePackage([], files);
@@ -86,17 +87,8 @@ test("require imported engine packages and refuse listed ones", async () => {
         engines: { destack: ">=2026.12.0" },
     };
     await files.writeTextFile(join(directory, "package.json"), JSON.stringify(onEngine));
-    await files.mkdir(join(directory, "src"), { recursive: true });
-    await files.writeTextFile(
-        join(directory, "src", "index.ts"),
-        'import { Button } from "@destack/ui";\nimport pad from "left-pad";\nexport const view = () => import("@destack/view");\nexport { Button, pad };\n',
-    );
-    const engine = new Map(
-        ["@destack/ui", "@destack/view", "@destack/object"].map((name) => [
-            name,
-            `/engine/${name}`,
-        ]),
-    );
+    const names = ["@destack/ui", "@destack/view", "@destack/object"];
+    const engine = new Map(names.map((name) => [name, `/engine/${name}`]));
     const read = await readPackageJson(directory, files, {}, engine);
     const unread = await refusal(readPackageJson(directory, files));
 
@@ -104,23 +96,27 @@ test("require imported engine packages and refuse listed ones", async () => {
     const listed = { ...onEngine, dependencies: { "@destack/ui": "2026.9.0" } };
     await files.writeTextFile(join(directory, "package.json"), JSON.stringify(listed));
 
-    // expect the imported engine packages at the engine's range, a read without the engine refused,
+    // expect the engine's packages required beside no dependency, a read without the engine refused,
     //  and the listed one refused
     expect({
+        engines: read.engines,
         dependencies: read.dependencies,
+        required: PackageJson.runtimeDependencies(read, engine),
         unread,
         refused: await refusal(readPackageJson(directory, files, {}, engine)),
     }).toEqual({
-        dependencies: { "@destack/ui": ">=2026.12.0", "@destack/view": ">=2026.12.0" },
+        engines: { destack: ">=2026.12.0" },
+        dependencies: {},
+        required: ["@destack/ui", "@destack/view", "@destack/object"],
         unread: [
             "BAD_REQUEST",
             "DEPENDENCY_INVALID",
-            `'${join(directory, "package.json")}' is invalid: declares engines.destack, read without an engine`,
+            "package '@example/source' is invalid: declares engines.destack, read without an engine",
         ],
         refused: [
             "BAD_REQUEST",
             "DEPENDENCY_INVALID",
-            `'${join(directory, "package.json")}' is invalid: lists engine package '@destack/ui', which the engine provides`,
+            "package '@example/source' is invalid: lists engine package '@destack/ui', which the engine provides",
         ],
     });
 });

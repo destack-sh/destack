@@ -771,7 +771,8 @@ export class Workspace {
             );
         }
         walk.visiting.add(from);
-        const packageJson = await readPackageJson(from, walk.files, {}, walk.resolver.packages);
+        const engine = walk.resolver.packages;
+        const packageJson = await readPackageJson(from, walk.files, {}, engine);
         const name = packageJson.package.name;
 
         // sort each dependency into members, releases and npm packages
@@ -780,19 +781,21 @@ export class Workspace {
         const releases: PackageVersion[] = [];
         const npm = new Map<string, string>();
         for (const dependency of new Set([
-            ...PackageJson.runtimeDependencies(packageJson),
+            ...PackageJson.runtimeDependencies(packageJson, engine),
             ...listed,
         ])) {
             // find the dependency's directory
             const installed = await walk.resolver.directory(dependency, from);
             const resolved =
                 installed === undefined ? undefined : await walk.files.realPath(installed);
+            // take a package the engine alone provides as optional, as host builtins provide it
+            const isEngineOnly = engine.has(dependency);
             const isOptional =
-                !listed.includes(dependency) && PackageJson.isOptional(packageJson, dependency);
+                !listed.includes(dependency) &&
+                (isEngineOnly || PackageJson.isOptional(packageJson, dependency));
             const isDestack =
                 resolved !== undefined && (await walk.files.exists(join(resolved, "destack.json")));
-            const isEngine =
-                installed !== undefined && walk.resolver.packages.get(dependency) === installed;
+            const isEngine = installed !== undefined && engine.get(dependency) === installed;
             const isMember =
                 resolved !== undefined &&
                 (walk.directories.has(resolved) || isEngine) &&
@@ -808,10 +811,9 @@ export class Workspace {
             else if (resolved !== undefined && isMember && isDestack) {
                 requires.push((await Workspace.#visit(resolved, walk)).name);
             }
-            // take a Destack package from outside the workspace as a release
-            else if (resolved !== undefined && !isMember && isDestack) {
-                const { packages } = walk.resolver;
-                releases.push((await readPackageJson(resolved, walk.files, {}, packages)).package);
+            // take a required Destack package from outside the workspace as a release
+            else if (resolved !== undefined && !isMember && isDestack && !isOptional) {
+                releases.push((await readPackageJson(resolved, walk.files, {}, engine)).package);
             }
             // take an npm package from outside the workspace
             else if (resolved !== undefined && !isMember && !isDestack) {
@@ -928,7 +930,7 @@ export class WorkspacePackage {
 
         // refuse a host builtin outside a member's range or tag
         for (const member of this.members) {
-            const ranges = PackageJson.ranges(member.packageJson);
+            const ranges = PackageJson.ranges(member.packageJson, this.workspace.resolver.packages);
             for (const release of member.releases) {
                 const version = versions.get(release.name);
                 const range = ranges[release.name] ?? "*";
@@ -1496,7 +1498,8 @@ export class WorkspacePackage {
         const versions = asked === undefined ? {} : { [member.name]: asked };
         const { files } = this.#store.environment;
         const { packages } = this.workspace.resolver;
-        const { version } = (await readPackageJson(member.directory, files, versions, packages))
+        const engine = packages;
+        const { version } = (await readPackageJson(member.directory, files, versions, engine))
             .package;
 
         // record the toolchain's version when the closure builds it, else the running one's

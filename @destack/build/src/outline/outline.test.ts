@@ -8,6 +8,9 @@ import { Outliner } from "./outline.ts";
 /** The package the outlined modules belong to. */
 const PACKAGE = PackageId.parse("package-00000000-0000-7000-8000-00000000b001");
 
+/** The built engine package the outlined module imports. */
+const VIEW = PackageId.parse("package-00000000-0000-7000-8000-00000000b002");
+
 /** A module declaring a value and a type under one name, overloads, and accessors. */
 const NOTE = `/** A note. */
 export const Note = { title: "" };
@@ -82,7 +85,7 @@ async function outlined(files: FileSystem, environment: ConstructorParameters<ty
         await files.writeTextFile(join(directory, path), text);
     }
 
-    return { directory, outliner: new Outliner(environment, new Map(), new Map()) };
+    return { directory, outliner: new Outliner(environment, new Map()) };
 }
 
 /** Name a symbol of the package by its module, name and member. */
@@ -180,6 +183,48 @@ test("resolve re-exports", async () => {
             "export 'missing' of 'src/broken.ts' is invalid: missing declaration",
         ],
     });
+});
+
+test("resolve a built package's subpath", async () => {
+    // link a build of an engine package exporting its source as types, and a module re-exporting it
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const { directory } = await outlined(files, environment);
+    const build = join(directory, "node_modules/@example/view");
+    const view = {
+        name: "@example/view",
+        exports: {
+            "./scenario": {
+                types: "./src/scenario/index.ts",
+                browser: "./output/browser/src/scenario/index.js",
+            },
+        },
+    };
+    const written: Record<string, string> = {
+        [join(build, "package.json")]: JSON.stringify(view),
+        [join(build, "destack.json")]: JSON.stringify({ id: VIEW }),
+        [join(build, "src/scenario/index.ts")]: `export * from "./interaction.ts";\n`,
+        [join(build, "src/scenario/interaction.ts")]: `export const viewInteraction = {};\n`,
+        [join(directory, "src/scene.ts")]:
+            `export { viewInteraction } from "@example/view/scenario";\n`,
+    };
+    for (const [path, text] of Object.entries(written)) {
+        await files.mkdir(dirname(path), { recursive: true });
+        await files.writeTextFile(path, text);
+    }
+    const outliner = new Outliner(environment, new Map());
+    const outline = await outliner.outline(join(directory, "src/scene.ts"));
+
+    // export the build's original symbol
+    const symbol = graph.Moniker.of({
+        packageId: VIEW,
+        module: "src/scenario/interaction.ts",
+        name: "viewInteraction",
+    });
+    expect(outline.exports.map((each) => [each.name, each.symbol])).toEqual([
+        ["viewInteraction", symbol],
+    ]);
 });
 
 test("read tests through imports", async () => {

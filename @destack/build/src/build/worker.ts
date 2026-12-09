@@ -311,7 +311,7 @@ export class CompilerWorker {
         });
     }
 
-    /** Outline a package's modules, and read its scenarios with evaluated names. */
+    /** Outline a package's modules, engine packages from source, and read its scenarios. */
     async #definitions(
         project: Project,
         transformer: ModuleTransformer,
@@ -320,7 +320,7 @@ export class CompilerWorker {
         readonly scenarios: readonly ScenarioDeclaration[];
     }> {
         // outline each of its modules from their syntax
-        const outliner = new Outliner(this.environment, this.#modules, project.resolver.packages);
+        const outliner = new Outliner(this.environment, this.#modules);
         const files = await Project.files(project.directory, this.environment);
         const outlines = [];
         for (const file of files) {
@@ -383,6 +383,7 @@ export class CompilerWorker {
             packageJson,
             tree,
             this.#treeResolver(options),
+            engine,
         );
         const own = CompilerWorker.#own(packageJson, declarations);
 
@@ -489,6 +490,7 @@ export class CompilerWorker {
             opened.packageJson,
             compiled.outputs,
             opened.primary.tree,
+            opened.primary.engine,
         );
         const described = DeclarationGraph.describe(
             source,
@@ -749,6 +751,7 @@ export class CompilerWorker {
             packageJson,
             tree,
             this.#treeResolver(options),
+            engine,
         );
         const extensions = loaded.map((entry) => entry.extension);
         const own = CompilerWorker.#own(packageJson, declarations);
@@ -935,11 +938,12 @@ export class CompilerWorker {
         return { outputs, sourceMaps };
     }
 
-    /** List the packages a build requires. */
+    /** List the packages a build requires: the imported ones, and the listed ones it builds on. */
     static #requires(
         packageJson: PackageJson,
         outputs: ReadonlyMap<string, Pick<OutputBuild, "destack" | "npm">>,
         tree: BuildTree,
+        engine: ReadonlyMap<string, string>,
     ): Record<string, string> {
         // take the imports of every output but the prerender one, which never ships
         const imported = new Set(
@@ -948,12 +952,14 @@ export class CompilerWorker {
             ),
         );
 
-        // keep the imported and declared Destack packages
+        // keep the imported packages, and the listed Destack ones the tree builds on
         return Object.fromEntries(
-            Object.entries(PackageJson.ranges(packageJson)).filter(
+            Object.entries(PackageJson.ranges(packageJson, engine)).filter(
                 ([name]) =>
                     imported.has(name) ||
-                    (tree.ids.has(name) && !PackageJson.isOptional(packageJson, name)),
+                    (tree.ids.has(name) &&
+                        !engine.has(name) &&
+                        !PackageJson.isOptional(packageJson, name)),
             ),
         );
     }

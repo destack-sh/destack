@@ -39,6 +39,7 @@ export async function loadExtensions(
     packageJson: PackageJson,
     tree: BuildTree,
     resolver: Resolver,
+    engine: ReadonlyMap<string, string>,
 ): Promise<LoadedExtension[]> {
     // take the package itself, then its listed extensions and its runtime dependency closure
     const { files } = resolver;
@@ -47,7 +48,7 @@ export async function loadExtensions(
     const packages = new Map<string, { directory: string; definition: PackageDefinition }>([
         [root, { directory, definition: packageJson.definition }],
     ]);
-    const required = PackageJson.runtimeDependencies(packageJson);
+    const required = PackageJson.runtimeDependencies(packageJson, engine);
     const pending = [...new Set([...required, ...listed])].map((name) => ({
         name,
         dependent: packageJson,
@@ -79,7 +80,7 @@ export async function loadExtensions(
         else if (await files.exists(join(installed, "destack.json"))) {
             const read = await readPackageJson(installed, files);
             packages.set(name, { directory: installed, definition: read.definition });
-            const next = isRequired ? PackageJson.runtimeDependencies(read) : [];
+            const next = isRequired ? PackageJson.runtimeDependencies(read, engine) : [];
             pending.push(
                 ...next.map((each) => ({
                     name: each,
@@ -127,9 +128,10 @@ export async function loadTransforms(
 ): Promise<PluginOption[]> {
     // develop from the sources, where no dependency's build is materialized
     const { files } = context.environment;
-    const packageJson = await readPackageJson(context.directory, files, {}, resolver.packages);
+    const engine = resolver.packages;
+    const packageJson = await readPackageJson(context.directory, files, {}, engine);
     const tree = await BuildTree.read({}, files);
-    const loaded = await loadExtensions(context.directory, packageJson, tree, resolver);
+    const loaded = await loadExtensions(context.directory, packageJson, tree, resolver, engine);
 
     return transformPlugins(
         loaded.map((entry) => entry.extension),

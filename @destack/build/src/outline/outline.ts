@@ -167,10 +167,16 @@ interface Comment {
 interface Names {
     /** The local name each import binds, to its module and imported name, `*` for a namespace. */
     readonly imports: Map<string, { readonly file: string; readonly name: string }>;
+    /** The local name each unresolved import binds, to its specifier. */
+    readonly unresolved: Map<string, string>;
     /** The local name each `import A = B.C` binds, to the name it stands for by its parts. */
     readonly aliases: Map<string, string[]>;
-    /** Each specifier with the file it resolves to. */
-    readonly specifiers: { readonly specifier: string; readonly file?: string }[];
+    /** Each specifier with the file it resolves to, else why it does not resolve. */
+    readonly specifiers: {
+        readonly specifier: string;
+        readonly file?: string;
+        readonly error?: string;
+    }[];
     /** The top-level declarations by name, in source order. */
     readonly declarations: Map<string, Binding[]>;
     /** The exports. */
@@ -234,18 +240,11 @@ export class Outliner {
     readonly #acyclic = new Set<string>();
     /** The package each directory belongs to: its root and its moniker prefix. */
     readonly #packages = new Map<string, Promise<{ readonly root: string; readonly id: string }>>();
-    /** The directories of the engine's packages by name, which every importer resolves to. */
-    readonly #engine: ReadonlyMap<string, string>;
 
     /** Outline modules from files, reusing and adding to the modules earlier outliners kept. */
-    constructor(
-        environment: Environment<"files">,
-        kept: Map<string, OutlineModule>,
-        engine: ReadonlyMap<string, string>,
-    ) {
+    constructor(environment: Environment<"files">, kept: Map<string, OutlineModule>) {
         this.#environment = environment;
         this.#kept = kept;
-        this.#engine = engine;
     }
 
     /** List a package's own script modules its entries import, directly or through each other. */
@@ -333,7 +332,7 @@ export class Outliner {
 
         // read its tests, and outside test modules, whose runners import their own, its examples and scenarios
         const tests = collectTests(source.program, path);
-        const resolve = (name: readonly string[]) => this.#resolve(module, name);
+        const resolve = (name: readonly string[]) => this.#resolveDefined(module, name);
         const definitions =
             tests.length > 0 ? [] : collectDefinitions(source.program, path, local, resolve);
 
@@ -383,6 +382,27 @@ export class Outliner {
         return namespace !== undefined && member !== undefined
             ? await this.#original(namespace, member, visiting)
             : await this.#original(imported.file, imported.name, visiting);
+    }
+
+    /** Resolve a name a definition requires, refusing an import of an unresolved package. */
+    async #resolveDefined(
+        module: OutlineModule,
+        name: readonly string[],
+    ): Promise<graph.Moniker | undefined> {
+        // refuse a name of an unresolved import, else resolve it
+        const [head] = name;
+        const unresolved = head === undefined ? undefined : module.unresolved.get(head);
+        if (unresolved !== undefined) {
+            const file = graph.Moniker.module(module.moniker);
+            const found = module.specifiers.find((each) => each.specifier === unresolved);
+            const reason = found?.error ?? "unresolved";
+            throw BuildError.of(
+                "INSPECTION_INVALID",
+                `import '${unresolved}' of '${file}' is invalid: '${reason}'`,
+            );
+        }
+
+        return await this.#resolve(module, name);
     }
 
     /** Follow one export of a module to its original symbol, absent past a cycle or for none. */
@@ -665,20 +685,21 @@ export class Outliner {
         // read the names of each statement, resolving each specifier
         const names: Names = {
             imports: new Map(),
+            unresolved: new Map(),
             aliases: new Map(),
             specifiers: [],
             declarations: new Map(),
             exports: [],
         };
         const resolve = (specifier: string) => {
-            // resolve an engine package's import from the package itself, as it imports itself
-            const isBare = DependencyName.isBare(specifier);
-            const root = isBare ? this.#engine.get(DependencyName.of(specifier)) : undefined;
-            const from = root === undefined ? file : join(root, "package.json");
-            const resolved = this.#resolver.resolveFileSync(from, specifier).path;
+            // resolve the specifier from the module, noting why one does not resolve
+            const found = this.#resolver.resolveFileSync(file, specifier);
+            const resolved = found.path;
             names.specifiers.push({
                 specifier,
-                ...(resolved === undefined ? {} : { file: resolved }),
+                ...(resolved === undefined
+                    ? { error: found.error ?? "unresolved" }
+                    : { file: resolved }),
             });
 
             return resolved;
@@ -786,8 +807,12 @@ function readStatement(
                     : specifier.type === "ImportDefaultSpecifier"
                       ? "default"
                       : moduleName(specifier.imported);
+            // bind a resolved import, else note a package's specifier
+            const source = statement.source.value;
             if (target !== undefined) {
                 names.imports.set(specifier.local.name, { file: target, name });
+            } else if (DependencyName.isBare(source)) {
+                names.unresolved.set(specifier.local.name, source);
             }
         }
     }

@@ -69,7 +69,7 @@ export async function readDependencies(
     const declaration = DependencyManifest.parse(
         JSON.parse(await files.readTextFile(join(directory, "package.json"))),
     );
-    const names = new Set(PackageJson.runtimeDependencies(declaration));
+    const names = new Set(PackageJson.runtimeDependencies(declaration, new Map()));
     if (names.size === 0) {
         return {};
     }

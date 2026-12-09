@@ -415,7 +415,7 @@ async function installedDirectories(project: Project): Promise<string[]> {
     // find each runtime dependency without a build in the nearest node_modules above the project
     const { files } = project.environment;
     const directories: string[] = [];
-    for (const name of PackageJson.runtimeDependencies(project.packageJson)) {
+    for (const name of PackageJson.runtimeDependencies(project.packageJson, project.engine)) {
         if (project.tree.directories[name] !== undefined) {
             continue;
         }
@@ -598,6 +598,7 @@ async function entryOptions(
         project.packageJson,
         project.tree,
         project.resolver,
+        project.engine,
     );
     const transforms = transformPlugins(
         loaded.map((each) => each.extension),

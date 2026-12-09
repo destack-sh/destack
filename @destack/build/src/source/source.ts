@@ -3,37 +3,15 @@ import type { Program } from "@destack/package/bun";
 import type { Environment, FileSystem } from "@destack/environment";
 import { runtimeConditions, TYPESCRIPT_CONFIGURATION } from "@destack/package/build";
 import { PackageError } from "@destack/package/error";
-import {
-    DependencyName,
-    PackageDefinition,
-    PackageJson,
-    type PackageExport,
-    TEST_EXPORT,
-} from "@destack/package";
+import { PackageDefinition, PackageJson, type PackageExport, TEST_EXPORT } from "@destack/package";
 import { type JsonObject, type JsonValue, present, schema, type Version } from "@destack/schema";
 import { PackagePath } from "@destack/package/file";
 import { type Runtime } from "@destack/package/runtime";
 import { Resolver } from "@destack/package/resolver";
 import { BuildTree } from "../dependency/tree.ts";
-import { BuildError } from "../error/index.ts";
-import { type ESTree, parseSync, Visitor } from "rolldown/utils";
 
 /** The directories of a package that hold its modules and tests. */
 const MODULE_DIRECTORIES = ["src", "test", "tests"];
-
-/** The directories of a package without sources of its own: its installs and outputs. */
-const LEFT_DIRECTORIES = new Set(["node_modules", "output"]);
-
-/** The package.json fields that list dependencies, as npm reads them. */
-const DEPENDENCY_FIELDS = [
-    "dependencies",
-    "devDependencies",
-    "peerDependencies",
-    "optionalDependencies",
-];
-
-/** The dependencies a package.json field lists, by name. */
-const Listed = schema.record(schema.string(), schema.string()).default({});
 
 /** The module extensions a package's own sources use. */
 const SOURCE_EXTENSION = /\.(?:[cm]?ts|tsx)$/u;
@@ -63,6 +41,8 @@ export interface Project {
     tree: BuildTree;
     /** The resolver finding the tree's builds, else installs. */
     resolver: Resolver;
+    /** The directories of the engine's packages by name, which a package on the engine imports. */
+    engine: ReadonlyMap<string, string>;
     /** The engine's shared compiler configuration, which the build compiles modules with. */
     configuration: string;
     /** The files the build reads and the processes its transforms run. */
@@ -104,6 +84,7 @@ export const Project = {
     ): Promise<Project> {
         // read the package.json and destack.json and select the runtime's exports
         const { files } = environment;
+        const engine = new Map(Object.entries(options.engine));
         const definition = await readPackageSource(
             options.directory,
             options.runtime,
@@ -111,7 +92,7 @@ export const Project = {
             options.versions ?? {},
             files,
             options.isPrerender ?? false,
-            new Map(Object.entries(options.engine)),
+            engine,
         );
         // read the dependencies' builds and list the root modules
         const tree = await BuildTree.read(options.tree, files, options.members ?? []);
@@ -128,13 +109,22 @@ export const Project = {
             packages: new Map(Object.entries(options.tree)),
             versions: options.versions ?? {},
         });
-        const engine = options.engine[TYPESCRIPT_CONFIGURATION.package];
+        const typescript = options.engine[TYPESCRIPT_CONFIGURATION.package];
         const configuration = join(
-            present(engine, `the engine's '${TYPESCRIPT_CONFIGURATION.package}'`),
+            present(typescript, `the engine's '${TYPESCRIPT_CONFIGURATION.package}'`),
             TYPESCRIPT_CONFIGURATION.file,
         );
 
-        return { ...definition, entries, tree, resolver, configuration, environment, program };
+        return {
+            ...definition,
+            entries,
+            tree,
+            resolver,
+            engine,
+            configuration,
+            environment,
+            program,
+        };
     },
 
     /** List a package's own modules, leaving out declarations, dependencies and nested packages. */
@@ -182,7 +172,10 @@ async function readPackageSource(
     isPrerender: boolean,
     engine: ReadonlyMap<string, string>,
 ): Promise<
-    Omit<Project, "entries" | "configuration" | "tree" | "resolver" | "environment" | "program">
+    Omit<
+        Project,
+        "entries" | "configuration" | "tree" | "resolver" | "engine" | "environment" | "program"
+    >
 > {
     // read the package.json and destack.json
     directory = await files.realPath(directory);
@@ -340,10 +333,8 @@ export async function readPackageJson(
         definition: configuration,
         ...(metadata["exports"] === undefined ? {} : { exports: metadata["exports"] }),
         bin: field(metadata, "bin"),
-        dependencies: {
-            ...Listed.parse(metadata["dependencies"]),
-            ...(await engineImports(directory, metadata, engine, files)),
-        },
+        dependencies: field(metadata, "dependencies"),
+        engines: field(metadata, "engines"),
         peerDependencies: field(metadata, "peerDependencies"),
         peerDependenciesMeta: field(metadata, "peerDependenciesMeta"),
         optionalDependencies: field(metadata, "optionalDependencies"),
@@ -353,6 +344,8 @@ export async function readPackageJson(
             ? {}
             : { publishConfig: metadata["publishConfig"] }),
     });
+    // refuse a package on the engine read without one, or listing one of its packages
+    PackageJson.requireEngine(packageJson, engine);
     const definition = packageJson.definition;
 
     // require each export's settings to refer to an export of package.json
@@ -385,98 +378,6 @@ export async function readPackageJson(
     }
 
     return packageJson;
-}
-
-/** Read the engine's packages an app on the Destack engine imports, at the engine's range. */
-async function engineImports(
-    directory: string,
-    metadata: JsonObject,
-    engine: ReadonlyMap<string, string>,
-    files: FileSystem,
-): Promise<Record<string, string>> {
-    // take none for a package off the engine, and refuse one on the engine read without an engine
-    const engines = schema
-        .looseObject({ destack: schema.string().exactOptional() })
-        .default({})
-        .parse(metadata["engines"]);
-    const range = engines.destack;
-    if (range === undefined) {
-        return {};
-    } else if (engine.size === 0) {
-        throw PackageError.of(
-            "DEPENDENCY_INVALID",
-            `'${join(directory, "package.json")}' is invalid: declares engines.destack, read without an engine`,
-        );
-    }
-
-    // refuse an engine package listed as a dependency, as the engine provides it
-    const listed = DEPENDENCY_FIELDS.flatMap((each) => Object.keys(Listed.parse(metadata[each])));
-    for (const name of listed) {
-        if (engine.has(name)) {
-            throw PackageError.of(
-                "DEPENDENCY_INVALID",
-                `'${join(directory, "package.json")}' is invalid: lists engine package '${name}', which the engine provides`,
-            );
-        }
-    }
-
-    // take each engine package its own sources import, as Go reads a package's imports
-    const imported: Record<string, string> = {};
-    for (const path of await sourceFiles(directory, files)) {
-        for (const specifier of moduleImports(path, await files.readTextFile(path))) {
-            const name = DependencyName.of(specifier);
-            if (engine.has(name)) {
-                imported[name] = range;
-            }
-        }
-    }
-
-    return imported;
-}
-
-/** Parse the bare specifiers a module imports or re-exports, statically or dynamically. */
-function moduleImports(path: string, code: string): string[] {
-    // read the module's declarations, refusing one that does not parse
-    const parsed = parseSync(path, code);
-    if (parsed.errors.length > 0) {
-        throw BuildError.of("INVARIANT_BROKEN", `source '${path}' does not parse`);
-    }
-
-    // take each declaration's and literal dynamic import's source
-    const specifiers: string[] = [];
-    const take = (source: ESTree.Expression | ESTree.StringLiteral | null | undefined) => {
-        const isText = source?.type === "Literal" && typeof source.value === "string";
-        if (isText && DependencyName.isBare(source.value)) {
-            specifiers.push(source.value);
-        }
-    };
-    new Visitor({
-        ImportDeclaration: (node) => take(node.source),
-        ExportNamedDeclaration: (node) => take(node.source),
-        ExportAllDeclaration: (node) => take(node.source),
-        ImportExpression: (node) => take(node.source),
-    }).visit(parsed.program);
-
-    return specifiers;
-}
-
-/** List a package's own source files, leaving installs, outputs and hidden directories. */
-async function sourceFiles(directory: string, files: FileSystem): Promise<string[]> {
-    const found: string[] = [];
-    for (const entry of await files.readDirectory(directory)) {
-        const path = join(directory, entry.name);
-        // walk a directory of the package's own
-        const isOwn = !entry.name.startsWith(".") && !LEFT_DIRECTORIES.has(entry.name);
-        if (entry.kind === "directory" && isOwn) {
-            found.push(...(await sourceFiles(path, files)));
-        }
-        // take a module
-        else if (entry.kind === "file" && isModule(entry.name)) {
-            found.push(path);
-        }
-    }
-
-    return found;
 }
 
 /** Read a package.json field, an empty object when absent. */

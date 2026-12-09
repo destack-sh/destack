@@ -1,4 +1,4 @@
-import { PackageId } from "@destack/package";
+import { PackageId, PackageRole } from "@destack/package";
 import { MediaType } from "@destack/package/file";
 import {
     type BuildLayer,
@@ -305,7 +305,7 @@ export class BuildBundle {
 
     /** Report whether an image belongs to the platform bundle: every builtin and library. */
     static isPlatform(root: BuildManifest): boolean {
-        return root.role !== "app";
+        return PackageRole.isEngine(root.role);
     }
 
     /** Count the bytes of some code in UTF-8. */

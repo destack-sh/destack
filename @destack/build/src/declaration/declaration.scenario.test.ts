@@ -3,7 +3,7 @@ import { testSimulation } from "../test/world.ts";
 import { expect, refusal, test } from "@destack/test";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { present } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { Workspace, CompilerPool } from "../index.ts";
 import { LocalBuildStore } from "../store/local.ts";
 import { THING_FILES, writeThing } from "../../tests/fixture/fixture.ts";
@@ -58,8 +58,18 @@ test("construct a thing", () => {
     expect(before.map((declaration) => declaration.name)).toEqual(["greeting"]);
 });
 
+test("evaluate an app on the engine", async () => {
+    // evaluate the thing app on the engine, importing an engine library from its source
+    const app = `import { EXTENSION } from "@destack/theme";\n${THING_APP}\nexport const extension = EXTENSION;\n`;
+
+    expect(await evaluateApp(app, { destack: ">=2026.0.0" })).toEqual(await evaluateApp(THING_APP));
+});
+
 /** Evaluate an app module beside the thing kind's package, answering its declarations' names. */
-async function evaluateApp(app: string): Promise<readonly string[]> {
+async function evaluateApp(
+    app: string,
+    engines: Readonly<Record<string, string>> = {},
+): Promise<readonly string[]> {
     // write the app beside its kind's package in one workspace
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -67,6 +77,19 @@ async function evaluateApp(app: string): Promise<readonly string[]> {
         await environment.files.makeTemporaryDirectory("destack-inspect-"),
     );
     const directory = await writeThing(root, app, environment);
+    const manifest = join(directory, "package.json");
+    const written = schema
+        .looseObject({})
+        .parse(JSON.parse(await environment.files.readTextFile(manifest)));
+    await environment.files.writeTextFile(manifest, JSON.stringify({ ...written, engines }));
+
+    // link the engine's theme package into the app on the engine, as a checkout links its engine
+    const engine = await testEngine();
+    if (engines["destack"] !== undefined) {
+        const linked = join(directory, "node_modules", "@destack", "theme");
+        await environment.files.mkdir(dirname(linked), { recursive: true });
+        await environment.files.symlink(present(engine["@destack/theme"], "the theme"), linked);
+    }
 
     // evaluate it on its dependencies' builds
     await using store = await LocalBuildStore.temporary(environment);
@@ -74,7 +97,6 @@ async function evaluateApp(app: string): Promise<readonly string[]> {
     const dependencies = await (
         await (await Workspace.open(directory, compilers)).package()
     ).storeDependencies({});
-    const engine = await testEngine();
     const declarations = await compilers.use(directory, (compiler) =>
         compiler.declarations({ directory, runtime: "bun", dependencies, links: {}, engine }),
     );

@@ -63,7 +63,7 @@ export class PackageCopy implements AsyncDisposable {
         const resolver = await Resolver.host(files, import.meta.destack.package.version);
         const packageJson = await readPackageJson(source, files, {}, resolver.packages);
         const declared = [
-            ...PackageJson.runtimeDependencies(packageJson),
+            ...PackageJson.runtimeDependencies(packageJson, resolver.packages),
             ...Object.keys(packageJson.devDependencies),
         ];
         for (const name of new Set(declared)) {
