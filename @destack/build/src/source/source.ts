@@ -118,7 +118,10 @@ export const Project = {
         });
         const typescript = options.engine[TYPESCRIPT_CONFIGURATION.package];
         const configuration = join(
-            present(typescript, `the engine's '${TYPESCRIPT_CONFIGURATION.package}'`),
+            present(
+                typescript,
+                `the engine's '${TYPESCRIPT_CONFIGURATION.package}' for '${options.directory}'`,
+            ),
             TYPESCRIPT_CONFIGURATION.file,
         );
 
