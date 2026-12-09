@@ -1191,19 +1191,19 @@ test("reshape before opening", async () => {
     });
 });
 
-test("reopen on moved queries, walking the previous ones once", async () => {
+test("reopen on moved queries with a snapshot", async () => {
     // reopen the first notes and the open ones as the first notes and the done ones
     const reopened = await reopen(
         { first: FIRST_TWO, open: titled("Open") },
         { first: FIRST_TWO, done: titled("Done") },
     );
 
-    // walk the previous queries once as the moved note wakes them, then select the done notes alone
+    // hydrate the queries once at the head, replacing the previous rows
     expect(reopened).toEqual({
         rows: reopened.fresh,
         fresh: ["a", "c", "d"],
-        woken: [["destack__sync__note"]],
-        hydrated: 3,
+        openings: ["reshape"],
+        hydrated: 2,
     });
 });
 
@@ -1211,12 +1211,71 @@ test("reopen on fewer queries", async () => {
     // reopen the first notes and the open ones as the first notes alone
     const reopened = await reopen({ first: FIRST_TWO, open: titled("Open") }, { first: FIRST_TWO });
 
-    // walk the previous queries once as the moved note wakes them, selecting nothing more
+    // hydrate the query once at the head, replacing the previous rows
     expect(reopened).toEqual({
         rows: reopened.fresh,
         fresh: ["a", "c"],
-        woken: [["destack__sync__note"]],
-        hydrated: 2,
+        openings: ["reshape"],
+        hydrated: 1,
+    });
+});
+
+test("resume stateful queries with a snapshot at the head", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [project, task]);
+    const queries = {
+        projects: {
+            table: project,
+            scopes: ["inbox"],
+            relations,
+            with: { tasks: { orderBy: { rank: "asc" } } },
+        },
+        open: { table: task, scopes: ["inbox"], where: { state: "open" } },
+    } satisfies Record<string, Query>;
+    await database.transaction(async (transaction) => {
+        await transaction.insert(project).values({ id: "home", scope: "inbox", name: "Home" });
+        await transaction.insert(task).values([taskOf("dishes", "home", 1)]);
+    });
+
+    // follow the queries to their snapshot, then write past its position
+    const signal = AbortSignal.timeout(5000);
+    const held = await take(feed.subscribe(queries, undefined, signal), isComplete);
+    const after = nth(held, -1).position;
+    await database.transaction(
+        async (transaction) => await transaction.insert(task).values(taskOf("laundry", "home", 2)),
+    );
+    await database.transaction(
+        async (transaction) =>
+            await transaction.update(task).set({ state: "done" }).where(eq(task.id, "dishes")),
+    );
+
+    // resume from the position, reading to the first completed page
+    const spans = simulation.telemetry.spans.length;
+    const resumed = await Array.fromAsync(
+        feed.subscribe(queries, after, signal, { drain: AbortSignal.abort() }),
+    );
+    const read = simulation.telemetry.spans.slice(spans);
+    const openings = simulation.telemetry.logs
+        .map((record) => record.attributes["destack.stream.opening"])
+        .filter((opening) => opening !== undefined);
+    const fresh = await take(feed.subscribe(queries, undefined, signal), isComplete);
+
+    // replace the replica with the head's rows, hydrating once and reading only the log's new tail
+    expect({
+        openings,
+        reset: resumed[0]?.reset,
+        rows: replayed(resumed),
+        hydrated: read.filter((span) => span.name === "destack.evaluation.hydrate").length,
+        readers: read
+            .filter((span) => span.name === "destack.log.read")
+            .map((span) => span.attributes["destack.log.reader"]),
+    }).toEqual({
+        openings: ["stateful"],
+        reset: true,
+        rows: replayed(fresh),
+        hydrated: 1,
+        readers: ["tail"],
     });
 });
 
@@ -1248,18 +1307,20 @@ async function reopen(
             await transaction.update(note).set({ title: "Done" }).where(eq(note.id, "c")),
     );
     const spans = simulation.telemetry.spans.length;
-    const moved = await take(feed.subscribe(queries, after, signal, { previous }), isComplete);
+    const moved = await Array.fromAsync(
+        feed.subscribe(queries, after, signal, { isMoved: true, drain: AbortSignal.abort() }),
+    );
     const hydrated = simulation.telemetry.spans
         .slice(spans)
         .filter((span) => span.name === "destack.dataflow.hydrate").length;
-    const woken = simulation.telemetry.logs
-        .filter((record) => record.eventName === "destack.evaluation.woken")
-        .map((record) => record.attributes["destack.evaluation.tables"]);
+    const openings = simulation.telemetry.logs
+        .map((record) => record.attributes["destack.stream.opening"])
+        .filter((opening) => opening !== undefined);
 
     // take a fresh snapshot of the queries to compare with
     const fresh = await take(feed.subscribe(queries, undefined, signal), isComplete);
 
-    return { rows: replayed([...held, ...moved]), fresh: replayed(fresh), woken, hydrated };
+    return { rows: replayed([...held, ...moved]), fresh: replayed(fresh), openings, hydrated };
 }
 
 /** Report whether a page completes its position. */
@@ -1267,15 +1328,21 @@ function isComplete(page: Page): boolean {
     return page.complete;
 }
 
-/** Replay pages onto an empty replica, returning the ids of its rows. */
+/** Replay pages onto an empty replica, starting over on each snapshot, returning its row ids. */
 function replayed(pages: readonly Page[]): string[] {
     const rows = new Set<string>();
-    for (const change of pages.flatMap((page) => page.changes)) {
-        const id = schema.string().parse(change.row["id"]);
-        if (change.operation === "delete") {
-            rows.delete(id);
-        } else {
-            rows.add(id);
+    for (const page of pages) {
+        // start over on a snapshot, which replaces the replica's rows
+        if (page.reset) {
+            rows.clear();
+        }
+        for (const change of page.changes) {
+            const id = schema.string().parse(change.row["id"]);
+            if (change.operation === "delete") {
+                rows.delete(id);
+            } else {
+                rows.add(id);
+            }
         }
     }
 

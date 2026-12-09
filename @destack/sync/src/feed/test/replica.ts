@@ -174,14 +174,14 @@ export class Follower {
         );
     }
 
-    /** Follow from the replica's position. */
-    start(previous?: Readonly<Record<string, Query>>): void {
+    /** Follow from the replica's position, moved from other queries when asked. */
+    start(isMoved = false): void {
         // subscribe from the replica's position
         this.#stop = new AbortController();
         const signal = this.#stop.signal;
         const pages = this.#feed.subscribe(this.#queries, this.replica.position, signal, {
             ...(this.#audience === undefined ? {} : { audience: this.#audience }),
-            ...(previous === undefined ? {} : { previous }),
+            isMoved,
             opened: (stream) => {
                 this.#stream = stream;
             },
@@ -210,9 +210,8 @@ export class Follower {
     async reconnect(queries?: Readonly<Record<string, Query>>): Promise<void> {
         // stop and follow the new queries
         await this.stop();
-        const previous = queries === undefined ? undefined : this.#queries;
         this.#queries = queries ?? this.#queries;
-        this.start(previous);
+        this.start(queries !== undefined);
     }
 
     /** Move the open stream to other queries. */

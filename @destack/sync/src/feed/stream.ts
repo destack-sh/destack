@@ -12,7 +12,14 @@ import { TelemetryScope } from "@destack/telemetry";
 import type { RequestKey, SubscriptionRequest } from "../replica/publication.ts";
 
 /** How a stream opens: a snapshot, a reshape or a resume. */
-type Opening = "snapshot" | "other-log" | "other-epoch" | "behind" | "reshape" | "resume";
+type Opening =
+    | "snapshot"
+    | "other-log"
+    | "other-epoch"
+    | "reshape"
+    | "stateful"
+    | "behind"
+    | "resume";
 
 /** One subscriber's queries over a feed, alone behind the head and shared at the head. */
 export class Stream {
@@ -85,11 +92,14 @@ export class Stream {
     async *run(
         after: LogPosition | undefined,
         signal: AbortSignal,
-        previous?: Evaluation,
-        drain?: AbortSignal,
+        options: Pick<FeedOptions, "isMoved" | "drain"> = {},
     ): AsyncGenerator<Page> {
         // follow the subscriber's request, ending at a completed page once its session lapses
-        drain = AbortSignal.any([...(drain === undefined ? [] : [drain]), this.#ended.signal]);
+        let isMoved = options.isMoved ?? false;
+        const drain = AbortSignal.any([
+            ...(options.drain === undefined ? [] : [options.drain]),
+            this.#ended.signal,
+        ]);
         const following = new AbortController();
         const requesting = this.#followRequest(AbortSignal.any([signal, following.signal]));
         const lapsesAt = this.#request?.lapsesAt;
@@ -150,10 +160,11 @@ export class Stream {
                             opening = this.#snapshot(signal);
                             kind = "other-epoch";
                         }
-                        // reshape the replica of previous queries
-                        else if (previous !== undefined) {
-                            opening = this.#reshape(previous, after, signal);
-                            kind = "reshape";
+                        // start over with a snapshot when the position does not give the rows to decide from:
+                        //  the subscriber moved from other queries, or the queries hold rows between changes
+                        else if (isMoved || !this.#evaluation.isRowwise) {
+                            opening = this.#snapshot(signal);
+                            kind = isMoved ? "reshape" : "stateful";
                         }
                         // start over with a snapshot when more entries follow than an evaluation knows rows
                         else if (await this.#isBehind(after)) {
@@ -227,7 +238,7 @@ export class Stream {
                     this.#alone();
                     epoch = (await this.#feed.database.log.position()).epoch;
                     after = undefined;
-                    previous = undefined;
+                    isMoved = false;
                     sequence = undefined;
                 }
             }
@@ -318,7 +329,7 @@ export class Stream {
             const requested = this.#requested;
             if (requested !== undefined) {
                 this.#requested = undefined;
-                yield* this.#reshapeAt(requested, position, signal);
+                yield* this.#reshapeAt(requested, position);
                 this.#queries = requested.queries;
                 published = position.sequence;
             }
@@ -386,18 +397,11 @@ export class Stream {
         }
     }
 
-    /** Move the evaluation to other queries at a position, sending the difference. */
-    async *#reshapeAt(
-        requested: Reshape,
-        position: LogPosition,
-        signal: AbortSignal,
-    ): AsyncGenerator<Page> {
-        // take a separate evaluation, rebuilt at the position when others share it
+    /** Move the evaluation to other queries at a position, sending the difference or a snapshot. */
+    async *#reshapeAt(requested: Reshape, position: LogPosition): AsyncGenerator<Page> {
+        // take a separate evaluation, collected at the position when others share it
         if (this.#alone()) {
-            const rebuilt = await this.#evaluation.walk(position, "rebuild");
-            while ((await rebuilt.next()).done !== true && !signal.aborted) {
-                // rebuild without sending
-            }
+            await this.#evaluation.collect(position);
         }
         // keep the stream's own evaluation, which stands at the position
         else {
@@ -409,18 +413,21 @@ export class Stream {
             }
         }
 
-        // send what entered and left at the position
-        const page = await this.#evaluation.reshape(requested.queries);
+        // send what entered and left at the position, completing it with the last page
+        const pages = await this.#evaluation.reshape(requested.queries);
         const { parameters } = requested;
-        yield { ...page, complete: true, ...(parameters === undefined ? {} : { parameters }) };
+        const reflected = parameters === undefined ? {} : { parameters };
+        for (const [index, page] of pages.entries()) {
+            yield index === pages.length - 1 ? { ...page, complete: true, ...reflected } : page;
+        }
     }
 
     /** Send a snapshot at the latest position and what followed, returning the last sequence. */
     async *#snapshot(signal: AbortSignal): AsyncGenerator<Page, number> {
-        // walk the queries before catching up
+        // hydrate the queries before catching up
         const start = await this.#feed.database.log.position();
         this.#evaluation.forget(start);
-        const last = yield* await this.#evaluation.walk(start, "snapshot");
+        const last = yield* await this.#evaluation.hydrate(start);
 
         return yield* this.#catchUp(start, last, signal);
     }
@@ -432,41 +439,13 @@ export class Stream {
         return head.sequence - after.sequence > this.#feed.capacity;
     }
 
-    /** Resume a subscriber at its position, walking its rows once a change needs them. */
+    /** Resume a subscriber at its position, replaying the changes of rowwise queries. */
     async *#resume(after: LogPosition, signal: AbortSignal): AsyncGenerator<Page, number> {
-        // stand at the position with the rows unwalked, then catch up
-        this.#evaluation.defer(after);
+        // stand at the position holding no rows, then catch up
+        this.#evaluation.forget(after);
         const pending = { reset: false, complete: false, changes: [], position: after };
 
         return yield* this.#catchUp(after, pending, signal);
-    }
-
-    /** Move a subscriber from previous queries to these. */
-    async *#reshape(
-        previous: Evaluation,
-        after: LogPosition,
-        signal: AbortSignal,
-    ): AsyncGenerator<Page, number> {
-        // stand at the position with the previous queries' rows unwalked, as the stream's own evaluation
-        this.#evaluation = previous;
-        previous.defer(after);
-
-        // send the previous queries' changes up to now
-        const start = (await this.#feed.database.log.position()).sequence;
-        let sequence = after.sequence;
-        while (sequence < start && !signal.aborted) {
-            const advanced = yield* await previous.advance({ ...after, sequence }, false, signal);
-            if (advanced === sequence) {
-                await this.#feed.next(sequence, signal);
-            }
-            sequence = advanced;
-        }
-
-        // send what entered and left at one position
-        const position = { ...after, sequence };
-        const moved = await previous.reshape(this.#queries);
-
-        return yield* this.#catchUp(position, moved, signal);
     }
 
     /** Send a pending page and changes up to the latest position, returning the sequence. */

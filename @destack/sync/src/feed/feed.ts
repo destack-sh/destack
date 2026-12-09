@@ -229,10 +229,6 @@ export class Feed implements Cache {
         // resolve the queries
         const audience = options.audience ?? EVERYONE;
         const stream = new Stream(this, queries, audience, options);
-        const previous =
-            options.previous === undefined
-                ? undefined
-                : new Evaluation(this, options.previous, audience);
 
         // refuse subscribers beyond the limit, then hand the caller its stream
         if (this.#subscribers >= this.#limit) {
@@ -244,7 +240,7 @@ export class Feed implements Cache {
         options.opened?.(stream);
         this.#join();
         try {
-            yield* stream.run(after, signal, previous, options.drain);
+            yield* stream.run(after, signal, options);
         } finally {
             this.#leave();
             options.closed?.(stream);
@@ -446,7 +442,7 @@ export class Feed implements Cache {
             capacity: this.capacity,
             pageSize: this.pageSize,
         });
-        await dataflow.load(new Run(this.database, head, audience, "collect", [], this), start);
+        await dataflow.load(new Run(this.database, head, audience, [], this), start);
 
         return {
             dataflow,
@@ -490,7 +486,7 @@ export class Feed implements Cache {
         }
         // step through the rows' changes, noting when they changed the selected rows or groups
         else if (changes.length > 0) {
-            const run = new Run(this.database, head, audience, undefined, changes, this);
+            const run = new Run(this.database, head, audience, changes, this);
             await dataflow.step(run);
             if (run.patch.rows.size > 0 || run.patch.results.size > 0) {
                 shared.changed = head.sequence;
@@ -1097,8 +1093,8 @@ export class Feed implements Cache {
 export interface FeedOptions {
     /** The audience the rows are decided for, everyone by default. */
     readonly audience?: Audience;
-    /** The queries the subscriber's replica reflects, which the first page is a difference from. */
-    readonly previous?: Readonly<Record<string, Query>>;
+    /** Whether the subscriber's replica reflects other queries, which a snapshot replaces. */
+    readonly isMoved?: boolean;
     /** The interval pages at the head merge within, in milliseconds. */
     readonly every?: number;
     /** The signal ending the stream after its next completed page. */

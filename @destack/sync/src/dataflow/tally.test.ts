@@ -170,7 +170,7 @@ test("count a revoked task", async () => {
         { query },
         { audience, database, changesThrough: Dataflow.changesThrough(database) },
     );
-    const run = new Run(database, position, audience, "snapshot");
+    const run = new Run(database, position, audience);
     const batches = await dataflow.hydrate(run);
     while ((await batches.next()).done !== true) {
         // count every batch
@@ -251,7 +251,7 @@ test("count a granted task", async () => {
         { query },
         { audience, database, changesThrough: Dataflow.changesThrough(database) },
     );
-    const run = new Run(database, position, audience, "snapshot");
+    const run = new Run(database, position, audience);
     const batches = await dataflow.hydrate(run);
     while ((await batches.next()).done !== true) {
         // count every batch
