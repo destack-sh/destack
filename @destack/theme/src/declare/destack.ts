@@ -25,26 +25,26 @@ export const DESTACK_TEXT = {
     lg: { weight: "medium", font: "display" },
 } as const;
 
-/** Destack's look: a near-white page in warm chrome by day, soft indigo by night. */
+/** Destack's look: a near-white page in warm chrome by day, warm graphite by night. */
 export const destackTheme = defineTheme({
     name: "destack",
-    base: "#8f8789",
+    base: "#8c8781",
     accent: "#f4713f",
     radius: "medium",
     ground: {
-        light: { background: "#fcfaf8", foreground: "#2b2742", muted: "#f5f0eb" },
-        dark: { background: "#18172b", foreground: "#f2ece1", muted: "#222039" },
+        light: { background: "#fcfaf8", foreground: "#262321", muted: "#f5f0eb" },
+        dark: { background: "#181716", foreground: "#f2ece1", muted: "#242220" },
     },
     fonts: DESTACK_FONTS,
     text: DESTACK_TEXT,
     roles: {
-        // set the chrome a clear warm step below the page
-        sidebar: { light: "#f6f1ec", dark: "#1f1e34" },
+        // set the chrome a clear warm step off the page
+        sidebar: { light: "#f6f1ec", dark: "#1e1d1b" },
         // raise cards and popovers a warm step off the page by day, instead of to white
         card: { from: "background", lightness: { light: 0.008, dark: 0.09 } },
         popover: { from: "background", lightness: { light: 0.008, dark: 0.115 } },
-        // veil the page in warm plum by day, deep indigo by night
-        scrim: { light: "#2b2742", dark: "#08071a", alpha: { light: 0.2, dark: 0.45 } },
+        // veil the page in warm black by day and by night
+        scrim: { light: "#262321", dark: "#0a0908", alpha: { light: 0.2, dark: 0.45 } },
     },
 });
 
