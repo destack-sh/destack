@@ -101,8 +101,8 @@ interface Member {
 
 /** What a machine world restores from an image beside its universe. */
 const record = schema.object({
-    /** The home computer's state. */
-    home: TestComputerImage,
+    /** The computers' states, by name, the home's among them. */
+    computers: schema.record(schema.string(), TestComputerImage),
     /** The owner's login on the home computer's device. */
     login: schema.identifier("login"),
     /** The installed fixtures, in installing order. */
@@ -250,14 +250,27 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const defer = (cleanup: () => Promise<void> | void) => {
             stack.defer(cleanup);
         };
+        const { [HOME]: image, ...personal } = restored.computers;
         const home = await TestComputer.restore(
             world,
-            restored.home,
+            present(image, "the home computer's image"),
             { node: HOME, region: REGION },
             defer,
         );
         await home.ready(world.owner.home);
         const driver = new MachineDriver(home, restored.login, stack);
+
+        // start the personal computers from their images, through the home's relay
+        const relay = { kind: "url", url: home.relay().url } as const;
+        for (const [name, computer] of Object.entries(personal)) {
+            const opened = await TestComputer.restore(
+                world,
+                computer,
+                { node: name, relay },
+                defer,
+            );
+            driver.computers.set(name, opened);
+        }
 
         // take the fixtures, bindings, invitations and spaces the image recorded
         for (const fixture of restored.installed) {
@@ -290,14 +303,21 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
 
     /** Write the world's image to a directory. */
     async #image(directory: string): Promise<MachineWorldRecord> {
-        // TODO #Incomplete: image personal computers and texts
-        if (this.computers.size > 1 || this.#texts.size > 0) {
-            throw new TypeError("world image is invalid: it has personal computers or texts");
+        // TODO #Incomplete: image texts
+        if (this.#texts.size > 0) {
+            throw new TypeError("world image is invalid: it has texts");
         }
 
-        // record the home's state, the members and what the steps bound
+        // record the computers' states, the members and what the steps bound
+        const computers = await Promise.all(
+            [...this.computers].map(
+                async ([name, computer]) =>
+                    [name, await computer.image(join(directory, name))] as const,
+            ),
+        );
+
         return {
-            home: await this.home.image(join(directory, HOME)),
+            computers: Object.fromEntries(computers),
             login: this.login,
             installed: [...this.#installed],
             members: this.members.map(({ login, user, devices }) => ({
