@@ -15,6 +15,7 @@ import {
     TestPackage,
     TestSpace,
     workload,
+    type TestSpaceOptions,
 } from "@destack/machine/test";
 import { testHost } from "@destack/test/host";
 import { HOOK_WORKLOAD } from "@destack/installation/workload";
@@ -84,7 +85,7 @@ const INSTALLED = TestPackage.options([VAULT, MESSAGE, DOCUMENTS]);
 const SPACE_OPTIONS = {
     ...INSTALLED,
     start: START,
-};
+} satisfies TestSpaceOptions;
 
 /** The world the fixture writes on its space once: the message installation. */
 const MessageWorld = schema.object({
