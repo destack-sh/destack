@@ -177,7 +177,7 @@ test("lay out npm packages per runtime", async () => {
     // import the package from each runtime's tree
     const run = async (runtime: "bun" | "workerd") => {
         const image = BuildImage.of(word.manifest, { [word.manifest]: {} });
-        const tree = await store.tree(image, runtime, new Map());
+        const tree = await store.tree(image, runtime);
         const directory = present(tree.directories["word"], "the word's directory");
 
         return schema

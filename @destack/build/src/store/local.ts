@@ -556,21 +556,12 @@ export class LocalBuildStore
             objects.filter((object) => object.kind === "file").map((object) => object.digest),
         );
 
-        // link the builtins among the images, as a machine shipping them links their releases
-        const linked = new Map<string, BuildImage>();
-        for (const image of images.values()) {
-            const { manifest } = await contents(image.root);
-            if (manifest.role === "builtin") {
-                linked.set(BuildManifest.package(manifest).name, image);
-            }
-        }
-
         // read the modules each image's root reaches on the runtimes loading modules by import, for a cloud layer
         const isWhole = machine === "computer";
         const reached = new Set<string>();
         for (const image of isWhole ? [] : images.values()) {
             for (const runtime of runtimes.filter((each) => LOADED_RUNTIMES.has(each))) {
-                const map = await BuildImage.imports(image, runtime, LAYER_BASE, linked, get);
+                const map = await BuildImage.imports(image, runtime, LAYER_BASE, get);
                 const root = await contents(image.root);
                 const modules = await ImportMap.modules(
                     map,
@@ -768,31 +759,16 @@ export class LocalBuildStore
         await files.writeFile(join(directory, MANIFEST_PATH), manifest, { createNew: true });
     }
 
-    /** Lay out the tree an image runs on a runtime, once per image, runtime and builtins. */
-    tree(
-        image: BuildImage,
-        runtime: Runtime,
-        builtins: ReadonlyMap<string, BuildImage>,
-    ): Promise<BuildTree> {
-        return this.scope.span("destack.build.tree", {}, () =>
-            this.#tree(image, runtime, builtins),
-        );
+    /** Lay out the tree an image runs on a runtime, once per image and runtime. */
+    tree(image: BuildImage, runtime: Runtime): Promise<BuildTree> {
+        return this.scope.span("destack.build.tree", {}, () => this.#tree(image, runtime));
     }
 
     /** Open the tree realized for an image's inputs, else realize it and record it. */
-    async #tree(
-        image: BuildImage,
-        runtime: Runtime,
-        builtins: ReadonlyMap<string, BuildImage>,
-    ): Promise<BuildTree> {
-        // open the tree the same image, runtime and builtins realized before
+    async #tree(image: BuildImage, runtime: Runtime): Promise<BuildTree> {
+        // open the tree the same image and runtime realized before
         const { files, crypto, random } = this.environment;
-        const inputs = {
-            format: TREE_CACHE_KEY,
-            image,
-            runtime,
-            builtins: [...builtins].toSorted(([left], [right]) => (left < right ? -1 : 1)),
-        };
+        const inputs = { format: TREE_CACHE_KEY, image, runtime };
         const record = join(this.realized, `${await Digest.json(inputs, crypto)}.json`);
         const text = await files.readTextFile(record).catch(FileSystemError.absent);
         if (text !== undefined) {
@@ -808,7 +784,7 @@ export class LocalBuildStore
         }
 
         // realize the tree, then record its packages, relative inside the store so it moves whole
-        const tree = await this.#realize(image, runtime, builtins);
+        const tree = await this.#realize(image, runtime);
         const recorded = Object.fromEntries(
             Object.entries(tree.packages).map(([name, entry]) => [
                 name,
@@ -833,11 +809,7 @@ export class LocalBuildStore
     }
 
     /** Place the builds an image runs with. */
-    async #realize(
-        image: BuildImage,
-        runtime: Runtime,
-        builtins: ReadonlyMap<string, BuildImage>,
-    ): Promise<BuildTree> {
+    async #realize(image: BuildImage, runtime: Runtime): Promise<BuildTree> {
         // read builds from the store, refusing one it lacks
         const find = async (needed: Digest) => {
             const stored = await this.find(needed);
@@ -851,35 +823,10 @@ export class LocalBuildStore
             return stored;
         };
 
-        // resolve a package the host provides to the host's build, which its apps share, else a name through its image
-        const hosts = [...builtins.values()];
-        const images = [image, ...hosts];
-        const host = await BuildImage.host(builtins, find, runtime);
-        const resolveName = (build: Digest, name: string) => {
-            // read a build's names through the host's images, else through the image
-            const listing = [...hosts, image].find((each) => BuildImage.lists(each, build));
-            const pinned =
-                listing === undefined ? undefined : BuildImage.resolve(listing, build, name);
-
-            return host.get(name) ?? pinned;
-        };
-
-        // take what the image loads with every provided name at the host's build, a build's other edges as its image lists them
-        const hosted = Object.fromEntries(host);
-        const edges: Record<string, Record<string, Digest>> = {};
-        for (const each of [...hosts, image]) {
-            for (const [build, links] of Object.entries(each.builds)) {
-                edges[build] ??= { ...links, ...hosted };
-            }
-        }
-        const merged = BuildImage.of(image.root, edges);
-        const closure = await BuildImage.loads(merged, runtime, find, "export");
-
-        // list each image's releases once
-        const listed = await Promise.all(
-            images.map((each) => BuildImage.releases(each, (digest) => this.get(digest))),
-        );
-        const releases = [...new Map(listed.flat().map((each) => [each.manifest, each])).values()];
+        // take what the image loads, each name as the image resolves it
+        const closure = await BuildImage.loads(image, runtime, find, "export");
+        const releases = await BuildImage.releases(image, (digest) => this.get(digest));
+        const resolveName = (build: Digest, name: string) => BuildImage.resolve(image, build, name);
 
         return await BuildTree.materialize(this, releases, resolveName, this.trees, {
             kind: "run",

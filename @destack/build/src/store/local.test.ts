@@ -818,8 +818,8 @@ test("move trees after links", async () => {
     ]);
 });
 
-test("leave builtins out of runs", async () => {
-    // store an app importing a library and a builtin
+test("place only the builds an image links", async () => {
+    // store an app importing a library and a package its image leaves out
     const simulation = testSimulation();
     const environment = simulation.environment("test");
     const { crypto } = environment;
@@ -838,7 +838,7 @@ test("leave builtins out of runs", async () => {
 
     // place the app and the library alone
     const image = BuildImage.of(root, { [root]: { "@example/library": library }, [library]: {} });
-    const tree = await store.tree(image, "bun", new Map());
+    const tree = await store.tree(image, "bun");
     expect(Object.keys(tree.directories).toSorted()).toEqual([
         "@example/answer",
         "@example/library",
@@ -858,13 +858,13 @@ test("reopen realized trees in a moved store", async () => {
         await using store = await LocalBuildStore.open(before, environment);
         const root = await store.put(app);
         image = BuildImage.of(root, { [root]: {} });
-        await store.tree(image, "bun", new Map());
+        await store.tree(image, "bun");
     }
 
     // move the store whole, then read the tree it realized at its new place
     await files.rename(before, after);
     await using moved = await LocalBuildStore.open(after, environment);
-    const tree = await moved.tree(image, "bun", new Map());
+    const tree = await moved.tree(image, "bun");
     const directory = present(tree.directories["@example/answer"], "the app's directory");
 
     expect({
@@ -882,8 +882,8 @@ test("open a realized tree from its record alone", async () => {
     await using store = await LocalBuildStore.open(directory, environment);
     const root = await store.put(await written("export const app = 1;", crypto, ANSWER));
     const image = BuildImage.of(root, { [root]: {} });
-    const realized = await store.tree(image, "bun", new Map());
-    const opened = await store.tree(image, "bun", new Map());
+    const realized = await store.tree(image, "bun");
+    const opened = await store.tree(image, "bun");
 
     // read the record and no package file, and open the same packages
     const spans = (await Recording.read(simulation.telemetry)).spans.filter(
@@ -903,7 +903,7 @@ test("keep realized trees across a prune", async () => {
     const directory = await files.realPath(await files.makeTemporaryDirectory("test-store-"));
     await using store = await LocalBuildStore.open(directory, environment);
     const root = await store.put(await written("export const app = 1;", crypto, ANSWER));
-    await store.tree(BuildImage.of(root, { [root]: {} }), "bun", new Map());
+    await store.tree(BuildImage.of(root, { [root]: {} }), "bun");
     const before = await files.readDirectory(store.realized);
     await store.prune();
 

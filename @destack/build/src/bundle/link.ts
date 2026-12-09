@@ -201,7 +201,7 @@ class Link {
         below: readonly BuildBundle[],
         store: BuildStore,
     ): Promise<Link> {
-        // read the roots and their builtins
+        // read the roots, and take the images whose roots export modules or pages
         const read = (digest: Digest) => store.get(digest);
         const values = await Promise.all(images.map((image) => store.image(image)));
         const roots = await Promise.all(values.map((value) => read(value.root)));
@@ -212,19 +212,10 @@ class Link {
                     PackageOutput.pages(output).length > 0,
             ),
         );
-        const linked = new Map(
-            values.flatMap((value, index) => {
-                const root = found(roots, index);
-
-                return root.role === "builtin"
-                    ? [[BuildManifest.package(root).name, value] as const]
-                    : [];
-            }),
-        );
 
         // resolve the modules in one map
         const maps = await Promise.all(
-            members.map((value) => BuildImage.scope(value, runtime, PREFIXES.builds, linked, read)),
+            members.map((value) => BuildImage.scope(value, runtime, PREFIXES.builds, read)),
         );
 
         // take each build's id

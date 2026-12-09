@@ -1032,16 +1032,9 @@ export class WorkspacePackage {
         );
         const built = new Map(releases);
 
-        // index the member's Destack builds apart from builtins
-        const destack = new Map<string, Digest>();
-        const builtins = new Set<string>();
-        for (const [name, dependency] of Object.entries(await this.#inputs(member, built))) {
-            if ((await this.workspace.manifest(dependency.manifest)).role === "builtin") {
-                builtins.add(name);
-            } else {
-                destack.set(name, dependency.manifest);
-            }
-        }
+        // index the member's Destack builds by name
+        const inputs = Object.entries(await this.#inputs(member, built));
+        const destack = new Map(inputs.map(([name, dependency]) => [name, dependency.manifest]));
 
         // index the workspace members by build
         const members = new Map<Digest, WorkspaceMember>([[root, member]]);
@@ -1053,7 +1046,6 @@ export class WorkspacePackage {
         // link each build from the root to its requirements' builds, npm packages in the root's mode
         const index = {
             destack,
-            builtins,
             members,
             released,
             mode: BuildMode.of((await this.workspace.manifest(root)).package.version),
@@ -1088,7 +1080,6 @@ export class WorkspacePackage {
         digest: Digest,
         index: {
             readonly destack: ReadonlyMap<string, Digest>;
-            readonly builtins: ReadonlySet<string>;
             readonly members: ReadonlyMap<Digest, WorkspaceMember>;
             readonly released: Readonly<Record<Digest, Readonly<Record<string, Digest>>>>;
             readonly mode: BuildMode;
@@ -1111,8 +1102,14 @@ export class WorkspacePackage {
                 Object.keys(output.peers),
             );
             for (const name of new Set([...Object.keys(manifest.requires), ...peers])) {
+                const destack = index.destack.get(name);
                 const dependency = npmPackage.dependencies.get(name);
-                if (dependency !== undefined && !index.builtins.has(name)) {
+                // link a Destack package to the member's build of it
+                if (destack !== undefined) {
+                    links[name] = destack;
+                }
+                // link an npm package to the unit it installs
+                else if (dependency !== undefined) {
                     links[name] = await this.#installed(dependency, index);
                 }
             }
@@ -1121,12 +1118,15 @@ export class WorkspacePackage {
         else {
             const member = present(index.members.get(digest), `the workspace member of ${digest}`);
             const required = Object.keys((await this.workspace.manifest(digest)).requires);
-            for (const name of required.filter((each) => !index.builtins.has(each))) {
-                const directory = member.npm.get(name);
+            for (const name of required) {
                 const destack = index.destack.get(name);
+                const directory = member.npm.get(name);
+                // link a Destack package to the member's build of it
                 if (destack !== undefined) {
                     links[name] = destack;
-                } else if (directory !== undefined) {
+                }
+                // link an npm package to the unit it installs
+                else if (directory !== undefined) {
                     const dependency = await this.workspace.npm.open(directory);
                     links[name] = await this.#installed(dependency, index);
                 }

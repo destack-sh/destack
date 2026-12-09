@@ -218,7 +218,7 @@ test("pin the compiler version", async () => {
     // pair the version with its image: changed output takes a new COMPILER_CACHE_KEY and this digest
     expect({ version: COMPILER_CACHE_KEY, image }).toEqual({
         version: 29,
-        image: "497be5da73a123e9990834eb43f1a07b8153b1b2dd6803e57e0804574ea6602f",
+        image: "6b5d7364d4c7d9e886e549ad47f9b191a3911f21cb76d007d18a615fc865a9ca",
     });
 });
 
@@ -453,60 +453,6 @@ test("build against outside releases", async () => {
     });
 });
 
-/** Declare a member a builtin, as the platform's own packages are. */
-async function declareBuiltin(member: string, files: FileSystem): Promise<void> {
-    const definition = join(member, "destack.json");
-    const declared = schema.looseObject({}).parse(JSON.parse(await files.readTextFile(definition)));
-    await files.writeFile(
-        definition,
-        new TextEncoder().encode(JSON.stringify({ ...declared, role: "builtin" })),
-    );
-}
-
-test("require builtin releases", async () => {
-    // build the library as a builtin release in a workspace of its own
-    await using simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { files, crypto } = environment;
-    const directory = await files.makeTemporaryDirectory("destack-build-builtin-");
-    const libraryDirectory = join(directory, "library", "library");
-    const application = join(directory, "application", "application");
-    await copyUnit("member-library", libraryDirectory, files);
-    await declareBuiltin(libraryDirectory, files);
-    await initializeWorkspace(join(directory, "library"), { library: LIBRARY }, environment);
-    await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const releasing = await (await Workspace.open(libraryDirectory, compilers)).package();
-    const released = await releasing.build({ outputs: OUTPUTS });
-    const release = await releasing.image(await BuildStore.digest(released.manifest, crypto));
-
-    // build an application against it
-    await copyUnit("member-application", application, files);
-    await files.mkdir(join(application, "node_modules", "@example"), { recursive: true });
-    await files.symlink(libraryDirectory, join(application, "node_modules", LIBRARY));
-    await initializeWorkspace(
-        join(directory, "application"),
-        { application: APPLICATION },
-        environment,
-    );
-    const resolving = await (
-        await Workspace.open(application, compilers, {
-            resolver: async () => release,
-        })
-    ).package();
-    const built = await resolving.build({ outputs: OUTPUTS });
-
-    // require the builtin, and image nothing
-    const root = await built.digest();
-    expect({
-        requires: built.manifest.requires,
-        image: await store.image(await resolving.image(root)),
-    }).toEqual({
-        requires: { [LIBRARY]: "workspace:*" },
-        image: BuildImage.of(root),
-    });
-});
-
 test("require declared releases nothing imports", async () => {
     // build the library as a release in a workspace of its own
     await using simulation = testSimulation();
@@ -579,28 +525,6 @@ test("require declared members nothing imports", async () => {
     const opened = await (await Workspace.open(application, compilers)).package();
     const built = await opened.build({ outputs: OUTPUTS });
     expect(built.manifest.requires).toEqual({ [LIBRARY]: "workspace:*" });
-});
-
-test("require builtin members", async () => {
-    // lay out a workspace whose application links its builtin library member from source
-    await using simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { library: libraryDirectory, application } = await layOut(environment);
-    await declareBuiltin(libraryDirectory, environment.files);
-    await using store = await LocalBuildStore.temporary(environment);
-    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-
-    // build both members
-    const opened = await (await Workspace.open(application, compilers)).package();
-    const built = await opened.build({ outputs: OUTPUTS });
-    const root = await built.digest();
-    expect({
-        requires: built.manifest.requires,
-        image: await store.image(await opened.image(root)),
-    }).toEqual({
-        requires: { [LIBRARY]: "workspace:*" },
-        image: BuildImage.of(root),
-    });
 });
 
 test("trace member builds", async () => {
@@ -757,7 +681,7 @@ test("run an application on a library linked from another checkout", async () =>
     const opened = await (await Workspace.open(second.application, compilers)).package();
     const built = await opened.build({ outputs: OUTPUTS });
     const image = await store.image(await opened.image(await built.digest()));
-    const tree = await store.tree(image, "bun", new Map());
+    const tree = await store.tree(image, "bun");
 
     // expect the library's npm package placed in its tree, where the library resolves it
     const directory = present(tree.directories[LIBRARY], "the library's directory");

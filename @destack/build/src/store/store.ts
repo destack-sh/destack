@@ -307,16 +307,15 @@ export class BuildStore<
     async storeOf(
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all" = "all",
-        host: ReadonlySet<string> = new Set(),
     ): Promise<BuildStore | undefined> {
         // take this store when the root is pulled into it
-        if (await this.isPulled(root, runtimes, host)) {
+        if (await this.isPulled(root, runtimes)) {
             return this;
         }
 
         // ask each source in order
         for (const source of this.sources) {
-            const keeper = await source.storeOf(root, runtimes, host);
+            const keeper = await source.storeOf(root, runtimes);
             if (keeper !== undefined) {
                 return keeper;
             }
@@ -329,7 +328,6 @@ export class BuildStore<
     async isPulled(
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
-        host: ReadonlySet<string> = new Set(),
     ): Promise<boolean> {
         // take a whole root, and refuse a root the store lacks or one asked whole
         if (await this.contains(root.digest)) {
@@ -338,9 +336,9 @@ export class BuildStore<
             return false;
         }
 
-        // require the manifest of each build it runs past what the host provides
+        // require the manifest of each build it lists
         const image = root.kind === "image" ? await this.image(root.digest) : undefined;
-        const builds = image === undefined ? [root.digest] : BuildImage.runs(image, host);
+        const builds = image === undefined ? [root.digest] : BuildImage.builds(image);
         const manifests = await Promise.all(builds.map((build) => this.find(build)));
         if (manifests.some((manifest) => manifest === undefined)) {
             return false;
