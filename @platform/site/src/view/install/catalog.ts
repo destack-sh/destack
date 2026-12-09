@@ -37,9 +37,7 @@ const Catalog = schema.object({
 
 /** The platform name of each published desktop distribution target. */
 const LABELS = {
-    "universal-apple-darwin": "macOS",
-    "aarch64-apple-darwin": "macOS · Apple Silicon",
-    "x86_64-apple-darwin": "macOS · Intel",
+    "aarch64-apple-darwin": "macOS",
     "x86_64-unknown-linux-gnu": "Linux · x64",
     "aarch64-unknown-linux-gnu": "Linux · ARM64",
 };
@@ -92,25 +90,16 @@ export async function readDownloads(network: Network): Promise<Download[]> {
         throw new Error("published downloads not found");
     }
 
-    // offer one Mac download when the universal installer is published
-    const isUniversal = downloads.some((download) => download.target === "universal-apple-darwin");
-
-    return isUniversal
-        ? downloads.filter(
-              (download) =>
-                  download.target !== "aarch64-apple-darwin" &&
-                  download.target !== "x86_64-apple-darwin",
-          )
-        : downloads;
+    return downloads;
 }
 
-/** Select only platforms whose architecture is known or universal. */
+/** Select only platforms whose architecture is known. */
 export function selectDownload(downloads: Download[], agent: string): Download | undefined {
     if (/Android|iPhone|iPad|Mobile/u.test(agent)) {
         return undefined;
     }
     if (/Macintosh/u.test(agent)) {
-        return downloads.find((download) => download.target === "universal-apple-darwin");
+        return downloads.find((download) => download.target === "aarch64-apple-darwin");
     }
     if (/Linux/u.test(agent) && /x86_64/u.test(agent)) {
         return downloads.find((download) => download.target === "x86_64-unknown-linux-gnu");
