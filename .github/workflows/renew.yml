@@ -30,6 +30,8 @@ jobs:
                   persist-credentials: false
                   # the last release tag sets the version the source runs at
                   fetch-depth: 0
+                  # fetch commits alone, as git fetches the trees and blobs the checkout reads
+                  filter: tree:0
             - name: Set up
               uses: ./.github/actions/setup
             - name: Prepare freshness signing keys
@@ -64,6 +66,8 @@ jobs:
                   persist-credentials: false
                   # the last release tag sets the version the source runs at
                   fetch-depth: 0
+                  # fetch commits alone, as git fetches the trees and blobs the checkout reads
+                  filter: tree:0
             - name: Set up
               uses: ./.github/actions/setup
             - name: Check every role outlives its renewal window
