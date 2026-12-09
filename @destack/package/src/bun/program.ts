@@ -1,6 +1,9 @@
 import type { ModuleLoader } from "@destack/environment";
 import { present } from "@destack/schema";
+import { join } from "node:path";
+import { PackageJson, RuntimeRequirements } from "../definition/description.ts";
 import { DependencyName } from "../definition/package.ts";
+import type { Resolver } from "../resolver/index.ts";
 import { SHARED_MODULES } from "./shared.ts";
 
 /** Load a shared module as the program itself does. */
@@ -65,6 +68,35 @@ export class Program {
         return SHARED_MODULES === undefined
             ? Program.resolving(await packages(), loader)
             : Program.of(SHARED_MODULES, loader);
+    }
+
+    /** Read what a directory's program shares with code it loads, by where each resolves from. */
+    static async shared(
+        directory: string,
+        resolver: Resolver,
+    ): Promise<ReadonlyMap<string, string>> {
+        // read the program's package and the packages its definition shares
+        const program = present(await resolver.package(directory), `the package of ${directory}`);
+        const definition = await resolver.definition(program.directory);
+        const shares = definition?.shares ?? [];
+        const shared = new Map(shares.map((each) => [each, program.directory]));
+
+        // walk its dependencies through the builtins, which depend only on builtins
+        const pending = [program.directory];
+        for (const from of pending) {
+            const text = await resolver.files.readTextFile(join(from, "package.json"));
+            const requirements = RuntimeRequirements.parse(JSON.parse(text));
+            for (const dependency of PackageJson.runtimeDependencies(requirements)) {
+                const root = await resolver.directory(dependency, from);
+                const declared = root === undefined ? undefined : await resolver.definition(root);
+                if (root !== undefined && declared?.role === "builtin" && !shared.has(dependency)) {
+                    shared.set(dependency, from);
+                    pending.push(root);
+                }
+            }
+        }
+
+        return shared;
     }
 
     /** Whether the program shares a module. */

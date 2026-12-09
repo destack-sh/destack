@@ -115,6 +115,11 @@ export const DependencyName = Object.assign(
         .max(214)
         .regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u),
     {
+        /** Report whether an import specifier is bare: neither relative, internal nor a URL. */
+        isBare(specifier: string): boolean {
+            return !/^[./#]|^[a-z]+:/u.test(specifier);
+        },
+
         /** Read the dependency of a bare import specifier: its scope and name, or its name. */
         of(specifier: string): string {
             return specifier

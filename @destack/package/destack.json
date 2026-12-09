@@ -10,7 +10,7 @@
             "runtimes": ["bun"],
             "internal": true
         },
-        "./locator": {
+        "./resolver": {
             "runtimes": ["bun"],
             "internal": true
         },

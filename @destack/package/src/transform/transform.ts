@@ -1,14 +1,13 @@
 import { createHash } from "node:crypto";
 import type MagicString from "magic-string";
 import type { ESTree } from "rolldown/utils";
-import { relative, sep } from "node:path";
+import { dirname, relative, sep } from "node:path";
 import type { DeclarationSite } from "../definition/declaration.ts";
 import { ModuleMetadata, PackageModule } from "../definition/metadata.ts";
-import { DeclarationName } from "../definition/package.ts";
-import type { Environment } from "@destack/environment";
-import { canonicalize, Digest, nth, schema, Version } from "@destack/schema";
+import { DeclarationName, DependencyName } from "../definition/package.ts";
+import { canonicalize, Digest, nth, schema } from "@destack/schema";
 import type { TransformCache } from "../build/build.ts";
-import { type ModulePackage, PackageLocator, type StampedFunction } from "../locator/index.ts";
+import type { Resolver } from "../resolver/index.ts";
 
 /** The module-local binding with injected metadata. */
 const BINDING = "__destackModule";
@@ -39,6 +38,26 @@ const TransformEntry = schema.object({
     code: schema.string().nullable(),
 });
 
+/** A function the module transform passes the calling module to, as one import reads it. */
+export interface StampedFunction {
+    /** The name of the package exporting it. */
+    readonly owner: string;
+    /** Its export path, such as `defineObject` or `t.context`. */
+    readonly name: string;
+    /** The parameter position where the transform passes the calling module. */
+    readonly module: number;
+    /** Whether its package's build describes what it returns as a declaration. */
+    readonly isDeclaration: boolean;
+}
+
+/** A package directory and the metadata its modules receive. */
+export interface ModulePackage {
+    /** The directory containing destack.json and package.json. */
+    readonly directory: string;
+    /** The metadata injected into each module of the package. */
+    readonly metadata: ModuleMetadata;
+}
+
 /** A local import binding of a package with stamped functions. */
 interface Binding {
     /** The import's stamped functions, by export path. */
@@ -49,14 +68,12 @@ interface Binding {
 
 /** A build's module transformer: it stamps each module once per text, whichever pass reads it. */
 export class ModuleTransformer {
-    /** The packages the modules belong to and import stamped functions from. */
-    readonly packages: PackageLocator;
-    /** The files and crypto the transforms and their cache keys read. */
-    readonly environment: Environment<"files">;
+    /** The resolver finding the packages the modules belong to and import from. */
+    readonly resolver: Resolver;
     /** The cache of transforms shared across processes, absent for none. */
     readonly #cache: TransformCache | undefined;
-    /** The version the process runs its source at. */
-    readonly #source: Version;
+    /** The stamped functions of each import, by package name and importing directory. */
+    readonly #imported = new Map<string, ReadonlyMap<string, StampedFunction>>();
     /** The digest of the transformer's own code, which every cache key includes. */
     #transformer: Promise<Digest> | undefined;
     /** The canonical JSON of each package's imported stamps. */
@@ -67,23 +84,16 @@ export class ModuleTransformer {
         { readonly code: string; readonly result: Promise<string | undefined> }
     >();
 
-    /** Stamp modules of the packages on an environment's files at a build's versions. */
-    constructor(
-        environment: Environment<"files">,
-        options: {
-            /** The versions a build releases its packages at. */
-            readonly versions?: Readonly<Record<string, Version>>;
-            /** The version the process runs its source at. */
-            readonly source: Version;
-            /** The cache of transforms shared across processes. */
-            readonly cache?: TransformCache;
-        },
-    ) {
-        // keep the environment, the cache and the source's version, and find packages at them
-        this.environment = environment;
+    /** Stamp modules of the packages a resolver finds, through a cache if given. */
+    constructor(options: {
+        /** The cache of transforms shared across processes. */
+        readonly cache?: TransformCache;
+        /** The resolver finding the packages modules belong to and import from. */
+        readonly resolver: Resolver;
+    }) {
+        // keep the cache and the resolver
         this.#cache = options.cache;
-        this.#source = options.source;
-        this.packages = new PackageLocator(environment.files, this.#source, options.versions);
+        this.resolver = options.resolver;
     }
 
     /** Stamp a module of a Destack package, once per text, absent for one that needs no stamps. */
@@ -101,21 +111,200 @@ export class ModuleTransformer {
         return result;
     }
 
+    /** Find the Destack package containing a module, absent outside Destack packages. */
+    async package(path: string): Promise<ModulePackage | undefined> {
+        // find the package scope and its definition
+        const scope = await this.resolver.package(dirname(path));
+        const definition =
+            scope === undefined ? undefined : await this.resolver.definition(scope.directory);
+        if (scope === undefined || definition === undefined) {
+            return undefined;
+        }
+
+        // stamp its modules at the version it resolves at
+        const metadata = ModuleMetadata.parse({
+            package: { id: definition.id, name: scope.name, version: scope.version },
+        });
+
+        return { directory: scope.directory, metadata };
+    }
+
+    /** Read the stamped functions a module specifier imports, by export path. */
+    async stamps(
+        specifier: string,
+        path: string,
+        metadata: ModuleMetadata,
+    ): Promise<ReadonlyMap<string, StampedFunction>> {
+        // read relative imports from the module's own package, and bare imports from the named package
+        const owner = specifier.startsWith(".")
+            ? metadata.package.name
+            : DependencyName.of(specifier);
+        const key = `${owner}\0${dirname(path)}`;
+        const known = this.#imported.get(key);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // keep each stamped function's module parameter, and whether it constructs declarations
+        const directory = await this.resolver.directory(owner, dirname(path));
+        const definition =
+            directory === undefined ? undefined : await this.resolver.definition(directory);
+        const constructors = definition?.declarations ?? {};
+        const imported = new Map(
+            Object.entries(definition?.stamps ?? {}).map(([name, stamp]) => [
+                name,
+                {
+                    owner,
+                    name,
+                    module: stamp.module,
+                    isDeclaration: Object.hasOwn(constructors, name),
+                },
+            ]),
+        );
+        this.#imported.set(key, imported);
+
+        return imported;
+    }
+
+    /** Inject module metadata into import.meta.destack and stamped calls and tags, in place. */
+    async stamp(code: string, path: string, owner: ModulePackage): Promise<string | undefined> {
+        // skip modules without metadata reads or imported stamped functions
+        if (!(await this.#isStampable(code, path, owner.metadata))) {
+            return undefined;
+        }
+
+        // load the parser, the visitor and the editor, which only a module needing stamps uses
+        const [parser, utilities, editor] = await Promise.all([
+            import("rolldown/parseAst"),
+            import("rolldown/utils"),
+            import("magic-string"),
+        ]);
+
+        // collect the local bindings of imports from packages with stamped functions
+        const program = parser.parseAst(
+            code,
+            { lang: /\.[cm]?tsx$/u.test(path) ? "tsx" : "ts" },
+            path,
+        );
+        const bindings = new Map<string, Binding>();
+        for (const statement of program.body) {
+            if (statement.type !== "ImportDeclaration" || statement.importKind === "type") {
+                continue;
+            }
+            const functions = await this.stamps(statement.source.value, path, owner.metadata);
+            if (functions.size === 0) {
+                continue;
+            }
+            for (const specifier of statement.specifiers) {
+                // bind named value imports by their exported name
+                if (
+                    specifier.type === "ImportSpecifier" &&
+                    specifier.importKind !== "type" &&
+                    specifier.imported.type === "Identifier"
+                ) {
+                    bindings.set(specifier.local.name, {
+                        functions,
+                        path: [specifier.imported.name],
+                    });
+                }
+                // bind namespaces by their members
+                else if (specifier.type === "ImportNamespaceSpecifier") {
+                    bindings.set(specifier.local.name, { functions, path: [] });
+                }
+            }
+        }
+
+        // replace metadata reads, pass the module to stamped calls and tags, and record declaration sites
+        const source = new editor.default(code);
+        const lines = lineStarts(code);
+        const bound = moduleBindings(program);
+        const module = relative(owner.directory, path).split(sep).join("/");
+        const recorded = new Set<number>();
+        let isChanged = false;
+        let isDeclaring = false;
+        new utilities.Visitor({
+            // replace metadata reads with the module binding
+            MemberExpression(node) {
+                if (isMetadataRead(node)) {
+                    source.overwrite(node.start, node.end, BINDING);
+                    isChanged = true;
+                }
+            },
+            // append the module to stamped calls that omit it, and record declaration sites
+            CallExpression(node) {
+                // append the module, and qualify an example's or scenario's name by what it shows
+                if (stampCall(node, bindings, source)) {
+                    isChanged = true;
+                }
+                if (qualifyName(node, bindings, source)) {
+                    isChanged = true;
+                }
+
+                // record a declaration at the end of its chained calls, once
+                const root = chainRoot(node);
+                const stamped = findStamp(root.callee, bindings);
+                if (stamped?.isDeclaration === true && !recorded.has(root.start)) {
+                    recorded.add(root.start);
+                    const site = {
+                        package: stamped.owner,
+                        constructor: stamped.name,
+                        module,
+                        ...lineColumn(lines, root.start),
+                        binding: bound.get(root.start) ?? "none",
+                    } satisfies DeclarationSite;
+                    source.prependRight(node.start, `${DECLARE}(`);
+                    source.appendLeft(node.end, `, ${JSON.stringify(site)})`);
+                    isChanged = true;
+                    isDeclaring = true;
+                }
+            },
+            // tag the template with the stamped tag's module form
+            TaggedTemplateExpression(node) {
+                const stamped = findStamp(node.tag, bindings);
+                if (stamped !== undefined) {
+                    source.appendLeft(
+                        node.tag.end,
+                        `.withModule(${moduleArguments(stamped.module, 0)})`,
+                    );
+                    isChanged = true;
+                }
+            },
+        }).visit(program);
+        if (!isChanged) {
+            return undefined;
+        }
+
+        // declare the frozen binding, and import a declaring module's recorder, on the first line after any hashbang
+        const start = code.startsWith("#!") ? code.indexOf("\n") + 1 : 0;
+        source.prependLeft(
+            start,
+            `${PackageModule.import(owner.metadata.package.id)} const ${BINDING} = Object.freeze({ package: ${PackageModule.binding} }); `,
+        );
+        if (isDeclaring) {
+            source.prependLeft(
+                start,
+                `import { declare as ${DECLARE} } from ${JSON.stringify(DECLARED_MODULE)}; `,
+            );
+        }
+
+        return source.toString();
+    }
+
     /** Stamp a module of a Destack package, reading its entry from the cache. */
     async #transform(code: string, path: string): Promise<string | undefined> {
         // leave files outside Destack packages unchanged, and stamp the others without a cache
-        const owner = await this.packages.find(path);
+        const owner = await this.package(path);
         if (owner === undefined) {
             return undefined;
         }
         const cache = this.#cache;
         if (cache === undefined) {
-            return await transformModule(code, path, owner, this.packages);
+            return await this.stamp(code, path, owner);
         }
 
         // take the module's cache entry while what it read stays the same, one entry per transformer and path
         this.#transformer ??= this.#identify();
-        const slot = ModuleTransformer.#hash([await this.#transformer, path, this.#source]);
+        const slot = ModuleTransformer.#hash([await this.#transformer, path, this.resolver.source]);
         const inputs = await this.#inputs(code, path, owner);
         const stored = await cache.read(slot);
         const entry =
@@ -127,7 +316,7 @@ export class ModuleTransformer {
         }
 
         // stamp it and write its entry, replacing the entry of an earlier text
-        const result = await transformModule(code, path, owner, this.packages);
+        const result = await this.stamp(code, path, owner);
         const written = { inputs, code: result ?? null };
         await cache.write(slot, new TextEncoder().encode(JSON.stringify(written)));
 
@@ -142,7 +331,7 @@ export class ModuleTransformer {
         );
         const stamps = await Promise.all(
             specifiers.map(async (specifier) => {
-                const imported = await this.packages.imported(specifier, path, owner.metadata);
+                const imported = await this.stamps(specifier, path, owner.metadata);
 
                 return `[${JSON.stringify(specifier)},${this.#canonical(imported)}]`;
             }),
@@ -165,20 +354,43 @@ export class ModuleTransformer {
         return text;
     }
 
+    /** Report whether a module reads its metadata or imports a stamped function, unparsed. */
+    async #isStampable(code: string, path: string, metadata: ModuleMetadata): Promise<boolean> {
+        // read the metadata
+        if (code.includes("import.meta.destack")) {
+            return true;
+        }
+
+        // find a stamped function's root among the module's import sources
+        for (const [, specifier] of code.matchAll(IMPORT_SOURCE)) {
+            if (specifier === undefined) {
+                throw new TypeError("the import source pattern captures no specifier");
+            }
+            const functions = await this.stamps(specifier, path, metadata);
+            if (
+                [...functions.keys()].some((name) => code.includes(name.split(".", 1)[0] ?? name))
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Digest the code of the modules that decide every stamp. */
     async #identify(): Promise<Digest> {
-        // read the transform, the locator, the parser and the editor, or the program bundling them
+        // read the transform, the resolver, the parser and the editor, or the program bundling them
         const isBundled = !import.meta.url.endsWith(".ts");
         const modules = isBundled
             ? [new URL(import.meta.url)]
             : [
                   new URL("./transform.ts", import.meta.url),
-                  new URL("../locator/locator.ts", import.meta.url),
+                  new URL("../resolver/resolver.ts", import.meta.url),
                   new URL(import.meta.resolve("magic-string")),
                   new URL(import.meta.resolve("rolldown/parseAst")),
               ];
         const sources = await Promise.all(
-            modules.map((url) => this.environment.files.readTextFile(url.pathname)),
+            modules.map((url) => this.resolver.files.readTextFile(url.pathname)),
         );
 
         return ModuleTransformer.#hash(sources);
@@ -237,154 +449,6 @@ function moduleBindings(program: ESTree.Program): Map<number, DeclarationSite["b
     }
 
     return bound;
-}
-
-/** Inject module metadata into import.meta.destack and stamped calls and tags, in place. */
-export async function transformModule(
-    code: string,
-    path: string,
-    owner: ModulePackage,
-    packages: PackageLocator,
-): Promise<string | undefined> {
-    // skip modules without metadata reads or imported stamped functions
-    if (!(await isStampable(code, path, owner.metadata, packages))) {
-        return undefined;
-    }
-
-    // load the parser, the visitor and the editor, which only a module needing stamps uses
-    const [parser, utilities, editor] = await Promise.all([
-        import("rolldown/parseAst"),
-        import("rolldown/utils"),
-        import("magic-string"),
-    ]);
-
-    // collect the local bindings of imports from packages with stamped functions
-    const program = parser.parseAst(code, { lang: /\.[cm]?tsx$/u.test(path) ? "tsx" : "ts" }, path);
-    const bindings = new Map<string, Binding>();
-    for (const statement of program.body) {
-        if (statement.type !== "ImportDeclaration" || statement.importKind === "type") {
-            continue;
-        }
-        const functions = await packages.imported(statement.source.value, path, owner.metadata);
-        if (functions.size === 0) {
-            continue;
-        }
-        for (const specifier of statement.specifiers) {
-            // bind named value imports by their exported name
-            if (
-                specifier.type === "ImportSpecifier" &&
-                specifier.importKind !== "type" &&
-                specifier.imported.type === "Identifier"
-            ) {
-                bindings.set(specifier.local.name, { functions, path: [specifier.imported.name] });
-            }
-            // bind namespaces by their members
-            else if (specifier.type === "ImportNamespaceSpecifier") {
-                bindings.set(specifier.local.name, { functions, path: [] });
-            }
-        }
-    }
-
-    // replace metadata reads, pass the module to stamped calls and tags, and record declaration sites
-    const source = new editor.default(code);
-    const lines = lineStarts(code);
-    const bound = moduleBindings(program);
-    const module = relative(owner.directory, path).split(sep).join("/");
-    const recorded = new Set<number>();
-    let isChanged = false;
-    let isDeclaring = false;
-    new utilities.Visitor({
-        // replace metadata reads with the module binding
-        MemberExpression(node) {
-            if (isMetadataRead(node)) {
-                source.overwrite(node.start, node.end, BINDING);
-                isChanged = true;
-            }
-        },
-        // append the module to stamped calls that omit it, and record declaration sites
-        CallExpression(node) {
-            // append the module, and qualify an example's or scenario's name by what it shows
-            if (stampCall(node, bindings, source)) {
-                isChanged = true;
-            }
-            if (qualifyName(node, bindings, source)) {
-                isChanged = true;
-            }
-
-            // record a declaration at the end of its chained calls, once
-            const root = chainRoot(node);
-            const stamped = findStamp(root.callee, bindings);
-            if (stamped?.isDeclaration === true && !recorded.has(root.start)) {
-                recorded.add(root.start);
-                const site = {
-                    package: stamped.owner,
-                    constructor: stamped.name,
-                    module,
-                    ...lineColumn(lines, root.start),
-                    binding: bound.get(root.start) ?? "none",
-                } satisfies DeclarationSite;
-                source.prependRight(node.start, `${DECLARE}(`);
-                source.appendLeft(node.end, `, ${JSON.stringify(site)})`);
-                isChanged = true;
-                isDeclaring = true;
-            }
-        },
-        // tag the template with the stamped tag's module form
-        TaggedTemplateExpression(node) {
-            const stamped = findStamp(node.tag, bindings);
-            if (stamped !== undefined) {
-                source.appendLeft(
-                    node.tag.end,
-                    `.withModule(${moduleArguments(stamped.module, 0)})`,
-                );
-                isChanged = true;
-            }
-        },
-    }).visit(program);
-    if (!isChanged) {
-        return undefined;
-    }
-
-    // declare the frozen binding, and import a declaring module's recorder, on the first line after any hashbang
-    const start = code.startsWith("#!") ? code.indexOf("\n") + 1 : 0;
-    source.prependLeft(
-        start,
-        `${PackageModule.import(owner.metadata.package.id)} const ${BINDING} = Object.freeze({ package: ${PackageModule.binding} }); `,
-    );
-    if (isDeclaring) {
-        source.prependLeft(
-            start,
-            `import { declare as ${DECLARE} } from ${JSON.stringify(DECLARED_MODULE)}; `,
-        );
-    }
-
-    return source.toString();
-}
-
-/** Report whether a module reads its metadata or imports a stamped function, without parsing it. */
-async function isStampable(
-    code: string,
-    path: string,
-    metadata: ModuleMetadata,
-    packages: PackageLocator,
-): Promise<boolean> {
-    // read the metadata
-    if (code.includes("import.meta.destack")) {
-        return true;
-    }
-
-    // find a stamped function's root among the module's import sources
-    for (const [, specifier] of code.matchAll(IMPORT_SOURCE)) {
-        if (specifier === undefined) {
-            throw new TypeError("the import source pattern captures no specifier");
-        }
-        const functions = await packages.imported(specifier, path, metadata);
-        if ([...functions.keys()].some((name) => code.includes(name.split(".", 1)[0] ?? name))) {
-            return true;
-        }
-    }
-
-    return false;
 }
 
 /** Append the module binding to a stamped call, padding omitted arguments, reporting success. */

@@ -1,8 +1,10 @@
 import { testSimulation } from "@destack/test/world";
 import { fileURLToPath } from "node:url";
+import type { FileSystem } from "@destack/environment";
+import { join } from "node:path";
 import { expect, test } from "@destack/test";
-import { PackageLocator, type ModulePackage } from "../locator/index.ts";
-import { transformModule } from "./transform.ts";
+import { Resolver } from "../resolver/index.ts";
+import { type ModulePackage, ModuleTransformer } from "./transform.ts";
 import { ModuleMetadata } from "../definition/metadata.ts";
 
 /** The package whose metadata the transform injects. */
@@ -16,6 +18,39 @@ const owner: ModulePackage = {
         },
     }),
 };
+
+/** The version this process runs its source at, which unlisted source packages take. */
+const SOURCE = import.meta.destack.package.version;
+
+/** The schema every package definition references. */
+const SCHEMA = "https://destack.app/schemas/destack.json";
+
+/** Open a transformer of installed packages on files, at given versions. */
+function transformer(
+    files: FileSystem,
+    versions: Readonly<Record<string, string>> = {},
+): ModuleTransformer {
+    return new ModuleTransformer({ resolver: new Resolver(files, { source: SOURCE, versions }) });
+}
+
+/** Write a Destack package declaring a version, with one module, into a directory. */
+async function writePackage(
+    files: FileSystem,
+    directory: string,
+    name: string,
+    id: string,
+): Promise<void> {
+    await files.mkdir(join(directory, "src"), { recursive: true });
+    await files.writeTextFile(
+        join(directory, "package.json"),
+        JSON.stringify({ name, version: "2026.9.0" }),
+    );
+    await files.writeTextFile(
+        join(directory, "destack.json"),
+        JSON.stringify({ $schema: SCHEMA, id, role: "library", language: "typescript" }),
+    );
+    await files.writeTextFile(join(directory, "src", "index.ts"), "export {};\n");
+}
 
 /** A module inside the fixture package declaring defineNote with its module third. */
 const NOTE_PATH = fileURLToPath(new URL("tests/fixture/notes/note.ts", import.meta.url));
@@ -35,12 +70,7 @@ test("stamp the calling module", async () => {
     ].join("\n");
 
     // pad omitted options before the module and keep explicit modules
-    const transformed = await transformModule(
-        code,
-        NOTE_PATH,
-        owner,
-        new PackageLocator(files, import.meta.destack.package.version),
-    );
+    const transformed = await transformer(files).stamp(code, NOTE_PATH, owner);
     if (transformed === undefined) {
         throw new TypeError("the module was left unchanged");
     }
@@ -55,12 +85,7 @@ test("stamp the calling module", async () => {
         "export const id = __destackModule.package.id;",
     ]);
     expect(
-        await transformModule(
-            "export const plain = 1;",
-            NOTE_PATH,
-            owner,
-            new PackageLocator(files, import.meta.destack.package.version),
-        ),
+        await transformer(files).stamp("export const plain = 1;", NOTE_PATH, owner),
     ).toBeUndefined();
 });
 
@@ -78,12 +103,7 @@ test("pass the module to imported tags", async () => {
     ].join("\n");
 
     // call bare tags with the module, and append it to calls building tags
-    const transformed = await transformModule(
-        code,
-        NOTE_PATH,
-        owner,
-        new PackageLocator(files, import.meta.destack.package.version),
-    );
+    const transformed = await transformer(files).stamp(code, NOTE_PATH, owner);
     expect(transformed?.split("\n")).toEqual([
         `import __destackPackage from "#destack/package/${owner.metadata.package.id}"; const __destackModule = Object.freeze({ package: __destackPackage }); import { Note, note } from "./declare.ts";`,
         'import * as notes from "./declare.ts";',
@@ -102,16 +122,52 @@ test("keep the hashbang first", async () => {
     const code = ["#!/usr/bin/env bun", "export const id = import.meta.destack.package.id;"].join(
         "\n",
     );
-    const transformed = await transformModule(
-        code,
-        NOTE_PATH,
-        owner,
-        new PackageLocator(files, import.meta.destack.package.version),
-    );
+    const transformed = await transformer(files).stamp(code, NOTE_PATH, owner);
 
     // declare the binding below the hashbang, which only the first line may hold
     expect(transformed?.split("\n")).toEqual([
         "#!/usr/bin/env bun",
         `import __destackPackage from "#destack/package/${owner.metadata.package.id}"; const __destackModule = Object.freeze({ package: __destackPackage }); export const id = __destackModule.package.id;`,
     ]);
+});
+
+test("find source and installed packages at their versions", async () => {
+    // write a listed and an unlisted source package, and an installation of the listed name
+    await using simulation = testSimulation();
+    const { files } = simulation.environment("test");
+    const root = await files.makeTemporaryDirectory("transform-");
+    const packages = [
+        { directory: join(root, "notes"), name: "@example/notes" },
+        { directory: join(root, "tasks"), name: "@example/tasks" },
+        {
+            directory: join(root, "notes", "node_modules", "@example", "notes"),
+            name: "@example/notes",
+        },
+    ];
+    for (const [index, { directory, name }] of packages.entries()) {
+        await writePackage(
+            files,
+            directory,
+            name,
+            `package-01996ab0-0000-7000-8000-00000000000${index + 1}`,
+        );
+    }
+
+    // find each package with and without given versions
+    const read = async (transform: ModuleTransformer) =>
+        await Promise.all(
+            packages.map(async ({ directory }) => {
+                const found = await transform.package(join(directory, "src", "index.ts"));
+
+                return found?.metadata.package.version;
+            }),
+        );
+
+    expect({
+        listed: await read(transformer(files, { "@example/notes": "2026.10.0" })),
+        declared: await read(transformer(files)),
+    }).toEqual({
+        listed: ["2026.10.0", SOURCE, "2026.9.0"],
+        declared: [SOURCE, SOURCE, "2026.9.0"],
+    });
 });

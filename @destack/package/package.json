@@ -17,7 +17,7 @@
         "./typescript.json": "./typescript.json",
         "./import-meta": "./src/definition/import-meta.ts",
         "./runtime": "./src/runtime/index.ts",
-        "./locator": "./src/locator/index.ts",
+        "./resolver": "./src/resolver/index.ts",
         "./transform": "./src/transform/index.ts",
         "./vite": "./src/vite/index.ts",
         "./bun": "./src/bun/index.ts",

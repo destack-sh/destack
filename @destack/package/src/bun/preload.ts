@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { BunEnvironment } from "@destack/environment/bun";
 import { DirectoryTransformCache } from "./cache.ts";
 import { ModuleTransformer } from "../transform/transform.ts";
+import { Resolver } from "../resolver/index.ts";
 import { modulePlugin } from "./plugin.ts";
 import { SourceVersion } from "./source.ts";
 
@@ -20,9 +21,9 @@ const source = await SourceVersion.of(
 );
 
 /** The transformer stamping every package source this process loads, at its source version. */
-const transformer = new ModuleTransformer(environment, {
+const transformer = new ModuleTransformer({
     cache: new DirectoryTransformCache(cache, environment),
-    source,
+    resolver: new Resolver(environment.files, { source }),
 });
 
 // inject module metadata into every package source loaded by this process

@@ -55,7 +55,7 @@ export function modulePlugin(
                 const path = isGenerated
                     ? join(present(root, "Vite's root"), "package.json")
                     : importer;
-                const owner = await transformer.packages.find(path);
+                const owner = await transformer.package(path);
                 if (owner === undefined) {
                     throw new TypeError(`module '${importer}' is in no package`);
                 } else if (PackageModule.specifier(owner.metadata.package.id) !== specifier) {
@@ -75,7 +75,7 @@ export function modulePlugin(
                 return DECLARED_PASSTHROUGH;
             } else if (id.startsWith(PACKAGE_ID)) {
                 const directory = id.slice(PACKAGE_ID.length);
-                const owner = await transformer.packages.find(join(directory, "package.json"));
+                const owner = await transformer.package(join(directory, "package.json"));
                 if (owner === undefined) {
                     throw new TypeError(`directory '${directory}' is no package`);
                 }

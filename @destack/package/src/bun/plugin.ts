@@ -24,7 +24,7 @@ export function modulePlugin(transformer: ModuleTransformer): Bun.BunPlugin {
                     : { path: importer, namespace: PACKAGE_NAMESPACE },
             );
             build.onLoad({ filter: /.*/u, namespace: PACKAGE_NAMESPACE }, async ({ path }) => {
-                const owner = await transformer.packages.find(path);
+                const owner = await transformer.package(path);
                 if (owner === undefined) {
                     throw new TypeError(`module '${path}' is in no package`);
                 }
@@ -36,7 +36,7 @@ export function modulePlugin(transformer: ModuleTransformer): Bun.BunPlugin {
             const isBundling = build.config !== undefined;
             build.onLoad({ filter: /\.[cm]?tsx?$/u }, async ({ path }) => {
                 // stamp the module's source, passing unchanged sources on to later bundler plugins
-                const code = await transformer.environment.files.readTextFile(path);
+                const code = await transformer.resolver.files.readTextFile(path);
                 const result = await transformer.transform(code, path);
                 if (result === undefined && isBundling) {
                     return undefined;
