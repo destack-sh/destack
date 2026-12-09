@@ -1,29 +1,29 @@
-import { Choice, type TextInlineNode, type TextSpan, TextValue } from "@destack/object";
-import type { Localization } from "@destack/locale";
-import { t } from "@destack/locale";
+import { type TextInlineNode, type TextSpan, TextValue } from "@destack/object";
 import { type JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
-import { ObjectReference, Subject } from "@destack/sync";
+import { Subject } from "@destack/sync";
 import { swatches } from "@destack/theme/swatch";
 import { color, swatch } from "@destack/theme/tokens.stylex";
 import {
     type Component,
     createComponent,
     createMemo,
-    Errored,
     For,
     type JSX,
-    Loading,
     Show,
     untrack,
     useContext,
-    useActionContext,
     useLocale,
-    useObject,
     ObjectLookupContext,
 } from "@destack/view";
-import { Mention } from "../mention/index.ts";
+import {
+    ObjectChip,
+    ObjectChipIcon,
+    ObjectChipPreview,
+    ObjectChipTitle,
+    ObjectChipTrigger,
+} from "../object-chip/index.ts";
 import { TextContext, type TextNodeProperties } from "./context.ts";
 import { textStyles } from "./flow.tsx";
 import { TextMathNode } from "./math.tsx";
@@ -139,7 +139,15 @@ function InlineNode(properties: {
     if (component !== undefined) {
         return createComponent(component, { value });
     } else if (type === "mention" && hasLookup) {
-        return <TextMentionNode subject={Subject.parse(value)} />;
+        return (
+            <ObjectChip reference={Subject.parse(value)}>
+                <ObjectChipTrigger>
+                    <ObjectChipIcon />
+                    <ObjectChipTitle />
+                </ObjectChipTrigger>
+                <ObjectChipPreview />
+            </ObjectChip>
+        );
     } else if (type === "date") {
         return <TextDateNode value={DateValue.parse(value)} />;
     } else if (type === "math") {
@@ -354,59 +362,7 @@ export function TextLinkMark(properties: {
     );
 }
 
-/** Show a mention that is loading or unreadable. */
-function absent(
-    reference: ObjectReference,
-    status: "waiting" | "missing" | "failed",
-    locale: Localization,
-): Choice {
-    const value = ObjectReference.key(reference);
-
-    // nothing while loading
-    if (status === "waiting") {
-        return { value, title: "" };
-    }
-    // no access when the reader lacks it
-    else if (status === "missing") {
-        return { value, title: locale.render(t.context("label")`No access`) };
-    }
-    // unavailable when the read failed
-    else {
-        return { value, title: locale.render(t.context("label")`Unavailable`) };
-    }
-}
-
 /** Read the plain text of spans. */
 export function plainOf(spans: readonly TextSpan[]): string {
     return spans.map((span) => ("text" in span ? span.text : "")).join("");
-}
-
-/** Render a mention as its object, or as no access. */
-export function TextMentionNode(properties: {
-    /** The mentioned subject. */
-    readonly subject: Subject | ObjectReference;
-}): JSX.Element {
-    // follow the object by reference
-    const locale = useLocale();
-    const context = useActionContext();
-    const { packageId, type, scope, id } = untrack(() => properties.subject);
-    const reference = { packageId, type, scope, id };
-    const found = useObject(() => reference);
-
-    // render it by its type, else as missing
-    const choice = (): Choice => {
-        const object = found();
-
-        return object === undefined
-            ? absent(reference, "missing", locale)
-            : Choice.object(object.type, reference, object.row, context(), locale);
-    };
-
-    return (
-        <Errored fallback={() => <Mention choice={absent(reference, "failed", locale)} />}>
-            <Loading fallback={<Mention choice={absent(reference, "waiting", locale)} />}>
-                <Mention choice={choice()} />
-            </Loading>
-        </Errored>
-    );
 }

@@ -13,7 +13,7 @@ import treeIcon from "@destack/icon/phosphor/tree-structure";
 import { type Message, t } from "@destack/locale";
 import {
     ObjectCompleted,
-    type ObjectLayout,
+    ObjectLayout,
     type ObjectType,
     ObjectView,
     type ObjectViewArrangement,
@@ -33,18 +33,16 @@ import { Separator } from "../separator/index.ts";
 import { Switch } from "../switch/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 
-/** How each layout reads in the options: its icon and its title. */
-const LAYOUTS: Readonly<
-    Record<ObjectLayout["kind"], { readonly icon: IconDrawing; readonly title: Message }>
-> = {
-    table: { icon: tableIcon, title: t.context("option")`Table` },
-    list: { icon: rowsIcon, title: t.context("option")`List` },
-    tree: { icon: treeIcon, title: t.context("option")`Tree` },
-    board: { icon: kanbanIcon, title: t.context("option")`Board` },
-    calendar: { icon: calendarIcon, title: t.context("option")`Calendar` },
-    timeline: { icon: timelineIcon, title: t.context("option")`Timeline` },
-    gallery: { icon: galleryIcon, title: t.context("option")`Gallery` },
-    feed: { icon: feedIcon, title: t.context("option")`Feed` },
+/** The icon beside each layout in the options. */
+const ICONS: Readonly<Record<ObjectLayout["kind"], IconDrawing>> = {
+    table: tableIcon,
+    list: rowsIcon,
+    tree: treeIcon,
+    board: kanbanIcon,
+    calendar: calendarIcon,
+    timeline: timelineIcon,
+    gallery: galleryIcon,
+    feed: feedIcon,
 };
 
 /** How each choice of finished objects reads. */
@@ -267,8 +265,8 @@ export function ObjectDisplayLayout(properties: {
             <For each={layouts()}>
                 {(layout) => (
                     <ToggleGroupItem value={layout.kind} xstyle={styles.pill}>
-                        <Icon icon={LAYOUTS[layout.kind].icon} />
-                        {locale.render(LAYOUTS[layout.kind].title)}
+                        <Icon icon={ICONS[layout.kind]} />
+                        {locale.render(ObjectLayout.titles[layout.kind])}
                     </ToggleGroupItem>
                 )}
             </For>

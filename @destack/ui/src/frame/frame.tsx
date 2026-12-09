@@ -7,6 +7,7 @@ import {
     omit,
     Outlet,
     useContext,
+    useLink,
     useLocale,
     useLocation,
     useSetting,
@@ -15,6 +16,7 @@ import {
 } from "@destack/view";
 import { FrameLocation, useShell } from "@destack/view/frame";
 import { present } from "@destack/schema";
+import type { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import type { ViewCategory } from "@destack/package/manifest";
@@ -33,6 +35,7 @@ import {
     SidebarRail,
     SidebarTrigger,
 } from "../sidebar/index.ts";
+import { ObjectLinkContext } from "../object-chip/index.ts";
 import { Toaster } from "../toast/index.ts";
 
 /** The styles of a frame's parts. */
@@ -100,25 +103,35 @@ export function Frame(properties: FrameProperties): JSX.Element {
     const [layout, store] = useSetting(sidebar);
 
     // show the part of the view the shell opens it as
-    const part = FramePart.of(properties.view, useShell()?.category ?? null);
+    const shell = useShell();
+    const part = FramePart.of(properties.view, shell?.category ?? null);
+
+    // link objects to their pages: the view's own screen, else the shell's, none without either
+    const link = useLink(properties.view);
+    const linkObject = (reference: ObjectReference) =>
+        shell === null && properties.view.destination(reference) === undefined
+            ? undefined
+            : link(reference);
 
     return (
         <FrameContext value={{ view: properties.view, part }}>
-            <Toaster>
-                <SidebarProvider
-                    scroll="inset"
-                    open={layout().isOpen}
-                    onOpenChange={(isOpen) => void store({ ...layout(), isOpen }, "device")}
-                    width={layout().width ?? undefined}
-                    onWidthCommit={(width) => void store({ ...layout(), width }, "device")}
-                >
-                    {properties.children}
-                </SidebarProvider>
-                <ActionDialog />
-                <ActionMenu />
-                <ShortcutDialog />
-                <ShortcutHint />
-            </Toaster>
+            <ObjectLinkContext value={linkObject}>
+                <Toaster>
+                    <SidebarProvider
+                        scroll="inset"
+                        open={layout().isOpen}
+                        onOpenChange={(isOpen) => void store({ ...layout(), isOpen }, "device")}
+                        width={layout().width ?? undefined}
+                        onWidthCommit={(width) => void store({ ...layout(), width }, "device")}
+                    >
+                        {properties.children}
+                    </SidebarProvider>
+                    <ActionDialog />
+                    <ActionMenu />
+                    <ShortcutDialog />
+                    <ShortcutHint />
+                </Toaster>
+            </ObjectLinkContext>
         </FrameContext>
     );
 }

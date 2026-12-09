@@ -1,0 +1,361 @@
+import type { Choice, ObjectType } from "@destack/object";
+import { type Localization, t } from "@destack/locale";
+import * as style from "@destack/style";
+import { ObjectReference } from "@destack/sync";
+import { text } from "@destack/theme/text";
+import { media } from "@destack/style/media.stylex";
+import { swatches } from "@destack/theme/swatch";
+import { color, font, radius, space, weight } from "@destack/theme/tokens.stylex";
+import {
+    type Accessor,
+    createContext,
+    Errored,
+    For,
+    type JSX,
+    type LinkAttributes,
+    Loading,
+    omit,
+    Show,
+    useContext,
+    useLocale,
+    useObject,
+} from "@destack/view";
+import { useChoice } from "../avatar/index.ts";
+import { ChoiceIcon } from "../choice-icon/index.ts";
+import { type ElementProperties } from "../render/index.ts";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "../hover-card/index.ts";
+import { ObjectFieldValue } from "../value-field/index.ts";
+
+/** The lines of an object's description its preview shows at most. */
+const DESCRIPTION_LINES = 4;
+
+/** Link an object to its page, none where nothing opens it, null outside a frame. */
+export const ObjectLinkContext = createContext<
+    ((reference: ObjectReference) => LinkAttributes | undefined) | null
+>(null);
+
+/** The styles of an object's chip and preview. */
+const styles = style.create({
+    trigger: {
+        display: "inline-flex",
+        alignItems: "baseline",
+        gap: `calc(${space[1]} / 2)`,
+        minWidth: 0,
+        maxWidth: "100%",
+        textDecorationLine: "none",
+        verticalAlign: "baseline",
+    },
+    // a pill tinted by the object's color, as in text
+    tint: (fill: string, ink: string) => ({
+        paddingInline: space[1],
+        borderRadius: radius[2],
+        backgroundColor: fill,
+        color: ink,
+        fontWeight: weight.medium,
+        whiteSpace: "nowrap",
+        forcedColorAdjust: "none",
+    }),
+    // the object's title as text, underlined on hover, as in tables and properties
+    plain: {
+        color: "inherit",
+        textDecorationLine: { default: "none", [media.hover]: "underline" },
+        textUnderlineOffset: "0.2em",
+    },
+    icon: {
+        alignSelf: "center",
+        display: "inline-flex",
+    },
+    title: {
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
+    preview: {
+        display: "grid",
+        gap: space[2],
+    },
+    header: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[2],
+    },
+    heading: {
+        fontFamily: font.display,
+        fontWeight: weight.semibold,
+        color: color.foreground,
+    },
+    type: {
+        color: color.mutedForeground,
+    },
+    description: {
+        display: "-webkit-box",
+        overflow: "hidden",
+        color: color.mutedForeground,
+        WebkitBoxOrient: "vertical",
+        WebkitLineClamp: DESCRIPTION_LINES,
+    },
+    // set the card's labels in one column and its values beside them
+    card: {
+        display: "grid",
+        gridTemplateColumns: "auto 1fr",
+        alignItems: "baseline",
+        columnGap: space[3],
+        rowGap: space[1],
+        margin: 0,
+    },
+    label: {
+        color: color.mutedForeground,
+    },
+    value: {
+        margin: 0,
+        minWidth: 0,
+    },
+});
+
+/** An object's chip as its parts read it: the object, how it looks, and whether it is read. */
+interface ObjectChipState {
+    /** The object. */
+    readonly reference: ObjectReference;
+    /** How it looks, or how its waiting, missing or failed read shows. */
+    readonly choice: Accessor<Choice>;
+    /** Whether the object is read, which its preview needs. */
+    readonly isRead: boolean;
+}
+
+/** The chip of the nearest object chip root, null outside one. */
+const ObjectChipContext = createContext<ObjectChipState | null>(null);
+
+/** The properties of an object's chip. */
+export interface ObjectChipProperties {
+    /** The object. */
+    readonly reference: ObjectReference;
+    /** The trigger, its icon and title, and the preview. */
+    readonly children: JSX.Element;
+}
+
+/** Follow an object for its chip's parts, showing its read's state while unread or unreadable. */
+export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
+    // show the parts with an absent choice while the read waits or after it fails
+    const locale = useLocale();
+    const unread = (status: "waiting" | "failed"): ObjectChipState => ({
+        reference: properties.reference,
+        choice: () => absent(properties.reference, status, locale),
+        isRead: false,
+    });
+
+    return (
+        <HoverCard>
+            <Errored
+                fallback={() => (
+                    <ObjectChipContext value={unread("failed")}>
+                        {properties.children}
+                    </ObjectChipContext>
+                )}
+            >
+                <Loading
+                    fallback={
+                        <ObjectChipContext value={unread("waiting")}>
+                            {properties.children}
+                        </ObjectChipContext>
+                    }
+                >
+                    <Found reference={properties.reference}>{properties.children}</Found>
+                </Loading>
+            </Errored>
+        </HoverCard>
+    );
+}
+
+/** How an object chip's trigger looks: tinted by the object's color, or plain as text. */
+export type ObjectChipVariant = "tint" | "plain";
+
+/** The properties of an object chip's trigger, the native link's attributes included. */
+export type ObjectChipTriggerProperties = ElementProperties &
+    Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, "class" | "style"> & {
+        /** How it looks, tinted by default. */
+        readonly variant?: ObjectChipVariant;
+    };
+
+/** Render the link to an object's page that opens its preview, linked where a frame opens it. */
+export function ObjectChipTrigger(properties: ObjectChipTriggerProperties): JSX.Element {
+    // tint by the object's color, else by the accent
+    const chip = useObjectChip();
+    const link = useContext(ObjectLinkContext);
+    const rest = omit(properties, "variant", "xstyle");
+    const swatch = () => swatches[chip.choice().color ?? "accent"];
+    const look = () =>
+        properties.variant === "plain"
+            ? styles.plain
+            : styles.tint(swatch().tint, swatch().tintText);
+
+    return (
+        <HoverCardTrigger
+            data-variant={properties.variant ?? "tint"}
+            {...link?.(chip.reference)}
+            {...rest}
+            xstyle={[styles.trigger, look(), properties.xstyle]}
+        />
+    );
+}
+
+/** Render an object chip's icon as its type presents it, nothing without one. */
+export function ObjectChipIcon(): JSX.Element {
+    const chip = useObjectChip();
+
+    return (
+        <Show when={chip.choice().icon === undefined ? undefined : chip.choice()} keyed>
+            {(choice) => (
+                <span data-slot="object-chip-icon" {...style.attrs(styles.icon)}>
+                    <ChoiceIcon choice={choice} />
+                </span>
+            )}
+        </Show>
+    );
+}
+
+/** Render an object chip's title as its type presents it. */
+export function ObjectChipTitle(): JSX.Element {
+    const chip = useObjectChip();
+
+    return (
+        <span data-slot="object-chip-title" {...style.attrs(styles.title)}>
+            {chip.choice().title}
+        </span>
+    );
+}
+
+/** Render an object chip's preview beside its trigger once the object is read. */
+export function ObjectChipPreview(): JSX.Element {
+    const chip = useObjectChip();
+
+    return (
+        <Show when={chip.isRead}>
+            <HoverCardContent>
+                <ObjectPreview reference={chip.reference} />
+            </HoverCardContent>
+        </Show>
+    );
+}
+
+/** Read the nearest object chip, failing outside one. */
+function useObjectChip(): ObjectChipState {
+    const chip = useContext(ObjectChipContext);
+    if (chip === null) {
+        throw new TypeError("object chip parts need an object chip around them");
+    }
+
+    return chip;
+}
+
+/** The properties of an object's preview. */
+export interface ObjectPreviewProperties {
+    /** The object. */
+    readonly reference: ObjectReference;
+}
+
+/** Render an object at a glance: its icon, title and type, its description and its card. */
+export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element {
+    // follow the object and how it looks
+    const locale = useLocale();
+    const choice = useChoice(() => properties.reference);
+    const found = useObject(() => properties.reference);
+
+    return (
+        <Show when={found()} keyed>
+            {(object) => (
+                <div data-slot="object-preview" {...style.attrs(styles.preview)}>
+                    {/* Icon, title and type */}
+                    <div {...style.attrs(styles.header)}>
+                        <Show when={choice()} keyed>
+                            {(shown) => <ChoiceIcon choice={shown} />}
+                        </Show>
+                        <div>
+                            <div {...style.attrs(text.lg, styles.heading)}>{choice()?.title}</div>
+                            <div {...style.attrs(text.xs, styles.type)}>
+                                {locale.render(object.type.declared.title, { count: 1 })}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Description */}
+                    <Show when={choice()?.description}>
+                        {(description) => (
+                            <p {...style.attrs(text.sm, styles.description)}>{description()}</p>
+                        )}
+                    </Show>
+
+                    {/* Card */}
+                    <Show when={object.type.card.length > 0}>
+                        <dl {...style.attrs(text.sm, styles.card)}>
+                            <For each={object.type.card}>
+                                {(name) => (
+                                    <>
+                                        <dt {...style.attrs(styles.label)}>
+                                            {label(object.type, name, locale)}
+                                        </dt>
+                                        <dd {...style.attrs(styles.value)}>
+                                            <ObjectFieldValue
+                                                object={object.type}
+                                                row={object.row}
+                                                name={name}
+                                                properties={{}}
+                                            />
+                                        </dd>
+                                    </>
+                                )}
+                            </For>
+                        </dl>
+                    </Show>
+                </div>
+            )}
+        </Show>
+    );
+}
+
+/** Give a read object's chip parts how it looks, as no access where it is missing. */
+function Found(properties: {
+    /** The object. */
+    readonly reference: ObjectReference;
+    /** The chip's parts. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // follow how it looks, as no access while missing
+    const locale = useLocale();
+    const choice = useChoice(() => properties.reference);
+    const state: ObjectChipState = {
+        reference: properties.reference,
+        choice: () => choice() ?? absent(properties.reference, "missing", locale),
+        isRead: true,
+    };
+
+    return <ObjectChipContext value={state}>{properties.children}</ObjectChipContext>;
+}
+
+/** Read a field's label in a locale, else its name. */
+function label(type: ObjectType, name: string, locale: Localization): string {
+    const declared = type.label(name);
+
+    return declared === undefined ? name : locale.render(declared);
+}
+
+/** Show an object that is unread, missing or failed to read as a choice by its key. */
+function absent(
+    reference: ObjectReference,
+    status: "waiting" | "missing" | "failed",
+    locale: Localization,
+): Choice {
+    const value = ObjectReference.key(reference);
+
+    // nothing while loading
+    if (status === "waiting") {
+        return { value, title: "" };
+    }
+    // no access when the reader lacks it
+    else if (status === "missing") {
+        return { value, title: locale.render(t.context("label")`No access`) };
+    }
+    // unavailable when the read failed
+    else {
+        return { value, title: locale.render(t.context("label")`Unavailable`) };
+    }
+}

@@ -1,6 +1,6 @@
 import plusIcon from "@destack/icon/phosphor/plus";
-import { type ObjectRow, type ObjectType, Property } from "@destack/object";
-import { present } from "@destack/schema";
+import { type ObjectRow, type ObjectType, Property, TextList } from "@destack/object";
+import { present, SchemaReference } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, weight } from "@destack/theme/tokens.stylex";
@@ -11,7 +11,9 @@ import {
     handle,
     type JSX,
     ObjectViewCatalog,
+    createSignal,
     Show,
+    useActions,
     useContext,
     useLocale,
 } from "@destack/view";
@@ -19,6 +21,7 @@ import { ActionButton, ActionSelect } from "../action/index.ts";
 import { addProperty } from "./actions.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { ABSENT, ObjectFieldValue } from "../value-field/index.ts";
+import { TagField, TagFieldInput, TagFieldList } from "../tag-field/index.ts";
 
 /** The least width of the labels, so values line up across groups: 96 pixels, a two-word label. */
 const LABEL_WIDTH = "6rem";
@@ -130,27 +133,89 @@ export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Elemen
     return (
         <PropertyRow label={<ObjectFieldLabel object={properties.object} name={properties.name} />}>
             <Show
-                when={properties.object.isSettable(properties.name)}
-                fallback={
-                    <span {...style.attrs(styles.shown)}>
-                        <ObjectFieldValue
-                            object={properties.object}
-                            row={properties.row}
-                            name={properties.name}
-                            properties={{}}
-                        />
-                    </span>
-                }
+                when={!ObjectProperty.isTextList(properties.object, properties.name)}
+                fallback={<TextListProperty {...properties} />}
             >
-                <ActionSelect
-                    size="sm"
-                    action={properties.object.setter(properties.name)}
-                    placeholder={ABSENT}
-                    icon={properties.object.fields[properties.name]?.icon}
-                    xstyle={styles.value}
-                />
+                <ObjectPropertyValue {...properties} />
             </Show>
         </PropertyRow>
+    );
+}
+
+/** Report whether people set a field as a list of texts, one tag each. */
+ObjectProperty.isTextList = (object: ObjectType, name: string): boolean => {
+    const input = object.isSettable(name)
+        ? object.setter(name).inputs.find((each) => each.name === name)
+        : undefined;
+
+    return (
+        input?.value.kind === "json" &&
+        SchemaReference.root(input.value.schema) === "object.text-list"
+    );
+};
+
+/** Render a list of texts as tags, setting the field as one comes or goes. */
+function TextListProperty(properties: ObjectPropertyProperties): JSX.Element {
+    // set the field through its action, where the list is
+    const actions = useActions();
+    const locale = useLocale();
+    const [list, setList] = createSignal<HTMLElement | undefined>(undefined, { ownedWrite: true });
+    const label = () => {
+        const declared = properties.object.label(properties.name);
+
+        return declared === undefined ? properties.name : locale.render(declared);
+    };
+    const texts = () => {
+        const value = properties.row[properties.name];
+
+        return value === undefined || value === null ? [] : TextList.parse(value);
+    };
+    const set = (value: readonly string[]) =>
+        actions.start(properties.object.setter(properties.name), list() ?? null, {
+            [properties.name]: [...value],
+        });
+
+    return (
+        <TagField
+            ref={setList}
+            variant="plain"
+            aria-label={label()}
+            value={texts()}
+            onValueChange={set}
+        >
+            <TagFieldList />
+            <TagFieldInput
+                aria-label={label()}
+                placeholder={texts().length === 0 ? ABSENT : undefined}
+            />
+        </TagField>
+    );
+}
+
+/** Render a field's value: the pill that sets it, or the value as it is. */
+function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element {
+    return (
+        <Show
+            when={properties.object.isSettable(properties.name)}
+            fallback={
+                <span {...style.attrs(styles.shown)}>
+                    <ObjectFieldValue
+                        object={properties.object}
+                        row={properties.row}
+                        name={properties.name}
+                        properties={{}}
+                    />
+                </span>
+            }
+        >
+            <ActionSelect
+                size="sm"
+                action={properties.object.setter(properties.name)}
+                placeholder={ABSENT}
+                icon={properties.object.fields[properties.name]?.icon}
+                xstyle={styles.value}
+            />
+        </Show>
     );
 }
 
@@ -164,7 +229,7 @@ export interface ObjectCustomPropertiesProperties {
 export function ObjectCustomProperties(properties: ObjectCustomPropertiesProperties): JSX.Element {
     // follow the type's active properties in the space, by key
     const locale = useLocale();
-    const catalog = new ObjectViewCatalog(properties.object);
+    const catalog = new ObjectViewCatalog(properties.object, []);
     const keyed = () =>
         Object.entries(catalog.active()).map(([name, field]) => ({
             key: Property.keyOf(name),
@@ -198,7 +263,7 @@ export interface ObjectPropertyAddProperties {
 /** Render the button adding a property to a type in the space, by the name and type people give. */
 export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.Element {
     // add the property where the button stands, with the field of its type as one builder call
-    const catalog = new ObjectViewCatalog(properties.object);
+    const catalog = new ObjectViewCatalog(properties.object, []);
     const adding = handle(addProperty, {
         run: async ({ values }) => {
             await catalog.addProperty(values.name, [{ builder: values.type, arguments: [] }]);

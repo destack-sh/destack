@@ -25,7 +25,7 @@ import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 
 /** The looks of an input: framed, or plain as a title is. */
-const INPUT_VARIANTS = {
+export const INPUT_VARIANTS = {
     outline: { title: t.context("option")`Outline`, description: t`A framed field, as in a form.` },
     plain: {
         title: t.context("option")`Plain`,

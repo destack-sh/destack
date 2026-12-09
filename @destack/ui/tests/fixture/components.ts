@@ -17,8 +17,8 @@ const STATE = new Set([
     "virtualizer",
 ]);
 
-/** The components only browser scenarios show: those that paint, and those on a view's page. */
-const BROWSER: ReadonlySet<string> = new Set(["canvas", "frame"]);
+/** The components only browser scenarios show: painters, and readers of a view's objects. */
+const BROWSER: ReadonlySet<string> = new Set(["canvas", "frame", "object-chip", "object-term"]);
 
 /** The component directories the package exports with examples, outside its styles. */
 export const DIRECTORIES = Object.keys(manifest.exports)

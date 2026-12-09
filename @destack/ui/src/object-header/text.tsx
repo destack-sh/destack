@@ -1,6 +1,18 @@
 import { t } from "@destack/locale";
 import type { ObjectType } from "@destack/object";
-import { type JSX, Show, untrack, useLocale, useTextField } from "@destack/view";
+import { Mention } from "@destack/object/markdown";
+import { Subject } from "@destack/sync";
+import {
+    createSignal,
+    For,
+    type JSX,
+    Show,
+    untrack,
+    useLocale,
+    useSearch,
+    useTextField,
+} from "@destack/view";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import {
     TextEditor,
     TEXT_EDITOR_BLOCKS,
@@ -11,7 +23,11 @@ import {
     TEXT_EDITOR_MARKS,
     TextEditorMenu,
     TextEditorMenuBlocks,
+    TextEditorMenuItem,
 } from "../text-editor/index.ts";
+
+/** The most objects an @ offers: as many as a short list shows without scrolling. */
+const MENTIONS = 8;
 
 /** The properties of an object's text. */
 export interface ObjectTextProperties {
@@ -59,6 +75,7 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
                     >
                         <TextEditorMenuBlocks />
                     </TextEditorMenu>
+                    <ObjectTextMentions id={id} />
                     <TextEditorBubble>
                         <TextEditorBubbleActions />
                     </TextEditorBubble>
@@ -66,5 +83,40 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
                 </TextEditor>
             )}
         </Show>
+    );
+}
+
+/** Render the objects of the space an @ finds by their text, inserting a mention of one. */
+function ObjectTextMentions(properties: {
+    /** The identifier of the object whose text it is, which it never offers. */
+    readonly id: string;
+}): JSX.Element {
+    // search every other searchable object for the text after the @
+    const locale = useLocale();
+    const [search, setSearch] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+    const found = useSearch(search, {
+        types: "any",
+        limit: MENTIONS,
+        where: () => ({ NOT: { id: properties.id } }),
+    });
+
+    return (
+        <TextEditorMenu
+            trigger="@"
+            aria-label={locale.render(t.context("title")`Mentions`)}
+            onSearch={setSearch}
+        >
+            <For each={found.choices() ?? []}>
+                {(choice) => (
+                    <TextEditorMenuItem
+                        node={Mention.node(Subject.parse(choice.value))}
+                        textValue={choice.title}
+                    >
+                        <ChoiceIcon choice={choice} />
+                        {choice.title}
+                    </TextEditorMenuItem>
+                )}
+            </For>
+        </TextEditorMenu>
     );
 }

@@ -124,10 +124,16 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 </PageIcon>
             )}
 
-            {/* Title */}
+            {/* Title: the derived one, else its field, an optional one over the derived one */}
             <PageTitle>
                 {title === undefined ? (
                     appearance(properties.row).title
+                ) : object.fields[title]?.required === false ? (
+                    <Editable
+                        placeholder={appearance(properties.row).title}
+                        value={schema.string().nullish().parse(properties.row[title]) ?? ""}
+                        onValueCommitted={(value) => set(title, value === "" ? null : value)}
+                    />
                 ) : (
                     <Editable
                         required

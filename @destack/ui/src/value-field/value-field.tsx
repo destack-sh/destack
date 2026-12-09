@@ -1,8 +1,9 @@
 import arrowsLeftRightIcon from "@destack/icon/phosphor/arrows-left-right";
 import { type NumberFormat, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
-import { type ActionValue, Choice } from "@destack/object";
+import { type ActionValue, Choice, TextList } from "@destack/object";
 import { canonicalize, type JsonValue, SchemaReference, PlainDate, schema } from "@destack/schema";
+import { TagField, TagFieldInput, TagFieldList } from "../tag-field/index.ts";
 import * as style from "@destack/style";
 import { font } from "@destack/theme/tokens.stylex";
 import { createSignal, flush, For, Show, type JSX, omit, untrack, useLocale } from "@destack/view";
@@ -296,6 +297,8 @@ function NamedInput(
         <GlyphInput {...rest} />
     ) : properties.schema === "object.file" ? (
         <FileInput {...rest} />
+    ) : properties.schema === "object.text-list" ? (
+        <TextListInput {...rest} />
     ) : (
         <JsonText {...rest} />
     );
@@ -392,6 +395,23 @@ function FoundInput(properties: ValueInputProperties): JSX.Element {
                 </For>
             </ComboboxContent>
         </Combobox>
+    );
+}
+
+/** Render a list of texts as tags a person adds and removes. */
+function TextListInput(properties: ValueInputProperties): JSX.Element {
+    // read the texts it has, none before the first
+    const texts = () => (properties.value === undefined ? [] : TextList.parse(properties.value));
+
+    return (
+        <TagField
+            aria-label={properties["aria-label"]}
+            value={texts()}
+            onValueChange={(value) => properties.onValueChange([...value])}
+        >
+            <TagFieldList />
+            <TagFieldInput aria-label={properties["aria-label"]} disabled={properties.disabled} />
+        </TagField>
     );
 }
 

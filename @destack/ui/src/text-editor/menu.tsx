@@ -44,11 +44,15 @@ export class TextEditorMenuControl {
     /** The editor. */
     readonly #editor: TextEditorControl;
 
-    /** Follow the searches after a trigger in an editor's text. */
-    constructor(editor: TextEditorControl, trigger: string) {
-        // filter the kinds by title and keywords, and place the menu at the trigger
+    /** Follow the searches after a trigger in an editor's text, which an owner may answer. */
+    constructor(
+        editor: TextEditorControl,
+        trigger: string,
+        onSearch: ((search: string) => void) | null,
+    ) {
+        // filter the items by title and keywords unless an owner answers, and place the menu at the trigger
         const [box, setBox] = createSignal<AnchorBox | undefined>(undefined, { ownedWrite: true });
-        this.typeahead = new TypeaheadControl(trigger, null);
+        this.typeahead = new TypeaheadControl(trigger, onSearch);
         this.box = box;
         this.#setBox = (next) => void setBox(() => next);
         this.#editor = editor;
@@ -128,6 +132,8 @@ export interface TextEditorMenuProperties {
     readonly trigger: string;
     /** The accessible label, such as Blocks. */
     readonly "aria-label": string;
+    /** Find the items for the text after the trigger, else the menu filters its own. */
+    readonly onSearch?: (search: string) => void;
     /** The menu items. */
     readonly children: JSX.Element;
 }
@@ -140,6 +146,7 @@ export function TextEditorMenu(properties: TextEditorMenuProperties): JSX.Elemen
     const control = new TextEditorMenuControl(
         editor,
         untrack(() => properties.trigger),
+        untrack(() => properties.onSearch) ?? null,
     );
     editor.menu(control.typeahead, () => locale.direction);
     createEffect(

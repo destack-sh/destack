@@ -1258,12 +1258,6 @@
             "locations": ["src/reaction/reaction.tsx"],
             "translation": ".input {$p1 :number} .match $p1 one {{{$p0}, {$p1} Person}} * {{{$p0}, {$p1} Personen}}"
         },
-        "1g892dvr4fuaa": {
-            "source": "Calendar",
-            "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
-            "translation": "Kalender"
-        },
         "1g8f26z31ybha": {
             "source": "How the media is framed beside the item's content.",
             "locations": ["src/item/item.tsx"],
@@ -1367,12 +1361,6 @@
             "source": "Show a project's head, then open its icon's picker on the icons.",
             "locations": ["src/object-header/object-header.scenario.tsx"],
             "translation": "Den Kopf eines Projekts zeigen, dann die Auswahl seines Symbols bei den Symbolen öffnen."
-        },
-        "1hg7uq8odxcvc": {
-            "source": "Feed",
-            "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
-            "translation": "Feed"
         },
         "1hgcomg3w3oge": {
             "source": "The split save button stacked.",
@@ -2215,7 +2203,7 @@
         "1rc7wgzfn0pao": {
             "source": "Table",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx", "src/text-editor/block.tsx"],
+            "locations": ["src/text-editor/block.tsx"],
             "translation": "Tabelle"
         },
         "1rkyd2gj9so4w": {
@@ -2679,12 +2667,6 @@
             "locations": ["src/motion-field/motion-field.scenario.tsx"],
             "translation": "Die Bewegung einer Karte: ihre Bühne, ihr Übergang, Hover, Eintritt, Austritt und ein scrollgesteuertes Einblenden."
         },
-        "1xkvnsnjbapvz": {
-            "source": "Timeline",
-            "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
-            "translation": "Zeitleiste"
-        },
         "1xlxwigbx7op8": {
             "source": "slide",
             "context": "title",
@@ -2926,7 +2908,7 @@
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",
-            "locations": ["src/text/span.tsx"],
+            "locations": ["src/object-chip/object-chip.tsx"],
             "translation": "Kein Zugriff"
         },
         "20jrw3285vb8q": {
@@ -3056,7 +3038,7 @@
         "22c9eb8cf8ixw": {
             "source": "List",
             "context": "option",
-            "locations": ["src/list-box/list-box.tsx", "src/object-display/object-display.tsx"],
+            "locations": ["src/list-box/list-box.tsx"],
             "translation": "Liste"
         },
         "22d6f49erzx8f": {
@@ -4132,6 +4114,7 @@
                 "src/select/select.tsx",
                 "src/sidebar/sidebar.tsx",
                 "src/tabs/tabs.tsx",
+                "src/tag-field/tag-field.tsx",
                 "src/toggle/toggle.tsx"
             ],
             "translation": "Variante"
@@ -4481,11 +4464,6 @@
             "locations": ["src/diff/diff.scenario.tsx"],
             "translation": "Die Änderungen einer Preisseite, in einer Spalte oder nebeneinander."
         },
-        "2i2zx41gqr6f0": {
-            "source": "A person and a page mentioned in a sentence.",
-            "locations": ["src/mention/mention.scenario.tsx"],
-            "translation": "Eine Person und eine Seite, in einem Satz erwähnt."
-        },
         "2iamgnwjjicg5": {
             "source": "Select",
             "context": "action",
@@ -4632,12 +4610,6 @@
             "locations": ["src/value-field/bezier.tsx"],
             "translation": "Eigene"
         },
-        "2k02cdfmtzk78": {
-            "source": "Board",
-            "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
-            "translation": "Board"
-        },
         "2k1n0ha4o359q": {
             "source": "The icons of three pages: an emoji, a named icon and an uploaded image.",
             "locations": ["src/glyph/glyph.scenario.tsx"],
@@ -4780,12 +4752,6 @@
             "context": "action",
             "locations": ["src/tabs/actions.ts"],
             "translation": "Nächster Tab"
-        },
-        "2ma7l0ne3ug6a": {
-            "source": "Gallery",
-            "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
-            "translation": "Galerie"
         },
         "2mbpki7mdc0xx": {
             "source": "No events this week",
@@ -5988,7 +5954,7 @@
         "33nnf67k14f0z": {
             "source": "Unavailable",
             "context": "label",
-            "locations": ["src/text/span.tsx"],
+            "locations": ["src/object-chip/object-chip.tsx"],
             "translation": "Nicht verfügbar"
         },
         "33ocswbljqyh3": {
@@ -6537,7 +6503,7 @@
         },
         "3akpbdixtevq8": {
             "source": "Whether the field shows its frame.",
-            "locations": ["src/input/input.tsx"],
+            "locations": ["src/input/input.tsx", "src/tag-field/tag-field.tsx"],
             "translation": "Ob das Feld seinen Rahmen zeigt."
         },
         "3apbei849wnzn": {
@@ -6713,6 +6679,11 @@
             "source": "A page's tags: one in its color, one without, and one the person cannot read.",
             "locations": ["src/object-tags/object-tags.scenario.tsx"],
             "translation": "Die Tags einer Seite: eines in seiner Farbe, eines ohne und eines, das die Person nicht lesen kann."
+        },
+        "3ccjgqouckis1": {
+            "source": "Two notes mentioned in a sentence, tinted and plain.",
+            "locations": ["src/object-chip/object-chip.browser.scenario.tsx"],
+            "translation": "Zwei in einem Satz erwähnte Notizen, getönt und schlicht."
         },
         "3ciyci5wa1wun": {
             "source": "An agent's run, each step's time beside its bar.",
@@ -7399,12 +7370,6 @@
             "source": "A note search with a leading icon, its shortcut and a clear button.",
             "locations": ["src/input-group/input-group.scenario.tsx"],
             "translation": "Eine Notizsuche mit vorangestelltem Symbol, ihrem Tastenkürzel und einer Löschen-Schaltfläche."
-        },
-        "3lahkxjdh6rgs": {
-            "source": "Tree",
-            "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
-            "translation": "Baum"
         },
         "3laofdz0vb3y5": {
             "source": "Badges in a row, with a trigger that counts and a menu of its own.",
@@ -9642,6 +9607,11 @@
             "locations": ["src/table/table.scenario.tsx"],
             "translation": "Die Rechnungen mit ihrer Summe in der Fußzeile der Tabelle."
         },
+        "n4i0676086ef": {
+            "source": "A note's term: its definition, status, aliases and matches.",
+            "locations": ["src/object-term/object-term.browser.scenario.tsx"],
+            "translation": "Der Begriff einer Notiz: Definition, Status, Synonyme und Entsprechungen."
+        },
         "n6y0grztz2ae": {
             "source": "A page that was not found, with the way back home.",
             "locations": ["src/cover/cover.scenario.tsx"],
@@ -9758,6 +9728,12 @@
             "context": "action",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Spalte löschen"
+        },
+        "oc5ffhr543k8": {
+            "source": "Mentions",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Erwähnungen"
         },
         "oe9d1wdd9cwy": {
             "source": "Filled with its color, for what stands out.",
@@ -10348,6 +10324,11 @@
                 "src/toggle/toggle.tsx"
             ],
             "translation": "Groß"
+        },
+        "vum4o4fgo9yp": {
+            "source": "A note's preview beside its chip, with its term's definition.",
+            "locations": ["src/object-chip/object-chip.browser.scenario.tsx"],
+            "translation": "Die Vorschau einer Notiz neben ihrem Chip, mit der Definition ihres Begriffs."
         },
         "vuwpq0qi4bm1": {
             "source": "Sort",

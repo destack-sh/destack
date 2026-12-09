@@ -1,0 +1,59 @@
+import { principal, through } from "@destack/access";
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, field, presentable, searchable, term } from "@destack/object";
+import { schema } from "@destack/schema";
+import { defineView } from "@destack/view/declare";
+
+/** A note of a space, which can be a term of the space's dictionary. */
+export const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        icon: "note",
+        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        scope: [principal.space],
+        fields: {
+            /** What the note is about. */
+            title: field.string(schema.string().max(200)).labeled(t.context("label")`Title`),
+        },
+        attachments: [term.extend({ by: "write" })],
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+        traits: [presentable({ color: true }), searchable({ text: ["title"], sort: ["title"] })],
+    },
+    (method) => ({ create: method.create("write") }),
+);
+
+/** A wiki of notes and their terms, whose scenarios render one part at a time. */
+export const wiki = defineView({
+    name: "wiki",
+    title: t.context("title")`Wiki`,
+    objects: [note, term],
+    component: async () => ({ default: () => null }),
+});
+
+/** Write two notes, the first a term with an alias. */
+export const WIKI_CALLS = [
+    {
+        call: "note.create",
+        as: "owner",
+        input: { title: "Incidents", color: "red" },
+        bind: "incidents",
+    },
+    { call: "note.create", as: "owner", input: { title: "Deploys" }, bind: "deploys" },
+    {
+        call: "term.define",
+        as: "owner",
+        input: {
+            parent: "$incidents.reference",
+            title: "Incident",
+            definition: [
+                { text: "Anything that breaks the product for people, until it is fixed." },
+            ],
+            aliases: ["outage"],
+        },
+        bind: "incident",
+    },
+    { call: "term.accept", as: "owner", input: { id: "$incident" } },
+] as const;

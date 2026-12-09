@@ -407,7 +407,7 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
 
         return (
             <ObjectPicker
-                types={actions.searchable(value, client)}
+                types={actions.searchable(value.types, client)}
                 where={where}
                 scope={() => client.$scope}
             >

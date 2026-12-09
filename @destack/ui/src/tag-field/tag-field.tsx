@@ -36,6 +36,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { INPUT_VARIANTS } from "../input/index.ts";
 
 /** What divides the tags a person types or pastes, commas and line breaks by default. */
 const DELIMITER = /[,\n]/u;
@@ -45,6 +46,11 @@ const LEAST_TEXT = `calc(16 * ${space[1]})`;
 
 /** The properties people change in a tag field's controls and inspector. */
 const TAG_FIELD_PROPERTIES = {
+    variant: field
+        .enum(INPUT_VARIANTS)
+        .labeled(t.context("label")`Variant`)
+        .described(t`Whether the field shows its frame.`)
+        .default("outline"),
     disabled: field
         .boolean()
         .labeled(t.context("label")`Disabled`)
@@ -89,6 +95,15 @@ const styles = style.create({
         outlineColor: {
             default: color.ring,
             ":has([aria-invalid=true])": `color-mix(in oklab, ${swatch.destructiveMark} 20%, transparent)`,
+        },
+    },
+    // show the frame only while a person points at the field or types in it
+    plain: {
+        paddingInline: space[1],
+        borderColor: {
+            default: "transparent",
+            ":hover": { default: null, [media.hover]: color.input },
+            ":has(input:focus-visible)": color.ring,
         },
     },
     list: {
@@ -471,6 +486,7 @@ export const TagField = defineComponent({
             "editable",
             "disabled",
             "readOnly",
+            "variant",
             "name",
             "form",
             "children",
@@ -489,48 +505,54 @@ export const TagField = defineComponent({
 
         return (
             <TagFieldContext value={control}>
-                {renderElement("div", "tag-field", rest, styles.field, {
-                    role: "group" as const,
-                    ref: (element: HTMLElement) => (control.element = element),
-                    get "data-disabled"() {
-                        return control.isDisabled() ? "" : undefined;
+                {renderElement(
+                    "div",
+                    "tag-field",
+                    rest,
+                    [styles.field, properties.variant === "plain" && styles.plain],
+                    {
+                        role: "group" as const,
+                        ref: (element: HTMLElement) => (control.element = element),
+                        get "data-disabled"() {
+                            return control.isDisabled() ? "" : undefined;
+                        },
+                        get "data-readonly"() {
+                            return properties.readOnly ? "" : undefined;
+                        },
+                        onPointerDown: (event: PointerEvent) => {
+                            // type by a press between the tags
+                            if (event.target === event.currentTarget) {
+                                event.preventDefault();
+                                control.focus(control.values().length);
+                            }
+                        },
+                        get children() {
+                            return (
+                                <>
+                                    {contentOr(properties, () => (
+                                        <>
+                                            <TagFieldList />
+                                            <TagFieldInput />
+                                        </>
+                                    ))}
+                                    <VisuallyHidden role="status">{news()}</VisuallyHidden>
+                                    <Show when={properties.name}>
+                                        <For each={control.values()}>
+                                            {(value) => (
+                                                <input
+                                                    type="hidden"
+                                                    name={properties.name}
+                                                    form={properties.form}
+                                                    value={value}
+                                                />
+                                            )}
+                                        </For>
+                                    </Show>
+                                </>
+                            );
+                        },
                     },
-                    get "data-readonly"() {
-                        return properties.readOnly ? "" : undefined;
-                    },
-                    onPointerDown: (event: PointerEvent) => {
-                        // type by a press between the tags
-                        if (event.target === event.currentTarget) {
-                            event.preventDefault();
-                            control.focus(control.values().length);
-                        }
-                    },
-                    get children() {
-                        return (
-                            <>
-                                {contentOr(properties, () => (
-                                    <>
-                                        <TagFieldList />
-                                        <TagFieldInput />
-                                    </>
-                                ))}
-                                <VisuallyHidden role="status">{news()}</VisuallyHidden>
-                                <Show when={properties.name}>
-                                    <For each={control.values()}>
-                                        {(value) => (
-                                            <input
-                                                type="hidden"
-                                                name={properties.name}
-                                                form={properties.form}
-                                                value={value}
-                                            />
-                                        )}
-                                    </For>
-                                </Show>
-                            </>
-                        );
-                    },
-                })}
+                )}
             </TagFieldContext>
         );
     },

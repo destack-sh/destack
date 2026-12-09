@@ -4,7 +4,14 @@ import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { type JSX, Show, useContext } from "@destack/view";
 import { type TextBlockProperties, TextContext } from "./context.ts";
 import { TextVoid } from "./flow.tsx";
-import { TextLinkMark, TextMentionNode } from "./span.tsx";
+import {
+    ObjectChip,
+    ObjectChipIcon,
+    ObjectChipPreview,
+    ObjectChipTitle,
+    ObjectChipTrigger,
+} from "../object-chip/index.ts";
+import { TextLinkMark } from "./span.tsx";
 
 /** The styles of media blocks. */
 const styles = style.create({
@@ -53,7 +60,13 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
     return (
         <TextVoid block={properties.block}>
             <div {...style.attrs(styles.card)}>
-                <TextMentionNode subject={embed().object} />
+                <ObjectChip reference={embed().object}>
+                    <ObjectChipTrigger>
+                        <ObjectChipIcon />
+                        <ObjectChipTitle />
+                    </ObjectChipTrigger>
+                    <ObjectChipPreview />
+                </ObjectChip>
             </div>
         </TextVoid>
     );

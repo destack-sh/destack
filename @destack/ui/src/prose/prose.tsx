@@ -1,6 +1,5 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
@@ -13,7 +12,6 @@ const LEADING = 1.6;
 /** The styles of a prose container; its elements take theirs from `prose.css`. */
 const styles = style.create({
     prose: {
-        color: color.foreground,
         lineHeight: LEADING,
         maxInlineSize: MEASURE,
         minInlineSize: 0,

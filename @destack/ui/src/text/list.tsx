@@ -10,14 +10,16 @@ import { TextFlow, TextLine, textStyles } from "./flow.tsx";
 const styles = style.create({
     todo: {
         display: "flex",
-        alignItems: "baseline",
+        alignItems: "flex-start",
     },
-    // the box, centered in the list marker gutter
+    // set the box at the gutter's start, centered on the first line
     box: {
         display: "inline-flex",
-        justifyContent: "center",
+        alignItems: "center",
+        justifyContent: "flex-start",
         flexShrink: 0,
         inlineSize: space[5],
+        blockSize: "1lh",
     },
     todoText: {
         flexGrow: 1,
