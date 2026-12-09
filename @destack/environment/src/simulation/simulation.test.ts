@@ -756,6 +756,20 @@ test("fail refused sockets", async () => {
     expect([refused.events, cancelled]).toEqual([["close 1006"], ["cancelled"]]);
 });
 
+test("fail sockets to unserved hosts at once", async () => {
+    // open a socket to a host nothing serves
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 9,
+        start: START,
+    });
+    const refused = open(simulation, "laptop", "ada");
+    await simulation.waitUntil(() => refused.events.length === 1);
+
+    // the socket closed abnormally, before any time passed
+    expect([refused.events, simulation.clock.now()]).toEqual([["close 1006"], START]);
+});
+
 test("break sockets on partition", async () => {
     // serve the echo from a node, and open one socket to be cut off and one to see the crash
     await using simulation = new Simulation({
