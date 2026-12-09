@@ -1,7 +1,8 @@
-import { FixtureWorld, TestRun } from "@destack/db/test";
+import { TestRun } from "@destack/db/test";
+import { TestSpace } from "@destack/machine/test";
 import { SOCIAL_FIXTURE } from "./social.ts";
 
-/** Set up social's test run with its fixture world. */
+/** Set up social's test run with its fixture's image. */
 export default TestRun.setup(new URL(import.meta.url), {
-    worlds: [(run) => FixtureWorld.image(SOCIAL_FIXTURE, run)],
+    images: [(run) => TestSpace.image(SOCIAL_FIXTURE, run)],
 });

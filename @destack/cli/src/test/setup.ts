@@ -1,4 +1,3 @@
-import { FixtureWorld } from "@destack/db/test";
 import { TestComputer, TestDistribution } from "@destack/machine/computer/test";
 import { fileURLToPath } from "node:url";
 
@@ -10,8 +9,8 @@ const FIXTURES = Object.fromEntries(
     ]),
 );
 
-/** Set up the CLI's test run with its fixtures and the home world terminals copy. */
+/** Set up the CLI's test run with its fixtures and the home image terminals restore. */
 export default TestDistribution.setup(new URL(import.meta.url), {
     fixtures: FIXTURES,
-    worlds: [(run) => FixtureWorld.image(TestComputer.homeFixture([]), run)],
+    images: [(run) => TestComputer.image(TestComputer.fixture([]), run)],
 });
