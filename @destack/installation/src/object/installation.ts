@@ -87,6 +87,9 @@ export const DEPLOY_CONDITION = "deploy";
 /** The condition the plan controller decides on the revision it targets. */
 export const PLAN_CONDITION = "plan";
 
+/** The condition machines decide on an installation from the instances of its live deployments. */
+export const RUN_CONDITION = "run";
+
 /** The schema of a view of an installation's revision, as a client opens it. */
 const installationView = schema.object({
     /** The installation. */
