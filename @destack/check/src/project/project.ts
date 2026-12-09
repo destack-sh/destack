@@ -3,7 +3,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { type Environment, FileSystemError } from "@destack/environment";
 import { BunFileSystem } from "@destack/environment/bun";
 import { checkPackage, fixPackage } from "../check/check.ts";
-import { configurePackage } from "../check/configuration.ts";
+import { configurePackage, linkEngine } from "../check/configuration.ts";
 import { formatPackage } from "../check/format.ts";
 import { type Manifest, readManifest } from "../check/manifest.ts";
 import { runBun, runTool, type ToolResult } from "../check/tool.ts";
@@ -170,6 +170,9 @@ export class Project {
 
     /** Run the package's tests, skipping files that passed over the same inputs. */
     async test(options: TestOptions = {}): Promise<number> {
+        // link the engine's packages, which the tests resolve
+        await this.link();
+
         // plan the tests with the test kit and Vitest
         const { TestPlan } = await import("@destack/test/plan");
         const view = TestPlan.view({
@@ -490,6 +493,11 @@ export class Project {
         });
 
         return await child.exited;
+    }
+
+    /** Link the engine's packages into an app on the engine. */
+    async link(): Promise<void> {
+        await linkEngine(this.directory, await this.toolchain.engine(this.environment.files));
     }
 
     /** Write the settings the toolchain generates for the package. */

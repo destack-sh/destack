@@ -1,4 +1,4 @@
-import type { FileSystem } from "@destack/environment";
+import { type FileSystem, FileSystemError } from "@destack/environment";
 import { isDeepStrictEqual } from "node:util";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { Definition, type PackageDefinition, type PackageRole } from "@destack/package";
@@ -13,14 +13,10 @@ import { formatSource } from "./format.ts";
 import { OUTPUT_DIRECTORIES, readSourceLayout } from "./sources.ts";
 import { Toolchain } from "../toolchain/index.ts";
 import { present } from "@destack/schema";
-import { DependencyName } from "@destack/package";
 import { Resolver } from "@destack/package/resolver";
 
 /** Where the compiler keeps what it checked, so a later run re-checks only what changed since. */
 export const BUILD_INFO = "node_modules/.cache/destack/tsc.tsbuildinfo";
-
-/** Where an app on the Destack engine finds the engine's packages, beside the build info. */
-export const ENGINE_CONFIGURATION = "node_modules/.cache/destack/typescript.json";
 
 /** The rules that read types, each costing the type program of the file's tsconfig. */
 const TYPE_AWARE_RULES = [
@@ -402,15 +398,8 @@ export async function typescriptConfiguration(directory: string, engine: Resolve
     // declare web globals through DOM unless Bun's types declare them for server-only code
     const isDom = runtimes.has("browser") || hasViews || uses("@opentui/solid") || !isBun;
 
-    // extend the engine configuration of an app on the engine, which declares its packages' types
-    const extended = isOnEngine
-        ? `./${ENGINE_CONFIGURATION}`
-        : manifest.name === TYPESCRIPT_CONFIGURATION.package
-          ? `./${file}`
-          : shared;
-    const installed = types.filter(
-        (each) => !isOnEngine || !engine.packages.has(DependencyName.of(each)),
-    );
+    // extend the shared configuration, from beside it in its own package
+    const extended = manifest.name === TYPESCRIPT_CONFIGURATION.package ? `./${file}` : shared;
 
     return {
         extends: extended,
@@ -418,45 +407,11 @@ export async function typescriptConfiguration(directory: string, engine: Resolve
             incremental: true,
             tsBuildInfoFile: BUILD_INFO,
             ...(isDom ? {} : { lib: [...TYPESCRIPT_LIBRARIES] }),
-            ...(installed.length > 0 ? { types: installed } : {}),
+            ...(types.length > 0 ? { types } : {}),
             ...jsx,
         },
         include: ["**/*"],
         exclude: [...OUTPUT_DIRECTORIES, ...sources.packages],
-    };
-}
-
-/** Produce the configuration of an app on the Destack engine, with the engine's modules. */
-export async function engineConfiguration(engine: Resolver) {
-    // extend the shared configuration from the engine's package
-    const shared = present(
-        engine.packages.get(TYPESCRIPT_CONFIGURATION.package),
-        `the engine's '${TYPESCRIPT_CONFIGURATION.package}'`,
-    );
-
-    // map each engine package's exported modules by specifier, patterns included
-    const paths: Record<string, string[]> = {};
-    const client: string[] = [];
-    for (const [name, directory] of engine.packages) {
-        const manifest = await readManifest(directory, engine.files);
-        for (const [subpath, target] of Object.entries(manifest?.exports ?? {})) {
-            if (typeof target === "string") {
-                const specifier = subpath === "." ? name : `${name}${subpath.slice(1)}`;
-                paths[specifier] = [resolve(directory, target)];
-            }
-        }
-    }
-
-    // declare the view library's client types, which installed apps list as ambient types
-    const view = paths["@destack/view/client"];
-    if (view !== undefined) {
-        client.push(...view);
-    }
-
-    return {
-        extends: join(shared, TYPESCRIPT_CONFIGURATION.file),
-        files: [join(shared, "src", "definition", "import-meta.ts"), ...client],
-        compilerOptions: { paths },
     };
 }
 
@@ -517,7 +472,7 @@ export async function configurePackage(
     // write the compiler settings of a Destack package or workspace root, with the engine
     const engine = await toolchain.engine(files);
     if (await files.exists(resolve(directory, "destack.json"))) {
-        await writeEngineConfiguration(directory, engine);
+        await linkEngine(directory, engine);
         await writeJson(
             resolve(directory, "tsconfig.json"),
             await typescriptConfiguration(directory, engine),
@@ -570,8 +525,8 @@ async function writeJson(
     await files.writeTextFile(path, formatted);
 }
 
-/** Write the engine configuration of an app on the Destack engine. */
-async function writeEngineConfiguration(directory: string, engine: Resolver): Promise<void> {
+/** Link the engine's packages into the node_modules of an app on the engine. */
+export async function linkEngine(directory: string, engine: Resolver): Promise<void> {
     // skip a package off the engine
     const { files } = engine;
     const manifest = await readManifest(directory, files);
@@ -579,13 +534,29 @@ async function writeEngineConfiguration(directory: string, engine: Resolver): Pr
         return;
     }
 
-    // write its packages' modules beside the build info, which no checkout commits
-    const path = resolve(directory, ENGINE_CONFIGURATION);
-    await files.mkdir(dirname(path), { recursive: true });
-    await files.writeTextFile(
-        path,
-        `${JSON.stringify(await engineConfiguration(engine), null, 4)}\n`,
-    );
+    // link each engine package, replacing a link to anything else
+    for (const [name, target] of engine.packages) {
+        const path = resolve(directory, "node_modules", name);
+        const linked = relative(dirname(path), target);
+        const status = await files.lstat(path).catch(FileSystemError.absent);
+        // link an absent package
+        if (status === undefined) {
+            await files.mkdir(dirname(path), { recursive: true });
+            await files.symlink(linked, path);
+        }
+        // relink a link to another directory
+        else if (status.kind === "symlink" && (await files.readLink(path)) !== linked) {
+            await files.remove(path);
+            await files.symlink(linked, path);
+        }
+        // refuse a package installed in its place
+        else if (status.kind !== "symlink") {
+            throw CheckError.of(
+                "CONFIGURATION_INVALID",
+                `'${path}' is invalid: replaces engine package '${name}'`,
+            );
+        }
+    }
 }
 
 /** Reject existing tool configuration that differs from the generated settings. */
@@ -606,7 +577,7 @@ export async function checkConfiguration(
                 if (!(await files.exists(resolve(directory, "destack.json")))) {
                     return undefined;
                 }
-                await writeEngineConfiguration(directory, engine);
+                await linkEngine(directory, engine);
 
                 return await typescriptConfiguration(directory, engine);
             },

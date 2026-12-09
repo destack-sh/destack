@@ -4,11 +4,12 @@ import type { FileSystem } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import { CatalogSource, Message } from "@destack/locale";
 import { expect, refusal, test } from "@destack/test";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { testHost } from "@destack/test/host";
 import {
     checkConfiguration,
     configurePackage,
+    linkEngine,
     settingsRoot,
     typescriptConfiguration,
     lintSettings,
@@ -154,6 +155,49 @@ test("refuse a hand-edited tsconfig.json", async () => {
         "BAD_REQUEST",
         "CONFIGURATION_INVALID",
         "'tsconfig.json' is invalid: differs from the shared configuration; run configure",
+    ]);
+});
+
+test("link the engine's packages into an app on the engine", async () => {
+    // write an engine of two packages, an app on it with a stale link, and a package off it
+    await using simulation = world();
+    const { files } = simulation.environment("test");
+    const lamp = await files.makeTemporaryDirectory("lamp-");
+    const bulb = await files.makeTemporaryDirectory("bulb-");
+    const engine = new Resolver(files, {
+        source: import.meta.destack.package.version,
+        packages: new Map([
+            ["@destack/lamp", lamp],
+            ["@destack/bulb", bulb],
+        ]),
+    });
+    const app = await writePackage(
+        files,
+        ["bun"],
+        { name: "@example/app", engines: { destack: ">=2026.12.0" } },
+        {},
+    );
+    const scoped = join(app, "node_modules", "@destack");
+    await files.mkdir(scoped, { recursive: true });
+    await files.symlink(relative(scoped, bulb), join(scoped, "lamp"));
+    const server = await writePackage(files, ["bun"], { name: "@example/server" }, {});
+
+    // link both into the app, relinking the stale one, and none into the package off the engine
+    await linkEngine(app, engine);
+    await linkEngine(server, engine);
+    expect({
+        lamp: await files.readLink(join(scoped, "lamp")),
+        bulb: await files.readLink(join(scoped, "bulb")),
+        server: await files.exists(join(server, "node_modules")),
+    }).toEqual({ lamp: relative(scoped, lamp), bulb: relative(scoped, bulb), server: false });
+
+    // refuse a package installed in place of an engine package
+    await files.remove(join(scoped, "bulb"));
+    await files.mkdir(join(scoped, "bulb"));
+    expect(await refusal(linkEngine(app, engine))).toEqual([
+        "BAD_REQUEST",
+        "CONFIGURATION_INVALID",
+        `'${join(scoped, "bulb")}' is invalid: replaces engine package '@destack/bulb'`,
     ]);
 });
 
