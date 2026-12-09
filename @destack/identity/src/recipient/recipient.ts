@@ -31,7 +31,7 @@ export class Recipient {
     static async generate(environment: Pick<Environment, "crypto" | "random">): Promise<Recipient> {
         // generate a pair, and publish its public point
         const { crypto } = environment;
-        const pair = await crypto.generateKey(CURVE, false, ["deriveBits"]);
+        const pair = await crypto.generateKeyPair(CURVE, false, ["deriveBits"]);
         const key = new Uint8Array(await crypto.exportKey("raw", pair.publicKey));
 
         return new Recipient(key.toBase64(), pair.privateKey, environment);

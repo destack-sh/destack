@@ -9,13 +9,13 @@ const REQUEST = { method: "POST", url: "https://destack.test/machines/token" };
 test("verify request proofs", async () => {
     // sign a proof of one request with a machine's key
     const world = testSimulation().environment("test");
-    const pair = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    const pair = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
         "sign",
         "verify",
     ]);
     const key = await PublicKey.of(pair.publicKey, world.crypto);
     const other = await PublicKey.of(
-        (await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]))
+        (await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]))
             .publicKey,
         world.crypto,
     );
@@ -60,7 +60,7 @@ test("refuse non-proofs", async () => {
 test("detect proofs by type", async () => {
     // sign a proof, and build an unsigned token of another type
     const world = testSimulation().environment("test");
-    const pair = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    const pair = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
         "sign",
         "verify",
     ]);

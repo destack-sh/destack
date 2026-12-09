@@ -63,7 +63,7 @@ test("verify RFC JWS examples", async () => {
 test("refuse invalid tokens", async () => {
     // sign a token with a P-256 key named in a key set
     const world = testSimulation().environment("test");
-    const pair = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    const pair = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
         "sign",
         "verify",
     ]);
@@ -169,9 +169,11 @@ test("encrypt to keys", async () => {
         "encrypt",
         "decrypt",
     ]);
-    const recipient = await world.crypto.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, [
-        "deriveBits",
-    ]);
+    const recipient = await world.crypto.generateKeyPair(
+        { name: "ECDH", namedCurve: "P-256" },
+        false,
+        ["deriveBits"],
+    );
     const wrapped = await Jwe.encrypt(
         plaintext,
         { alg: "A256GCMKW", enc: "A256GCM", kid: "1" },
@@ -184,9 +186,11 @@ test("encrypt to keys", async () => {
         recipient.publicKey,
         world,
     );
-    const stranger = await world.crypto.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, [
-        "deriveBits",
-    ]);
+    const stranger = await world.crypto.generateKeyPair(
+        { name: "ECDH", namedCurve: "P-256" },
+        false,
+        ["deriveBits"],
+    );
 
     expect({
         wrapped: [...(await Jwe.decrypt(wrapped, wrapping, world.crypto)).plaintext],
@@ -236,7 +240,7 @@ test("cache remote key sets", async () => {
     // serve a key set that starts with one key and later gains another
     await using simulation = testSimulation();
     const world = simulation.environment("verifier");
-    const pair = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    const pair = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
         "sign",
         "verify",
     ]);
@@ -352,7 +356,7 @@ test("verify and sign RFC examples", async () => {
 test("sign with PEM keys", async () => {
     // generate an ES384 pair, and export the RS256 key of RFC 7515 A.2 as a PEM
     const world = testSimulation().environment("test");
-    const es384 = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, [
+    const es384 = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-384" }, true, [
         "sign",
         "verify",
     ]);
@@ -395,15 +399,17 @@ test("sign with PEM keys", async () => {
 test("refuse weak keys", async () => {
     // generate a short RSA key and a P-384 key, and sign one HS256 token
     const world = testSimulation().environment("test");
-    const rsa = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
-    const short = await world.crypto.generateKey(
+    const rsa = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
+    const short = await world.crypto.generateKeyPair(
         { ...rsa, modulusLength: 1024, publicExponent: new Uint8Array([1, 0, 1]) },
         true,
         ["sign", "verify"],
     );
-    const es384 = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-384" }, false, [
-        "sign",
-    ]);
+    const es384 = await world.crypto.generateKeyPair(
+        { name: "ECDSA", namedCurve: "P-384" },
+        false,
+        ["sign"],
+    );
     const secret = Base64Url.decode(HS256_KEY.k);
     const payload = new TextEncoder().encode("payload");
     const hs256 = await Jws.sign(payload, { alg: "HS256" }, secret, world.crypto);
@@ -472,9 +478,11 @@ test("refuse invalid JWE headers", async () => {
         "encrypt",
         "decrypt",
     ]);
-    const recipient = await world.crypto.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, [
-        "deriveBits",
-    ]);
+    const recipient = await world.crypto.generateKeyPair(
+        { name: "ECDH", namedCurve: "P-256" },
+        false,
+        ["deriveBits"],
+    );
     const compact = await Jwe.encrypt(
         new Uint8Array([1]),
         { alg: "A256GCMKW", enc: "A256GCM" },

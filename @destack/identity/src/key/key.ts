@@ -145,7 +145,7 @@ export interface KeyPair {
 export const KeyPair = {
     /** Generate a key pair, with the private half a keychain stores. */
     async generate(crypto: Crypto): Promise<{ readonly pair: KeyPair; readonly secret: string }> {
-        const generated = await crypto.generateKey(SIGNING, true, ["sign", "verify"]);
+        const generated = await crypto.generateKeyPair(SIGNING, true, ["sign", "verify"]);
         const secret = JSON.stringify(await crypto.exportKey("jwk", generated.privateKey));
 
         return { pair: await KeyPair.read(secret, crypto), secret };

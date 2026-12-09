@@ -7,9 +7,15 @@ test("verify rotation key operations", async () => {
     // generate P-256, Ed25519 and unlisted rotation keys
     const world = testSimulation().environment("test");
     const [p256, ed25519, stranger] = await Promise.all([
-        world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]),
-        world.crypto.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]),
-        world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]),
+        world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
+            "sign",
+            "verify",
+        ]),
+        world.crypto.generateKeyPair({ name: "Ed25519" }, true, ["sign", "verify"]),
+        world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
+            "sign",
+            "verify",
+        ]),
     ]);
     const signingKey = await PublicKey.of(p256.publicKey, world.crypto);
     const rotationKeys = [signingKey, await PublicKey.of(ed25519.publicKey, world.crypto)];

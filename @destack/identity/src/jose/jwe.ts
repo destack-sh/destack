@@ -220,7 +220,7 @@ async function wrapWithAgreement(
 ) {
     // agree a key-encrypting key with an ephemeral key pair
     const { crypto } = environment;
-    const ephemeral = await crypto.generateKey(CURVE, true, ["deriveBits"]);
+    const ephemeral = await crypto.generateKeyPair(CURVE, true, ["deriveBits"]);
     const encrypting = await agree(ephemeral.privateKey, recipient, crypto);
 
     // wrap the content key, and publish the ephemeral key's point
