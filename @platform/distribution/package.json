@@ -1,5 +1,6 @@
 {
     "name": "@platform/distribution",
+    "private": true,
     "type": "module",
     "description": "Ship Destack: build, sign and publish the desktop, the CLI and the machine as one distribution, with the first-party releases it bundles.",
     "exports": {

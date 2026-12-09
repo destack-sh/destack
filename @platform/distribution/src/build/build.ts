@@ -65,6 +65,8 @@ export type PublishOptions = Pick<
 
 /** What a package manifest says of its release: private, or exporting nothing, keeps it out. */
 const ReleasedManifest = schema.looseObject({
+    /** The package's name, which a released package's directory in the checkout repeats. */
+    name: schema.string(),
     /** Whether the package stays out of every registry. */
     private: schema.boolean().exactOptional(),
     /** What the package exports, absent for a tool that installs nothing. */
@@ -229,9 +231,11 @@ export class PlatformBuild implements AsyncDisposable {
         const text = await files.readTextFile(join(directory, "package.json"));
         const released = ReleasedManifest.parse(JSON.parse(text));
         const isExported = released.private !== true && released.exports !== undefined;
-        const isMember = resolve(directory) !== resolve(root);
 
-        return isDestack && isExported && isMember;
+        // take a package at its name in the checkout, leaving out fixtures inside other packages
+        const isAtName = resolve(directory) === resolve(root, released.name);
+
+        return isDestack && isExported && isAtName;
     }
 
     /** Read the name of every package a checkout releases, with no build. */
