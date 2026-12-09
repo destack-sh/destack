@@ -3,7 +3,8 @@ import type { TestProject } from "vitest/node";
 import { CompilerPool } from "@destack/build";
 import type { BuildReader } from "@destack/package/manifest";
 import { testStore } from "@destack/build/test";
-import { TestDatabase } from "@destack/db/test";
+import { FixtureWorld, TestRun } from "@destack/db/test";
+import { FORGE_FIXTURE } from "../../src/test/forge.ts";
 import { nth } from "@destack/schema";
 import { ANSWER_VERSIONS, FIXTURE_VERSION, type FixturePackage, FixtureSource } from "./package.ts";
 import { testHost } from "@destack/test/host";
@@ -20,8 +21,10 @@ declare module "vitest" {
 
 /** Open the run and build each fixture release once per run, removed at its end. */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-    // open the run of the project's database
-    const release = await TestDatabase.setup(new URL(import.meta.url))(project);
+    // set the run up with the forge's world
+    const release = await TestRun.setup(new URL(import.meta.url), {
+        worlds: [(run) => FixtureWorld.image(FORGE_FIXTURE, run)],
+    })(project);
 
     // build the releases into a directory, through the store builds keep across runs
     const { files } = testHost();

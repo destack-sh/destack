@@ -28,7 +28,13 @@ import { PackageName, type PackageId, type PackageRelease } from "@destack/packa
 import { type Digest, Identifier, present, schema } from "@destack/schema";
 import { join } from "node:path";
 import { installationRevision } from "@destack/installation/object";
-import { FORGE_HOME_OPTIONS, OWNER_EMAIL, TestSpace, ids } from "@destack/machine/test";
+import {
+    FORGE_HOME_OPTIONS,
+    OWNER_EMAIL,
+    TestSpace,
+    type TestSpaceOptions,
+    ids,
+} from "@destack/machine/test";
 import { type Subject, Scope } from "@destack/sync";
 import { LocalGitStorage } from "@destack/git/local";
 import { TEST_COMMIT } from "./release.ts";
@@ -79,7 +85,7 @@ export const FORGE_WORLD_OPTIONS = {
     regions: REGIONS,
     // test the forge's own releases alone, without the machine kit's fixture package
     isPublishingFixtures: false,
-};
+} satisfies TestSpaceOptions;
 
 /** What the fixture's world shares: the forge installation in the publisher's home. */
 const ForgeWorld = schema.object({
@@ -100,31 +106,6 @@ export const FORGE_FIXTURE = TestSpace.fixture(FORGE_WORLD_OPTIONS, {
     name: "forge",
     value: ForgeWorld,
     spaces: [PUBLISHER_HOME],
-    write: (home) => TestForge.write(home),
-});
-
-/** The account of the space following the forge, apart from the account publishing at it. */
-export const FOLLOWER_ACCOUNT_ID = schema
-    .identifier("account")
-    .parse("account-00000000-0000-7000-8000-000000000002");
-
-/** The home of the account following its own forge, beside the publishing account's. */
-export const FOLLOWER_HOME = {
-    id: Account.home(FOLLOWER_ACCOUNT_ID),
-    account: FOLLOWER_ACCOUNT_ID,
-    name: "home",
-};
-
-/** The publishing account's home beside the follower's home and its following space. */
-export const FOLLOW_FIXTURE = TestSpace.fixture(FORGE_WORLD_OPTIONS, {
-    name: "forge-follow",
-    value: ForgeWorld,
-    spaces: [
-        PUBLISHER_HOME,
-        FOLLOWER_HOME,
-        // the follower's space serves none of the homes' packages, following its home forge's rows
-        { id: ids.space, account: FOLLOWER_ACCOUNT_ID, name: "space", packages: [] },
-    ],
     write: (home) => TestForge.write(home),
 });
 
