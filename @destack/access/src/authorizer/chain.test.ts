@@ -47,7 +47,7 @@ import {
 } from "../test/fixture.ts";
 import { TestAccess } from "../test/access.ts";
 import { homePositions, openDatabase, openFixture, userSubject } from "../test/database.ts";
-import { Identifier, type JsonObject, nth } from "@destack/schema";
+import { Identifier, nth } from "@destack/schema";
 import { TestDatabase } from "@destack/db/test";
 import { principal } from "../declare/principal.ts";
 
@@ -370,8 +370,6 @@ interface Followed {
     readonly replica: Replica;
     /** The source's replica of the same request. */
     readonly source: Replica;
-    /** Build the source's replica of the outside scopes a follower replicated before. */
-    readonly reflected: (previous: JsonObject) => Replica;
     /** The subscription the follower registers. */
     readonly subscription: Subscription;
 }
@@ -402,8 +400,6 @@ function chainOf(
     return {
         replica: follower.chain.replicateChain(request, parameters),
         source: source.chain.replicateChain(request, parameters),
-        reflected: (previous) =>
-            source.chain.replicateChain(request, ChainParameters.parse(previous)),
         subscription: {
             ...request,
             publication: CHAIN_PUBLICATION,
@@ -437,7 +433,7 @@ function accountChainOf(authorizer: Authorizer, type: ObjectTypeReference) {
 
 /** Apply a source's pages to the follower until it is at the source's head. */
 async function follow(database: DatabaseConnection, followed: Followed, feed: Feed): Promise<void> {
-    // resume from the replica's position, reshaping from the outside scopes it reflects
+    // resume from the replica's position, snapshotting anew once it reflects other outside scopes
     const { replica, source, subscription } = followed;
     const options = {
         subscription,
@@ -447,22 +443,13 @@ async function follow(database: DatabaseConnection, followed: Followed, feed: Fe
     };
     await replica.register(database, options);
     const { after, previous } = await replica.resume(database, subscription);
-    const reflected =
-        previous === undefined
-            ? {}
-            : {
-                  previous: followed.reflected(previous).queries,
-              };
 
     // read the pages up to the source's head and apply them in order
     const head = await feed.database.log.position();
     const pages = [];
-    for await (const page of feed.subscribe(
-        source.queries,
-        after,
-        AbortSignal.timeout(5000),
-        reflected,
-    )) {
+    for await (const page of feed.subscribe(source.queries, after, AbortSignal.timeout(5000), {
+        isMoved: previous !== undefined,
+    })) {
         pages.push(page);
         if (page.complete && page.position.sequence >= head.sequence) {
             break;
