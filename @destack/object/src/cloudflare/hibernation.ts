@@ -3,6 +3,8 @@ import { type HibernationHost, type HostSocket, HostSocketAttachment } from "../
 
 /** The server end of a WebSocket workerd leaves open for a Durable Object across hibernation. */
 export interface HibernatingSocket {
+    /** The connection's state, a WebSocket's ready state. */
+    readonly readyState: number;
     /** Send one message. */
     readonly send: (message: string | ArrayBuffer | Uint8Array) => void;
     /** Accept the WebSocket in this isolate, without hibernation. */
@@ -75,7 +77,11 @@ export class DurableObjectHibernation {
     }
 
     /** Hand a socket's message to the host, which delivers each in order. */
-    message(host: HibernationHost, socket: HibernatingSocket, message: ArrayBuffer | string): void {
+    message(
+        host: Pick<HibernationHost, "websocket">,
+        socket: HibernatingSocket,
+        message: ArrayBuffer | string,
+    ): void {
         const kept = this.#socket(host, socket);
         host.websocket.message(
             kept,
@@ -116,7 +122,12 @@ export class DurableObjectHibernation {
         // register the socket at the host, remembering it until it closes
         const kept: HostSocket = {
             attachment,
-            send: async (message) => socket.send(message),
+            send: async (message) => {
+                // discard a message once the socket closes, as a WebSocket does
+                if (socket.readyState === WebSocket.OPEN) {
+                    socket.send(message);
+                }
+            },
             close: (code, reason) => socket.close(code, reason),
         };
         host.websocket.open?.(kept);
