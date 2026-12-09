@@ -839,7 +839,7 @@ export class Space {
         return { installed, missing };
     }
 
-    /** Read the release each package runs in the space, else would run, null for none. */
+    /** Read the release each package runs, else targets, else would run, null for none. */
     async releases(
         reader: Pick<Snapshot, "read">,
         packageIds: readonly PackageId[],
@@ -849,19 +849,19 @@ export class Space {
             return {};
         }
 
-        // read the live installations of the packages, and the revisions they applied
+        // read the live installations of the packages, and the revisions they run, else target
         const found = await reader.read(installation.table).findMany({
             where: { scope: this.id, packageId: { in: [...packageIds] } },
         });
         const rows = found.filter((row) => row.deletedAt === null);
-        const applied = rows.flatMap((row) => {
-            const running = Installation.revision(row);
+        const revisionIds = rows.flatMap((row) => {
+            const running = Installation.revision(row) ?? row.desired;
 
             return running === null ? [] : [running.id];
         });
         const revisions = await reader
             .read(installationRevision.table)
-            .findMany({ where: { scope: this.id, id: { in: applied } } });
+            .findMany({ where: { scope: this.id, id: { in: revisionIds } } });
 
         // take an installation's applied release, else the release it pins, else the distribution's
         return Object.fromEntries(
@@ -869,11 +869,12 @@ export class Space {
                 // find the package's installation and the release it runs or pins
                 const row = rows.find((each) => each.packageId === packageId);
                 const pinned = row?.source.kind === "release" ? row.source.version : undefined;
+                const running =
+                    row === undefined ? null : (Installation.revision(row) ?? row.desired);
                 const release =
                     row === undefined
                         ? this.machine.distribution.release(packageId)?.package.version
-                        : (revisions.find((each) => each.id === Installation.revision(row)?.id)
-                              ?.release ?? pinned);
+                        : (revisions.find((each) => each.id === running?.id)?.release ?? pinned);
 
                 return [packageId, release ?? null];
             }),
