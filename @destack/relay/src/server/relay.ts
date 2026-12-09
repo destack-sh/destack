@@ -45,6 +45,9 @@ import {
 } from "./tunnel.ts";
 import { TunnelToken } from "./token.ts";
 
+/** The headers of a WebSocket upgrade (RFC 6455 4.1), so a tunnel's host keeps the socket. */
+const UPGRADE_HEADERS = { upgrade: "websocket", connection: "Upgrade" } as const;
+
 /** What a relay routes by, and where. */
 export interface RelayOptions {
     /** The relay's own origin, where machines open their tunnels. */
@@ -148,14 +151,12 @@ export class Relay {
             return this.#relay(request);
         }
 
-        // accept the machine's handshake and open its tunnel while the request lasts
+        // accept the machine's handshake and open its tunnel, which outlives the upgrade's request
         try {
             const handshake = await this.handshake(request);
 
             return await this.call(handshake.machineId, "open", {
-                method: "POST",
-                headers: { [HANDSHAKE_HEADER]: JSON.stringify(handshake) },
-                signal: request.signal,
+                headers: { ...UPGRADE_HEADERS, [HANDSHAKE_HEADER]: JSON.stringify(handshake) },
             });
         } catch (error) {
             // rethrow once the client or the server aborted the request
@@ -369,9 +370,12 @@ export class Relay {
 
     /** Forward a request to a machine through its tunnel (RFC 7239). */
     async #send(destination: Destination, request: Request): Promise<Response> {
-        // call a machine through its tunnel, handing on the client's head alone
+        // call a machine through its tunnel, handing on the client's head and its upgrade,
+        //  ending with the request unless it opens a socket, which outlives it
         if (destination.kind === "tunnel") {
+            const isUpgrade = WebSocketUpgrade.of(request) !== undefined;
             const headers = new Headers({
+                ...(isUpgrade ? UPGRADE_HEADERS : {}),
                 [CLIENT_HEAD_HEADER]: ClientHead.write(request),
             });
 
@@ -380,7 +384,7 @@ export class Relay {
                 headers,
                 body: request.body,
                 ...(request.body === null ? {} : { duplex: "half" }),
-                signal: request.signal,
+                ...(isUpgrade ? {} : { signal: request.signal }),
             });
         }
 

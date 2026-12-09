@@ -1,4 +1,4 @@
-import { WebSocketUpgrade } from "@destack/environment";
+import { BearerProtocol, WebSocketUpgrade } from "@destack/environment";
 import { LogPosition } from "@destack/db";
 import { Scope, type Watermark } from "@destack/sync";
 import { Failure } from "@destack/error";
@@ -405,7 +405,7 @@ test("require machine tokens", async () => {
         return [reason, message, code];
     };
     const token = await computer.machine.token(relayPackage.id);
-    const [, bearer = ""] = TunnelProtocol.offer(token);
+    const bearer = BearerProtocol.write(token);
 
     // expect each refused with its reason before a policy close
     expect([
