@@ -136,20 +136,21 @@ jobs:
                   echo "packages=$packages" >> "$GITHUB_OUTPUT"
                   # refresh each package set's cache weekly, one entry per set, as the builds are content-addressed
                   echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-            - name: Restore the test builds and templates
+            - name: Restore the test builds, templates and module cache
               id: restore
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  # the bounded, content-addressed parts: builds by digest, templates by their inputs
+                  # the bounded, content-addressed parts: builds by digest, templates by their inputs, transformed modules by source
                   path: |
                       ~/.cache/destack/test/store.db*
                       ~/.cache/destack/test/files
                       ~/.cache/destack/test/layered
                       ~/.cache/destack/templates
-                  key: destack-test-records-3-${{ runner.os }}-${{ steps.cache.outputs.packages }}-${{ steps.cache.outputs.week }}
+                      node_modules/.vitest-cache
+                  key: destack-test-records-4-${{ runner.os }}-${{ steps.cache.outputs.packages }}-${{ steps.cache.outputs.week }}
                   restore-keys: |
-                      destack-test-records-3-${{ runner.os }}-${{ steps.cache.outputs.packages }}-
-                      destack-test-records-3-${{ runner.os }}-
+                      destack-test-records-4-${{ runner.os }}-${{ steps.cache.outputs.packages }}-
+                      destack-test-records-4-${{ runner.os }}-
             - name: Run the checks
               env:
                   WORK: ${{ toJSON(matrix.work) }}
@@ -187,7 +188,7 @@ jobs:
                   include-hidden-files: true
                   if-no-files-found: ignore
                   retention-days: 7
-            - name: Save the test builds and templates
+            - name: Save the test builds, templates and module cache
               # save a runner's builds once a week under its packages, so the next run of them starts warm
               if: steps.restore.outputs.cache-hit != 'true'
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -197,7 +198,8 @@ jobs:
                       ~/.cache/destack/test/files
                       ~/.cache/destack/test/layered
                       ~/.cache/destack/templates
-                  key: destack-test-records-3-${{ runner.os }}-${{ steps.cache.outputs.packages }}-${{ steps.cache.outputs.week }}
+                      node_modules/.vitest-cache
+                  key: destack-test-records-4-${{ runner.os }}-${{ steps.cache.outputs.packages }}-${{ steps.cache.outputs.week }}
 
     macos:
         name: Test updates on macOS
