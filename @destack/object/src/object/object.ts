@@ -848,6 +848,8 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     readonly search: () => SearchFields | undefined;
     /** The schema of the objects' identifiers. */
     readonly idSchema: () => schema.Schema<string>;
+    /** The schema of a value addressing one object: its identifier, or its key. */
+    readonly addressSchema: () => schema.Schema<string>;
     /** The tables a database with the objects needs. */
     readonly tables: () => readonly Table[];
 };
@@ -1489,9 +1491,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The schema of a value addressing one object: its identifier, or its key. */
     get addressSchema(): schema.Schema<string> {
-        const { keySchema } = this;
-
-        return keySchema === undefined ? this.idSchema : schema.union([this.idSchema, keySchema]);
+        return this.derived.addressSchema();
     }
 
     /** Read the column selecting an object by a value: its identifier, else its key. */
@@ -4292,6 +4292,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             numbering: once(() => Numbered.of(type.declared)),
             search: once(() => Searchable.of(type.declared)),
             idSchema: once(() => schema.identifier(type.declared.identity)),
+            addressSchema: once(() => {
+                // take the identifier, or either the identifier or the key
+                const { keySchema } = type;
+
+                return keySchema === undefined
+                    ? type.idSchema
+                    : schema.union([type.idSchema, keySchema]);
+            }),
             tables: once(() => ObjectType.#databaseTables(type)),
         };
     }
