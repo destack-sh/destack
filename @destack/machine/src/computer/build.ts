@@ -10,6 +10,7 @@ import {
     outputsOf,
     Workspace,
     type WorkspacePackage,
+    WorkspaceRegistry,
 } from "@destack/build";
 import type { PackageVersion } from "@destack/package";
 import type { BuildImage } from "@destack/package/manifest";
@@ -41,6 +42,8 @@ type SourceDirectory = { readonly directory: string } & AsyncDisposable;
 export class Builder {
     /** The machine whose store keeps the builds. */
     readonly #machine: Machine;
+    /** The registry of its machine's universe, which builds resolve Destack packages from. */
+    readonly registry: WorkspaceRegistry;
     /** The warm compilers. */
     readonly #compilers: CompilerPool;
     /** The host builtins' images, pulled once with all their files. */
@@ -59,8 +62,12 @@ export class Builder {
         spaces: LocalSpaceStorage,
         environment: LocalGitEnvironment,
     ) {
-        // set the machine, its compilers, the spaces' storage and the host
+        // set the machine, its universe's registry, its compilers, the spaces' storage and the host
         this.#machine = machine;
+        this.registry = new WorkspaceRegistry(
+            () => machine.npm(),
+            (request) => machine.send(request),
+        );
         this.#compilers = compilers;
         this.#spaces = spaces;
         this.#environment = environment;
@@ -318,8 +325,11 @@ export class Builder {
         // switch it and install every time, so the build reads the commit's dependencies
         try {
             const tree = await switchTree();
-            const registry = await this.#machine.registry();
-            await Workspace.install(tree, this.#environment, { isFrozen, signal, registry });
+            await Workspace.install(tree, this.#environment, {
+                isFrozen,
+                signal,
+                registry: this.registry,
+            });
 
             return {
                 directory: WorkingTree.package(tree, source.directory).path,

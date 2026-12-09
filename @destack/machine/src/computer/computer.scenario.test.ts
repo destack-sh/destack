@@ -225,8 +225,7 @@ test("serve a home's probes, schema and registries", async () => {
     await home.ready(spaceId);
     const space = await home.machine.space(spaceId);
     const { universe } = await home.machine.enrolled("asking the universe");
-    const registry = await home.machine.registry();
-    const below = new URL(registry.url).pathname;
+    const below = new URL(await home.machine.npm()).pathname;
 
     // probe the served home, answering both ok while every installation serves its revision
     const probe = async (path: string) => {

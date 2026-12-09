@@ -446,7 +446,7 @@ export class CheckoutServer {
                                     signal,
                                     this.host.clock.timeout(INSTALL_MILLISECONDS),
                                 ]),
-                                registry: await this.machine.registry(),
+                                registry: this.builder.registry,
                             }),
                     );
                     dependencies = await this.#manifests(row.directory, directory);
@@ -641,7 +641,7 @@ export class CheckoutServer {
         await Workspace.install(root, host, {
             isFrozen: false,
             signal: host.clock.timeout(INSTALL_MILLISECONDS),
-            registry: await this.machine.registry(),
+            registry: this.builder.registry,
         });
 
         // write the tool settings, which read the roles of the dependencies installed

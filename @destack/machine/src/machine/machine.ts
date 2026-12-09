@@ -2,7 +2,6 @@ import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object/error";
 import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
 import { BuildObject, type BuildStore, RemoteBuildStore } from "@destack/build/store";
-import type { WorkspaceRegistry } from "@destack/build";
 import type { BuildBundle, BuildBundleRuntime } from "@destack/build/bundle";
 import type * as packageRuntime from "@destack/package/runtime";
 import { Traffic } from "../gateway/traffic.ts";
@@ -847,13 +846,11 @@ export class Machine {
         }
     }
 
-    /** Read the registry this machine's builds resolve Destack packages from: its universe's. */
-    async registry(): Promise<WorkspaceRegistry> {
-        // send Destack scopes to its universe's npm address
+    /** Read the npm address of its universe, which serves the universe's Destack packages. */
+    async npm(): Promise<string> {
         const enrollment = await this.enrolled("resolving Destack packages");
-        const npm = UniverseOrigin.npm(enrollment.universe.origin, await this.universeId());
 
-        return { url: `${npm}/` };
+        return `${UniverseOrigin.npm(enrollment.universe.origin, await this.universeId())}/`;
     }
 
     /** Read its universe's identifier from the issuer's metadata, once. */
