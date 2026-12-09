@@ -152,7 +152,9 @@ export class SyntheticScreen {
             scheduler: {
                 yield: async () => environment.scheduler.yield(),
                 run: async (start, options) => environment.scheduler.run(start, options),
-                waitUntil: async (settled) => environment.scheduler.waitUntil(settled),
+                waitUntil: async (settled, options) =>
+                    environment.scheduler.waitUntil(settled, options),
+                block: (settled, describe) => environment.scheduler.block(settled, describe),
                 task: async (start) => {
                     const running = environment.scheduler.task(start);
                     tasks.add(running);
