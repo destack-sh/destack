@@ -12,8 +12,8 @@ export async function run(
     command: string | undefined,
     environment: Environment<"files" | "process" | "host">,
 ): Promise<void> {
-    // open the site's workspace on the person's development store
-    await using store = await LocalBuildStore.user("development", environment);
+    // open the site's workspace on the person's store
+    await using store = await LocalBuildStore.user(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (await Workspace.open(directory, compilers)).package();
 
