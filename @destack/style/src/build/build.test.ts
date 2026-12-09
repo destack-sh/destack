@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin, type Rolldown } from "vite";
 import { styleExtension } from "./build.ts";
+import { Resolver } from "@destack/package/resolver";
 
 /** The dependency whose build keeps plum's rules. */
 const DEPENDENCY = PackageVersion.parse({
@@ -85,6 +86,9 @@ async function bundle(
                 runtime: "browser",
                 server: false,
                 mode: "release",
+                resolver: new Resolver(environment.files, {
+                    source: import.meta.destack.package.version,
+                }),
                 environment,
             }),
         ],
