@@ -107,8 +107,14 @@ export class SqliteWorkQueue {
     #tail: Promise<unknown> = Promise.resolve();
     /** The work queued or running now. */
     #pending = 0;
-    /** The world of the work running now, by its scheduler, and its end, absent while none runs. */
-    #running: { readonly scheduler: Scheduler; readonly settled: Promise<unknown> } | undefined;
+    /** The work running now: its world's scheduler, end and span path, absent while none runs. */
+    #running:
+        | {
+              readonly scheduler: Scheduler;
+              readonly settled: Promise<unknown>;
+              readonly path: string | undefined;
+          }
+        | undefined;
     /** The worlds waiting for a turn, by their schedulers, with how much of each waits. */
     readonly #waiting = new Map<Scheduler, number>();
     /** The turns queued behind earlier work, oldest first. */
@@ -177,9 +183,13 @@ export class SqliteWorkQueue {
         const turn = this.#tail;
         const { context } = this.#telemetry;
         const queuing = context.active();
-        const start = () => context.with(queuing, () => this.#start(work, environment.scheduler));
+        const path = SpanPath.of(queuing);
+        const start = () =>
+            context.with(queuing, () => this.#start(work, environment.scheduler, path));
+
+        // wait for the turn behind earlier work, then start
         const queued = this.#measureWait(() =>
-            this.#pending === 0 ? turn : this.#turn(turn, environment),
+            this.#pending === 0 ? turn : this.#turn(turn, environment, path),
         ).then(start);
         this.#pending += 1;
 
@@ -199,7 +209,11 @@ export class SqliteWorkQueue {
     }
 
     /** Start work in its turn, keeping the time of every other world waiting behind it. */
-    #start<Value>(work: () => Promise<Value>, scheduler: Scheduler): Promise<Value> {
+    #start<Value>(
+        work: () => Promise<Value>,
+        scheduler: Scheduler,
+        path: string | undefined,
+    ): Promise<Value> {
         // run the work, remembering its world and counting the connection used until it ends
         this.#use();
         const running = work();
@@ -207,7 +221,7 @@ export class SqliteWorkQueue {
             () => undefined,
             () => undefined,
         );
-        this.#running = { scheduler, settled };
+        this.#running = { scheduler, settled, path };
         settled
             .then(() => {
                 this.#release();
@@ -231,6 +245,7 @@ export class SqliteWorkQueue {
     #turn(
         turn: Promise<unknown>,
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
+        path: string | undefined,
     ): Promise<void> {
         // keep this world's time while another world's work runs ahead
         const { clock, scheduler } = environment;
@@ -263,6 +278,17 @@ export class SqliteWorkQueue {
             if (this.#watch === undefined) {
                 this.#follow(clock);
             }
+        });
+
+        // list the turn in a stalled world with the spans holding and waiting for the file
+        scheduler.block(queued, () => {
+            const holder = this.#running?.path;
+
+            return {
+                "db.client.connection.pool.name": this.#pool,
+                ...(holder === undefined ? {} : { "destack.turn.holder": holder }),
+                ...(path === undefined ? {} : { "destack.turn.waiter": path }),
+            };
         });
 
         return queued.finally(() => this.#leave(scheduler));
