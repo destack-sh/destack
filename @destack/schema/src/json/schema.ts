@@ -28,8 +28,8 @@ const DEFINITION = "#/$defs/";
 /** The prefix of a reference to a registered schema by its id, such as `destack:object.icon`. */
 const REGISTERED = "destack:";
 
-/** The shortest part `toJsonSchemas` shares: its 20-character `$ref` saves over 90%. */
-const SHARED_LENGTH = 256;
+/** The shortest part `toJsonSchemas` defines once: its 20-character `$ref` saves over 90%. */
+const DEFINED_LENGTH = 256;
 
 /** The keywords holding subschemas by name, per Draft 2020-12. */
 const SCHEMA_MAPS = new Set(["properties", "patternProperties", "dependentSchemas", "$defs"]);
@@ -243,15 +243,15 @@ export function toJsonSchemas(
     }
     const roots = new Set(Object.keys(schemas));
 
-    // share each large part that repeats
-    const shared = new SharedParts(described.map(([, each]) => each));
-    const rewritten = described.map(([name, each]) => [name, shared.share(each)] as const);
+    // define each large part that repeats once
+    const definitions = new Definitions(described.map(([, each]) => each));
+    const rewritten = described.map(([name, each]) => [name, definitions.refer(each)] as const);
 
     return {
         schemas: Object.fromEntries(rewritten.filter(([name]) => roots.has(name))),
         $defs: {
             ...Object.fromEntries(rewritten.filter(([name]) => !roots.has(name))),
-            ...shared.$defs,
+            ...definitions.$defs,
         },
     };
 }
@@ -267,13 +267,13 @@ function prefixReferences(node: JsonSchema, name: string): JsonSchema {
         : mapped;
 }
 
-/** The parts a set of JSON Schemas repeat, shared by content. */
-class SharedParts {
-    /** The shared parts by name, in the order the walk first met them. */
+/** The definitions of the parts a set of JSON Schemas repeat, each once by its content. */
+class Definitions {
+    /** The definitions by name, in the order the walk first met them. */
     readonly $defs: Record<string, JsonSchema> = {};
     /** The number of times each part occurs, by its canonical text. */
     readonly #counts = new Map<string, number>();
-    /** The name of each shared part, by its canonical text. */
+    /** The name of each definition, by its canonical text. */
     readonly #names = new Map<string, string>();
 
     /** Count the parts of some schemas. */
@@ -281,30 +281,30 @@ class SharedParts {
         // count every part, then count a repeated part's insides once
         const all = new Map<string, number>();
         for (const each of schemas) {
-            SharedParts.#count(each, all, undefined);
+            Definitions.#count(each, all, undefined);
         }
         const seen = new Set<string>();
         for (const each of schemas) {
-            SharedParts.#count(each, this.#counts, { all, seen });
+            Definitions.#count(each, this.#counts, { all, seen });
         }
     }
 
-    /** Rewrite a schema to refer to its shared parts. */
-    share(node: JsonSchema): JsonSchema {
+    /** Rewrite a schema to refer to its definitions. */
+    refer(node: JsonSchema): JsonSchema {
         // describe a repeated large part once, and refer to it
         const text = canonicalize(node);
-        if (SharedParts.#isShared(text, this.#counts)) {
+        if (Definitions.#isRepeated(text, this.#counts)) {
             let name = this.#names.get(text);
             if (name === undefined) {
                 name = String(this.#names.size);
                 this.#names.set(text, name);
-                this.$defs[name] = mapSubschemas(node, (child) => this.share(child));
+                this.$defs[name] = mapSubschemas(node, (child) => this.refer(child));
             }
 
             return { $ref: `${DEFINITION}${name}` };
         }
 
-        return mapSubschemas(node, (child) => this.share(child));
+        return mapSubschemas(node, (child) => this.refer(child));
     }
 
     /** Count a part and its subschemas, entering a repeated part once. */
@@ -316,7 +316,7 @@ class SharedParts {
         // count the part, stopping at a repeated part entered before
         const text = canonicalize(node);
         counts.set(text, (counts.get(text) ?? 0) + 1);
-        if (once !== undefined && SharedParts.#isShared(text, once.all)) {
+        if (once !== undefined && Definitions.#isRepeated(text, once.all)) {
             if (once.seen.has(text)) {
                 return;
             }
@@ -325,15 +325,15 @@ class SharedParts {
 
         // count its subschemas
         mapSubschemas(node, (child) => {
-            SharedParts.#count(child, counts, once);
+            Definitions.#count(child, counts, once);
 
             return child;
         });
     }
 
-    /** Report whether a part repeats and is large enough to share. */
-    static #isShared(text: string, counts: ReadonlyMap<string, number>): boolean {
-        return (counts.get(text) ?? 0) > 1 && text.length >= SHARED_LENGTH;
+    /** Decide whether a part repeats and is large enough to define once. */
+    static #isRepeated(text: string, counts: ReadonlyMap<string, number>): boolean {
+        return (counts.get(text) ?? 0) > 1 && text.length >= DEFINED_LENGTH;
     }
 }
 
