@@ -1,5 +1,5 @@
 import { ObjectType } from "@destack/object";
-import { schema } from "@destack/schema";
+import { Digest, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { account, space, user } from "@destack/account/object";
 import { deviceSetting, setting } from "@destack/setting/object";
@@ -51,6 +51,8 @@ export const DeviceRequest = schema.object({
     session: schema.string().min(1).nullable(),
     /** The space of the page's installation, whose store the device connects to. */
     space: schema.string().min(1),
+    /** The image of a released page, which versions the device's tables, null for source. */
+    version: Digest.nullable(),
 });
 /** What a page's tab asks its device worker for. */
 export type DeviceRequest = schema.Infer<typeof DeviceRequest>;

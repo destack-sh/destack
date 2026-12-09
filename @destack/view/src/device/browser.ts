@@ -97,6 +97,7 @@ export function serveDevice(
                         database,
                         channel: broadcastChannel(`destack:${name}`, traced),
                         objects: stored,
+                        ...(request.version === null ? {} : { version: request.version }),
                         scope: request.caller.id,
                         caller: request.caller,
                         ...(request.device === undefined ? {} : { device: request.device }),
