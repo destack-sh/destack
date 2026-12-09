@@ -42,7 +42,7 @@ interface Completion {
     readonly fail: (error: unknown) => void;
 }
 
-/** A world's scheduler: operations complete one at a time in begin order, long ones at idle. */
+/** A world's scheduler: short operations complete together in begin order, long ones at idle. */
 export class SimulatedScheduler implements Scheduler {
     /** Whether a loop completes settled operations, instead of completing them at once. */
     #isOrdered: boolean;
@@ -89,7 +89,7 @@ export class SimulatedScheduler implements Scheduler {
     /** Schedule a world's work, completing operations in order when ordered, traced as asked. */
     constructor(options: {
         readonly isOrdered: boolean;
-        /** Whether each work records where it began, for failures to list, as tracing does too. */
+        /** Whether each work records where it began, for failures and traces to list. */
         readonly isRecordingSites?: boolean;
         readonly telemetry?: Telemetry;
         readonly world?: Simulation;
@@ -98,8 +98,7 @@ export class SimulatedScheduler implements Scheduler {
     }) {
         // set the options, leaving the failure unhandled until a wait races it
         this.#isOrdered = options.isOrdered;
-        this.#isRecordingSites =
-            options.isRecordingSites === true || options.telemetry !== undefined;
+        this.#isRecordingSites = options.isRecordingSites === true;
         this.#jitter = options.jitter;
         this.#telemetry = options.telemetry;
         this.world = options.world;
@@ -220,7 +219,7 @@ export class SimulatedScheduler implements Scheduler {
         return this.#count(Promise.try(start), flight);
     }
 
-    /** Complete the next short operation, one per turn, so host timing never batches the world. */
+    /** Complete the next settled short operation in begin order. */
     completeShort(): number {
         return this.#complete(this.#short, "short");
     }
@@ -365,6 +364,13 @@ export class SimulatedScheduler implements Scheduler {
     /** Whether the next short operation in begin order settled, so the loop completes it. */
     get isNextShortSettled(): boolean {
         return this.#short.has(this.#next.short);
+    }
+
+    /** Whether every short operation begun so far settled, so the loop completes them together. */
+    get isShortSettled(): boolean {
+        const uncompleted = this.#sequence.short - this.#next.short;
+
+        return uncompleted > 0 && this.#short.size === uncompleted;
     }
 
     /** Whether every short operation begun so far completed, so long ones may. */

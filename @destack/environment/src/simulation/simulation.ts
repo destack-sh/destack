@@ -160,7 +160,7 @@ export type SimulationEvent =
           readonly by: number;
       }
     | {
-          /** A settled operation completed: short ones per turn, the others at idle. */
+          /** A settled operation completed: short ones together per turn, the others at idle. */
           readonly kind: "completion";
           /** When, in the simulation's UTC epoch milliseconds. */
           readonly at: number;
@@ -1086,17 +1086,19 @@ export class Simulation {
                 if (isMoving || scheduler.real === 0) {
                     await yieldToEventLoop();
                 }
-                // complete the next short operation in begin order once settled, as the world stands still
-                else if (scheduler.isNextShortSettled) {
-                    const order = scheduler.completeShort();
+                // complete every short operation begun so far in begin order once all settled, as the world stands still
+                else if (scheduler.isShortSettled) {
                     const { draws } = this.random;
-                    this.record({
-                        kind: "completion",
-                        at: clock.now(),
-                        order,
-                        queue: "short",
-                        draws,
-                    });
+                    while (scheduler.isNextShortSettled) {
+                        const order = scheduler.completeShort();
+                        this.record({
+                            kind: "completion",
+                            at: clock.now(),
+                            order,
+                            queue: "short",
+                            draws,
+                        });
+                    }
                     busy = 0;
                     await yieldToEventLoop();
                 }

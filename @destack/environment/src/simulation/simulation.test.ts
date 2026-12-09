@@ -1609,6 +1609,39 @@ test("complete operations in order", async () => {
     });
 });
 
+test("complete settled short operations in one turn", async () => {
+    // begin five short operations settling on the host in reverse
+    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    const { scheduler } = simulation;
+    const completed: number[] = [];
+    let completedByNextTurn: number[] = [];
+    const operations = [0, 1, 2, 3, 4].map((index) =>
+        scheduler
+            .run(
+                () =>
+                    new Promise<void>((resolve) => {
+                        setTimeout(resolve, 5 - index);
+                    }),
+            )
+            .then(() => {
+                completed.push(index);
+                if (index === 0) {
+                    setImmediate(() => (completedByNextTurn = [...completed]));
+                }
+            }),
+    );
+    await simulation.wait(Promise.all(operations));
+    await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+    });
+
+    // complete all five in begin order before the host's next turn
+    expect({ completed, completedByNextTurn }).toEqual({
+        completed: [0, 1, 2, 3, 4],
+        completedByNextTurn: [0, 1, 2, 3, 4],
+    });
+});
+
 test("complete long operations one per idle in begin order", async () => {
     // begin two long operations, then settle them on the host in reverse
     await using simulation = new Simulation({
