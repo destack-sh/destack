@@ -235,6 +235,7 @@ export class InstallationController {
                     !served.isPrimary ||
                     !Installation.isPlanned(selected) ||
                     selected.released.includes(DEPLOY_CONDITION) ||
+                    (await InstallationController.#isWaiting(store, binder, selected)) ||
                     (await InstallationController.#isDeployed(served, store, selected))
                 ) {
                     return;
@@ -310,6 +311,39 @@ export class InstallationController {
                 `installation '${row.name}' is unavailable: waits for its build`,
             );
         }
+    }
+
+    /** Report whether a deploy still waits for rows unchanged since it recorded the wait. */
+    static async #isWaiting(
+        store: ObjectStore,
+        binder: Binder,
+        row: Select<typeof installation.table>,
+    ): Promise<boolean> {
+        // take a wait for rows observed at the installation's generation
+        const observed = row.conditions[DEPLOY_CONDITION];
+        const isRowWait =
+            observed?.reason === "WaitingForResources" || observed?.reason === "WaitingForSpace";
+        if (
+            row.waitTable === null ||
+            row.waitCondition === null ||
+            !isRowWait ||
+            observed.observedGeneration !== row.generation
+        ) {
+            return false;
+        }
+
+        // keep waiting while no row of the waited table meets the stored condition
+        const tables = [installation.table, ...binder.watches().map((watch) => watch.table)];
+        const table = present(
+            tables.find((each) => each[TABLE].sqlName === row.waitTable),
+            `the waited table ${row.waitTable}`,
+        );
+        const changed = await store.database
+            .snapshot()
+            .read(table)
+            .findFirst({ where: row.waitCondition });
+
+        return changed === undefined;
     }
 
     /** Report whether a live installation runs its target, applied against what it would now. */
@@ -950,12 +984,15 @@ export class InstallationController {
         const { build, fresh, replaced, requirements, description } = plan;
         const unprovided = this.#options.binder.unprovided(requirements);
         if (unprovided.length > 0) {
-            // wait for the space to serve another installation, as one brings the provider
+            // wait for another installation to bring the provider, clearing a wait for rows
             const message = `waiting for a provider of ${unprovided.join(", ")} resources`;
             await call.observe(
                 installation,
                 target,
-                Installation.waiting("WaitingForResources", message),
+                {
+                    ...Installation.waiting("WaitingForResources", message),
+                    fields: { waitTable: null, waitCondition: null },
+                },
                 DEPLOY_CONDITION,
             );
 
@@ -972,8 +1009,18 @@ export class InstallationController {
                 this.#options.binder.ready(call, target, revision, requirements),
             ));
         if (unready !== undefined) {
-            // record the row it waits for, to wake its deploy on a change
-            const message = `waiting for a ${unready.object.name} to be ready`;
+            // record the row it waits for past its revision now, to wake its deploy on its next change
+            const waited = await call.read(unready.object.table).findFirst({
+                where: unready.condition,
+            });
+            const condition =
+                waited === undefined
+                    ? unready.condition
+                    : { ...unready.condition, revision: { notIn: [waited["revision"]] } };
+            const message =
+                unready.object === installation
+                    ? "waiting for a revision binding its records"
+                    : `waiting for a ${unready.object.name} to be ready`;
             await call.observe(
                 installation,
                 target,
@@ -981,7 +1028,7 @@ export class InstallationController {
                     ...Installation.waiting("WaitingForResources", message),
                     fields: {
                         waitTable: unready.object.table[TABLE].sqlName,
-                        waitCondition: unready.condition,
+                        waitCondition: condition,
                     },
                 },
                 DEPLOY_CONDITION,
@@ -1254,18 +1301,28 @@ export class InstallationController {
         description: PackageDescription | undefined,
         revision: InstallationRevision,
     ): Promise<boolean> {
-        // report the wait on its bound targets' readiness
-        const unserved = await describeUngranted(call, this.#target, revision, description);
-        if (unserved !== undefined) {
-            await call.observe(
-                installation,
-                this.#target,
-                Installation.waiting("WaitingForSpace", unserved),
-                DEPLOY_CONDITION,
-            );
+        // find the packages it waits for the space to serve
+        const target = this.#target;
+        const unserved = await describeUngranted(call, target, revision, description);
+        if (unserved === undefined) {
+            return false;
         }
 
-        return unserved !== undefined;
+        // record their installations past their revisions now, to skip its deploy until one changes
+        const where = { scope: target.scope, packageId: { in: unserved.packages } };
+        const rows = await call.read(installation).findMany({ where });
+        const fields = {
+            waitTable: installation.table[TABLE].sqlName,
+            waitCondition: { ...where, revision: { notIn: rows.map((row) => row.revision) } },
+        };
+        await call.observe(
+            installation,
+            target,
+            { ...Installation.waiting("WaitingForSpace", unserved.message), fields },
+            DEPLOY_CONDITION,
+        );
+
+        return true;
     }
 
     /** Describe the databases a build declares, which the space's main database refuses. */
@@ -1729,7 +1786,7 @@ export async function describeUngranted(
     target: Installation,
     revision: InstallationRevision,
     description: PackageDescription | undefined,
-): Promise<string | undefined> {
+): Promise<{ readonly message: string; readonly packages: PackageId[] } | undefined> {
     // wait for each package it requires that is neither the space's own nor installed at a build
     const own = new Set(Object.values(BOOTSTRAP_PACKAGES).map((handle) => handle.id));
     const required = Installation.requires(target, revision, description);
@@ -1750,19 +1807,22 @@ export async function describeUngranted(
                 !own.has(entry.package.id) &&
                 !rows.some((row) => row.packageId === entry.package.id && isResolved(row)),
         )
-        .map((entry) => entry.package.name);
+        .map((entry) => entry.package);
 
     // and for each type of another package in its space grant whose policy the space has not established
     const granted = Installation.permissions(target, description, "space").space ?? [];
     const unknown = granted
         .filter((permission) => permission.packageId !== target.packageId)
-        .filter((permission) => call.authorizer.schema.find(permission) === undefined)
-        .map((permission) => `${permission.packageId}/${permission.type}`);
-    const unserved = [...new Set([...waiting, ...unknown])];
+        .filter((permission) => call.authorizer.schema.find(permission) === undefined);
+    const types = unknown.map((permission) => `${permission.packageId}/${permission.type}`);
+    const unserved = [...new Set([...waiting.map((entry) => entry.name), ...types])];
+    const packages = [
+        ...new Set([...waiting.map((entry) => entry.id), ...unknown.map((each) => each.packageId)]),
+    ];
 
     return unserved.length === 0
         ? undefined
-        : `waiting for the space to serve ${unserved.join(", ")}`;
+        : { message: `waiting for the space to serve ${unserved.join(", ")}`, packages };
 }
 
 /** Report whether an active deployment runs a chosen output of the revision. */

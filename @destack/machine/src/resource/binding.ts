@@ -687,14 +687,17 @@ export class Binder {
                     entry.name === requirement.name &&
                     entry.targetSpaceId === null,
             );
-            // wait for an own record the revision does not bind yet, whose arrival wakes its manager, and pass over the others
+            // wait for its manager to target a revision binding an own record that arrived, and pass over the others
             if (bound === undefined) {
                 const managed = this.#isOwned(target, requirement)
                     ? await this.#managed(context, target, requirement)
                     : undefined;
                 if (managed !== undefined) {
-                    const kind = this.#bindingKind(requirement);
-                    unready ??= Binder.#waitFor(kind.object, managed.id);
+                    const desired = present(target.desired, "the targeted revision");
+                    unready ??= {
+                        object: installation,
+                        condition: { id: target.id, desired: { id: { notIn: [desired.id] } } },
+                    };
                 }
                 continue;
             }
@@ -773,13 +776,14 @@ export class Binder {
                 : waited;
         }
 
-        // take a ready target, else prepare it and wait
+        // take a ready target, else prepare it
         if (await bindable.ready(context, bound, requirement)) {
             return undefined;
         }
         await bindable.prepare(context, declarer, bound, requirement);
 
-        return waited;
+        // take it once preparing readied it in this call, as no later change of its row wakes the deploy
+        return (await bindable.ready(context, bound, requirement)) ? undefined : waited;
     }
 
     /** Report whether a nested target's parent is provisioned, true for a target without one. */

@@ -9,7 +9,7 @@ import { Scope, Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
-import { eq } from "@destack/db";
+import { eq, TABLE } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { Identifier, present, Digest, nth, schema } from "@destack/schema";
 import { InstallationId, principal, accessRelationship } from "@destack/access";
@@ -576,6 +576,7 @@ test("wait for a granted type", async () => {
     const { fixture, builds } = await openLinked(grantedPinsPackage);
     const installed = await fixture.install(builds.pins);
     const waiting = await readRolled(fixture, installed);
+    const { waitTable, waitCondition } = await readInstalled(fixture.database, installed);
 
     // install the board beside them as an application, touching nothing of the pins
     await fixture
@@ -592,7 +593,12 @@ test("wait for a granted type", async () => {
     // wake the waiting pins once the space serves the board, and deploy them
     const deployed = await readRolled(fixture, installed);
     const { target } = waiting;
-    expect({ waiting, deployed }).toEqual({
+    expect({ waiting, waited: [waitTable, waitCondition], deployed }).toEqual({
+        // wait for the board's installation, which its deploy writes once it serves the cards
+        waited: [
+            object.installation.table[TABLE].sqlName,
+            { scope: ids.space, packageId: { in: [BOARD.id] }, revision: { notIn: [] } },
+        ],
         waiting: {
             status: [
                 "waiting",
@@ -651,6 +657,10 @@ test("serve around failing installations", async () => {
         ...settingObject.setting.target(region),
     });
 
+    // refuse the removed setting at the running computer's next reconcile
+    await world.simulation.idle();
+    const removed = world.telemetry.take().map((captured) => captured.message);
+
     // restart the computer, which starts the space, then wait until it serves the rest without the installation
     const restarted = await owned.restart();
     await world.simulation.wait(restarted.machine.health.waitUp());
@@ -694,6 +704,7 @@ test("serve around failing installations", async () => {
 
     // serve the rest, naming the installation that fails to start, which refuses calls with a retry
     expect({
+        removed,
         status: settled.status,
         reason: settled.reason,
         serving: installed.conditions[SERVE_CONDITION]?.reason,
@@ -701,16 +712,14 @@ test("serve around failing installations", async () => {
         answered: [answered.status, answered.headers.get("retry-after")],
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
+        removed: [`cannot read setting '${released.id}/region': missing default and value`],
         status: "up",
         reason: `every installation serves its revision but regional (StartFailed: ${installed.conditions[SERVE_CONDITION]?.message})`,
         serving: "StartFailed",
         reported: "installation 'regional' serves nothing: its server did not start",
         answered: [503, "1"],
-        // capture the failed start at the machine, then the reconcile the removed setting refuses
-        captured: [
-            "installation 'regional' serves nothing: its server did not start",
-            `cannot read setting '${released.id}/region': missing default and value`,
-        ],
+        // capture the failed start at the machine, the removed setting refused once before the restart
+        captured: ["installation 'regional' serves nothing: its server did not start"],
     });
 });
 
