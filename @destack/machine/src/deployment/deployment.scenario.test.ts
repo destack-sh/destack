@@ -860,6 +860,42 @@ test("reset restarts after a stable run", async () => {
     ]);
 });
 
+test("fail the installation while its instance fails to start", async () => {
+    // deploy notes on a runtime whose first start fails
+    const fixture = await TestSpace.open();
+    const { simulation, database } = fixture;
+    const exiting = new ExitingRuntime({
+        scheduler: simulation.scheduler,
+        builds: await fixture.builds(),
+    });
+    await serveControllers(fixture, { runtime: exiting });
+    const notes = await installNotes(fixture);
+    await simulation.idle();
+    const read = async () => {
+        const installed = await readInstalled(database, notes.id);
+        const cause = installation.cause(installed);
+
+        return [
+            installation.progress(installed),
+            cause?.name ?? null,
+            cause?.condition?.reason ?? null,
+            cause?.condition?.message ?? null,
+        ];
+    };
+    const failed = await read();
+
+    // start it again once its backoff passed
+    await simulation.sleep(1000);
+    await simulation.idle();
+    const running = await read();
+
+    // fail the installation with the instance's reason, and clear it once the instance runs
+    expect([failed, running]).toEqual([
+        ["failed", "run", "StartFailed", "runner exited before serving"],
+        ["current", null, null, null],
+    ]);
+});
+
 test("serve again after a restart", async () => {
     // run notes with an applied database once its space serves the revision
     const fixture = await TestSpace.open();
