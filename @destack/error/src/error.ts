@@ -1,6 +1,9 @@
 import type { ErrorAudience } from "./family.ts";
 import type { Failure } from "./failure.ts";
 
+/** The lowest status of a server's own failure (RFC 9110 15.6). */
+const SERVER_ERROR_STATUS = 500;
+
 /** The HTTP status of each call error code: oRPC's codes, and RFC 9110's names beyond them. */
 export const CALL_ERROR_STATUSES = {
     BAD_REQUEST: 400,
@@ -40,6 +43,11 @@ export const CallErrorCode = {
     /** Report whether a code is a call error code. */
     is(code: string): code is CallErrorCode {
         return Object.hasOwn(CALL_ERROR_STATUSES, code);
+    },
+
+    /** Report whether a code is the server's own fault, a server error status (RFC 9110 15.6). */
+    isFault(code: CallErrorCode): boolean {
+        return CALL_ERROR_STATUSES[code] >= SERVER_ERROR_STATUS;
     },
 
     /** Read a status's HTTP reason code, else its class's: a bad request or an internal error. */
