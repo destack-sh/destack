@@ -2543,11 +2543,6 @@
             "locations": ["src/file-item/limits.ts"],
             "translation": "Ander bestandstype"
         },
-        "1vohclad5f12s": {
-            "source": "Check a checkbox with Space and uncheck it by pressing its label.",
-            "locations": [],
-            "translation": "Een selectievakje aanvinken met spatie en uitvinken door op het label te drukken."
-        },
         "1vqjt2w33d0q2": {
             "source": "Clear",
             "context": "action",

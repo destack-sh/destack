@@ -2543,11 +2543,6 @@
             "locations": ["src/file-item/limits.ts"],
             "translation": "Anderer Dateityp"
         },
-        "1vohclad5f12s": {
-            "source": "Check a checkbox with Space and uncheck it by pressing its label.",
-            "locations": [],
-            "translation": "Ein Kontrollkästchen mit der Leertaste ankreuzen und durch Drücken seiner Beschriftung wieder abwählen."
-        },
         "1vqjt2w33d0q2": {
             "source": "Clear",
             "context": "action",
