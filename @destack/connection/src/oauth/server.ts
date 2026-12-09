@@ -428,8 +428,18 @@ async function readJson(fetch: Fetch, request: Request): Promise<unknown> {
     // read the JSON body
     const origin = new URL(request.url).origin;
 
-    return response.json().catch(() => {
-        throw ConnectionError.of("RESPONSE_UNREACHABLE", `could not read JSON from '${origin}'`);
+    return response.json().catch((error: unknown) => {
+        // refuse a body that is not JSON, passing a read's own failure on
+        if (error instanceof SyntaxError) {
+            throw ConnectionError.of(
+                "RESPONSE_UNREACHABLE",
+                `could not read JSON from '${origin}'`,
+                {
+                    cause: error,
+                },
+            );
+        }
+        throw error;
     });
 }
 
