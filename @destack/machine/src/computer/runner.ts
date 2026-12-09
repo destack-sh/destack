@@ -4,6 +4,7 @@ import type { LocalGitEnvironment } from "@destack/git/local";
 import type { Select } from "@destack/db";
 import { type Controller, Reconciliation } from "@destack/db/database";
 import { Failure } from "@destack/error";
+import { SPAN_CAUSE_ATTRIBUTE } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { CallError, ObjectRemote, type RowShape, Shape } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
@@ -224,13 +225,15 @@ export class Runner {
                             attributes,
                         });
                     }
-                    // log a declared failure, which the step's record alone would keep out of sight
+                    // log a declared failure with its causes, which the step's record alone would keep out of sight
                     else {
+                        const causes = Failure.causes(error).slice(1);
                         scope.log.warn("destack.step.failed", {
                             ...attributes,
                             "destack.step.function": String(row.function),
                             "error.type": failure.code,
                             "error.message": failure.message,
+                            [SPAN_CAUSE_ATTRIBUTE]: causes.map((each) => each.message),
                         });
                     }
                     await run("fail", { failure });
