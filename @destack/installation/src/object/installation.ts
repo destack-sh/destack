@@ -60,7 +60,7 @@ import {
 import { type BuildReader, ViewDescription, ViewPath } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
 import { Failure } from "@destack/error";
-import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
+import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
 import type { StackClient } from "../client/client.ts";
@@ -201,6 +201,17 @@ export const InstallationImage = schema.object({
 /** What an installation's image reads of the distribution its machine ships. */
 export type InstallationImage = schema.Infer<typeof InstallationImage>;
 
+/** A change a deploy waits for: a row of a table meeting a condition. */
+export const InstallationWait = schema.object({
+    /** The waited table's SQL name. */
+    table: schema.string(),
+    /** The condition the row meets once it changes. */
+    condition: Condition.schema,
+});
+
+/** A change a deploy waits for. */
+export type InstallationWait = schema.Infer<typeof InstallationWait>;
+
 /** What a deploy applies a revision against: machine, image, features and required releases. */
 export const InstallationInputs = schema.object({
     /** The machine deploying it. */
@@ -272,10 +283,8 @@ export const installation = defineObject(
                 .optional(),
             /** The machine, features and releases its last deploy ran against, absent before it. */
             inputs: field.json(InstallationInputs).optional(),
-            /** The table of the row its deploy waits for, absent while it waits for none. */
-            waitTable: field.string().optional(),
-            /** The condition that row meets once it changes, absent while it waits for none. */
-            waitCondition: field.json(Condition.schema).optional(),
+            /** The changes its deploy waits for, all before it runs, absent while none. */
+            waits: field.json(schema.array(InstallationWait)).optional(),
             /** The revision that takes traffic now, absent before the space serves one. */
             current: field
                 .reference(() => installationRevision)
@@ -1007,20 +1016,6 @@ export const Installation = {
         return (
             deployed?.observedGeneration === installed.generation &&
             (deployed.status === "true" || deployed.reason === "WaitingForPlan")
-        );
-    },
-
-    /** Report whether deploy applied the latest change against the inputs it would apply now. */
-    isCurrent(
-        installed: Pick<Installation, "conditions" | "generation" | "inputs">,
-        inputs: InstallationInputs,
-    ): boolean {
-        const applied = installed.inputs;
-
-        return (
-            Installation.isApplied(installed) &&
-            applied !== null &&
-            canonicalize(applied) === canonicalize(inputs)
         );
     },
 
