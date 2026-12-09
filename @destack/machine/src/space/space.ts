@@ -973,9 +973,7 @@ export class Space {
     async isPulled(image: Digest): Promise<boolean> {
         const root = { kind: "image", digest: image } as const;
 
-        const host = await this.machine.provides();
-
-        return (await this.builds.storeOf(root, this.machine.targets, host)) !== undefined;
+        return (await this.builds.storeOf(root, this.machine.targets)) !== undefined;
     }
 
     /** Pull an image with the builds it loads into the machine's builds once. */
@@ -999,7 +997,7 @@ export class Space {
         // find the store with the machine's builds of the image
         const { builds, targets } = this.machine;
         const root = { kind: "image", digest: image } as const;
-        const keeper = await this.builds.storeOf(root, targets, await this.machine.provides());
+        const keeper = await this.builds.storeOf(root, targets);
 
         // pull a published image from its forge
         if (keeper === undefined) {
@@ -1038,21 +1036,15 @@ export class Space {
             return await this.builds.contents(manifest);
         }
 
-        // list a published build's manifest once, the linked release's in place of another
-        const { builds } = this.machine;
-        const { builtins } = this.machine.distribution;
-        const release = builtins.get(packageId);
-        const resolved =
-            release === undefined ? manifest : (await builds.image(release.image)).root;
-        if ((await builds.find(resolved)) === undefined) {
-            const root = { kind: "manifest", digest: resolved } as const;
-            await this.machine.pull(packageId, root, []);
+        // list a published build's manifest once
+        if ((await this.machine.builds.find(manifest)) === undefined) {
+            await this.machine.pull(packageId, { kind: "manifest", digest: manifest }, []);
         }
 
-        return await this.builds.contents(resolved);
+        return await this.builds.contents(manifest);
     }
 
-    /** Map an image's imports for a runtime once, with the builtins the machine links. */
+    /** Map an image's imports for a runtime once. */
     imports(image: Digest, runtime: packageRuntime.Runtime, base: string): Promise<ImportMap> {
         // map each image once per runtime and base, forgetting a failed map
         const key = `${image} ${runtime} ${base}`;
@@ -1062,9 +1054,8 @@ export class Space {
         }
         const mapping = (async () => {
             const read = await this.builds.image(image);
-            const linked = await this.machine.builtinImages();
 
-            return await BuildImage.imports(read, runtime, base, linked, (digest) =>
+            return await BuildImage.imports(read, runtime, base, (digest) =>
                 this.builds.get(digest),
             );
         })();

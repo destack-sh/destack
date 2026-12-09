@@ -48,15 +48,7 @@ import { Plan } from "@destack/resource";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test, onTestFinished } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import {
-    canonicalize,
-    Digest,
-    nth,
-    Identifier,
-    present,
-    schema,
-    type VersionRange,
-} from "@destack/schema";
+import { canonicalize, Digest, nth, Identifier, present, schema } from "@destack/schema";
 import { Entitlement, subscription } from "@destack/finance/object";
 import { TestPlan } from "@destack/finance/test/plan";
 import {
@@ -70,7 +62,7 @@ import {
 } from "@destack/access";
 import { space, assignment, HOME_INSTALLATION, placement } from "@destack/account/object";
 import type { ServerRuntime } from "@destack/package/runtime";
-import { BuildReader, BuildListCache, BuildManifest } from "@destack/package/manifest";
+import { BuildImage, BuildReader, BuildManifest } from "@destack/package/manifest";
 import * as object from "@destack/installation/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import * as accountObject from "@destack/account/object";
@@ -448,7 +440,6 @@ async function serveControllers(
         readonly runtimes?: readonly ServerRuntime[];
         readonly runtime?: TestRuntime;
         readonly isEnforcingEntitlements?: boolean;
-        readonly destack?: VersionRange;
     } = {},
 ) {
     // run each runtime the options leave out as a test runtime over the machine's builds
@@ -461,7 +452,6 @@ async function serveControllers(
             names.map((name) =>
                 name === runtime.name ? runtime : new TestRuntime({ ...machine, name }),
             ),
-        ...(options.destack === undefined ? {} : { destack: options.destack }),
         ...(options.isEnforcingEntitlements === true ? { isEnforcingEntitlements: true } : {}),
     });
     const store = await fixture.store();
@@ -1054,40 +1044,6 @@ test("redeploy on binding change", async () => {
     });
 });
 
-/** Deploy notes built with a Destack version, answering its deployments and refusal. */
-async function deployBuiltWith(built: string) {
-    // install notes with the given Destack version in a fresh space
-    const fixture = await TestSpace.open();
-    await serveControllers(fixture);
-    const { crypto } = fixture.environment;
-    const build = await fixtureBuild(ids.package, "2026.9.0", crypto);
-    const released = new BuildReader(
-        { ...build.manifest, destack: built },
-        build.stream,
-        crypto,
-        new BuildListCache(),
-    );
-    const notes = await installNotes(fixture, ids.notes, released);
-    await fixture.simulation.idle();
-
-    // read its refusal, its deployments and its reason's message
-    const refused = single(fixture.takeRefusals());
-    const installed = await readInstalled(fixture.database, notes.id);
-    const deployed = await deployments(fixture);
-
-    return [deployed.length, refused, causeOf(installation, installed).message];
-}
-
-test("refuse an outdated release", async () => {
-    // refuse notes built with an older Destack than this checkout's dev machine supports
-    const older = `@example/notes is built with Destack 2026.9.0, older than this machine supports (${import.meta.destack.package.version})`;
-    expect(await deployBuiltWith("2026.9.0")).toEqual([
-        0,
-        ["NOT_IMPLEMENTED", "RELEASE_UNSUPPORTED", older],
-        `@destack/installation RELEASE_UNSUPPORTED: ${older}`,
-    ]);
-});
-
 test("refuse a build without outputs", async () => {
     // install notes with its workload only in a bun output
     const fixture = await TestSpace.open();
@@ -1150,42 +1106,7 @@ test("observe Ready per generation", async () => {
     });
 });
 
-test("refuse a newer builtin", async () => {
-    // link a builtin at 2026.9.0, and install notes requiring its 2026.10.0
-    const boxes = PackageVersion.parse({
-        id: "package-01996ab0-0000-7000-8000-0000000000e2",
-        name: "@example/boxes",
-        version: "2026.9.0",
-    });
-    const linked = await MemoryBuild.of(boxes, [], testHost().crypto, { role: "builtin" });
-    const fixture = await TestSpace.open({ builtins: [linked] });
-    const { database } = fixture;
-    await serveControllers(fixture);
-    const requires = { [boxes.name]: "2026.10.0" };
-    const notes = await installNotes(
-        fixture,
-        ids.notes,
-        await notesBuild([main], fixture.environment.crypto, {}, ["main"], requires),
-    );
-
-    // refuse deploying it
-    const message =
-        "cannot deploy '@example/notes@2026.9.0': needs @example/boxes 2026.10.0 or newer, and this machine runs 2026.9.0";
-    await fixture.simulation.idle();
-    const refused = single(fixture.takeRefusals());
-    const installed = await readInstalled(database, notes.id);
-    expect({
-        deployments: await deployments(fixture),
-        refused,
-        synced: Object.values(causeOf(installation, installed)),
-    }).toEqual({
-        deployments: [],
-        refused: ["PRECONDITION_FAILED", "RELEASE_BLOCKED", message],
-        synced: refusedWith("RELEASE_BLOCKED", message),
-    });
-});
-
-test("apply a revision once across restarts shipping other builtins", async () => {
+test("keep a deployment across restarts shipping other builtins", async () => {
     // link boxes at 2026.10.0, with a newer and an older release in the machine's layer
     const { crypto } = testHost();
     const boxes = PackageVersion.parse({
@@ -1202,29 +1123,32 @@ test("apply a revision once across restarts shipping other builtins", async () =
     const { database } = fixture;
     await serveControllers(fixture);
 
-    // deploy notes requiring that release of boxes
+    // deploy notes linking that release of boxes in its image
     const requires = { [boxes.name]: "2026.10.0" };
     const notes = await installNotes(
         fixture,
         ids.notes,
         await notesBuild([main], fixture.environment.crypto, {}, ["main"], requires),
+        [linked],
     );
     await fixture.simulation.idle();
 
     // read what deploy applied and the deployments it runs, as each restart leaves them
     const applied = async () => {
         const installed = await readInstalled(database, notes.id);
+        const inputs = present(installed.inputs, "the applied inputs");
+        const image = await (await fixture.builds()).image(inputs.image.digest);
 
         return {
-            builtins: installed.inputs?.image.builtins,
-            boxes: fixture.machine.distribution.builtins.get(boxes.id)?.image,
+            boxes: BuildImage.resolve(image, image.root, boxes.name),
+            inputs,
             synced: Object.values(causeOf(installation, installed)),
             deployments: (await deployments(fixture)).map((entry) => [entry.id, entry.status]),
         };
     };
     const first = await applied();
 
-    // ship the same boxes, then a newer one, then an older one, whose restart reports the refusal
+    // ship the same boxes, then a newer one, then an older one
     const restart = async (shipped: BuildReader) => {
         await fixture.simulation.sleep(1);
         const refused = await TestSpace.refusals(fixture.restart({ builtins: [shipped] }));
@@ -1236,26 +1160,12 @@ test("apply a revision once across restarts shipping other builtins", async () =
     const newer = await restart(newerBoxes);
     const older = await restart(olderBoxes);
 
-    // keep the applied revision and its deployments, record a linked builtin's image, and refuse an older one
-    const message =
-        "cannot deploy '@example/notes@2026.9.0': needs @example/boxes 2026.10.0 or newer, and this machine runs 2026.9.0";
-    expect({
-        first: [first.builtins, first.synced],
-        same,
-        newer: [newer.builtins, newer.synced, newer.deployments, newer.refused],
-        older: [older.builtins, older.synced, older.deployments, older.refused],
-        isMoved: newer.boxes !== first.boxes && older.boxes !== newer.boxes,
-    }).toEqual({
-        first: [{ [boxes.name]: first.boxes }, [null, ""]],
+    // keep the applied inputs, deployments and the image's boxes, as the image fixes its builtins
+    expect({ boxes: first.boxes, same, newer, older }).toEqual({
+        boxes: await linked.digest(),
         same: { ...first, refused: [] },
-        newer: [{ [boxes.name]: newer.boxes }, [null, ""], first.deployments, []],
-        older: [
-            { [boxes.name]: newer.boxes },
-            refusedWith("RELEASE_BLOCKED", message),
-            first.deployments,
-            [["PRECONDITION_FAILED", "RELEASE_BLOCKED", message]],
-        ],
-        isMoved: true,
+        newer: { ...first, refused: [] },
+        older: { ...first, refused: [] },
     });
 });
 

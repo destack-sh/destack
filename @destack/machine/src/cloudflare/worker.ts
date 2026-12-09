@@ -48,7 +48,7 @@ import {
     type PartitionState,
     WorkerdRuntime,
 } from "./runtime/index.ts";
-import { Machine, OLDEST_DESTACK } from "../machine/index.ts";
+import { Machine } from "../machine/index.ts";
 import machinePackage from "../package.ts";
 import {
     type Space,
@@ -557,7 +557,7 @@ export class PartitionObject {
             import: (image, subpath) => WorkerdDistribution.import(bundled, image, subpath),
             distribution: DistributionManifest.distribution(bundled, "workerd"),
             endpoint: bindings.DESTACK_ORIGIN,
-            destack: { oldest: OLDEST_DESTACK, newest: machinePackage.version },
+            destack: machinePackage.version,
             authenticate: async (request, audience, partition) => {
                 // verify the universe's or a space's token for the package
                 const verified = await accountObject.Identity.authenticate(

@@ -1,5 +1,4 @@
 import type { Program } from "@destack/package/bun";
-import type { PackageRelease } from "@destack/package";
 import { RequestBody } from "@destack/object";
 import { Authentication } from "@destack/access";
 import { join } from "node:path";
@@ -104,8 +103,6 @@ export class BunRuntime implements Runtime {
     readonly #registry: InstanceRegistry<Runner>;
     /** Each image's tree, by digest, shared by its starts and calls. */
     readonly #trees = new Map<Digest, Promise<BuildTree>>();
-    /** The builtin releases the runtime supplies. */
-    readonly #builtins: readonly PackageRelease[];
     /** The host the runners run on: its files, processes and clock. */
     readonly #environment: Environment<"files" | "process" | "host">;
     /** How the runners are isolated. */
@@ -120,8 +117,6 @@ export class BunRuntime implements Runtime {
         readonly directory: string;
         /** The machine's store of builds, with every build's closure. */
         readonly packages: LocalBuildStore;
-        /** The builtin releases the runtime supplies. */
-        readonly builtins: readonly PackageRelease[];
         /** The modules this process shares with the servers it loads: the builtins. */
         readonly program: Program;
         /** The machine's egress of a space's instances, below which they call addresses. */
@@ -150,7 +145,6 @@ export class BunRuntime implements Runtime {
         // set the directory, the egress, the output and the spaces' identities
         this.#directory = options.directory;
         this.#packages = options.packages;
-        this.#builtins = options.builtins;
         this.#program = options.program;
         this.#egress = options.egress;
         this.#workloadTelemetry = options.workloadTelemetry;
@@ -658,17 +652,7 @@ export class BunRuntime implements Runtime {
 
     /** Lay out an image's tree in the store. */
     async #layOut(digest: Digest): Promise<BuildTree> {
-        // link the builtins for a sandbox only
-        const image = await this.#packages.image(digest);
-        const supplied = this.#isolation === "sandbox" ? this.#builtins : [];
-        const builtins = await Promise.all(
-            supplied.map(
-                async (builtin) =>
-                    [builtin.package.name, await this.#packages.image(builtin.image)] as const,
-            ),
-        );
-
-        return await this.#packages.tree(image, BUN_RUNTIME, new Map(builtins));
+        return await this.#packages.tree(await this.#packages.image(digest), BUN_RUNTIME);
     }
 
     /** Find the directory of an image's root build. */

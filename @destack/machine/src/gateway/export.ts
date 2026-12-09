@@ -54,11 +54,7 @@ export class StaticExport {
     }
 
     /** Write an image's static view: its pages, its assets and the builds they import. */
-    async write(
-        image: Digest,
-        view: string,
-        builtins: ReadonlyMap<string, BuildImage>,
-    ): Promise<void> {
+    async write(image: Digest, view: string): Promise<void> {
         // read the view's build, its public files and its static site, refusing a view without one
         const opened = await this.#builds.image(image);
         const reader = await this.#builds.contents(opened.root);
@@ -72,7 +68,7 @@ export class StaticExport {
 
         // resolve the pages' modules
         const prefix = `${OriginPath.build}/`;
-        const map = await BuildImage.imports(opened, "browser", prefix, builtins, (digest) =>
+        const map = await BuildImage.imports(opened, "browser", prefix, (digest) =>
             this.#builds.get(digest),
         );
         const builds = new Set([opened.root, ...ImportMap.builds(map, prefix)]);

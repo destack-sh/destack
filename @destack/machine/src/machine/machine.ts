@@ -112,7 +112,6 @@ import {
     present,
     schema,
     Version,
-    type VersionRange,
 } from "@destack/schema";
 import * as stackObject from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
@@ -147,9 +146,6 @@ const MACHINE_CALL_MILLISECONDS = 60_000;
 
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
-
-/** The oldest Destack version whose releases a machine runs. */
-export const OLDEST_DESTACK = "2026.11.0";
 
 /** What a machine serves its spaces with: its public and its private fields. */
 export type MachineOptions = Pick<
@@ -187,8 +183,8 @@ export type MachineOptions = Pick<
     >;
     /** The releases the machine ships, whose manifests its registry answers before any forge's. */
     readonly distribution: Distribution;
-    /** The Destack versions whose releases the machine runs: the oldest it supports and its own. */
-    readonly destack: VersionRange;
+    /** The Destack version the machine runs. */
+    readonly destack: Version;
     /** The relay a personal machine tunnels through while enrolled, absent for none. */
     readonly tunnel?: {
         /** The relay's tunnel URL, its account region's relay's when absent. */
@@ -265,9 +261,7 @@ export class Machine {
     readonly memory: MachineOptions["memory"];
     /** The region's relay this machine hosts, started on first use, absent where it hosts none. */
     readonly #relay = new Once<ProcessRelay | undefined>();
-    /** The images of the linked releases, pulled once, by package name. */
-    #builtinImages: Promise<ReadonlyMap<string, BuildImage>> | undefined;
-    /** The names of the packages it provides its apps, read once. */
+    /** The names of the packages its builtins build, read once. */
     #provides: Promise<ReadonlySet<string>> | undefined;
     /** The object types each image declares, by image and its outside references' releases. */
     readonly #types: Cache<Promise<readonly ObjectType[]>>;
@@ -287,8 +281,8 @@ export class Machine {
     ) => Promise<Authentication | undefined>;
     /** Enforce the host's requirements on a call to a space's packages. */
     readonly authorizeSpace: (call: ProcedureContext<RequestContext>) => Promise<void>;
-    /** The Destack versions whose releases the machine runs: the oldest it supports and its own. */
-    readonly destack: VersionRange;
+    /** The Destack version the machine runs. */
+    readonly destack: Version;
     /** The relay a personal machine tunnels through, absent when peers call its origin. */
     readonly #tunnel: MachineOptions["tunnel"];
     /** Read this machine's enrollment as its record states it, valid or not. */
@@ -615,13 +609,25 @@ export class Machine {
         }
     }
 
-    /** Read the names of the packages the machine provides its apps, once. */
+    /** Read the names of the Destack packages its builtins build, once. */
     provides(): Promise<ReadonlySet<string>> {
         this.#provides ??= this.scope.span("destack.machine.provides", {}, async () => {
-            const linked = await this.builtinImages();
-            const host = await BuildImage.host(linked, (digest) => this.builds.get(digest));
+            // pull each builtin's image for the machine's runtimes, then read its builds' packages
+            const images = await Promise.all(
+                [...this.distribution.builtins.values()].map(async (each) => {
+                    await this.pull(each.package.id, { kind: "image", digest: each.image });
 
-            return new Set(host.keys());
+                    return await this.builds.image(each.image);
+                }),
+            );
+            const builds = images.flatMap((image) => BuildImage.builds(image));
+            const manifests = await Promise.all(builds.map((build) => this.builds.get(build)));
+
+            return new Set(
+                manifests.flatMap((manifest) =>
+                    BuildManifest.isPackage(manifest) ? [manifest.package.name] : [],
+                ),
+            );
         });
         this.#provides.catch(() => {
             this.#provides = undefined;
@@ -635,14 +641,23 @@ export class Machine {
         image: Digest,
         resolve: (reference: ObjectTypeReference) => KnownDeclaration | undefined,
     ): Promise<readonly ObjectType[] | undefined> {
-        // read the descriptions of the builds the image runs past what the host serves
+        // take the image's Destack builds of packages other than the builtins' builds
+        const provided = await this.provides();
         const read = await this.builds.image(image);
-        const builds = BuildImage.runs(read, await this.provides());
+        const builds = BuildImage.builds(read);
+        const manifests = await Promise.all(
+            builds.map(async (build) => [build, await this.builds.get(build)] as const),
+        );
+        const own = manifests.flatMap(([build, manifest]) =>
+            BuildManifest.isPackage(manifest) && !provided.has(manifest.package.name)
+                ? [build]
+                : [],
+        );
+
+        // read their descriptions
         const described = (
             await Promise.all(
-                builds.map(async (build) =>
-                    ObjectDescription.read(await this.builds.contents(build)),
-                ),
+                own.map(async (build) => ObjectDescription.read(await this.builds.contents(build))),
             )
         ).flat();
 
@@ -679,28 +694,6 @@ export class Machine {
         const root = BuildManifest.package(await this.builds.get(read.root));
 
         return declared.filter((type) => type.package.id === root.id);
-    }
-
-    /** Pull the images of the releases the machine links once, by package name. */
-    builtinImages(): Promise<ReadonlyMap<string, BuildImage>> {
-        // take the images pulled or pulling already, as the machine links the same releases while it runs
-        if (this.#builtinImages !== undefined) {
-            return this.#builtinImages;
-        }
-
-        // pull each image for the machine's runtimes, then read it, forgetting a failed pull
-        const pulled = [...this.distribution.builtins.values()].map(async (each) => {
-            await this.pull(each.package.id, { kind: "image", digest: each.image });
-
-            return [each.package.name, await this.builds.image(each.image)] as const;
-        });
-        const pulling = Promise.all(pulled).then((images) => new Map(images));
-        this.#builtinImages = pulling;
-        pulling.catch(() => {
-            this.#builtinImages = undefined;
-        });
-
-        return pulling;
     }
 
     /** Read an image's bundle for a runtime, pulling the images of the bundles below it lacks. */
@@ -789,14 +782,13 @@ export class Machine {
     describe(): stackObject.InstallationMachine {
         return {
             runtimes: this.runtimes.map((runtime) => runtime.name),
-            destack: this.destack,
             isEnforcingEntitlements: this.isEnforcingEntitlements,
         };
     }
 
-    /** The toolchain the space's builds here rely on: the newest Destack release and its layer. */
+    /** The toolchain the space's builds here rely on: the Destack version it runs and its layer. */
     get toolchain(): Pick<BuildKey, "destack" | "layer"> {
-        return { destack: this.destack.newest, layer: this.builds.layer.digest ?? null };
+        return { destack: this.destack, layer: this.builds.layer.digest ?? null };
     }
 
     // standing at the universe
@@ -1010,7 +1002,7 @@ export class Machine {
         // describe what the machine runs
         const enrollment = await this.enrolled("reporting telemetry");
         const report = {
-            version: this.destack.newest,
+            version: this.destack,
             runtimes: this.runtimes.map((runtime) => runtime.name),
             ...(await this.#describe()),
         };

@@ -82,7 +82,6 @@ import {
     Digest,
     Identifier,
     type JsonObject,
-    type VersionRange,
     type JsonValue,
     canonicalize,
     nth,
@@ -338,10 +337,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     readonly starts: Map<
         Identifier<"machine">,
         (
-            changes: Pick<
-                TestSpaceOptions,
-                "isRunner" | "isEnforcingEntitlements" | "runtimes" | "destack"
-            >,
+            changes: Pick<TestSpaceOptions, "isRunner" | "isEnforcingEntitlements" | "runtimes">,
         ) => Promise<Machine>
     >;
     /** The failures the world captured, which its disposal refuses untaken. */
@@ -381,7 +377,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             (
                 changes: Pick<
                     TestSpaceOptions,
-                    "isRunner" | "isEnforcingEntitlements" | "runtimes" | "destack"
+                    "isRunner" | "isEnforcingEntitlements" | "runtimes"
                 >,
             ) => Promise<Machine>
         >;
@@ -1183,7 +1179,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const start = async (
             changes: Pick<
                 TestSpaceOptions,
-                "isRunner" | "isEnforcingEntitlements" | "runtimes" | "destack" | "builtins"
+                "isRunner" | "isEnforcingEntitlements" | "runtimes" | "builtins"
             >,
         ): Promise<Machine> => {
             // ship the empty Home beside the builtins: the bootstrap packages and the servers' builds as changed
@@ -1270,7 +1266,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 distribution,
                 endpoint:
                     options.origin ?? (await test.directory.answering(test.id, test.clock.now())),
-                destack: changed.destack ?? { oldest: DESTACK_VERSION, newest: DESTACK_VERSION },
+                destack: DESTACK_VERSION,
                 authenticate: (request, audience, partition) =>
                     TestSpace.#authenticate(machine, request, audience, partition),
                 authorizeSpace: async () => {},
@@ -1812,7 +1808,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async restart(
         changes: Pick<
             TestSpaceOptions,
-            "isRunner" | "isEnforcingEntitlements" | "runtimes" | "destack" | "builtins"
+            "isRunner" | "isEnforcingEntitlements" | "runtimes" | "builtins"
         >,
     ): Promise<TestSpace> {
         await this.stop();
@@ -2469,8 +2465,6 @@ export interface TestSpaceOptions {
         readonly scheduler: Scheduler;
         readonly builds: Pick<BuildStore, "root">;
     }) => readonly Runtime[];
-    /** The Destack versions whose releases the machine runs, this checkout's alone by default. */
-    readonly destack?: VersionRange;
     /** The packages the space serves in addition to the stack's, whose tables its database adds. */
     readonly packages?: readonly Pick<Package, "objects" | "tables" | "protocols">[];
     /** The types the space follows in addition to its own, whose replicas its database adds. */

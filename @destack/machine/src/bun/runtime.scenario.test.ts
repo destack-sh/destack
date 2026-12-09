@@ -85,7 +85,6 @@ test("run an instance as a process", async () => {
     const runtime = new BunRuntime({
         isolation: "sandbox",
         program: Program.of({}, world.process.loader),
-        builtins: [],
         environment: world,
         identity: async () => testKeys(world),
         directory,
@@ -365,7 +364,7 @@ test("call an export in a sandbox", async () => {
             world.crypto,
         );
 
-        return await packages.putImage(BuildImage.of(await packages.put(build)));
+        return await packages.put(build);
     };
     const kit = await stored(
         "@example/kit",
@@ -384,20 +383,13 @@ test("call an export in a sandbox", async () => {
         { "@example/kit": "2026.9.0" },
     );
 
-    // supply the kit as a builtin
+    // link the app to the kit's build in its image
+    const image = await packages.putImage(
+        BuildImage.of(app, { [app]: { "@example/kit": kit }, [kit]: {} }),
+    );
     const runtime = new BunRuntime({
         isolation: "sandbox",
         program: Program.of({}, world.process.loader),
-        builtins: [
-            {
-                package: {
-                    id: PackageId.parse("package-01996ab0-0000-7000-8000-0000000002b1"),
-                    name: "@example/kit",
-                    version: "2026.9.0",
-                },
-                image: kit,
-            },
-        ],
         environment: world,
         identity: async () => testKeys(world),
         directory,
@@ -411,7 +403,7 @@ test("call an export in a sandbox", async () => {
     onTestFinished(() => runtime.close());
 
     // call the export in a sandbox
-    expect(await runtime.call(app, "bun/index.js", "describe", [])).toBe("kit");
+    expect(await runtime.call(image, "bun/index.js", "describe", [])).toBe("kit");
 });
 
 /** A workload runner answering each request with the status of a fetch of the URL it names. */
@@ -454,7 +446,6 @@ test("deny undeclared hosts", async () => {
     const runtime = new BunRuntime({
         isolation: "sandbox",
         program: Program.of({}, world.process.loader),
-        builtins: [],
         environment: world,
         identity: async () => testKeys(world),
         directory,
@@ -595,7 +586,6 @@ test("call a shared package's export", async () => {
     const runtime = new BunRuntime({
         isolation: "sandbox",
         program: Program.of({ "@example/shared/server": async () => own }, world.process.loader),
-        builtins: [],
         environment: world,
         identity: async () => testKeys(world),
         directory,
@@ -715,7 +705,6 @@ test("load native addons on hosts only", async () => {
     const runtime = new BunRuntime({
         isolation: "sandbox",
         program: Program.of({}, world.process.loader),
-        builtins: [],
         environment: world,
         identity: async () => testKeys(world),
         directory,

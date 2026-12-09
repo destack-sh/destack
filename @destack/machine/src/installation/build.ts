@@ -148,11 +148,9 @@ export function implementBuild(options: BuildOptions) {
                     if (source.kind === "release") {
                         const { image } = source;
                         const { targets } = options.space.machine;
-                        const provided = await options.space.machine.provides();
                         const store = await options.space.builds.storeOf(
                             { kind: "image", digest: image },
                             targets,
-                            provided,
                         );
                         // refuse a release the space does not hold yet
                         if (store === undefined) {

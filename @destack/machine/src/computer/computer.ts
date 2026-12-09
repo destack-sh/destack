@@ -44,7 +44,6 @@ import {
     DistributionManifest,
     DistributionPlatform,
     OriginPath,
-    type PackageRelease,
 } from "@destack/package";
 import { serveProcess } from "@destack/object/bun";
 import { type Hibernation, HibernationHost, WorkloadInstance } from "@destack/object/workload";
@@ -57,12 +56,7 @@ import { startTelemetry } from "@destack/telemetry/bun";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import installationPackage from "@destack/installation/package";
 import type { DistributionHost } from "@destack/update/server";
-import {
-    DRAIN_TIMEOUT_MILLISECONDS,
-    Machine,
-    type MachineOptions,
-    OLDEST_DESTACK,
-} from "../machine/index.ts";
+import { DRAIN_TIMEOUT_MILLISECONDS, Machine, type MachineOptions } from "../machine/index.ts";
 import { Authenticator } from "./device/authentication/index.ts";
 import { Device } from "./device/device.ts";
 import { MachineError } from "../error/index.ts";
@@ -355,7 +349,6 @@ export class Computer implements AsyncDisposable {
                     {
                         packages: builds,
                         program,
-                        builtins: [...builtins.values()],
                     },
                     () => machine,
                 );
@@ -425,7 +418,7 @@ export class Computer implements AsyncDisposable {
                     import: (image, subpath) => processes.import(image, subpath),
                     distribution: releases,
                     endpoint,
-                    destack: { oldest: OLDEST_DESTACK, newest: shipped.package.version },
+                    destack: shipped.package.version,
                     ...(options.relay === undefined
                         ? {}
                         : {
@@ -712,7 +705,6 @@ export class Computer implements AsyncDisposable {
         builds: {
             readonly packages: LocalBuildStore;
             readonly program: Program;
-            readonly builtins: readonly PackageRelease[];
         },
         machine: () => Machine,
     ): {
@@ -746,11 +738,9 @@ export class Computer implements AsyncDisposable {
         {
             packages,
             program,
-            builtins,
         }: {
             readonly packages: LocalBuildStore;
             readonly program: Program;
-            readonly builtins: readonly PackageRelease[];
         },
         egress: (scope: Identifier<"space">) => string,
         identity: (scope: Identifier<"space">) => Promise<Deriver>,
@@ -763,7 +753,6 @@ export class Computer implements AsyncDisposable {
             identity,
             directory: join(options.directory, "workers"),
             packages,
-            builtins,
             egress,
             // serve an installation below this machine's origin, where its space runs
             url: async (scope, installationId) =>

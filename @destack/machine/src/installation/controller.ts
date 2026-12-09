@@ -350,37 +350,15 @@ export class InstallationController {
 
         return {
             machine: served.machine.describe(),
-            image: await InstallationController.#image(served, applied.image.digest),
+            image: InstallationController.#image(served, applied.image.digest),
             features: applied.features,
             requirements: await served.releases(reader, packageIds),
         };
     }
 
     /** Describe what an image reads of the machine's distribution. */
-    static async #image(
-        served: Pick<Space, "machine" | "builds">,
-        image: Digest,
-    ): Promise<InstallationImage> {
-        // index the image of each builtin the machine runs by package name
-        const { builtins, images } = served.machine.distribution;
-        const shipped = new Map(
-            [...builtins.values()].map((release) => [release.package.name, release.image]),
-        );
-
-        // take the builtins the image's builds require, in name order
-        const required = await served.builds.requirements(image);
-        const names = new Set(required.flatMap(({ requires }) => Object.keys(requires)));
-        const linked = [...names].toSorted().flatMap((name) => {
-            const builtin = shipped.get(name);
-
-            return builtin === undefined ? [] : [[name, builtin] as const];
-        });
-
-        return {
-            digest: image,
-            isShipped: images.has(image),
-            builtins: Object.fromEntries(linked),
-        };
+    static #image(served: Pick<Space, "machine">, image: Digest): InstallationImage {
+        return { digest: image, isShipped: served.machine.distribution.images.has(image) };
     }
 
     /** Report whether the space's account is entitled to every feature, as its plan decides now. */
@@ -881,13 +859,6 @@ export class InstallationController {
             return;
         }
 
-        // record the builtins alone for a revision applied against the same other inputs
-        if (
-            await this.#span("builtins", () => this.#observeBuiltins(call, revision, built.image))
-        ) {
-            return;
-        }
-
         // read the workloads the machine runs
         const build = await this.#span("open", () => this.#open(call, revision));
         const description = await this.#span("describe", () => PackageDescription.of(build));
@@ -900,7 +871,6 @@ export class InstallationController {
             "refuse",
             async () =>
                 this.#describeRefusal(built.image, build, stranded, description) ??
-                (await this.#span("refuse.outdated", () => this.#describeOutdated(built.image))) ??
                 (await this.#span("refuse.unentitled", () =>
                     this.#describeUnentitled(call, description),
                 )) ??
@@ -967,46 +937,6 @@ export class InstallationController {
             requirements,
             description,
         });
-    }
-
-    /** Record the builtins an applied revision's image links now, if they alone moved. */
-    async #observeBuiltins(
-        call: InstallationCall,
-        revision: InstallationRevision,
-        image: Digest,
-    ): Promise<boolean> {
-        // leave a revision not applied yet, or applied on another image
-        const target = this.#target;
-        const applied = target.inputs;
-        if (
-            applied === null ||
-            applied.image.digest !== image ||
-            Installation.revision(target)?.id !== revision.id
-        ) {
-            return false;
-        }
-
-        // read what it would apply against now, and the same under the builtins it applied against
-        const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
-        const inputs = await InstallationController.#current(this.#options.space, reader, applied);
-        const { builtins } = applied.image;
-        const others = { ...inputs, image: { ...inputs.image, builtins } };
-
-        // leave a revision whose builtins stayed, and one whose other inputs moved
-        if (Installation.isCurrent(target, inputs) || !Installation.isCurrent(target, others)) {
-            return false;
-        }
-
-        // refuse an image requiring a newer builtin than the machine links now
-        const outdated = await this.#describeOutdated(image);
-        if (outdated !== undefined) {
-            throw outdated;
-        }
-
-        // record the builtins it links now
-        await call.observe(installation, target, { fields: { inputs } }, DEPLOY_CONDITION);
-
-        return true;
     }
 
     /** Attach the application's requirements, wait for its space, grant, drain and activate. */
@@ -1151,37 +1081,6 @@ export class InstallationController {
         );
     }
 
-    /** Describe an image's build requiring a newer release of a builtin than the machine links. */
-    async #describeOutdated(image: Digest): Promise<Refusal | undefined> {
-        // index the version of each builtin the machine runs by package name
-        const { builtins } = this.#options.space.machine.distribution;
-        const versions = new Map(
-            [...builtins.values()].map((release) => [
-                release.package.name,
-                release.package.version,
-            ]),
-        );
-
-        // refuse the first build requiring a release of a builtin newer than the one it runs
-        for (const {
-            package: requiring,
-            requires,
-        } of await this.#options.space.builds.requirements(image)) {
-            for (const [name, required] of Object.entries(requires)) {
-                const running = versions.get(name);
-                const isVersion = Version.safeParse(required).success;
-                if (running !== undefined && isVersion && Version.compare(running, required) < 0) {
-                    const { name: owner, version } = requiring;
-                    const message = `cannot deploy '${owner}@${version}': needs ${name} ${required} or newer, and this machine runs ${running}`;
-
-                    return InstallationError.of("RELEASE_BLOCKED", message);
-                }
-            }
-        }
-
-        return undefined;
-    }
-
     /** Describe why a build cannot deploy. */
     #describeRefusal(
         image: Digest,
@@ -1189,23 +1088,8 @@ export class InstallationController {
         stranded: readonly string[],
         description: PackageDescription | undefined,
     ): Refusal | undefined {
-        // refuse a release built with a newer Destack than the machine runs
-        const built = build.manifest.destack;
-        const { oldest, newest } = this.#options.destack;
-        const name = build.manifest.package.name;
-        if (Version.compare(built, newest) > 0) {
-            const message = `${name} is built with Destack ${built}, newer than this machine's ${newest}`;
-
-            return InstallationError.of("RELEASE_UNSUPPORTED", message);
-        }
-        // refuse one built with an older Destack than the machine supports
-        else if (Version.compare(built, oldest) < 0) {
-            const message = `${name} is built with Destack ${built}, older than this machine supports (${oldest})`;
-
-            return InstallationError.of("RELEASE_UNSUPPORTED", message);
-        }
         // refuse a build with an unrunnable workload
-        else if (stranded.length > 0) {
+        if (stranded.length > 0) {
             const runtimes = this.#options.runtimes.map((runtime) => runtime.name).join(", ");
             const message = `workloads ${stranded.join(", ")} have no output on ${runtimes}`;
 
@@ -1316,7 +1200,7 @@ export class InstallationController {
 
         return {
             machine: served.machine.describe(),
-            image: await InstallationController.#image(served, image),
+            image: InstallationController.#image(served, image),
             features,
             requirements: releases,
         };

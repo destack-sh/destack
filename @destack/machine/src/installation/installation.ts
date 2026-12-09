@@ -1,5 +1,4 @@
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
-import type { VersionRange } from "@destack/schema";
 import type { Runtime } from "../runtime/runtime.ts";
 import type { Binder } from "../resource/binding.ts";
 import type { PackageId } from "@destack/package";
@@ -62,8 +61,6 @@ export interface InstallationOptions extends RevisionOptions {
     readonly binder: Binder;
     /** The server runtimes the machine runs, in preference order. */
     readonly runtimes: readonly Runtime[];
-    /** The Destack versions whose releases the machine runs: its own and the oldest it supports. */
-    readonly destack: VersionRange;
     /** Whether the machine checks capabilities' features against their accounts' entitlements. */
     readonly isEnforcingEntitlements: boolean;
     /** The space's database, with the replicas of its account's entitlements. */
