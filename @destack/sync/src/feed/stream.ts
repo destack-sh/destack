@@ -2,7 +2,6 @@ import { DatabaseError, TABLE, type Table, LogPosition } from "@destack/db";
 import type { Page, ResultChange, RowChange } from "../query/page.ts";
 import { canonicalize, type JsonObject } from "@destack/schema";
 import type { Query } from "../query/query.ts";
-import { Node } from "../query/node.ts";
 import type { Audience } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
 import type { Feed, FeedOptions } from "./feed.ts";
@@ -80,15 +79,6 @@ export class Stream {
     beat(): void {
         this.#isBeaten = true;
         this.#moves.notify();
-    }
-
-    /** Key the tables some queries read, in order. */
-    static #tables(queries: Readonly<Record<string, Query>>): string {
-        const tables = Object.values(queries).flatMap((query) =>
-            Node.tables(query).map((table) => table[TABLE].sqlName),
-        );
-
-        return [...new Set(tables)].toSorted().join("\n");
     }
 
     /** Stream the queries from a position until aborted, or to a completed page once drained. */
@@ -304,16 +294,10 @@ export class Stream {
         }
         this.#waiting = waiting;
 
-        // move in place to the queries of changed parameters over the same tables
+        // move in place to the queries of changed parameters, as the subscriber decided
         if (canonicalize(row.parameters) !== canonicalize(this.#parameters ?? null)) {
             this.#parameters = row.parameters;
-            const queries = await request.queries(row.parameters);
-            if (
-                Stream.#tables(queries) ===
-                Stream.#tables(this.#requested?.queries ?? this.#queries)
-            ) {
-                this.reshape(queries, row.parameters);
-            }
+            this.reshape(await request.queries(row.parameters), row.parameters);
         }
     }
 

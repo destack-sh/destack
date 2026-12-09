@@ -6,6 +6,7 @@ import { DatabaseError, defineRelations, defineTable, eq, json, TABLE, text } fr
 import { Feed } from "./feed.ts";
 import { EVERYONE } from "./audience.ts";
 import { Subscription } from "../replica/publication.ts";
+import { replicaTables } from "../replica/table.ts";
 import type { Stream } from "./stream.ts";
 import type { Page } from "../query/page.ts";
 import {
@@ -1079,6 +1080,61 @@ test("reshape an open stream", async () => {
     });
 });
 
+test("reshape an open stream onto queries reading other tables", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation, tables: [board, card, ...replicaTables] });
+    const feed = new Feed(database, [board, card]);
+    await database.transaction(async (transaction) => {
+        const layout = { id: "grid", columns: 3 };
+        await transaction.insert(board).values([
+            { id: "plan", scope: "inbox", layout, steps: [] },
+            { id: "spare", scope: "inbox", layout, steps: [] },
+        ]);
+        await transaction.insert(card).values({ id: "one", scope: "inbox", boardId: "plan" });
+    });
+
+    // record a follower's request of every board, and stream it under that request
+    const caller = "follower";
+    const asked = async (parameters: JsonObject) =>
+        Subscription.request(
+            database,
+            {
+                name: "boards",
+                publication: "boards",
+                scope: "inbox",
+                target: "inbox",
+                parameters,
+                revision: await database.log.position(),
+            },
+            caller,
+        );
+    await asked({});
+    const signal = AbortSignal.timeout(5000);
+    const pages = feed.subscribe(await boardsQueries({}), undefined, signal, {
+        request: {
+            feed,
+            key: { name: "boards", scope: "inbox", target: "inbox", caller },
+            parameters: {},
+            queries: boardsQueries,
+        },
+    });
+    const snapshot = await nextValue(pages);
+
+    // ask for the boards holding a card, which reads the cards, and receive the move
+    const moved = nextValue(pages);
+    await asked({ card: "one" });
+    const page = await moved;
+    expect({
+        snapshot: snapshot.changes.map((change) => change.row["id"]),
+        moved: page.changes.map((change) => [change.operation, change.row["id"]]),
+        parameters: page.parameters,
+    }).toEqual({
+        snapshot: ["plan", "spare"],
+        moved: [["delete", "spare"]],
+        parameters: { card: "one" },
+    });
+});
+
 test("reshape before opening", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
@@ -1241,6 +1297,20 @@ async function notesQueries(parameters: JsonObject) {
             table: note,
             scopes: ["inbox"],
             where: { title: schema.string().parse(parameters["title"]) },
+        },
+    };
+}
+
+/** Compile the boards a request asks for: all of them, or those holding a card. */
+async function boardsQueries(parameters: JsonObject) {
+    const holding = parameters["card"];
+
+    return {
+        boards: {
+            table: board,
+            scopes: ["inbox"],
+            relations: BOARD_RELATIONS,
+            ...(typeof holding === "string" ? { where: { cards: { id: holding } } } : {}),
         },
     };
 }
