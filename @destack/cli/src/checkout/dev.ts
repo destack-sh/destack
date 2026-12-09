@@ -200,9 +200,7 @@ async function publish(
     // build the package in the home of its name's account, whose forge holds its repository and releases
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),
-        context.environment.files,
-        {},
-        (await context.engine()).packages,
+        await context.engine(),
     );
     const account = await context.claimant(PackageName.split(read.package.name).handle);
     const home = Account.home(account.id);
@@ -263,9 +261,7 @@ async function build(
     const named = CommandOption.string(values["outputs"], "outputs");
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),
-        context.environment.files,
-        {},
-        (await context.engine()).packages,
+        await context.engine(),
     );
     const implied = outputsOf(read);
     const outputs = named?.split(",") ?? Object.keys(implied);

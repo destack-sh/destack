@@ -91,13 +91,7 @@ export class LocalCheckout {
         const registered = await register({ kind: "existing" });
 
         // read the package, and the repository of the universe's remote while the universe has it, else the package's or the fork's
-        const { packages } = await context.engine();
-        const packageJson = await readPackageJson(
-            canonical,
-            context.environment.files,
-            {},
-            packages,
-        );
+        const packageJson = await readPackageJson(canonical, await context.engine());
         const session = await context.session();
         const universe = new URL(session.universe);
         const personal = await session.personal(session.credential.userId);
