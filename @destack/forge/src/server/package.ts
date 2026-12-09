@@ -81,15 +81,17 @@ async function prepare(
         }
         const read = await store.image(image);
 
-        // take the packages of the root's handle within it, required ones first, each once, as given when a root
+        // take the root, and the required packages of its handle the engine does not ship, required ones
+        //  first, each once, as given when a root
         const root = BuildManifest.package(await store.get(read.root));
         const { handle } = PackageName.split(root.name);
         for (const digest of BuildImage.layers(read).flat()) {
             const manifest = await store.get(digest);
+            const given = digest === read.root ? image : undefined;
             const isOwned =
                 BuildManifest.isPackage(manifest) &&
-                PackageName.split(manifest.package.name).handle === handle;
-            const given = digest === read.root ? image : undefined;
+                PackageName.split(manifest.package.name).handle === handle &&
+                (given !== undefined || distribution.release(manifest.package.id) === undefined);
             if (isOwned && (!owned.has(digest) || given !== undefined)) {
                 owned.set(digest, { manifest, image: read, given });
             }
