@@ -4,13 +4,16 @@ import { Program } from "@destack/package/bun";
 import { testSimulation } from "../test/world.ts";
 import { join } from "node:path";
 import { createServer } from "vite";
-import { DependencyRelease } from "@destack/package";
+import { BuildImage, DependencyRelease } from "@destack/package";
 import { expect, refusal, test } from "@destack/test";
+import { present } from "@destack/schema";
 import { Compiler, Workspace, CompilerPool } from "../index.ts";
 import { resolutionPlugin } from "../compile/dependency.ts";
 import { Project } from "../source/index.ts";
 import { LocalBuildStore } from "../store/local.ts";
 import { Toolchain } from "@destack/check/toolchain";
+import { linkEngine } from "@destack/check";
+import { Resolver } from "@destack/package/resolver";
 
 /** The schema every package definition names. */
 const SCHEMA = "https://destack.app/schemas/destack.json";
@@ -269,6 +272,73 @@ test("build browser re-exports", async () => {
         outputs: Object.keys(build.manifest.outputs),
         library: build.manifest.requires["@fixture/library"],
     }).toEqual({ outputs: ["browser"], library: "2026.9.0" });
+});
+
+test("link the engine packages an engine app imports", async () => {
+    // write an engine of one library, and an app on it importing the library
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-build-engine-"));
+    const lamp = join(root, "engine", "lamp");
+    await writePackage(
+        lamp,
+        { name: "@destack/lamp", exports: { ".": "./src/index.ts" } },
+        { id: "package-01a10a00-0000-7000-8000-000000000031", runtimes: ["bun"] },
+        "export const lamp = true;\n",
+        files,
+    );
+    const workspaces = { app: { name: "@fixture/app" } };
+    await files.writeTextFile(
+        join(root, "bun.lock"),
+        JSON.stringify({ lockfileVersion: 2, workspaces, packages: {} }),
+    );
+    const directory = join(root, "app");
+    await writePackage(
+        directory,
+        {
+            name: "@fixture/app",
+            exports: { ".": "./src/index.ts" },
+            engines: { destack: ">=2026.9.0" },
+        },
+        { id: "package-01a10a00-0000-7000-8000-000000000032", runtimes: ["bun"] },
+        'export { lamp } from "@destack/lamp";\n',
+        files,
+    );
+    await files.writeTextFile(join(root, ".gitignore"), "node_modules/\n");
+    expect((await environment.process.spawn(["git", "init", "--quiet", root]).output()).code).toBe(
+        0,
+    );
+
+    // image the library as the host's builtin, on an engine of it and the package toolchain
+    await using store = await LocalBuildStore.temporary(environment);
+    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const engine = await testEngine();
+    const resolver = new Resolver(files, {
+        source: import.meta.destack.package.version,
+        packages: new Map([
+            ["@destack/package", present(engine["@destack/package"], "the engine's package")],
+            ["@destack/lamp", lamp],
+        ]),
+    });
+    await linkEngine(directory, resolver);
+    const outputs = { bun: { kind: "module", runtime: "bun" } } as const;
+    const library = await (await Workspace.open(lamp, compilers, { resolver })).package();
+    const builtin = await store.image(
+        await library.image(await (await library.build({ outputs })).digest()),
+    );
+
+    // build and image the app as a machine builds a checkout, its own account's members alone
+    const workspace = await Workspace.open(directory, compilers, {
+        resolver,
+        selection: "account",
+        host: [builtin],
+    });
+    const app = await workspace.package();
+    const image = await store.image(await app.image(await (await app.build({ outputs })).digest()));
+
+    // link the library, which the app's runtime tree places
+    expect(Object.keys(BuildImage.links(image, image.root))).toEqual(["@destack/lamp"]);
 });
 
 test("stamp the toolchain's version only within its closure", async () => {
