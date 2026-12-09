@@ -11,6 +11,7 @@ import {
     describeLog,
     Change,
     LogPosition,
+    type Watermark,
 } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { SyncError } from "../error/error.ts";
@@ -123,6 +124,8 @@ export class Feed implements Cache {
     readonly encodings: Memo<Encoding>;
     /** The shared images by sequence and range. */
     readonly #images: Memo<Promise<ReadonlyMap<string, Row | null>>>;
+    /** The watermarks each transaction follows, read once while the feed stores its changes. */
+    readonly #watermarks = new Map<string, Promise<readonly Watermark[]>>();
 
     /** Serve a database's logged tables within the limits. */
     constructor(
@@ -674,6 +677,34 @@ export class Feed implements Cache {
         }
     }
 
+    /** Read the watermarks some transactions follow, each transaction's once while stored. */
+    async after(transactions: readonly string[]): Promise<Watermark[]> {
+        // read the transactions not read before in one statement, forgetting a failed read
+        const missing = [...new Set(transactions)].filter((each) => !this.#watermarks.has(each));
+        if (missing.length > 0) {
+            const read = this.database.log.watermarks(missing);
+            for (const transaction of missing) {
+                this.#watermarks.set(
+                    transaction,
+                    read.then((watermarks) => found(watermarks, transaction)),
+                );
+            }
+            read.catch(() => {
+                for (const transaction of missing) {
+                    this.#watermarks.delete(transaction);
+                }
+            });
+        }
+
+        // merge the transactions' watermarks, each once
+        const lists = await Promise.all(
+            transactions.map((transaction) => found(this.#watermarks, transaction)),
+        );
+        const watermarks = lists.flat();
+
+        return [...new Map(watermarks.map((each) => [JSON.stringify(each), each])).values()];
+    }
+
     /** Read a table's row images before their first change between two sequences, by key. */
     images(
         table: Table,
@@ -980,6 +1011,7 @@ export class Feed implements Cache {
             this.row.clear();
             this.encodings.clear();
             this.#images.clear();
+            this.#watermarks.clear();
             this.#evaluations.clear();
         }
     }
@@ -1012,6 +1044,15 @@ export class Feed implements Cache {
                 // drop the oldest changes, and the routes no later wait can tell apart from the start
                 const dropped = this.#changes.splice(0, this.#changes.length - this.#memory);
                 this.#start = nth(dropped, -1).sequence;
+
+                // forget the watermarks of the dropped transactions
+                for (const transaction of this.#watermarks.keys()) {
+                    if (Number(transaction) <= this.#start) {
+                        this.#watermarks.delete(transaction);
+                    }
+                }
+
+                // forget the routes touched before the start
                 for (const [route, touched] of this.#touched) {
                     if (touched <= this.#start) {
                         this.#touched.delete(route);

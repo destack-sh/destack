@@ -375,7 +375,7 @@ export class Evaluation {
 
             // read the watermarks the run follows
             const transactions = changes.flatMap((change) => change.transaction ?? []);
-            const written = await this.#feed.database.log.after(transactions);
+            const written = await this.#feed.after(transactions);
             const dependent = (page: Page): Page =>
                 written.length === 0 ? page : { ...page, after: written };
 
