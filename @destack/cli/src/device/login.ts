@@ -4,7 +4,7 @@ import type { SignUp } from "@destack/account/better-auth";
 import type { schema } from "@destack/schema";
 
 import type { SpaceAddress } from "@destack/account/address";
-import { type Device, type SignInMethod } from "@destack/machine/device";
+import { type ComputerDevice, type SignInMethod } from "@destack/machine/device";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { Environment } from "@destack/environment";
 import { Prompt } from "../terminal/index.ts";
@@ -184,7 +184,7 @@ export const whoamiCommand: CommandBody = {
 
 /** Sign a person in through the machine: in the browser, with a mailed code, or a device code. */
 async function signPersonIn(
-    client: Device,
+    client: ComputerDevice,
     options: CommandCall["options"],
     context: CommandContext,
 ): Promise<Login["row"]> {
@@ -217,7 +217,7 @@ async function signPersonIn(
 
 /** Read how a person signs in: the browser, a mailed code with any sign-up, or a device code. */
 async function signInMethod(
-    client: Device,
+    client: ComputerDevice,
     options: CommandCall["options"],
     prompt: SignInPrompt,
 ): Promise<SignInMethod> {
@@ -240,7 +240,7 @@ async function signInMethod(
 
 /** Switch the terminal to a person's home when it acts in no space, returning the home. */
 async function switchHome(
-    client: Device,
+    client: ComputerDevice,
     login: Login["row"],
     acting: Login["row"] | undefined,
 ): Promise<SpaceAddress | undefined> {

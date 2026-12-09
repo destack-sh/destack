@@ -1,6 +1,6 @@
 import { COMPLETE, Completion } from "../device/completion.ts";
 import { Launcher } from "../device/launcher.ts";
-import type { Device } from "@destack/machine/device";
+import type { ComputerDevice } from "@destack/machine/device";
 import type { CommandEnvironment } from "./context.ts";
 import { CommandTree, GLOBAL_OPTIONS, SEPARATOR } from "./command.ts";
 import { root } from "./root.ts";
@@ -84,7 +84,7 @@ export class CommandLine {
     /** Run a command line through the device and its home, and return a shell exit status. */
     static async run(
         words: readonly string[],
-        open: () => Promise<Device>,
+        open: () => Promise<ComputerDevice>,
         home: () => Promise<string>,
         environment: CommandEnvironment,
     ): Promise<number> {

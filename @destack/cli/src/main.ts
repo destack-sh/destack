@@ -4,7 +4,7 @@ import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { Release, type ReleaseProcess } from "@destack/update/release";
 import { TelemetryScope } from "@destack/telemetry";
 import { CommandLine } from "./command/line.ts";
-import type { Device, LoopbackCredential } from "@destack/machine/device";
+import type { ComputerDevice, LoopbackCredential } from "@destack/machine/device";
 
 /** The modules of the processes this program runs besides its command line, by their package. */
 const PROCESSES: Readonly<
@@ -52,16 +52,16 @@ if (selected !== undefined) {
 }
 // run the command line on this computer's device
 else {
-    const device = new Once<Device<LoopbackCredential>>();
+    const device = new Once<ComputerDevice<LoopbackCredential>>();
     const open = async () => {
         // load the machine's modules only once a command needs the device, and start the machine
-        const [{ Device }, { MachineProcess }] = await Promise.all([
+        const [{ ComputerDevice }, { MachineProcess }] = await Promise.all([
             import("@destack/machine/device"),
             import("@destack/machine/process"),
         ]);
         await MachineProcess.current(environment).start();
 
-        return await Device.current(environment);
+        return await ComputerDevice.current(environment);
     };
     const home = async () => {
         // read the device's home without opening the device

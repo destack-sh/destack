@@ -3,7 +3,7 @@ import { testHost } from "@destack/test/host";
 import { Terminal } from "../terminal/index.ts";
 import { SpaceAddress } from "@destack/account/address";
 import type { Login } from "@destack/account/native";
-import { Device, type LoopbackCredential } from "@destack/machine/device";
+import { ComputerDevice, type LoopbackCredential } from "@destack/machine/device";
 import {
     type TestHomeOptions,
     type TestInstall,
@@ -61,7 +61,7 @@ export class TerminalFixture {
     /** The computer serving the owner's home, the owner signed in on its device. */
     readonly computer: TestComputer;
     /** The computer's device as its command lines open it, a client of its machine. */
-    readonly device: Device<LoopbackCredential>;
+    readonly device: ComputerDevice<LoopbackCredential>;
     /** The owner's login on the computer. */
     readonly login: Login["row"];
     /** The environment variables each command line runs with. */
@@ -70,7 +70,7 @@ export class TerminalFixture {
     /** Take the computer, its client device and the owner's login. */
     private constructor(
         computer: TestComputer,
-        device: Device<LoopbackCredential>,
+        device: ComputerDevice<LoopbackCredential>,
         login: Login["row"],
         variables: Readonly<Record<string, string>>,
     ) {
@@ -94,7 +94,7 @@ export class TerminalFixture {
             ...prepared,
         });
         const { world } = home;
-        const device = await Device.open({
+        const device = await ComputerDevice.open({
             home: home.directory,
             environment: world.simulation.environment(TERMINAL_NODE),
             universe: world.universe.origin,
@@ -127,7 +127,7 @@ export class TerminalFixture {
         await computer.enroll(login, world.owner.account);
 
         // open its device as command lines do
-        const device = await Device.open({
+        const device = await ComputerDevice.open({
             home: computer.directory,
             environment: world.simulation.environment(TERMINAL_NODE),
             universe: world.universe.origin,

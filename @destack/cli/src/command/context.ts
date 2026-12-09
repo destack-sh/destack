@@ -14,7 +14,7 @@ import { packageObject } from "@destack/registry/object";
 import { PackageName } from "@destack/package";
 import type { Setting } from "@destack/setting";
 import { Account, PlacementEndpoint, AccountReference } from "@destack/account/object";
-import type { Device } from "@destack/machine/device";
+import type { ComputerDevice } from "@destack/machine/device";
 import type { Session, SessionConsent, UserIdentity } from "@destack/account/client";
 import { Contact, principal, type StepUp } from "@destack/access";
 import { type Identifier, schema, Version } from "@destack/schema";
@@ -45,9 +45,9 @@ export class CommandContext implements AsyncDisposable {
     /** The terminal the command line writes its output and diagnostics to. */
     readonly terminal: Terminal;
     /** Open this computer's device, which its machine created at its first start. */
-    readonly #open: () => Promise<Device>;
+    readonly #open: () => Promise<ComputerDevice>;
     /** This computer's device, opened on first use. */
-    #device: Promise<Device> | undefined;
+    #device: Promise<ComputerDevice> | undefined;
     /** The login the terminal acts as, read once. */
     #login: Promise<Login["row"] | undefined> | undefined;
     /** The session of the person signed in, opened once. */
@@ -68,7 +68,7 @@ export class CommandContext implements AsyncDisposable {
 
     /** Act in an environment through the device an opener opens, in the space of --space. */
     constructor(
-        open: () => Promise<Device>,
+        open: () => Promise<ComputerDevice>,
         home: () => Promise<string>,
         space: string | undefined,
         environment: CommandEnvironment,
@@ -97,7 +97,7 @@ export class CommandContext implements AsyncDisposable {
     }
 
     /** Open this computer's device once. */
-    device(): Promise<Device> {
+    device(): Promise<ComputerDevice> {
         this.#device ??= this.#open();
 
         return this.#device;
