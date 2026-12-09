@@ -13,6 +13,7 @@ import {
     BuildBundle,
     Linker,
 } from "@destack/build";
+import { BuildError } from "@destack/build/error";
 import type { Clock, Environment, Network } from "@destack/environment";
 import {
     DISTRIBUTION_LAYER,
@@ -193,6 +194,32 @@ export class PlatformBuild implements AsyncDisposable {
         for (const [name, { image }] of imaged.flatMap((made) => [...made])) {
             releases.set(name, await store.root(image));
             images.set(name, image);
+        }
+
+        // read each build across the images once
+        const builds = new Set<Digest>();
+        for (const image of new Set(images.values())) {
+            for (const build of BuildImage.builds(await store.image(image))) {
+                builds.add(build);
+            }
+        }
+
+        // refuse two builds of a Destack package, as a machine loads one into its process
+        const built = new Map<string, Digest>();
+        for (const build of builds) {
+            const manifest = await store.get(build);
+            const known = BuildManifest.isPackage(manifest)
+                ? built.get(manifest.package.name)
+                : undefined;
+            // refuse a second build of a package
+            if (known !== undefined) {
+                const message = `platform build is invalid: '${manifest.package.name}' has builds '${known}' and '${build}'`;
+                throw BuildError.of("DEPENDENCY_INVALID", message);
+            }
+            // record the first
+            else if (BuildManifest.isPackage(manifest)) {
+                built.set(manifest.package.name, build);
+            }
         }
 
         return { releases, images };
@@ -538,24 +565,19 @@ export class PlatformBuild implements AsyncDisposable {
 
     /** Map the releases' modules on a runtime into one map, pooling each build once. */
     async imports(runtime: Runtime): Promise<ImportMap> {
-        // read each release with an output for the runtime, linking the builtins as a machine links them
+        // read each release with an output for the runtime
         const images = new Map<string, BuildImage>();
         for (const [name, reader] of this.releases) {
             if (BuildManifest.outputs(reader.manifest, runtime).length > 0) {
                 images.set(name, await this.store.image(found(this.images, name)));
             }
         }
-        const linked = new Map(
-            [...images].filter(([name]) => found(this.releases, name).manifest.role === "builtin"),
-        );
 
         // map every image below the pool into one map
         const base = `${this.store.pooled}/`;
         const read = (digest: Digest) => this.store.get(digest);
         const maps = await Promise.all(
-            [...images.values()].map((image) =>
-                BuildImage.scope(image, runtime, base, linked, read),
-            ),
+            [...images.values()].map((image) => BuildImage.scope(image, runtime, base, read)),
         );
         const map = ImportMap.merge(maps);
 
