@@ -822,7 +822,7 @@ export class ComputerDevice<
         );
     }
 
-    /** Resolve an address to its page's URL at its space's origin, which Home serves. */
+    /** Resolve an address to its page's signed-in URL at its space's origin, which Home serves. */
     async url(
         session: Session<UserIdentity>,
         address: Address,
@@ -835,12 +835,17 @@ export class ComputerDevice<
         const origin = await ComputerDevice.#origin(session, home, place);
 
         // write Home's own view at its origin, and another installation's below its name
-        const url =
+        const url = new URL(
             view.installation === HOME_INSTALLATION
                 ? ViewAddress.url(view, origin)
-                : new URL(`${origin}${ViewAddress.path(view)}`).href;
+                : `${origin}${ViewAddress.path(view)}`,
+        );
 
-        return { url, space: place.placement.space };
+        // sign the page in as the person with a launch token for Home
+        const { token } = await this.#token(session, home, place);
+        url.searchParams.set(TOKEN_PARAMETER, token);
+
+        return { url: url.href, space: place.placement.space };
     }
 
     /** Launch a location's view as a person. */
@@ -853,10 +858,26 @@ export class ComputerDevice<
         readonly target: Identifier<"installation">;
         readonly space: Identifier<"space">;
     }> {
-        // find the location's view and its installation
+        // find the location's view, and exchange the person's token for its installation
         const place = await this.locate(ComputerDevice.#scope(location));
-        const spaceId = place.placement.space;
         const view = await this.#view(session, location, place);
+        const { token, target } = await this.#token(session, view, place, further);
+        const origin = await ComputerDevice.#origin(session, view, place);
+        const url = new URL(ViewAddress.url(view, origin));
+        url.searchParams.set(TOKEN_PARAMETER, token);
+
+        return { url: url.href, target, space: place.placement.space };
+    }
+
+    /** Exchange the person's token for a view's installation, with the grants the view asks. */
+    async #token(
+        session: Session<UserIdentity>,
+        view: Required<ViewAddressParts>,
+        place: PlacementEndpoint,
+        further: readonly PermissionReference[] = [],
+    ): Promise<{ readonly token: string; readonly target: Identifier<"installation"> }> {
+        // open the view's installation in its space
+        const spaceId = place.placement.space;
         const stack = session.client(installationPackage, PlacementEndpoint.host(place));
         const { installation: found, grant: requested } = await InstallationView.open(
             stack,
@@ -865,16 +886,13 @@ export class ComputerDevice<
             further,
         );
 
-        // exchange the person's token
+        // exchange the person's token for the installation's package
         const token = await session.credential.token(PackageId.parse(found.packageId), {
             partition: spaceId,
             requested,
         });
-        const origin = await ComputerDevice.#origin(session, view, place);
-        const url = new URL(ViewAddress.url(view, origin));
-        url.searchParams.set(TOKEN_PARAMETER, token);
 
-        return { url: url.href, target: found.id, space: spaceId };
+        return { token, target: found.id };
     }
 
     /** Find a space's first view of a category. */

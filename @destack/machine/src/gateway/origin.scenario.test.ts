@@ -59,6 +59,7 @@ import {
     OpenPath,
     RELOAD_EVENT,
     ScopePath,
+    TOKEN_PARAMETER,
     ViewAddress,
     ViewContext,
     ViewState,
@@ -882,6 +883,40 @@ test("refuse a frame's stale session", async () => {
     }).toEqual({
         before: 200,
         after: 401,
+    });
+});
+
+test("open an address signed in at Home's origin", async () => {
+    // resolve Home's start view to its page at Home's origin, signed in from the device's login
+    const opened = await openHome();
+    const { device } = opened.computer;
+    const listener = opened.computer.computer;
+    const session = await device.session(opened.login);
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: HOME_INSTALLATION,
+        view: "start",
+        path: "/",
+    });
+    const { url } = await device.url(session, address);
+
+    // visit it without any cookie, then load the page it sends to with the cookie it sets
+    const exchanged = await listener.fetch(new Request(url, { headers: DOCUMENT }));
+    const cookie = firstCookie(exchanged);
+    const page = new URL(header(exchanged, "location"), url);
+    const document = await listener.fetch(
+        new Request(page.href, { headers: { cookie, ...DOCUMENT } }),
+    );
+
+    // expect Home's origin to sign the visit in, drop the token from the address and serve the page
+    expect({
+        origin: page.origin,
+        token: page.searchParams.has(TOKEN_PARAMETER),
+        statuses: [exchanged.status, document.status],
+    }).toEqual({
+        origin: await originOf(opened, HOME_INSTALLATION),
+        token: false,
+        statuses: [303, 200],
     });
 });
 
