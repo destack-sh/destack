@@ -29,7 +29,7 @@ import {
     type TestContext,
 } from "vitest";
 import { testHost } from "../host/index.ts";
-import { otlp, SEED, TEST_START, testSimulationOptions } from "../world/world.ts";
+import { otlp, SEED, TEST_START, testSimulation, testSimulationOptions } from "../world/world.ts";
 import { Trace } from "../config/trace.ts";
 import { OBSERVE_VARIABLE, PROFILE_VARIABLE } from "../config/variable.ts";
 import { testImageStore } from "./image.ts";
@@ -281,15 +281,11 @@ export const Driver = {
         return await imageOf(scenario, type, startOf(scenario));
     },
 
-    /** Open the world a scenario ends in, from its image, disposed once the test finishes. */
+    /** Open the world a scenario ends in, from its image, as a test's world. */
     async world(scenario: Scenario, type: DriverType): Promise<Simulation> {
-        // restore the scenario's image, built once per run
         const image = await Driver.image(scenario, type);
-        const options = { ...testSimulationOptions(), isBridged: type.isBridged };
-        const simulation = Simulation.restore(image, scenario.name, options);
-        onTestFinished(() => simulation[Symbol.asyncDispose]());
 
-        return simulation;
+        return testSimulation({ image, isBridged: type.isBridged });
     },
 
     /** Start a driver of a type on a scenario, in a world restored at its start. */
