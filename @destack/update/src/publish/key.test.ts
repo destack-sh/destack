@@ -11,11 +11,8 @@ test("refuse short RSA keys", async () => {
         hash: "SHA-256",
         modulusLength: 1024,
         publicExponent: new Uint8Array([1, 0, 1]),
-    };
-    const pair = await crypto.generateKey(algorithm, true, ["sign", "verify"]);
-    if (!("publicKey" in pair)) {
-        throw new TypeError("rsa generation returned no key pair");
-    }
+    } as const;
+    const pair = await crypto.generateKeyPair(algorithm, true, ["sign", "verify"]);
     const der = Buffer.from(await crypto.exportKey("spki", pair.publicKey));
     const document = createPublicKey({ key: der, format: "der", type: "spki" }).export({
         format: "pem",

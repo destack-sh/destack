@@ -80,10 +80,10 @@ export class SigningKey {
     /** Generate an independent key in a scheme for one metadata role. */
     static async generate(scheme: SigningScheme, crypto: Crypto): Promise<SigningKey> {
         // generate an extractable pair, then import its private key as a PEM document
-        const pair = await crypto.generateKey(SCHEMES[scheme].generate, true, ["sign", "verify"]);
-        if (!("privateKey" in pair)) {
-            throw new TypeError(`'${scheme}' generation returned no key pair`);
-        }
+        const pair = await crypto.generateKeyPair(SCHEMES[scheme].generate, true, [
+            "sign",
+            "verify",
+        ]);
         const der = await crypto.exportKey("pkcs8", pair.privateKey);
 
         return await SigningKey.import(pem(new Uint8Array(der)), crypto);
