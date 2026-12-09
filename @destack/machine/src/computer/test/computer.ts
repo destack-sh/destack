@@ -581,7 +581,7 @@ export class TestComputer implements AsyncDisposable {
         const computer = await TestComputer.restore(
             world,
             present(record.computers[HOME], "the home computer's image"),
-            { ...started, region: REGION },
+            { ...started, node: HOME, region: REGION },
             defer,
         );
         await computer.ready(world.owner.home);
