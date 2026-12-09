@@ -35,20 +35,20 @@ impl Host {
         };
         let name = if cfg!(windows) { "destack.exe" } else { "destack" };
 
-        // run source in development and the bundled executable in distributions
+        // run the command line's source in development and the bundled executable in distributions,
+        //  each as its desktop process
         let mut command = if cfg!(debug_assertions) {
             let mut command = process::Command::new("bun");
             command.args([
                 "run",
                 "--no-env-file",
-                concat!(env!("CARGO_MANIFEST_DIR"), "/../src/main.ts"),
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../cli/src/main.ts"),
             ]);
             command
         } else {
-            let mut command = process::Command::new(directory.join(name));
-            command.arg(DESKTOP_PROCESS);
-            command
+            process::Command::new(directory.join(name))
         };
+        command.arg(DESKTOP_PROCESS);
         command.args(std::env::args_os().skip(1));
 
         // retain private command pipes and inherit the parent error stream
