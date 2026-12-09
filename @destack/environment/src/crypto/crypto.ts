@@ -9,6 +9,7 @@ export const CRYPTO_OPERATIONS = [
     "encrypt",
     "exportKey",
     "generateKey",
+    "generateKeyPair",
     "importKey",
     "sign",
     "verify",
@@ -19,15 +20,58 @@ export const CRYPTO_OPERATIONS = [
 /** The algorithm WebCrypto hashes with, such as SHA-256. */
 type DigestAlgorithm = Parameters<SubtleCrypto["digest"]>[0];
 
-/** The bytes WebCrypto hashes at once. */
-type DigestData = Parameters<SubtleCrypto["digest"]>[1];
+/** The bytes WebCrypto reads, a buffer or a view. */
+export type BufferSource = Parameters<SubtleCrypto["digest"]>[1];
 
-/** The WebCrypto operations an environment runs, hashing streams as Deno's digest does. */
-export type Crypto = Pick<SubtleCrypto, Exclude<(typeof CRYPTO_OPERATIONS)[number], "digest">> & {
+/** A hash a WebCrypto key or signature names, such as SHA-256. */
+export type HashAlgorithm = string | { readonly name: string };
+
+/** A usage a WebCrypto key takes. */
+export type KeyUsage = CryptoKey["usages"][number];
+
+/** A format WebCrypto imports and exports keys in. */
+export type KeyFormat = Parameters<SubtleCrypto["exportKey"]>[0];
+
+/** A key in the JSON Web Key format (RFC 7517). */
+export type JsonWebKey = Exclude<Awaited<ReturnType<SubtleCrypto["exportKey"]>>, ArrayBuffer>;
+
+/** The parameters of a secret key's generation, WebCrypto's AES and HMAC ones. */
+export type KeyAlgorithm =
+    | { readonly name: "AES-CBC" | "AES-CTR" | "AES-GCM" | "AES-KW"; readonly length: number }
+    | { readonly name: "HMAC"; readonly hash: HashAlgorithm; readonly length?: number };
+
+/** The parameters of a key pair's generation, WebCrypto's curve and RSA ones. */
+export type KeyPairAlgorithm =
+    | { readonly name: "ECDSA" | "ECDH"; readonly namedCurve: string }
+    | { readonly name: "Ed25519" | "X25519" }
+    | {
+          readonly name: "RSASSA-PKCS1-v1_5" | "RSA-PSS" | "RSA-OAEP";
+          readonly modulusLength: number;
+          readonly publicExponent: Uint8Array<ArrayBuffer>;
+          readonly hash: HashAlgorithm;
+      };
+
+/** The WebCrypto operations an environment runs, generating keys and pairs as Node does. */
+export type Crypto = Pick<
+    SubtleCrypto,
+    Exclude<(typeof CRYPTO_OPERATIONS)[number], "digest" | "generateKey" | "generateKeyPair">
+> & {
+    /** Generate a secret key. */
+    readonly generateKey: (
+        algorithm: KeyAlgorithm,
+        extractable: boolean,
+        usages: readonly KeyUsage[],
+    ) => Promise<CryptoKey>;
+    /** Generate a key pair. */
+    readonly generateKeyPair: (
+        algorithm: KeyPairAlgorithm,
+        extractable: boolean,
+        usages: readonly KeyUsage[],
+    ) => Promise<CryptoKeyPair>;
     /** Hash bytes, or a stream of chunks, with an algorithm. */
     readonly digest: (
         algorithm: DigestAlgorithm,
-        data: DigestData | AsyncIterable<Uint8Array>,
+        data: BufferSource | AsyncIterable<Uint8Array>,
     ) => Promise<ArrayBuffer>;
 };
 
@@ -52,7 +96,17 @@ export const Crypto = {
             deriveKey: subtle.deriveKey.bind(subtle),
             encrypt: subtle.encrypt.bind(subtle),
             exportKey: subtle.exportKey.bind(subtle),
-            generateKey: subtle.generateKey.bind(subtle),
+            generateKey: async (algorithm, extractable, usages) =>
+                await subtle.generateKey(algorithm, extractable, [...usages]),
+            generateKeyPair: async (algorithm, extractable, usages) => {
+                // generate the pair, refusing a secret key
+                const generated = await subtle.generateKey(algorithm, extractable, [...usages]);
+                if (!("privateKey" in generated)) {
+                    throw new TypeError(`algorithm '${algorithm.name}' generates no key pair`);
+                }
+
+                return generated;
+            },
             importKey: subtle.importKey.bind(subtle),
             sign: subtle.sign.bind(subtle),
             verify: subtle.verify.bind(subtle),
