@@ -79,3 +79,36 @@ test("send past the buffer limit", async () => {
         await listener.stop(true);
     }
 });
+
+test("discard sends once a socket closes", async () => {
+    // send from the close handler, once the client closed the socket
+    const outcome = Promise.withResolvers<string>();
+    const listener = BunServer.http<undefined>({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () => ({ attachment: undefined }),
+        websocket: {
+            message: () => {},
+            close: (socket) => {
+                socket.send("late").then(
+                    () => outcome.resolve("discarded"),
+                    (error: unknown) => outcome.resolve(String(error)),
+                );
+            },
+        },
+    });
+
+    // open a socket, then close it
+    try {
+        const socket = new WebSocket(listener.url.href.replace(/^http/u, "ws"));
+        const opened = Promise.withResolvers<void>();
+        socket.addEventListener("open", () => opened.resolve());
+        await opened.promise;
+        socket.close();
+
+        // expect the late send to settle without a refusal, as a WebSocket discards it
+        expect(await outcome.promise).toEqual("discarded");
+    } finally {
+        await listener.stop(true);
+    }
+});

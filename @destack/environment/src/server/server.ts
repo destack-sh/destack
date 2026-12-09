@@ -4,7 +4,7 @@ import type { SocketListener, SocketListenOptions } from "../network/socket/sock
 export interface ServerSocket<Attachment> {
     /** The value the listener stored beside the socket as it accepted it. */
     readonly attachment: Attachment;
-    /** Send a message to the client, settling once the socket's buffer took it. */
+    /** Send a message once the buffer takes it, discarding it once the socket closes. */
     readonly send: (message: string | Uint8Array<ArrayBuffer>) => Promise<void>;
     /** Close the socket. */
     readonly close: (code?: number, reason?: string) => void;

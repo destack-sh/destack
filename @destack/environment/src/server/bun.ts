@@ -93,6 +93,11 @@ function wrapSocket<Attachment>(socket: BunSocket<Attachment>): ServerSocket<Att
     socket.data.wrapped ??= {
         attachment: socket.data.attachment,
         send: async (message) => {
+            // discard a message once the socket closes, as a WebSocket does
+            if (socket.readyState !== WebSocket.OPEN) {
+                return;
+            }
+
             // send, refusing a dropped message, and wait for a drain while Bun buffers it
             const status = socket.send(message);
             if (status === SEND_DROPPED) {
