@@ -20,6 +20,7 @@ import {
     MANIFEST_PATH,
     BuildManifest,
     BuildLayer,
+    type BuildLayerBundle,
     LAYER_BLOBS,
     LAYER_CACHE_KEY,
     LAYER_INDEX,
@@ -511,10 +512,14 @@ export class LocalBuildStore
             images.set(digest, await this.image(digest));
         }
 
-        // list each bundle's files by digest, without the source maps a cloud layer drops
+        // list each bundle's link and files by digest, without the source maps a cloud layer drops
         const attached = new Set<Digest>();
+        const links: BuildLayerBundle[] = [];
         for (const digest of bundles) {
-            for (const file of (await BuildBundle.read(digest, this)).files()) {
+            const bundle = await BuildBundle.read(digest, this);
+            const below = bundle.below.map((each) => each.digest);
+            links.push({ digest, runtime: bundle.runtime, images: [...bundle.images], below });
+            for (const file of bundle.files()) {
                 if (machine !== "cloud" || !file.path.endsWith(MAP_SUFFIX)) {
                     attached.add(file.digest);
                 }
@@ -561,7 +566,7 @@ export class LocalBuildStore
         const reached = new Set<string>();
         for (const image of isWhole ? [] : images.values()) {
             for (const runtime of runtimes.filter((each) => LOADED_RUNTIMES.has(each))) {
-                const map = await BuildImage.imports(image, runtime, LAYER_BASE, get);
+                const map = await BuildImage.imports(image, runtime, LAYER_BASE, contents);
                 const root = await contents(image.root);
                 const modules = await ImportMap.modules(
                     map,
@@ -648,7 +653,7 @@ export class LocalBuildStore
         await BuildLayer.writeIndex(
             directory,
             images,
-            bundles,
+            links,
             attachments,
             sizes,
             listed,

@@ -816,9 +816,15 @@ test("ship a bundle in each machine's layer", async () => {
         return { bundles: layer.bundles, read: fields(bundle), source };
     };
 
-    // expect each layer to list the bundle and give it back, the cloud layer without its maps
+    // expect each layer to list the bundle with its link and give it back, the cloud layer without its maps
     const size = (await present(linked.file(map), "the source map")).byteLength;
-    const expected = { bundles: [linked.digest], read: fields(linked), source: size };
+    const link = {
+        digest: linked.digest,
+        runtime: linked.runtime,
+        images: linked.images,
+        below: [],
+    };
+    const expected = { bundles: [link], read: fields(linked), source: size };
     expect({
         computer: await read("computer"),
         cloud: await read("cloud"),

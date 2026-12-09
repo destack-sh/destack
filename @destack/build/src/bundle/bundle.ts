@@ -203,6 +203,19 @@ export class BuildBundle {
             );
         }
 
+        // name each chunk by one string, its key here or below, as parsing copies a digest per mention
+        const keys = new Map<string, Digest>();
+        for (const bundle of below.flatMap((each) => each.stack())) {
+            for (const chunk of bundle.chunks.keys()) {
+                keys.set(chunk, chunk);
+            }
+        }
+        for (const chunk of Object.keys(form.chunks)) {
+            keys.set(chunk, Digest.parse(chunk));
+        }
+        const key = (chunk: Digest) =>
+            present(keys.get(chunk), `chunk '${chunk}' of bundle '${digest}'`);
+
         // take the form's fields as maps
         this.digest = digest;
         this.runtime = form.runtime;
@@ -210,17 +223,27 @@ export class BuildBundle {
         this.below = below;
         this.chunks = new Map(
             Object.entries(form.chunks).map(([chunk, each]) => [
-                Digest.parse(chunk),
+                key(Digest.parse(chunk)),
                 {
                     code: each.code,
                     map: each.map ?? undefined,
-                    imports: each.imports,
-                    dynamicImports: each.dynamicImports,
+                    imports: each.imports.map(key),
+                    dynamicImports: each.dynamicImports.map(key),
                 },
             ]),
         );
-        this.exports = new Map(Object.entries(form.exports));
-        this.imports = new Map(Object.entries(form.imports));
+        this.exports = new Map(
+            Object.entries(form.exports).map(([name, each]) => [
+                name,
+                { ...each, chunk: key(each.chunk) },
+            ]),
+        );
+        this.imports = new Map(
+            Object.entries(form.imports).map(([name, each]) => [
+                name,
+                { ...each, chunk: key(each.chunk) },
+            ]),
+        );
         this.assets = new Map(Object.entries(form.assets));
         this.#blobs = blobs;
     }
@@ -325,18 +348,12 @@ export class BuildBundle {
             return await BuildBundle.read(attached.digest, store);
         }
 
-        // else take the layer's
-        const forms = await Promise.all(
-            store.layer.bundles.map(async (digest) => ({
-                digest,
-                form: await BuildBundle.#stored(digest, store),
-            })),
-        );
-        const shipped = forms.find(
+        // else take the layer's by its link
+        const shipped = store.layer.bundles.find(
             (each) =>
-                each.form.runtime === runtime &&
-                each.form.images.join() === images.join() &&
-                each.form.below.join() === below.join(),
+                each.runtime === runtime &&
+                each.images.join() === images.join() &&
+                each.below.join() === below.join(),
         );
 
         return shipped === undefined ? undefined : await BuildBundle.read(shipped.digest, store);
@@ -381,11 +398,8 @@ export class BuildBundle {
         layer: BuildLayer,
         crypto: DigestCrypto,
     ): Promise<BuildBundle> {
-        // find the layer's base bundle
-        const bundles = await Promise.all(
-            layer.bundles.map((digest) => BuildBundle.#layered(digest, layer, crypto)),
-        );
-        const platforms = bundles.filter(
+        // find the layer's base bundle by its link, parsing only it
+        const platforms = layer.bundles.filter(
             (bundle) => bundle.runtime === runtime && bundle.below.length === 0,
         );
         const [platform] = platforms;
@@ -396,14 +410,14 @@ export class BuildBundle {
             );
         }
 
-        return platform;
+        return await BuildBundle.#layered(platform.digest, layer, crypto);
     }
 
     /** Read a bundle and the bundles below it, a layered one once per layer, its blobs as asked. */
     static async read(digest: Digest, store: BuildStore): Promise<BuildBundle> {
         // take a layered bundle from the layer
         const { layer, environment } = store;
-        if (layer.bundles.includes(digest)) {
+        if (layer.hasBundle(digest)) {
             return await BuildBundle.#layered(digest, layer, environment.crypto);
         }
 
@@ -739,7 +753,7 @@ export class BuildBundle {
         const missing = [];
         for (const bundle of this.stack().slice(1)) {
             const isLacking =
-                !store.layer.bundles.includes(bundle.digest) &&
+                !store.layer.hasBundle(bundle.digest) &&
                 (await BuildBundle.find(bundle, store)) === undefined;
             if (isLacking) {
                 const file = attached.find((each) => each.digest === bundle.digest);
@@ -956,27 +970,6 @@ export class BuildBundle {
         }
 
         return digested;
-    }
-
-    /** Read a stored bundle's form by its digest. */
-    static async #stored(digest: Digest, store: BuildStore): Promise<BuildBundleForm> {
-        // read the stored bytes as text
-        const text = new TextDecoder().decode(await store.bytes(digest));
-
-        // read the form, refusing one of another format with each issue's path and message
-        const parsed = BuildBundleForm.safeParse(JSON.parse(text));
-        if (!parsed.success) {
-            const issues = parsed.error.issues.map(
-                (issue) => `${issue.path.join(".")}: ${issue.message}`,
-            );
-            throw BuildError.of(
-                "BUNDLE_INVALID",
-                `bundle '${digest}' is invalid: '${issues.join("; ")}'`,
-                { cause: parsed.error },
-            );
-        }
-
-        return parsed.data;
     }
 
     /** Make the stored form of a bundle's fields. */

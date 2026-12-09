@@ -1012,6 +1012,12 @@ export class BuildStore<
 
     /** Read a stored image's blob once, as images never change, recorded or not. */
     image(digest: Digest): Promise<BuildImage> {
+        // take a layered image as the layer parses it for every store over it
+        const layered = this.layer.image(digest);
+        if (layered !== undefined) {
+            return Promise.resolve(layered);
+        }
+
         // read the image's bytes, forgetting a failed read
         const known = this.#images.get(digest);
         if (known !== undefined) {
