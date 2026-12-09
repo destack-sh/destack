@@ -33,7 +33,6 @@ export {
     jwt,
     keyof,
     ksuid,
-    lazy,
     literal,
     looseObject,
     mac,
@@ -74,6 +73,7 @@ export type { $ZodIssue as Issue } from "zod/v4/core";
 export { flattenError, prettifyError, treeifyError } from "zod";
 export { isSensitive, Redaction, sensitive, sensitivityOf, type Sensitivity } from "./sensitive.ts";
 export { defined } from "./defined.ts";
+export { lazy } from "./lazy.ts";
 export { isOptional, unwrap } from "./optional.ts";
 export { anyIdentifier, identifier } from "../identifier/identifier.ts";
 export { json, jsonObject } from "./json.ts";
