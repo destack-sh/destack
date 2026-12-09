@@ -622,7 +622,18 @@ export class Workspace {
         };
         const visited = await Workspace.#visit(root, walk);
 
-        return new WorkspacePackage(Workspace.#ordered(visited, members), this);
+        // log the members it requires, and the releases and npm packages each requires
+        const ordered = Workspace.#ordered(visited, members);
+        for (const member of ordered) {
+            this.compilers.store.scope.log.debug("destack.workspace.member", {
+                "destack.package.name": member.name,
+                "destack.workspace.requires": [...member.requires],
+                "destack.workspace.releases": member.releases.map((each) => each.name),
+                "destack.workspace.npm": [...member.npm.keys()],
+            });
+        }
+
+        return new WorkspacePackage(ordered, this);
     }
 
     /** Read the members' directories by package name. */
