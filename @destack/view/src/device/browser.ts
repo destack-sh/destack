@@ -25,7 +25,7 @@ export function serveDevice(
     loading: { readonly start: number; readonly end: number },
     environment: Environment & Environment<"broadcast" | BrowserCapability>,
 ): Promise<void> {
-    return BrowserDevice.answer(
+    return BrowserDevice.start(
         scope,
         async (started) => {
             // export the device's telemetry and uncaught failures to the package's origin, as its pages do
@@ -93,7 +93,7 @@ export function serveDevice(
 
                 // serve the person's device in the person's scope
                 return await instruments.span("destack.device.client", {}, () =>
-                    BrowserDevice.serve({
+                    BrowserDevice.open({
                         database,
                         channel: broadcastChannel(`destack:${name}`, traced),
                         objects: stored,
