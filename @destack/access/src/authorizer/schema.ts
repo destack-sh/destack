@@ -1495,6 +1495,11 @@ export class AccessSchema {
             case "missing":
                 AccessSchema.#attributeType(predicate.name, declared);
                 break;
+            case "has":
+                throw AccessError.of(
+                    "DECLARATION_BROKEN",
+                    "list match is invalid: no attribute is a list",
+                );
             case "like":
                 // require a text attribute for a pattern
                 if (AccessSchema.#attributeType(predicate.name, declared) !== "string") {
