@@ -27,12 +27,7 @@ import {
     LogPosition,
     Search,
 } from "@destack/db";
-import {
-    BlobStore,
-    type DatabaseConnection,
-    type MigrateOptions,
-    Transaction,
-} from "@destack/db/database";
+import { BlobStore, type DatabaseConnection, Transaction } from "@destack/db/database";
 import {
     canonicalize,
     Digest,
@@ -124,8 +119,6 @@ export interface ObjectClientOptions<Objects extends Readonly<Record<string, Obj
     readonly database: DatabaseConnection;
     /** The object types to replicate, by key. */
     readonly objects: Objects;
-    /** The version of the code declaring the objects, such as a page's build. */
-    readonly version?: string;
     /** The scope's branch types, among the objects, to check out and edit branches. */
     readonly branch?: BranchType;
     /** The scope whose objects to replicate. */
@@ -524,11 +517,7 @@ class Replica<
     ): Promise<DeviceReplica<Objects>> {
         // create the local tables, else read which tables the party that created them replicates
         if (options.isMigrated !== true) {
-            await Replica.migrate(
-                options.database,
-                options.objects,
-                options.version === undefined ? {} : { version: options.version },
-            );
+            await Replica.migrate(options.database, options.objects);
         } else {
             await options.database.declareApplied(Replica.tables(options.objects));
         }
@@ -696,18 +685,17 @@ class Replica<
         ];
     }
 
-    /** Create or migrate a client's local tables for some object types and further local tables. */
+    /** Create or migrate a client's local tables for some object types and further tables. */
     static async migrate(
         database: DatabaseConnection,
         objects: Readonly<Record<string, ObjectType>>,
-        options: Pick<MigrateOptions, "local" | "version"> = {},
+        extra: readonly Table[] = [],
     ): Promise<void> {
         const { replicated, local } = Replica.#divide(objects);
         await database.migrate(replicated, {
-            ...options,
             isReplica: true,
             replicated: new Set(replicated.map((table) => table[TABLE].sqlName)),
-            local: [...local, ...(options.local ?? [])],
+            local: [...local, ...extra],
         });
     }
 
