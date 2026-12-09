@@ -1,4 +1,4 @@
-import { DatabaseError, TABLE, type Table, type LogPosition } from "@destack/db";
+import { DatabaseError, TABLE, type Table, LogPosition } from "@destack/db";
 import type { Page, ResultChange, RowChange } from "../query/page.ts";
 import { canonicalize, type JsonObject } from "@destack/schema";
 import type { Query } from "../query/query.ts";
@@ -11,6 +11,9 @@ import { SyncError } from "../error/error.ts";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import type { RequestKey, SubscriptionRequest } from "../replica/publication.ts";
+
+/** How a stream opens: a snapshot, a reshape or a resume. */
+type Opening = "snapshot" | "other-log" | "other-epoch" | "behind" | "reshape" | "resume";
 
 /** One subscriber's queries over a feed, alone behind the head and shared at the head. */
 export class Stream {
@@ -140,18 +143,37 @@ export class Stream {
                 try {
                     // continue within the epoch or start over with a snapshot
                     if (sequence === undefined) {
-                        // start over with a snapshot outside the epoch
+                        // start over with a snapshot for a new subscriber
                         let opening: AsyncGenerator<Page, number>;
-                        if (after?.log !== log || after.epoch !== epoch) {
+                        let kind: Opening;
+                        if (after === undefined) {
                             opening = this.#snapshot(signal);
+                            kind = "snapshot";
+                        }
+                        // start over with a snapshot of another log
+                        else if (after.log !== log) {
+                            opening = this.#snapshot(signal);
+                            kind = "other-log";
+                        }
+                        // start over with a snapshot of another epoch
+                        else if (after.epoch !== epoch) {
+                            opening = this.#snapshot(signal);
+                            kind = "other-epoch";
                         }
                         // reshape the replica of previous queries
                         else if (previous !== undefined) {
                             opening = this.#reshape(previous, after, signal);
+                            kind = "reshape";
+                        }
+                        // start over with a snapshot when more entries follow than an evaluation knows rows
+                        else if (await this.#isBehind(after)) {
+                            opening = this.#snapshot(signal);
+                            kind = "behind";
                         }
                         // resume within the epoch
                         else {
                             opening = this.#resume(after, signal);
+                            kind = "resume";
                         }
 
                         // send the opening pages, noting whether any went out
@@ -172,6 +194,7 @@ export class Stream {
                         // log the opening's changes and tables
                         scope.log.info("destack.stream.opened", {
                             ...streamed,
+                            "destack.stream.opening": kind,
                             "destack.stream.changes": changes,
                             "destack.stream.tables": [...tables].toSorted(),
                         });
@@ -385,12 +408,20 @@ export class Stream {
         position: LogPosition,
         signal: AbortSignal,
     ): AsyncGenerator<Page> {
-        // take a separate evaluation, rebuilt at the position when it was shared
-        if (this.#feed.isJoined(this.#evaluation)) {
-            this.#alone();
+        // take a separate evaluation, rebuilt at the position when others share it
+        if (this.#alone()) {
             const rebuilt = await this.#evaluation.walk(position, "rebuild");
             while ((await rebuilt.next()).done !== true && !signal.aborted) {
                 // rebuild without sending
+            }
+        }
+        // keep the stream's own evaluation, which stands at the position
+        else {
+            const at = this.#evaluation.position;
+            if (at === undefined || !LogPosition.same(at, position)) {
+                throw new TypeError(
+                    `a stream's own evaluation stands at ${JSON.stringify(at)}, not at its position ${JSON.stringify(position)}`,
+                );
             }
         }
 
@@ -410,6 +441,13 @@ export class Stream {
         return yield* this.#catchUp(start, last, signal);
     }
 
+    /** Decide whether more log entries follow a position than one evaluation knows rows. */
+    async #isBehind(after: LogPosition): Promise<boolean> {
+        const head = await this.#feed.database.log.position();
+
+        return head.sequence - after.sequence > this.#feed.capacity;
+    }
+
     /** Resume a subscriber at its position, walking its rows once a change needs them. */
     async *#resume(after: LogPosition, signal: AbortSignal): AsyncGenerator<Page, number> {
         // stand at the position with the rows unwalked, then catch up
@@ -425,12 +463,9 @@ export class Stream {
         after: LogPosition,
         signal: AbortSignal,
     ): AsyncGenerator<Page, number> {
-        // rebuild the previous queries' state
-        previous.forget(after);
-        const pages = await previous.walk(after, "rebuild");
-        while ((await pages.next()).done !== true) {
-            // rebuild without sending
-        }
+        // stand at the position with the previous queries' rows unwalked, as the stream's own evaluation
+        this.#evaluation = previous;
+        previous.defer(after);
 
         // send the previous queries' changes up to now
         const start = (await this.#feed.database.log.position()).sequence;
@@ -443,9 +478,9 @@ export class Stream {
             sequence = advanced;
         }
 
-        // send the difference at one position
+        // send what entered and left at one position
         const position = { ...after, sequence };
-        const moved = await this.#evaluation.moveFrom(previous, position);
+        const moved = await previous.reshape(this.#queries);
 
         return yield* this.#catchUp(position, moved, signal);
     }
@@ -490,11 +525,14 @@ export class Stream {
     }
 
     /** Leave a shared evaluation for a separate one of the stream. */
-    #alone(): void {
-        if (this.#feed.isJoined(this.#evaluation)) {
-            this.#feed.leave(this.#evaluation);
+    #alone(): boolean {
+        // leave the share, keeping the evaluation unless other streams still share it
+        const isShared = this.#feed.leave(this.#evaluation);
+        if (isShared) {
             this.#evaluation = new Evaluation(this.#feed, this.#queries, this.#audience);
         }
+
+        return isShared;
     }
 
     /** Publish pages at most once per interval, merging those within it. */

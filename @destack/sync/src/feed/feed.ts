@@ -734,25 +734,22 @@ export class Feed implements Cache {
         return evaluation;
     }
 
-    /** Count a stream out of a shared evaluation, forgetting it after the last. */
-    leave(evaluation: Evaluation): void {
+    /** Count a stream out of a shared evaluation, reporting whether others still share it. */
+    leave(evaluation: Evaluation): boolean {
         // skip an unshared evaluation
         const share = this.#shares.get(evaluation);
         if (share === undefined) {
-            return;
+            return false;
         }
 
-        // count the stream out
+        // count the stream out, forgetting the share after the last
         share.streams -= 1;
         if (share.streams === 0) {
             this.#evaluations.delete(share.key);
             this.#shares.delete(evaluation);
         }
-    }
 
-    /** Decide whether an evaluation is shared. */
-    isJoined(evaluation: Evaluation): boolean {
-        return this.#shares.has(evaluation);
+        return share.streams > 0;
     }
 
     /** Hand a recorded request's row now and after each change, until aborted. */

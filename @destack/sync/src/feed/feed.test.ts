@@ -346,6 +346,53 @@ test("page large snapshots", async () => {
     expect(new Set(pages.map((page) => page.position.sequence)).size).toBe(1);
 });
 
+test("snapshot a resumed reader further behind than a feed's capacity", async () => {
+    // keep three notes in a feed of sixteen rows, then retitle them twenty times
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note], { capacity: 16 });
+    const ids = ["a", "b", "c"];
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(note).values(ids.map((id) => ({ ...first, id }))),
+    );
+    const retitle = async (round: number) => {
+        for (const id of ids) {
+            await database.transaction(
+                async (transaction) =>
+                    await transaction
+                        .update(note)
+                        .set({ title: `Round ${round}` })
+                        .where(eq(note.id, id)),
+            );
+        }
+    };
+    const nineteen = await database.log.position();
+    for (let round = 1; round <= 19; round += 1) {
+        await retitle(round);
+    }
+    const one = await database.log.position();
+    await retitle(20);
+
+    // resume a reader one round behind, then one nineteen rounds behind
+    const query = { notes: { table: note, scopes: ["inbox"] } };
+    const signal = AbortSignal.timeout(5000);
+    const resumed = async (after: typeof one) =>
+        (await take(feed.subscribe(query, after, signal), (page) => page.complete)).map((page) => [
+            page.reset,
+            page.changes.length,
+        ]);
+
+    // expect the near one replayed and the far one sent the three notes as a snapshot
+    const head = (await database.log.position()).sequence;
+    const [near, far] = [await resumed(one), await resumed(nineteen)];
+    expect({
+        behind: [head - one.sequence, head - nineteen.sequence],
+        near,
+        far: far.at(-1),
+    }).toEqual({ behind: [9, 180], near: [[false, 3]], far: [true, 3] });
+});
+
 test("serve old and current subscribers", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
@@ -1087,6 +1134,105 @@ test("reshape before opening", async () => {
         parameters: { title: "Done" },
     });
 });
+
+test("reopen on moved queries, walking the previous ones once", async () => {
+    // reopen the first notes and the open ones as the first notes and the done ones
+    const reopened = await reopen(
+        { first: FIRST_TWO, open: titled("Open") },
+        { first: FIRST_TWO, done: titled("Done") },
+    );
+
+    // walk the previous queries once as the moved note wakes them, then select the done notes alone
+    expect(reopened).toEqual({
+        rows: reopened.fresh,
+        fresh: ["a", "c", "d"],
+        woken: [["destack__sync__note"]],
+        hydrated: 3,
+    });
+});
+
+test("reopen on fewer queries", async () => {
+    // reopen the first notes and the open ones as the first notes alone
+    const reopened = await reopen({ first: FIRST_TWO, open: titled("Open") }, { first: FIRST_TWO });
+
+    // walk the previous queries once as the moved note wakes them, selecting nothing more
+    expect(reopened).toEqual({
+        rows: reopened.fresh,
+        fresh: ["a", "c"],
+        woken: [["destack__sync__note"]],
+        hydrated: 2,
+    });
+});
+
+/** Reopen a subscriber of previous queries on others after a change, against a fresh snapshot. */
+async function reopen(
+    previous: Readonly<Record<string, Query>>,
+    queries: Readonly<Record<string, Query>>,
+) {
+    // write the notes, and hold the previous queries' rows at the position
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(note).values([
+                { ...first, id: "a", title: "Done" },
+                { ...first, id: "b", title: "Open" },
+                { ...first, id: "c", title: "Open" },
+                { ...first, id: "d", title: "Done" },
+            ]),
+    );
+    const signal = AbortSignal.timeout(5000);
+    const held = await take(feed.subscribe(previous, undefined, signal), isComplete);
+    const after = nth(held, -1).position;
+
+    // move a note past the position, then reopen on the queries from it
+    await database.transaction(
+        async (transaction) =>
+            await transaction.update(note).set({ title: "Done" }).where(eq(note.id, "c")),
+    );
+    const spans = simulation.telemetry.spans.length;
+    const moved = await take(feed.subscribe(queries, after, signal, { previous }), isComplete);
+    const hydrated = simulation.telemetry.spans
+        .slice(spans)
+        .filter((span) => span.name === "destack.dataflow.hydrate").length;
+    const woken = simulation.telemetry.logs
+        .filter((record) => record.eventName === "destack.evaluation.woken")
+        .map((record) => record.attributes["destack.evaluation.tables"]);
+
+    // take a fresh snapshot of the queries to compare with
+    const fresh = await take(feed.subscribe(queries, undefined, signal), isComplete);
+
+    return { rows: replayed([...held, ...moved]), fresh: replayed(fresh), woken, hydrated };
+}
+
+/** Report whether a page completes its position. */
+function isComplete(page: Page): boolean {
+    return page.complete;
+}
+
+/** Replay pages onto an empty replica, returning the ids of its rows. */
+function replayed(pages: readonly Page[]): string[] {
+    const rows = new Set<string>();
+    for (const change of pages.flatMap((page) => page.changes)) {
+        const id = schema.string().parse(change.row["id"]);
+        if (change.operation === "delete") {
+            rows.delete(id);
+        } else {
+            rows.add(id);
+        }
+    }
+
+    return [...rows].toSorted();
+}
+
+/** Select the notes in the inbox with a title. */
+function titled(title: string): Query {
+    return { table: note, scopes: ["inbox"], where: { title } };
+}
+
+/** The first two notes in the inbox by title, a query deciding rows together. */
+const FIRST_TWO: Query = { table: note, scopes: ["inbox"], orderBy: { title: "asc" }, limit: 2 };
 
 /** Compile the queries of the notes in the inbox with the title a request's parameters ask for. */
 async function notesQueries(parameters: JsonObject) {
