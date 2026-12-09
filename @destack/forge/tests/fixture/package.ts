@@ -5,6 +5,7 @@ import { CompilerPool, outputsOf, type PackageBuildOptions } from "@destack/buil
 import { readPackageJson } from "@destack/build/local";
 import type { DependencyRelease } from "@destack/package";
 import { BuildManifest } from "@destack/package/manifest";
+import { Resolver } from "@destack/package/resolver";
 import { Digest, schema, Version } from "@destack/schema";
 import { testHost } from "@destack/test/host";
 
@@ -60,7 +61,7 @@ export class FixtureSource {
         releases: readonly BuildReader[],
         versions: readonly string[],
     ): Promise<BuildReader[]> {
-        // resolve each release it declares by its manifest, as a build outside the workspace does
+        // resolve each release it depends on by its manifest
         const declaration = schema
             .jsonObject()
             .parse(await readJson(join(this.directory, "package.json")));
@@ -73,7 +74,9 @@ export class FixtureSource {
             ),
         );
 
-        // build each version, which a build gives the package
+        // build each version on the host's engine
+        const resolver = await Resolver.host(testHost().files, import.meta.destack.package.version);
+        const engine = Object.fromEntries(resolver.packages);
         const name = schema.string().parse(declaration["name"]);
         const builds: BuildReader[] = [];
         for (const version of versions) {
@@ -83,7 +86,7 @@ export class FixtureSource {
                     outputs,
                     dependencies,
                     links: {},
-                    engine: {},
+                    engine,
                     versions: given,
                 }),
             );
