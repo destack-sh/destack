@@ -17,7 +17,7 @@ import type { Page } from "../query/page.ts";
 import { Dataflow, type DataflowInspection } from "../dataflow/dataflow.ts";
 import { Run, type Walk } from "../dataflow/run.ts";
 import { type Decision, Patch, ViewRecord } from "../dataflow/sink.ts";
-import { type Audience, Watch } from "./audience.ts";
+import { type Audience, Invalidation, Watch } from "./audience.ts";
 import type { Feed } from "./feed.ts";
 
 /** The recent advances an evaluation stores for the streams that share it. */
@@ -244,20 +244,6 @@ export class Evaluation {
         }
     }
 
-    /** Move from another evaluation's state to this one's at one position. */
-    async moveFrom(previous: Evaluation, position: LogPosition): Promise<Page> {
-        // collect both and send the difference
-        await previous.collect(position);
-        const before = previous.rows();
-        const after = await this.collect(position);
-        const patch = Patch.difference(before, after, previous.nodes, () => false);
-
-        return patch.page(position, this.#audience, this.#feed, this.#record, {
-            reset: false,
-            complete: false,
-        });
-    }
-
     /** Move to other queries at the current position. */
     async reshape(queries: Readonly<Record<string, Query>>): Promise<Page> {
         // keep the queries that stay alike, and compile the added and changed ones
@@ -350,7 +336,7 @@ export class Evaluation {
         isComplete: boolean,
         signal: AbortSignal,
     ): Promise<AsyncGenerator<Page, number>> {
-        return this.#turn("destack.evaluation.advance", () =>
+        return this.#turn("destack.evaluation.advance", {}, () =>
             this.#advance(after, isComplete, signal),
         );
     }
@@ -371,12 +357,9 @@ export class Evaluation {
             );
         }
 
-        // walk deferred rows before their first changes, unless the queries decide each row by itself
-        if (read.changes.length > 0 && !this.isRowwise) {
-            await this.#walkDeferred(after);
-        }
-
-        // step each run of whole transactions
+        // step each run of whole transactions, over the tables the queries read
+        const reads = [...this.#dataflows.values()].flatMap((dataflow) => dataflow.reads());
+        const tables = new Set(reads.map((watch) => watch.table));
         let from = sequence;
         const runs = Evaluation.#chunks(read.changes, this.#feed.pageSize);
         for (const [index, changes] of runs.entries()) {
@@ -396,16 +379,42 @@ export class Evaluation {
             const dependent = (page: Page): Page =>
                 written.length === 0 ? page : { ...page, after: written };
 
-            // decide every row again on a changed decision, or on reached rows unless rowwise
+            // read what the run's changes invalidate, from the run's start
             const previous = { ...after, sequence: from };
-            const isRedecided = await this.#invalidate(changes);
-            const reads = isRedecided ? [] : await this.#rows(changes);
-            if (isRedecided || (reads.length > 0 && !this.isRowwise)) {
-                yield dependent(await this.redecide(previous, position, isComplete, changes));
+            let invalidation = await this.#audience.invalidates(changes);
+
+            // walk the deferred rows at the run's start, under the access the subscriber had,
+            //  once the run reads a query's table or invalidates anything
+            const isRead = changes.some((change) => tables.has(change.table));
+            if (!this.isRowwise && (isRead || Invalidation.isAny(invalidation))) {
+                await this.#walkDeferred(previous, changes);
             }
-            // decide the changed rows and the rows their changes reach by their images
+
+            // refresh the access, reading the invalidation again under it
+            if (invalidation.access.length > 0) {
+                await this.#audience.refresh();
+                invalidation = await this.#audience.invalidates(changes);
+            }
+
+            // decide every row again on a changed decision, or on invalidated rows unless rowwise
+            const { all, rows } = invalidation;
+            if (all.length > 0 || (rows !== undefined && !this.isRowwise)) {
+                const reason = all.length > 0 ? "all" : "rows";
+                const deciding = reason === "all" ? all : changes;
+                const attributes = {
+                    "destack.evaluation.reason": reason,
+                    "destack.evaluation.changed": [
+                        ...new Set(deciding.map((each) => each.table[TABLE].sqlName)),
+                    ],
+                };
+                const page = await this.#scope.span("destack.evaluation.redecide", attributes, () =>
+                    this.redecide(previous, position, isComplete, changes),
+                );
+                yield dependent(page);
+            }
+            // decide the changed rows and the rows they invalidate by their images
             else if (this.isRowwise) {
-                const patch = await this.#decideImages(previous, position, changes, reads);
+                const patch = await this.#decideImages(previous, position, changes, rows);
                 if (patch.size > 0) {
                     yield dependent(
                         await patch.page(position, this.#audience, this.#feed, this.#record, {
@@ -446,18 +455,30 @@ export class Evaluation {
 
     /** Walk the queries as of a position in its own span, returning the last page. */
     walk(position: LogPosition, walk: Walk): Promise<AsyncGenerator<Page, Page>> {
-        return this.#turn("destack.evaluation.walk", () => this.#walk(position, walk));
+        return this.#turn("destack.evaluation.walk", { "destack.evaluation.walk": walk }, () =>
+            this.#walk(position, walk),
+        );
     }
 
     /** Run one turn of the evaluation in a span of its own, linked to the span asking for it. */
     #turn<Pages extends AsyncGenerator<Page, unknown>>(
         name: string,
+        attributes: Readonly<Record<string, string>>,
         pages: () => Pages,
     ): Promise<Pages> {
         const { telemetry } = this.#feed.database.state.environment;
 
+        // name the queries and the tables they read, so a turn's statements are attributable
+        const named = {
+            ...attributes,
+            "destack.evaluation.queries": [...this.#dataflows.keys()],
+            "destack.evaluation.tables": [
+                ...new Set(this.nodes.map((node) => node.table[TABLE].sqlName)),
+            ],
+        };
+
         return Telemetry.detach(telemetry, (links) =>
-            this.#scope.span(name, {}, async () => pages(), { links }),
+            this.#scope.span(name, named, async () => pages(), { links }),
         );
     }
 
@@ -560,7 +581,7 @@ export class Evaluation {
         if (this.isRowwise) {
             await this.collect(position);
         } else {
-            await this.#walkDeferred(position);
+            await this.#walkDeferred(position, []);
         }
     }
 
@@ -569,9 +590,7 @@ export class Evaluation {
         previous: LogPosition,
         position: LogPosition,
         changes: readonly Change[],
-        reads: readonly ((
-            positions: readonly LogPosition[],
-        ) => Promise<ReadonlyMap<Table, Condition>>)[],
+        rows: Invalidation["rows"],
     ): Promise<Patch> {
         // take each changed row's first and last image
         const images = new Map<string, Image>();
@@ -585,19 +604,21 @@ export class Evaluation {
             });
         }
 
-        // add the rows the changes reach, as they stand before the changes and after them
+        // add the rows the changes invalidate, as they stand before the changes and after them
         const changed = new Set(images.keys());
-        const sets = await Promise.all(reads.map((read) => read([previous, position])));
-        for (const [table, where] of Condition.union(sets)) {
+        const snapshots = [previous, position].map((each) => this.#feed.database.log.at(each));
+        const invalidated =
+            rows === undefined ? new Map<Table, Condition>() : await rows(snapshots);
+        for (const [table, where] of invalidated) {
             const [before, after] = await Promise.all([
                 this.#run(previous, undefined).matching(table, where),
                 this.#run(position, undefined).matching(table, where),
             ]);
-            for (const [side, rows] of [
+            for (const [side, matched] of [
                 ["before", before],
                 ["after", after],
             ] as const) {
-                for (const row of rows) {
+                for (const row of matched) {
                     const key = Key.name(table, row);
                     if (!changed.has(key)) {
                         const image = images.get(key) ?? { table, before: null, after: null };
@@ -609,7 +630,7 @@ export class Evaluation {
 
         // decide the images before the changes, then refresh the access and decide them after
         const was = await this.#selected(previous, images, "before");
-        if (reads.length > 0) {
+        if (rows !== undefined) {
             await this.#audience.refresh();
         }
         const is = await this.#selected(position, images, "after");
@@ -660,11 +681,17 @@ export class Evaluation {
     }
 
     /** Walk deferred rows at a position without sending them, which the subscriber has. */
-    async #walkDeferred(position: LogPosition): Promise<void> {
+    async #walkDeferred(position: LogPosition, changes: readonly Change[]): Promise<void> {
         // leave rows walked already
         if (!this.#isDeferred) {
             return;
         }
+
+        // log the tables whose changes woke the walk
+        const tables = [
+            ...new Set(changes.map((change) => change.table[TABLE].sqlName)),
+        ].toSorted();
+        this.#scope.log.info("destack.evaluation.woken", { "destack.evaluation.tables": tables });
 
         // walk them, dropping every page
         this.#isDeferred = false;
@@ -775,30 +802,6 @@ export class Evaluation {
             sequence,
             until: await this.#audience.until(),
         };
-    }
-
-    /** Apply what some changes invalidate, answering whether to decide every row again. */
-    async #invalidate(changes: readonly Change[]): Promise<boolean> {
-        // read what each change invalidates
-        const invalidated = await Promise.all(
-            changes.map((change) => this.#audience.invalidates(change)),
-        );
-
-        // refresh the access
-        if (invalidated.includes("access")) {
-            await this.#audience.refresh();
-        }
-
-        return invalidated.includes("rows");
-    }
-
-    /** Find the reads of the rows some changes reach beyond themselves. */
-    async #rows(
-        changes: readonly Change[],
-    ): Promise<((positions: readonly LogPosition[]) => Promise<ReadonlyMap<Table, Condition>>)[]> {
-        const reads = await Promise.all(changes.map((change) => this.#audience.rows(change)));
-
-        return reads.filter((read) => read !== undefined);
     }
 
     /** Start a run of the subscriber's audience as of a position, reading through the feed. */

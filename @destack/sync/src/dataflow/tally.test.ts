@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { type Change, eq, sql } from "@destack/db";
 import { schema } from "@destack/schema";
-import { type Audience, EVERYONE } from "../feed/audience.ts";
+import { type Audience, EVERYONE, Invalidation } from "../feed/audience.ts";
 import { Feed } from "../feed/feed.ts";
 import type { Query } from "../query/query.ts";
 import { note, open, task, until, START } from "../test/fixture.ts";
@@ -154,7 +154,10 @@ test("count a revoked task", async () => {
             );
         },
         key: "granted",
-        invalidates: async (change: Change) => (change.table === note ? "rows" : "none"),
+        invalidates: async (changes: readonly Change[]) => ({
+            ...Invalidation.none,
+            all: changes.filter((change) => change.table === note),
+        }),
     };
 
     // count the open tasks
@@ -227,10 +230,15 @@ test("count a granted task", async () => {
             );
         },
         key: "granted",
-        rows: async (change: Change) =>
-            change.table === note
-                ? async () => new Map([[task, { id: schema.string().parse(change.key["id"]) }]])
-                : undefined,
+        invalidates: async (changes: readonly Change[]) => {
+            const ids = changes
+                .filter((change) => change.table === note)
+                .map((change) => schema.string().parse(change.key["id"]));
+            const rows =
+                ids.length === 0 ? undefined : async () => new Map([[task, { id: { in: ids } }]]);
+
+            return { ...Invalidation.none, rows };
+        },
     };
 
     // count the open tasks

@@ -1,7 +1,6 @@
 import { found, zip } from "@destack/schema";
 import {
     and,
-    or,
     sql,
     Key,
     TABLE,
@@ -669,25 +668,19 @@ export class Run {
         const audience = this.#audience;
         const watched = changes.filter((change) => Watch.matches(audience.watches, change));
 
-        // collect the rows each change alters at both sequences
-        const positions = [after, upto].map((sequence) => ({ ...this.position, sequence }));
-        const matched: SQL[] = [];
-        for (const change of watched) {
-            // match every row on a changed decision
-            if ((await audience.invalidates(change)) === "rows") {
-                return sql`true`;
-            }
-
-            // match the rows the change alters
-            const read = await audience.rows(change);
-            const condition = read === undefined ? undefined : (await read(positions)).get(table);
-            if (condition !== undefined) {
-                matched.push(Condition.render(condition, table));
-            }
+        // match every row on a changed decision
+        const { all, rows } = await audience.invalidates(watched);
+        if (all.length > 0) {
+            return sql`true`;
         }
-        const [first, ...rest] = matched;
 
-        return first === undefined ? undefined : or(first, ...rest);
+        // match the rows the changes alter at both sequences
+        const snapshots = [after, upto].map((sequence) =>
+            this.database.log.at({ ...this.position, sequence }),
+        );
+        const condition = rows === undefined ? undefined : (await rows(snapshots)).get(table);
+
+        return condition === undefined ? undefined : Condition.render(condition, table);
     }
 
     /** Decide a node's rows as of the run, answering the positions of the visible ones. */

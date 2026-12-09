@@ -237,11 +237,12 @@ export class Dataflow implements Arrangement {
 
     /** List the tables and scopes the dataflow reads. */
     watches(): Watch[] {
-        return [
-            ...this.#reads,
-            ...this.#context.audience.watches,
-            ...(this.#context.upstream?.watches ?? []),
-        ];
+        return [...this.reads(), ...this.#context.audience.watches];
+    }
+
+    /** List the tables and scopes the queries read, beside the audience's. */
+    reads(): Watch[] {
+        return [...this.#reads, ...(this.#context.upstream?.watches ?? [])];
     }
 
     /** The rows and groups the pipelines know. */

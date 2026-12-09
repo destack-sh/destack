@@ -10,6 +10,7 @@ import {
     Change,
     type LogPosition,
 } from "@destack/db";
+import type { Snapshot } from "@destack/db/database";
 import type { Query } from "../query/query.ts";
 
 /** An audience that shows and reads every row. */
@@ -22,14 +23,35 @@ export const EVERYONE: Audience = {
     visible: async (_table, rows) => new Set(rows.keys()),
     concealable: () => [],
     conceals: async (_table, rows) => rows.map(() => []),
-    invalidates: async () => "none",
-    rows: async () => undefined,
+    invalidates: async () => Invalidation.none,
     until: async () => undefined,
     refresh: async () => {},
 };
 
-/** What a change invalidates: the access, every row, or nothing. */
-export type Invalidation = "access" | "rows" | "none";
+/** What some changes invalidate: the access, every row, or some rows. */
+export interface Invalidation {
+    /** The changes to the audience's access, which it refreshes. */
+    readonly access: readonly Change[];
+    /** The changes that decide every row again. */
+    readonly all: readonly Change[];
+    /** Read the other rows whose visibility the changes may alter, absent when they alter none. */
+    readonly rows:
+        | ((snapshots: readonly Snapshot[]) => Promise<ReadonlyMap<Table, Condition>>)
+        | undefined;
+}
+
+/** What some changes invalidate. */
+export const Invalidation = {
+    /** Invalidate nothing. */
+    none: { access: [], all: [], rows: undefined } satisfies Invalidation,
+
+    /** Decide whether some changes invalidate anything. */
+    isAny(invalidation: Invalidation): boolean {
+        const { access, all, rows } = invalidation;
+
+        return access.length > 0 || all.length > 0 || rows !== undefined;
+    },
+};
 
 /** Who a subscription serves: the rows it may have and the columns it may read. */
 export interface Audience {
@@ -62,14 +84,8 @@ export interface Audience {
     readonly until: () => Promise<number | undefined>;
     /** Decide as of now once the `until` moment passed. */
     readonly refresh: () => Promise<void>;
-    /** Read what a change invalidates: the access, every row, or nothing. */
-    readonly invalidates: (change: Change) => Promise<Invalidation>;
-    /** Find the other rows whose visibility a change may alter, read at some positions. */
-    readonly rows: (
-        change: Change,
-    ) => Promise<
-        ((positions: readonly LogPosition[]) => Promise<ReadonlyMap<Table, Condition>>) | undefined
-    >;
+    /** Read what some changes invalidate: the access, every row, or some rows. */
+    readonly invalidates: (changes: readonly Change[]) => Promise<Invalidation>;
 }
 
 /** The tables and scopes whose changes decide what a subscriber has. */
