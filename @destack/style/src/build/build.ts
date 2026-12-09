@@ -10,6 +10,26 @@ import { BuildListCache, BuildReader } from "@destack/package/manifest";
 /** The stylesheet module that carries the StyleX rules a document uses. */
 const SHEET_ID = "virtual:stylex.css";
 
+/** The extension StyleX reads theme files by, as its module resolution defaults to. */
+const THEME_EXTENSION = ".stylex";
+
+/** A bare import of a package's theme file, its specifier captured. */
+const THEME_IMPORT = /\bfrom\s*["']([^"'./][^"']*\.stylex)["']/gu;
+
+/** The name and exports of a package's package.json. */
+const ExportedPackage = schema.looseObject({
+    name: schema.string(),
+    exports: schema
+        .record(
+            schema.string(),
+            schema.union([
+                schema.string(),
+                schema.looseObject({ types: schema.string().exactOptional() }),
+            ]),
+        )
+        .exactOptional(),
+});
+
 /** The stylesheet module's resolved identifier, prefixed as Vite marks virtual modules. */
 const RESOLVED_SHEET_ID = `\0${SHEET_ID}`;
 
@@ -72,14 +92,14 @@ let SHEET_IDENTITY: Promise<readonly string[]> | undefined;
 export const styleExtension = {
     interface: [RULES_FILE],
     transform: ({ directory, dependencies, environment, cache }) => [
-        stylePlugin(directory, Object.values(dependencies), environment, cache),
+        stylePlugin(directory, dependencies, environment, cache),
     ],
 } satisfies BuildExtension;
 
 /** Compile each module's styles, keep the build's rules, and append every rule to the sheet. */
 function stylePlugin(
     directory: string,
-    dependencies: readonly string[],
+    dependencies: Readonly<Record<string, string>>,
     environment: Environment<"files">,
     cache: TransformCache | undefined,
 ): Plugin {
@@ -91,6 +111,9 @@ function stylePlugin(
         dev: false,
         unstable_moduleResolution: { type: "commonJS", rootDir: directory },
     };
+
+    // resolve the package's own and each dependency's style exports to their files, read once
+    const aliases = styleAliases([directory, ...Object.values(dependencies)], environment);
     const own = new Map<string, Rule[]>();
     const depended = new Map<string, Rule[]>();
     let added: string | undefined;
@@ -101,7 +124,7 @@ function stylePlugin(
         buildStart: async () => {
             // add the rules each dependency's build keeps under its modules, keeping the package's own across rebuilds
             depended.clear();
-            for (const dependency of dependencies) {
+            for (const dependency of Object.values(dependencies)) {
                 let read = RULES.get(dependency);
                 if (read === undefined) {
                     read = readRules(dependency, environment);
@@ -117,9 +140,22 @@ function stylePlugin(
         load: (id) => (withoutQuery(id) === RESOLVED_SHEET_ID ? "" : undefined),
         transform: {
             filter: { id: MODULE_PATTERN, code: IMPORT_SOURCE_PATTERN },
-            handler(code, id) {
+            async handler(code, id) {
+                // refuse a style import no dependency's build provides
+                const resolved = await aliases;
+                for (const [, specifier = ""] of code.matchAll(THEME_IMPORT)) {
+                    if (resolved[specifier] === undefined) {
+                        throw new TypeError(
+                            `style import '${specifier}' of '${id}' is invalid: missing from the package and its dependencies`,
+                        );
+                    }
+                }
+
                 // compile the module's styles, keeping its rules
-                const compiled = stylex.transform(withoutQuery(id), code, options);
+                const compiled = stylex.transform(withoutQuery(id), code, {
+                    ...options,
+                    aliases: resolved,
+                });
                 const rules = schema.array(Rule).parse(compiled.metadata.stylex);
                 if (rules.length > 0) {
                     own.set(id, rules);
@@ -176,6 +212,27 @@ function stylePlugin(
             }
         },
     };
+}
+
+/** Map each package's style exports to its source files, which StyleX reads. */
+async function styleAliases(
+    directories: readonly string[],
+    environment: Environment<"files">,
+): Promise<Record<string, string[]>> {
+    // take each export ending in the theme file extension, by its declared source
+    const aliases: Record<string, string[]> = {};
+    for (const directory of directories) {
+        const text = await environment.files.readTextFile(join(directory, "package.json"));
+        const { name, exports = {} } = ExportedPackage.parse(JSON.parse(text));
+        for (const [subpath, target] of Object.entries(exports)) {
+            const source = typeof target === "string" ? target : target.types;
+            if (subpath.endsWith(THEME_EXTENSION) && source !== undefined) {
+                aliases[join(name, subpath)] = [join(directory, source)];
+            }
+        }
+    }
+
+    return aliases;
 }
 
 /** Read the StyleX rules a dependency's build keeps, in the rules files its file list has. */

@@ -201,6 +201,12 @@ test("add dependency rules", async () => {
         package: DEPENDENCY,
     });
 
+    // write the package.json a materialized build has
+    await files.writeTextFile(
+        join(dependency, "package.json"),
+        JSON.stringify({ name: "@destack/style-dependency", type: "module", exports: {} }),
+    );
+
     // build teal with the dependency's plum
     const sheets = await stylesheets(environment, "/fixture/solo", {
         "@destack/style-dependency": dependency,
