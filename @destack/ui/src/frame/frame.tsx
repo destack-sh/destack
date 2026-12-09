@@ -3,13 +3,21 @@ import { text } from "@destack/theme/text";
 import {
     createContext,
     type JSX,
+    Match,
     omit,
     Outlet,
     useContext,
     useLocale,
+    useLocation,
     useSetting,
+    Show,
+    Switch,
 } from "@destack/view";
+import { FrameLocation, useShell } from "@destack/view/frame";
+import { present } from "@destack/schema";
+import { color } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
+import type { ViewCategory } from "@destack/package/manifest";
 import { sidebar } from "@destack/view/setting";
 import { ActionDialog, ActionMenu, ShortcutDialog, ShortcutHint } from "../action/index.ts";
 import {
@@ -29,6 +37,15 @@ import { Toaster } from "../toast/index.ts";
 
 /** The styles of a frame's parts. */
 const styles = style.create({
+    // fill a sidebar's own frame with its content
+    navigation: {
+        display: "flex",
+        flexDirection: "column",
+        blockSize: "100dvh",
+        overflow: "hidden",
+        backgroundColor: color.sidebar,
+        color: color.foreground,
+    },
     // stack the screen in a column that scrolls inside
     main: {
         display: "flex",
@@ -38,8 +55,36 @@ const styles = style.create({
     },
 });
 
-/** The view a frame shows, absent outside a frame. */
-const FrameContext = createContext<View | undefined>(undefined);
+/**
+ * The parts of a frame a page shows.
+ *
+ * A shell drawing the view's navigation shows its main area in a tab and its sidebar beside.
+ */
+export type FramePart = "whole" | "main" | "navigation";
+
+/** The parts of a frame a page shows. */
+export const FramePart = {
+    /** Read the part a page shows of a view, in a shell opening it in a category or outside one. */
+    of(view: View, category: ViewCategory | null): FramePart {
+        // show the sidebar alone where the shell opens the view as navigation
+        if (category === "navigation") {
+            return "navigation";
+        }
+        // show the main area alone where the shell draws the view's navigation beside it
+        else if (category !== null && view.categories.includes("navigation")) {
+            return "main";
+        }
+        // show the whole frame outside a shell or for a view without navigation
+        else {
+            return "whole";
+        }
+    },
+};
+
+/** The view a frame shows and the part of it the page shows, absent outside a frame. */
+const FrameContext = createContext<{ readonly view: View; readonly part: FramePart } | undefined>(
+    undefined,
+);
 
 /** The properties of a frame. */
 export interface FrameProperties {
@@ -54,8 +99,11 @@ export function Frame(properties: FrameProperties): JSX.Element {
     // store the sidebar's state as the person leaves it on this device
     const [layout, store] = useSetting(sidebar);
 
+    // show the part of the view the shell opens it as
+    const part = FramePart.of(properties.view, useShell()?.category ?? null);
+
     return (
-        <FrameContext value={properties.view}>
+        <FrameContext value={{ view: properties.view, part }}>
             <Toaster>
                 <SidebarProvider
                     scroll="inset"
@@ -83,18 +131,30 @@ export interface FrameSidebarProperties {
 
 /** Render a frame's sidebar beside the main area, hidden off the canvas when closed. */
 export function FrameSidebar(properties: FrameSidebarProperties): JSX.Element {
+    const { part } = useFrame();
+
     return (
-        <Sidebar collapsible="offcanvas">
-            {properties.children}
-            <SidebarRail />
-        </Sidebar>
+        <Switch>
+            {/* The page's whole content, as the shell's sidebar */}
+            <Match when={part === "navigation"}>
+                <div {...style.attrs(text.sm, styles.navigation)}>{properties.children}</div>
+            </Match>
+
+            {/* Beside the main area */}
+            <Match when={part === "whole"}>
+                <Sidebar collapsible="offcanvas">
+                    {properties.children}
+                    <SidebarRail />
+                </Sidebar>
+            </Match>
+        </Switch>
     );
 }
 
 /** Render a frame's title: the view's own, atop the sidebar, then the actions given. */
 export function FrameTitle(properties: HeaderElementProperties): JSX.Element {
     const locale = useLocale();
-    const view = useFrame();
+    const { view } = useFrame();
 
     return (
         <Header {...omit(properties, "children")}>
@@ -106,7 +166,19 @@ export function FrameTitle(properties: HeaderElementProperties): JSX.Element {
 
 /** Render a frame's main area beside the sidebar: the screen the address shows. */
 export function FrameMain(): JSX.Element {
-    const view = useFrame();
+    const { view, part } = useFrame();
+
+    // follow the shell's tab of the view as its sidebar, showing no screen
+    if (part === "navigation") {
+        const shell = present(useShell(), "the shell of a frame's navigation");
+        const [location, navigate] = useLocation(view);
+        shell.follow(
+            () => FrameLocation.of(location()),
+            (at) => navigate.path(at.path, at.objects, { history: "replace" }),
+        );
+
+        return <></>;
+    }
 
     return (
         <SidebarInset>
@@ -119,16 +191,20 @@ export function FrameMain(): JSX.Element {
 
 /** Render the header atop a screen in a frame: the sidebar's toggle, then where the person is. */
 export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
+    const { part } = useFrame();
+
     return (
         <Header {...omit(properties, "children")}>
-            <SidebarTrigger />
+            <Show when={part === "whole"}>
+                <SidebarTrigger />
+            </Show>
             {properties.children}
         </Header>
     );
 }
 
-/** Read the view of the nearest frame. */
-function useFrame(): View {
+/** Read the view of the nearest frame and the part of it the page shows. */
+function useFrame(): { readonly view: View; readonly part: FramePart } {
     const view = useContext(FrameContext);
     if (view === undefined) {
         throw new TypeError("a frame's part needs a frame around it");
