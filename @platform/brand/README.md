@@ -10,7 +10,7 @@ The mark itself lives in `@destack/theme`, which published packages depend on.
 1. **Assets**: resolve a wordmark, an app icon, a favicon or a social banner by its path.
 2. **Rasters**: render the PNG rasters from the SVG masters.
 
-For example, this is how you resolve the local stage's rounded icon.
+For example, this is how you resolve the local universe's rounded icon.
 
 ```ts
 export const icon = import.meta.resolve("@platform/brand/icon/icon-local-rounded.svg");
