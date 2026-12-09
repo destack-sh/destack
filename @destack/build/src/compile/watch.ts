@@ -85,8 +85,9 @@ export class BuildWatch implements AsyncDisposable {
         recorder: BundleRecorder | undefined,
         first: BuildWatchOutput | undefined,
     ): Promise<BuildWatch> {
-        // read through the environment's files
+        // resolve the directory as rolldown resolves its module ids, so each path reads in one form
         const { files } = environment;
+        const root = await files.realPath(directory);
 
         // read and watch each package file the bundle loads, leaving the load to the other plugins
         const read = new Map<string, Uint8Array>();
@@ -94,7 +95,7 @@ export class BuildWatch implements AsyncDisposable {
             name: "@destack/build/read",
             load: {
                 filter: {
-                    id: new RegExp(`^${RegExp.escape(directory)}/(?!.*/node_modules/)[^?]*$`, "u"),
+                    id: new RegExp(`^${RegExp.escape(root)}/(?!.*/node_modules/)[^?]*$`, "u"),
                 },
                 async handler(id) {
                     this.addWatchFile(id);
