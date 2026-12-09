@@ -283,17 +283,28 @@ export class Workspace {
             Workspace.#requireLocked(lockfile, dependencies, scoped);
         }
 
-        // update Destack packages from the registry's current listings, with the lock's npm pins,
-        //  saving the lock when it pins them in another universe
+        // find whether the lock resolves Destack packages in another universe
         const isForeign =
             lockfile !== undefined &&
             registry !== undefined &&
             Workspace.#isForeign(lockfile, registry, scopes);
+
+        // forget a foreign lock's Destack releases and installation, which another universe built
+        //  under the same versions
+        if (isForeign) {
+            await lockfile.unlock(scopes, files);
+            await files.remove(join(root, "node_modules"), { recursive: true, force: true });
+        }
         const install = [process.executable, "install", "--ignore-scripts"];
         const update = [process.executable, "update", ...scoped, "--ignore-scripts"];
         let command: string[];
-        if (scoped.length > 0) {
-            command = isForeign ? update : [...update, "--no-save"];
+        // resolve a foreign lock's removed releases again over its npm versions, saving the lock
+        if (isForeign) {
+            command = install;
+        }
+        // update the Destack packages without saving
+        else if (scoped.length > 0) {
+            command = [...update, "--no-save"];
         }
         // install by the lock, from the cache where it can
         else {
@@ -388,9 +399,10 @@ export class Workspace {
         scopes: readonly string[],
     ): boolean {
         return Object.entries(lockfile.packages).some(
-            ([name, [, address]]) =>
-                scopes.some((scope) => name.startsWith(`${scope}/`)) &&
-                address?.startsWith(registry.url) !== true,
+            ([, [release, address]]) =>
+                scopes.some((scope) => release.startsWith(`${scope}/`)) &&
+                address !== undefined &&
+                !address.startsWith(registry.url),
         );
     }
 

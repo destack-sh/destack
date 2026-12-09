@@ -146,19 +146,24 @@ test("install a workspace by its lock, linking its own members", async () => {
 });
 
 /** The version of an installed package, as its package.json records it. */
-const InstalledPackage = schema.looseObject({ version: schema.string() });
+const InstalledPackage = schema.looseObject({
+    version: schema.string(),
+    registry: schema.string(),
+});
 
-/** The releases each fake registry serves, by package: two universes' and npm's. */
+/** The releases each fake registry serves, by package: three universes' and npm's. */
 const REGISTRIES: Record<string, Record<string, readonly string[]>> = {
     "universe-a": { "@destack/view": ["1.0.0", "1.1.0"] },
     "universe-b": { "@destack/view": ["2.0.0"] },
+    "universe-c": { "@destack/view": ["2.0.0"] },
     npm: { pinned: ["1.0.0", "1.1.0"] },
 };
 
-/** Pack a package of a name and version into an npm tarball, with its integrity. */
+/** Pack a registry's package of a name and version into an npm tarball, with its integrity. */
 async function pack(
     name: string,
     version: string,
+    registry: string,
     environment: ReturnType<ReturnType<typeof testSimulation>["environment"]>,
 ): Promise<{ readonly bytes: Uint8Array<ArrayBuffer>; readonly integrity: string }> {
     // write the package below a directory named as npm packs it
@@ -167,7 +172,7 @@ async function pack(
     await files.mkdir(join(directory, "package"), { recursive: true });
     await files.writeTextFile(
         join(directory, "package", "package.json"),
-        JSON.stringify({ name, version }),
+        JSON.stringify({ name, version, registry }),
     );
 
     // pack it and hash it
@@ -187,10 +192,13 @@ test("resolve Destack scopes in the universe", async () => {
     const environment = simulation.environment("test");
     const { files } = environment;
     const tarballs = new Map<string, Awaited<ReturnType<typeof pack>>>();
-    for (const releases of Object.values(REGISTRIES)) {
+    for (const [registry, releases] of Object.entries(REGISTRIES)) {
         for (const [name, versions] of Object.entries(releases)) {
             for (const version of versions) {
-                tarballs.set(`${name}@${version}`, await pack(name, version, environment));
+                tarballs.set(
+                    `${registry}:${name}@${version}`,
+                    await pack(name, version, registry, environment),
+                );
             }
         }
     }
@@ -209,7 +217,7 @@ test("resolve Destack scopes in the universe", async () => {
             const [, tarballName, tarballVersion] =
                 /^(.+)\/-\/.+-(\d[^/]*)\.tgz$/u.exec(rest) ?? [];
             if (tarballName !== undefined && tarballVersion !== undefined) {
-                const packed = tarballs.get(`${tarballName}@${tarballVersion}`);
+                const packed = tarballs.get(`${registry}:${tarballName}@${tarballVersion}`);
 
                 return packed === undefined ||
                     !(releases[tarballName] ?? []).includes(tarballVersion)
@@ -217,7 +225,11 @@ test("resolve Destack scopes in the universe", async () => {
                     : new Response(packed.bytes);
             }
             const versions = releases[rest]?.filter(
-                (version) => isReleased || registry === "universe-b" || version === "1.0.0",
+                (version) =>
+                    isReleased ||
+                    registry === "universe-b" ||
+                    registry === "universe-c" ||
+                    version === "1.0.0",
             );
             if (versions === undefined) {
                 return new Response("{}", { status: 404 });
@@ -227,7 +239,9 @@ test("resolve Destack scopes in the universe", async () => {
             const listed = Object.fromEntries(
                 versions.map((version) => {
                     const file = `${rest.split("/").at(-1)}-${version}.tgz`;
-                    const { integrity } = tarballs.get(`${rest}@${version}`) ?? { integrity: "" };
+                    const { integrity } = tarballs.get(`${registry}:${rest}@${version}`) ?? {
+                        integrity: "",
+                    };
 
                     return [
                         version,
@@ -280,10 +294,11 @@ test("resolve Destack scopes in the universe", async () => {
     });
 
     const locked = await files.readTextFile(join(root, "bun.lock"));
-    const version = async (name: string) =>
+    const installed = async (name: string) =>
         InstalledPackage.parse(
             JSON.parse(await files.readTextFile(join(root, "node_modules", name, "package.json"))),
-        ).version;
+        );
+    const version = async (name: string) => (await installed(name)).version;
 
     // release newer packages in a, and install it there again
     isReleased = true;
@@ -308,17 +323,32 @@ test("resolve Destack scopes in the universe", async () => {
         registry: registry("universe-b"),
     });
     const lockfile = present(await BunLockfile.read(root, files), "the lockfile");
+    const second = {
+        view: await version("@destack/view"),
+        pinned: await version("pinned"),
+        locked: {
+            view: lockfile.packages["@destack/view"]?.[1],
+            pinned: lockfile.packages["pinned"]?.[1],
+        },
+    };
 
-    // float the Destack package over the npm pin in a, and move it to b keeping the npm pin
+    // install it over b's installation in universe c, which builds the same version anew
+    retired.add("universe-b");
+    await Workspace.install(root, environment, {
+        isFrozen: true,
+        signal,
+        registry: registry("universe-c"),
+    });
+    const relocked = present(await BunLockfile.read(root, files), "the lockfile");
+
+    // float the Destack package over the npm pin in a, move it to b keeping the npm pin, then to c
     expect({
         first,
-        second: {
+        second,
+        third: {
             view: await version("@destack/view"),
-            pinned: await version("pinned"),
-            locked: {
-                view: lockfile.packages["@destack/view"]?.[1],
-                pinned: lockfile.packages["pinned"]?.[1],
-            },
+            registry: (await installed("@destack/view")).registry,
+            locked: relocked.packages["@destack/view"]?.[1],
         },
     }).toEqual({
         first: { view: "1.1.0", pinned: "1.0.0", isLockUnchanged: true },
@@ -329,6 +359,11 @@ test("resolve Destack scopes in the universe", async () => {
                 view: `${server.url.origin}/.npm/universe-b/@destack/view/-/view-2.0.0.tgz`,
                 pinned: `${server.url.origin}/npm/pinned/-/pinned-1.0.0.tgz`,
             },
+        },
+        third: {
+            view: "2.0.0",
+            registry: "universe-c",
+            locked: `${server.url.origin}/.npm/universe-c/@destack/view/-/view-2.0.0.tgz`,
         },
     });
 
@@ -345,7 +380,7 @@ test("resolve Destack scopes in the universe", async () => {
             Workspace.install(root, environment, {
                 isFrozen: true,
                 signal,
-                registry: registry("universe-b"),
+                registry: registry("universe-c"),
             }),
         ),
     ).toEqual([
