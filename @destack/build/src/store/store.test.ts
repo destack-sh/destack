@@ -1199,7 +1199,7 @@ test("refuse manifests outside the schema", async () => {
     expect([shaped.written, garbled.written]).toEqual([
         invalidManifest(
             shaped.digest,
-            "'format: format 'destack.package.manifest/8' is not supported: this reads 'destack.package.manifest/12' to 'destack.package.manifest/12''",
+            "'format: format 'destack.package.manifest/8' is not supported: this reads 'destack.package.manifest/13' to 'destack.package.manifest/13''",
         ),
         invalidManifest(garbled.digest, "not JSON"),
     ]);
