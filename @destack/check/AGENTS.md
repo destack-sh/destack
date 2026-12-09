@@ -496,9 +496,16 @@ Make debugging simple and keep it fast:
 
 Check every change with tests, formatting, lints, and any relevant static and dynamic analysis.
 
+### Iterating (CI)
+
+Establish and maintain fast iteration *loops*:
+- **CI01** We MUST design, maintain and accelerate deterministic loops to test and verify changes against the expected behavior, because the total time to complete a task, and complete future tasks like it, is directly correlated to loop / cycle times. 
+- **CI02** Loops span static analysis, dynamic analysis, varying types of tests, across local and cloud (e.g. CI) work, and we SHOULD maintain and establish clear tiers (e.g., typecheck, unit, scenario, CI).
+- **CI03** Loops SHOULD compose and stack, that is, smaller, faster loops SHOULD be used *and usable* more often than bigger, slower loops (to simplify: typecheck over unit, unit over scenario, scenario over all scenarios, etc.).
+
 ### Testing (CT)
 
-Test the real thing in its scope:
+Test the real thing in its smallest scope:
 - **CT01** Tests MUST live in the package / crate / scope that implements the behavior they check; they MUST NOT test "upstream" mechanics that they only use. (e.g., no point testing the underlying database when the scope is about schema generation; test the *actual* thing)
 - **CT02** Tests SHOULD NOT rely on factory or dependency injection layers.
 - **CT03** Code that is awkward to test SHOULD be refactored, since it is almost always poorly factored (also see above).
@@ -525,7 +532,7 @@ Keep tests fast:
 - **CT42** Avoid differential testing as a process (where a test must first fail without the change) unless really needed for actual regressions (e.g. because the behavior was especially tricky to reproduce).
 
 Keep testing fast:
-- **CT50** The overall length of the duration comes down to edit cycles and test cycles. thus, we SHOULD prioritise test spsed ups, and run the fastest loops first and most, and the slowest last and least. 
+- **CT50** The overall length of work comes down to edit cycles and test cycles. thus, we SHOULD prioritise test spsed ups, and run the fastest loops first and most, and the slowest last and least. 
 - **CT51** Faster testing tools and processes SHOULD be designed and preferred where available (e.g., in regular TS, prefer `bun check` over `tsc`).  
 
 ### Formatting (CF)
@@ -554,7 +561,7 @@ Land changes through branches and plain commits under the strict cooperation pro
 Ship forward only:
 - **SP01**: Commits SHOULD NOT be reverted, either directly or indirectly; forward deployment SHOULD be preferred, even for revert-like corrections and undos.
 - **SP02**: Migrations and cutovers SHOULD be planned incrementally with a combination of feature flags and graceful cutovers and depracations; relatedly, "big bang" cut overs SHOULD be avoided.
-- **SP03**: Corrolary to RR10, difficult deployments and migrations SHOULD be broken into smaller units to be more manageable and reduce risk in a forward-only manner. 
+- **SP03**: Corrolary to RR10, potentially "difficult" deployments and migrations SHOULD be broken into smaller units to be more manageable and reduce risk in a forward-only manner (and, ideally, made not difficult by construction). 
 
 ### Branching (SB)
 
@@ -589,15 +596,14 @@ Pick the commit type:
   - `docs`: edit the docs (in code or otherwise)
   - `dev`: make some meta change about the dev setup
 
-Write boring, plain commit messages:
-- **SC30** Commit messages MUST be boring like boiled potatoes and dry bread: what changed, as plainly as possible, without a story (I repeat: *zero* storytelling in commits).
-- **SC31** Commit messages MUST NOT mention meta context such as "part 1" or "landed feature X".
-- **SC32** Commit messages SHOULD use simple verbs (e.g., add, remove, rename X -> Y, reshape, move, update X -> Y) and specific code concepts with their relevant path ad noun included (e.g., Player.move, CharacterController, Enum.Option).
-- **SC33** Commit messages SHOULD name code concepts as proper nouns, not files: `add SiteTable, rename Foo -> Bar`.
-- **SC34** Commit messages SHOULD follow the style of the last 50 or so commits when in doubt.
-- **SC35** Commit messages MUST NOT mention non-human authors or contributors: no co-authors and no bylines.
+Write boring, plain, standardised commit messages:
+- **SC30** Commit messages MUST be boring as in boiled potatoes and dry bread: what changed, as plainly as possible, *without* storytelling (to emphasize: *zero* storytelling in commits, minimal clause-packing).
+- **SC31** Commit messages MUST NOT mention meta context such as "part 1", "1 / 4", "landed feature X" (though issue identifiers aer allowed when formally available).
+- **SC32** Commit messages SHOULD use simple verbs: e.g., add, remove, rename X -> Y, fold, move, generalise, simplify, streamline, unify, reuse, update, extract, inline, split, adapt to, deprecate, derive, refuse, allow, (un)require, (un)instrument, log, read, write, skip), *and* specific code concepts *with* their relevant subpath included.
+- **SC33** Commit messages SHOULD use specific code concepts as nouns with their relevant subpaths included (not files, e.g., Player.move, CharacterController, Enum.Option).
+- **SC34** Commit messages MUST NOT mention non-human authors or contributors: no co-authors and no bylines.
 
-Re-review your own work thoroughly before suggesting or making commits:
+Re-review your own work thoroughly before suggesting / making commits:
 - **SC40** Prior to ANY commits, the full diff must be reviewed in full (not just hunks, the full diffs, including relevnat surrounding areas and call paths) to ensure compliance with all of the rules.
 - **SS41** Every diff MUST be aligned with the long term product objectives, have the right minimal compressed nouns and verbs, prefer subtraction / compression / generalisation over addition, and fulfill our modeling and sytle criteria.
   (Checklists MAY be helpful here.)
