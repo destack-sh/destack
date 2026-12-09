@@ -273,7 +273,7 @@ test("call cards from the command line", async () => {
             "  spaces    switch",
             "  apps      install  uninstall  purge  open  plan  approve  reject",
             "  share     share  invited  accept",
-            "  build     new  dev  check  fix  test  build  publish  git",
+            "  build     new  add  remove  update  dev  check  fix  test  build  publish  git",
             "  settings  setting  settings",
             "  objects   computers  sign-ins  windows  distributions  checkouts  drafts",
             "            users  account:sessions  user-logins  passkeys  challenges  factors",

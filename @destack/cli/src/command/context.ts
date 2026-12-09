@@ -1,5 +1,6 @@
 import type { Resolver } from "@destack/package/resolver";
-import { SpaceAddress } from "@destack/account/address";
+import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
+import type { WorkspaceRegistry } from "@destack/build";
 import { Address, CallError, Claim, Location } from "@destack/object";
 import { resolve } from "node:path";
 import type { Project } from "@destack/check/project";
@@ -29,6 +30,8 @@ import accountPackage from "@destack/account/package";
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
 /** The prefix of a person's handle, as people write it. */
 const HANDLE_PREFIX = "@";
+/** How long Bun may take: 5 minutes, a cold cache of a few hundred packages. */
+export const INSTALL_MILLISECONDS = 5 * 60_000;
 
 /** The environment capabilities a command line runs with. */
 export type CommandEnvironment = Environment<"files" | "process" | "host" | "opener" | "server">;
@@ -463,11 +466,35 @@ export class CommandContext implements AsyncDisposable {
         return answer === "yes" ? "approve" : "deny";
     }
 
-    /** Open a package with the CLI's own toolchain. */
+    /** Open a package with the CLI's own toolchain, installing its dependencies by its lock. */
     async project(directory: string): Promise<Project> {
+        // install what the lock and package.json ask for, a no-op once node_modules matches
+        const { Workspace } = await this.module(() => import("@destack/build"));
         const { Project } = await this.module(() => import("@destack/check/project"));
+        const resolved = resolve(directory);
+        await Workspace.install(resolved, this.environment, {
+            isFrozen: false,
+            signal: this.environment.clock.timeout(INSTALL_MILLISECONDS),
+            registry: await this.npm(),
+        });
 
-        return Project.open(resolve(directory), this.environment);
+        return Project.open(resolved, this.environment);
+    }
+
+    /** Open the npm registry of the universe the person signed in at. */
+    async npm(): Promise<WorkspaceRegistry> {
+        const { WorkspaceRegistry } = await this.module(() => import("@destack/build"));
+
+        return new WorkspaceRegistry(
+            async () => {
+                // read the universe's origin and identifier from its issuer
+                const { issuer } = (await this.session()).credential;
+                const universe = await issuer.universe();
+
+                return `${UniverseOrigin.npm(universe.origin, await issuer.universeId())}/`;
+            },
+            (request) => this.environment.network.fetch(request),
+        );
     }
 
     /** Open the engine of the CLI's own toolchain, which every package it reads runs on. */

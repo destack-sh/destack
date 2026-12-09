@@ -5,11 +5,7 @@
     "exports": {
         "./package": "./src/package.ts"
     },
-    "dependencies": {
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*"
-    },
-    "devDependencies": {
-        "@destack/package": "workspace:*"
+    "engines": {
+        "destack": ">=2026.11.0"
     }
 }

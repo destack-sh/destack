@@ -4,14 +4,7 @@
     "exports": {
         "./package": "./src/package.ts"
     },
-    "dependencies": {
-        "@destack/access": "workspace:*",
-        "@destack/account": "workspace:*",
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*",
-        "@destack/schema": "workspace:*"
-    },
-    "devDependencies": {
-        "@destack/package": "workspace:*"
+    "engines": {
+        "destack": ">=2026.11.0"
     }
 }

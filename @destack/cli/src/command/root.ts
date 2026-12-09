@@ -12,7 +12,19 @@ const JOURNEYS = [
     { title: "share", commands: ["share", "invited", "accept"] },
     {
         title: "build",
-        commands: ["new", "dev", "check", "fix", "test", "build", "publish", "git"],
+        commands: [
+            "new",
+            "add",
+            "remove",
+            "update",
+            "dev",
+            "check",
+            "fix",
+            "test",
+            "build",
+            "publish",
+            "git",
+        ],
     },
     { title: "settings", commands: ["setting", "settings"] },
 ] as const;
@@ -110,6 +122,22 @@ const COMMANDS = {
             "Make a package from a template in a new repository, checked out under ~/Destack",
         load: async (context) =>
             (await context.module(() => import("../checkout/new.ts"))).newCommand,
+    },
+    add: {
+        description:
+            "Add packages to the checkout's package, a Destack scope's from the universe, else from npm",
+        load: async (context) =>
+            (await context.module(() => import("../checkout/dependency.ts"))).addCommand,
+    },
+    remove: {
+        description: "Remove packages from the checkout's package",
+        load: async (context) =>
+            (await context.module(() => import("../checkout/dependency.ts"))).removeCommand,
+    },
+    update: {
+        description: "Update the checkout's package's dependencies within their ranges",
+        load: async (context) =>
+            (await context.module(() => import("../checkout/dependency.ts"))).updateCommand,
     },
     dev: {
         description: "Install a checkout's package in the space and push it on each change",

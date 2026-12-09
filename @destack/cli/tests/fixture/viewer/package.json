@@ -6,12 +6,7 @@
         "./package": "./src/package.ts",
         "./view": "./src/view/index.ts"
     },
-    "dependencies": {
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*",
-        "@destack/view": "workspace:*"
-    },
-    "devDependencies": {
-        "@destack/package": "workspace:*"
+    "engines": {
+        "destack": ">=2026.11.0"
     }
 }

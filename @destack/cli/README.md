@@ -10,7 +10,7 @@ Every line it prints follows one visual language, which [Conventions](#conventio
 1. **Accounts**: sign in with `destack login`, and pick a space with `destack switch`.
 2. **Objects**: list, get, create and call objects with a command per type the space installs.
 3. **Apps**: install packages, and apply stacks, in the space.
-4. **Packages**: create, develop, check and publish your own packages, and push their repositories.
+4. **Packages**: make packages with `destack new`, change their dependencies with `destack add`, and publish them with `destack publish`.
 5. **Output**: read JSON and exit codes in scripts.
 
 For example, this is how you sign in, install a package, and work with its objects.
@@ -90,17 +90,45 @@ destack approve notes --plan 9a2e…
 
 #### Development
 
-`new` makes a package from a template, `dev` pushes its working tree on each save to the installation following it, and `publish` releases it as its package's latest.
-A failed or slow test writes its trace below `.destack/test/trace`, and `test trace` sums it by owner against an earlier run.
+`destack new` makes a package from a template, and the other commands work on the package in the working directory.
+`dev` pushes each save to the installation following it, and `publish` releases the package as its latest.
 
 ```sh
 destack new @example/notebooks
-destack dev ./notebooks
-destack check ./notebooks
-destack test ./notebooks --tier unit
-destack test ./notebooks --matrix theme.name=destack,enceladus --matrix theme.appearance=light,dark
+cd notebooks
+destack dev
+destack check
+destack test --tier unit
+destack test --matrix theme.name=destack,enceladus --matrix theme.appearance=light,dark
+destack publish
+```
+
+#### Traces
+
+A failed or slow test writes its trace below `.destack/test/trace`, and `test trace` sums it by owner against an earlier run.
+
+```sh
 destack test trace .destack/test/trace/open-a-notebook-0.otlp.jsonl --baseline before.otlp.jsonl
-destack publish ./notebooks
+```
+
+#### Dependencies
+
+`add`, `remove` and `update` change the package's dependencies with Bun, taking a Destack account's packages from the universe and others from npm.
+`check` and `test` install them first, so a checkout has no install step.
+
+```sh
+destack add @ada/charts zod
+destack update
+destack remove zod
+```
+
+`add` refuses Destack's own packages, such as `@destack/object`, which come with the engine.
+It routes every other Destack scope in `bunfig.toml` to `$DESTACK_REGISTRY`, the universe's address `destack` gives Bun.
+
+```toml
+[install.scopes]
+"@ada" = { url = "$DESTACK_REGISTRY" }
+"@example" = { url = "$DESTACK_REGISTRY" }
 ```
 
 #### Repositories
@@ -245,3 +273,15 @@ The gutter of an event follows cargo's right-aligned status words.
 | --------------------- | ---------------------- | -------------------------------------------------- |
 | `   Compiling`, green | `  Building`, by state | Questions, hints and errors share the same gutter. |
 | `error:` at the edge  | `error` in the gutter  | Causes and the trace follow as hints below it.     |
+
+### Bun
+
+Dependencies follow Bun's package manager.
+
+| Bun                         | `destack`                  | Difference                                          |
+| --------------------------- | -------------------------- | --------------------------------------------------- |
+| `bun add`, `remove`         | `destack add`, `remove`    | Routes Destack scopes, and refuses engine packages. |
+| `bun update`                | `destack update`           | Sets the universe's address for routed scopes.      |
+| `bun install`               | none                       | `check` and `test` install first.                   |
+| registries in `bunfig.toml` | `$DESTACK_REGISTRY` routes | Any universe installs the same checkout.            |
+| lifecycle scripts           | `--ignore-scripts`         | Dependencies run no code at install.                |
