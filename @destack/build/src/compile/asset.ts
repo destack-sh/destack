@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { type ModuleSource } from "./dependency.ts";
 import { mapSource } from "./source.ts";
 import { PUBLIC_DIRECTORY } from "@destack/package/manifest";
+import type { Resolver } from "@destack/package/resolver";
 
 /** An imported file a build emits as an asset: a `?url` import, or a media or font file. */
 export const ASSET =
@@ -94,6 +95,7 @@ export function directoryPlugin(
     files: Map<string, Uint8Array<ArrayBuffer>>,
     sources: Map<string, Uint8Array<ArrayBuffer>>,
     environment: Environment<"files">,
+    resolver: Resolver,
     recorder: Pick<BundleRecorder, "emit">,
 ): Plugin {
     const emitted = new Set<string>();
@@ -116,7 +118,7 @@ export function directoryPlugin(
                 if (references.length === 0) {
                     return;
                 }
-                const owner = await modulePackage(dirname(id), {}, environment.files);
+                const owner = await modulePackage(dirname(id), resolver);
                 const rewritten = new MagicString(code);
 
                 // bind each directory URL to a relocatable emitted asset

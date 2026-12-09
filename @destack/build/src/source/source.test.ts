@@ -67,9 +67,47 @@ test("expand pattern exports", async () => {
     // open it, keying each matched module by the text the wildcard stands for
     const program = Program.of({}, environment.process.loader);
     const source = await Project.open(
-        { directory, runtime: "bun", tree: {} },
+        { directory, runtime: "bun", tree: {}, engine: {} },
         environment,
         program,
     );
     expect(Object.keys(source.exports).toSorted()).toEqual([".", "./icons/a", "./icons/nested/b"]);
+});
+
+test("require imported engine packages and refuse listed ones", async () => {
+    // write an app on the engine importing two engine packages, one dynamically, and one npm package
+    await using simulation = testSimulation();
+    const { files } = simulation.environment("test");
+    const directory = await writePackage([], files);
+    const onEngine = {
+        name: "@example/source",
+        version: "2026.9.0",
+        exports: { ".": "./src/index.ts" },
+        engines: { destack: ">=2026.12.0" },
+    };
+    await files.writeTextFile(join(directory, "package.json"), JSON.stringify(onEngine));
+    await files.mkdir(join(directory, "src"), { recursive: true });
+    await files.writeTextFile(
+        join(directory, "src", "index.ts"),
+        'import { Button } from "@destack/ui";\nimport pad from "left-pad";\nexport const view = () => import("@destack/view");\nexport { Button, pad };\n',
+    );
+    const engine = new Set(["@destack/ui", "@destack/view", "@destack/object"]);
+    const read = await readPackageJson(directory, files, {}, engine);
+
+    // list the app's own engine package, as a stale app does
+    const listed = { ...onEngine, dependencies: { "@destack/ui": "2026.9.0" } };
+    await files.writeTextFile(join(directory, "package.json"), JSON.stringify(listed));
+
+    // expect the imported engine packages at the engine's range, and the listed one refused
+    expect({
+        dependencies: read.dependencies,
+        refused: await refusal(readPackageJson(directory, files, {}, engine)),
+    }).toEqual({
+        dependencies: { "@destack/ui": ">=2026.12.0", "@destack/view": ">=2026.12.0" },
+        refused: [
+            "BAD_REQUEST",
+            "DEPENDENCY_INVALID",
+            `'${join(directory, "package.json")}' is invalid: lists engine package '@destack/ui', which the engine provides`,
+        ],
+    });
 });

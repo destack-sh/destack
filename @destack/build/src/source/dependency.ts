@@ -3,8 +3,8 @@ import { type FileSystem, FileSystemError } from "@destack/environment";
 import { BuildError } from "../error/index.ts";
 import { DependencyName, NpmRelease, PackageJson } from "@destack/package";
 import { BunLockfile, type LockedPackage } from "@destack/check/bun";
-import { PackageLocator } from "@destack/package/locator";
-import { schema, type Version } from "@destack/schema";
+import type { PackageLocation, Resolver } from "@destack/package/resolver";
+import { schema } from "@destack/schema";
 
 /** The dependencies a package.json declares. */
 const DependencyManifest = schema.looseObject({
@@ -20,12 +20,6 @@ const InstalledPackage = schema.looseObject({
 });
 /** The release an installed package.json names. */
 type InstalledPackage = schema.Infer<typeof InstalledPackage>;
-
-/** A package.json release, absent from a subpath manifest that only configures modules. */
-export const ReleasedPackage = schema.looseObject({
-    name: schema.string(),
-    version: schema.string().exactOptional(),
-});
 
 /** Bun's lockfile version whose package records dependency resolution reads. */
 const BUN_LOCKFILE_VERSION = 2;
@@ -47,32 +41,21 @@ export async function linkDependencies(
     }
 }
 
-/** Locate the named package containing a resolved module, at the version a build releases. */
+/** Find the package containing a resolved module, refusing a module outside every package. */
 export async function modulePackage(
     directory: string,
-    versions: Readonly<Record<string, Version>>,
-    files: FileSystem,
-): Promise<{ directory: string; name: string; version: string }> {
-    // find the nearest manifest of a release, passing subpath manifests
-    for (const current of ancestors(directory)) {
-        const manifest = await readJson(join(current, "package.json"), files);
-        const metadata = ReleasedPackage.safeParse(manifest);
-        if (metadata.success) {
-            const version = PackageLocator.release(
-                current,
-                metadata.data,
-                versions,
-                import.meta.destack.package.version,
-            );
-
-            return { directory: current, name: metadata.data.name, version };
-        }
+    resolver: Resolver,
+): Promise<PackageLocation> {
+    // refuse a module without a package.json above it
+    const scope = await resolver.package(directory);
+    if (scope === undefined) {
+        throw BuildError.of(
+            "DEPENDENCY_INVALID",
+            `module '${directory}' is invalid: missing package declaration`,
+        );
     }
 
-    throw BuildError.of(
-        "DEPENDENCY_INVALID",
-        `module '${directory}' is invalid: missing package declaration`,
-    );
+    return scope;
 }
 
 /** Read the npm releases the nearest Bun lockfile locks, by release and by import name. */

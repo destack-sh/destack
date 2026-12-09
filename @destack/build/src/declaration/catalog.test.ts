@@ -1,7 +1,11 @@
 import { join } from "node:path";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
+import { Resolver } from "@destack/package/resolver";
 import { ConstructorCatalog, PackageCache } from "./catalog.ts";
+
+/** The version the platform sources run at. */
+const SOURCE = import.meta.destack.package.version;
 
 /** Write a package's manifest in a directory. */
 async function write(directory: string, manifest: Record<string, string>): Promise<void> {
@@ -24,7 +28,7 @@ test("share stored root caches", async () => {
     const cache = new PackageCache();
     cache.retain(new Set([stored]));
     const read = async () => {
-        const catalog = new ConstructorCatalog({}, files, cache);
+        const catalog = new ConstructorCatalog(new Resolver(files, { source: SOURCE }), cache);
         const located = [await catalog.locate(join(stored, "src")), await catalog.locate(own)];
 
         return located.map((location) => location.name);
@@ -55,8 +59,8 @@ test("forget dropped roots", async () => {
     await write(second, { name: "@example/dependency", version: "2026.11.0" });
     const cache = new PackageCache();
     cache.retain(new Set([first, second]));
-    await new ConstructorCatalog({}, files, cache).locate(first);
-    await new ConstructorCatalog({}, files, cache).locate(second);
+    await new ConstructorCatalog(new Resolver(files, { source: SOURCE }), cache).locate(first);
+    await new ConstructorCatalog(new Resolver(files, { source: SOURCE }), cache).locate(second);
     cache.retain(new Set([second]));
 
     // expect only the entry below the root still placed
@@ -64,17 +68,20 @@ test("forget dropped roots", async () => {
 });
 
 test("reread after failure", async () => {
-    // locate a directory without a package, then write its package and locate it again
+    // locate a directory without a package, then write its package and locate it in the next build
     const { files } = testHost();
     const root = await files.realPath(await files.makeTemporaryDirectory("catalog-retry-"));
     onTestFinished(() => files.remove(root, { recursive: true }));
-    const catalog = new ConstructorCatalog({}, files, new PackageCache());
-    const missing = await refusal(catalog.locate(root));
+    const stored = new PackageCache();
+    const missing = await refusal(
+        new ConstructorCatalog(new Resolver(files, { source: SOURCE }), stored).locate(root),
+    );
     await write(root, { name: "@example/late" });
+    const next = new ConstructorCatalog(new Resolver(files, { source: SOURCE }), stored);
 
     // expect the failure, then the package
     expect([
         missing === "done" ? missing : missing.slice(0, 2),
-        (await catalog.locate(root)).name,
+        (await next.locate(root)).name,
     ]).toEqual([["BAD_REQUEST", "DEPENDENCY_INVALID"], "@example/late"]);
 });

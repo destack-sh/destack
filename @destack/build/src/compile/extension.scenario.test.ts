@@ -1,5 +1,6 @@
 import type { FileSystem } from "@destack/environment";
 import type { BuildReader } from "@destack/package/manifest";
+import { Resolver } from "@destack/package/resolver";
 import { testSimulation } from "../test/world.ts";
 import { BuildTree } from "../dependency/index.ts";
 import { join } from "node:path";
@@ -207,7 +208,7 @@ test("apply dependency extensions", async () => {
         directory,
         await readPackageJson(directory, files),
         await BuildTree.read({}, files),
-        files,
+        new Resolver(files, { source: import.meta.destack.package.version }),
     );
     await using store = await LocalBuildStore.temporary(environment);
     await using compiler = await Compiler.start(directory, {
@@ -218,6 +219,7 @@ test("apply dependency extensions", async () => {
         directory,
         dependencies: {},
         links: {},
+        engine: {},
         outputs,
     });
     expect([
@@ -257,7 +259,7 @@ test("skip development extensions", async () => {
                 directory,
                 await readPackageJson(directory, files),
                 await BuildTree.read({}, files),
-                files,
+                new Resolver(files, { source: import.meta.destack.package.version }),
             )
         ).map((entry) => entry.directory);
     // build without the development dependency's extension
@@ -271,6 +273,7 @@ test("skip development extensions", async () => {
         directory,
         dependencies: {},
         links: {},
+        engine: {},
         outputs,
     });
 
@@ -281,6 +284,7 @@ test("skip development extensions", async () => {
         directory,
         dependencies: {},
         links: {},
+        engine: {},
         outputs,
     });
     expect([
@@ -341,7 +345,7 @@ test("load listed extensions", async () => {
             directory,
             await readPackageJson(directory, files),
             await BuildTree.read({}, files),
-            files,
+            new Resolver(files, { source: import.meta.destack.package.version }),
         );
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
@@ -425,6 +429,7 @@ test("refuse undeclared generated imports", async () => {
         directory,
         dependencies: {},
         links: {},
+        engine: {},
         outputs: { bun: { kind: "module", runtime: "bun" } },
     } as const;
     await using refusing = await LocalBuildStore.temporary(environment);

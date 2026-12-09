@@ -1,6 +1,6 @@
 import { testSimulation } from "../test/world.ts";
 import { refusal, test, expect } from "@destack/test";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { BuildCopy, CompilerPool, BuildTree, Workspace } from "../index.ts";
 import { COMPILER_CACHE_KEY } from "../cache/fingerprint.ts";
 import { present, schema } from "@destack/schema";
@@ -203,7 +203,7 @@ function isGreeter(value: unknown): value is () => unknown {
 }
 
 test("pin the compiler version", async () => {
-    // build the application with its library member and its npm release, then make an image of them
+    // build the application with its library member and its npm release, then make an image of them at a release
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { application } = await layOut(environment);
@@ -212,13 +212,13 @@ test("pin the compiler version", async () => {
     await using compilers = await CompilerPool.open(store, async () => toolchain);
     const opened = await (await Workspace.open(application, compilers)).package();
     const versions = { [LIBRARY]: PINNED_RELEASE, [APPLICATION]: PINNED_RELEASE };
-    const built = await opened.build({ outputs: OUTPUTS, versions });
-    const image = await opened.image(await built.digest());
+    const built = await opened.build({ outputs: OUTPUTS });
+    const image = await opened.image(await built.digest(), { versions });
 
     // pair the version with its image: changed output takes a new COMPILER_CACHE_KEY and this digest
     expect({ version: COMPILER_CACHE_KEY, image }).toEqual({
-        version: 30,
-        image: "d30b1cd6bc77b21307682a4844dc14e1afc5a09ea3031c2e80045569d07dda97",
+        version: 31,
+        image: "f21c5b1bdca6e3129d535f191c66384061616ac97e0eaa74b56dca456246af1f",
     });
 });
 
@@ -423,12 +423,12 @@ test("build against outside releases", async () => {
         }),
     );
     const asked: string[] = [];
-    const resolver = async (dependency: { readonly name: string }) => {
+    const pull = async (dependency: { readonly name: string }) => {
         asked.push(dependency.name);
 
         return release;
     };
-    const resolving = await (await Workspace.open(application, compilers, { resolver })).package();
+    const resolving = await (await Workspace.open(application, compilers, { pull })).package();
     const built = await resolving.build({ outputs: OUTPUTS });
 
     // require the release's range
@@ -442,7 +442,7 @@ test("build against outside releases", async () => {
         refused: [
             "BAD_REQUEST",
             "DEPENDENCY_INVALID",
-            `workspace is invalid: missing release resolver for Destack packages '${LIBRARY}'`,
+            `workspace is invalid: missing registry for Destack packages '${LIBRARY}'`,
         ],
         asked: [LIBRARY],
         requires: { [LIBRARY]: "workspace:*" },
@@ -493,7 +493,7 @@ test("require declared releases nothing imports", async () => {
     );
     const resolving = await (
         await Workspace.open(application, compilers, {
-            resolver: async () => release,
+            pull: async () => release,
         })
     ).package();
     const built = await resolving.build({ outputs: OUTPUTS });
@@ -657,14 +657,17 @@ test("run an application on a library linked from another checkout", async () =>
         `export * from "./greeting.ts";\nimport * as leftPad from "left-pad";\n\n/** The npm package. */\nexport const pad: unknown = leftPad;\n`,
     );
 
-    // link it into the application of a second checkout, as a dependent's checkout links a platform's source
+    // declare it a member of a second checkout's workspace, as a dependent's checkout uses a platform's source
     const second = await layOut(environment);
     await files.remove(second.library, { recursive: true });
     await files.writeTextFile(
         join(second.workspace, "bun.lock"),
         JSON.stringify({
             lockfileVersion: 2,
-            workspaces: { application: { name: APPLICATION } },
+            workspaces: {
+                application: { name: APPLICATION },
+                [relative(second.workspace, first.library)]: { name: LIBRARY },
+            },
             packages: {},
         }),
     );

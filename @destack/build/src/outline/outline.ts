@@ -3,7 +3,7 @@ import { Project } from "../source/index.ts";
 import { ResolverFactory } from "rolldown/experimental";
 import { type ESTree, parseSync } from "rolldown/utils";
 import type { Environment } from "@destack/environment";
-import { graph } from "@destack/package";
+import { DependencyName, graph } from "@destack/package";
 import type { SourceRange } from "@destack/package/source";
 import { Digest, schema } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
@@ -234,11 +234,18 @@ export class Outliner {
     readonly #acyclic = new Set<string>();
     /** The package each directory belongs to: its root and its moniker prefix. */
     readonly #packages = new Map<string, Promise<{ readonly root: string; readonly id: string }>>();
+    /** The directories of the engine's packages by name, which every importer resolves to. */
+    readonly #engine: ReadonlyMap<string, string>;
 
     /** Outline modules from files, reusing and adding to the modules earlier outliners kept. */
-    constructor(environment: Environment<"files">, kept: Map<string, OutlineModule>) {
+    constructor(
+        environment: Environment<"files">,
+        kept: Map<string, OutlineModule>,
+        engine: ReadonlyMap<string, string>,
+    ) {
         this.#environment = environment;
         this.#kept = kept;
+        this.#engine = engine;
     }
 
     /** List a package's own script modules its entries import, directly or through each other. */
@@ -664,7 +671,11 @@ export class Outliner {
             exports: [],
         };
         const resolve = (specifier: string) => {
-            const resolved = this.#resolver.resolveFileSync(file, specifier).path;
+            // resolve an engine package's import from the package itself, as it imports itself
+            const isBare = DependencyName.isBare(specifier);
+            const root = isBare ? this.#engine.get(DependencyName.of(specifier)) : undefined;
+            const from = root === undefined ? file : join(root, "package.json");
+            const resolved = this.#resolver.resolveFileSync(from, specifier).path;
             names.specifiers.push({
                 specifier,
                 ...(resolved === undefined ? {} : { file: resolved }),

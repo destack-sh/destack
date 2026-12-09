@@ -99,7 +99,7 @@ test("refuse invalid dependencies", async () => {
         manifest: "0".repeat(64),
     });
     const source = await Project.open(
-        { directory: join(root, "application"), runtime: "browser", tree: {} },
+        { directory: join(root, "application"), runtime: "browser", tree: {}, engine: {} },
         environment,
         Program.of({}, environment.process.loader),
     );
@@ -122,7 +122,7 @@ test("refuse invalid dependencies", async () => {
         );
         expect(refusals).toEqual([
             "runtime dependency '@fixture/undeclared' is invalid: undeclared",
-            `dependency resolution of '@fixture/pinned' is invalid: resolved '@fixture/pinned@${import.meta.destack.package.version}', but the installation selected '@fixture/pinned@2026.8.0'`,
+            `dependency resolution of '@fixture/pinned' from '${join(source.directory, "src", "pinned.ts")}' is invalid: resolved '@fixture/pinned@${import.meta.destack.package.version}', but the installation selected '@fixture/pinned@2026.8.0'`,
             "dependency '@fixture/server' is invalid: not supported on 'browser'",
         ]);
     } finally {
@@ -173,6 +173,7 @@ test("refuse unsupported dependencies", async () => {
                     directory,
                     dependencies,
                     links: {},
+                    engine: {},
                     outputs: { browser: { kind: "module", runtime: "browser" } },
                 }),
             ),
@@ -293,7 +294,6 @@ test("stamp the toolchain's version only within its closure", async () => {
     const versions = { "@destack/build": "2026.12.1", "@fixture/library": "2026.10.0" };
     const build = await workspacePackage.build({
         outputs: { bun: { kind: "module", runtime: "bun" } },
-        versions,
     });
     const image = await workspacePackage.image(await build.digest(), { versions });
     const { manifest } = await store.root(image);
@@ -339,7 +339,7 @@ test("refuse star export cycles", async () => {
     expect(
         await refusal(
             compiler.index(
-                { directory, runtime: "bun", dependencies: {}, links: {} },
+                { directory, runtime: "bun", dependencies: {}, links: {}, engine: {} },
                 { declarations: [], relationships: [] },
             ),
         ),

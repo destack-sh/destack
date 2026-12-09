@@ -226,12 +226,13 @@ export class Fixture implements AsyncDisposable {
 
     /** Build the copied package with the fixture's output selection. */
     async build(
-        request: Omit<PackageBuildOptions, "directory" | "dependencies" | "links">,
+        request: Omit<PackageBuildOptions, "directory" | "dependencies" | "links" | "engine">,
     ): Promise<BuildReader> {
         const built = await this.#compiler.build({
             directory: this.source,
             dependencies: {},
             links: {},
+            engine: {},
             ...request,
         });
 
@@ -254,6 +255,7 @@ export class Fixture implements AsyncDisposable {
             runtime: "bun",
             dependencies: {},
             links: {},
+            engine: {},
         } as const;
 
         return await this.#compiler.index(options, declared);

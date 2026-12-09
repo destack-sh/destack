@@ -1,6 +1,6 @@
 import type { IndexedDeclarations } from "../build/message.ts";
 import { DeclarationExport } from "../declaration/evaluation.ts";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import type { BunLockfile } from "@destack/check/bun";
 import { DomainError } from "@destack/error";
@@ -14,7 +14,7 @@ import {
     type graph,
 } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
-import { PackageLocator } from "@destack/package/locator";
+import { Resolver } from "@destack/package/resolver";
 import { BuildMode } from "@destack/package/build";
 import { PRIMARY_RUNTIMES } from "@destack/package/runtime";
 import { Digest, found, nth, Ordinal, present, schema, Version } from "@destack/schema";
@@ -32,7 +32,7 @@ import {
 import { BuildStore } from "../store/index.ts";
 import type { BuildCacheOutcome } from "../cache/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
-import { type DependencyBuild, NODE_MODULES } from "./tree.ts";
+import type { DependencyBuild } from "./tree.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { Checkout } from "@destack/check/workspace";
 
@@ -54,8 +54,6 @@ const GLOBAL_BUNFIG = ".bunfig.toml";
 export interface WorkspaceRegistry {
     /** The universe's npm address, such as `https://destack.app/.npm/universe-…/`. */
     readonly url: string;
-    /** The builtins' scopes it serves. */
-    readonly scopes: readonly string[];
 }
 
 /** The files no build reads: test modules, the tests folder and recipes. */
@@ -90,7 +88,7 @@ interface WorkspaceMember {
 /** The options of a build of a workspace's root. */
 export type WorkspaceBuildOptions = Omit<
     PackageBuildOptions,
-    "directory" | "dependencies" | "links"
+    "directory" | "dependencies" | "links" | "engine"
 > & {
     /** Whether every member builds unreleased source. */
     readonly isUnreleased?: boolean;
@@ -108,17 +106,14 @@ export type WorkspaceCompilers = Pick<
     "store" | "fingerprint" | "use" | "pin" | "installation"
 >;
 
-/** Find a release outside the workspace and store its image, answering the image's digest. */
-export type ReleaseResolver = (dependency: PackageVersion) => Promise<Digest>;
-
 /** A release the workspace requires. */
 export interface WorkspaceRelease {
     /** The release's image. */
     readonly image: BuildImage;
     /** The release's root build. */
     readonly root: DependencyRelease;
-    /** Where the release comes from: the host as a builtin, or the resolver. */
-    readonly source: "host" | "resolver";
+    /** Where the release comes from: the host as a builtin, or a registry pull. */
+    readonly source: "host" | "registry";
 }
 
 /** The members a build compiles from source: all, or the publishing account's. */
@@ -126,16 +121,16 @@ export type WorkspaceSelection = "all" | "account";
 
 /** The options of a workspace. */
 export interface WorkspaceOptions {
-    /** Find the releases the members require from outside the workspace. */
-    readonly resolver?: ReleaseResolver;
+    /** The resolver finding the members' dependencies, the engine's packages for every importer. */
+    readonly resolver?: Resolver;
+    /** Pull a release from outside the workspace into the store, answering its image's digest. */
+    readonly pull?: (dependency: PackageVersion) => Promise<Digest>;
     /** Which members a build compiles from source, all by default. */
     readonly selection?: WorkspaceSelection;
     /** The images of the builtins the host provides, none by default. */
     readonly host?: readonly BuildImage[];
     /** The version every member is stamped at. */
     readonly version?: Version;
-    /** The directories of packages outside the checkout by name, as in `go.work`. */
-    readonly links?: Readonly<Record<string, string>>;
 }
 
 /** A workspace member's npm name. */
@@ -155,14 +150,14 @@ export class Workspace {
     #checkouts: Promise<readonly Checkout[]>;
     /** The npm packages the lockfile locks. */
     readonly npm: NpmInstallation;
-    /** Find the releases the members require from outside the workspace. */
-    readonly resolver: ReleaseResolver | undefined;
+    /** The resolver finding the members' dependencies, the engine's packages for every importer. */
+    readonly resolver: Resolver;
+    /** Pull a release from outside the workspace into the store, absent without a registry. */
+    readonly pull: ((dependency: PackageVersion) => Promise<Digest>) | undefined;
     /** The images of the builtins the host provides. */
     readonly host: readonly BuildImage[];
     /** The version every member is stamped at, absent where each build gives its own. */
     readonly version: Version | undefined;
-    /** The directories of packages taken from outside the checkout, by name. */
-    readonly links: Readonly<Record<string, string>>;
     /** The real directories of the workspace's members. */
     readonly #directories: ReadonlySet<string>;
     /** Which members compile from source. */
@@ -200,10 +195,14 @@ export class Workspace {
         this.#directories = shared.directories;
 
         // store the resolver, host, version, links and selection
-        this.resolver = options.resolver;
+        this.resolver =
+            options.resolver ??
+            new Resolver(compilers.store.environment.files, {
+                source: import.meta.destack.package.version,
+            });
+        this.pull = options.pull;
         this.host = options.host ?? [];
         this.version = options.version;
-        this.links = options.links ?? {};
         this.#selection = options.selection ?? "all";
     }
 
@@ -272,8 +271,7 @@ export class Workspace {
 
         // resolve the Destack scopes in the registry's universe, which pins them by image
         const { registry } = options;
-        const scopes =
-            registry === undefined ? [] : await Workspace.#scopes(root, name, registry, files);
+        const scopes = registry === undefined ? [] : await Workspace.#scopes(root, name, files);
         const dependencies =
             lockfile === undefined ? [] : await Workspace.#dependencies(lockfile, files);
         const scoped = dependencies.filter((dependency) =>
@@ -356,13 +354,8 @@ export class Workspace {
     }
 
     /** Read the Destack scopes a workspace resolves from a registry. */
-    static async #scopes(
-        root: string,
-        name: string,
-        registry: WorkspaceRegistry,
-        files: FileSystem,
-    ): Promise<string[]> {
-        // collect the builtins', own and declared scopes
+    static async #scopes(root: string, name: string, files: FileSystem): Promise<string[]> {
+        // collect the own and declared scopes
         const definition = join(root, "destack.json");
         const declared = (await files.exists(definition))
             ? (Definition.package(Definition.read(await files.readTextFile(definition), definition))
@@ -372,7 +365,7 @@ export class Workspace {
             ? [`@${PackageName.split(name).handle}`]
             : [];
 
-        return [...new Set([...registry.scopes, ...own, ...declared])].toSorted();
+        return [...new Set([...own, ...declared])].toSorted();
     }
 
     /** Write a bunfig that sends Destack scopes to a registry, and the rest to npm's. */
@@ -517,10 +510,8 @@ export class Workspace {
             members = new Map();
             this.#members.set(scope, members);
         }
-        const locator = new PackageLocator(files, import.meta.destack.package.version);
         const walk = {
-            locator,
-            links: this.links,
+            resolver: this.resolver,
             files,
             directories: this.#directories,
             compiled,
@@ -658,8 +649,7 @@ export class Workspace {
     static async #visit(
         from: string,
         walk: {
-            readonly locator: PackageLocator;
-            readonly links: Readonly<Record<string, string>>;
+            readonly resolver: Resolver;
             readonly files: FileSystem;
             readonly directories: ReadonlySet<string>;
             readonly compiled: (name: string) => boolean;
@@ -679,7 +669,12 @@ export class Workspace {
             );
         }
         walk.visiting.add(from);
-        const packageJson = await readPackageJson(from, walk.files);
+        const packageJson = await readPackageJson(
+            from,
+            walk.files,
+            {},
+            new Set(walk.resolver.packages.keys()),
+        );
         const name = packageJson.package.name;
 
         // sort each dependency into members, releases and npm packages
@@ -692,19 +687,18 @@ export class Workspace {
             ...listed,
         ])) {
             // find the dependency's directory
-            const installed =
-                walk.links[dependency] ?? (await walk.locator.directory(dependency, from));
+            const installed = await walk.resolver.directory(dependency, from);
             const resolved =
                 installed === undefined ? undefined : await walk.files.realPath(installed);
             const isOptional =
                 !listed.includes(dependency) && PackageJson.isOptional(packageJson, dependency);
             const isDestack =
                 resolved !== undefined && (await walk.files.exists(join(resolved, "destack.json")));
-            const isLinked =
-                isDestack && resolved !== undefined && !resolved.split(sep).includes(NODE_MODULES);
+            const isEngine =
+                installed !== undefined && walk.resolver.packages.get(dependency) === installed;
             const isMember =
                 resolved !== undefined &&
-                (walk.directories.has(resolved) || isLinked) &&
+                (walk.directories.has(resolved) || isEngine) &&
                 (!isDestack || walk.compiled(dependency));
             // refuse a missing dependency
             if (resolved === undefined && !isOptional) {
@@ -849,30 +843,30 @@ export class WorkspacePackage {
             }
         }
 
-        // refuse other releases without a resolver
-        const resolver = this.workspace.resolver;
+        // refuse other releases without a registry to pull them from
+        const pull = this.workspace.pull;
         const required = new Map(
             this.members
                 .flatMap((member) => member.releases)
                 .filter((each) => !releases.has(each.name))
                 .map((each) => [each.name, each] as const),
         );
-        if (required.size > 0 && resolver === undefined) {
+        if (required.size > 0 && pull === undefined) {
             const names = [...required.keys()].toSorted().join(", ");
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `workspace is invalid: missing release resolver for Destack packages '${names}'`,
+                `workspace is invalid: missing registry for Destack packages '${names}'`,
             );
         }
 
         // resolve each other release to its image and root build
         for (const dependency of required.values()) {
             const image = await this.#store.image(
-                await present(resolver, "the release resolver")(dependency),
+                await present(pull, "the registry pull")(dependency),
             );
             const entries = await this.#store.entriesOf(image);
             const root = present(entries[dependency.name], `the root of ${dependency.name}`);
-            releases.set(dependency.name, { image, root, source: "resolver" });
+            releases.set(dependency.name, { image, root, source: "registry" });
         }
 
         return releases;
@@ -884,13 +878,12 @@ export class WorkspacePackage {
     }
 
     /** Build the root with the given outputs. */
-    async build(request: WorkspaceBuildOptions): Promise<BuildReader> {
-        // build the dependencies
-        const { signal, timeout, versions, isUnreleased = false, ...given } = request;
+    async build(request: Omit<WorkspaceBuildOptions, "versions">): Promise<BuildReader> {
+        // build the dependencies at the toolchain's version, which images stamp releases over
+        const { signal, timeout, isUnreleased = false, ...given } = request;
         const shared = {
             ...(signal === undefined ? {} : { signal }),
             ...(timeout === undefined ? {} : { timeout }),
-            ...(versions === undefined ? {} : { versions }),
         };
         const stored = await this.#storeEach({ ...shared, isUnreleased }, this.#dependencies);
 
@@ -1178,7 +1171,7 @@ export class WorkspacePackage {
         request: Omit<SourceOptions, "directory">,
     ): Promise<readonly DeclarationDescription[]> {
         // resolve members through the workspace and releases through their builds
-        const dependencies = await this.#releaseRoots(this.root);
+        const dependencies = await this.#released(this.root);
         const links = await this.#releaseLinks();
 
         return await this.workspace.compilers.use(this.root.directory, (compiler) =>
@@ -1188,6 +1181,7 @@ export class WorkspacePackage {
                 members: this.#closureOf(this.root).map((member) => member.name),
                 dependencies,
                 links,
+                engine: Object.fromEntries(this.workspace.resolver.packages),
             }),
         );
     }
@@ -1198,7 +1192,7 @@ export class WorkspacePackage {
         declared: IndexedDeclarations,
     ): Promise<graph.Module[]> {
         // resolve members through the workspace and releases through their builds
-        const dependencies = await this.#releaseRoots(this.root);
+        const dependencies = await this.#released(this.root);
         const links = await this.#releaseLinks();
 
         return await this.workspace.compilers.use(this.root.directory, (compiler) =>
@@ -1209,6 +1203,7 @@ export class WorkspacePackage {
                     members: this.#closureOf(this.root).map((member) => member.name),
                     dependencies,
                     links,
+                    engine: Object.fromEntries(this.workspace.resolver.packages),
                 },
                 declared,
             ),
@@ -1490,7 +1485,7 @@ export class WorkspacePackage {
         stored: ReadonlyMap<string, DependencyBuild>,
     ): Promise<Record<string, DependencyRelease>> {
         // take the releases, then each required member's build
-        const inputs = await this.#releaseRoots(member);
+        const inputs = await this.#released(member);
         for (const each of this.#closureOf(member)) {
             inputs[each.name] = found(stored, each.name);
         }
@@ -1498,8 +1493,8 @@ export class WorkspacePackage {
         return inputs;
     }
 
-    /** Take the roots of the host's builtins and the closure's releases. */
-    async #releaseRoots(member: WorkspaceMember): Promise<Record<string, DependencyRelease>> {
+    /** Read the builds a member links from outside: the host's builtins and its releases. */
+    async #released(member: WorkspaceMember): Promise<Record<string, DependencyRelease>> {
         // take the host's builtins, then each required release's root
         const releases = await this.#resolvedReleases();
         const inputs: Record<string, DependencyRelease> = {};
@@ -1562,6 +1557,7 @@ export class WorkspacePackage {
             directory: member.directory,
             dependencies,
             links: await this.#releaseLinks(),
+            engine: Object.fromEntries(this.workspace.resolver.packages),
         };
     }
 

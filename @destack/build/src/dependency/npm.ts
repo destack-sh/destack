@@ -9,7 +9,7 @@ import {
     SideEffects,
 } from "@destack/package";
 import { PackageFile } from "@destack/package/file";
-import { PackageLocator } from "@destack/package/locator";
+import { Resolver } from "@destack/package/resolver";
 import {
     BuildListCache,
     BuildReader,
@@ -131,10 +131,9 @@ export class NpmInstallation {
         }
 
         // open each installed package it requires
-        const locator = new PackageLocator(
-            this.#environment.files,
-            import.meta.destack.package.version,
-        );
+        const resolver = new Resolver(this.#environment.files, {
+            source: import.meta.destack.package.version,
+        });
         const dependencies = new Map<string, NpmCopy>();
         const required = Object.keys({
             ...manifest.dependencies,
@@ -142,7 +141,7 @@ export class NpmInstallation {
         });
         const next = new Set([...visiting, directory]);
         for (const name of required.toSorted()) {
-            const installed = await locator.directory(name, directory);
+            const installed = await resolver.directory(name, directory);
             // leave out an absent optional dependency
             if (installed === undefined && manifest.optionalDependencies?.[name] !== undefined) {
                 continue;
@@ -166,7 +165,7 @@ export class NpmInstallation {
             (peer) => !PackageJson.isOptional(manifest, peer),
         );
         for (const peer of requiredPeers.toSorted()) {
-            const installed = await locator.directory(peer, directory);
+            const installed = await resolver.directory(peer, directory);
             const real =
                 installed === undefined
                     ? undefined
@@ -192,10 +191,9 @@ export class NpmInstallation {
     /** Report whether an installed package requires another, directly or transitively. */
     async #requires(from: string, target: string): Promise<boolean> {
         // walk the installed packages each one requires, each once
-        const locator = new PackageLocator(
-            this.#environment.files,
-            import.meta.destack.package.version,
-        );
+        const resolver = new Resolver(this.#environment.files, {
+            source: import.meta.destack.package.version,
+        });
         const seen = new Set<string>();
         const pending = [from];
         for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
@@ -214,7 +212,7 @@ export class NpmInstallation {
                     ...PackageJson.peers(manifest),
                 ];
                 for (const name of required) {
-                    const installed = await locator.directory(name, next);
+                    const installed = await resolver.directory(name, next);
                     if (installed !== undefined) {
                         pending.push(await this.#environment.files.realPath(installed));
                     }

@@ -4,6 +4,7 @@ import type { PackageBuildOptions } from "../../../src/index.ts";
 export const request = {
     dependencies: {},
     links: {},
+    engine: {},
     outputs: {
         library: {
             kind: "module",

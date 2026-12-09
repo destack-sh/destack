@@ -248,6 +248,8 @@ export interface PackageBuildOptions {
     dependencies: Readonly<Record<string, DependencyRelease>>;
     /** The build each requirement of a dependency's build resolves to, as its image links it. */
     links: Readonly<Record<Digest, Readonly<Record<string, Digest>>>>;
+    /** The directories of the engine's packages by name, which every importer resolves to. */
+    engine: Readonly<Record<string, string>>;
     /** The TypeScript configuration, absent for the package defaults. */
     configuration?: string;
     /** Cancel compilation and terminate its subprocesses. */

@@ -29,7 +29,13 @@ test("evaluate declarations alone", async () => {
     const dependencies = await workspacePackage.storeDependencies({});
     const evaluate = async () =>
         await compilers.use(directory, (compiler) =>
-            compiler.declarations({ directory, runtime: "bun", dependencies, links: {} }),
+            compiler.declarations({
+                directory,
+                runtime: "bun",
+                dependencies,
+                links: {},
+                engine: {},
+            }),
         );
     const before = await evaluate();
 
@@ -67,7 +73,7 @@ async function evaluateApp(app: string): Promise<readonly string[]> {
         await (await Workspace.open(directory, compilers)).package()
     ).storeDependencies({});
     const declarations = await compilers.use(directory, (compiler) =>
-        compiler.declarations({ directory, runtime: "bun", dependencies, links: {} }),
+        compiler.declarations({ directory, runtime: "bun", dependencies, links: {}, engine: {} }),
     );
 
     return declarations.map((declaration) => declaration.name);

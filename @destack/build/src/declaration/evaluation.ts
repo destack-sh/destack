@@ -597,7 +597,7 @@ async function entryOptions(
         project.directory,
         project.packageJson,
         project.tree,
-        project.environment.files,
+        project.resolver,
     );
     const transforms = transformPlugins(
         loaded.map((each) => each.extension),

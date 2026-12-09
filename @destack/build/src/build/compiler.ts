@@ -261,14 +261,14 @@ export class Compiler implements AsyncDisposable {
 
     /** Materialize a request's dependency builds in the store's trees, which the compiler reads. */
     async #install(
-        options: Pick<PackageBuildOptions, "dependencies" | "links">,
+        options: Pick<PackageBuildOptions, "dependencies" | "links" | "engine">,
     ): Promise<BuildTree> {
-        // key the tree by the dependency builds, their links and the workspace's installation
-        const { dependencies, links } = options;
+        // key the tree by the dependency builds, their links, the engine and the installation
+        const { dependencies, links, engine } = options;
         const { files, crypto } = this.store.environment;
         const manifests = Object.entries(dependencies).map(([name, each]) => [name, each.manifest]);
         const stamp = await BuildTree.stamp(this.workspace, files, crypto);
-        const key = await Digest.json({ manifests, links, stamp }, crypto);
+        const key = await Digest.json({ manifests, links, engine, stamp }, crypto);
 
         // reuse the last tree while its key holds and its roots stand, using its builds as installing does
         const last = this.#tree;
@@ -281,7 +281,13 @@ export class Compiler implements AsyncDisposable {
 
             return last.tree;
         }
-        const tree = await BuildTree.install(dependencies, links, this.workspace, this.store);
+        const tree = await BuildTree.install(
+            dependencies,
+            links,
+            engine,
+            this.workspace,
+            this.store,
+        );
         this.#tree = { key, tree };
 
         return tree;
@@ -642,7 +648,7 @@ export class Compiler implements AsyncDisposable {
 
     /** Evaluate a package's declarations from source in the isolated compiler. */
     declarations(
-        options: SourceOptions & Pick<PackageBuildOptions, "dependencies" | "links">,
+        options: SourceOptions & Pick<PackageBuildOptions, "dependencies" | "links" | "engine">,
         signal?: AbortSignal,
     ): Promise<readonly DeclarationDescription[]> {
         return this.#scope.span("destack.compiler.declarations", {}, () =>
@@ -664,7 +670,7 @@ export class Compiler implements AsyncDisposable {
 
     /** Index source with its build's declarations in the isolated compiler. */
     index(
-        options: SourceOptions & Pick<PackageBuildOptions, "dependencies" | "links">,
+        options: SourceOptions & Pick<PackageBuildOptions, "dependencies" | "links" | "engine">,
         declared: IndexedDeclarations,
         signal?: AbortSignal,
     ): Promise<graph.Module[]> {
@@ -688,8 +694,8 @@ export class Compiler implements AsyncDisposable {
 
     /** Read source options at the real directory, the Destack dependencies materialized. */
     async #sourced(
-        options: SourceOptions & Pick<PackageBuildOptions, "dependencies" | "links">,
-    ): Promise<SourceOptions & Pick<RequestedBuild, "tree">> {
+        options: SourceOptions & Pick<PackageBuildOptions, "dependencies" | "links" | "engine">,
+    ): Promise<SourceOptions & Pick<RequestedBuild, "tree" | "engine">> {
         // resolve the directory and materialize the dependencies' builds
         const { dependencies: _dependencies, links: _links, ...inspected } = options;
         const { files } = this.store.environment;

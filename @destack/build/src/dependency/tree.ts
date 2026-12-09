@@ -26,7 +26,7 @@ import { BuildError } from "../error/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 
 /** The key of the tree layout: a raise makes every realized tree stale. */
-export const TREE_CACHE_KEY = 5;
+export const TREE_CACHE_KEY = 6;
 
 /** How a workspace installed npm packages: for its members, and where it put each one. */
 interface WorkspaceInstall {
@@ -157,6 +157,7 @@ export class BuildTree {
     static async install(
         dependencies: Readonly<Record<string, DependencyRelease>>,
         links: Readonly<Record<Digest, Readonly<Record<string, Digest>>>>,
+        engine: Readonly<Record<string, string>>,
         directory: string,
         store: LocalBuildStore,
     ): Promise<BuildTree> {
@@ -188,6 +189,7 @@ export class BuildTree {
             () =>
                 BuildTree.materialize(store, builds, resolve, store.trees, scope, {
                     workspace,
+                    engine,
                 }),
         );
     }
@@ -202,13 +204,17 @@ export class BuildTree {
         options: {
             /** The workspace whose Bun store links its members' npm packages, else the entries. */
             readonly workspace?: string | undefined;
+            /** The directories of the engine's packages by name. */
+            readonly engine?: Readonly<Record<string, string>>;
         } = {},
     ): Promise<BuildTree> {
         // take the builds the tree places
         const { files, crypto } = store.environment;
         const { workspace } = options;
         const installation =
-            workspace === undefined ? undefined : await BuildTree.#installation(workspace, files);
+            workspace === undefined
+                ? undefined
+                : await BuildTree.#installation(workspace, options.engine ?? {}, files);
         const placed = new Map(
             builds
                 .filter((entry) => scope.kind === "compile" || scope.closure.has(entry.manifest))
@@ -568,7 +574,11 @@ export class BuildTree {
     }
 
     /** Read how a workspace installs npm packages: by its members' links, else in its Bun store. */
-    static async #installation(workspace: string, files: FileSystem): Promise<WorkspaceInstall> {
+    static async #installation(
+        workspace: string,
+        engine: Readonly<Record<string, string>>,
+        files: FileSystem,
+    ): Promise<WorkspaceInstall> {
         // read the members of the workspace the lockfile belongs to, none outside a lockfile
         const located = await BuildTree.#workspace(workspace, files);
         const lockfile = await BunLockfile.read(located, files);
@@ -581,10 +591,8 @@ export class BuildTree {
                 member.name === undefined ? [] : [[member.name, join(located, path)] as const],
             ),
         );
-        for (const [name, source] of await BuildTree.#linkedSources(located, files)) {
-            if (!sources.has(name)) {
-                sources.set(name, source);
-            }
+        for (const [name, source] of Object.entries(engine)) {
+            sources.set(name, source);
         }
 
         // find a package as its owner's source installs it, else as the store has the release
@@ -594,28 +602,6 @@ export class BuildTree {
                 (await BuildTree.#linked(sources.get(owner), name, files)) ??
                 BuildTree.#installedIf(installed, entries, release, isRequired),
         };
-    }
-
-    /** Find the Destack packages a directory links from source, and theirs, by name. */
-    static async #linkedSources(
-        directory: string,
-        files: FileSystem,
-        found: Map<string, string> = new Map(),
-    ): Promise<Map<string, string>> {
-        // take each link resolving outside node_modules to a Destack package, then its own links
-        for (const link of await BuildTree.#linkedPackages(join(directory, NODE_MODULES), files)) {
-            const source = await files.realPath(link);
-            const isSource =
-                !source.split(sep).includes(NODE_MODULES) &&
-                (await files.exists(join(source, DEFINITION_FILE)));
-            const name = relative(join(directory, NODE_MODULES), link);
-            if (isSource && !found.has(name)) {
-                found.set(name, source);
-                await BuildTree.#linkedSources(source, files, found);
-            }
-        }
-
-        return found;
     }
 
     /** Move a staged directory into place, leaving the one a concurrent writer moved in first. */
@@ -940,6 +926,15 @@ export class BuildTree {
                 for (const condition of BuildTree.#conditions(output.runtime)) {
                     conditions[condition] = `./${module.path}`;
                 }
+            }
+        }
+
+        // resolve an export that is one file on every runtime, such as a stylesheet, under any condition
+        for (const conditions of Object.values(exports)) {
+            const targets = new Set(Object.values(conditions));
+            const [target] = targets;
+            if (targets.size === 1 && target !== undefined) {
+                conditions["default"] = target;
             }
         }
 

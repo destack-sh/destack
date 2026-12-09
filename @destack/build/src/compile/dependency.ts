@@ -15,11 +15,12 @@ import {
     PackageJson,
 } from "@destack/package";
 import { type Runtime } from "@destack/package/runtime";
+import type { PackageLocation, Resolver } from "@destack/package/resolver";
 import { modulePackage, relativePath } from "../source/dependency.ts";
 import { isBuiltin } from "node:module";
 import { type ModuleInfo, type OutputBundle, type OutputChunk, RUNTIME_MODULE_ID } from "rolldown";
 import { type ESTree, Visitor } from "rolldown/utils";
-import { found, Ordinal, type Version } from "@destack/schema";
+import { found, Ordinal } from "@destack/schema";
 import { Catalog } from "@destack/locale";
 import { compileCatalogs } from "../build/catalog.ts";
 
@@ -59,51 +60,8 @@ interface DescribedImport {
     readonly dynamic: boolean;
 }
 
-/** A package containing modules, with the name and version its package.json declares. */
-type PackageLocation = Awaited<ReturnType<typeof modulePackage>>;
-
 /** The source package snapshot a build stores of an unpublished dependency. */
 type SourceSnapshot = Extract<DependencyResolution, { kind: "source" }>;
-
-/** Package manifests reused by dependency resolution and output inspection. */
-class DependencyResolver {
-    /** The versions the build releases its source packages at, by package name. */
-    readonly #versions: Readonly<Record<string, Version>>;
-    /** Package owners indexed by source directory. */
-    readonly #packages = new Map<string, Promise<PackageLocation>>();
-    /** Destack declarations indexed by package directory. */
-    readonly #definitions = new Map<string, Promise<PackageDefinition | undefined>>();
-    /** The files the manifests are read from. */
-    readonly files: FileSystem;
-
-    /** Read packages at the versions a build releases. */
-    constructor(versions: Readonly<Record<string, Version>>, files: FileSystem) {
-        this.#versions = versions;
-        this.files = files;
-    }
-
-    /** Locate the manifest that contains a resolved module. */
-    package(directory: string): Promise<PackageLocation> {
-        let result = this.#packages.get(directory);
-        if (!result) {
-            result = modulePackage(directory, this.#versions, this.files);
-            this.#packages.set(directory, result);
-        }
-
-        return result;
-    }
-
-    /** Read the optional Destack declaration once per compilation. */
-    definition(directory: string): Promise<PackageDefinition | undefined> {
-        let result = this.#definitions.get(directory);
-        if (!result) {
-            result = readPackageDefinition(directory, this.files);
-            this.#definitions.set(directory, result);
-        }
-
-        return result;
-    }
-}
 
 /** The packages, sources and assets one compilation reads, recorded into its description. */
 class DependencyRecorder {
@@ -120,7 +78,7 @@ class DependencyRecorder {
     /** The compiled build files, with the catalogs of unpublished dependencies. */
     readonly files: Map<string, Uint8Array<ArrayBuffer>>;
     /** The package manifests read so far. */
-    readonly resolver: DependencyResolver;
+    readonly resolver: Resolver;
     /** The directory of each unpublished source dependency, by release. */
     readonly #directories = new Map<string, string>();
 
@@ -135,7 +93,7 @@ class DependencyRecorder {
     ) {
         // store the compiled package, the releases and what the compilation fills
         this.project = project;
-        this.resolver = new DependencyResolver(project.versions, project.environment.files);
+        this.resolver = project.resolver;
         this.resolutions = resolutions;
         this.description = description;
         this.locations = locations;
@@ -162,7 +120,7 @@ class DependencyRecorder {
         }
 
         // index physical asset paths used without import queries by Vite's manifest
-        const source = await this.resolver.package(dirname(path));
+        const source = await modulePackage(dirname(path), this.resolver);
         const local = relativePath(source.directory, path);
         const query = id.slice(path.length);
         const isProject = source.directory === this.project.directory;
@@ -208,8 +166,8 @@ class DependencyRecorder {
             return false;
         }
         const [owner, target] = await Promise.all([
-            this.resolver.package(dirname(from)),
-            this.resolver.package(dirname(to)),
+            modulePackage(dirname(from), this.resolver),
+            modulePackage(dirname(to), this.resolver),
         ]);
 
         return owner.directory === target.directory && owner.directory !== this.project.directory;
@@ -287,7 +245,7 @@ class DependencyRecorder {
         }
 
         // attribute assets read by CSS plugins without creating JavaScript modules
-        const owner = await this.resolver.package(dirname(absolute));
+        const owner = await modulePackage(dirname(absolute), this.resolver);
         const path = relativePath(owner.directory, absolute);
         const key = `${owner.name}@${owner.version}`;
         const isExternal = owner.directory !== this.project.directory;
@@ -302,7 +260,7 @@ class DependencyRecorder {
         const isDestack =
             isExternal &&
             (this.resolutions[key] !== undefined ||
-                (await readPackageDefinition(owner.directory, this.resolver.files)) !== undefined);
+                (await this.resolver.definition(owner.directory)) !== undefined);
         if (isDestack && !this.description.packages[key]) {
             this.description.packages[key] = this.#release(owner, key, "asset");
         }
@@ -560,30 +518,13 @@ export function dependencyPlugin(
     };
 }
 
-/** Read a package's Destack declaration when it provides one. */
-async function readPackageDefinition(
-    directory: string,
-    files: FileSystem,
-): Promise<PackageDefinition | undefined> {
-    try {
-        const path = join(directory, "destack.json");
-
-        return PackageDefinition.read(await files.readTextFile(path), path);
-    } catch (error) {
-        if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-            return undefined;
-        }
-        throw error;
-    }
-}
-
 /** Resolve installed dependencies under the same rules for builds and previews. */
 export function resolutionPlugin(
     source: Project,
     dependencies: Readonly<Record<string, DependencyRelease>>,
     runtime?: Runtime,
     runtimes = new Map<string, Runtime[]>(),
-    resolver = new DependencyResolver(source.versions, source.environment.files),
+    resolver: Resolver = source.resolver,
 ): Plugin {
     return {
         name: "destack-resolution",
@@ -597,8 +538,14 @@ export function resolutionPlugin(
                 }
                 const name = DependencyName.of(specifier);
 
+                // resolve an authored or generated import of a placed dependency from its build in the tree
+                const placed = source.tree.directories[name];
+                const isOwn = isAuthored(source, importer) || !isAbsolute(modulePath(importer));
+                const from =
+                    placed !== undefined && isOwn ? join(placed, "package.json") : importer;
+
                 // let Vite apply package exports and the selected environment conditions
-                const resolved = await this.resolve(specifier, importer, { skipSelf: true });
+                const resolved = await this.resolve(specifier, from, { skipSelf: true });
                 if (resolved === null || resolved.external === true || !isAbsolute(resolved.id)) {
                     return resolved;
                 }
@@ -608,9 +555,16 @@ export function resolutionPlugin(
 
                 // reject installed Destack releases that differ from the host's selected builds
                 const path = modulePath(resolved.id);
-                const owner = await resolver.package(dirname(path));
+                const owner = await modulePackage(dirname(path), resolver);
                 const declared = await resolver.definition(owner.directory);
-                requireSelected(source, dependencies, owner, declared !== undefined, path);
+                requireSelected(
+                    source,
+                    dependencies,
+                    owner,
+                    declared !== undefined,
+                    path,
+                    importer,
+                );
 
                 // require authored imports in the manifest, a module the compiler shares among the peers
                 const isShared = source.program.shares(specifier) && declared?.role !== "builtin";
@@ -619,7 +573,7 @@ export function resolutionPlugin(
                 // read the importing package, the package built for a generated module
                 const importerPath = modulePath(importer);
                 const importing = isAbsolute(importerPath)
-                    ? await resolver.package(dirname(importerPath))
+                    ? await modulePackage(dirname(importerPath), resolver)
                     : { name: source.packageJson.package.name, directory: source.directory };
                 const importingDeclared = await resolver.definition(importing.directory);
 
@@ -670,14 +624,8 @@ function requireRuntime(
 /** Require an authored import to be the package itself or a declared dependency. */
 function requireDeclared(source: Project, importer: string, name: string, isShared: boolean): void {
     // leave imports of dependency modules to the dependencies' manifests
-    const local = relativePath(source.directory, importer);
-    const isAuthored =
-        isAbsolute(importer) &&
-        !local.startsWith("../") &&
-        !isAbsolute(local) &&
-        !local.split("/").includes("node_modules");
     const packageJson = source.packageJson;
-    if (!isAuthored || name === packageJson.package.name) {
+    if (!isAuthored(source, importer) || name === packageJson.package.name) {
         return;
     }
 
@@ -701,6 +649,18 @@ function requireDeclared(source: Project, importer: string, name: string, isShar
     }
 }
 
+/** Report whether the package itself authored a module, outside its dependencies. */
+function isAuthored(source: Project, importer: string): boolean {
+    const local = relativePath(source.directory, importer);
+
+    return (
+        isAbsolute(importer) &&
+        !local.startsWith("../") &&
+        !isAbsolute(local) &&
+        !local.split("/").includes("node_modules")
+    );
+}
+
 /** Require an installed Destack dependency to be the build the host selected. */
 function requireSelected(
     source: Project,
@@ -708,6 +668,7 @@ function requireSelected(
     owner: PackageLocation,
     isDestack: boolean,
     path: string,
+    importer: string,
 ): void {
     // accept the package's modules
     if (owner.directory === source.directory) {
@@ -721,7 +682,7 @@ function requireSelected(
         if (selected.package.name !== owner.name || selected.package.version !== owner.version) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `dependency resolution of '${owner.name}' is invalid: resolved '${key}', but the installation selected '${selected.package.name}@${selected.package.version}'`,
+                `dependency resolution of '${owner.name}' from '${importer}' is invalid: resolved '${key}', but the installation selected '${selected.package.name}@${selected.package.version}'`,
             );
         }
     }

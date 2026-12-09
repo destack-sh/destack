@@ -13,18 +13,14 @@ export async function main(): Promise<void> {
     // load the environments of the machine Bun runs on
     const { BunEnvironment } = await import("@destack/environment/bun");
 
-    // load the compiler's own program, package locator, definition and source version
-    const [
-        { Program, SourceVersion },
-        { PackageLocator },
-        { DependencyName, PackageDefinition },
-        own,
-    ] = await Promise.all([
-        import("@destack/package/bun"),
-        import("@destack/package/locator"),
-        import("@destack/package"),
-        import("../destack.json", { with: { type: "json" } }),
-    ]);
+    // load the compiler's own program, resolver, definition and source version
+    const [{ Program, SourceVersion }, { Resolver }, { DependencyName, PackageDefinition }, own] =
+        await Promise.all([
+            import("@destack/package/bun"),
+            import("@destack/package/resolver"),
+            import("@destack/package"),
+            import("../destack.json", { with: { type: "json" } }),
+        ]);
 
     // read the modules the compiler shares with the code it loads, at the source version its host gives
     const { files, process: host } = BunEnvironment.system;
@@ -34,7 +30,7 @@ export async function main(): Promise<void> {
         BunEnvironment.system,
     );
     const program = await Program.current(
-        async () => new PackageLocator(files, source).shared(import.meta.dirname),
+        async () => await Program.shared(import.meta.dirname, new Resolver(files, { source })),
         host.loader,
     );
 

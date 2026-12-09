@@ -60,7 +60,6 @@ test("resolve scopes from the registry", async () => {
     const dependencies = {
         "@ada/widgets": "1.0.0",
         "@ben/charts": "1.0.0",
-        "@destack/view": "1.0.0",
     };
     await files.writeTextFile(
         join(root, "package.json"),
@@ -77,8 +76,8 @@ test("resolve scopes from the registry", async () => {
         }),
     );
 
-    // install it unfrozen with the machine's registry of the builtins' scope
-    const registry = { url: `${server.url.origin}/.npm/`, scopes: ["@destack"] };
+    // install it unfrozen with the machine's registry
+    const registry = { url: `${server.url.origin}/.npm/` };
     const signal = new AbortController().signal;
     await refusal(Workspace.install(root, environment, { isFrozen: false, signal, registry }));
 
@@ -87,7 +86,7 @@ test("resolve scopes from the registry", async () => {
         asked: [...new Set(asked)].toSorted(),
         bunfig: await files.exists(join(root, "bunfig.toml")),
     }).toEqual({
-        asked: ["/.npm/@ada/widgets", "/.npm/@ben/charts", "/.npm/@destack/view"],
+        asked: ["/.npm/@ada/widgets", "/.npm/@ben/charts"],
         bunfig: false,
     });
 });
@@ -131,8 +130,8 @@ test("install a workspace by its lock, linking its own members", async () => {
 
     const locked = await files.readTextFile(join(root, "bun.lock"));
 
-    // install it with the machine's registry of the builtins' scope
-    const registry = { url: `${server.url.origin}/.npm/`, scopes: ["@destack"] };
+    // install it with the machine's registry
+    const registry = { url: `${server.url.origin}/.npm/` };
     const signal = new AbortController().signal;
     await Workspace.install(join(root, "view"), environment, { isFrozen: false, signal, registry });
 
@@ -153,9 +152,9 @@ const InstalledPackage = schema.looseObject({
 
 /** The releases each fake registry serves, by package: three universes' and npm's. */
 const REGISTRIES: Record<string, Record<string, readonly string[]>> = {
-    "universe-a": { "@destack/view": ["1.0.0", "1.1.0"] },
-    "universe-b": { "@destack/view": ["2.0.0"] },
-    "universe-c": { "@destack/view": ["2.0.0"] },
+    "universe-a": { "@ben/charts": ["1.0.0", "1.1.0"] },
+    "universe-b": { "@ben/charts": ["2.0.0"] },
+    "universe-c": { "@ben/charts": ["2.0.0"] },
     npm: { pinned: ["1.0.0", "1.1.0"] },
 };
 
@@ -184,7 +183,7 @@ async function pack(
     return { bytes, integrity: `sha512-${digest.toBase64()}` };
 }
 
-test("resolve Destack scopes in the universe", async () => {
+test("resolve declared scopes in the universe", async () => {
     // serve two universes' npm addresses, each with its own Destack releases, and npm's at `/npm/`
     await using simulation = testSimulation();
     const retired = new Set<string>();
@@ -272,20 +271,20 @@ test("resolve Destack scopes in the universe", async () => {
             id: "package-01996ab0-0000-7000-8000-000000000001",
             role: "app",
             language: "typescript",
+            scopes: ["@ben"],
         }),
     );
     await files.writeTextFile(
         join(root, "package.json"),
         JSON.stringify({
             name: "@ada/notes",
-            dependencies: { "@destack/view": "latest", pinned: "^1.0.0" },
+            dependencies: { "@ben/charts": "latest", pinned: "^1.0.0" },
         }),
     );
     await files.writeTextFile(join(root, ".npmrc"), `registry=${server.url.origin}/npm/\n`);
     const signal = new AbortController().signal;
     const registry = (universe: string) => ({
         url: `${server.url.origin}/.npm/${universe}/`,
-        scopes: ["@destack"],
     });
     await Workspace.install(root, environment, {
         isFrozen: false,
@@ -309,7 +308,7 @@ test("resolve Destack scopes in the universe", async () => {
         registry: registry("universe-a"),
     });
     const first = {
-        view: await version("@destack/view"),
+        charts: await version("@ben/charts"),
         pinned: await version("pinned"),
         isLockUnchanged: (await files.readTextFile(join(root, "bun.lock"))) === locked,
     };
@@ -324,10 +323,10 @@ test("resolve Destack scopes in the universe", async () => {
     });
     const lockfile = present(await BunLockfile.read(root, files), "the lockfile");
     const second = {
-        view: await version("@destack/view"),
+        charts: await version("@ben/charts"),
         pinned: await version("pinned"),
         locked: {
-            view: lockfile.packages["@destack/view"]?.[1],
+            charts: lockfile.packages["@ben/charts"]?.[1],
             pinned: lockfile.packages["pinned"]?.[1],
         },
     };
@@ -346,24 +345,24 @@ test("resolve Destack scopes in the universe", async () => {
         first,
         second,
         third: {
-            view: await version("@destack/view"),
-            registry: (await installed("@destack/view")).registry,
-            locked: relocked.packages["@destack/view"]?.[1],
+            charts: await version("@ben/charts"),
+            registry: (await installed("@ben/charts")).registry,
+            locked: relocked.packages["@ben/charts"]?.[1],
         },
     }).toEqual({
-        first: { view: "1.1.0", pinned: "1.0.0", isLockUnchanged: true },
+        first: { charts: "1.1.0", pinned: "1.0.0", isLockUnchanged: true },
         second: {
-            view: "2.0.0",
+            charts: "2.0.0",
             pinned: "1.0.0",
             locked: {
-                view: `${server.url.origin}/.npm/universe-b/@destack/view/-/view-2.0.0.tgz`,
+                charts: `${server.url.origin}/.npm/universe-b/@ben/charts/-/charts-2.0.0.tgz`,
                 pinned: `${server.url.origin}/npm/pinned/-/pinned-1.0.0.tgz`,
             },
         },
         third: {
-            view: "2.0.0",
+            charts: "2.0.0",
             registry: "universe-c",
-            locked: `${server.url.origin}/.npm/universe-c/@destack/view/-/view-2.0.0.tgz`,
+            locked: `${server.url.origin}/.npm/universe-c/@ben/charts/-/charts-2.0.0.tgz`,
         },
     });
 
@@ -372,7 +371,7 @@ test("resolve Destack scopes in the universe", async () => {
         join(root, "package.json"),
         JSON.stringify({
             name: "@ada/notes",
-            dependencies: { "@destack/view": "latest", pinned: "^1.0.0", unlocked: "1.0.0" },
+            dependencies: { "@ben/charts": "latest", pinned: "^1.0.0", unlocked: "1.0.0" },
         }),
     );
     expect(

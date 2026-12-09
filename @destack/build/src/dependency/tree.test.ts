@@ -175,8 +175,8 @@ test("place running trees", async () => {
         exported: "lists",
         isTyped: false,
         roots: [
-            `${lists.manifest}.v5.bun`,
-            `${npmPackage.manifest}+${await Digest.json([`${npmPackage.manifest} lists ${lists.manifest}`], environment.crypto)}.v5.bun`,
+            `${lists.manifest}.v6.bun`,
+            `${npmPackage.manifest}+${await Digest.json([`${npmPackage.manifest} lists ${lists.manifest}`], environment.crypto)}.v6.bun`,
         ].toSorted(),
     });
 });

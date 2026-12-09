@@ -8,8 +8,8 @@ import {
     PackageDefinition,
     PackageExport,
 } from "@destack/package";
-import { schema, type Version } from "@destack/schema";
-import { PackageLocator } from "@destack/package/locator";
+import { schema } from "@destack/schema";
+import type { PackageLocation, Resolver } from "@destack/package/resolver";
 import { BuildError } from "../error/index.ts";
 import { modulePackage } from "../source/dependency.ts";
 import type { FunctionExport, Inspector } from "./declaration.ts";
@@ -18,9 +18,6 @@ import type { FunctionExport, Inspector } from "./declaration.ts";
 const ExportsManifest = schema.looseObject({
     exports: schema.record(schema.string(), PackageExport).exactOptional(),
 });
-
-/** A package containing modules, with the name and version its package.json declares. */
-export type PackageLocation = Awaited<ReturnType<typeof modulePackage>>;
 
 /** A kind a constructor describes each declaration as, with the functions inspecting it. */
 export interface ConstructorKind {
@@ -46,25 +43,18 @@ export interface InspectedConstructor {
 export class ConstructorCatalog {
     /** The build's own cache of the packages outside its stored roots. */
     readonly #own = new PackageCache();
-    /** The packages and declared constructors the inspection finds. */
-    readonly #packages: PackageLocator;
-    /** The versions the build releases its source packages at, by package name. */
-    readonly #versions: Readonly<Record<string, Version>>;
+    /** The resolver finding the packages at the versions the build releases them at. */
+    readonly #resolver: Resolver;
     /** The files the packages are read from. */
     readonly files: FileSystem;
     /** The cache shared with other builds, for the stored roots of the build's tree. */
     readonly #stored: PackageCache;
 
-    /** Inspect the constructors of a build's packages, the sources at the versions it releases. */
-    constructor(
-        versions: Readonly<Record<string, Version>>,
-        files: FileSystem,
-        stored: PackageCache,
-    ) {
-        // read the packages at the versions, keeping the stored roots' cache for other builds
-        this.#versions = versions;
-        this.files = files;
-        this.#packages = new PackageLocator(files, import.meta.destack.package.version, versions);
+    /** Inspect the constructors of a build's packages, as its resolver finds them. */
+    constructor(resolver: Resolver, stored: PackageCache) {
+        // read the packages through the resolver, keeping the stored roots' cache for other builds
+        this.files = resolver.files;
+        this.#resolver = resolver;
         this.#stored = stored;
     }
 
@@ -72,9 +62,7 @@ export class ConstructorCatalog {
     locate(directory: string): Promise<PackageLocation> {
         const { locations } = this.#cacheOf(directory);
 
-        return cached(locations, directory, () =>
-            modulePackage(directory, this.#versions, this.files),
-        );
+        return cached(locations, directory, () => modulePackage(directory, this.#resolver));
     }
 
     /** Read a package's identity, with the stable id of its destack.json if declared. */
@@ -104,6 +92,13 @@ export class ConstructorCatalog {
         return cached(constructors, location.directory, () => this.#readInspected(location));
     }
 
+    /** Read the definition of a package resolved by name from a directory, absent without one. */
+    async #definition(name: string, from: string): Promise<PackageDefinition | undefined> {
+        const directory = await this.#resolver.directory(name, from);
+
+        return directory === undefined ? undefined : await this.#resolver.definition(directory);
+    }
+
     /** Return a directory's cache: the stored packages' below a root, else the build's own. */
     #cacheOf(directory: string): PackageCache {
         return this.#stored.isStored(directory) ? this.#stored : this.#own;
@@ -113,7 +108,7 @@ export class ConstructorCatalog {
     async #readInspected(location: PackageLocation): Promise<Map<string, InspectedConstructor>> {
         // skip packages without described constructors before reading their manifests
         const declared = Object.entries(
-            await this.#packages.constructors(location.name, location.directory),
+            (await this.#definition(location.name, location.directory))?.declarations ?? {},
         );
         const inspected = new Map<string, InspectedConstructor>();
         if (declared.length === 0) {
@@ -198,15 +193,15 @@ export class ConstructorCatalog {
         entry: DeclarationKindDefinition;
     }> {
         // require a dependency whose constructors describe the kind as theirs
-        const directory = await this.#packages.directory(name, location.directory);
-        const constructed = Object.values(
-            await this.#packages.constructors(name, location.directory),
-        )
+        const directory = await this.#resolver.directory(name, location.directory);
+        const definition =
+            directory === undefined ? undefined : await this.#resolver.definition(directory);
+        const constructed = Object.values(definition?.declarations ?? {})
             .flatMap((constructor) => constructor.describes)
             .filter(
                 (candidate): candidate is DeclarationKindDefinition => !("package" in candidate),
             );
-        const defined = await this.#packages.kinds(name, location.directory);
+        const defined = definition?.kinds ?? [];
         const entry = [...constructed, ...defined].find((candidate) => candidate.kind === kind);
         if (directory === undefined || entry === undefined) {
             throw BuildError.of(

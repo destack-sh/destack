@@ -2,17 +2,38 @@ import { dirname, join, resolve, isAbsolute, sep } from "node:path";
 import type { Program } from "@destack/package/bun";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import { runtimeConditions } from "@destack/package/build";
-import { ReleasedPackage } from "./dependency.ts";
 import { PackageError } from "@destack/package/error";
-import { PackageDefinition, PackageJson, type PackageExport, TEST_EXPORT } from "@destack/package";
-import { type JsonObject, type JsonValue, schema, type Version } from "@destack/schema";
+import {
+    DependencyName,
+    PackageDefinition,
+    PackageJson,
+    type PackageExport,
+    TEST_EXPORT,
+} from "@destack/package";
+import { type JsonObject, type JsonValue, present, schema, type Version } from "@destack/schema";
 import { PackagePath } from "@destack/package/file";
 import { type Runtime } from "@destack/package/runtime";
-import { PackageLocator } from "@destack/package/locator";
+import { Resolver } from "@destack/package/resolver";
 import { BuildTree } from "../dependency/tree.ts";
+import { BuildError } from "../error/index.ts";
+import { type ESTree, parseSync, Visitor } from "rolldown/utils";
 
 /** The directories of a package that hold its modules and tests. */
 const MODULE_DIRECTORIES = ["src", "test", "tests"];
+
+/** The directories of a package without sources of its own: its installs and outputs. */
+const LEFT_DIRECTORIES = new Set(["node_modules", "output"]);
+
+/** The package.json fields that list dependencies, as npm reads them. */
+const DEPENDENCY_FIELDS = [
+    "dependencies",
+    "devDependencies",
+    "peerDependencies",
+    "optionalDependencies",
+];
+
+/** The dependencies a package.json field lists, by name. */
+const Listed = schema.record(schema.string(), schema.string()).default({});
 
 /** The module extensions a package's own sources use. */
 const SOURCE_EXTENSION = /\.(?:[cm]?ts|tsx)$/u;
@@ -42,6 +63,8 @@ export interface Project {
     entries: readonly string[];
     /** The builds of the package's Destack dependencies, materialized for it. */
     tree: BuildTree;
+    /** The resolver finding the tree's builds, else installs. */
+    resolver: Resolver;
     /** The files the build reads and the processes its transforms run. */
     environment: Environment<"files" | "process">;
     /** The compiling program, which shares its toolchain with the code the build loads. */
@@ -73,6 +96,8 @@ export const Project = {
             versions?: Readonly<Record<string, Version>>;
             /** The materialized directory of each Destack dependency's build, by package name. */
             tree: Readonly<Record<string, string>>;
+            /** The directories of the engine's packages by name. */
+            engine: Readonly<Record<string, string>>;
             /** Whether the entries render pages at build, on any runtime. */
             isPrerender?: boolean;
         },
@@ -88,6 +113,7 @@ export const Project = {
             options.versions ?? {},
             files,
             options.isPrerender ?? false,
+            new Set(Object.keys(options.engine)),
         );
         const authored = resolve(definition.directory, options.configuration ?? "tsconfig.json");
 
@@ -119,6 +145,11 @@ export const Project = {
             configuration: hasConfiguration ? await files.realPath(authored) : undefined,
             entries,
             tree,
+            resolver: new Resolver(files, {
+                source: import.meta.destack.package.version,
+                packages: new Map(Object.entries(options.tree)),
+                versions: options.versions ?? {},
+            }),
             environment,
             program,
         };
@@ -167,10 +198,13 @@ async function readPackageSource(
     versions: Readonly<Record<string, Version>>,
     files: FileSystem,
     isPrerender: boolean,
-): Promise<Omit<Project, "configuration" | "entries" | "tree" | "environment" | "program">> {
+    engine: ReadonlySet<string>,
+): Promise<
+    Omit<Project, "configuration" | "entries" | "tree" | "resolver" | "environment" | "program">
+> {
     // read the package.json and destack.json
     directory = await files.realPath(directory);
-    const packageJson = await readPackageJson(directory, files, versions);
+    const packageJson = await readPackageJson(directory, files, versions, engine);
     const definition = packageJson.definition;
 
     // refuse the exports its role forbids
@@ -303,6 +337,7 @@ export async function readPackageJson(
     directory: string,
     files: FileSystem,
     versions: Readonly<Record<string, Version>> = {},
+    engine: ReadonlySet<string> = new Set(),
 ): Promise<PackageJson> {
     // read package.json and destack.json
     const metadata = schema
@@ -310,21 +345,23 @@ export async function readPackageJson(
         .parse(JSON.parse(await files.readTextFile(resolve(directory, "package.json"))));
     const path = resolve(directory, "destack.json");
     const configuration = PackageDefinition.read(await files.readTextFile(path), path);
+
+    // read the version the package resolves at
+    const resolver = new Resolver(files, { source: import.meta.destack.package.version, versions });
+    const scope = present(await resolver.package(directory), `the package at '${directory}'`);
     const packageJson = PackageJson.parse({
         package: {
             id: configuration.id,
             name: metadata["name"],
-            version: PackageLocator.release(
-                directory,
-                ReleasedPackage.parse(metadata),
-                versions,
-                import.meta.destack.package.version,
-            ),
+            version: scope.version,
         },
         definition: configuration,
         ...(metadata["exports"] === undefined ? {} : { exports: metadata["exports"] }),
         bin: field(metadata, "bin"),
-        dependencies: field(metadata, "dependencies"),
+        dependencies: {
+            ...Listed.parse(metadata["dependencies"]),
+            ...(await engineImports(directory, metadata, engine, files)),
+        },
         peerDependencies: field(metadata, "peerDependencies"),
         peerDependenciesMeta: field(metadata, "peerDependenciesMeta"),
         optionalDependencies: field(metadata, "optionalDependencies"),
@@ -366,6 +403,93 @@ export async function readPackageJson(
     }
 
     return packageJson;
+}
+
+/** Read the engine's packages an app on the Destack engine imports, at the engine's range. */
+async function engineImports(
+    directory: string,
+    metadata: JsonObject,
+    engine: ReadonlySet<string>,
+    files: FileSystem,
+): Promise<Record<string, string>> {
+    // take none for a package off the engine
+    const engines = schema
+        .looseObject({ destack: schema.string().exactOptional() })
+        .default({})
+        .parse(metadata["engines"]);
+    const range = engines.destack;
+    if (range === undefined || engine.size === 0) {
+        return {};
+    }
+
+    // refuse an engine package listed as a dependency, as the engine provides it
+    const listed = DEPENDENCY_FIELDS.flatMap((each) => Object.keys(Listed.parse(metadata[each])));
+    for (const name of listed) {
+        if (engine.has(name)) {
+            throw PackageError.of(
+                "DEPENDENCY_INVALID",
+                `'${join(directory, "package.json")}' is invalid: lists engine package '${name}', which the engine provides`,
+            );
+        }
+    }
+
+    // take each engine package its own sources import, as Go reads a package's imports
+    const imported: Record<string, string> = {};
+    for (const path of await sourceFiles(directory, files)) {
+        for (const specifier of moduleImports(path, await files.readTextFile(path))) {
+            const name = DependencyName.of(specifier);
+            if (engine.has(name)) {
+                imported[name] = range;
+            }
+        }
+    }
+
+    return imported;
+}
+
+/** Parse the bare specifiers a module imports or re-exports, statically or dynamically. */
+function moduleImports(path: string, code: string): string[] {
+    // read the module's declarations, refusing one that does not parse
+    const parsed = parseSync(path, code);
+    if (parsed.errors.length > 0) {
+        throw BuildError.of("INVARIANT_BROKEN", `source '${path}' does not parse`);
+    }
+
+    // take each declaration's and literal dynamic import's source
+    const specifiers: string[] = [];
+    const take = (source: ESTree.Expression | ESTree.StringLiteral | null | undefined) => {
+        const isText = source?.type === "Literal" && typeof source.value === "string";
+        if (isText && DependencyName.isBare(source.value)) {
+            specifiers.push(source.value);
+        }
+    };
+    new Visitor({
+        ImportDeclaration: (node) => take(node.source),
+        ExportNamedDeclaration: (node) => take(node.source),
+        ExportAllDeclaration: (node) => take(node.source),
+        ImportExpression: (node) => take(node.source),
+    }).visit(parsed.program);
+
+    return specifiers;
+}
+
+/** List a package's own source files, leaving installs, outputs and hidden directories. */
+async function sourceFiles(directory: string, files: FileSystem): Promise<string[]> {
+    const found: string[] = [];
+    for (const entry of await files.readDirectory(directory)) {
+        const path = join(directory, entry.name);
+        // walk a directory of the package's own
+        const isOwn = !entry.name.startsWith(".") && !LEFT_DIRECTORIES.has(entry.name);
+        if (entry.kind === "directory" && isOwn) {
+            found.push(...(await sourceFiles(path, files)));
+        }
+        // take a module
+        else if (entry.kind === "file" && isModule(entry.name)) {
+            found.push(path);
+        }
+    }
+
+    return found;
 }
 
 /** Read a package.json field, an empty object when absent. */

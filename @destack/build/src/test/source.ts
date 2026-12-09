@@ -79,11 +79,11 @@ export class PackageCopy implements AsyncDisposable {
 
     /** Build the copy on its dependencies' builds with its warm compiler. */
     async build(
-        request: Omit<PackageBuildOptions, "directory" | "dependencies" | "links">,
+        request: Omit<PackageBuildOptions, "directory" | "dependencies" | "links" | "engine">,
     ): Promise<BuildReader> {
         // build the copy on its dependencies with the warm compiler
         const { source, dependencies } = this;
-        const options = { ...request, directory: source, dependencies, links: {} };
+        const options = { ...request, directory: source, dependencies, links: {}, engine: {} };
         const built = await this.#compilers.use(source, (compiler) => compiler.build(options));
 
         return built.build;

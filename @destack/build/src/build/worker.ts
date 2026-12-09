@@ -32,7 +32,7 @@ import type {
 } from "@destack/package/build";
 import { type SourceMapReference } from "@destack/package/source";
 import { BuildListCache, BuildReader, MANIFEST_PATH } from "@destack/package/manifest";
-import { PackageLocator } from "@destack/package/locator";
+import { Resolver } from "@destack/package/resolver";
 import type { Toolchain } from "@destack/check/toolchain";
 import {
     ConstructorCatalog,
@@ -168,7 +168,7 @@ export class CompilerWorker {
     /** The last build's module transformer, with the inputs every stamp depends on. */
     #transformed: { readonly inputs: string; readonly transformer: ModuleTransformer } | undefined;
     /** The Destack packages the build tool's dependencies resolve to. */
-    readonly #packages: PackageLocator;
+    readonly #resolver: Resolver;
     /** The modules the compiler shares with the code it loads. */
     readonly #program: Program;
     /** The modules outlines read, kept across builds while each file's digest holds. */
@@ -199,12 +199,23 @@ export class CompilerWorker {
         toolchain: Toolchain,
         environment: Environment<"files" | "process" | "host">,
     ) {
-        // keep the environment, the program and the toolchain, then open the package locator
+        // keep the environment, the program and the toolchain, then open the resolver
         this.environment = environment;
         this.#program = program;
         this.toolchain = toolchain;
-        this.#packages = new PackageLocator(environment.files, import.meta.destack.package.version);
+        this.#resolver = new Resolver(environment.files, {
+            source: import.meta.destack.package.version,
+        });
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+    }
+
+    /** Open a resolver finding the tree's builds, else installs. */
+    #treeResolver(options: Pick<RequestedBuild, "tree" | "versions">): Resolver {
+        return new Resolver(this.environment.files, {
+            source: import.meta.destack.package.version,
+            packages: new Map(Object.entries(options.tree)),
+            versions: options.versions ?? {},
+        });
     }
 
     /** Answer the host's requests on stdin with one retained compiler of a toolchain. */
@@ -276,7 +287,7 @@ export class CompilerWorker {
 
     /** Index a package from its syntax and its build's declarations: each module's graph file. */
     async index(
-        options: SourceOptions & Pick<RequestedBuild, "tree">,
+        options: SourceOptions & Pick<RequestedBuild, "tree" | "engine">,
         declared: IndexedDeclarations,
     ): Promise<graph.Module[]> {
         // open the package, its declarations and relationships read from its build
@@ -290,12 +301,12 @@ export class CompilerWorker {
         // describe each module's graph file
         const source = project.packageJson.package;
         const tests = {
-            package: await findPackage("@destack/test", this.#packages, this.toolchain),
+            package: await findPackage("@destack/test", this.#resolver, this.toolchain),
             declarations: outlines.flatMap((outline) => outline.tests),
         };
 
         return describeGraph(source, outlines, graphed, tests, {
-            package: await findPackage("@destack/package", this.#packages, this.toolchain),
+            package: await findPackage("@destack/package", this.#resolver, this.toolchain),
             scenarios,
         });
     }
@@ -309,7 +320,7 @@ export class CompilerWorker {
         readonly scenarios: readonly ScenarioDeclaration[];
     }> {
         // outline each of its modules from their syntax
-        const outliner = new Outliner(this.environment, this.#modules);
+        const outliner = new Outliner(this.environment, this.#modules, project.resolver.packages);
         const files = await Project.files(project.directory, this.environment);
         const outlines = [];
         for (const file of files) {
@@ -341,11 +352,11 @@ export class CompilerWorker {
 
     /** Evaluate a package's declarations from source, on its dependencies' builds. */
     async declarations(
-        options: SourceOptions & Pick<RequestedBuild, "tree">,
+        options: SourceOptions & Pick<RequestedBuild, "tree" | "engine">,
     ): Promise<DeclarationDescription[]> {
         // open the package's source and evaluate its export entries
         const project = await Project.open(options, this.environment, this.#program);
-        const catalog = await this.#catalog(options.versions ?? {}, options.tree);
+        const catalog = await this.#catalog(options);
         const transformer = this.#transformer(options, project.packageJson);
         const evaluation = await Evaluation.evaluate([project], catalog, { transformer });
 
@@ -364,9 +375,15 @@ export class CompilerWorker {
     ): Promise<boolean> {
         // load the closure's extensions, and ask each about the package's own declarations
         const { files: system } = this.environment;
-        const packageJson = await readPackageJson(options.directory, system);
+        const engine = new Set(Object.keys(options.engine));
+        const packageJson = await readPackageJson(options.directory, system, {}, engine);
         const tree = await BuildTree.read(options.tree, system);
-        const loaded = await loadExtensions(options.directory, packageJson, tree, system);
+        const loaded = await loadExtensions(
+            options.directory,
+            packageJson,
+            tree,
+            this.#treeResolver(options),
+        );
         const own = CompilerWorker.#own(packageJson, declarations);
 
         return loaded.some((entry) => entry.extension.prerender?.isRendering(own) === true);
@@ -385,7 +402,13 @@ export class CompilerWorker {
     /** Open the outputs' projects, then evaluate each export entry once. */
     async #evaluate(options: RequestedBuild): Promise<Evaluation> {
         // open the outputs' projects with the exports' on the runtime declarations evaluate on
-        const packageJson = await readPackageJson(options.directory, this.environment.files);
+        const engine = new Set(Object.keys(options.engine));
+        const packageJson = await readPackageJson(
+            options.directory,
+            this.environment.files,
+            {},
+            engine,
+        );
         const [primary] = Object.entries(outputsOf(packageJson)).toSorted(
             ([, left], [, right]) =>
                 PRIMARY_RUNTIMES.indexOf(left.runtime) - PRIMARY_RUNTIMES.indexOf(right.runtime),
@@ -401,7 +424,7 @@ export class CompilerWorker {
         );
 
         // evaluate each export entry in the first project with it, on warm bundles in development
-        const catalog = await this.#catalog(options.versions ?? {}, options.tree);
+        const catalog = await this.#catalog(options);
         const evaluated = new Set([opened.primary, ...opened.projects.values()]);
         const mode = await this.#mode(options, packageJson);
 
@@ -413,19 +436,18 @@ export class CompilerWorker {
 
     /** Open a build's catalog, sharing its tree's stored roots' cache across builds. */
     async #catalog(
-        versions: Readonly<Record<string, Version>>,
-        tree: Readonly<Record<string, string>>,
+        options: Pick<RequestedBuild, "tree" | "engine" | "versions">,
     ): Promise<ConstructorCatalog> {
         // match each root as the tree places it and as it really lies, as lookups read real paths
         const { files } = this.environment;
-        const placed = Object.values(tree);
+        const placed = Object.values(options.tree);
         const real = await Promise.all(placed.map((root) => files.realPath(root)));
         const roots = new Set([...placed, ...real]);
 
         // take the tree's roots, forgetting the entries of roots it no longer places
         this.#stored.retain(roots);
 
-        return new ConstructorCatalog(versions, files, this.#stored);
+        return new ConstructorCatalog(this.#treeResolver(options), this.#stored);
     }
 
     /** Compile a package into a directory. */
@@ -720,9 +742,15 @@ export class CompilerWorker {
     }> {
         // plan the outputs with the extensions of the package's dependency closure
         const { files: system } = this.environment;
-        const packageJson = await readPackageJson(options.directory, system);
+        const engine = new Set(Object.keys(options.engine));
+        const packageJson = await readPackageJson(options.directory, system, {}, engine);
         const tree = await BuildTree.read(options.tree, system);
-        const loaded = await loadExtensions(options.directory, packageJson, tree, system);
+        const loaded = await loadExtensions(
+            options.directory,
+            packageJson,
+            tree,
+            this.#treeResolver(options),
+        );
         const extensions = loaded.map((entry) => entry.extension);
         const own = CompilerWorker.#own(packageJson, declarations);
         const rendering = extensions.filter(
@@ -758,16 +786,18 @@ export class CompilerWorker {
 
     /** Reuse the last build's module transformer while the stamps' inputs stay the same. */
     #transformer(
-        options: Pick<RequestedBuild, "tree" | "versions">,
+        options: Pick<RequestedBuild, "tree" | "engine" | "versions">,
         packageJson: PackageJson,
     ): ModuleTransformer {
-        // key the stamps by the dependency builds, the release versions and the package's manifests
-        const inputs = JSON.stringify([options.tree, options.versions ?? {}, packageJson]);
+        // key the stamps by the dependency builds, the engine, the release versions and the manifests
+        const inputs = JSON.stringify([
+            options.tree,
+            options.engine,
+            options.versions ?? {},
+            packageJson,
+        ]);
         if (this.#transformed?.inputs !== inputs) {
-            const transformer = new ModuleTransformer(this.environment, {
-                versions: options.versions ?? {},
-                source: import.meta.destack.package.version,
-            });
+            const transformer = new ModuleTransformer({ resolver: this.#treeResolver(options) });
             this.#transformed = { inputs, transformer };
         }
 
@@ -792,6 +822,7 @@ export class CompilerWorker {
                 ...(options.versions === undefined ? {} : { versions: options.versions }),
                 ...(options.members === undefined ? {} : { members: options.members }),
                 tree: options.tree,
+                engine: options.engine,
             },
             this.environment,
             this.#program,
@@ -1293,17 +1324,18 @@ async function writeFiles(
 /** Read the identity of a Destack package among the build tool's dependencies. */
 async function findPackage(
     name: string,
-    locator: PackageLocator,
+    resolver: Resolver,
     toolchain: Toolchain,
 ): Promise<PackageVersion> {
     // find the package among the tools, refusing a missing one
     const directory = toolchain.locate([name], PACKAGE);
-    const owner = await locator.find(join(directory, "package.json"));
-    if (!owner) {
+    const scope = await resolver.package(directory);
+    const definition = scope === undefined ? undefined : await resolver.definition(scope.directory);
+    if (scope === undefined || definition === undefined) {
         throw BuildError.of("INVARIANT_BROKEN", `missing Destack package: '${name}'`);
     }
 
-    return owner.metadata.package;
+    return { id: definition.id, name: scope.name, version: scope.version };
 }
 
 /** Describe a failure for the host, with a build failure's reason, its cause and its stack. */

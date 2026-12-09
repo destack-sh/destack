@@ -101,6 +101,8 @@ export const RequestedBuild = schema.object({
     members: schema.array(PackageName).readonly().exactOptional(),
     /** The directory the host materialized each dependency's build in, by dependency name. */
     tree: schema.record(DependencyName, schema.string()).readonly(),
+    /** The directories of the engine's packages by name, which every importer resolves to. */
+    engine: schema.record(DependencyName, schema.string()).readonly(),
 });
 
 /** The options of a build of one source package. */
@@ -112,6 +114,7 @@ const RequestedSource = schema.object({
     runtime: Runtime,
     configuration: schema.string().exactOptional(),
     tree: RequestedBuild.shape.tree,
+    engine: RequestedBuild.shape.engine,
     versions: RequestedBuild.shape.versions,
     members: RequestedBuild.shape.members,
 });

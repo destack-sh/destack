@@ -82,7 +82,7 @@ async function outlined(files: FileSystem, environment: ConstructorParameters<ty
         await files.writeTextFile(join(directory, path), text);
     }
 
-    return { directory, outliner: new Outliner(environment, new Map()) };
+    return { directory, outliner: new Outliner(environment, new Map(), new Map()) };
 }
 
 /** Name a symbol of the package by its module, name and member. */

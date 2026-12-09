@@ -9,7 +9,7 @@ import {
     type TransformContext,
 } from "@destack/package/build";
 import { PackageDefinition, PackageJson, PackageExport } from "@destack/package";
-import { PackageLocator } from "@destack/package/locator";
+import type { Resolver } from "@destack/package/resolver";
 import { BuildError, extensionFailureOf } from "../error/index.ts";
 import { readPackageJson, selectExport } from "../source/index.ts";
 import { present, schema } from "@destack/schema";
@@ -38,12 +38,12 @@ export async function loadExtensions(
     directory: string,
     packageJson: PackageJson,
     tree: BuildTree,
-    files: FileSystem,
+    resolver: Resolver,
 ): Promise<LoadedExtension[]> {
     // take the package itself, then its listed extensions and its runtime dependency closure
+    const { files } = resolver;
     const root = packageJson.package.name;
     const listed = packageJson.definition.extensions ?? [];
-    const locator = new PackageLocator(files, import.meta.destack.package.version);
     const packages = new Map<string, { directory: string; definition: PackageDefinition }>([
         [root, { directory, definition: packageJson.definition }],
     ]);
@@ -59,7 +59,7 @@ export async function loadExtensions(
         const placed = tree.directories[name];
         const installed = packages.has(name)
             ? undefined
-            : (placed ?? (await locator.directory(name, from)));
+            : (placed ?? (await resolver.directory(name, from)));
         // take each package once, and skip an absent optional one or an npm package a placed build left out
         if (
             packages.has(name) ||
@@ -123,16 +123,21 @@ export async function loadExtensions(
 /** Load the dependency closure extensions' module transforms for development. */
 export async function loadTransforms(
     context: Omit<TransformContext, "dependencies" | "mode">,
+    resolver: Resolver,
 ): Promise<PluginOption[]> {
     // develop from the sources, where no dependency's build is materialized
     const { files } = context.environment;
     const packageJson = await readPackageJson(context.directory, files);
     const tree = await BuildTree.read({}, files);
-    const loaded = await loadExtensions(context.directory, packageJson, tree, files);
+    const loaded = await loadExtensions(context.directory, packageJson, tree, resolver);
 
     return transformPlugins(
         loaded.map((entry) => entry.extension),
-        { ...context, mode: "development", dependencies: tree.builds },
+        {
+            ...context,
+            mode: "development",
+            dependencies: tree.builds,
+        },
     );
 }
 

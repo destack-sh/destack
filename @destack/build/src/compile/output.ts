@@ -828,6 +828,7 @@ export class ModuleOutput implements Compilation {
                 compiled.files,
                 assets,
                 project.environment,
+                project.resolver,
                 input.recorder,
             ),
             input.recorder.plugin(),
