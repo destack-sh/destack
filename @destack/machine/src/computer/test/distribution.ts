@@ -23,6 +23,7 @@ import {
     type PackageId,
     PackageName,
     PackageRelease,
+    PackageRole,
 } from "@destack/package";
 import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { NpmTarball } from "@destack/registry/npm";
@@ -631,7 +632,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         // ship every builtin's and library's image too, as a platform build does
         for (const image of Object.values(built)) {
             const root = await store.get((await store.image(image)).root);
-            if (root.role !== "app") {
+            if (PackageRole.isEngine(root.role)) {
                 images.push(image);
             }
         }
