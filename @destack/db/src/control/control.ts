@@ -125,8 +125,8 @@ export interface Watch<Watched extends Table = Table> {
     readonly on?: Readonly<Record<string, string>>;
     /** The job's rows with a stored condition the changed row must match, as stored queries. */
     readonly matches?: {
-        /** The column with the stored condition. */
-        readonly column: string;
+        /** Read the stored conditions of a job's row on the watched table, matching any. */
+        readonly conditions: (row: Row) => readonly unknown[];
         /** The job's rows that count, every row when absent. */
         readonly where?: Condition;
     };
@@ -1531,11 +1531,13 @@ export class ControlLoop {
         const { matches } = watch;
         if (matches !== undefined) {
             const stored = await this.#where(table, matches.where);
-            rows = stored.filter((row) => {
-                const match = this.#stored(watch.table, row[matches.column]);
+            rows = stored.filter((row) =>
+                matches.conditions(row).some((condition) => {
+                    const match = this.#stored(watch.table, condition);
 
-                return images.some((image) => ControlLoop.#isMatch(match, image));
-            });
+                    return images.some((image) => ControlLoop.#isMatch(match, image));
+                }),
+            );
         }
 
         // take the values the job's columns equal
@@ -1582,8 +1584,9 @@ export class ControlLoop {
             return cached;
         }
 
-        // compile it, starting over once the cache is full
-        const match = ControlLoop.#match(table, Condition.schema.parse(value));
+        // compile it on the table's records as a query reads it, starting over once the cache is full
+        const condition = table[TABLE].condition(Condition.schema.parse(value));
+        const match = ControlLoop.#match(table, condition);
         if (this.#conditions.size >= STORED_CONDITIONS) {
             this.#conditions.clear();
         }

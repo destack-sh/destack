@@ -13,6 +13,8 @@ import {
     text,
     lock,
 } from "../index.ts";
+import { Composite } from "../table/composite.ts";
+import { schema } from "@destack/schema";
 import type { Projection } from "../database.ts";
 import { TestDatabase } from "../test/index.ts";
 import { testSimulation } from "@destack/test/world";
@@ -142,6 +144,31 @@ const waiter = defineTable(
         condition: json("condition", Condition.schema).notNull(),
     },
     { log: {} },
+);
+
+/** A logged pointer to a note, its target a composite of the note's scope and identifier. */
+const pointer = defineTable(
+    "controller_pointer",
+    {
+        /** The pointer's name. */
+        id: text("id").primaryKey(),
+        /** The space with the pointer. */
+        scope: text("scope").notNull(),
+        /** The linked note's space. */
+        targetScope: text("target_scope"),
+        /** The linked note's name. */
+        targetId: text("target_id"),
+    },
+    {
+        log: {},
+        composites: {
+            target: new Composite({
+                schema: schema.object({ scope: schema.string(), id: schema.string() }),
+                parts: { scope: "targetScope", id: "targetId" },
+                key: "id",
+            }),
+        },
+    },
 );
 
 /** A challenge deleted once its expiry passes. */
@@ -669,7 +696,7 @@ test("wake by stored condition", async () => {
             {
                 table: note,
                 fields: ["scope"],
-                matches: { column: "condition", where: { scope: "space" } },
+                matches: { conditions: (row) => [row["condition"]], where: { scope: "space" } },
             },
         ],
         reconcile: async (rows) => {
@@ -689,6 +716,57 @@ test("wake by stored condition", async () => {
     );
     await loop.idle();
     expect(reconciled).toEqual(["second"]);
+});
+
+test("wake by a stored condition on a composite", async () => {
+    // record a waiter for a pointer to the note 'second'
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [waiter, pointer, lock]);
+    await database.transaction((transaction) =>
+        transaction
+            .insert(waiter)
+            .values({ id: "waiting", scope: "space", condition: { target: { id: "second" } } })
+            .execute(),
+    );
+
+    // reconcile the waiter once a pointer matching its condition changes
+    const reconciled: string[] = [];
+    const controller: Controller<typeof waiter> = {
+        name: "waiter",
+        table: waiter,
+        when: { scope: "space" },
+        reads: [
+            {
+                table: pointer,
+                fields: ["targetId"],
+                matches: { conditions: (row) => [row["condition"]], where: { scope: "space" } },
+            },
+        ],
+        reconcile: async (rows) => {
+            reconciled.push(nth(rows, 0).id);
+        },
+    };
+    const loop = new ControlLoop(database, [
+        { controllers: [controller], projections: [], cursors: [] },
+    ]);
+    running(loop);
+    await loop.idle();
+    reconciled.splice(0);
+
+    // pass over a pointer to another note, then wake on a pointer to the awaited one
+    const insert = (id: string, target: string) =>
+        database.transaction((transaction) =>
+            transaction
+                .insert(pointer)
+                .values({ id, scope: "space", targetScope: "space", targetId: target })
+                .execute(),
+        );
+    await insert("other", "first");
+    await loop.idle();
+    const passed = reconciled.splice(0);
+    await insert("awaited", "second");
+    await loop.idle();
+    expect({ passed, woken: reconciled }).toEqual({ passed: [], woken: ["waiting"] });
 });
 
 test("refuse misplaced now comparisons", async () => {
