@@ -3,6 +3,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import {
     type SimulatedTelemetry,
     Simulation,
+    type StatementCount,
     type SimulationImage,
     SimulationOptions,
 } from "@destack/environment/simulation";
@@ -20,6 +21,9 @@ export const SEED = 1;
 
 /** The moment a test's own world starts at unless it names another: 2026-10-01T00:00:00Z. */
 export const TEST_START = Date.UTC(2026, 9, 1);
+
+/** The statement shapes and writing spans a slow test reports: a line's worth each. */
+const TOP_COUNTS = 5;
 
 /** The label a restored world splits its image's seed by. */
 const RESTORE_LABEL = "copy";
@@ -43,6 +47,10 @@ export interface WorldSummary {
     readonly busy: number;
     /** The statements the world's databases ran. */
     readonly statements: number;
+    /** The most frequent statement shapes, the most first. */
+    readonly shapes: readonly StatementCount[];
+    /** The spans that ran the most writes themselves, the most first. */
+    readonly writers: readonly StatementCount[];
     /** The world's trace, null unless failed or traced. */
     readonly trace: WorldTrace | null;
 }
@@ -222,12 +230,14 @@ export async function summarize(
           }
         : null;
 
-    // read the world's busy time and statements
+    // read the world's busy time, statements, their top shapes and writing spans
     const counts = await telemetry.counts();
     const summary: WorldSummary = {
         duration: elapsed,
         busy: telemetry.busy,
         statements: counts["db.client.operation.duration.count"] ?? 0,
+        shapes: (await telemetry.shapes()).slice(0, TOP_COUNTS),
+        writers: telemetry.writers().slice(0, TOP_COUNTS),
         trace,
     };
     meta.worlds = [...(meta.worlds ?? []), summary];
