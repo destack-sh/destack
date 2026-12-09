@@ -4,7 +4,12 @@ import { expect, test } from "@destack/test";
 import { ActionRegistry, flush } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { turnBlock } from "./actions.ts";
-import { textEditorDocument, textEditorEmpty, textEditorPlan } from "./text-editor.scenario.tsx";
+import {
+    textEditorDocument,
+    textEditorEmpty,
+    textEditorPage,
+    textEditorPlan,
+} from "./text-editor.scenario.tsx";
 
 /** Find an editor's content in a container. */
 function contentOf(container: HTMLElement): HTMLElement {
@@ -40,6 +45,29 @@ function caret(): { readonly text: string | null; readonly offset: number } {
         text: selection?.anchorNode?.textContent ?? null,
         offset: selection?.anchorOffset ?? -1,
     };
+}
+
+/** Put the caret at an offset into the first text node with some text. */
+function caretAt(content: HTMLElement, text: string, offset: number): void {
+    const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node !== null && node.textContent !== text) {
+        node = walker.nextNode();
+    }
+    document.getSelection()?.collapse(present(node, `the text '${text}'`), offset);
+}
+
+/** Press a key on an element, then wait for the render. */
+function press(element: HTMLElement, key: string, held: KeyboardEventInit = {}): void {
+    element.dispatchEvent(
+        new KeyboardEvent("keydown", { key, ...held, bubbles: true, cancelable: true }),
+    );
+    flush();
+}
+
+/** Read the texts of the elements a selector finds. */
+function texts(container: ParentNode, selector: string): (string | null)[] {
+    return [...container.querySelectorAll(selector)].map((element) => element.textContent);
 }
 
 test("write a heading by its shortcut", () => {
@@ -169,7 +197,7 @@ test("select a row, a column and several blocks from the grips", () => {
     const { container } = render(textEditorDocument);
     const content = contentOf(container);
     const cells = [...content.querySelectorAll<HTMLElement>("[data-type='tableCell']")];
-    const press = (target: string, isExtending = false) => {
+    const pressGrip = (target: string, isExtending = false) => {
         gripOf(target).dispatchEvent(
             new PointerEvent("pointerdown", { bubbles: true, shiftKey: isExtending }),
         );
@@ -178,14 +206,14 @@ test("select a row, a column and several blocks from the grips", () => {
         return cells.map((cell) => (cell.closest("[data-selected]") === null ? 0 : 1));
     };
     pointAt(present(cells[4], "the middle cell"));
-    const row = press("row");
-    const column = press("column");
+    const row = pressGrip("row");
+    const column = pressGrip("column");
 
     // press the heading's grip, then extend to the first todo with Shift
     pointAt(present(content.querySelector<HTMLElement>("[data-type='heading']"), "the heading"));
-    press("line");
+    pressGrip("line");
     pointAt(present(content.querySelector<HTMLElement>("[data-type='todo']"), "a todo"));
-    press("line", true);
+    pressGrip("line", true);
     const blocks = [...content.querySelectorAll("[data-selected]")].map((each) =>
         each.getAttribute("data-type"),
     );
@@ -253,3 +281,147 @@ function pointAt(element: HTMLElement): void {
     element.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
     flush();
 }
+
+test("unwrap and join a quote by Backspace", () => {
+    // put the caret at the start of the quote and erase twice
+    stubPopovers();
+    const { container } = render(textEditorPlan);
+    const content = contentOf(container);
+    content.focus();
+    caretAt(content, "Small and early beats big and late.", 0);
+    input(content, "deleteContentBackward");
+    const quotes = content.querySelectorAll("blockquote").length;
+    input(content, "deleteContentBackward");
+
+    expect([quotes, texts(content, "[data-type='todo']")]).toEqual([
+        0,
+        ["Pick a date", "Book the venueSmall and early beats big and late."],
+    ]);
+});
+
+test("show placeholders on empty lines", () => {
+    // read the placeholders of an empty text, a heading and the next line
+    stubPopovers();
+    const { container } = render(textEditorEmpty);
+    const content = contentOf(container);
+    content.focus();
+    document.getSelection()?.collapse(content, 0);
+    const empty = texts(content, "[data-placeholder]");
+    input(content, "insertText", "#");
+    input(content, "insertText", " ");
+    const heading = texts(content, "[data-placeholder]");
+    for (const character of "Notes") {
+        input(content, "insertText", character);
+    }
+    input(content, "insertParagraph");
+
+    expect([empty, heading, texts(content, "[data-placeholder]")]).toEqual([
+        ["Write, or type / for blocks…"],
+        ["Heading \u20681\u2069"],
+        ["Write, or type / for blocks…"],
+    ]);
+});
+
+test("mention a person by @", () => {
+    // type @ and a name after a todo, choose the person, then type on
+    stubPopovers();
+    const { container } = render(textEditorPlan);
+    const content = contentOf(container);
+    content.focus();
+    caretAt(content, "Book the venue", "Book the venue".length);
+    for (const character of " with @gra") {
+        input(content, "insertText", character);
+    }
+    const names = texts(document, "[role=option]:not([hidden])");
+    press(content, "Enter");
+    const mention = texts(content, "[data-mention]");
+    for (const character of "soon") {
+        input(content, "insertText", character);
+    }
+
+    expect([names, mention, texts(content, "[data-type='todo']")]).toEqual([
+        ["Grace Hopper"],
+        ["@Grace Hopper"],
+        ["Pick a date", "Book the venue with @Grace Hopper soon"],
+    ]);
+});
+
+test("split and join a title by Enter and Backspace", () => {
+    // break the title before its last word
+    stubPopovers();
+    const { container } = render(textEditorPage);
+    const title = present(
+        container.querySelector<HTMLElement>("[aria-label='Title']"),
+        "the title",
+    );
+    const body = present(
+        container.querySelector<HTMLElement>("[contenteditable='true']:not([aria-label='Title'])"),
+        "the body",
+    );
+    title.focus();
+    caretAt(title, "Q3 launch", "Q3 ".length);
+    press(title, "Enter");
+    const broken = [
+        texts(container, "[aria-label='Title']"),
+        body.querySelector("[data-line]")?.textContent,
+    ];
+
+    // join the first body line back onto the title
+    body.focus();
+    caretAt(body, "launch", 0);
+    press(body, "Backspace");
+
+    expect([broken, texts(container, "[aria-label='Title']")]).toEqual([
+        [["Q3 "], "launch"],
+        ["Q3 launch"],
+    ]);
+});
+
+test("select, move and remove blocks", () => {
+    // select the first todo as a block, then extend down
+    stubPopovers();
+    const { container } = render(textEditorPlan);
+    const content = contentOf(container);
+    content.focus();
+    caretAt(content, "Pick a date", 0);
+    press(content, "Escape");
+    const one = texts(content, "[data-selected]");
+    press(content, "ArrowDown", { shiftKey: true });
+    const two = texts(content, "[data-selected]");
+
+    // ignore typing, move the blocks up, then remove them
+    press(content, "a");
+    const typed = texts(content, "[data-type='todo']");
+    const { isCommand } = Keyboard.of(navigator.userAgent);
+    press(content, "ArrowUp", { shiftKey: true, metaKey: isCommand, ctrlKey: !isCommand });
+    const moved = [
+        texts(content, "[data-line]:not([data-type=embed])"),
+        texts(content, "[data-selected]"),
+    ];
+    press(content, "Backspace");
+
+    expect([
+        one,
+        two,
+        typed,
+        moved,
+        [content.querySelectorAll("[data-type='todo']").length, texts(content, "[data-selected]")],
+    ]).toEqual([
+        ["Pick a date"],
+        ["Pick a date", "Book the venue"],
+        ["Pick a date", "Book the venue"],
+        [
+            [
+                "Launch plan",
+                "Ship the beta to the first ten teams.",
+                "Pick a date",
+                "Book the venue",
+                "Invite the teams",
+                "Write the email",
+                "Small and early beats big and late.",
+            ],
+            ["Pick a date", "Book the venue"],
+        ],
+        [0, []],
+    ]);
+});
