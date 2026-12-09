@@ -1,4 +1,5 @@
 import type { CheckResult } from "@destack/check/diagnostic";
+import type { TestMode } from "@destack/check/project";
 import { TEST_TIERS, type TestTier } from "@destack/test/config";
 import { PackageName } from "@destack/package";
 import { present } from "@destack/schema";
@@ -118,11 +119,9 @@ export const testCommand: CommandBody = {
             ...testTiers(options["tier"]),
             ...testDatabase(options["database"]),
             files: rest,
-            isListing: options["list"] === true,
+            mode: testMode(options),
             isUpdating: options["update"] === true,
             ...(typeof options["grep"] === "string" ? { grep: options["grep"] } : {}),
-            isWatching: options["watch"] === true,
-            isOpen: options["open"] === true,
             ...(typeof options["observe"] === "string"
                 ? { observe: options["observe"].split(",") }
                 : {}),
@@ -202,6 +201,20 @@ function testDatabase(value: unknown): { readonly database?: "sqlite" | "postgre
     }
 
     return { database: value };
+}
+
+/** Read the one mode the flags select, refusing more than one. */
+function testMode(options: Readonly<Record<string, unknown>>): TestMode {
+    // take each mode flag given
+    const modes = (["list", "watch", "open"] as const).filter((mode) => options[mode] === true);
+
+    // refuse two modes, else take the given one or a plain run
+    if (modes.length > 1) {
+        const flags = modes.map((mode) => `--${mode}`).join("', '");
+        throw CliError.of("USAGE_INVALID", `test is invalid: '${flags}' exclude each other`);
+    }
+
+    return modes[0] ?? "run";
 }
 
 /** Print a check's or fix's diagnostics, then refuse a package that has any. */
