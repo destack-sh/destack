@@ -1,5 +1,5 @@
 import { installation } from "@destack/installation/object";
-import type { Device } from "@destack/machine/device";
+import type { ComputerDevice } from "@destack/machine/device";
 import type { Workbench } from "../workload/workbench.ts";
 import { Subscription } from "@destack/object/client";
 import { type DeviceReplica } from "@destack/object/device";
@@ -142,7 +142,7 @@ export class Banner {
     /** Answer the banner's action as the person on the notice it tells of. */
     async act(
         person: Pick<Workbench, "session" | "spaceAddress">,
-        device: Pick<Device, "open">,
+        device: Pick<ComputerDevice, "open">,
         name: string,
         text?: string,
     ): Promise<void> {

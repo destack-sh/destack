@@ -7,7 +7,7 @@ import { currentLogin, type Login } from "@destack/account/native";
 import { MachineProcess } from "@destack/machine/computer";
 import { checkForUpdates, distribution, restartToUpdate } from "@destack/update/object";
 import { Profile } from "@destack/update/release";
-import { computer, Device } from "@destack/machine/device";
+import { computer, ComputerDevice } from "@destack/machine/device";
 import { Subscription } from "@destack/object/client";
 import { type DeviceReplica } from "@destack/object/device";
 import { present, schema } from "@destack/schema";
@@ -44,7 +44,7 @@ interface Focus {
 /** This computer's running desktop: its menus, updates, autostart and the person signed in. */
 export class Desktop implements AsyncDisposable {
     /** The device of this computer. */
-    readonly device: Device;
+    readonly device: ComputerDevice;
     /** The native shell. */
     readonly shell: Shell;
     /** The desktop's local objects: its windows and the objects people opened. */
@@ -76,7 +76,7 @@ export class Desktop implements AsyncDisposable {
 
     /** Run over the device, the shell, the windows, the clients and the links. */
     private constructor(
-        device: Device,
+        device: ComputerDevice,
         shell: Shell,
         objects: DeviceReplica<typeof DESKTOP_OBJECTS>,
         distributions: DeviceReplica<{ readonly distribution: typeof distribution }>,
@@ -123,7 +123,7 @@ export class Desktop implements AsyncDisposable {
     ): Promise<void> {
         // start this computer's machine and run as this user's one desktop
         await MachineProcess.current(environment).start();
-        await using device = await Device.current(environment);
+        await using device = await ComputerDevice.current(environment);
         await using lock = await new DesktopLock(device.home, environment).acquire();
         const links = Link.of(Profile.current(environment));
         await using desktop = await Desktop.open(device, shell, links, environment);
@@ -134,7 +134,7 @@ export class Desktop implements AsyncDisposable {
 
     /** Open the desktop over this computer's device and its machine. */
     static async open(
-        device: Device,
+        device: ComputerDevice,
         shell: Shell,
         links: Link,
         environment: DesktopHost,

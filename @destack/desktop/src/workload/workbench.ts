@@ -1,7 +1,7 @@
 import type { Login } from "@destack/account/native";
 import { t } from "@destack/locale";
 import { Account, machine, placement, space } from "@destack/account/object";
-import type { Device } from "@destack/machine/device";
+import type { ComputerDevice } from "@destack/machine/device";
 import type { Session, UserIdentity } from "@destack/account/client";
 import type { SpaceAddress } from "@destack/account/address";
 import type { ViewCategory } from "@destack/package/manifest";
@@ -63,9 +63,9 @@ export type WorkbenchDesktop = Pick<
     | "notify"
 > & {
     /** This computer's device: its issuer, views it launches and visits of objects it opens. */
-    readonly device: Pick<Device, "url" | "locate" | "view" | "open"> & {
+    readonly device: Pick<ComputerDevice, "url" | "locate" | "view" | "open"> & {
         /** The issuer people sign in at, whose origin signs the windows' origins in. */
-        readonly issuer: Pick<Device["issuer"], "url">;
+        readonly issuer: Pick<ComputerDevice["issuer"], "url">;
     };
 };
 
