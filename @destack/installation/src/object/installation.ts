@@ -60,14 +60,7 @@ import {
 import { type BuildReader, ViewDescription, ViewPath } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
 import { Failure } from "@destack/error";
-import {
-    canonicalize,
-    Digest,
-    type Identifier,
-    present,
-    schema,
-    VersionRange,
-} from "@destack/schema";
+import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
 import type { StackClient } from "../client/client.ts";
@@ -192,8 +185,6 @@ export type WaitingReason = schema.Infer<typeof WaitingReason>;
 export const InstallationMachine = schema.object({
     /** The names of its runtimes, in preference order. */
     runtimes: schema.array(schema.string()),
-    /** The Destack versions it runs. */
-    destack: VersionRange,
     /** Whether it checks capabilities' features against their accounts' entitlements. */
     isEnforcingEntitlements: schema.boolean(),
 });
@@ -206,8 +197,6 @@ export const InstallationImage = schema.object({
     digest: Digest,
     /** Whether the machine ships the image, and so runs it in its own process. */
     isShipped: schema.boolean(),
-    /** The image of each builtin the image links, by package name. */
-    builtins: schema.record(schema.string(), Digest),
 });
 /** What an installation's image reads of the distribution its machine ships. */
 export type InstallationImage = schema.Infer<typeof InstallationImage>;
