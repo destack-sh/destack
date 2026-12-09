@@ -1039,15 +1039,21 @@ export class InstallationController {
         const { build, fresh, replaced, requirements, description } = plan;
         const unprovided = this.#options.binder.unprovided(requirements);
         if (unprovided.length > 0) {
-            // wait for another installation to bring the provider, clearing a wait for rows
+            // wait for another installation of the space to serve a revision it does not serve now
+            const { scope } = target;
+            const rows = await call.read(installation).findMany({ where: { scope } });
+            const served = rows.flatMap((row) => (row.current === null ? [] : [row.current.id]));
+            const current = served.length === 0 ? { isNotNull: true } : { id: { notIn: served } };
+            const waits = [
+                { table: installation.table[TABLE].sqlName, condition: { scope, current } },
+            ];
+
+            // observe the wait for the provider
             const message = `waiting for a provider of ${unprovided.join(", ")} resources`;
             await call.observe(
                 installation,
                 target,
-                {
-                    ...Installation.waiting("WaitingForResources", message),
-                    fields: { waits: null },
-                },
+                { ...Installation.waiting("WaitingForResources", message), fields: { waits } },
                 DEPLOY_CONDITION,
             );
 
