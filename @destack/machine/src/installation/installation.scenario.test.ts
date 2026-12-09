@@ -576,7 +576,7 @@ test("wait for a granted type", async () => {
     const { fixture, builds } = await openLinked(grantedPinsPackage);
     const installed = await fixture.install(builds.pins);
     const waiting = await readRolled(fixture, installed);
-    const { waitTable, waitCondition } = await readInstalled(fixture.database, installed);
+    const { waits } = await readInstalled(fixture.database, installed);
 
     // install the board beside them as an application, touching nothing of the pins
     await fixture
@@ -593,11 +593,17 @@ test("wait for a granted type", async () => {
     // wake the waiting pins once the space serves the board, and deploy them
     const deployed = await readRolled(fixture, installed);
     const { target } = waiting;
-    expect({ waiting, waited: [waitTable, waitCondition], deployed }).toEqual({
-        // wait for the board's installation, which its deploy writes once it serves the cards
-        waited: [
-            object.installation.table[TABLE].sqlName,
-            { scope: ids.space, packageId: { in: [BOARD.id] }, revision: { notIn: [] } },
+    expect({ waiting, waits, deployed }).toEqual({
+        // wait for the board's installation to serve a revision, which serves the cards
+        waits: [
+            {
+                table: object.installation.table[TABLE].sqlName,
+                condition: {
+                    scope: ids.space,
+                    packageId: { in: [BOARD.id] },
+                    current: { isNotNull: true },
+                },
+            },
         ],
         waiting: {
             status: [

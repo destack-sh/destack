@@ -11,6 +11,7 @@ import {
     Installation,
     type InstallationImage,
     type InstallationInputs,
+    InstallationWait,
     type ResourceRequirement,
     InstallationPresentation,
 } from "@destack/installation/object";
@@ -37,9 +38,9 @@ import { ObjectTypeReference } from "@destack/sync";
 import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
 import { DeclarationReference } from "@destack/package/declare";
-import { DatabaseKind, TABLE } from "@destack/db";
-import type { Controller, Reconciliation, Snapshot } from "@destack/db/database";
-import type { Select } from "@destack/db";
+import { Condition, DatabaseKind, TABLE } from "@destack/db";
+import type { Controller, Reconciliation, Snapshot, Watch } from "@destack/db/database";
+import type { Select, Table } from "@destack/db";
 import { type ObjectStore } from "@destack/object/server";
 import { changeRequest } from "@destack/object";
 import { setting } from "@destack/setting/object";
@@ -73,6 +74,7 @@ import {
     Digest,
     type DigestCrypto,
     type Identifier,
+    nth,
     present,
     schema,
     Version,
@@ -129,6 +131,28 @@ interface BuildWorkload {
     readonly directories: readonly DirectoryGrant[];
     /** The package's capabilities it runs with. */
     readonly enabled: readonly string[];
+}
+
+/** The inputs a deploy applies, each of which makes it stale once it moves. */
+const INSTALLATION_INPUTS = ["machine", "image", "features", "requirements"] as const;
+
+/** What makes a live installation's deploy stale. */
+type Staleness =
+    | (typeof INSTALLATION_INPUTS)[number]
+    | "deleted"
+    | "unapplied"
+    | "unpulled"
+    | "generation"
+    | "entitlement";
+
+/** What an installation's grant waits for: the packages it requires or takes types from. */
+interface Ungranted {
+    /** The wait, as its deploy condition says it. */
+    readonly message: string;
+    /** The packages it requires that the space does not serve yet. */
+    readonly required: readonly PackageId[];
+    /** The packages of the types it grants that the space does not know yet. */
+    readonly granted: readonly PackageId[];
 }
 
 /** A call planning or deploying an installation. */
@@ -201,9 +225,12 @@ export class InstallationController {
                     table: installation.table,
                     fields: ["conditions", "desiredId", "approvedPlan", "deletedAt"],
                 },
-                // the other installations as the space serves them, moving the releases it requires
-                // NOTE #Performance: wakes every installation of the space, not only the ones requiring it
-                { table: installation.table, fields: ["currentId"], ...sameSpace },
+                // the installations of the packages it waits for or requires, as their revisions move
+                {
+                    table: installation.table,
+                    fields: ["currentId", "desiredId"],
+                    matches: InstallationController.#waited(installation.table),
+                },
                 // the decision on the change request for its plan
                 { table: changeRequest.table, fields: ["state"], on: { id: "parentId" } },
                 // its deployments
@@ -221,10 +248,7 @@ export class InstallationController {
                 // the bound target it waits for
                 ...binder.watches().map((watch) => ({
                     ...watch,
-                    matches: {
-                        column: "waitCondition",
-                        where: { waitTable: watch.table[TABLE].sqlName },
-                    },
+                    matches: InstallationController.#waited(watch.table),
                 })),
             ].map((watch) => ({ ...watch, isObserving: true })),
             reconcile: async (rows, reconciliation) => {
@@ -235,9 +259,14 @@ export class InstallationController {
                     !served.isPrimary ||
                     !Installation.isPlanned(selected) ||
                     selected.released.includes(DEPLOY_CONDITION) ||
-                    (await InstallationController.#isWaiting(store, binder, selected)) ||
-                    (await InstallationController.#isDeployed(served, store, selected))
+                    (await InstallationController.#isWaiting(store, binder, selected))
                 ) {
+                    return;
+                }
+
+                // leave it while it runs its target, else read what makes it stale
+                const stale = await InstallationController.#stale(served, store, selected);
+                if (stale.length === 0) {
                     return;
                 }
 
@@ -258,7 +287,8 @@ export class InstallationController {
                 }
 
                 // deploy it, spanned as one of the space's deploys
-                await served.machine.scope.span("destack.space.apply.deploy", {}, () =>
+                const attributes = { "destack.installation.stale": stale.join(",") };
+                await served.machine.scope.span("destack.space.apply.deploy", attributes, () =>
                     InstallationController.#deployOne(served, store, binder, row, reconciliation),
                 );
             },
@@ -313,6 +343,21 @@ export class InstallationController {
         }
     }
 
+    /** Match a change of a table against the waits of the installations waiting for it. */
+    static #waited(table: Table): NonNullable<Watch["matches"]> {
+        const name = table[TABLE].sqlName;
+
+        return {
+            conditions: (row) =>
+                schema
+                    .array(InstallationWait)
+                    .parse(row["waits"])
+                    .filter((wait) => wait.table === name)
+                    .map((wait) => wait.condition),
+            where: { waits: { isNotNull: true } },
+        };
+    }
+
     /** Report whether a deploy still waits for rows unchanged since it recorded the wait. */
     static async #isWaiting(
         store: ObjectStore,
@@ -323,55 +368,58 @@ export class InstallationController {
         const observed = row.conditions[DEPLOY_CONDITION];
         const isRowWait =
             observed?.reason === "WaitingForResources" || observed?.reason === "WaitingForSpace";
-        if (
-            row.waitTable === null ||
-            row.waitCondition === null ||
-            !isRowWait ||
-            observed.observedGeneration !== row.generation
-        ) {
+        if (row.waits === null || !isRowWait || observed.observedGeneration !== row.generation) {
             return false;
         }
 
-        // keep waiting while no row of the waited table meets the stored condition
+        // keep waiting while a waited table has no row meeting its wait's condition
         const tables = [installation.table, ...binder.watches().map((watch) => watch.table)];
-        const table = present(
-            tables.find((each) => each[TABLE].sqlName === row.waitTable),
-            `the waited table ${row.waitTable}`,
-        );
-        const changed = await store.database
-            .snapshot()
-            .read(table)
-            .findFirst({ where: row.waitCondition });
+        const snapshot = store.database.snapshot();
+        for (const wait of row.waits) {
+            const table = present(
+                tables.find((each) => each[TABLE].sqlName === wait.table),
+                `the waited table ${wait.table}`,
+            );
+            const changed = await snapshot.read(table).findFirst({ where: wait.condition });
+            if (changed === undefined) {
+                return true;
+            }
+        }
 
-        return changed === undefined;
+        return false;
     }
 
-    /** Report whether a live installation runs its target, applied against what it would now. */
-    static async #isDeployed(
+    /** List what makes a live installation's deploy stale, none while it runs its target. */
+    static async #stale(
         served: Space,
         store: ObjectStore,
         row: Select<typeof installation.table>,
-    ): Promise<boolean> {
+    ): Promise<readonly Staleness[]> {
         // require it live and applied at its latest change, on an image the machine has
         const applied = row.inputs;
-        if (
-            row.deletedAt !== null ||
-            applied === null ||
-            !(await served.isPulled(applied.image.digest))
-        ) {
-            return false;
+        if (row.deletedAt !== null) {
+            return ["deleted"];
+        } else if (applied === null) {
+            return ["unapplied"];
+        } else if (!(await served.isPulled(applied.image.digest))) {
+            return ["unpulled"];
+        } else if (!Installation.isApplied(row)) {
+            return ["generation"];
         }
 
-        // read what it would apply against now
+        // compare what it would apply against now, input by input
         const snapshot = store.database.snapshot();
         const inputs = await InstallationController.#current(served, snapshot, applied);
+        const changed = INSTALLATION_INPUTS.filter(
+            (key) => canonicalize(inputs[key]) !== canonicalize(applied[key]),
+        );
 
-        // compare them, and check the features stay entitled on a machine enforcing them
+        // check the features stay entitled on a machine enforcing them
         const isEntitled =
             !inputs.machine.isEnforcingEntitlements ||
             (await InstallationController.#isEntitled(served, snapshot, inputs.features));
 
-        return Installation.isCurrent(row, inputs) && isEntitled;
+        return isEntitled ? changed : [...changed, "entitlement"];
     }
 
     /** Read what applied inputs would be now, under their image, features and required packages. */
@@ -592,16 +640,23 @@ export class InstallationController {
             if (revision.id !== target.desired?.id) {
                 isRetargeted = true;
                 const hosted = selected.isDistribution ? { hostImage: chosen.image } : {};
+                const desired = installationRevision.reference(target.scope, revision.id);
+
+                // wait for the resources it binds before its first deploy, which the provisioners start on now
+                const unready = await this.#span("ready", () =>
+                    this.#options.binder.ready(
+                        call,
+                        { ...target, desired },
+                        revision,
+                        revision.requirements,
+                    ),
+                );
+                const report: Report = unready.length === 0 ? {} : await this.#wait(call, unready);
                 await call.mutate(call.self, [
                     Report.call(
                         installation,
                         target,
-                        {
-                            fields: {
-                                desired: installationRevision.reference(target.scope, revision.id),
-                                ...hosted,
-                            },
-                        },
+                        { ...report, fields: { ...report.fields, desired, ...hosted } },
                         DEPLOY_CONDITION,
                     ),
                 ]);
@@ -991,7 +1046,7 @@ export class InstallationController {
                 target,
                 {
                     ...Installation.waiting("WaitingForResources", message),
-                    fields: { waitTable: null, waitCondition: null },
+                    fields: { waits: null },
                 },
                 DEPLOY_CONDITION,
             );
@@ -1002,35 +1057,18 @@ export class InstallationController {
         // declare its own records again, as their parents may be provisioned since its revision
         const deferred = await this.#span("declare", () => this.#redeclare(call, revision));
 
-        // wait for a deferred declaration, else for the resources its revision binds
+        // wait for a deferred declaration, else for every resource its revision binds
         const unready =
-            deferred ??
-            (await this.#span("ready", () =>
-                this.#options.binder.ready(call, target, revision, requirements),
-            ));
-        if (unready !== undefined) {
-            // record the row it waits for past its revision now, to wake its deploy on its next change
-            const waited = await call.read(unready.object.table).findFirst({
-                where: unready.condition,
-            });
-            const condition =
-                waited === undefined
-                    ? unready.condition
-                    : { ...unready.condition, revision: { notIn: [waited["revision"]] } };
-            const message =
-                unready.object === installation
-                    ? "waiting for a revision binding its records"
-                    : `waiting for a ${unready.object.name} to be ready`;
+            deferred === undefined
+                ? await this.#span("ready", () =>
+                      this.#options.binder.ready(call, target, revision, requirements),
+                  )
+                : [deferred];
+        if (unready.length > 0) {
             await call.observe(
                 installation,
                 target,
-                {
-                    ...Installation.waiting("WaitingForResources", message),
-                    fields: {
-                        waitTable: unready.object.table[TABLE].sqlName,
-                        waitCondition: condition,
-                    },
-                },
+                await this.#wait(call, unready),
                 DEPLOY_CONDITION,
             );
 
@@ -1090,6 +1128,31 @@ export class InstallationController {
         await this.#observeApplied(call, inputs, await InstallationPresentation.of(build));
     }
 
+    /** Report a wait for every unready row, to deploy once each changed past its revision now. */
+    async #wait(call: InstallationCall, unready: readonly PlanWait[]): Promise<Report> {
+        // record each row it waits for past its revision now
+        const waits: InstallationWait[] = [];
+        for (const each of unready) {
+            const waited = await call.read(each.object.table).findFirst({ where: each.condition });
+            const condition =
+                waited === undefined
+                    ? each.condition
+                    : { ...each.condition, revision: { notIn: [waited["revision"]] } };
+            waits.push({
+                table: each.object.table[TABLE].sqlName,
+                condition: Condition.schema.parse(condition),
+            });
+        }
+
+        // describe what it waits for
+        const names = [...new Set(unready.map((each) => each.object.name))];
+        const message = unready.every((each) => each.object === installation)
+            ? "waiting for a revision binding its records"
+            : `waiting for ${names.join(", ")} to be ready`;
+
+        return { ...Installation.waiting("WaitingForResources", message), fields: { waits } };
+    }
+
     /** Observe the applied revision deployed at its generation, against the inputs it applied. */
     async #observeApplied(
         call: InstallationCall,
@@ -1109,20 +1172,27 @@ export class InstallationController {
                       message: "waiting for a plan to target the release it follows",
                   });
 
+        // wake its deploy again once a package it requires moves its revision
+        const required = Object.keys(inputs.requirements);
+        const wait =
+            required.length === 0
+                ? { waits: null }
+                : {
+                      waits: [
+                          {
+                              table: installation.table[TABLE].sqlName,
+                              condition: { scope: this.#target.scope, packageId: { in: required } },
+                          },
+                      ],
+                  };
+
         // observe it deployed, clearing its approved plan
         await call.observe(
             installation,
             this.#target,
             {
                 decision,
-                fields: {
-                    plan: null,
-                    approvedPlan: null,
-                    inputs,
-                    waitTable: null,
-                    waitCondition: null,
-                    ...presentation,
-                },
+                fields: { plan: null, approvedPlan: null, inputs, ...wait, ...presentation },
             },
             DEPLOY_CONDITION,
         );
@@ -1308,12 +1378,35 @@ export class InstallationController {
             return false;
         }
 
-        // record their installations past their revisions now, to skip its deploy until one changes
-        const where = { scope: target.scope, packageId: { in: unserved.packages } };
-        const rows = await call.read(installation).findMany({ where });
+        // skip its deploy until a required package resolves, or a granted one serves another revision
+        const { scope } = target;
+        const { required, granted } = unserved;
+        const rows = await call
+            .read(installation)
+            .findMany({ where: { scope, packageId: { in: granted } } });
+        const served = rows.flatMap((row) => (row.current === null ? [] : [row.current.id]));
+        const waits = [
+            ...(required.length === 0
+                ? []
+                : [{ scope, packageId: { in: required }, desired: { isNotNull: true } }]),
+            ...(granted.length === 0
+                ? []
+                : [
+                      {
+                          scope,
+                          packageId: { in: granted },
+                          current:
+                              served.length === 0 ? { isNotNull: true } : { id: { notIn: served } },
+                      },
+                  ]),
+        ];
         const fields = {
-            waitTable: installation.table[TABLE].sqlName,
-            waitCondition: { ...where, revision: { notIn: rows.map((row) => row.revision) } },
+            waits: [
+                {
+                    table: installation.table[TABLE].sqlName,
+                    condition: waits.length === 1 ? nth(waits, 0) : { OR: waits },
+                },
+            ],
         };
         await call.observe(
             installation,
@@ -1782,7 +1875,7 @@ export async function describeUngranted(
     target: Installation,
     revision: InstallationRevision,
     description: PackageDescription | undefined,
-): Promise<{ readonly message: string; readonly packages: PackageId[] } | undefined> {
+): Promise<Ungranted | undefined> {
     // wait for each package it requires that is neither the space's own nor installed at a build
     const own = new Set(Object.values(BOOTSTRAP_PACKAGES).map((handle) => handle.id));
     const required = Installation.requires(target, revision, description);
@@ -1812,13 +1905,14 @@ export async function describeUngranted(
         .filter((permission) => call.authorizer.schema.find(permission) === undefined);
     const types = unknown.map((permission) => `${permission.packageId}/${permission.type}`);
     const unserved = [...new Set([...waiting.map((entry) => entry.name), ...types])];
-    const packages = [
-        ...new Set([...waiting.map((entry) => entry.id), ...unknown.map((each) => each.packageId)]),
-    ];
 
     return unserved.length === 0
         ? undefined
-        : { message: `waiting for the space to serve ${unserved.join(", ")}`, packages };
+        : {
+              message: `waiting for the space to serve ${unserved.join(", ")}`,
+              required: [...new Set(waiting.map((entry) => entry.id))],
+              granted: [...new Set(unknown.map((each) => each.packageId))],
+          };
 }
 
 /** Report whether an active deployment runs a chosen output of the revision. */

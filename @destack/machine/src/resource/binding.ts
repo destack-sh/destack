@@ -675,16 +675,16 @@ export class Binder {
         };
     }
 
-    /** Ready the resources a revision requires at its states, answering the first not ready. */
+    /** Ready the resources a revision requires at its states, answering each not ready. */
     async ready(
         context: MethodCall,
         target: Installation,
         revision: Pick<InstallationRevision, "bindings" | "states">,
         requirements: readonly ResourceRequirement[],
-    ): Promise<PlanWait | undefined> {
+    ): Promise<PlanWait[]> {
         // ready each bound requirement whose target is in the space and whose kind prepares its targets
         const { bindings, states } = revision;
-        let unready: PlanWait | undefined;
+        const unready: PlanWait[] = [];
         for (const requirement of requirements) {
             const bound = bindings.find(
                 (entry) =>
@@ -699,10 +699,10 @@ export class Binder {
                     : undefined;
                 if (managed !== undefined) {
                     const desired = present(target.desired, "the targeted revision");
-                    unready ??= {
+                    unready.push({
                         object: installation,
                         condition: { id: target.id, desired: { id: { notIn: [desired.id] } } },
-                    };
+                    });
                 }
                 continue;
             }
@@ -711,13 +711,14 @@ export class Binder {
             const bindable = this.#objects.get(Binder.#key(requirement));
             if (bindable !== undefined) {
                 const declarer = Binder.#declarer(context, target, bindable.object);
-                unready ??= await Binder.#readyObject(
+                const waited = await Binder.#readyObject(
                     context,
                     bindable,
                     declarer,
                     bound,
                     requirement,
                 );
+                unready.push(...(waited === undefined ? [] : [waited]));
             }
             // ready a resource once its provider provisioned it and, for a stateful kind, it applied the revision's state
             else {
@@ -730,10 +731,12 @@ export class Binder {
                 );
                 const state = provisioned.kind.isStateful() ? states[requirement.name] : undefined;
                 if (row === undefined || row.reference === null || !Binder.#holds(row, state)) {
-                    unready ??= Binder.#waitFor(kind.object, id, {
-                        reference: { isNotNull: true },
-                        ...Binder.#applied(state),
-                    });
+                    unready.push(
+                        Binder.#waitFor(kind.object, id, {
+                            reference: { isNotNull: true },
+                            ...Binder.#applied(state),
+                        }),
+                    );
                 }
             }
         }
@@ -746,7 +749,7 @@ export class Binder {
         if (tables !== undefined && !isMainBound) {
             const main = await Database.main(context, Installation.space(target));
             if (!Binder.#holds(main, tables)) {
-                unready ??= Binder.#waitFor(database, main.id, Binder.#applied(tables));
+                unready.push(Binder.#waitFor(database, main.id, Binder.#applied(tables)));
             }
         }
 
