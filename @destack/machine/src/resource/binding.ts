@@ -25,7 +25,7 @@ import {
     CONSUMER,
 } from "@destack/object";
 import { AccessContext, accessRelationship, Caller, principal } from "@destack/access";
-import { and, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
+import { and, type Condition, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
 import type { Controller, Projection, Snapshot, Watch } from "@destack/db/database";
 import { PackageId, Kind, type Provisioning } from "@destack/package";
 import { type ObjectReference, RequestId } from "@destack/sync";
@@ -637,9 +637,14 @@ export class Binder {
         return isAdoptable ? named.id : undefined;
     }
 
-    /** Wait for a row of an object type by its identifier. */
-    static #waitFor(object: ObjectType, id: string): PlanWait {
-        return { object, condition: { id } };
+    /** Wait for a row of an object type by its identifier, once it is ready as a condition says. */
+    static #waitFor(object: ObjectType, id: string, ready: Condition = {}): PlanWait {
+        return { object, condition: { id, ...ready } };
+    }
+
+    /** Match a resource that applied a state, any resource when none is required. */
+    static #applied(state: Digest | undefined): Condition {
+        return state === undefined ? {} : { appliedStates: { has: state } };
     }
 
     /** Require a bindable kind's type to be declarable, as installations declare its records. */
@@ -725,7 +730,10 @@ export class Binder {
                 );
                 const state = provisioned.kind.isStateful() ? states[requirement.name] : undefined;
                 if (row === undefined || row.reference === null || !Binder.#holds(row, state)) {
-                    unready ??= Binder.#waitFor(kind.object, id);
+                    unready ??= Binder.#waitFor(kind.object, id, {
+                        reference: { isNotNull: true },
+                        ...Binder.#applied(state),
+                    });
                 }
             }
         }
@@ -738,7 +746,7 @@ export class Binder {
         if (tables !== undefined && !isMainBound) {
             const main = await Database.main(context, Installation.space(target));
             if (!Binder.#holds(main, tables)) {
-                unready ??= Binder.#waitFor(database, main.id);
+                unready ??= Binder.#waitFor(database, main.id, Binder.#applied(tables));
             }
         }
 
@@ -772,7 +780,7 @@ export class Binder {
         const parentId = row["parentId"];
         if (!(await Binder.#isParentProvisioned(context, bindable.object, row))) {
             return parent !== undefined && parent.object !== "any" && typeof parentId === "string"
-                ? Binder.#waitFor(parent.object, parentId)
+                ? Binder.#waitFor(parent.object, parentId, { reference: { isNotNull: true } })
                 : waited;
         }
 
