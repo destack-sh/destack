@@ -55,6 +55,9 @@ const SearchedValue = schema.string().nullable();
 /** The JSON path to an object's string values, which a searched JSON column contributes. */
 const JSON_STRINGS = '$.* ? (@.type() == "string")';
 
+/** The JSON path to an array's string items, which a searched JSON column contributes. */
+const JSON_ITEMS = '$[*] ? (@.type() == "string")';
+
 /** A row's logged image: its values by SQL column name. */
 const LoggedRow = schema.jsonObject();
 
@@ -555,21 +558,23 @@ function searchedText(value: unknown, isJson: boolean): string | null {
         return SearchedValue.parse(value);
     }
 
-    // read a JSON column's object, stored as text or decoded, by its string values
+    // read a JSON column's object by its string values, and its array by its string items
     const decoded: unknown = typeof value === "string" ? JSON.parse(value) : value;
     const parsed = schema.json().parse(decoded);
-    if (!JsonValue.isObject(parsed)) {
-        return null;
-    }
-    const strings = Object.values(parsed).filter((each) => typeof each === "string");
+    const values = Array.isArray(parsed)
+        ? parsed
+        : JsonValue.isObject(parsed)
+          ? Object.values(parsed)
+          : [];
+    const strings = values.filter((each) => typeof each === "string");
 
     return strings.length === 0 ? null : strings.join(" ");
 }
 
-/** Read a PostgreSQL column as searched text, a JSON object's by its string values. */
+/** Read a PostgreSQL column as searched text, a JSON object's string values or array's items. */
 function postgresText(column: SQLWrapper, isJson: boolean): SQLWrapper {
     return isJson
-        ? sql`(jsonb_path_query_array(${column}, ${sql.raw(literal(JSON_STRINGS))}))::text`
+        ? sql`(jsonb_path_query_array(${column}, ${sql.raw(literal(JSON_STRINGS))}) || jsonb_path_query_array(${column}, ${sql.raw(literal(JSON_ITEMS))}))::text`
         : column;
 }
 

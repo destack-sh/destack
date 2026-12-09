@@ -68,8 +68,10 @@ const deal = defineTable(
                 schema.union([schema.string(), schema.number(), schema.boolean()]),
             ),
         ).notNull(),
+        /** The deal's labels. */
+        labels: json("labels", schema.array(schema.string())).notNull(),
     },
-    { log: {}, fullText: ["title", "properties"] },
+    { log: {}, fullText: ["title", "properties", "labels"] },
 );
 
 /** The searches each test runs, alike in SQL and memory. */
@@ -307,7 +309,7 @@ test("score every script alike", async () => {
     expect(differences).toEqual([]);
 });
 
-test("search the string values of a JSON column", async () => {
+test("search the string values and items of a JSON column", async () => {
     // store deals, then change one's values
     const environment = testSimulation().environment("test");
     const storage = await TestDatabase.create([deal], { environment, isMigrated: true });
@@ -321,12 +323,14 @@ test("search the string values of a JSON column", async () => {
                     scope: "s",
                     title: "Renewal",
                     properties: { customer: "Acme", seats: 3 },
+                    labels: ["enterprise"],
                 },
                 {
                     id: "b",
                     scope: "s",
                     title: "Expansion",
                     properties: { customer: "Globex", renewal: true },
+                    labels: ["startup", "europe"],
                 },
             ])
             .execute(),
@@ -339,7 +343,7 @@ test("search the string values of a JSON column", async () => {
                 .where(eq(deal.id, "a")),
     );
 
-    // find string values by prefix in SQL and memory, never keys, numbers or booleans
+    // find string values and items by prefix in SQL and memory, never keys, numbers or booleans
     const rows = await storage.database.select().from(deal).orderBy(asc(deal.id));
     const found = async (search: string) => {
         const selected = await storage.database
@@ -353,7 +357,7 @@ test("search the string values of a JSON column", async () => {
 
         return [selected.map((row) => row.id), matched.map((row) => row.id)];
     };
-    const searches = ["init", "acme", "glob", "customer", "3", "true", "renewal"];
+    const searches = ["init", "acme", "glob", "customer", "3", "true", "renewal", "enter", "euro"];
     expect(
         Object.fromEntries(
             await Promise.all(searches.map(async (each) => [each, await found(each)])),
@@ -366,6 +370,8 @@ test("search the string values of a JSON column", async () => {
         "3": [[], []],
         true: [[], []],
         renewal: [["a"], ["a"]],
+        enter: [["a"], ["a"]],
+        euro: [["b"], ["b"]],
     });
 });
 
