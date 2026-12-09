@@ -27,7 +27,6 @@ import { InstallationFollow } from "@destack/installation/client";
 import { approval } from "@destack/object";
 import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
 import { vault } from "@destack/vault/object";
-import sitePackage from "@platform/site/package";
 import type { Identifier } from "@destack/schema";
 import type { PackageId } from "@destack/package";
 import { UniverseOrigin } from "@destack/account/address";
@@ -294,11 +293,6 @@ export class Deployment {
                 },
             },
         });
-        const site = await Deployment.#install(stack, home, {
-            packageId: sitePackage.id,
-            name: "site",
-            bindings: {},
-        });
 
         // sell the plans through Stripe, at the platform's credit prices
         const finance = session.client(financePackage, host);
@@ -308,12 +302,11 @@ export class Deployment {
             await Deployment.#plan(finance, home, owner, plan, products);
         }
 
-        // serve the universe's pages from Home, and the site at its own domain
-        const { domain, domains } = this.universe;
+        // serve the universe's pages from Home
+        const { domain } = this.universe;
         const routes = [
             Deployment.#startRoute(domain, installed.id),
             Deployment.#originRoute(domain, installed.id),
-            Deployment.#viewRoute(domains.site, site.id, "site"),
         ];
         for (const route of routes) {
             await Deployment.#route(stack, home, route);
@@ -606,21 +599,6 @@ export class Deployment {
         };
     }
 
-    /** Route a hostname's every path to one view of an installation. */
-    static #viewRoute(
-        hostname: string,
-        installed: Identifier<"installation">,
-        view: string,
-    ): RouteInput {
-        return {
-            hostname,
-            path: "/",
-            match: "prefix",
-            installation: { id: installed },
-            rules: [{ entry: { kind: "view", view } }],
-        };
-    }
-
     /** Declare the universe, its managed machines under custody. */
     definition(operator: string, custody: Custody): UniverseDefinition {
         // declare each region's managed machine under the key its custody keeps, rating its spaces by the platform's SKUs
@@ -685,7 +663,7 @@ export class Deployment {
 
         return {
             domains: [domains.space, domains.machine, domain, domains.site],
-            hostnames: [domain, domains.site],
+            hostnames: [domain],
         };
     }
 }
