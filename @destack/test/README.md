@@ -166,16 +166,17 @@ interface TestTarget {
 
 The suffix of a file sets its tier and kind, and every target runs once per database in `test.databases` of `destack.json`.
 
-| File                        | Tier       | Runs in                              |
-| --------------------------- | ---------- | ------------------------------------ |
-| `page.test.ts`              | `unit`     | Bun                                  |
-| `page.test.tsx`             | `unit`     | a DOM                                |
-| `page.server.test.tsx`      | `unit`     | a server render                      |
-| `page.hydration.test.tsx`   | `unit`     | a hydration                          |
-| `page.node.test.ts`         | `unit`     | Node, for tools that refuse Bun      |
-| `page.scenario.test.ts`     | `scenario` | Bun, or a DOM for `.tsx`             |
-| `page.browser.scenario.tsx` | `scenario` | Chromium                             |
-| `page.scenario.ts`          | `scenario` | the drivers, and measured in `bench` |
+| File                        | Tier       | Runs in                                                     |
+| --------------------------- | ---------- | ----------------------------------------------------------- |
+| `page.test.ts`              | `unit`     | Bun                                                         |
+| `page.test.tsx`             | `unit`     | a DOM                                                       |
+| `page.server.test.tsx`      | `unit`     | a server render                                             |
+| `page.hydration.test.tsx`   | `unit`     | a hydration                                                 |
+| `page.node.test.ts`         | `unit`     | Node, for tools that refuse Bun                             |
+| `page.scenario.test.ts`     | `scenario` | Bun, or a DOM for `.tsx`                                    |
+| `page.scenario.tsx`         | `scenario` | a DOM, or Chromium for `--open`, `--matrix` and screenshots |
+| `page.browser.scenario.tsx` | `scenario` | Chromium                                                    |
+| `page.scenario.ts`          | `scenario` | the drivers, and measured in `bench`                        |
 
 ## Examples
 

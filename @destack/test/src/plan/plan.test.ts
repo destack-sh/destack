@@ -11,12 +11,14 @@ test("derive targets per tier", () => {
             "src/note/note.hydration.test.tsx",
             "src/note/note.scenario.ts",
             "src/note/note.browser.scenario.tsx",
+            "src/note/note.scenario.tsx",
             "tests/sync.scenario.test.ts",
             "tests/lint.node.test.ts",
             "src/note/note.ts",
         ],
         ["sqlite", "postgresql"],
         "src/test/setup.ts",
+        "dom",
     );
 
     // expect each kind in its target per database, the modules benched
@@ -31,6 +33,10 @@ test("derive targets per tier", () => {
         ["scenario:bun:postgresql", ["src/note/note.scenario.ts", "tests/sync.scenario.test.ts"]],
         ["bench:bun:sqlite", ["src/note/note.scenario.ts"]],
         ["bench:bun:postgresql", ["src/note/note.scenario.ts"]],
+        ["scenario:dom:sqlite", ["src/note/note.scenario.tsx"]],
+        ["scenario:dom:postgresql", ["src/note/note.scenario.tsx"]],
+        ["bench:dom:sqlite", ["src/note/note.scenario.tsx"]],
+        ["bench:dom:postgresql", ["src/note/note.scenario.tsx"]],
         ["unit:server:sqlite", ["src/note/note.server.test.ts"]],
         ["unit:server:postgresql", ["src/note/note.server.test.ts"]],
         ["unit:bun:sqlite", ["src/note/note.test.ts"]],
@@ -39,5 +45,30 @@ test("derive targets per tier", () => {
         ["unit:dom:postgresql", ["src/note/note.test.tsx"]],
         ["unit:node:sqlite", ["tests/lint.node.test.ts"]],
         ["unit:node:postgresql", ["tests/lint.node.test.ts"]],
+    ]);
+});
+
+test("play view scenarios in a browser only to screenshot or open them", () => {
+    // read the view of each kind of run
+    const views = [
+        TestPlan.view({ isOpen: false, isMatrix: false, observe: [] }),
+        TestPlan.view({ isOpen: false, isMatrix: false, observe: ["markup.html"] }),
+        TestPlan.view({ isOpen: false, isMatrix: false, observe: ["screenshot.png"] }),
+        TestPlan.view({ isOpen: false, isMatrix: true, observe: [] }),
+        TestPlan.view({ isOpen: true, isMatrix: false, observe: [] }),
+    ];
+
+    // place a view scenario in each
+    const placed = views.map((view) =>
+        TestPlan.derive(["src/note/note.scenario.tsx"], ["sqlite"], undefined, view).map(
+            (target) => target.name,
+        ),
+    );
+    expect(placed).toEqual([
+        ["scenario:dom:sqlite", "bench:dom:sqlite"],
+        ["scenario:dom:sqlite", "bench:dom:sqlite"],
+        ["scenario:browser:sqlite", "bench:browser:sqlite"],
+        ["scenario:browser:sqlite", "bench:browser:sqlite"],
+        ["scenario:browser:sqlite", "bench:browser:sqlite"],
     ]);
 });

@@ -40,6 +40,9 @@ const DEFAULT_DATABASES = ["sqlite"] as const;
 /** Where a test runs. */
 export type TestKind = "bun" | "node" | "dom" | "browser" | "server" | "hydration";
 
+/** Where view scenarios run. */
+export type TestView = "dom" | "browser";
+
 /** The runtime a test run starts: Node for the Node targets, Bun for every other. */
 export type TestRuntime = "bun" | "node";
 
@@ -127,8 +130,19 @@ export class TestPlan {
         this.isBunOnly = isBunOnly;
     }
 
+    /** Choose Chromium for runs that show view scenarios, else happy-dom. */
+    static view(run: {
+        readonly isOpen: boolean;
+        readonly isMatrix: boolean;
+        readonly observe: readonly string[];
+    }): TestView {
+        return run.isOpen || run.isMatrix || run.observe.includes("screenshot.png")
+            ? "browser"
+            : "dom";
+    }
+
     /** Plan the tests of the package in a directory from its files and its definition. */
-    static async of(directory: string, files: FileSystem): Promise<TestPlan> {
+    static async of(directory: string, files: FileSystem, view: TestView): Promise<TestPlan> {
         // read the databases the definition names, SQLite alone by default
         const path = join(directory, "destack.json");
         const definition = PackageDefinition.read(await files.readTextFile(path), path);
@@ -141,7 +155,7 @@ export class TestPlan {
         // read whether the package runs in Bun alone, outside any browser
         const isBunOnly = definition.runtimes?.includes("browser") !== true;
 
-        return new TestPlan(directory, TestPlan.derive(listed, databases, setup), isBunOnly);
+        return new TestPlan(directory, TestPlan.derive(listed, databases, setup, view), isBunOnly);
     }
 
     /** Derive a package's targets: one per tier, kind and database that has files. */
@@ -149,6 +163,7 @@ export class TestPlan {
         listed: readonly string[],
         databases: readonly TestDatabase[],
         setup: string | undefined,
+        view: TestView,
     ): TestTarget[] {
         // sort each file into its tier and environment, a scenario module into bench too
         const sorted = [...listed].toSorted().flatMap((file) => {
@@ -157,7 +172,8 @@ export class TestPlan {
             if (suffix === undefined) {
                 return [];
             }
-            const placed = { tier: suffix.tier, kind: suffix.kind, file };
+            const kind = suffix.kind === "dom" && suffix.tier === "scenario" ? view : suffix.kind;
+            const placed = { tier: suffix.tier, kind, file };
 
             return suffix.isBenched ? [placed, { ...placed, tier: "bench" as const }] : [placed];
         });
