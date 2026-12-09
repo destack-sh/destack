@@ -1,7 +1,7 @@
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { ValueType } from "@opentelemetry/api";
 import type { Environment } from "@destack/environment";
-import { PROCESS_CPU_TIME } from "../metric/index.ts";
+import { PROCESS_CPU_TIME, PROCESS_MEMORY_USAGE } from "../metric/index.ts";
 import { OtlpExporter } from "../otlp/exporter.ts";
 import { Telemetry, type TelemetryOptions } from "../sdk/index.ts";
 
@@ -53,24 +53,33 @@ export function captureProcess(
     return () => subscription[Symbol.dispose]();
 }
 
-/** Observe a process's CPU time in seconds by CPU mode, as OpenTelemetry's process.cpu.time. */
+/** Observe a process's CPU time by mode and its resident memory as OpenTelemetry metrics. */
 export function observeProcess(
     telemetry: Telemetry,
     source: Pick<TelemetryOptions, "name" | "version">,
     environment: Pick<Environment<"process">, "process">,
 ): void {
     // read the user and system CPU time at each collection
-    const counter = telemetry.meters
-        .getMeter(source.name, source.version)
-        .createObservableCounter(PROCESS_CPU_TIME, {
-            unit: "s",
-            description: "The CPU time the process used, by CPU mode.",
-            valueType: ValueType.DOUBLE,
-        });
+    const meter = telemetry.meters.getMeter(source.name, source.version);
+    const counter = meter.createObservableCounter(PROCESS_CPU_TIME, {
+        unit: "s",
+        description: "The CPU time the process used, by CPU mode.",
+        valueType: ValueType.DOUBLE,
+    });
     counter.addCallback((result) => {
         const { user, system } = environment.process.usage();
         result.observe(user, { "cpu.mode": "user" });
         result.observe(system, { "cpu.mode": "system" });
+    });
+
+    // read the resident memory at each collection
+    const memory = meter.createObservableUpDownCounter(PROCESS_MEMORY_USAGE, {
+        unit: "By",
+        description: "The physical memory the process uses.",
+        valueType: ValueType.INT,
+    });
+    memory.addCallback((result) => {
+        result.observe(environment.process.usage().memory);
     });
 }
 
