@@ -1704,9 +1704,14 @@ test("record each transaction's watermarks", async () => {
 
     // read each watermark once, and one actor
     const after = await database.log.after([first, second]);
+    const watermarks = await database.log.watermarks([first, second]);
     const actors = await database.log.actors([first, second]);
-    expect({ after, actors: [...actors.keys()] }).toEqual({
+    expect({ after, watermarks: [...watermarks], actors: [...actors.keys()] }).toEqual({
         after: [shared, other],
+        watermarks: [
+            [first, [shared]],
+            [second, [shared, other]],
+        ],
         actors: [first],
     });
 });

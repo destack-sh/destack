@@ -628,24 +628,31 @@ export class Log {
             : schema.array(schema.json()).parse(LogColumn.array(results, this.database.dialect));
     }
 
-    /** Read the watermarks some transactions follow. */
+    /** Read the watermarks some transactions follow, each once. */
     async after(transactions: readonly string[]): Promise<Watermark[]> {
-        // read each transaction's begin entry once
-        const rows = await this.#begins(transactions);
-
-        // parse each attributed commit's watermarks once
-        const watermarks = rows.flatMap((row) => {
-            // leave an unattributed commit
-            const after = row["after"];
-            if (after === null) {
-                return [];
-            }
-            const value: unknown = typeof after === "string" ? JSON.parse(after) : after;
-
-            return schema.array(Watermark).parse(value);
-        });
+        const watermarks = [...(await this.watermarks(transactions)).values()].flat();
 
         return [...new Map(watermarks.map((each) => [JSON.stringify(each), each])).values()];
+    }
+
+    /** Read the watermarks each of some transactions follows, none for an unattributed one. */
+    async watermarks(transactions: readonly string[]): Promise<Map<string, Watermark[]>> {
+        // start every transaction with none
+        const watermarks = new Map<string, Watermark[]>(
+            transactions.map((transaction) => [transaction, []]),
+        );
+
+        // parse each attributed commit's watermarks from its begin entry
+        for (const row of await this.#begins(transactions)) {
+            const after = row["after"];
+            if (after !== null) {
+                const value: unknown = typeof after === "string" ? JSON.parse(after) : after;
+                const transaction = schema.string().parse(row["transaction"]);
+                watermarks.set(transaction, schema.array(Watermark).parse(value));
+            }
+        }
+
+        return watermarks;
     }
 
     /** Read the actors of some logged transactions, by transaction, absent for one without. */
