@@ -108,7 +108,7 @@ export class LineExporter {
 
     /** Write an ended span from the threshold on as a line, a failed one as an error. */
     #end(span: ReadableSpan): void {
-        // leave out spans below the threshold, a span without a level being debug, as requests are
+        // split off the span's marks, and leave out its counted totals
         const {
             [SPAN_LEVEL_ATTRIBUTE]: marked,
             [SPAN_TOTALS_ATTRIBUTE]: totals,
@@ -120,13 +120,19 @@ export class LineExporter {
         const attributes = Object.fromEntries(
             Object.entries(attributed).filter(([key]) => !counted.has(key)),
         );
-        const level = typeof marked === "string" ? Level.parse(marked) : "debug";
+
+        // read the span's level, error when failed, and leave out spans below the threshold
+        const isFailed = span.status.code === SpanStatusCode.ERROR;
+        const level = isFailed
+            ? "error"
+            : typeof marked === "string"
+              ? Level.parse(marked)
+              : "debug";
         if (Level.severity(level)[0] < this.#threshold) {
             return;
         }
 
         // write the span's end with its duration, trace, parent and links, a failed one as an error
-        const isFailed = span.status.code === SpanStatusCode.ERROR;
         const { traceId, spanId } = span.spanContext();
         const parent = span.parentSpanContext?.spanId;
         const links = span.links.map((link) => `${link.context.traceId}-${link.context.spanId}`);

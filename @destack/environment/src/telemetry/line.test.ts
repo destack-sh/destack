@@ -108,8 +108,8 @@ test("join records to the span they are written in", async () => {
     ]);
 });
 
-test("write info spans as lines", async () => {
-    // run an info span, a failing info span and a debug span on a runtime's log
+test("write info spans and failed spans as lines", async () => {
+    // run an info span, a failing info span, a debug span and a failing debug span on a runtime's log
     const lines: string[] = [];
     const telemetry = new LineExporter((line) => lines.push(line)).telemetry(
         Clock.system,
@@ -135,8 +135,11 @@ test("write info spans as lines", async () => {
         level: "info",
     }).catch(() => undefined);
     await span("notes.request", {}, () => undefined);
+    await span("notes.save", {}, () => Promise.reject(new Error("the note is gone"))).catch(
+        () => undefined,
+    );
 
-    // write the info spans with their durations, traces and parents, the failed one with its error type and cause
+    // write the info spans with their durations, traces and parents, and each failed one as an error
     const ids: string[] = [];
     const named = (id: string) => {
         // name each identifier by the order it first appears in
@@ -157,6 +160,7 @@ test("write info spans as lines", async () => {
         "INFO  notes.open duration_ms=… trace_id=#0 span_id=#1 parent_span_id=#2\n",
         "INFO  notes.start notes.count=2 duration_ms=… trace_id=#0 span_id=#2\n",
         'ERROR notes.load destack.error.cause="no space left on the device" error.type=INTERNAL_SERVER_ERROR error.message="the disk is gone" duration_ms=… trace_id=#3 span_id=#4\n',
+        'ERROR notes.save error.type=INTERNAL_SERVER_ERROR error.message="the note is gone" duration_ms=… trace_id=#5 span_id=#6\n',
     ]);
 });
 
