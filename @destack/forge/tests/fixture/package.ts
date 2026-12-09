@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { BuildReader } from "@destack/package/manifest";
 import { fileURLToPath } from "node:url";
-import { CompilerPool, outputsOf, type PackageBuildOptions } from "@destack/build";
+import { BuildEngine, CompilerPool, outputsOf, type PackageBuildOptions } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import type { DependencyRelease } from "@destack/package";
 import { BuildManifest } from "@destack/package/manifest";
@@ -69,14 +69,19 @@ export class FixtureSource {
 
         // build one unbundled module per runtime the package ships, as a build worker does
         const outputs = Object.fromEntries(
-            Object.entries(outputsOf(await readPackageJson(this.directory, testHost().files))).map(
-                ([name, { kind, runtime }]) => [name, { kind, runtime }],
-            ),
+            Object.entries(
+                outputsOf(
+                    await readPackageJson(
+                        this.directory,
+                        await Resolver.host(testHost().files, import.meta.destack.package.version),
+                    ),
+                ),
+            ).map(([name, { kind, runtime }]) => [name, { kind, runtime }]),
         );
 
         // build each version on the host's engine
         const resolver = await Resolver.host(testHost().files, import.meta.destack.package.version);
-        const engine = Object.fromEntries(resolver.packages);
+        const engine = BuildEngine.of(resolver);
         const name = schema.string().parse(declaration["name"]);
         const builds: BuildReader[] = [];
         for (const version of versions) {
