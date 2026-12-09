@@ -25,7 +25,7 @@ import {
 } from "@destack/package/manifest";
 import type { Runtime } from "@destack/package/runtime";
 import { BuildError } from "../error/index.ts";
-import { Bundle, type BundleRuntime } from "../bundle/bundle.ts";
+import { BuildBundle, type BuildBundleRuntime } from "../bundle/bundle.ts";
 import { TarballEntry } from "@destack/package/archive";
 import { comparePath } from "../build/serialization.ts";
 import { BuildCache, CACHE_ROOT_PREFIX } from "../cache/cache.ts";
@@ -144,7 +144,7 @@ export class BuildStore<
     /** The images read so far, by digest, as images never change. */
     readonly #images = new Map<Digest, Promise<BuildImage>>();
     /** The bundles read so far, by image or platform and runtime, as bundles never change. */
-    readonly #bundles = new Map<string, Promise<Bundle>>();
+    readonly #bundles = new Map<string, Promise<BuildBundle>>();
     /** The content of each build digested so far, by digest, as builds never change. */
     readonly #contents = new Map<Digest, Promise<Digest>>();
     /** What the builds of the images read so far require, by image, as images never change. */
@@ -951,30 +951,32 @@ export class BuildStore<
     }
 
     /** Read the platform's bundle for a runtime, which the layer parses once. */
-    platform(runtime: BundleRuntime): Promise<Bundle> {
-        return Bundle.platform(runtime, this.layer, this.environment.crypto);
+    platform(runtime: BuildBundleRuntime): Promise<BuildBundle> {
+        return BuildBundle.platform(runtime, this.layer, this.environment.crypto);
     }
 
-    /** Read an image's bundle for a runtime once, relinking an app's over the platform. */
-    bundle(image: Digest, runtime: BundleRuntime): Promise<Bundle> {
+    /** Read an image's bundle for a runtime once: an app's over the platform, else as published. */
+    bundle(image: Digest, runtime: BuildBundleRuntime): Promise<BuildBundle> {
         return this.#bundle(`${image} ${runtime}`, async () => {
             // take the platform's bundle for a builtin or library
             const platform = await this.platform(runtime);
             const root = await this.get((await this.image(image)).root);
-            if (!Bundle.isApp(root, runtime)) {
+            if (!BuildBundle.isApp(root, runtime)) {
                 return platform;
             }
 
-            // take the app's bundle over the platform, else relink its published one
-            const below = [platform.digest];
-            const linked = await Bundle.find({ runtime, images: [image], below }, this);
+            // take the app's bundle over the platform, else the one its publisher linked
+            const linked = await BuildBundle.find(
+                { runtime, images: [image], below: [platform] },
+                this,
+            );
 
-            return linked ?? (await this.#relink(image, platform));
+            return linked ?? (await this.#published(image, runtime));
         });
     }
 
     /** Read a bundle once. */
-    #bundle(key: string, read: () => Promise<Bundle>): Promise<Bundle> {
+    #bundle(key: string, read: () => Promise<BuildBundle>): Promise<BuildBundle> {
         // reuse a read, forgetting a failed one
         const known = this.#bundles.get(key);
         if (known !== undefined) {
@@ -987,25 +989,25 @@ export class BuildStore<
         return reading;
     }
 
-    /** Relink an app's published bundle over a platform, and attach it. */
-    async #relink(image: Digest, platform: Bundle): Promise<Bundle> {
-        // refuse an app its publisher bundled without the platform's runtime
-        const { runtime } = platform;
-        const attached = await Bundle.attached(image, this);
-        const published = attached.find((bundle) => bundle.runtime === runtime);
-        if (published === undefined) {
+    /** Read the one bundle an app's publisher attached for a runtime. */
+    async #published(image: Digest, runtime: BuildBundleRuntime): Promise<BuildBundle> {
+        // list the image's bundles for the runtime
+        const attached = await BuildBundle.attached(image, this);
+        const published = attached.filter((bundle) => bundle.runtime === runtime);
+        const [bundle] = published;
+
+        // refuse none, and refuse several, as nothing tells which one its publisher meant
+        if (bundle === undefined) {
             throw BuildError.of(
                 "BUNDLE_NOT_FOUND",
                 `bundle of image '${image}' for '${runtime}' not found: its publisher attached none`,
             );
+        } else if (published.length > 1) {
+            throw BuildError.of(
+                "BUNDLE_INVALID",
+                `bundles of image '${image}' for '${runtime}' are invalid: it attaches '${String(published.length)}' over other platforms, not one`,
+            );
         }
-
-        // take it as published over the platform, else relink it over the platform
-        const bundle =
-            published.below.join() === platform.digest
-                ? published
-                : await published.relink([platform], this);
-        await bundle.attach(this);
 
         return bundle;
     }
