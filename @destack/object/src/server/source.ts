@@ -698,7 +698,9 @@ export class ObjectSource {
         const { scope, after, previous } = subscription;
         const reader = this.#reader(follower, scope);
         const { generation } = this.store.database.state.commits;
-        const audience = await Follower.of(this.store, scope, reader);
+        const audience = await Follower.of(this.store, scope, reader, {
+            signal: lifetime.signal,
+        });
         const isHome = await this.store.authorizer.chain.isHome(
             this.store.database.snapshot(),
             scope,
@@ -1146,6 +1148,7 @@ export class ObjectSource {
             const since = (await this.store.database.log.position()).sequence;
             const audience = await Follower.of(this.store, scope, this.#reader(follower, scope), {
                 storage,
+                signal,
             });
             const watching = new TaskGroup(signal);
             watching.run((watched) => this.#watchAccess(audience, since, revised, watched));
@@ -1644,7 +1647,7 @@ export class ObjectSource {
         }
 
         // allow the follower to a chain by containment and to the universe's rows as their reader
-        const audience = await this.#replicaAudience(publication, request, follower);
+        const audience = await this.#replicaAudience(publication, request, follower, signal);
 
         // relay a replicated scope once its replica has a position, to followers other than its source
         const replica = publication.replica(request);
@@ -1921,6 +1924,7 @@ export class ObjectSource {
         publication: sync.Publication,
         request: sync.Subscription,
         follower: ReplicaFollower,
+        signal: AbortSignal,
     ): Promise<dataflow.Audience> {
         // relay a chain's access rows to the store's principal whole, as their source published them to it
         const isPrincipal =
@@ -1944,6 +1948,7 @@ export class ObjectSource {
                     isContained,
                     within: await this.#within(follower.parent ?? request.target),
                     ...replicating,
+                    signal,
                 },
             );
         }
@@ -1956,7 +1961,7 @@ export class ObjectSource {
                 this.store,
                 request.scope,
                 AccessContext.of(Caller.of(follower.subject), this.store.clock.now()),
-                { within },
+                { within, signal },
             );
         }
         // decide a caller's chain by containment, with its fields from the scope it acts in
@@ -1968,6 +1973,7 @@ export class ObjectSource {
                 {
                     isContained,
                     ...replicating,
+                    signal,
                 },
             );
         }
@@ -1982,7 +1988,7 @@ export class ObjectSource {
             );
             const scope = replicated.every(Boolean) ? request.target : request.scope;
 
-            return Follower.of(this.store, scope, follower.context.access(scope));
+            return Follower.of(this.store, scope, follower.context.access(scope), { signal });
         }
     }
 

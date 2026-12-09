@@ -224,17 +224,22 @@ export const ObjectRemote = {
 
     /** Push one mutation to its home, answering its results and watermark, or its refusal. */
     async mutate(
-        remote: ObjectRemote,
+        remote: Pick<ObjectRemote, "push">,
         home: string,
         mutation: sync.Mutation,
         signer?: Signer,
+        signal?: AbortSignal,
     ): Promise<{ readonly results: readonly JsonValue[]; readonly watermark: sync.Watermark }> {
-        // push the mutation alone, signed as given
-        const pushed = await remote.push(home, {
-            mutations: [mutation],
-            chain: [],
-            ...(signer === undefined ? {} : { signer }),
-        });
+        // push the mutation alone, signed as given, until stopped
+        const pushed = await remote.push(
+            home,
+            {
+                mutations: [mutation],
+                chain: [],
+                ...(signer === undefined ? {} : { signer }),
+            },
+            signal,
+        );
 
         // answer its results with the watermark holding them, or throw its refusal
         const { outcome } = present(pushed.outcomes[0], `the outcome of mutation '${mutation.id}'`);

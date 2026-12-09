@@ -308,6 +308,8 @@ type MutationRun = {
     readonly fingerprint: string;
     /** Each call's input as its record stores it. */
     readonly redacted: readonly JsonObject[];
+    /** The signal stopping the run's waits, such as a controller pass's. */
+    readonly signal?: AbortSignal;
 };
 
 /** How an authorization binds its caller beyond its scope. */
@@ -320,6 +322,8 @@ export interface AuthorizeOptions {
     readonly within?: readonly ObjectReference[];
     /** The time of the work the access is decided for, the store's clock when absent. */
     readonly now?: number;
+    /** The signal stopping the wait for live access replicas. */
+    readonly signal?: AbortSignal;
 }
 
 /** How a store authorizes a caller for work it serves, beyond its authorization. */
@@ -352,6 +356,8 @@ export interface MutateOptions {
     readonly observed?: Bookmark;
     /** The watermarks the calls follow. */
     readonly after?: readonly Watermark[];
+    /** The signal stopping the mutation's waits, such as a controller pass's. */
+    readonly signal?: AbortSignal;
 }
 
 /** The journal's progress through a mutation: the running call. */
@@ -2618,6 +2624,7 @@ export class ObjectStore {
                     home.home,
                     sent,
                     caller,
+                    options.signal,
                 );
                 options.observed?.observe(watermark);
 
@@ -2647,7 +2654,7 @@ export class ObjectStore {
         }
 
         // expand calls into the calls they run after, and identify prepared creations
-        const calls = (await this.#expand(originals, scope, caller)).map((call) =>
+        const calls = (await this.#expand(originals, scope, caller, options.signal)).map((call) =>
             ObjectStore.#identified(call, this.environment),
         );
 
@@ -2659,6 +2666,7 @@ export class ObjectStore {
             caller,
             run.request.requestId,
             run.request,
+            options.signal,
         );
         const planned = { ...run, prepared };
 
@@ -2875,6 +2883,7 @@ export class ObjectStore {
             redacted: calls.map((call) =>
                 call.object.redaction(call.name).redactFields(call.input),
             ),
+            ...(options.signal === undefined ? {} : { signal: options.signal }),
         };
     }
 
@@ -2931,6 +2940,7 @@ export class ObjectStore {
             request: planned.id,
             links: chain,
             calls: planned.calls,
+            ...(planned.signal === undefined ? {} : { signal: planned.signal }),
         });
 
         // refuse an installation's writes to a space whose storage is capped, the submitted calls deciding
@@ -3072,6 +3082,7 @@ export class ObjectStore {
         calls: readonly ReturnType<typeof ObjectType.resolve>[],
         scope: string,
         caller: AccessContext,
+        signal: AbortSignal | undefined,
     ): Promise<Expansion[]> {
         // pass calls whose methods expand into nothing
         const methods = calls.map((call) => this.served(call.object).method(call.name));
@@ -3081,7 +3092,10 @@ export class ObjectStore {
 
         // list each expanding call's calls before it, as the caller reads them now over a mutation that never commits
         const reading = Transaction.reading(this.database);
-        const authorization = await this.authorizeHere(reading, scope, caller, { calls });
+        const authorization = await this.authorizeHere(reading, scope, caller, {
+            calls,
+            ...(signal === undefined ? {} : { signal }),
+        });
         const expanded: Expansion[] = [];
         for (const [call, method] of zip(calls, methods)) {
             // pass a call that expands into nothing
@@ -3789,7 +3803,10 @@ export class ObjectStore {
         });
 
         // resolve its access
-        const access = await this.authorizer.resolve(transaction.view(), scope, bind(), links);
+        const access = await this.authorizer.resolve(transaction.view(), scope, bind(), {
+            ...(links === undefined ? {} : { links }),
+            ...(options.signal === undefined ? {} : { signal: options.signal }),
+        });
 
         return new Authorization(this.authorizer, transaction, bind, this.environment, {
             resolved: access,
@@ -4620,6 +4637,7 @@ export class ObjectStore {
         caller: AccessContext,
         requestId: string,
         request?: RequestIdentity,
+        signal?: AbortSignal,
     ): Promise<Prepared[]> {
         // skip when nothing prepares or the request executed
         const methods = calls.map((call) =>
@@ -4636,12 +4654,11 @@ export class ObjectStore {
 
         // build and authorize each preparing call as the caller over a mutation that never commits
         const reading = Transaction.reading(this.database);
-        const authorization = await this.authorizeHere(
-            reading,
-            scope,
-            caller,
-            request === undefined ? { calls } : { request: request.requestId, calls },
-        );
+        const authorization = await this.authorizeHere(reading, scope, caller, {
+            calls,
+            ...(request === undefined ? {} : { request: request.requestId }),
+            ...(signal === undefined ? {} : { signal }),
+        });
 
         return this.#prepareEach(
             requestId,

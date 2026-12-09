@@ -24,7 +24,8 @@ import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { edit, note, notebook, notesPackage } from "../test/note.ts";
 import objectPackage from "../package.ts";
-import { Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
+import { ObjectRemote } from "./remote.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
 import { testLocal } from "../test/server.ts";
@@ -52,6 +53,34 @@ async function connectNotes(served: Awaited<ReturnType<typeof serveNotes>>) {
 
     return { client, type: typeOf(objects) };
 }
+
+test("stop a mutation's push once its signal aborts", async () => {
+    // push to a home that never answers, then stop the push
+    const world = testSimulation().environment("client");
+    const pending = Promise.withResolvers<never>();
+    const remote = {
+        push: (_home: string, _push: unknown, signal?: AbortSignal) => {
+            signal?.addEventListener("abort", () => pending.reject(signal.reason));
+
+            return pending.promise;
+        },
+    };
+    const stopping = new AbortController();
+    const mutation = {
+        id: RequestId.create(world),
+        calls: [
+            note.call("update", {
+                ...note.target({ scope: spaceId, id: `note-${Uuid.v7(world)}` }),
+                title: "Final",
+            }),
+        ],
+    };
+    const pushed = ObjectRemote.mutate(remote, spaceId, mutation, undefined, stopping.signal);
+    stopping.abort(new Error("stopped"));
+
+    // the push fails with the signal's reason
+    await expect(pushed).rejects.toThrow("stopped");
+});
 
 test("list missing referenced types", () => {
     // index the platform's space, then describe the note alone and beside its notebook

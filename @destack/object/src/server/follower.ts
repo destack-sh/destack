@@ -120,6 +120,8 @@ export class Follower implements Audience {
             readonly isContained?: boolean;
             readonly within?: readonly ObjectReference[];
             readonly via?: readonly string[];
+            /** The signal stopping the wait for live access replicas, such as a stream's. */
+            readonly signal?: AbortSignal;
         } = {},
     ): Promise<Follower> {
         // decide ephemeral and external objects at the durable position
@@ -135,13 +137,20 @@ export class Follower implements Audience {
         const reauthorize = async () => {
             // decide at the current time
             const current: AccessContext = { ...reader, now: store.clock.now() };
+            const stopping = options.signal === undefined ? {} : { signal: options.signal };
             const authorization = await (!AccessContext.isRemote(current)
                 ? store.authorize(Transaction.reading(store.database), scope, current, {
                       within: options.within ?? [],
+                      ...stopping,
                   })
                 : isContained
-                  ? store.authorize(Transaction.reading(store.database), scope, current)
-                  : store.authorizeHere(Transaction.reading(store.database), scope, current));
+                  ? store.authorize(Transaction.reading(store.database), scope, current, stopping)
+                  : store.authorizeHere(
+                        Transaction.reading(store.database),
+                        scope,
+                        current,
+                        stopping,
+                    ));
 
             // require the follower to replicate the scopes it replicates chains via
             await Promise.all(via.map((relay) => relay.require()));
