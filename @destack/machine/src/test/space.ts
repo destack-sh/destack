@@ -150,13 +150,14 @@ const WORLD_OPTIONS = [
 
 /** How each option shapes a fixture world, as its image's name tells worlds apart. */
 const FIXTURE_DESCRIPTIONS: {
-    readonly [Key in keyof Required<TestSpaceOptions>]: (options: TestSpaceOptions) => JsonValue;
+    readonly [Key in keyof Required<SpaceFixtureOptions>]: (
+        options: SpaceFixtureOptions,
+    ) => JsonValue;
 } = {
     isRunner: ({ isRunner }) => isRunner ?? null,
     isEnforcingEntitlements: ({ isEnforcingEntitlements }) => isEnforcingEntitlements ?? null,
     isServingHostnames: ({ isServingHostnames }) => isServingHostnames ?? null,
     isPublishingFixtures: ({ isPublishingFixtures }) => isPublishingFixtures ?? null,
-    runtimes: ({ runtimes }) => (runtimes === undefined ? null : runtimes.toString()),
     resources: ({ resources }) => (resources === undefined ? null : resources.toString()),
     packages: ({ packages }) =>
         packages === undefined
@@ -293,7 +294,7 @@ export interface SpaceFixture<World extends JsonValue> {
     /** Its name in its run, by its start, its world and its tables. */
     readonly name: string;
     /** The options shaping its spaces. */
-    readonly options: TestSpaceOptions;
+    readonly options: SpaceFixtureOptions;
     /** The world written on its spaces. */
     readonly world: SpaceWorldWrite<World>;
 }
@@ -632,20 +633,23 @@ export class TestSpace implements AsyncDisposable, TestScope {
         options: TestSpaceOptions,
         world: SpaceWorldWrite<World>,
     ): SpaceFixture<World> {
+        // leave out the runtimes, which start its machine and leave its world as it is
+        const { runtimes, ...shaping } = options;
+
         // read the spaces' tables and its world's start
-        const database = TestSpace.database(options);
+        const database = TestSpace.database(shaping);
         const names = database.tables.map((table) => table[TABLE].sqlName).toSorted();
-        const { start = WORLD_START } = options;
+        const { start = WORLD_START } = shaping;
 
         // name it by its start, its world, and a hash of its tables and the options shaping it
         const described = Object.fromEntries(
-            Object.entries(FIXTURE_DESCRIPTIONS).map(([key, describe]) => [key, describe(options)]),
+            Object.entries(FIXTURE_DESCRIPTIONS).map(([key, describe]) => [key, describe(shaping)]),
         );
         const shape = hashName(canonicalize({ tables: names, options: described }));
 
         return {
             name: `stack.world ${new Date(start).toISOString()} ${world.name} ${shape}`,
-            options,
+            options: shaping,
             world,
         };
     }
@@ -2641,6 +2645,9 @@ export type TestSpaceWorld = Pick<
     | "stops"
     | "images"
 >;
+
+/** The options shaping a fixture's world: all but the runtimes, which only start its machine. */
+export type SpaceFixtureOptions = Omit<TestSpaceOptions, "runtimes">;
 
 /** How a test opens a space and the machine hosting it. */
 export interface TestSpaceOptions {
