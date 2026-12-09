@@ -47,7 +47,6 @@ import { TEST_UNIVERSE, TestUniverse, UniverseWorld } from "@destack/universe/te
 import { TUNNEL_PATH } from "@destack/tunnel";
 import type { MachineEnrollment } from "../device/object/index.ts";
 import machinePackage from "../../package.ts";
-import type { LocalBuildStoreOptions } from "@destack/build";
 import { Computer, type ComputerOptions, MACHINE_KEYS } from "../computer.ts";
 import {
     LoopbackEndpoint,
@@ -608,7 +607,7 @@ export class TestComputer implements AsyncDisposable {
             ...(options.runtime === undefined ? {} : { runtime: options.runtime }),
             manifest: (options.bundle ?? distribution).manifest,
             layer: (options.bundle ?? distribution).layer,
-            trees: TestComputer.#trees(directory, options.bundle ?? distribution),
+            trees: { directory: (options.bundle ?? distribution).trees, pruning: "shared" },
             ...(options.distribution === undefined ? {} : { distribution: options.distribution }),
             ...(enrollment === undefined ? {} : { enrollment }),
             shutdown: () => {},
@@ -1389,18 +1388,6 @@ export class TestComputer implements AsyncDisposable {
         );
 
         return directory;
-    }
-
-    /** Take the distribution's shared dependency trees, else trees the computer's builds own. */
-    static #trees(
-        directory: string,
-        distribution: TestDistribution,
-    ): LocalBuildStoreOptions["trees"] {
-        const shared = distribution.trees;
-
-        return shared === undefined
-            ? Computer.ownedTrees(directory)
-            : { directory: shared, pruning: "shared" };
     }
 
     /** Open a keychain in memory with some secrets. */
