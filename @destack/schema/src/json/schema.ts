@@ -275,24 +275,26 @@ class Definitions {
     readonly #counts = new Map<string, number>();
     /** The name of each definition, by its canonical text. */
     readonly #names = new Map<string, string>();
+    /** The canonical text of each part, written once. */
+    readonly #texts = new WeakMap<object, string>();
 
     /** Count the parts of some schemas. */
     constructor(schemas: readonly JsonSchema[]) {
         // count every part, then count a repeated part's insides once
         const all = new Map<string, number>();
         for (const each of schemas) {
-            Definitions.#count(each, all, undefined);
+            this.#count(each, all, undefined);
         }
         const seen = new Set<string>();
         for (const each of schemas) {
-            Definitions.#count(each, this.#counts, { all, seen });
+            this.#count(each, this.#counts, { all, seen });
         }
     }
 
     /** Rewrite a schema to refer to its definitions. */
     refer(node: JsonSchema): JsonSchema {
         // describe a repeated large part once, and refer to it
-        const text = canonicalize(node);
+        const text = canonicalize(node, this.#texts);
         if (Definitions.#isRepeated(text, this.#counts)) {
             let name = this.#names.get(text);
             if (name === undefined) {
@@ -308,13 +310,13 @@ class Definitions {
     }
 
     /** Count a part and its subschemas, entering a repeated part once. */
-    static #count(
+    #count(
         node: JsonSchema,
         counts: Map<string, number>,
         once: { readonly all: ReadonlyMap<string, number>; readonly seen: Set<string> } | undefined,
     ): void {
         // count the part, stopping at a repeated part entered before
-        const text = canonicalize(node);
+        const text = canonicalize(node, this.#texts);
         counts.set(text, (counts.get(text) ?? 0) + 1);
         if (once !== undefined && Definitions.#isRepeated(text, once.all)) {
             if (once.seen.has(text)) {
@@ -325,7 +327,7 @@ class Definitions {
 
         // count its subschemas
         mapSubschemas(node, (child) => {
-            Definitions.#count(child, counts, once);
+            this.#count(child, counts, once);
 
             return child;
         });

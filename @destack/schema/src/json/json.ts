@@ -65,7 +65,7 @@ export const JsonValue = {
 };
 
 /** Serialize JSON with object keys sorted by UTF-16 code units, omitting undefined fields. */
-export function canonicalize(value: unknown): string {
+export function canonicalize(value: unknown, texts?: WeakMap<object, string>): string {
     // write strings, booleans, null and finite numbers directly
     if (
         value === null ||
@@ -75,30 +75,41 @@ export function canonicalize(value: unknown): string {
     ) {
         return JSON.stringify(value);
     }
-    // write arrays element by element
-    else if (Array.isArray(value)) {
-        let text = "";
-        for (const item of value) {
-            text += text === "" ? canonicalize(item) : `,${canonicalize(item)}`;
-        }
 
-        return `[${text}]`;
+    // reuse the text of an array or object written before
+    const known = typeof value === "object" ? texts?.get(value) : undefined;
+    if (known !== undefined) {
+        return known;
+    }
+
+    // write arrays element by element
+    let text = "";
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            text += text === "" ? canonicalize(item, texts) : `,${canonicalize(item, texts)}`;
+        }
+        text = `[${text}]`;
     }
     // reject values JSON cannot represent
     else if (typeof value !== "object" || !isPlain(value)) {
         throw new TypeError(`value is not JSON: '${describe(value)}'`);
     }
-
     // write the defined fields sorted by key
-    let text = "";
-    for (const key of Object.keys(value).toSorted()) {
-        const field = value[key];
-        if (field !== undefined) {
-            text += `${text === "" ? "" : ","}${JSON.stringify(key)}:${canonicalize(field)}`;
+    else {
+        for (const key of Object.keys(value).toSorted()) {
+            const field = value[key];
+            if (field !== undefined) {
+                const written = canonicalize(field, texts);
+                text += `${text === "" ? "" : ","}${JSON.stringify(key)}:${written}`;
+            }
         }
+        text = `{${text}}`;
     }
 
-    return `{${text}}`;
+    // remember the text for the next reader
+    texts?.set(value, text);
+
+    return text;
 }
 
 /** Describe a value that is not JSON for an error message. */
