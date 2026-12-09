@@ -6,6 +6,7 @@ import type { PackageId, PackageVersion } from "../definition/package.ts";
 import type { DeclarationDescription } from "../definition/declaration.ts";
 import type { PackageOutput } from "../manifest/index.ts";
 import type { Runtime } from "../runtime/index.ts";
+import type { Resolver } from "../resolver/index.ts";
 
 export type { Plugin, PluginOption };
 
@@ -63,6 +64,8 @@ export interface TransformContext {
     readonly cache?: TransformCache;
     /** The directory of each Destack dependency's build, by package name. */
     readonly dependencies: Readonly<Record<string, string>>;
+    /** The resolver finding the modules' imports: the engine's, else the dependencies'. */
+    readonly resolver: Resolver;
     /** The clock and files the transforms run on. */
     readonly environment: Environment<"files">;
 }
