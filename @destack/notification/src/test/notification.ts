@@ -18,7 +18,7 @@ import { type Identifier, present, schema } from "@destack/schema";
 import type { Setting } from "@destack/setting";
 import { describeSetting } from "@destack/setting/inspect";
 import settingPackage from "@destack/setting/package";
-import { ids, TestPackage, TestSpace } from "@destack/machine/test";
+import { ids, TestPackage, TestSpace, type TestSpaceOptions } from "@destack/machine/test";
 import { type Call, RequestId, type Subject } from "@destack/sync";
 import { testHost } from "@destack/test/host";
 import germanCatalog from "../../locale/de.json" with { type: "json" };
@@ -631,4 +631,7 @@ export const PACKAGES: readonly TestPackage[] = [
 const HOME_PACKAGES = PACKAGES.filter((each) => each.handle !== notesPackage);
 
 /** The world the fixture's tests copy: its packages, shipped servers and builds, and start. */
-const SPACE_OPTIONS = { ...TestPackage.options(PACKAGES), start: START };
+const SPACE_OPTIONS = {
+    ...TestPackage.options(PACKAGES),
+    start: START,
+} satisfies TestSpaceOptions;
