@@ -316,6 +316,7 @@ function numericFields(predicate: Predicate): string[] {
             return predicate.predicates.flatMap(numericFields);
         case "not":
             return numericFields(predicate.predicate);
+        case "has":
         case "missing":
         case "like":
         case "characters":
