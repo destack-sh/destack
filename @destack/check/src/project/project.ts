@@ -35,6 +35,17 @@ const DEFAULT_TIERS: readonly TestTier[] = ["unit", "scenario"];
 /** The most test workers a run starts, at two cores each. */
 const MOST_WORKERS = 4;
 
+/** Vitest's command for each mode. */
+const VITEST_COMMANDS: Readonly<Record<TestMode, readonly string[]>> = {
+    run: ["run"],
+    list: ["list", "--staticParse=false"],
+    watch: ["watch"],
+    open: ["watch"],
+};
+
+/** What a test run does: run once, list, watch, or stay open. */
+export type TestMode = "run" | "list" | "watch" | "open";
+
 /** What a test run selects. */
 export interface TestOptions {
     /** The tiers, unit and scenario by default. */
@@ -43,16 +54,12 @@ export interface TestOptions {
     readonly files?: readonly string[];
     /** The one database to run against, every planned one by default. */
     readonly database?: "sqlite" | "postgresql";
-    /** Whether to list the tests instead of running them. */
-    readonly isListing?: boolean;
+    /** What the run does, run the tests once by default. */
+    readonly mode?: TestMode;
     /** Whether to write the snapshots the tests compare against anew. */
     readonly isUpdating?: boolean;
     /** The pattern the tests' full names match, as Playwright's grep. */
     readonly grep?: string;
-    /** Whether to run the tests again on each change, as Vitest's watch mode. */
-    readonly isWatching?: boolean;
-    /** Whether to keep the run up and print where its pages answer. */
-    readonly isOpen?: boolean;
     /** The observations to read after each step, by file name such as `markup.html`. */
     readonly observe?: readonly string[];
     /** The axes to play each scenario across, as `path=value,value`, none by default. */
@@ -170,7 +177,7 @@ export class Project {
         const { isLocked } = await this.#workspace();
         const isRecorded =
             isLocked &&
-            options.isListing !== true &&
+            (options.mode ?? "run") === "run" &&
             options.isUpdating !== true &&
             options.grep === undefined &&
             options.observe === undefined &&
@@ -425,50 +432,47 @@ export class Project {
         const halved = Math.floor(process.availableParallelism() / 2);
         const workers = Math.max(1, Math.min(MOST_WORKERS, halved));
         const tiers = options.tiers ?? DEFAULT_TIERS;
+
+        // run the tests, of one database's projects when given
         const database =
             options.database === undefined ? [] : ["--project", `*:${options.database}`];
-        const child = process.spawn(
-            [
-                executable,
-                ...flags,
-                vitest,
-                // list the tests by importing each file
-                ...(options.isListing === true
-                    ? ["list", "--staticParse=false"]
-                    : [options.isWatching === true || options.isOpen === true ? "watch" : "run"]),
-                "--config",
-                configuration,
-                "--configLoader",
-                "native",
-                "--passWithNoTests",
-                `--maxWorkers=${workers}`,
-                ...(options.isUpdating === true ? ["--update"] : []),
-                ...(options.grep === undefined ? [] : ["--testNamePattern", options.grep]),
-                ...database,
-                ...(options.files ?? []),
-            ],
-            {
-                workingDirectory: this.directory,
-                variables: {
-                    ...process.variables,
-                    // run the tests' source at the version this process runs its own at
-                    DESTACK_VERSION: import.meta.destack.package.version,
-                    DESTACK_TEST_TIERS: tiers.join(","),
-                    DESTACK_TEST_RUNTIME: runtime,
-                    ...(results === undefined ? {} : { [RESULTS_VARIABLE]: results }),
-                    ...(options.isOpen === true ? { [OPEN_VARIABLE]: "1" } : {}),
-                    ...(options.observe === undefined
-                        ? {}
-                        : { [OBSERVE_VARIABLE]: options.observe.join(",") }),
-                    ...(options.space === undefined ? {} : { [SPACE_VARIABLE]: options.space }),
-                    ...(options.matrix === undefined || options.matrix.length === 0
-                        ? {}
-                        : { [MATRIX_VARIABLE]: options.matrix.join(";") }),
-                },
-                stdout: "inherit",
-                stderr: "inherit",
+        const command = [
+            executable,
+            ...flags,
+            vitest,
+            ...VITEST_COMMANDS[options.mode ?? "run"],
+            "--config",
+            configuration,
+            "--configLoader",
+            "native",
+            "--passWithNoTests",
+            `--maxWorkers=${workers}`,
+            ...(options.isUpdating === true ? ["--update"] : []),
+            ...(options.grep === undefined ? [] : ["--testNamePattern", options.grep]),
+            ...database,
+            ...(options.files ?? []),
+        ];
+        const child = process.spawn(command, {
+            workingDirectory: this.directory,
+            variables: {
+                ...process.variables,
+                // run the tests' source at the version this process runs its own at
+                DESTACK_VERSION: import.meta.destack.package.version,
+                DESTACK_TEST_TIERS: tiers.join(","),
+                DESTACK_TEST_RUNTIME: runtime,
+                ...(results === undefined ? {} : { [RESULTS_VARIABLE]: results }),
+                ...(options.mode === "open" ? { [OPEN_VARIABLE]: "1" } : {}),
+                ...(options.observe === undefined
+                    ? {}
+                    : { [OBSERVE_VARIABLE]: options.observe.join(",") }),
+                ...(options.space === undefined ? {} : { [SPACE_VARIABLE]: options.space }),
+                ...(options.matrix === undefined || options.matrix.length === 0
+                    ? {}
+                    : { [MATRIX_VARIABLE]: options.matrix.join(";") }),
             },
-        );
+            stdout: "inherit",
+            stderr: "inherit",
+        });
 
         return await child.exited;
     }
