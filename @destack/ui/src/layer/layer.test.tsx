@@ -35,6 +35,7 @@ const NEVER: Scheduler = {
     run: (start) => start(),
     waitUntil: (settled) => settled,
     task: (start) => start(),
+    block: () => undefined,
 };
 
 test("order nested shows", () => {
