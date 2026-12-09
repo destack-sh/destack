@@ -1580,13 +1580,9 @@ export class InstallationController {
 
             // call it on the machine's preferred server runtime, as it runs the kind's package code
             const machine = present(runtime, "a server runtime of the machine");
-            const output = present(
-                Object.values(kind.manifest.outputs).find((each) => each.runtime === machine.name),
-                `the ${machine.name} output of ${kind.manifest.package.name}`,
-            );
             const exported = present(
-                output.exports[reference.subpath],
-                `the export ${reference.subpath} of ${kind.manifest.package.name}`,
+                (await kind.exports(machine.name))[reference.subpath],
+                `the ${machine.name} export ${reference.subpath} of ${kind.manifest.package.name}`,
             );
             const entry = (
                 declaration: graph.Declaration,

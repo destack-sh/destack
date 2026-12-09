@@ -69,14 +69,14 @@ export class StaticExport {
         // resolve the pages' modules
         const prefix = `${OriginPath.build}/`;
         const map = await BuildImage.imports(opened, "browser", prefix, (digest) =>
-            this.#builds.get(digest),
+            this.#builds.contents(digest),
         );
         const builds = new Set([opened.root, ...ImportMap.builds(map, prefix)]);
         const resolution = await ModuleResolution.of(
             map,
             opened.root,
             { builds: prefix, modules: `${OriginPath.module}/` },
-            (build) => this.#builds.get(build),
+            (build) => this.#builds.contents(build),
             async (build) => build,
             this.#environment.crypto,
         );

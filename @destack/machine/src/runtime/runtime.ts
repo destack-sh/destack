@@ -256,24 +256,37 @@ export const InstanceSpec = {
             : null;
     },
 
-    /** Find the output of an instance's workload and the path of its entry. */
+    /** Find the output of an instance's workload and its entry's export. */
     entry(spec: InstanceSpec): {
         readonly output: BuildManifest["outputs"][string];
         readonly entrypoint: string;
-        readonly path: string;
     } {
-        // find the workload's entry among the output's exports
+        // find the workload's entry in the output
         const output = spec.build.manifest.outputs[spec.output];
         const entrypoint = output?.workloads[spec.workload]?.entrypoint;
-        const path = entrypoint === undefined ? undefined : output?.exports[entrypoint]?.path;
-        if (output === undefined || entrypoint === undefined || path === undefined) {
+        if (output === undefined || entrypoint === undefined) {
             throw InstallationError.of(
                 "OUTPUT_ENTRY_BLOCKED",
                 `cannot start workload '${spec.workload}': missing entry in output '${spec.output}'`,
             );
         }
 
-        return { output, entrypoint, path };
+        return { output, entrypoint };
+    },
+
+    /** Read the path of the file an instance's workload starts at. */
+    async path(spec: InstanceSpec): Promise<string> {
+        // find the entry's file among the output's exports
+        const { entrypoint } = InstanceSpec.entry(spec);
+        const path = (await spec.build.output(spec.output)).exports[entrypoint]?.path;
+        if (path === undefined) {
+            throw InstallationError.of(
+                "OUTPUT_ENTRY_BLOCKED",
+                `cannot start workload '${spec.workload}': missing entry in output '${spec.output}'`,
+            );
+        }
+
+        return path;
     },
 };
 

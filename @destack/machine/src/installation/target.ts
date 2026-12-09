@@ -512,7 +512,10 @@ export class InstallationTarget {
                 const dependency = await reading.read(built.package.id, built.manifest);
                 const declared = await PackageDescription.of(dependency);
                 const types = await ObjectDescription.read(dependency);
-                const isServing = Object.values(dependency.manifest.outputs).some((output) =>
+                const outputs = await Promise.all(
+                    Object.keys(dependency.manifest.outputs).map((name) => dependency.output(name)),
+                );
+                const isServing = outputs.some((output) =>
                     Object.hasOwn(output.exports, SERVER_EXPORT),
                 );
                 const isStoring =

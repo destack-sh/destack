@@ -102,8 +102,11 @@ export async function callInProcess(
     scheduler: Scheduler,
 ): Promise<JsonValue> {
     // find the export the module path belongs to, and import it by the package's name
+    const outputs = await Promise.all(
+        Object.keys(build.manifest.outputs).map((output) => build.output(output)),
+    );
     const subpath = present(
-        Object.values(build.manifest.outputs)
+        outputs
             .flatMap((output) => Object.entries(output.exports))
             .find(([, exported]) => exported.path === path)?.[0],
         `the export of ${path}`,

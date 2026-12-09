@@ -249,9 +249,7 @@ export class WorkerdRuntime implements Runtime {
     ): Promise<JsonValue> {
         // find the module's export
         const root = await this.#served().builds.root(image);
-        const exports = BuildManifest.outputs(root.manifest, WORKERD_RUNTIME).flatMap((output) =>
-            Object.entries(output.exports),
-        );
+        const exports = Object.entries(await root.exports(WORKERD_RUNTIME));
         const [subpath] = present(
             exports.find(([, exported]) => exported.path === path),
             `the export of '${path}'`,

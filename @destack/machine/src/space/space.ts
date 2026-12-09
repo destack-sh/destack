@@ -1064,7 +1064,7 @@ export class Space {
             const read = await this.builds.image(image);
 
             return await BuildImage.imports(read, runtime, base, (digest) =>
-                this.builds.get(digest),
+                this.builds.contents(digest),
             );
         })();
         this.#maps.set(key, mapping);

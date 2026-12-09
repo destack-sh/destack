@@ -164,10 +164,7 @@ export class BunRuntime implements Runtime {
             // take none of a root without the export
             const read = await this.#packages.image(image);
             const build = await this.#packages.contents(read.root);
-            const output = Object.values(build.manifest.outputs).find(
-                (each) => each.runtime === BUN_RUNTIME,
-            );
-            const exported = output?.exports[specifier];
+            const exported = (await build.exports(BUN_RUNTIME))[specifier];
             if (exported === undefined) {
                 return undefined;
             }
@@ -198,22 +195,23 @@ export class BunRuntime implements Runtime {
         const loaded = await BuildImage.loads(
             image,
             BUN_RUNTIME,
-            (needed) => this.#packages.get(needed),
+            (needed) => this.#packages.contents(needed),
             "export",
         );
-        const manifests = await Promise.all(
-            [...loaded].map(async (each) =>
-                present(await this.#packages.get(each), `build ${each} Bun loads`),
-            ),
+        const builds = await Promise.all(
+            [...loaded].map(async (each) => {
+                const reader = await this.#packages.contents(each);
+
+                return {
+                    name: reader.manifest.package.name,
+                    outputs: await reader.outputs(BUN_RUNTIME),
+                };
+            }),
         );
 
         // take every module the outputs import, and each build's exports but its workloads' entries and tests
-        return manifests.flatMap((built) => {
-            // read the build's Bun outputs and the modules they import
-            const { name } = built.package;
-            const outputs = Object.values(built.outputs).filter(
-                (output) => output.runtime === BUN_RUNTIME,
-            );
+        return builds.flatMap(({ name, outputs }) => {
+            // take the modules the build's Bun outputs import
             const imported = outputs.flatMap((output) =>
                 Object.values(output.exports).flatMap((entry) => entry.imports),
             );
@@ -320,10 +318,7 @@ export class BunRuntime implements Runtime {
         const build = await this.#packages.root(image);
 
         // call a builtin's export in this process's own instance, as importing it does
-        const output = Object.values(build.manifest.outputs).find(
-            (each) => each.runtime === BUN_RUNTIME,
-        );
-        const exported = Object.entries(output?.exports ?? {}).find(
+        const exported = Object.entries(await build.exports(BUN_RUNTIME)).find(
             ([, each]) => each.path === path,
         );
         const shared =
@@ -489,7 +484,7 @@ export class BunRuntime implements Runtime {
         const options = new BunWorkloadSandbox({
             executable: process.executable,
             directories,
-            runner: InstanceSpec.entry(spec).path,
+            runner: await InstanceSpec.path(spec),
             runtime,
             egress: this.#egress(spec.scope),
             environment: process.variables,
@@ -530,7 +525,7 @@ export class BunRuntime implements Runtime {
         signal: AbortSignal,
     ): Promise<Runner> {
         // link the builtins to this process's own, then import the entry's hosted workload as an operation
-        const entry = join(directories.build, InstanceSpec.entry(spec).path);
+        const entry = join(directories.build, await InstanceSpec.path(spec));
         const imports = await this.#imports(await this.#packages.image(spec.image));
         const module: unknown = await this.#environment.scheduler.run(async () => {
             await this.#program.link(imports);
@@ -680,7 +675,7 @@ export class BunRuntime implements Runtime {
     /** Refuse an image whose builds Bun loads run a native addon. */
     async #requireNoAddon(image: BuildImage): Promise<void> {
         const loaded = await BuildImage.loads(image, BUN_RUNTIME, (needed) =>
-            this.#packages.get(needed),
+            this.#packages.contents(needed),
         );
         for (const build of loaded) {
             const reader = await this.#packages.contents(build);
