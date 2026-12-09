@@ -526,9 +526,9 @@ export class InstallationTarget {
                 if (isStoring && isServing) {
                     return [built];
                 }
-                // take the build serving a protocol's types
+                // take the build implementing a protocol's types
                 else if (isStoring) {
-                    return [await InstallationTarget.#serving(built.package.id, reading)];
+                    return [await InstallationTarget.#implementation(built.package.id, reading)];
                 }
                 // skip a library
                 else {
@@ -541,8 +541,8 @@ export class InstallationTarget {
         return [...new Map(installable.flat().map((built) => [built.package.id, built])).values()];
     }
 
-    /** Find the machine's release serving a protocol, failing for one none serves. */
-    static async #serving(
+    /** Find the machine's release implementing a protocol. */
+    static async #implementation(
         protocol: PackageId,
         reading: Pick<Space, "machine" | "read">,
     ): Promise<PackageBuild> {
@@ -560,7 +560,7 @@ export class InstallationTarget {
 
         throw InstallationError.of(
             "DEPENDENCY_BLOCKED",
-            `cannot install protocol '${protocol}': no release of this machine serves it`,
+            `cannot install protocol '${protocol}': this machine's releases do not implement it`,
         );
     }
 

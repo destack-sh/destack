@@ -1154,12 +1154,12 @@ export class InstallationController {
                 Object.values(output.workloads).some((workload) => workload.kind === "hook"),
             );
         if (isHooked && !isServed) {
-            const message = `${build.manifest.package.name} routes hooks, but nothing serves them: declare @destack/installation`;
+            const message = `${build.manifest.package.name} routes hooks, but its dependencies do not serve them: declare @destack/installation`;
 
             return InstallationError.of("HOOK_BLOCKED", message);
         }
 
-        // refuse a package declaring mounts that nothing answers: a workload of its build, or the store
+        // refuse a package declaring mounts its build's workloads and the store do not answer
         const isAdapted = Object.keys(description?.mounts ?? {}).length > 0;
         const isAnswered =
             isHosted ||
@@ -1167,7 +1167,7 @@ export class InstallationController {
                 Object.values(output.workloads).some((workload) => workload.kind === "call"),
             );
         if (isAdapted && !isAnswered) {
-            const message = `${build.manifest.package.name} declares mounts, but no workload of its build answers them`;
+            const message = `${build.manifest.package.name} declares mounts, but its build's workloads do not answer them`;
 
             return InstallationError.of("MOUNT_BLOCKED", message);
         }

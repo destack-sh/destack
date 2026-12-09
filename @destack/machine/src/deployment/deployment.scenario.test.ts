@@ -1256,11 +1256,11 @@ test("refuse undeployable builds", async () => {
         ),
         hooks: refusedAs(
             "HOOK_BLOCKED",
-            `${notesPackage.name} routes hooks, but nothing serves them: declare @destack/installation`,
+            `${notesPackage.name} routes hooks, but its dependencies do not serve them: declare @destack/installation`,
         ),
         mounts: refusedAs(
             "MOUNT_BLOCKED",
-            `${notesPackage.name} declares mounts, but no workload of its build answers them`,
+            `${notesPackage.name} declares mounts, but its build's workloads do not answer them`,
         ),
     });
 });
