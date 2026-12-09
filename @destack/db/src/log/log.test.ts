@@ -292,6 +292,45 @@ test("share log reads", async () => {
     }).toEqual({ keys: [[{ id: "a" }], [{ id: "a" }], [{ id: "a" }]], reads: 2 });
 });
 
+test("skip the shared tail's read after a commit that logs nothing", async () => {
+    const { database, simulation } = await open();
+
+    // follow the notes until a first note, then commit an unlogged lease
+    const controller = new AbortController();
+    onTestFinished(() => controller.abort());
+    const started = await database.log.position();
+    const following = database.log
+        .follow({ tables: [note], after: started.sequence }, controller.signal)
+        .next();
+    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
+    await following;
+    await database.transaction((transaction) =>
+        transaction.insert(lease).values({ name: "a", expiresAt: 1 }).execute(),
+    );
+
+    // follow the notes from the head again, and commit a second note to wake it
+    const before = await Recording.read(simulation.telemetry);
+    const { sequence } = await database.log.position();
+    const follow = database.log.follow({ tables: [note], after: sequence }, controller.signal);
+    const page = follow.next();
+    await database.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values({ ...first, id: "b" })
+            .execute(),
+    );
+    const received = await page;
+    const reads = (await Recording.read(simulation.telemetry))
+        .since(before)
+        .count({ name: "destack.log.read.duration" });
+
+    // read the tail once, for the note, as the lease's commit logged nothing past it
+    expect({
+        keys: received.done === true ? [] : received.value.changes.map((change) => change.key),
+        reads,
+    }).toEqual({ keys: [{ id: "b" }], reads: 1 });
+});
+
 test("read uncommitted own changes", async () => {
     const { database } = await open();
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());

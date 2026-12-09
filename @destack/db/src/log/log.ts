@@ -835,9 +835,9 @@ export class Log {
             return await this.read(selection);
         }
 
-        // read past the tail once for every follower woken by the same commits
-        const { tail } = this.database.state;
-        await tail.advance(generation, selection.after, (from) =>
+        // read past the tail once for every follower woken by the same commits, none at the known head
+        const { tail, commits } = this.database.state;
+        await tail.advance(generation, selection.after, commits.position?.sequence, (from) =>
             this.#readTraced(
                 "tail",
                 from,

@@ -61,6 +61,7 @@ export class LogTail<Entry extends TailEntry> {
     async advance(
         generation: number,
         after: number,
+        head: number | undefined,
         read: (after: number) => Promise<TailRead<Entry>>,
     ): Promise<void> {
         // wait out every read in flight, then reuse one that began at the generation or after
@@ -68,6 +69,14 @@ export class LogTail<Entry extends TailEntry> {
             await this.#reading;
         }
         if (this.#generation >= generation && this.#isCaughtUp) {
+            return;
+        }
+
+        // skip the read while the window reaches the known head, as no commit logged past it
+        const isAtHead = head !== undefined && this.#start !== undefined && this.#sequence >= head;
+        if (isAtHead && this.#isCaughtUp) {
+            this.#generation = generation;
+
             return;
         }
 
