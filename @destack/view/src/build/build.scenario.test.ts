@@ -90,10 +90,7 @@ test("split views into chunks", async () => {
     );
 
     // describe the view's chunk, its export and the scenario page
-    const output = build.manifest.outputs["browser"];
-    if (output === undefined) {
-        throw new TypeError("missing browser output");
-    }
+    const output = await build.output("browser");
     const entrypoint = output.views["notebooks"]?.entrypoint ?? "";
 
     // list the device worker's own modules
@@ -119,11 +116,14 @@ test("derive the view workload", async () => {
     const workspace = await Workspace.open(NOTES, compilers, { version });
     const images = await (await workspace.package()).images({});
     const { image } = present(images.get("@example/view-notes"), "the app's image");
-    const { manifest } = await store.root(image);
+    const root = await store.root(image);
+    const outputs = await Promise.all(
+        Object.keys(root.manifest.outputs).map((name) => root.output(name)),
+    );
 
     // expect a view workload on Bun and workerd, and none in the browser
     const workloads = Object.fromEntries(
-        Object.values(manifest.outputs).map((output) => [
+        outputs.map((output) => [
             output.runtime,
             [
                 Object.keys(output.workloads),
@@ -782,7 +782,7 @@ test("prerender browser-only pages", async () => {
     const [script = ""] = scripts(page);
     const entry = script.slice(1);
     const { loaded, deferred } = await imported(read, entry);
-    const exported = build.manifest.outputs["browser"]?.exports["./view/site"];
+    const exported = (await build.output("browser")).exports["./view/site"];
     const loadedCode = await Promise.all(loaded.map(read));
     const counter = deferred.find((path) => moduleName(path) === "counter") ?? "";
     const counterLoaded = await imported(read, counter);

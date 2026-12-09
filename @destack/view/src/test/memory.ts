@@ -166,12 +166,14 @@ class ScenarioServer {
 
         // resolve the package's modules
         const base = `${OriginPath.build}/`;
-        const map = await BuildImage.imports(image, "browser", base, (digest) => store.get(digest));
+        const map = await BuildImage.imports(image, "browser", base, (digest) =>
+            store.contents(digest),
+        );
         const resolution = await ModuleResolution.of(
             map,
             image.root,
             { builds: base, modules: `${OriginPath.module}/` },
-            (build) => store.get(build),
+            (build) => store.contents(build),
             async (build) => build,
             crypto,
         );
