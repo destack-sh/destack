@@ -61,8 +61,6 @@ export class Evaluation {
     readonly #present: Set<string>;
     /** The current log position, absent before the first hydration. */
     #position: LogPosition | undefined;
-    /** Whether the dataflows hold the subscriber's rows, from a hydration until forgotten. */
-    #isHolding = false;
     /** The expiry of the decisions the waiting streams share, absent while none waits. */
     #expiry: Expiry | undefined;
 
@@ -244,19 +242,12 @@ export class Evaluation {
         }
     }
 
-    /** Move to other queries at the current position, sending the difference or a snapshot. */
-    async reshape(queries: Readonly<Record<string, Query>>): Promise<Page[]> {
-        // snapshot the queries while no rows are held
+    /** Move to other queries at the current position, sending the difference. */
+    async reshape(queries: Readonly<Record<string, Query>>): Promise<Page> {
+        // collect the subscriber's rows at the position, which rowwise queries hold only until a change
         const position = this.#requirePosition();
-        if (!this.#isHolding) {
-            this.#dataflows.clear();
-            for (const [name, query] of Object.entries(queries)) {
-                this.#dataflows.set(name, this.#compile(name, query));
-            }
-            this.#advances = [];
-            this.#idle = undefined;
-
-            return await this.#snapshot(position);
+        if (this.isRowwise) {
+            await this.collect(position);
         }
 
         // keep the queries that stay alike, and compile the added and changed ones
@@ -305,31 +296,23 @@ export class Evaluation {
         // send what entered and left the union at the position
         const patch = this.#union([released, ...patches], false);
 
-        return [
-            await patch.page(position, this.#audience, this.#feed, this.#record, {
-                reset: false,
-                complete: false,
-            }),
-        ];
+        return await patch.page(position, this.#audience, this.#feed, this.#record, {
+            reset: false,
+            complete: false,
+        });
     }
 
-    /** Decide the subscriber's rows again after changes, sending the difference or a snapshot. */
+    /** Decide the subscriber's rows again after some changes, sending the difference. */
     async redecide(
+        previous: LogPosition,
         position: LogPosition,
         isComplete: boolean,
         changes: readonly Change[],
-    ): Promise<Page[]> {
-        // snapshot the queries while no rows are held
-        if (!this.#isHolding) {
-            await this.#audience.refresh();
-            const pages = await this.#snapshot(position);
-
-            return pages.map((page, index) =>
-                index === pages.length - 1 ? { ...page, complete: isComplete } : page,
-            );
+    ): Promise<Page> {
+        // take the subscriber's rows before the changes, collecting those of rowwise queries there
+        if (this.isRowwise) {
+            await this.collect(previous);
         }
-
-        // take the subscriber's rows before the changes, then collect them under the new access
         const before = this.rows();
         await this.#audience.refresh();
         const after = await this.collect(position);
@@ -345,12 +328,10 @@ export class Evaluation {
             (table, key) => changed.has(key) || this.#audience.concealable(table).length > 0,
         );
 
-        return [
-            await patch.page(position, this.#audience, this.#feed, this.#record, {
-                reset: false,
-                complete: isComplete,
-            }),
-        ];
+        return await patch.page(position, this.#audience, this.#feed, this.#record, {
+            reset: false,
+            complete: isComplete,
+        });
     }
 
     /** Send the pages of the changes after a position, in a span of its own. */
@@ -421,14 +402,10 @@ export class Evaluation {
                         ...new Set(deciding.map((each) => each.table[TABLE].sqlName)),
                     ],
                 };
-                const pages = await this.#scope.span(
-                    "destack.evaluation.redecide",
-                    attributes,
-                    () => this.redecide(position, isComplete, changes),
+                const page = await this.#scope.span("destack.evaluation.redecide", attributes, () =>
+                    this.redecide(previous, position, isComplete, changes),
                 );
-                for (const page of pages) {
-                    yield dependent(page);
-                }
+                yield dependent(page);
             }
             // decide the changed rows and the rows they invalidate by their images
             else if (this.isRowwise) {
@@ -535,21 +512,6 @@ export class Evaluation {
         });
     }
 
-    /** Select every query's rows anew at a position, as the pages of a snapshot. */
-    async #snapshot(position: LogPosition): Promise<Page[]> {
-        // forget the rows, then take each page the hydration sends
-        this.forget(position);
-        const pages: Page[] = [];
-        const hydrating = this.#hydrate(position);
-        let next = await hydrating.next();
-        while (next.done !== true) {
-            pages.push(next.value);
-            next = await hydrating.next();
-        }
-
-        return [...pages, next.value];
-    }
-
     /** Collect every row and result as of a position. */
     async collect(position: LogPosition): Promise<Patch> {
         // select every query's rows as of the position
@@ -575,7 +537,6 @@ export class Evaluation {
         for (const key of this.rows().keys()) {
             this.#present.add(key);
         }
-        this.#isHolding = true;
     }
 
     /** Forget everything and select nothing as of a position. */
@@ -586,7 +547,6 @@ export class Evaluation {
         }
         this.#present.clear();
         this.#position = position;
-        this.#isHolding = false;
     }
 
     /** Whether every query decides each row by itself, holding no rows between changes. */
@@ -772,7 +732,8 @@ export class Evaluation {
         const sequence = next.value;
         const until = await this.#audience.until();
         if (until !== undefined && until <= this.#feed.clock.now()) {
-            pages.push(...(await this.redecide({ ...position, sequence }, true, [])));
+            const at = { ...position, sequence };
+            pages.push(await this.redecide(at, at, true, []));
         }
 
         // move the last page to the sequence the pages arrive at, past commits outside the queries

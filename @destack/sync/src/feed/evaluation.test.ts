@@ -228,9 +228,8 @@ test("send rows after redecision", async () => {
     await evaluation.collect(position);
 
     // swap the open note for the done note once the audience decides again
-    const pages = await evaluation.redecide(position, true, []);
-    expect(pages.map((page) => [page.reset, page.complete])).toEqual([[false, true]]);
-    expect(pages[0]?.changes.map((change) => [change.operation, change.row["id"]])).toEqual([
+    const page = await evaluation.redecide(position, position, true, []);
+    expect(page.changes.map((change) => [change.operation, change.row["id"]])).toEqual([
         ["insert", "b"],
         ["delete", "a"],
     ]);
@@ -283,10 +282,10 @@ test("send changed images only", async () => {
     }
 
     // send b shown and c hidden, and nothing of a, whose image stays the same
-    const pages = await evaluation.redecide(position, true, []);
+    const page = await evaluation.redecide(position, position, true, []);
     expect({
         sent: imagesOf(sent.flatMap((each) => each.changes)),
-        redecided: imagesOf(pages.flatMap((page) => page.changes)),
+        redecided: imagesOf(page.changes),
     }).toEqual({
         sent: [
             ["insert", "a", "one"],
@@ -324,9 +323,8 @@ test("reread expired windows", async () => {
 
     // swap the open note for the done note once the moment passed
     await simulation.jump(2000);
-    const pages = await evaluation.redecide(position, true, []);
-    expect(pages.map((page) => [page.reset, page.complete])).toEqual([[false, true]]);
-    expect(pages[0]?.changes.map((change) => [change.operation, change.row["id"]])).toEqual([
+    const page = await evaluation.redecide(position, position, true, []);
+    expect(page.changes.map((change) => [change.operation, change.row["id"]])).toEqual([
         ["insert", "b"],
         ["delete", "a"],
     ]);

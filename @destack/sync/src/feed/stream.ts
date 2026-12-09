@@ -397,7 +397,7 @@ export class Stream {
         }
     }
 
-    /** Move the evaluation to other queries at a position, sending the difference or a snapshot. */
+    /** Move the evaluation to other queries at a position, sending the difference. */
     async *#reshapeAt(requested: Reshape, position: LogPosition): AsyncGenerator<Page> {
         // take a separate evaluation, collected at the position when others share it
         if (this.#alone()) {
@@ -413,13 +413,10 @@ export class Stream {
             }
         }
 
-        // send what entered and left at the position, completing it with the last page
-        const pages = await this.#evaluation.reshape(requested.queries);
+        // send what entered and left at the position
+        const page = await this.#evaluation.reshape(requested.queries);
         const { parameters } = requested;
-        const reflected = parameters === undefined ? {} : { parameters };
-        for (const [index, page] of pages.entries()) {
-            yield index === pages.length - 1 ? { ...page, complete: true, ...reflected } : page;
-        }
+        yield { ...page, complete: true, ...(parameters === undefined ? {} : { parameters }) };
     }
 
     /** Send a snapshot at the latest position and what followed, returning the last sequence. */
