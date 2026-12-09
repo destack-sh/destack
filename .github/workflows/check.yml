@@ -32,6 +32,8 @@ jobs:
                   persist-credentials: false
                   # the merge base with the target branch, or the pushed range, selects the affected packages
                   fetch-depth: 0
+                  # fetch commits alone, as git fetches the trees and blobs a diff or checkout reads
+                  filter: tree:0
             - name: Set up platform tools
               uses: ./.github/actions/setup-platform
             - name: Install actionlint
@@ -99,6 +101,8 @@ jobs:
                   persist-credentials: false
                   # fetch every commit and tag, as source derives its version from the last release tag
                   fetch-depth: 0
+                  # fetch commits alone, as git fetches the trees and blobs the checkout reads
+                  filter: tree:0
             - name: Set up platform tools
               uses: ./.github/actions/setup-platform
             - name: Set up the sandbox
@@ -225,6 +229,8 @@ jobs:
                   persist-credentials: false
                   # fetch every commit and tag, as source derives its version from the last release tag
                   fetch-depth: 0
+                  # fetch commits alone, as git fetches the trees and blobs the checkout reads
+                  filter: tree:0
             - name: Set up
               uses: ./.github/actions/setup
             - name: Check updates
