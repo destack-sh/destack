@@ -83,6 +83,10 @@ export const Cell = {
         else if (value.kind === "date") {
             return Cell.plain(day(value.value, surface, now));
         }
+        // write a duration in its largest fitting unit, at the end
+        else if (value.kind === "duration") {
+            return { ...Cell.plain(Cell.duration(value.value)), align: "end" };
+        }
         // write a boolean as a check, false dim
         else if (value.kind === "boolean") {
             return value.value ? Cell.plain("✓") : { text: ABSENT, align: "start", paint: dim };
@@ -111,6 +115,10 @@ export const Cell = {
         // write another object or a principal by its id
         else if (value.kind === "reference" || value.kind === "subject") {
             return Cell.plain(value.value.id);
+        }
+        // write a list of texts as a list
+        else if (value.kind === "texts") {
+            return Cell.plain(value.value.join(", "));
         }
         // write structure as JSON, dim
         else if (value.kind === "json") {

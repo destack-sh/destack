@@ -530,7 +530,7 @@ export class Frame {
                 : layout.kind === "tree"
                   ? TreePage.records(this, rows, layout, type)
                   : layout.kind === "timeline"
-                    ? TimelinePage.records(this, rows, layout, type)
+                    ? TimelinePage.records(this, rows, type)
                     : layout.kind === "board" || layout.kind === "list"
                       ? BoardPage.records(this, rows, view, type)
                       : layout.kind === "calendar"
@@ -561,7 +561,7 @@ export class Frame {
             case "calendar":
                 return CalendarPage.of(this, rows, layout, type, window);
             case "timeline":
-                return TimelinePage.of(this, rows, layout, type);
+                return TimelinePage.of(this, rows, type);
             case "gallery":
                 return GalleryPage.of(this, rows, type);
             case "feed":

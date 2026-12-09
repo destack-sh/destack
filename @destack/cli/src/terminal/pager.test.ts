@@ -40,15 +40,6 @@ const ticket = defineObject(
         traits: [
             presentable({
                 title: "title",
-                views: [
-                    { name: "all", title: t`All`, layout: { kind: "table" } },
-                    {
-                        name: "by-state",
-                        title: t`By state`,
-                        layout: { kind: "board" },
-                        groupBy: ["state"],
-                    },
-                ],
             }),
         ],
     },

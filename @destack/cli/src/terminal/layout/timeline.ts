@@ -1,4 +1,4 @@
-import { type ObjectType, ObjectTimelineLayout, ObjectTreeLayout } from "@destack/object";
+import { type ObjectType, ObjectTreeLayout } from "@destack/object";
 import { type JsonObject, present, TimeScale } from "@destack/schema";
 import { Axis } from "../axis.ts";
 import { Cell } from "../cell.ts";
@@ -27,14 +27,10 @@ const FAILED = "✗";
 /** A timeline drawn for a terminal: bars on one time axis, nested by the type's tree. */
 export const TimelinePage = {
     /** Draw a timeline page: a tick axis, one bar per timed row, and a summary. */
-    of(
-        frame: Frame,
-        rows: readonly JsonObject[],
-        layout: ObjectTimelineLayout,
-        type: ObjectType,
-    ): Page {
+    of(frame: Frame, rows: readonly JsonObject[], type: ObjectType): Page {
         // nest the rows by the type's tree, and place the timed ones on one axis
         const { terminal } = frame;
+        const timed = present(type.timed, `the times of ${type.name}`);
         const tree = type.layouts.find((each) => each.kind === "tree");
         const placed =
             tree?.kind === "tree"
@@ -44,10 +40,7 @@ export const TimelinePage = {
                       guide: TreePage.guide(isLast),
                   }))
                 : rows.map((row) => ({ row, depth: 0, guide: "" }));
-        const axis = ObjectTimelineLayout.axis(
-            layout,
-            placed.map((each) => each.row),
-        );
+        const axis = timed.axis(placed.map((each) => each.row));
         if (axis === undefined) {
             return new Page(
                 [],
@@ -63,7 +56,7 @@ export const TimelinePage = {
             ...entry,
             label: frame.cells(type, entry.row, [Frame.title(type)])[0] ?? Cell.plain(""),
             duration: Cell.duration(entry.end - entry.start),
-            isFailed: ObjectTimelineLayout.isFailed(layout, entry.row),
+            isFailed: type.outcome(entry.row) === "failure",
         }));
 
         // fit the labels, the bars, the durations and the failure marks into the width
@@ -81,10 +74,7 @@ export const TimelinePage = {
         const indent = `${MARGIN}${" ".repeat(labelWidth)}${GAP}`;
 
         // mark the critical path when the type nests its objects, and draw the axis over a rule
-        const critical =
-            tree?.kind === "tree"
-                ? ObjectTimelineLayout.critical(layout, tree, rows)
-                : new Set<JsonObject>();
+        const critical = tree?.kind === "tree" ? timed.critical(tree, rows) : new Set<JsonObject>();
         const length = axis.window.end - axis.window.start;
         const ruler = Axis.ruler(length, barWidth);
         const header = [ruler.labels, ruler.rule].map(
@@ -136,13 +126,11 @@ export const TimelinePage = {
     },
 
     /** Write each timed row's start, end and title for a program. */
-    records(
-        frame: Frame,
-        rows: readonly JsonObject[],
-        layout: ObjectTimelineLayout,
-        type: ObjectType,
-    ): string[][] {
-        return (ObjectTimelineLayout.axis(layout, rows)?.entries ?? []).map((each) => [
+    records(frame: Frame, rows: readonly JsonObject[], type: ObjectType): string[][] {
+        // read the times, then each timed row
+        const timed = present(type.timed, `the times of ${type.name}`);
+
+        return (timed.axis(rows)?.entries ?? []).map((each) => [
             new Date(each.start).toISOString(),
             new Date(each.end).toISOString(),
             frame.titleText(type, each.row),

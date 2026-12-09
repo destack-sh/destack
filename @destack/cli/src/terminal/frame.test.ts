@@ -174,7 +174,7 @@ test("draw states", () => {
     });
 });
 
-/** Steps of a call, nested under their parents, timed by a start and a duration in microseconds. */
+/** Steps of a call, nested under their parents, from a start for microseconds. */
 const step = defineObject({
     name: "step",
     plural: "steps",
@@ -183,31 +183,13 @@ const step = defineObject({
     fields: {
         name: field.string(),
         span: field.string(),
-        parent: field.string().optional(),
+        parent: field.string().optional().references("span"),
         state: field.enum(["queued", "running", "done"]),
-        time: field.integer(),
-        duration: field.integer(),
+        time: field.time(),
+        duration: field.duration("microsecond"),
     },
-    presentable: {
-        title: "name",
-        views: [
-            {
-                name: "tree",
-                title: t`Tree`,
-                layout: { kind: "tree", id: "span", parent: "parent" },
-            },
-            {
-                name: "waterfall",
-                title: t`Waterfall`,
-                layout: {
-                    kind: "timeline",
-                    start: "time",
-                    end: { duration: "duration" },
-                    unit: "microsecond",
-                },
-            },
-        ],
-    },
+    presentable: { title: "name" },
+    timed: { start: "time", duration: "duration" },
 });
 
 /** A call's steps: the request, its read and its write, the write still running. */
@@ -221,14 +203,14 @@ const steps = [
         time: 0,
         duration: 40_000,
     },
-    { id: "s2", name: "read", span: "b", parent: "a", state: "done", time: 2000, duration: 8000 },
+    { id: "s2", name: "read", span: "b", parent: "a", state: "done", time: 2, duration: 8000 },
     {
         id: "s3",
         name: "write",
         span: "c",
         parent: "a",
         state: "running",
-        time: 12_000,
+        time: 12,
         duration: 20_000,
     },
     {
@@ -237,7 +219,7 @@ const steps = [
         span: "d",
         parent: "c",
         state: "queued",
-        time: 30_000,
+        time: 30,
         duration: 1000,
     },
 ];
@@ -266,12 +248,7 @@ test("draw steps as a tree", () => {
 });
 
 test("draw a waterfall", () => {
-    const timeline = viewOf({
-        kind: "timeline",
-        start: "time",
-        end: { duration: "duration" },
-        unit: "microsecond",
-    });
+    const timeline = viewOf({ kind: "timeline" });
 
     expect(
         new Frame(TerminalFixture.terminal(TerminalSize.VT100), CONTEXT, new Map())
