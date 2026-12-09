@@ -1,4 +1,0 @@
-preload = ["@destack/package/bun/preload"]
-
-[install]
-linker = "isolated"

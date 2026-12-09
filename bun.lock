@@ -1352,19 +1352,6 @@
     },
     "@destack/template-blank": {
       "name": "@destack/template-blank",
-      "dependencies": {
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*",
-        "@destack/package": "workspace:*",
-        "@destack/scenario": "workspace:*",
-        "@destack/style": "workspace:*",
-        "@destack/theme": "workspace:*",
-        "@destack/view": "workspace:*",
-      },
-      "devDependencies": {
-        "@destack/check": "workspace:*",
-        "@destack/test": "workspace:*",
-      },
     },
     "@destack/test": {
       "name": "@destack/test",
@@ -1649,36 +1636,9 @@
     },
     "@destack/view/tests/fixture/notebook": {
       "name": "@example/notebook",
-      "dependencies": {
-        "@destack/account": "workspace:*",
-        "@destack/icon": "workspace:*",
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*",
-        "@destack/package": "workspace:*",
-        "@destack/schema": "workspace:*",
-        "@destack/ui": "workspace:*",
-        "@destack/view": "workspace:*",
-      },
-      "devDependencies": {
-        "@destack/build": "workspace:*",
-      },
     },
     "@destack/view/tests/fixture/notes": {
       "name": "@example/notes",
-      "dependencies": {
-        "@destack/account": "workspace:*",
-        "@destack/icon": "workspace:*",
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*",
-        "@destack/package": "workspace:*",
-        "@destack/scenario": "workspace:*",
-        "@destack/schema": "workspace:*",
-        "@destack/view": "workspace:*",
-      },
-      "devDependencies": {
-        "@destack/build": "workspace:*",
-        "@destack/test": "workspace:*",
-      },
     },
     "@destack/workflow": {
       "name": "@destack/workflow",

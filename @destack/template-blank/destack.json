@@ -5,6 +5,6 @@
     "language": "typescript",
     "runtimes": ["browser", "bun", "workerd"],
     "template": {
-        "files": ["src", "package.json", "destack.json", "bunfig.toml", ".gitignore"]
+        "files": ["src", "package.json", "destack.json", ".gitignore"]
     }
 }

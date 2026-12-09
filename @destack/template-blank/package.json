@@ -7,17 +7,7 @@
         "./package": "./src/package.ts",
         "./view": "./src/view/index.ts"
     },
-    "devDependencies": {
-        "@destack/check": "workspace:*",
-        "@destack/test": "workspace:*"
-    },
-    "dependencies": {
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*",
-        "@destack/package": "workspace:*",
-        "@destack/scenario": "workspace:*",
-        "@destack/style": "workspace:*",
-        "@destack/theme": "workspace:*",
-        "@destack/view": "workspace:*"
+    "engines": {
+        "destack": ">=2026.12.0"
     }
 }

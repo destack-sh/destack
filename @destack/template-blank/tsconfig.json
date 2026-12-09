@@ -1,9 +1,8 @@
 {
-    "extends": "@destack/package/typescript.json",
+    "extends": "./node_modules/.cache/destack/typescript.json",
     "compilerOptions": {
         "incremental": true,
-        "tsBuildInfoFile": "node_modules/.cache/destack/tsc.tsbuildinfo",
-        "types": ["@destack/view/client"]
+        "tsBuildInfoFile": "node_modules/.cache/destack/tsc.tsbuildinfo"
     },
     "include": ["**/*"],
     "exclude": ["node_modules", "dist", "target", "coverage", "out"]
