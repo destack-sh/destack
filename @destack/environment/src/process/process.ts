@@ -117,6 +117,8 @@ export interface ProcessUsage {
     readonly user: number;
     /** The time the system spent on the process's behalf. */
     readonly system: number;
+    /** The process's resident memory, in bytes. */
+    readonly memory: number;
 }
 
 /** A message channel between a process and its parent, alike on both ends. */

@@ -313,11 +313,15 @@ export class BunProcess implements Process {
         });
     }
 
-    /** Read the CPU time the process used so far, in seconds, by mode. */
+    /** Read the CPU time the process used so far, in seconds, by mode, and its resident memory. */
     usage(): ProcessUsage {
         const { user, system } = process.cpuUsage();
 
-        return { user: user / MICROSECONDS_PER_SECOND, system: system / MICROSECONDS_PER_SECOND };
+        return {
+            user: user / MICROSECONDS_PER_SECOND,
+            system: system / MICROSECONDS_PER_SECOND,
+            memory: process.memoryUsage.rss(),
+        };
     }
 
     /** Read the memory the machine has for more work, in bytes, within its container's limit. */
