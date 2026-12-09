@@ -2,6 +2,7 @@ import { testHost } from "../host/host.ts";
 import { testSimulation } from "../world/world.ts";
 import { expect, test } from "vitest";
 import { defineConfiguration } from "./config.ts";
+import { Resolver } from "@destack/package/resolver";
 import { TIERS_VARIABLE } from "./variable.ts";
 
 /** The modules every project leaves to Bun: those in the pinned cache directory. */
@@ -71,6 +72,9 @@ test("run projects per target", async () => {
             },
         },
         simulation.environment("test"),
+        new Resolver(simulation.environment("test").files, {
+            source: import.meta.destack.package.version,
+        }),
     );
 
     // expect one project per combination with its values, and the root's setup in extending ones
@@ -129,6 +133,9 @@ test("run configurations per target", async () => {
             test: { globalSetup: ["setup.ts"], include: ["tests/**"] },
         },
         simulation.environment("test"),
+        new Resolver(simulation.environment("test").files, {
+            source: import.meta.destack.package.version,
+        }),
     );
 
     // expect the root's options as they are, and one extending project per value with the setup
@@ -188,15 +195,22 @@ test("run listed tiers only", async () => {
             },
         },
         environment,
+        new Resolver(environment.files, { source: import.meta.destack.package.version }),
     );
-    const scenario = defineConfiguration({ tier: "scenario" }, environment);
+    const scenario = defineConfiguration(
+        { tier: "scenario" },
+        environment,
+        new Resolver(environment.files, { source: import.meta.destack.package.version }),
+    );
     const targeted = defineConfiguration(
         { tier: "scenario", targets: { database: ["sqlite"] } },
         environment,
+        new Resolver(environment.files, { source: import.meta.destack.package.version }),
     );
     const outside = defineConfiguration(
         { test: { projects: [{ extends: true, tier: "scenario", test: { name: "scenario" } }] } },
         environment,
+        new Resolver(environment.files, { source: import.meta.destack.package.version }),
     );
 
     // keep the unit project, and run nothing of the scenario configuration or the outside projects

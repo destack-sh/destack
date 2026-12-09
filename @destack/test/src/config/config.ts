@@ -5,6 +5,8 @@ import type { TestProjectInlineConfiguration, ViteUserConfig } from "vitest/conf
 import { type Plugin, type PluginOption, searchForWorkspaceRoot } from "vite";
 import { modulePlugin } from "@destack/package/vite";
 import { ModuleTransformer } from "@destack/package/transform";
+import { Resolver } from "@destack/package/resolver";
+import { DependencyName } from "@destack/package";
 import {
     type DirectoryEntry,
     type Environment,
@@ -349,9 +351,8 @@ function worldReporter(environment: Environment<"process">): Reporter {
     };
 }
 
-/** The workspace patterns and exports of a package.json. */
+/** The exports of a package.json. */
 const Manifest = schema.looseObject({
-    workspaces: schema.array(schema.string()).exactOptional(),
     exports: schema.record(schema.string(), schema.unknown()).exactOptional(),
 });
 
@@ -399,10 +400,11 @@ function jsonReporter(outputFile: string): ["json", { outputFile: string }] {
 export function defineConfiguration(
     configuration: TestConfiguration,
     environment: Environment<"files" | "process">,
+    resolver: Resolver,
 ): ViteUserConfig {
     // split off the tier, the targets, the projects and the global setup the projects run in the root's place
     const { tier, targets, test, ...rest } = configuration;
-    const source = sourceOf(environment);
+    const { source } = resolver;
     const { globalSetup, ...options } = test ?? {};
     // keep the root's own options apart from the projects it lists, which the tiers filter
     const { projects: _listed, ...root } = { projects: undefined, ...options };
@@ -459,9 +461,9 @@ export function defineConfiguration(
             server: withCaches(options.server, environment),
         },
         plugins: [
-            modulePlugin(new ModuleTransformer(environment, { source })),
-            cachePlugin(source, environment),
-            linkPlugin(environment),
+            modulePlugin(new ModuleTransformer({ resolver })),
+            cachePlugin(source, resolver, environment),
+            resolverPlugin(resolver, environment),
             watchdog.plugin(),
             ...(rest.plugins ?? []).map(withoutServer),
         ],
@@ -618,14 +620,18 @@ function targetProjects(
 }
 
 /** Key cached module transforms by the version they stamp and every definition they read. */
-function cachePlugin(source: Version, environment: Environment<"files" | "process">): Plugin {
+function cachePlugin(
+    source: Version,
+    resolver: Resolver,
+    environment: Environment<"files" | "process">,
+): Plugin {
     let fingerprint: string | undefined;
 
     return {
         name: "destack-module-cache",
         async configResolved() {
             // digest the definitions once, before any transform asks for the key
-            fingerprint = `${source} ${await definitions(environment)}`;
+            fingerprint = `${source} ${await definitions(resolver, environment)}`;
         },
         configureVitest({ defineCacheKeyGenerator }) {
             defineCacheKeyGenerator(() => present(fingerprint, "the definitions' fingerprint"));
@@ -633,39 +639,42 @@ function cachePlugin(source: Version, environment: Environment<"files" | "proces
     };
 }
 
-/** Let a DOM test's server read the workspaces of the packages a package links. */
-function linkPlugin(environment: Environment<"files" | "process">): Plugin {
+/** Resolve bare imports of the engine's packages from the engine, as Vite resolves them there. */
+function resolverPlugin(resolver: Resolver, environment: Environment<"process">): Plugin {
     return {
-        name: "destack-linked-packages",
-        async config(configuration) {
-            // take the package's own workspace, as Vite does, then each linked package's
+        name: "destack-resolver",
+        enforce: "pre",
+        config(configuration) {
+            // take the package's own workspace, as Vite does, then each engine package
             const root = configuration.root ?? environment.process.workingDirectory;
-            const packages = await linked(root, environment.files);
-            const real = await Promise.all(
-                packages.map(async (path) => await environment.files.realPath(path)),
-            );
-            const roots = [root, ...real].map((path) => searchForWorkspaceRoot(path));
+            const allowed = [searchForWorkspaceRoot(root), ...resolver.packages.values()];
 
-            return { server: { fs: { allow: [...new Set(roots)] } } };
+            return { server: { fs: { allow: allowed } } };
+        },
+        async resolveId(source, importer) {
+            // leave relative, absolute, virtual and scheme imports, and other packages, to Vite
+            const isBare = DependencyName.isBare(source);
+            const directory = isBare ? resolver.packages.get(DependencyName.of(source)) : undefined;
+            if (importer === undefined || directory === undefined) {
+                return null;
+            }
+
+            // resolve from the engine package itself, with the conditions Vite applies
+            return await this.resolve(source, join(directory, "package.json"), { skipSelf: true });
         },
     };
 }
 
 /** Digest the workspace's package definitions and the module transform's sources. */
-async function definitions(environment: Environment<"files" | "process">): Promise<string> {
-    // find the workspace root listing the packages, else take a lone package and those it links
+async function definitions(
+    resolver: Resolver,
+    environment: Environment<"files" | "process">,
+): Promise<string> {
+    // take the members of the workspace enclosing the package, else the lone package and the engine's
     const { files } = environment;
     const start = environment.process.workingDirectory;
-    let root = start;
-    let workspaces = await readWorkspaces(root, files);
-    while (workspaces === undefined && dirname(root) !== root) {
-        root = dirname(root);
-        workspaces = await readWorkspaces(root, files);
-    }
-    const listed =
-        workspaces === undefined
-            ? [start, ...(await linked(start, files))]
-            : await members(root, workspaces, files);
+    const own = await Resolver.members(start, files);
+    const listed = own === undefined ? [start, ...resolver.packages.values()] : [...own.values()];
 
     // read each package's destack.json and package.json, skipping dependencies and hidden folders
     const packages: string[] = [];
@@ -709,52 +718,6 @@ async function* fingerprinted(
         yield await files.readFile(path);
         yield encoder.encode("\0");
     }
-}
-
-/** Expand a workspace's member patterns, a `*` segment matching any directory. */
-async function members(
-    root: string,
-    patterns: readonly string[],
-    files: FileSystem,
-): Promise<string[]> {
-    const expanded: string[] = [];
-    for (const pattern of patterns) {
-        // expand the pattern segment by segment
-        let directories = [root];
-        for (const segment of pattern.split("/")) {
-            const next: string[] = [];
-            for (const parent of directories) {
-                if (segment !== "*") {
-                    next.push(join(parent, segment));
-                } else {
-                    const entries = await entriesOf(parent, files);
-                    next.push(
-                        ...entries
-                            .filter((entry) => entry.kind === "directory")
-                            .map((entry) => join(parent, entry.name)),
-                    );
-                }
-            }
-            directories = next;
-        }
-        expanded.push(...directories);
-    }
-
-    return expanded;
-}
-
-/** List the scoped packages a lone package links in its node_modules. */
-async function linked(directory: string, files: FileSystem): Promise<string[]> {
-    // take each scoped package below the lone package's node_modules
-    const modules = join(directory, "node_modules");
-    const scopes = (await entriesOf(modules, files)).filter((entry) => entry.name.startsWith("@"));
-    const found: string[] = [];
-    for (const scope of scopes) {
-        const each = await entriesOf(join(modules, scope.name), files);
-        found.push(...each.map((entry) => join(modules, scope.name, entry.name)));
-    }
-
-    return found;
 }
 
 /** List the files below a directory, skipping dependencies and hidden folders. */
@@ -810,29 +773,7 @@ async function extensionSources(directory: string, files: FileSystem): Promise<s
     return modules.filter((path) => /\.tsx?$/u.test(path) && !path.endsWith(".test.ts"));
 }
 
-/** Read the workspace patterns a directory's package.json lists, if it lists any. */
-async function readWorkspaces(directory: string, files: FileSystem): Promise<string[] | undefined> {
-    // read no workspaces from a directory without a package.json
-    const text = await files
-        .readTextFile(join(directory, "package.json"))
-        .catch((error: unknown) => {
-            if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-                return undefined;
-            }
-            throw error;
-        });
-
-    return text === undefined ? undefined : Manifest.parse(JSON.parse(text)).workspaces;
-}
-
 /** Report whether a name is a test tier. */
 function isTier(name: string): name is TestTier {
     return name in TEST_TIERS;
-}
-
-/** Read the version the test runner runs its source at, which it gives the run it starts. */
-function sourceOf(environment: Environment<"process">): Version {
-    const given = present(environment.process.variables["DESTACK_VERSION"], "the source version");
-
-    return Version.parse(given);
 }

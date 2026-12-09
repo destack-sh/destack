@@ -13,6 +13,9 @@ export const OBSERVE_VARIABLE = "DESTACK_TEST_OBSERVE";
 /** The variable listing the axes a run plays each scenario across, as `path=value,value;...`. */
 export const MATRIX_VARIABLE = "DESTACK_TEST_MATRIX";
 
+/** The variable that saves CPU profiles of each scenario's start and steps when set to 1. */
+export const PROFILE_VARIABLE = "DESTACK_TEST_PROFILE";
+
 /** The variable that traces every test's world when set to 1. */
 export const TRACE_VARIABLE = "DESTACK_TEST_TRACE";
 

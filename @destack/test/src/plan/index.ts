@@ -4,5 +4,6 @@ export {
     OBSERVE_VARIABLE,
     RESULTS_VARIABLE,
     OPEN_VARIABLE,
+    PROFILE_VARIABLE,
     SPACE_VARIABLE,
 } from "../config/variable.ts";

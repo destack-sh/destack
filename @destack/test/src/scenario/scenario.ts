@@ -31,7 +31,7 @@ import {
 import { testHost } from "../host/index.ts";
 import { otlp, SEED, TEST_START, testSimulationOptions } from "../world/world.ts";
 import { Trace } from "../config/trace.ts";
-import { OBSERVE_VARIABLE } from "../config/variable.ts";
+import { OBSERVE_VARIABLE, PROFILE_VARIABLE } from "../config/variable.ts";
 import { testImageStore } from "./image.ts";
 import type { TestTier } from "../config/tier.ts";
 import { Matrix } from "./matrix.ts";
@@ -48,9 +48,6 @@ const REPLAY_VARIABLE = "DESTACK_REPLAY";
 
 /** The variable of how often a bench plays each scenario in a fresh world, as Go's -count. */
 const COUNT_VARIABLE = "DESTACK_BENCH_COUNT";
-
-/** The variable asking a bench to profile each operation's CPU, as Go's -cpuprofile. */
-const PROFILE_VARIABLE = "DESTACK_BENCH_CPUPROFILE";
 
 /** A base64 data URL, such as a screenshot's. */
 const DATA_URL = /^data:[a-z]+\/[a-z0-9.+-]+;base64,(.*)$/su;
@@ -353,7 +350,7 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
     // play each cell as a test of its own, side by side where the drivers allow, then sheet their pictures
     else {
         const cells = matrix.scenarios(scenario).map((each) => ({ ...each, name: each.cell.name }));
-        const options = { concurrent: type.isConcurrent };
+        const options = { concurrent: type.isConcurrent && !Driver.isProfiling() };
         test.for(cells)(`${scenario.name} $name`, options, async (cell, context) => {
             const played = await playthrough(cell.scenario, type, tier, context);
             context.expect({ failures: played.failures, errors: played.errors }).toEqual({
@@ -373,7 +370,9 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
 
 /** Play a scenario once as a test, saving a bench's results and replaying its seed when asked. */
 function testOnce(scenario: Scenario, type: DriverType, tier: TestTier): void {
-    test(scenario.name, async (context) => {
+    // play side by side where the driver allows, but for a bench or a profiled run, which measure alone
+    const options = { concurrent: type.isConcurrent && tier !== "bench" && !Driver.isProfiling() };
+    test(scenario.name, options, async (context) => {
         // play it and save a bench's results, again in a fresh world for each counted run
         const first = await playthrough(scenario, type, tier, context);
         const { variables } = testHost().process;

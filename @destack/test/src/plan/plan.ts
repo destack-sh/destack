@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { configDefaults, type ViteUserConfig } from "vitest/config";
@@ -6,7 +5,8 @@ import type { Environment, FileSystem } from "@destack/environment";
 import { PackageDefinition, type TestDatabase } from "@destack/package";
 import type { TransformContext } from "@destack/package/build";
 import type { PluginOption } from "vite";
-import { present, schema } from "@destack/schema";
+import { Resolver } from "@destack/package/resolver";
+import { present, schema, Version } from "@destack/schema";
 import {
     defineConfiguration,
     type ProjectConfiguration,
@@ -194,6 +194,13 @@ export class TestPlan {
             );
         }
 
+        // resolve the engine's packages at the version the run gives its sources
+        const given = present(
+            environment.process.variables["DESTACK_VERSION"],
+            "the source version",
+        );
+        const resolver = await Resolver.host(environment.files, Version.parse(given));
+
         // transform Bun's modules as a build does, for a package whose tests declare @destack/build
         const manifest = BuildManifest.parse(
             JSON.parse(await environment.files.readTextFile(join(this.directory, "package.json"))),
@@ -201,21 +208,21 @@ export class TestPlan {
         const build =
             manifest.devDependencies?.["@destack/build"] === undefined
                 ? undefined
-                : await this.#kit("@destack/build/local", isBuildKit);
+                : await this.#kit("@destack/build/local", isBuildKit, resolver);
         const context = {
             directory: this.directory,
             runtime: "bun",
             server: true,
             environment,
         } as const;
-        const transforms = build === undefined ? [] : await build.loadTransforms(context);
+        const transforms = build === undefined ? [] : await build.loadTransforms(context, resolver);
 
         // configure each target, resolving a package that runs in Bun alone as Bun does
         const targets = this.targets.filter(
             (target) => (target.kind === "node") === (runtime === "node"),
         );
         const projects = await Promise.all(
-            targets.map((target) => this.#project(target, environment)),
+            targets.map((target) => this.#project(target, environment, resolver)),
         );
         const conditions = { conditions: ["bun"], externalConditions: ["bun"] };
 
@@ -232,6 +239,7 @@ export class TestPlan {
                 },
             },
             environment,
+            resolver,
         );
     }
 
@@ -239,6 +247,7 @@ export class TestPlan {
     async #project(
         target: TestTarget,
         environment: Environment<"files" | "process">,
+        resolver: Resolver,
     ): Promise<ProjectConfiguration> {
         // name the target's tests, which its database names further, with the setup
         const { tier, kind: runs, database, files, setup } = target;
@@ -264,7 +273,7 @@ export class TestPlan {
         }
 
         // render through @destack/view, in its DOM, as a server, or hydrating
-        const view = await this.#kit("@destack/view/test", isViewTestKit);
+        const view = await this.#kit("@destack/view/test", isViewTestKit, resolver);
         const rendered = view.defineConfiguration(
             {
                 tier,
@@ -276,17 +285,22 @@ export class TestPlan {
                 },
             },
             environment,
-            { isHydrated: runs === "hydration", isBrowser: runs === "browser" },
+            { isHydrated: runs === "hydration", isBrowser: runs === "browser", resolver },
         );
 
         return { extends: false, ...base, ...rendered };
     }
 
-    /** Open a kit of the package's own dependencies, refusing one lacking what the plan calls. */
-    async #kit<Kit>(specifier: string, isKit: (module: unknown) => module is Kit): Promise<Kit> {
-        // resolve the package's own copy, as its tests import it
-        const require = createRequire(join(this.directory, "package.json"));
-        const kit: unknown = await import(pathToFileURL(require.resolve(specifier)).href);
+    /** Open a kit of the engine, refusing one lacking what the plan calls. */
+    async #kit<Kit>(
+        specifier: string,
+        isKit: (module: unknown) => module is Kit,
+        resolver: Resolver,
+    ): Promise<Kit> {
+        // resolve the engine's copy, as the package's tests import it
+        const resolved = await resolver.resolve(specifier, this.directory);
+        const path = present(resolved, `the engine's '${specifier}'`);
+        const kit: unknown = await import(pathToFileURL(path).href);
         if (!isKit(kit)) {
             throw new TypeError(
                 `package '${this.directory}' resolves '${specifier}' without what its tests run through`,
@@ -334,7 +348,11 @@ interface ViewTestKit {
     readonly defineConfiguration: (
         configuration: Parameters<typeof defineConfiguration>[0] & { readonly tier: TestTier },
         environment: Environment<"files" | "process">,
-        options: { readonly isHydrated: boolean; readonly isBrowser: boolean },
+        options: {
+            readonly isHydrated: boolean;
+            readonly isBrowser: boolean;
+            readonly resolver: Resolver;
+        },
     ) => ViteUserConfig;
 }
 
@@ -353,6 +371,7 @@ interface BuildKit {
     /** Load the transforms of a package's own build extension and its dependencies'. */
     readonly loadTransforms: (
         context: Omit<TransformContext, "dependencies" | "mode">,
+        resolver: Resolver,
     ) => Promise<PluginOption[]>;
 }
 

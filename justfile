@@ -144,7 +144,7 @@ bench *arguments:
             count="$2"
             shift 2
         elif [ "$1" = --cpuprofile ]; then
-            export DESTACK_BENCH_CPUPROFILE=1
+            export DESTACK_TEST_PROFILE=1
             shift
         else
             packages="$packages $1"
