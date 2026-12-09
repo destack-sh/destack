@@ -14,6 +14,7 @@ import {
 } from "@destack/build";
 import type { PackageVersion } from "@destack/package";
 import type { BuildImage } from "@destack/package/manifest";
+import { Resolver } from "@destack/package/resolver";
 import { Digest, type Identifier, present } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import installationPackage, { PUSH_PATH } from "@destack/installation/package";
@@ -142,6 +143,10 @@ export class Builder {
             pull: (dependency) => this.#release(dependency),
             selection: "account",
             host: await this.#builtins(),
+            resolver: await Resolver.host(
+                this.#compilers.store.environment.files,
+                this.#machine.distribution.version(),
+            ),
         });
 
         return workspace.package();
