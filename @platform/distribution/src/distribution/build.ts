@@ -126,7 +126,7 @@ async function compileExecutable(
     const resolver = await Resolver.engine(members, environment.files, Version.parse(version));
     const engine = new Map<string, string>();
     for (const [name, member] of resolver.packages) {
-        if (await PlatformBuild.isOpen(member, CHECKOUT, environment.files)) {
+        if (await PlatformBuild.isOpen(member, environment.files)) {
             engine.set(name, member);
         }
     }

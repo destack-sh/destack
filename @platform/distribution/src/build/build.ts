@@ -1,5 +1,5 @@
 import { TelemetryScope } from "@destack/telemetry";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { Account, account } from "@destack/account/object";
 import type { Session } from "@destack/account/client";
 import { AccountError } from "@destack/account/error";
@@ -63,9 +63,12 @@ export type PublishOptions = Pick<
     "commit" | "visibility"
 >;
 
+/** The handles the platform publishes under: its organization's, then its publisher's. */
+export const PLATFORM_HANDLES: readonly string[] = ["destack", "platform"];
+
 /** What a package manifest says of its release: private, or exporting nothing, keeps it out. */
 const ReleasedManifest = schema.looseObject({
-    /** The package's name, which a released package's directory in the checkout repeats. */
+    /** The package's name, whose handle decides whether the platform releases it. */
     name: schema.string(),
     /** Whether the package stays out of every registry. */
     private: schema.boolean().exactOptional(),
@@ -212,7 +215,7 @@ export class PlatformBuild implements AsyncDisposable {
         // take every Destack member that is open and exports modules, a private one opting out
         const packages: WorkspacePackage[] = [];
         for (const directory of Object.values(await workspace.members())) {
-            if (await PlatformBuild.isOpen(directory, root, files)) {
+            if (await PlatformBuild.isOpen(directory, files)) {
                 packages.push(await workspace.package(directory));
             }
         }
@@ -220,22 +223,20 @@ export class PlatformBuild implements AsyncDisposable {
         return packages;
     }
 
-    /** Report whether a member is an open Destack package, which the platform releases. */
-    static async isOpen(
-        directory: string,
-        root: string,
-        files: Environment<"files">["files"],
-    ): Promise<boolean> {
+    /** Report whether a member is an open Destack package under the platform's handles. */
+    static async isOpen(directory: string, files: Environment<"files">["files"]): Promise<boolean> {
         // take a Destack member that exports modules, a private one opting out
         const isDestack = await files.exists(join(directory, "destack.json"));
         const text = await files.readTextFile(join(directory, "package.json"));
         const released = ReleasedManifest.parse(JSON.parse(text));
         const isExported = released.private !== true && released.exports !== undefined;
 
-        // take a package at its name in the checkout, leaving out fixtures inside other packages
-        const isAtName = resolve(directory) === resolve(root, released.name);
+        // take a package under a handle the platform publishes with, leaving out fixtures
+        const parsed = PackageName.safeParse(released.name);
+        const isPlatform =
+            parsed.success && PLATFORM_HANDLES.includes(PackageName.split(parsed.data).handle);
 
-        return isDestack && isExported && isAtName;
+        return isDestack && isExported && isPlatform;
     }
 
     /** Read the name of every package a checkout releases, with no build. */
