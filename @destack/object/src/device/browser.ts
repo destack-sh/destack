@@ -19,7 +19,7 @@ export class BrowserDevice<
     readonly client: DeviceReplica<Objects>;
     /** The device's client of each other scope its tabs opened, by scope. */
     readonly #scopes: Map<string, Promise<DeviceReplica<Objects>>>;
-    /** Stop answering the tabs. */
+    /** Stop serving the tabs. */
     readonly #stop: () => Promise<void>;
 
     /** Serve the clients of the tabs' scopes on a channel. */
@@ -33,8 +33,8 @@ export class BrowserDevice<
         this.#stop = stop;
     }
 
-    /** Open a person's objects over a database, and answer the tabs on a channel as that person. */
-    static async serve<const Objects extends Readonly<Record<string, ObjectType>>>(options: {
+    /** Open a person's objects over a database, and serve the tabs on a channel as that person. */
+    static async open<const Objects extends Readonly<Record<string, ObjectType>>>(options: {
         /** The device's database of every scope its tabs open, an OPFS file in a browser. */
         readonly database: DatabaseConnection;
         /** The channel the person's tabs call the device on. */
@@ -77,7 +77,7 @@ export class BrowserDevice<
             return opened;
         };
 
-        // answer the tabs as the person, and describe what the machine serves
+        // serve the tabs as the person, and describe what the machine serves
         const { remote } = options;
         const stop = ObjectChannel.serve(
             options.channel,
@@ -96,7 +96,7 @@ export class BrowserDevice<
     }
 
     /** Open the device a starting tab asks for, tell the tab it serves or why not, and run it. */
-    static async answer(
+    static async start(
         scope: DeviceWorkerScope,
         open: (message: unknown) => Promise<BrowserDevice>,
         message: unknown,
@@ -137,7 +137,7 @@ export class BrowserDevice<
         });
     }
 
-    /** Stop answering the tabs and close the clients. */
+    /** Stop serving the tabs and close the clients. */
     async close(): Promise<void> {
         await this.#stop();
         for (const opened of this.#scopes.values()) {

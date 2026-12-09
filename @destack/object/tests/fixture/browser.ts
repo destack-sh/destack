@@ -37,7 +37,7 @@ export function deviceWorker(options: {
     return async () => {
         // serve the device on the tabs' channel in its scope, following each scope over the one connection
         const { environment, remote, scope: own = spaceId } = options;
-        const device = await BrowserDevice.serve({
+        const device = await BrowserDevice.open({
             ...options,
             channel: broadcastChannel("destack:notes", environment),
             scope: own,
