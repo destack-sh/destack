@@ -225,6 +225,18 @@ test("format relative time", () => {
     ]);
 });
 
+test("format durations in their largest unit", () => {
+    const [english, german] = [Localization.of("en", []), Localization.of("de", [])];
+    expect([
+        english.duration(0.25),
+        english.duration(8.46),
+        english.duration(85),
+        english.duration(1500),
+        german.duration(1500),
+        english.duration(2 * HOUR),
+    ]).toEqual(["250μs", "8.5ms", "85ms", "1.5s", "1,5s", "2h"]);
+});
+
 test("require arguments", () => {
     // render the notes' shared message for ada's two notes
     const shared = t.withModule(

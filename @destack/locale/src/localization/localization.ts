@@ -20,6 +20,18 @@ const UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
     SECOND,
 ];
 
+/** The units a duration is written in, from the largest, with their length in milliseconds. */
+const DURATION_UNITS: readonly (readonly [string, number])[] = [
+    ["hour", 60 * 60 * 1000],
+    ["minute", 60 * 1000],
+    ["second", 1000],
+    ["millisecond", 1],
+    ["microsecond", 1 / 1000],
+];
+
+/** The largest value written with a fraction, such as 8.5ms but 85ms. */
+const FRACTION_BELOW = 10;
+
 /** How an instant is written relative to now. */
 export interface RelativeFormat {
     /** How long the words are, long by default, such as 3 days ago, 3 days ago or 3d ago. */
@@ -76,6 +88,8 @@ export interface Localization {
     readonly list: (items: readonly string[], options?: Intl.ListFormatOptions) => string;
     /** Write an instant relative to now in its largest whole unit, such as 3 days ago. */
     readonly relative: (time: number, now: number, format?: RelativeFormat) => string;
+    /** Write a length of time in milliseconds in its largest unit, such as 8.5ms or 2min. */
+    readonly duration: (milliseconds: number) => string;
 }
 
 /** How a localization reads its messages and runs its text. */
@@ -124,6 +138,7 @@ export const Localization = {
             plainDateRange: (...range) => current().plainDateRange(...range),
             list: (...list) => current().list(...list),
             relative: (...time) => current().relative(...time),
+            duration: (...length) => current().duration(...length),
         };
     },
 
@@ -222,6 +237,7 @@ export const Localization = {
             list: (items, options) => lists(options).format(items),
             relative: (time, now, { style = "long", precision = "second" } = {}) =>
                 relative(time, now, relatives({ style }), precision),
+            duration: (milliseconds) => duration(milliseconds, numbers),
         };
     },
 };
@@ -283,6 +299,26 @@ function money(
     const digits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
 
     return formatter.format(amount / 10 ** digits);
+}
+
+/** Write a length of time in its largest unit, with a fraction while small. */
+function duration(
+    milliseconds: number,
+    numbers: (options?: Intl.NumberFormatOptions) => Intl.NumberFormat,
+): string {
+    // take the largest unit the length covers once, microseconds below that
+    const [unit, length] = DURATION_UNITS.find(([, each]) => milliseconds >= each) ?? [
+        "microsecond",
+        1 / 1000,
+    ];
+    const value = milliseconds / length;
+
+    return numbers({
+        style: "unit",
+        unit,
+        unitDisplay: "narrow",
+        maximumFractionDigits: value < FRACTION_BELOW ? 1 : 0,
+    }).format(value);
 }
 
 /** Write an instant relative to now in its largest whole unit, now below the smallest. */
