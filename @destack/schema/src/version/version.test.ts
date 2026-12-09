@@ -69,11 +69,22 @@ test("name the next release", () => {
     );
 });
 
+test("read the release after the newest", () => {
+    const november = Date.UTC(2026, 10, 20);
+    const december = Date.UTC(2026, 11, 9);
+    expect([
+        Version.after(undefined, december),
+        Version.after("2026.11.16", november),
+        Version.after("2026.11.16", december),
+        Version.after("2026.12.0", december),
+    ]).toEqual(["2026.12.0", "2026.11.17", "2026.12.0", "2026.12.1"]);
+});
+
 test("write source's version", () => {
-    expect([Version.source("2026.11.16"), Version.source("2026.12.0")]).toEqual([
-        "2026.11.17-dev",
-        "2026.12.1-dev",
-    ]);
+    const december = Date.UTC(2026, 11, 9);
+    expect([Version.source("2026.11.16", december), Version.source("2026.12.0", december)]).toEqual(
+        ["2026.12.0-dev", "2026.12.1-dev"],
+    );
 });
 
 test("meet a range", () => {
@@ -85,6 +96,8 @@ test("meet a range", () => {
         ["2026.11.1", "2026.11.0"],
         ["2026.11.17-dev", ">=2026.11.0"],
         ["2026.10.1-dev", ">=2026.11.0"],
+        ["2026.12.0-dev", ">=2026.12.0"],
+        ["1.7.25", "^1.7.0"],
         ["2026.11.0", "*"],
         ["2026.11.17-dev", "*"],
         ["2026.11.17-dev", "latest"],
@@ -99,6 +112,8 @@ test("meet a range", () => {
         false,
         true,
         false,
+        true,
+        true,
         true,
         true,
         true,

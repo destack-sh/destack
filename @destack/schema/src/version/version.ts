@@ -23,7 +23,10 @@ export const Version = Object.assign(versionSchema, {
     /** Report whether a version meets a dependency spec: a range by its release, or any tag. */
     meets(version: string, spec: string): boolean {
         // take a spec that is no range as a tag, as npm does, which the registry resolves
-        return validRange(spec) === null || satisfies(version, spec, { includePrerelease: true });
+        const isSource = VERSION.exec(version)?.[4] !== undefined;
+        const compared = isSource ? Version.release(version) : version;
+
+        return validRange(spec) === null || satisfies(compared, spec, { includePrerelease: true });
     },
 
     /** Order versions by release, source just before the release it is on its way to. */
@@ -69,9 +72,18 @@ export const Version = Object.assign(versionSchema, {
         return write(year, month, release + 1);
     },
 
-    /** Write the version of source after a release: the next release, marked as source. */
-    source(release: string): string {
-        return `${Version.next(release)}-dev`;
+    /** Read the release after the newest one at a time: the next this month, else the first. */
+    after(newest: string | undefined, now: number): string {
+        // start this month at its first release, and follow a release of this month or a later one
+        const first = Version.first(now);
+        const isThisMonth = newest !== undefined && Version.compare(newest, first) >= 0;
+
+        return isThisMonth ? Version.next(newest) : first;
+    },
+
+    /** Write the version of source after a release at a time, marked as source. */
+    source(release: string, now: number): string {
+        return `${Version.after(release, now)}-dev`;
     },
 });
 

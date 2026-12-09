@@ -104,6 +104,7 @@ export const next = Version.next("2026.11.0"); // "2026.11.1"
 | ------------------------------------- | -------------------------------------------------------- |
 | `Version.compare(left, right)`        | orders versions, source between its releases             |
 | `Version.next(version)`               | reads the next release in the same month                 |
+| `Version.after(newest, now)`          | reads the release after the newest one at a time         |
 | `Version.isRelease(version)`          | reports whether a version is a release, not source       |
 | `Version.between(keyed, after, upto)` | lists entries keyed by the releases between two versions |
 
@@ -325,8 +326,9 @@ Source carries the version of the release it is on its way to, marked `-dev`.
 ```ts
 import { Version } from "@destack/schema";
 
-// order source after 2026.11.0 before the release it becomes
-export const order = Version.compare(Version.source("2026.11.0"), "2026.11.1");
+// order source after 2026.11.0 in November before the release it becomes
+const source = Version.source("2026.11.0", Date.UTC(2026, 10, 20));
+export const order = Version.compare(source, "2026.11.1");
 ```
 
 ### Lay a month out
