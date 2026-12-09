@@ -12,6 +12,7 @@ import {
     type Insert,
     lt,
     not,
+    or,
     TABLE,
     type SQL,
     Condition,
@@ -1661,8 +1662,15 @@ export class Replica {
         transaction: DatabaseConnection,
         delivered: ReadonlyMap<string, Set<string>>,
     ): Promise<void> {
+        // read the rows the replica includes that the snapshot left out, those of earlier parameters among them
+        const stale = await this.#undelivered(transaction, delivered);
         for (const table of this.tables.toReversed()) {
-            await this.#prune(transaction, table, found(delivered, table[TABLE].sqlName));
+            // take them out, then the rows of the replica's scope and condition it did not write
+            const name = table[TABLE].sqlName;
+            await this.#exclude(transaction, table, stale.get(name) ?? []);
+            if (!this.#isKeyed(table)) {
+                await this.#pruneSelected(transaction, table, found(delivered, name));
+            }
         }
     }
 
@@ -1914,18 +1922,6 @@ export class Replica {
         await Replica.#writeGroups(transaction, groups);
     }
 
-    /** Take the rows a completed snapshot left out of the replica, a batch at a time by key. */
-    async #prune(database: DatabaseConnection, table: Table, delivered: ReadonlySet<string>) {
-        // read a table whose rows its scope and condition cannot select here by the rows the replica includes
-        if (this.#isKeyed(table)) {
-            await this.#pruneIncluded(database, table, delivered);
-        }
-        // read any other table by the rows of the replica's scope and condition
-        else {
-            await this.#pruneSelected(database, table, delivered);
-        }
-    }
-
     /** Decide whether only the replica's keys select a table's rows here. */
     #isKeyed(table: Table): boolean {
         const where = this.where.get(table);
@@ -1942,34 +1938,46 @@ export class Replica {
         );
     }
 
-    /** Take the rows a snapshot left out of a table replicated across scopes. */
-    async #pruneIncluded(
+    /** Read the keys the replica includes that a snapshot left out, by table, a batch at a time. */
+    async #undelivered(
         database: DatabaseConnection,
-        table: Table,
-        delivered: ReadonlySet<string>,
-    ): Promise<void> {
-        const name = table[TABLE].sqlName;
-        let last: string | undefined;
+        delivered: ReadonlyMap<string, Set<string>>,
+    ): Promise<Map<string, string[]>> {
+        // start with no stale keys, before the first batch
+        const stale = new Map<string, string[]>();
+        let last: { readonly table: string; readonly key: string } | undefined;
         do {
-            // read the next batch of included keys
+            // read the next batch of included keys in table and key order
             const rows = await database
-                .select({ key: replicaKey.key })
+                .select({ table: replicaKey.table, key: replicaKey.key })
                 .from(replicaKey)
                 .where(
                     and(
                         this.#match(replicaKey),
-                        eq(replicaKey.table, name),
-                        last === undefined ? undefined : gt(replicaKey.key, last),
+                        last === undefined
+                            ? undefined
+                            : or(
+                                  gt(replicaKey.table, last.table),
+                                  and(
+                                      eq(replicaKey.table, last.table),
+                                      gt(replicaKey.key, last.key),
+                                  ),
+                              ),
                     ),
                 )
-                .orderBy(asc(replicaKey.key))
+                .orderBy(asc(replicaKey.table), asc(replicaKey.key))
                 .limit(PRUNE_BATCH);
-            last = rows.at(-1)?.key;
+            last = rows.at(-1);
 
-            // take out the rows the snapshot left out
-            const stale = rows.map((row) => row.key).filter((key) => !delivered.has(key));
-            await this.#exclude(database, table, stale);
+            // keep each key the snapshot left out
+            for (const row of rows.filter((each) => !found(delivered, each.table).has(each.key))) {
+                const keys = stale.get(row.table) ?? [];
+                keys.push(row.key);
+                stale.set(row.table, keys);
+            }
         } while (last !== undefined);
+
+        return stale;
     }
 
     /** Take the rows a snapshot left out of a table within the replica's scope and condition. */
