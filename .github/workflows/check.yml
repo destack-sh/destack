@@ -138,9 +138,9 @@ jobs:
               id: restore
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  # the content-addressed caches: the whole test build store, as it lays out its own versions, templates by their inputs, transformed modules by source
+                  # the content-addressed caches: the whole build store, as it lays out its own versions, templates by their inputs, transformed modules by source
                   path: |
-                      ~/.cache/destack/test
+                      ~/.cache/destack/builds
                       ~/.cache/destack/templates
                       node_modules/.vitest-cache
                   # restore the newest entry of the package set, else of any set, as each entry is named after its content
@@ -192,7 +192,7 @@ jobs:
               run: |
                   # take the cached directories the checks wrote, as a runner writes no templates or builds for some packages
                   directories=()
-                  for directory in ~/.cache/destack/test/*/files ~/.cache/destack/templates node_modules/.vitest-cache; do
+                  for directory in ~/.cache/destack/builds/*/files ~/.cache/destack/templates node_modules/.vitest-cache; do
                       if [ -d "$directory" ]; then
                           directories+=("$directory")
                       fi
@@ -211,7 +211,7 @@ jobs:
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
-                      ~/.cache/destack/test
+                      ~/.cache/destack/builds
                       ~/.cache/destack/templates
                       node_modules/.vitest-cache
                   key: ${{ steps.content.outputs.key }}
