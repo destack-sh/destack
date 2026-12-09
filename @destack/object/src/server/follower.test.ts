@@ -258,7 +258,12 @@ test("redecide on access changes", async () => {
     );
     expect(joined).toEqual(["all"]);
 
-    // decide again the space's own row and the rows within it once the space is suspended
+    // invalidate no rows on a new scope
+    const { changes: created } = await database.log.read({ tables: [Scope.table], after: 0 });
+    const { rows: invalidated } = await audience.invalidates([nth(created, 0)]);
+    expect([nth(created, 0).operation, invalidated]).toEqual(["insert", undefined]);
+
+    // invalidate the space and its rows on suspend
     const { sequence } = await database.log.position();
     await new TestAccess(database, world).suspendReplica(spaceId, 2);
     const position = await database.log.position();

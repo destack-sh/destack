@@ -492,6 +492,10 @@ export class Follower implements Audience {
         else if (change.table === accessRelationship) {
             return this.#related(change);
         }
+        // new scopes have no rows yet
+        else if (change.table === Scope.table && change.operation === "insert") {
+            return undefined;
+        }
         // find a changed scope's object, what reads through it and the rows within it
         else if (change.table === Scope.table) {
             const rows = [Change.before(change), Change.after(change)].filter(
