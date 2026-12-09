@@ -73,7 +73,7 @@ function frameBoard(answers: readonly Response[]) {
     const frame = new Frame({ open: () => {}, run: () => {}, blur: () => {} });
     const { container } = render(() => (
         <ViewMountContext value={() => mount}>
-            <FrameElement address={BOARD} title="Tasks" frame={frame} />
+            <FrameElement address={BOARD} category="main" title="Tasks" frame={frame} />
         </ViewMountContext>
     ));
 
@@ -87,10 +87,10 @@ test("frame a launched view", async () => {
     await changed(container, () => container.querySelector("iframe") !== null, RENDER_MILLISECONDS);
     const framed = container.querySelector("iframe");
 
-    // call the page's open path once, and frame the address it answers
+    // call the page's open path once, and frame the address it answers in its category
     expect({ calls, source: framed?.getAttribute("src"), title: framed?.title }).toEqual({
         calls: [`${ORIGIN}${OpenPath.of(BOARD)}`],
-        source: location,
+        source: `${location}&category=main`,
         title: "Tasks",
     });
 });

@@ -7,7 +7,7 @@ import type { BrowserCapability, BrowserEnvironment } from "@destack/environment
 import "../styles/styles.ts";
 import { Catalog, Locale, type LocaleTag, Localization, SOURCE_LOCALE } from "@destack/locale";
 import { type JsonObject, present, schema, Version } from "@destack/schema";
-import { OriginPath, PackageId } from "@destack/package";
+import { OriginPath, PackageId, ViewCategory } from "@destack/package";
 import { ChannelReplica, DeviceElection } from "@destack/object/client/browser";
 import { BrowserClient } from "@destack/account/browser";
 import type { Subject } from "@destack/sync";
@@ -25,6 +25,7 @@ import {
     BUILD_PARAMETER,
     CONTEXT_ELEMENT,
     CONTEXT_SCOPES,
+    CATEGORY_PARAMETER,
     HOST_PARAMETER,
     ScopePath,
     ViewContext,
@@ -915,5 +916,10 @@ function framing(address: string): ViewHost | null {
         throw new TypeError(`host '${named}' is invalid: must be an address`);
     }
 
-    return { kind: "frame", origin: host.origin };
+    // open it as the main view unless the shell names another category
+    const category = ViewCategory.parse(
+        new URL(address).searchParams.get(CATEGORY_PARAMETER) ?? "main",
+    );
+
+    return { kind: "frame", origin: host.origin, category };
 }

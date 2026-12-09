@@ -14,6 +14,7 @@ import {
 import { ScreensContext, type View } from "../declare/view.ts";
 import { placeOnPage } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
+import { FrameLocation } from "../frame/method.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject } from "../scope/lookup.ts";
@@ -66,6 +67,10 @@ export function Outlet<State extends schema.Object>(
     // tell the shell framing the app where it is and what it shows, and move for it
     const shell = useShell();
     if (shell !== null) {
+        shell.follow(
+            () => FrameLocation.of(location()),
+            (at) => navigate.path(at.path, at.objects, { history: "push" }),
+        );
         followShell(properties.view, location, navigate, shell);
     }
 
@@ -120,16 +125,8 @@ function followShell<State extends schema.Object>(
     navigate: Navigate<State>,
     shell: Shell,
 ): void {
-    // tell the path and the innermost object the screen shows
-    const shown = createMemo(() => {
-        const { screen, parameters } = location();
-
-        return Object.values(screen.objects(parameters)).at(-1) ?? null;
-    });
-    createEffect(
-        () => ({ path: location().path, object: shown() }),
-        (at) => shell.locate(at),
-    );
+    // read the innermost object the screen shows
+    const shown = createMemo(() => FrameLocation.object(FrameLocation.of(location())));
 
     // tell the shown object's title and icon, else the view's title
     const object = useObject(() => shown() ?? undefined);

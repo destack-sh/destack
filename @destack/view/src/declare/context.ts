@@ -56,6 +56,9 @@ export const LINK_PARAMETER = "link";
 /** The query parameter of a page with the origin of the installation of its space framing it. */
 export const HOST_PARAMETER = "host";
 
+/** The query parameter of a framed page with the category its shell opens its view in. */
+export const CATEGORY_PARAMETER = "category";
+
 /** The query parameter of a reload stream with the image of the page's build. */
 export const BUILD_PARAMETER = "build";
 

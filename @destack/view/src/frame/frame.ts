@@ -161,6 +161,12 @@ export class Frame {
         await channel.request("location.navigate", { object });
     }
 
+    /** Move the app to where another frame of its package is, once it opened a channel. */
+    async follow(location: FrameLocation): Promise<void> {
+        const channel = await this.#channel.promise;
+        channel.notify("location.follow", location);
+    }
+
     /** Start an action of the app where the person is, as a click does. */
     async run(action: DeclarationReference): Promise<void> {
         const channel = await this.#channel.promise;

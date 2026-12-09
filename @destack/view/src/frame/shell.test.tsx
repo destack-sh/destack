@@ -7,7 +7,8 @@ import { ActionRegistry } from "../page/action.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import { Frame } from "./frame.ts";
-import type { FramePlacement } from "./method.ts";
+import type { FrameLocation, FramePlacement } from "./method.ts";
+import { createRoot, createSignal } from "../solid/reactive.ts";
 import { peek, Shell } from "./shell.tsx";
 
 /** Where the test opens an object: in the pane beside, taking focus. */
@@ -64,7 +65,7 @@ async function connect(actions: ActionRegistry) {
         }
     };
     const shell = new Shell(
-        { kind: "frame", origin: "https://home.example.test" },
+        { kind: "frame", origin: "https://home.example.test", category: "main" },
         actions,
         signal,
     );
@@ -72,11 +73,12 @@ async function connect(actions: ActionRegistry) {
     // answer as the shell, following the objects the app opens and the keybindings it runs there
     const opened: { readonly object: ObjectReference; readonly placement: FramePlacement }[] = [];
     const ran: Keybinding[] = [];
+    const located: FrameLocation[] = [];
     const isOpened = Promise.withResolvers<void>();
     const channel = new FrameChannel<"shell">(
         await connected.promise,
         {
-            "location.set": ignore,
+            "location.set": (location) => void located.push(location),
             "document.set": ignore,
             "object.open": (open) => {
                 opened.push(open);
@@ -93,7 +95,7 @@ async function connect(actions: ActionRegistry) {
         signal,
     );
 
-    return { shell, channel, opened, ran, isOpened: isOpened.promise };
+    return { shell, channel, opened, ran, located, isOpened: isOpened.promise };
 }
 
 test("move the app once its outlet routes, waiting for it before", async () => {
@@ -110,6 +112,30 @@ test("move the app once its outlet routes, waiting for it before", async () => {
     await second;
 
     expect(navigated).toEqual([`first ${TASK.id}`, `second ${TASK.id}`]);
+});
+
+test("tell each location, and move where the shell asks", async () => {
+    const { shell, channel, located } = await connect(new ActionRegistry());
+
+    // follow a location that moves where the shell asks
+    const [location, setLocation] = createSignal<FrameLocation>({ path: "/", objects: {} });
+    const moved = Promise.withResolvers<FrameLocation>();
+    createRoot((dispose) => {
+        onTestFinished(dispose);
+        shell.follow(location, (at) => {
+            setLocation(at);
+            moved.resolve(at);
+        });
+    });
+    channel.notify("location.follow", { path: "/task", objects: { task: TASK } });
+    await moved.promise;
+    await vi.waitFor(() => expect(located).toHaveLength(2));
+
+    // tell the first location, then the one the shell moved the app to
+    expect(located).toEqual([
+        { path: "/", objects: {} },
+        { path: "/task", objects: { task: TASK } },
+    ]);
 });
 
 test("peek the one object the person is on", async () => {
@@ -181,7 +207,13 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     });
     frame.connect(port1, closing.signal);
     const shell = new Shell(
-        { kind: "mount", origin: "https://home.example.test", port: port2, element },
+        {
+            kind: "mount",
+            origin: "https://home.example.test",
+            port: port2,
+            element,
+            category: "main",
+        },
         new ActionRegistry(),
         closing.signal,
     );

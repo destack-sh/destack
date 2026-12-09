@@ -5,7 +5,8 @@ import type { JSX } from "../solid/component.ts";
 import type { Address } from "@destack/object";
 import { OpenPath } from "../declare/address.ts";
 import { ComponentDefaultsContext } from "../declare/component.ts";
-import { ViewContext } from "../declare/context.ts";
+import type { ViewCategory } from "@destack/package";
+import { CATEGORY_PARAMETER, ViewContext } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
 import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import { ErrorFallback } from "../page/fallback.tsx";
@@ -42,6 +43,8 @@ const styles = style.create({
 export function FrameElement(properties: {
     /** The address of the view. */
     readonly address: Address;
+    /** The category the frame opens the view in. */
+    readonly category: ViewCategory;
     /** The revision the installation serves, whose change opens the view again. */
     readonly revision?: string | undefined;
     /** The frame's accessible name, such as the installation's title. */
@@ -65,12 +68,23 @@ export function FrameElement(properties: {
             mount().origin,
             untrack(() => properties.address),
             closing.signal,
-        ).then(setLocation, (error: unknown) => {
-            if (!closing.signal.aborted) {
-                setLocation(undefined);
-                setFailure(Failure.of(error));
-            }
-        });
+        ).then(
+            (launched) => {
+                // name the category the view opens in
+                const at = new URL(launched);
+                at.searchParams.set(
+                    CATEGORY_PARAMETER,
+                    untrack(() => properties.category),
+                );
+                setLocation(at.href);
+            },
+            (error: unknown) => {
+                if (!closing.signal.aborted) {
+                    setLocation(undefined);
+                    setFailure(Failure.of(error));
+                }
+            },
+        );
     };
 
     // open it once, and again at each new revision the installation serves,
@@ -103,6 +117,8 @@ export function FrameElement(properties: {
 export function MountElement(properties: {
     /** The address of the view. */
     readonly address: Address;
+    /** The category the element opens the view in. */
+    readonly category: ViewCategory;
     /** The element's accessible name, such as the installation's title. */
     readonly title: string;
     /** The mounted app as the shell sees it. */
@@ -159,7 +175,13 @@ export function MountElement(properties: {
                 context,
                 root: `${at.origin}${context.base}`,
                 session,
-                host: { kind: "mount", origin, port: port2, element },
+                host: {
+                    kind: "mount",
+                    origin,
+                    port: port2,
+                    element,
+                    category: untrack(() => properties.category),
+                },
                 actions,
                 locale: () => localization.tag,
                 components,

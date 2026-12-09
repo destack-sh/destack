@@ -4,10 +4,11 @@ import { Icon, Keybinding, ObjectConnectionState } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { Format, schema } from "@destack/schema";
+import type { ViewLocation } from "../location/location.ts";
 import { StatusItem } from "../status/status.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 4, oldest: 4 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 5, oldest: 5 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -39,15 +40,29 @@ export const FrameMethod = {
     },
 };
 
-/** Where a framed app is: its path below its view, and the object its screen shows. */
-export const FrameLocation = schema.object({
+/** Where a framed app is: its path below its view, and the objects its screen shows. */
+const frameLocation = schema.object({
     /** The path below the view, such as `/tasks/task-…`. */
     path: schema.string(),
-    /** The object the screen shows, null for a screen showing none. */
-    object: ObjectReference.nullable(),
+    /** The objects the screen shows, by parameter, outermost first. */
+    objects: schema.record(schema.string(), ObjectReference),
+});
+/** Where a framed app is, and the object it shows. */
+export const FrameLocation = Object.assign(frameLocation, {
+    /** Read a view's location as a frame tells it: its path and the objects its screen shows. */
+    of(
+        location: Pick<ViewLocation<schema.Object>, "path" | "screen" | "parameters">,
+    ): FrameLocation {
+        return { path: location.path, objects: location.screen.objects(location.parameters) };
+    },
+
+    /** Read the innermost object a location's screen shows, null for a screen showing none. */
+    object(location: FrameLocation): ObjectReference | null {
+        return Object.values(location.objects).at(-1) ?? null;
+    },
 });
 /** Where a framed app is. */
-export type FrameLocation = schema.Infer<typeof FrameLocation>;
+export type FrameLocation = schema.Infer<typeof frameLocation>;
 
 /** What a framed app shows, as a tab shows its page: a title and an icon. */
 export const FrameDocument = schema.object({
@@ -153,6 +168,8 @@ export const FRAME_METHODS = {
         parameters: schema.object({ object: ObjectReference }),
         result: schema.null(),
     }),
+    /** Move the app to where another frame of its package is, as a sidebar follows its tab. */
+    "location.follow": FrameMethod.define({ from: "shell", parameters: FrameLocation }),
     /** Start an action of the app where the person is, as a click does. */
     "action.run": FrameMethod.define({
         from: "shell",

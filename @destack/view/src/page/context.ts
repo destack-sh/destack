@@ -11,6 +11,7 @@ import type {
 } from "@destack/object/client";
 import type { LocaleTag } from "@destack/locale";
 import type { ComponentDefaults } from "@destack/theme";
+import type { ViewCategory } from "@destack/package";
 import type { ViewContext } from "../declare/context.ts";
 import type { View } from "../declare/view.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
@@ -58,6 +59,8 @@ export type ViewHost =
           readonly kind: "frame";
           /** The shell's origin. */
           readonly origin: string;
+          /** The category the shell opens the view in. */
+          readonly category: ViewCategory;
       }
     | {
           readonly kind: "mount";
@@ -67,6 +70,8 @@ export type ViewHost =
           readonly port: MessagePort;
           /** The element the app renders into. */
           readonly element: HTMLElement;
+          /** The category the shell opens the view in. */
+          readonly category: ViewCategory;
       };
 
 /** Mount a client view's page module in an element until the signal aborts. */

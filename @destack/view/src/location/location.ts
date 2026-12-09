@@ -61,6 +61,12 @@ export interface Navigate<State extends schema.Object> {
     readonly href: <Declared extends ScreenParameters>(
         destination: ViewDestination<State, Declared>,
     ) => string;
+    /** Move the page to a path below the view, with the objects its screen shows. */
+    readonly path: (
+        path: string,
+        objects: Readonly<Record<string, ObjectReference>>,
+        options?: NavigateOptions,
+    ) => void;
 }
 
 /** Follow what a view's page shows, as its address and history say, and move it. */
@@ -167,9 +173,25 @@ export function useLocation<State extends schema.Object>(
         const history = options.history ?? (isSameParameters ? "replace" : "push");
         navigation.navigate(href, { history, state: { objects } });
     };
+
+    // move to a path below the view, adding an entry unless asked to replace it
+    const moveTo = (
+        path: string,
+        objects: Readonly<Record<string, ObjectReference>>,
+        options: NavigateOptions = {},
+    ) => {
+        if (isServer) {
+            throw ViewError.of("LOCATION_BROKEN", "a page moves in the browser only");
+        }
+        navigation.navigate(`${root()}${path}`, {
+            history: options.history ?? "push",
+            state: { objects },
+        });
+    };
     const navigate = Object.assign(move, {
         href: <Declared extends ScreenParameters>(destination: ViewDestination<State, Declared>) =>
             locate(destination).href,
+        path: moveTo,
     });
 
     return [location, navigate];

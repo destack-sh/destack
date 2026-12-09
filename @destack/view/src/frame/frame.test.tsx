@@ -100,6 +100,7 @@ function connect(
 
                 return null;
             },
+            "location.follow": () => undefined,
             "action.run": () => null,
             "focus.enter": () => undefined,
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
@@ -129,7 +130,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
         icon: null,
         shortcut: null,
     };
-    app.channel.notify("location.set", { path: "/task", object: TASK });
+    app.channel.notify("location.set", { path: "/task", objects: { task: TASK } });
     app.channel.notify("document.set", { title: "Ship v2", icon: null });
     app.channel.notify("actions.set", { actions: [action] });
     app.channel.notify("status.show", item);
@@ -157,7 +158,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             };
         })
         .toEqual({
-            location: { path: "/task", object: TASK },
+            location: { path: "/task", objects: { task: TASK } },
             document: { title: "Ship v2", icon: null },
             actions: [action],
             items: [item],

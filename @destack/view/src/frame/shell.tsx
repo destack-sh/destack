@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { present } from "@destack/schema";
+import type { ViewCategory } from "@destack/package";
 import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
 import type { ViewHost } from "../page/context.ts";
@@ -48,6 +49,8 @@ export class Shell {
     readonly origin: string;
     /** The element holding the app. */
     readonly root: HTMLElement;
+    /** The category the shell opens the app's view in. */
+    readonly category: ViewCategory;
     /** The shell's key combinations, whose presses the app passes on. */
     readonly keybindings: Accessor<readonly Keybinding[]>;
     /** How present the shell shows the app. */
@@ -56,12 +59,15 @@ export class Shell {
     readonly #channel: FrameChannel<"frame">;
     /** Move the app to its screen showing an object, which the outlet showing its screens gives. */
     #navigate = Promise.withResolvers<(object: ObjectReference) => void>();
+    /** Move the app where the shell asks, which the app's location follower gives. */
+    #follow = Promise.withResolvers<(location: FrameLocation) => void>();
 
     /** Open the channel to the shell until the signal aborts. */
     constructor(host: ViewHost, actions: ActionRegistry, signal: AbortSignal) {
         // follow the shell's keybindings and lifecycle
         this.origin = host.origin;
         this.root = host.kind === "frame" ? document.body : host.element;
+        this.category = host.category;
         const [keybindings, setKeybindings] = createSignal<readonly Keybinding[]>([], {
             ownedWrite: true,
         });
@@ -80,6 +86,12 @@ export class Shell {
                 navigate(object);
 
                 return null;
+            },
+            "location.follow": (location) => {
+                // move through the app's location follower, once it follows
+                this.#follow.promise
+                    .then((follow) => follow(location))
+                    .catch((error: unknown) => globalThis.reportError(error));
             },
             "action.run": ({ action }) => {
                 // refuse an action the app does not handle
@@ -132,9 +144,20 @@ export class Shell {
         };
     }
 
-    /** Tell the shell where the app is. */
-    locate(location: FrameLocation): void {
-        this.#channel.notify("location.set", location);
+    /** Tell the shell each location of the app, and move it where the shell asks, until it goes. */
+    follow(location: Accessor<FrameLocation>, move: (location: FrameLocation) => void): void {
+        // tell each location
+        createEffect(location, (at) => this.#channel.notify("location.set", at));
+
+        // move through it from now, the moves waiting for a follower first
+        const followed = this.#follow;
+        followed.resolve(move);
+        onCleanup(() => {
+            // let later moves wait for the next follower
+            if (this.#follow === followed) {
+                this.#follow = Promise.withResolvers();
+            }
+        });
     }
 
     /** Tell the shell what the app shows. */
