@@ -72,6 +72,8 @@ Every other scope resolves from npm, and an install refuses a package the univer
 "@ada" = { url = "$DESTACK_REGISTRY" }
 ```
 
+`Workspace` installs and changes a checkout's dependencies.
+
 | Verb                                  | What it does                                              |
 | ------------------------------------- | --------------------------------------------------------- |
 | `Workspace.install(directory, …)`     | installs a checkout by its lock, its Destack scopes anew  |
