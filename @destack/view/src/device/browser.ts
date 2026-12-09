@@ -46,7 +46,7 @@ export function serveDevice(
                 environment,
                 scope,
             );
-            const traced = { ...environment, telemetry };
+            const traced = { ...environment, telemetry, build: request.build };
             const instruments = TelemetryScope.of(import.meta.destack.package, telemetry);
 
             // record the worker loading its modules, timed before its telemetry started
@@ -97,7 +97,6 @@ export function serveDevice(
                         database,
                         channel: broadcastChannel(`destack:${name}`, traced),
                         objects: stored,
-                        ...(request.version === null ? {} : { version: request.version }),
                         scope: request.caller.id,
                         caller: request.caller,
                         ...(request.device === undefined ? {} : { device: request.device }),

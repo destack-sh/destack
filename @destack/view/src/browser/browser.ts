@@ -795,7 +795,7 @@ async function openTabs(
                 root: devices.root,
                 session: devices.session,
                 space: context.space,
-                version: Version.isRelease(view.package.version) ? context.build : null,
+                build: Version.isRelease(view.package.version) ? context.build : null,
             }),
         ),
     );

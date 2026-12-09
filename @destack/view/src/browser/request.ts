@@ -51,8 +51,8 @@ export const DeviceRequest = schema.object({
     session: schema.string().min(1).nullable(),
     /** The space of the page's installation, whose store the device connects to. */
     space: schema.string().min(1),
-    /** The image of a released page, which versions the device's tables, null for source. */
-    version: Digest.nullable(),
+    /** The image of the build a released page runs from, null for source. */
+    build: Digest.nullable(),
 });
 /** What a page's tab asks its device worker for. */
 export type DeviceRequest = schema.Infer<typeof DeviceRequest>;
