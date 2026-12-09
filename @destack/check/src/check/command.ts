@@ -3,7 +3,7 @@ import { checkPackage, fixPackage } from "./check.ts";
 import { formatPackage } from "./format.ts";
 import { configurePackage } from "./configuration.ts";
 import { CheckError } from "../error/index.ts";
-import { listAffected, listChangedModules, Workspace } from "../workspace/index.ts";
+import { listChangedModules, Workspace } from "../workspace/index.ts";
 import { Schedule, TestStore } from "../project/index.ts";
 import { Toolchain } from "../toolchain/index.ts";
 import { Readme } from "../markdown/index.ts";
@@ -51,23 +51,6 @@ export async function main(environment: Environment<"files" | "process" | "host"
         return;
     }
 
-    // print the member directories the changes since a base commit affect
-    if (command === "affected") {
-        const [base] = files;
-        if (base === undefined) {
-            throw CheckError.of(
-                "CONFIGURATION_INVALID",
-                "command 'affected' is invalid: needs a base commit",
-            );
-        }
-        const directories = await listAffected(options.directory, base, environment);
-        await process.stdout.write(
-            directories === undefined ? "*\n" : directories.map((path) => `${path}\n`).join(""),
-        );
-
-        return;
-    }
-
     // print the CI runners for packages: their checks and the test files that have not passed
     if (command === "schedule") {
         const workspace = await Workspace.read(options.directory, environment.files);
@@ -110,7 +93,7 @@ export async function main(environment: Environment<"files" | "process" | "host"
     else {
         throw CheckError.of(
             "CONFIGURATION_INVALID",
-            `command '${command}' is invalid: must be check, fix, format, format-check, configure, readme, affected or schedule`,
+            `command '${command}' is invalid: must be check, fix, format, format-check, configure, readme or schedule`,
         );
     }
 

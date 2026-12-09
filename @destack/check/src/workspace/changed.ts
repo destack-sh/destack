@@ -2,18 +2,6 @@ import type { Environment } from "@destack/environment";
 import { CheckError } from "../error/index.ts";
 import { Workspace } from "./workspace.ts";
 
-/** List the member directories the working tree's changes since a base commit affect. */
-export async function listAffected(
-    directory: string,
-    base: string,
-    environment: Environment<"files" | "process">,
-): Promise<string[] | undefined> {
-    // select the members the changes touch
-    const workspace = await readWorkspace(directory, environment);
-
-    return workspace.affected(await listChanged(workspace.root, base, environment));
-}
-
 /** List a package's TypeScript modules changed since a base commit, from the package. */
 export async function listChangedModules(
     directory: string,

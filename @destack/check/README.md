@@ -33,49 +33,45 @@ export const code = result.diagnostics.length === 0 ? await project.test() : 1;
 `Project.open(directory, environment)` opens a package with the toolchain the CLI resolved from it.
 `Project.check` runs every check and returns one list of findings.
 
-| Verb                      | What it does                                                                              |
-| ------------------------- | ----------------------------------------------------------------------------------------- |
-| `Project.check(since?)`   | formats, typechecks sources, tests and README listings, and lints, into one list          |
-| `Project.fix()`           | writes the generated settings, formats and applies the lints' fixes                       |
-| `Project.test(options)`   | runs the package's `TestPlan` files not yet passed over its inputs, Bun then Node targets |
-| `Project.inputs(options)` | digests what a test run reads besides its files: packages, lockfile, runtime, options     |
-| `Project.configure()`     | writes `tsconfig.json`, `.oxlintrc.json`, `.oxfmtrc.json` and a workspace's `AGENTS.md`   |
+| Verb                    | What it does                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| `Project.check(since?)` | formats, typechecks sources, tests and README listings, and lints, into one list        |
+| `Project.fix()`         | writes the generated settings, formats and applies the lints' fixes                     |
+| `Project.test(options)` | runs the package's `TestPlan` files, Bun then Node targets                              |
+| `Project.configure()`   | writes `tsconfig.json`, `.oxlintrc.json`, `.oxfmtrc.json` and a workspace's `AGENTS.md` |
 
 #### destack-check
 
 `destack-check <command> [files]` runs in a package directory, on its files or the ones given.
 
-| Command     | What it does                                                   |
-| ----------- | -------------------------------------------------------------- |
-| `check`     | lints sources and checks Markdown                              |
-| `fix`       | applies the safe fixes, then checks                            |
-| `format`    | formats the files, `format-check` only reports                 |
-| `configure` | writes the tools' settings for the workspace                   |
-| `readme`    | typechecks the README's `ts` listings in their own program     |
-| `affected`  | lists the packages the changes since a base commit affect      |
-| `schedule`  | packs packages' checks and unpassed test files onto CI runners |
+| Command     | What it does                                               |
+| ----------- | ---------------------------------------------------------- |
+| `check`     | lints sources and checks Markdown                          |
+| `fix`       | applies the safe fixes, then checks                        |
+| `format`    | formats the files, `format-check` only reports             |
+| `configure` | writes the tools' settings for the workspace               |
+| `readme`    | typechecks the README's `ts` listings in their own program |
+| `schedule`  | packs packages' checks and test files onto CI runners      |
 
 ### Tests
 
-`Project.test` runs the test files not yet passed over the package's inputs, and a `TestStore` records which passed.
+`Project.test` runs the package's test files, and a `TestStore` records how long each took.
 
 ```ts
-import { Project, Schedule, TestStore } from "@destack/check";
+import { Schedule, TestStore } from "@destack/check";
 import { BunEnvironment } from "@destack/environment/bun";
 
-// pack two packages' checks and missing test files onto CI runners
+// pack two packages' checks and test files onto CI runners
 const { system } = BunEnvironment;
 const store = await TestStore.open(system);
 export const schedule = await Schedule.of("/work", ["@destack/db", "@destack/sync"], store, system);
-export const inputs = await (await Project.open("/work/@destack/db", system)).inputs({});
 ```
 
-`TestStore.open` keeps records in each package's `node_modules/.cache/destack/test`, and in a shared S3 bucket when CI sets its variables.
+`TestStore.open` keeps records in a shared S3 bucket when CI sets its variables.
 
 | Verb                                                    | What it does                                                 |
 | ------------------------------------------------------- | ------------------------------------------------------------ |
-| `TestStore.passed(directory, name, inputs)`             | lists the package's test files that passed over the inputs   |
-| `TestStore.pass(directory, name, inputs, durations)`    | records a run's passed files and how long each took          |
+| `TestStore.record(name, durations)`                     | records how long each of a run's files took                  |
 | `TestStore.durations(name)`                             | reads each file's duration from the package's newest records |
 | `TestStore.check(name, milliseconds)`, `.checked(name)` | records and reads how long the package's check took          |
 

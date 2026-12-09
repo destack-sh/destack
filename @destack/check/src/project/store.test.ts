@@ -1,74 +1,33 @@
 import { MemoryBucket } from "@destack/bucket";
 import { SimulatedClock } from "@destack/environment/simulation";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestStore } from "./store.ts";
 
 /** The time the store's clock starts at, in epoch milliseconds. */
 const START = 1_795_000_000_000;
 
-/** Open two computers' stores over one bucket on a paused clock, each with its own directory. */
-async function computers() {
-    // share one bucket and one clock
+/** Open a store over a bucket on a paused clock. */
+function bucketStore() {
     const host = testHost();
     const clock = new SimulatedClock(START);
-    const bucket = new MemoryBucket({ ...host, clock });
     const environment = { ...host, clock };
 
-    // give each computer its own package directory
-    const directories = await Promise.all(
-        ["first", "second"].map(async (name) => {
-            const directory = await host.files.makeTemporaryDirectory(`store-${name}-`);
-            onTestFinished(() => host.files.remove(directory, { recursive: true }));
-
-            return directory;
-        }),
-    );
-
-    return { clock, bucket, store: new TestStore(bucket, environment), directories };
+    return { clock, store: new TestStore(new MemoryBucket(environment), environment) };
 }
 
-test("reuse passes across computers", async () => {
-    // pass two files on the first computer
-    const { store, directories } = await computers();
-    const [first = "", second = ""] = directories;
-    await store.pass(
-        first,
-        "@example/notes",
-        "inputs-a",
-        new Map([
-            ["a.test.ts", 10],
-            ["b.test.ts", 20],
-        ]),
-    );
-
-    // read them on both computers over the same inputs, and nothing over another
-    expect([...(await store.passed(first, "@example/notes", "inputs-a"))].toSorted()).toEqual([
-        "a.test.ts",
-        "b.test.ts",
-    ]);
-    expect([...(await store.passed(second, "@example/notes", "inputs-a"))].toSorted()).toEqual([
-        "a.test.ts",
-        "b.test.ts",
-    ]);
-    expect([...(await store.passed(second, "@example/notes", "inputs-b"))]).toEqual([]);
-});
-
 test("read newest file durations", async () => {
-    // pass two files, then one of them again later over other inputs
-    const { clock, store, directories } = await computers();
-    const [first = ""] = directories;
-    await store.pass(
-        first,
+    // record two files, then one of them again later
+    const { clock, store } = bucketStore();
+    await store.record(
         "@example/notes",
-        "inputs-a",
         new Map([
             ["a.test.ts", 10.4],
             ["b.test.ts", 20],
         ]),
     );
     clock.advance(1_000);
-    await store.pass(first, "@example/notes", "inputs-b", new Map([["a.test.ts", 30]]));
+    await store.record("@example/notes", new Map([["a.test.ts", 30]]));
 
     // take the newer duration of the file run twice, rounded, and the older one of the other
     expect(Object.fromEntries(await store.durations("@example/notes"))).toEqual({
@@ -79,7 +38,7 @@ test("read newest file durations", async () => {
 
 test("read newest check durations", async () => {
     // check a package twice
-    const { clock, store } = await computers();
+    const { clock, store } = bucketStore();
     await store.check("@example/notes", 4_000);
     clock.advance(1_000);
     await store.check("@example/notes", 5_000);
@@ -89,7 +48,7 @@ test("read newest check durations", async () => {
     expect(await store.checked("@example/tasks")).toBeUndefined();
 });
 
-test("keep records locally", async () => {
+test("open without a bucket", async () => {
     // open the store without any variable
     const host = testHost();
     const alone = await TestStore.open({ ...host, process: { ...host.process, variables: {} } });
@@ -106,7 +65,7 @@ test("keep records locally", async () => {
 });
 
 test("report refused writes", async () => {
-    // pass a file and record a check over a bucket refusing every write
+    // record a file and a check over a bucket refusing every write
     const host = testHost();
     const clock = new SimulatedClock(START);
     const refusing = new (class extends MemoryBucket {
@@ -124,20 +83,13 @@ test("report refused writes", async () => {
         },
     };
     const environment = { ...host, clock, process: { ...host.process, stderr } };
-    const directory = await host.files.makeTemporaryDirectory("store-refusing-");
-    onTestFinished(() => host.files.remove(directory, { recursive: true }));
     const store = new TestStore(refusing, environment);
-    await store.pass(directory, "@example/notes", "inputs-a", new Map([["a.test.ts", 10]]));
+    await store.record("@example/notes", new Map([["a.test.ts", 10]]));
     await store.check("@example/notes", 1000);
 
-    // expect each refused write reported by its key, and the pass on this computer
-    const local = new TestStore(undefined, environment);
-    expect([written, await local.passed(directory, "@example/notes", "inputs-a")]).toEqual([
-        [
-            "cannot record 'tests/@example/notes/inputs/inputs-a.json': bucket is unreachable\n",
-            "cannot record 'tests/@example/notes/latest.json': bucket is unreachable\n",
-            "cannot record 'tests/@example/notes/latest.json': bucket is unreachable\n",
-        ],
-        new Set(["a.test.ts"]),
+    // expect each refused write reported by its key
+    expect(written).toEqual([
+        "cannot record 'tests/@example/notes/latest.json': bucket is unreachable\n",
+        "cannot record 'tests/@example/notes/latest.json': bucket is unreachable\n",
     ]);
 });

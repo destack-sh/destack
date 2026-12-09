@@ -93,15 +93,6 @@ export class Workspace {
         return this.#walk(directory, (member) => member.dependencies);
     }
 
-    /** List a member and every member depending on it, directly or through others. */
-    dependents(directory: string): string[] {
-        return this.#walk(directory, (member) =>
-            this.members
-                .filter((other) => other.dependencies.includes(member.directory))
-                .map((other) => other.directory),
-        );
-    }
-
     /** List a member's existing changed modules, from the member, leaving out nested members'. */
     async modules(
         directory: string,
@@ -152,30 +143,6 @@ export class Workspace {
         );
 
         return listed.flat();
-    }
-
-    /** List the members changed files affect, absent when a file lies outside every member. */
-    affected(files: readonly string[]): string[] | undefined {
-        // collect the members enclosing each changed file
-        const changed = new Set<string>();
-        for (const file of files) {
-            const holders = this.members.filter(
-                (member) => member.directory !== "." && file.startsWith(`${member.directory}/`),
-            );
-            // affect every member through a file outside them other than Markdown
-            if (holders.length === 0 && !file.endsWith(".md")) {
-                return undefined;
-            }
-            // mark nested members and their enclosing members alike
-            for (const member of holders) {
-                changed.add(member.directory);
-            }
-        }
-
-        // add the dependents of each changed member without the root
-        const affected = [...changed].flatMap((directory) => this.dependents(directory));
-
-        return [...new Set(affected)].filter((directory) => directory !== ".").toSorted();
     }
 
     /** Walk the members one leads to along an edge, the member included. */

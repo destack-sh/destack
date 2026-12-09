@@ -1,10 +1,6 @@
-import { join } from "node:path";
 import type { Bucket } from "@destack/bucket";
 import type { Environment } from "@destack/environment";
 import { schema } from "@destack/schema";
-
-/** The directory below a package keeping its passed test files, one record per inputs digest. */
-const LOCAL_DIRECTORY = "node_modules/.cache/destack/test";
 
 /** The variable naming the shared bucket's S3 URL: R2's endpoint, then the bucket's path. */
 const URL_VARIABLE = "DESTACK_CI_STORE";
@@ -18,11 +14,6 @@ const TOKEN_VARIABLE = "DESTACK_CI_STORE_TOKEN";
 /** The region R2 signs every request for. */
 const R2_REGION = "auto";
 
-/** The test files of one package's inputs that passed, with how long each took in milliseconds. */
-const InputsRecord = schema.object({
-    files: schema.record(schema.string(), schema.number().nonnegative()),
-});
-
 /** A package's latest durations: each test file's last, and its last check's, in milliseconds. */
 const LatestRecord = schema.object({
     files: schema.record(schema.string(), schema.number().nonnegative()),
@@ -32,18 +23,10 @@ const LatestRecord = schema.object({
 /** A package's latest durations. */
 type LatestRecord = schema.Infer<typeof LatestRecord>;
 
-/** The test files of one package's inputs that passed, as this computer keeps them. */
-const LocalRecord = schema.object({ files: schema.array(schema.string()) });
-
 /** The effects the store reads and writes with. */
 export type TestStoreEnvironment = Environment<"files" | "process">;
 
-/**
- * The test files that passed over each package's inputs, and how long each took.
- *
- * Records live in the package's directory, and in the shared bucket when the process names one.
- * An inputs digest covers everything a test run reads, so its records hold for any checkout.
- */
+/** How long each package's test files and check last took, in a shared bucket. */
 export class TestStore {
     /** The shared bucket, absent when the process names none. */
     readonly bucket: Bucket | undefined;
@@ -101,48 +84,14 @@ export class TestStore {
         }
     }
 
-    /** List a package's test files that passed over the same inputs, here or in the bucket. */
-    async passed(directory: string, name: string, inputs: string): Promise<Set<string>> {
-        // read this computer's record, and the bucket's record of the inputs digest
-        const passed = new Set(await this.#local(directory, inputs));
-        const bucket = this.bucket;
-        const record =
-            bucket === undefined
-                ? undefined
-                : await TestStore.#read(bucket, TestStore.#inputsKey(name, inputs), InputsRecord);
-        for (const file of Object.keys(record?.files ?? {})) {
-            passed.add(file);
-        }
-
-        return passed;
-    }
-
-    /** Record test files that passed over inputs and their durations, here and in the bucket. */
-    async pass(
-        directory: string,
-        name: string,
-        inputs: string,
-        durations: ReadonlyMap<string, number>,
-    ): Promise<void> {
-        // merge the passes into this computer's record
-        const { files } = this.environment;
-        const kept = await this.#local(directory, inputs);
-        const passed = [...new Set([...kept, ...durations.keys()])].toSorted();
-        await files.mkdir(join(directory, LOCAL_DIRECTORY), { recursive: true });
-        await files.writeTextFile(
-            join(directory, LOCAL_DIRECTORY, `${inputs}.json`),
-            JSON.stringify({ files: passed }),
-        );
-
-        // merge them into the bucket's record of the inputs digest and the package's latest durations
+    /** Record how long test files took, in the bucket. */
+    async record(name: string, durations: ReadonlyMap<string, number>): Promise<void> {
+        // merge them into the package's latest durations, when the process names a bucket
         const bucket = this.bucket;
         if (bucket !== undefined && durations.size > 0) {
             const rounded = Object.fromEntries(
                 [...durations].map(([file, value]) => [file, Math.round(value)]),
             );
-            const key = TestStore.#inputsKey(name, inputs);
-            const before = await TestStore.#read(bucket, key, InputsRecord);
-            await this.#put(bucket, key, { files: { ...before?.files, ...rounded } });
             const latest = await this.#latest(bucket, name);
             await this.#put(bucket, TestStore.#latestKey(name), {
                 ...latest,
@@ -209,23 +158,8 @@ export class TestStore {
         return file === null ? undefined : shape.parse(await file.json());
     }
 
-    /** Write the key of a package's record of an inputs digest. */
-    static #inputsKey(name: string, inputs: string): string {
-        return `tests/${name}/inputs/${inputs}.json`;
-    }
-
     /** Write the key of a package's latest durations. */
     static #latestKey(name: string): string {
         return `tests/${name}/latest.json`;
-    }
-
-    /** Read this computer's record of an inputs digest's passed files. */
-    async #local(directory: string, inputs: string): Promise<readonly string[]> {
-        const { files } = this.environment;
-        const path = join(directory, LOCAL_DIRECTORY, `${inputs}.json`);
-
-        return (await files.exists(path))
-            ? LocalRecord.parse(JSON.parse(await files.readTextFile(path))).files
-            : [];
     }
 }

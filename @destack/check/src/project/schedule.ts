@@ -22,7 +22,7 @@ const PACKAGE_CONCURRENCY = 8;
 export interface Work {
     /** The package's directory relative to the workspace root, such as `@destack/object`. */
     readonly package: string;
-    /** The test files to run, relative to the package; none runs every file not yet passed. */
+    /** The test files to run, relative to the package; none runs every file. */
     readonly files: readonly string[];
     /** Whether this runner checks the package, which one runner per package does. */
     readonly isChecked: boolean;
@@ -40,7 +40,7 @@ export interface Runner {
     readonly work: readonly Work[];
 }
 
-/** A package's work before packing: its missing files, weighted by their last durations. */
+/** A package's work before packing: its test files, weighted by their last durations. */
 interface Item {
     /** The package's directory relative to the workspace root. */
     readonly package: string;
@@ -54,7 +54,7 @@ interface Item {
     readonly isWhole: boolean;
 }
 
-/** The CI runners for packages: their missing test files, packed by their last durations. */
+/** The CI runners for packages: their test files, packed by their last durations. */
 export class Schedule {
     /** The runners, each with its work. */
     readonly runners: readonly Runner[];
@@ -64,28 +64,26 @@ export class Schedule {
         this.runners = runners;
     }
 
-    /** Schedule the checks of packages and the test files not yet passed over their inputs. */
+    /** Schedule the checks of packages and the test files. */
     static async of(
         root: string,
         packages: readonly string[],
         store: TestStore,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<Schedule> {
-        // read each package's missing files and last durations, a few packages at once
+        // read each package's test files and last durations, a few packages at once
         const { TestPlan } = await import("@destack/test/plan");
         const read = await eachLimited(packages, PACKAGE_CONCURRENCY, async (name) => {
-            // list the files not yet passed over the package's inputs
+            // list the package's test files
             const project = await Project.open(join(root, name), environment);
             const planned = await TestPlan.of(project.directory, environment.files, "dom");
-            const inputs = await project.inputs({});
-            const passed = await store.passed(project.directory, name, inputs);
-            const missing = project.files(planned, {}).filter((file) => !passed.has(file));
+            const files = project.files(planned, {});
 
             // read the package's last durations
             const durations = await store.durations(name);
             const check = await store.checked(name);
 
-            return { name, missing, durations, check };
+            return { name, files, durations, check };
         });
 
         // weigh unknown files and checks by every package's median, by an assumed one before any run recorded
@@ -96,11 +94,11 @@ export class Schedule {
             median(read.flatMap(({ check }) => (check === undefined ? [] : [check]))) ??
             ASSUMED_CHECK_MILLISECONDS;
 
-        // weigh each package's missing files and its check
-        const items = read.map(({ name, missing, durations, check }) => {
+        // weigh each package's files and its check
+        const items = read.map(({ name, files: listed, durations, check }) => {
             // weigh the files by their own, their package's or every package's durations
             const own = median([...durations.values()]);
-            const files = missing.map(
+            const files = listed.map(
                 (file) => [file, durations.get(file) ?? own ?? fileMedian] as const,
             );
 
@@ -164,7 +162,7 @@ export class Schedule {
             // group the runner's parts by package
             const byPackage = Map.groupBy(bin.items, (part) => part.package);
             const work = [...byPackage].map(([name, group]): Work => {
-                // run a whole package's missing files, or the named ones of a split package
+                // run a whole package's files, or the named ones of a split package
                 const isWhole = group.some((part) => part.isWhole);
                 const files = isWhole
                     ? []

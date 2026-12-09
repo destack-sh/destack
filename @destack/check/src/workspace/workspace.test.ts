@@ -34,7 +34,7 @@ test("walk workspace dependencies", async () => {
     );
     await files.mkdir(join(root, "packages/app/src"), { recursive: true });
 
-    // read from a directory inside a member and walk from the library and the app
+    // read from a directory inside a member and walk from the check tool
     const workspace = await Workspace.read(join(root, "packages/app/src"), files);
     if (workspace === undefined) {
         throw new TypeError("the fixture has a lockfile");
@@ -42,13 +42,7 @@ test("walk workspace dependencies", async () => {
     expect({
         root: workspace.root,
         members: workspace.members,
-        dependents: workspace.dependents("packages/library").toSorted(),
         dependencies: workspace.dependencies("tools/check").toSorted(),
-        unrelated: workspace.dependents("packages/missing"),
-        affectedByApp: workspace.affected(["packages/app/src/app.ts", "README.md"]),
-        affectedByLibrary: workspace.affected(["packages/library/package.json"]),
-        affectedByFixture: workspace.affected(["packages/app/fixture/package.json"]),
-        affectedByRoot: workspace.affected(["packages/app/src/app.ts", "bun.lock"]),
     }).toEqual({
         root,
         members: [
@@ -62,13 +56,7 @@ test("walk workspace dependencies", async () => {
             { directory: "packages/app/fixture", name: "@example/fixture", dependencies: [] },
             { directory: "tools/check", name: "@example/check", dependencies: ["packages/app"] },
         ],
-        dependents: [".", "packages/app", "packages/library", "tools/check"],
         dependencies: ["packages/app", "packages/library", "tools/check"],
-        unrelated: [],
-        affectedByApp: ["packages/app", "tools/check"],
-        affectedByLibrary: ["packages/app", "packages/library", "tools/check"],
-        affectedByFixture: ["packages/app", "packages/app/fixture", "tools/check"],
-        affectedByRoot: undefined,
     });
 });
 

@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { MemoryBucket } from "@destack/bucket";
 import { SimulatedClock } from "@destack/environment/simulation";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { Project } from "./project.ts";
 import { Schedule } from "./schedule.ts";
@@ -20,8 +20,8 @@ function emptyStore(): TestStore {
     return new TestStore(new MemoryBucket({ ...testHost(), clock }), { ...testHost(), clock });
 }
 
-test("schedule passed packages alone", async () => {
-    // pass every file of this package over its inputs in the bucket alone, and record its check
+test("schedule a package by its recorded durations", async () => {
+    // record every file of this package and its check in the bucket
     const store = emptyStore();
     const project = await Project.open(
         fileURLToPath(new URL("../../", import.meta.url)),
@@ -30,17 +30,15 @@ test("schedule passed packages alone", async () => {
     const { TestPlan } = await import("@destack/test/plan");
     const planned = await TestPlan.of(project.directory, testHost().files, "dom");
     const durations = new Map(project.files(planned, {}).map((file) => [file, 100]));
-    const scratch = await testHost().files.makeTemporaryDirectory("schedule-");
-    onTestFinished(() => testHost().files.remove(scratch, { recursive: true }));
-    await store.pass(scratch, "@destack/check", await project.inputs({}), durations);
+    await store.record("@destack/check", durations);
     await store.check("@destack/check", 9_000);
 
-    // schedule the package: one runner checks it and finds no file to run
+    // schedule the package: one runner checks it and runs every file
     const schedule = await Schedule.of(ROOT, ["@destack/check"], store, testHost());
     expect(schedule.runners).toEqual([
         {
             runner: 1,
-            milliseconds: 9_000,
+            milliseconds: 9_000 + 100 * durations.size,
             isBrowsing: false,
             work: [{ package: "@destack/check", files: [], isChecked: true }],
         },

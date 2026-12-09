@@ -11,8 +11,8 @@ import type { CheckResult, Diagnostic } from "../diagnostic/diagnostic.ts";
 import { CheckError } from "../error/index.ts";
 import { Readme } from "../markdown/index.ts";
 import { Toolchain } from "../toolchain/index.ts";
-import { Checkout, listChangedModules, Workspace } from "../workspace/index.ts";
-import { Digest, schema } from "@destack/schema";
+import { listChangedModules, Workspace } from "../workspace/index.ts";
+import { schema } from "@destack/schema";
 import type { TestPlan } from "@destack/test/plan";
 import type { TestTier } from "@destack/test/config";
 import { TestStore } from "./store.ts";
@@ -198,35 +198,21 @@ export class Project {
             return await this.#run(options, hasNode, undefined);
         }
 
-        // select the files that have not passed over the package's inputs
+        // run the selected files, then record their durations once the whole run passed
         const store = await TestStore.open(this.environment);
         const member = await this.member();
-        const inputs = await this.inputs(options);
-        const passed = await store.passed(this.directory, member, inputs);
         const named = options.files ?? [];
         const selected =
             named.length === 0
                 ? this.files(planned, options)
                 : named.map((file) => this.#file(file));
-        const missing = selected.filter((file) => !passed.has(file));
-        if (missing.length === 0) {
-            this.environment.process.stderr.writeSync(
-                new TextEncoder().encode(
-                    `tests passed before over the same inputs (${inputs.slice(0, 12)})\n`,
-                ),
-            );
-
-            return 0;
-        }
-
-        // run the missing files, then record them once the whole run passed, as unhandled errors belong to no file
         const directory = await this.environment.files.makeTemporaryDirectory(
             BunFileSystem.owned("destack-test-"),
         );
         try {
-            const code = await this.#run({ ...options, files: missing }, hasNode, directory);
+            const code = await this.#run({ ...options, files: selected }, hasNode, directory);
             if (code === 0) {
-                await store.pass(this.directory, member, inputs, await this.#passes(directory));
+                await store.record(member, await this.#passes(directory));
             }
 
             return code;
@@ -253,88 +239,6 @@ export class Project {
         const workspace = await this.#workspace();
 
         return relative(workspace.root, this.directory) || ".";
-    }
-
-    /** Digest what a test run reads besides its files: packages, lockfile, runtime, options. */
-    async inputs(options: TestOptions): Promise<Digest> {
-        // list the package and its dependencies
-        const { files, process, crypto } = this.environment;
-        const workspace = await this.#workspace();
-        const directories = workspace
-            .dependencies(await this.member())
-            .map((each) => join(workspace.root, each));
-
-        // key each package by its checkout's blobs, and the lockfile by its bytes
-        const checkout = await Checkout.list(workspace.root, this.environment);
-        const packages = await Promise.all(
-            directories
-                .toSorted((left, right) => left.localeCompare(right))
-                .map(async (each) => [
-                    relative(workspace.root, each),
-                    await checkout.identify(each),
-                ]),
-        );
-        const lockfile = await Digest.of(
-            await files.readFile(join(workspace.root, "bun.lock")),
-            crypto,
-        );
-        const linked = await this.#linked(workspace.root);
-        const digests = [...packages, ...linked, ["bun.lock", lockfile]];
-
-        // key the run by its tiers, database and test variables, never by its files
-        const selection = { tiers: options.tiers ?? DEFAULT_TIERS, database: options.database };
-        const variables = Object.entries(process.variables)
-            .filter(([name]) => name.startsWith("DESTACK_TEST_"))
-            .toSorted(([left], [right]) => left.localeCompare(right));
-
-        return await Digest.json(
-            { digests, runtime: process.runtime.revision, selection, variables },
-            crypto,
-        );
-    }
-
-    /** Key each package linked in from outside the workspace, by name. */
-    async #linked(root: string): Promise<(readonly [string, Digest | string])[]> {
-        // list the installed packages, scoped ones below their scope
-        const { files } = this.environment;
-        const modules = join(root, "node_modules");
-        const entries = (await files.exists(modules)) ? await files.readDirectory(modules) : [];
-        const scoped = await Promise.all(
-            entries.map(async (entry) =>
-                entry.name.startsWith("@") && entry.kind === "directory"
-                    ? (await files.readDirectory(join(modules, entry.name))).map((each) => ({
-                          ...each,
-                          name: `${entry.name}/${each.name}`,
-                      }))
-                    : [entry],
-            ),
-        );
-
-        // key the links leading outside the workspace, which its lockfile does not pin
-        const keyed = await Promise.all(
-            scoped
-                .flat()
-                .filter((entry) => entry.kind === "symlink")
-                .toSorted((left, right) => left.name.localeCompare(right.name))
-                .map(async ({ name }) => {
-                    // follow the link, keying only a target outside the workspace
-                    const target = await files.realPath(join(modules, name));
-                    if (!relative(root, target).startsWith("..")) {
-                        return [];
-                    }
-
-                    // key an installed one by its versioned path, and a checked out one by its blobs
-                    if (target.includes("/node_modules/")) {
-                        return [[name, target] as const];
-                    } else {
-                        const checkout = await Checkout.list(target, this.environment, "directory");
-
-                        return [[name, await checkout.identify(target)] as const];
-                    }
-                }),
-        );
-
-        return keyed.flat();
     }
 
     /** Run the Bun targets, then the Node targets, writing results into a directory if given. */
