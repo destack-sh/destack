@@ -184,10 +184,11 @@ export function reportObjects(list: () => Promise<ObjectReport>): void {
     });
 }
 
-/** Summarise a world in a test's report once the test failed or ran slow for its tier. */
-async function summarize(
+/** Summarise a world in a test's report once the test failed, ran slow or is traced. */
+export async function summarize(
     telemetry: SimulatedTelemetry,
     current = TestRunner.getCurrentTest(),
+    variables: Readonly<Record<string, string | undefined>> = testHost().process.variables,
 ): Promise<void> {
     // leave a world outside a test, or in a concurrent one whose neighbour Vitest may name
     if (current === undefined || current.concurrent === true) {
@@ -200,13 +201,13 @@ async function summarize(
     const started = present(result.startTime, "the start of a running test");
     const elapsed = testHost().clock.now() - started;
     const isFailed = result.state === "fail";
-    if (!isFailed && elapsed <= TEST_TIERS[tier].slow) {
+    const isTraced = isFailed || variables[TRACE_VARIABLE] === "1";
+    if (!isTraced && elapsed <= TEST_TIERS[tier].slow) {
         return;
     }
 
     // describe and trace the world of a failed or traced test
     const { meta } = current;
-    const isTraced = isFailed || testHost().process.variables[TRACE_VARIABLE] === "1";
     const { files, process } = testHost();
     const index = meta.worlds?.length ?? 0;
     const trace = isTraced
