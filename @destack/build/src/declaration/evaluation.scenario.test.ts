@@ -114,6 +114,28 @@ export const THINGS = [first, second];
     expect(await thingNames(build)).toEqual(["first", "second", "third"]);
 });
 
+test("declare beside a host module exporting a constructor", async () => {
+    // name a thing by a builtin whose namespace exports process's bound constructor
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await thingPackage(
+        `import { defineThing } from "@example/owner";
+import { pid } from "node:process";
+
+export const process = defineThing({ name: typeof pid });
+`,
+        environment,
+    );
+
+    // declare the thing
+    await using store = await LocalBuildStore.temporary(environment);
+    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const build = await (
+        await (await Workspace.open(directory, compilers)).package()
+    ).build({ outputs: OUTPUTS });
+    expect(await thingNames(build)).toEqual(["number"]);
+});
+
 test("reinspect edited modules", async () => {
     // declare a thing whose name a title module returns, and write a noisy module beside it
     await using simulation = testSimulation();

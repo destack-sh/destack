@@ -668,11 +668,11 @@ function reasonsOf(cause: unknown, directory: string): string[] {
 
 /** Link an external of the entry as the host loads it: shared, builtin, build module or file. */
 async function linkHost(specifier: string, program: Program): Promise<SyntheticModule> {
-    // expose the host module's exports, the compiler's own instance of a shared one
+    // expose the host module's namespace, the compiler's own instance of a shared one
     const loaded: unknown = program.shares(specifier)
         ? await program.module(specifier)
         : await import(specifier);
-    const exports = schema.record(schema.string(), schema.unknown()).parse(loaded);
+    const exports = schema.looseObject({}).parse(loaded);
     const names = Object.keys(exports);
 
     return new SyntheticModule(names, function () {
