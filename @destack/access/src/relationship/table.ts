@@ -72,6 +72,7 @@ export const accessRelationship = defineTable(
         constraints: (relationship) => [
             index("relationship_expiry").on(relationship.expiresAt),
             index("relationship_object_key").on(relationship.objectKey),
+            index("relationship_subject_set_key").on(relationship.subjectSetKey),
             ...Manager.constraints("relationship", relationship),
             uniqueIndex("relationship_tuple")
                 .on(
