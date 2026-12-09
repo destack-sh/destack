@@ -51,7 +51,7 @@ import type { ObjectConnection } from "../replica/connection.ts";
 import { Replay } from "../audit/replay.ts";
 import { decisionTables } from "@destack/access";
 import { Observable } from "../client/observable.ts";
-import { RetryPolicy, type Clock, type Environment } from "@destack/environment";
+import { RetryPolicy, TaskGroup, type Clock, type Environment } from "@destack/environment";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Failure } from "@destack/error";
@@ -1098,7 +1098,12 @@ class Replica<
             throw new TypeError(`cannot run client '${this.$scope}': its base client runs it`);
         }
 
-        await Promise.all([this.$push(signal), this.$follow(signal)]);
+        // push and follow in a group, joined before the run ends
+        const group = new TaskGroup(signal);
+        group.run(async (running) => await this.$push(running));
+        group.run(async (running) => await this.$follow(running));
+        await group.join();
+        signal.throwIfAborted();
     }
 
     /** Push the queued mutations in order until aborted. */

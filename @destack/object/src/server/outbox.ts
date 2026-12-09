@@ -2,7 +2,7 @@ import { Observable } from "../client/observable.ts";
 import { type Table, TABLE } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Failure } from "@destack/error";
-import { Backoff, RetryPolicy } from "@destack/environment";
+import { Backoff, RetryPolicy, TaskGroup } from "@destack/environment";
 import type { Subject } from "@destack/sync";
 import { canonicalize, found, type JsonValue, nth, present, schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
@@ -284,7 +284,12 @@ export class Outbox {
 
     /** Push the queued mutations until aborted, counting the waiting ones meanwhile. */
     async push(signal: AbortSignal): Promise<void> {
-        await Promise.all([this.#push(signal), this.#count(signal)]);
+        // run both in a group, joined before the push ends
+        const group = new TaskGroup(signal);
+        group.run(async (running) => await this.#push(running));
+        group.run(async (running) => await this.#count(running));
+        await group.join();
+        signal.throwIfAborted();
     }
 
     /** Count the mutations waiting for their homes at each change until aborted. */
