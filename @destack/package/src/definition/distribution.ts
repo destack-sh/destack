@@ -1,5 +1,6 @@
 import type { Host } from "@destack/environment";
-import { Digest, present, schema } from "@destack/schema";
+import { Digest, nth, present, schema } from "@destack/schema";
+import { PackageError } from "../error/index.ts";
 import { PackageRole } from "./definition.ts";
 import { type PackageId, type PackageRelease, PackageVersion } from "./package.ts";
 
@@ -105,5 +106,18 @@ export class Distribution {
     /** Read the release the host ships of a package, undefined for none. */
     release(packageId: PackageId): PackageRelease | undefined {
         return this.releases.get(packageId);
+    }
+
+    /** Read the engine version every release ships at, refusing none or several. */
+    version(): string {
+        const versions = new Set([...this.releases.values()].map((each) => each.package.version));
+        if (versions.size !== 1) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `distribution is invalid: ships versions '${[...versions].join("', '")}', not one`,
+            );
+        }
+
+        return nth([...versions], 0);
     }
 }
