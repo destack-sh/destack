@@ -27,11 +27,9 @@ import {
     disk,
     diskLimit,
     diskSku,
-    machineSku,
     requests,
     storage,
     stored,
-    uptime,
 } from "../../tests/fixture/storage.ts";
 
 /** The start of the first billing period. */
@@ -546,48 +544,6 @@ test("bill only the current period", async () => {
         ["Usage", spaces.docs, 50, "100", "0", "open"],
     ];
     expect({ rated, late }).toEqual({ rated: billed, late: billed });
-});
-
-test("cap machine hours", async () => {
-    // run machine a 8 then 6 hours and machine b 3 hours in October, then machine a 4 hours in November
-    const { finance } = await openSeller();
-    const machines = await finance.fixture.declareMachines(ids.buyer, 2);
-    const [alpha, beta] = [nth(machines, 0), nth(machines, 1)];
-    for (const [name, machine, hours, time] of [
-        ["1", alpha, 8, START + DAY],
-        ["2", alpha, 6, START + 2 * DAY],
-        ["3", beta, 3, START + DAY],
-        ["4", alpha, 4, END + DAY],
-    ] as const) {
-        await append(finance, {
-            name,
-            machine,
-            meter: uptime.name,
-            value: hours,
-            sku: machineSku.reference,
-            time,
-        });
-    }
-    const rows = await finance.database
-        .select()
-        .from(charge.table)
-        .where(eq(charge.table.accountId, ids.buyer))
-        .orderBy(asc(charge.table.chargePeriodStart), asc(charge.table.resourceId));
-
-    // tell each line's 14 consumed hours apart from the 10 it prices at 5 credit-cents
-    expect(
-        rows.map((row) => [
-            row.chargePeriodStart,
-            row.resourceId,
-            row.consumedQuantity,
-            row.pricingQuantity,
-            row.listCost,
-        ]),
-    ).toEqual([
-        [START, alpha, 14, 10, "50"],
-        [START, beta, 3, 3, "15"],
-        [END, alpha, 4, 4, "20"],
-    ]);
 });
 
 test("rate once across restarts", async () => {

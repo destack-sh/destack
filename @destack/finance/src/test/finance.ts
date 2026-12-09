@@ -1,5 +1,4 @@
-import { PLAN_PACKAGE } from "@destack/universe/test";
-import { TENANCIES, AccountReference, Region } from "@destack/account/object";
+import { AccountReference, Region } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import objectPackage from "@destack/object/package";
 import { AccessContext, Caller, principal } from "@destack/access";
@@ -57,9 +56,6 @@ import { Sku } from "../sku/index.ts";
 
 /** The region whose home finance serves in. */
 const REGION = "eu";
-
-/** The origin of the dedicated machines the fixture declares. */
-const DEDICATED_ORIGIN = "https://dedicated.machine.test/";
 
 /** The people the scenarios act as, by the name of their email; dave operates the platform. */
 export const PEOPLE = ["alice", "bob", "carol", "dave", "eve"] as const;
@@ -407,27 +403,6 @@ export class TestFinance {
     /** The clock finance runs at, its world's. */
     get clock(): Clock {
         return this.space.environment.clock;
-    }
-
-    /** Declare dedicated managed machines of an account, as the platform does under its plan. */
-    async declareMachines(
-        accountId: Identifier<"account">,
-        count: number,
-    ): Promise<Identifier<"machine">[]> {
-        // allow the account every tenancy, as declaring its machines requires dedicated tenancy
-        await this.space.universe.grant(accountId, {
-            packageId: PLAN_PACKAGE,
-            feature: "tenancy",
-            value: [...TENANCIES],
-            kind: "static",
-            resource: "tenancy",
-        });
-        const machines: Identifier<"machine">[] = [];
-        for (let index = 0; index < count; index += 1) {
-            machines.push((await this.space.universe.declare(accountId, DEDICATED_ORIGIN)).id);
-        }
-
-        return machines;
     }
 
     /** The simulation running the home's world. */

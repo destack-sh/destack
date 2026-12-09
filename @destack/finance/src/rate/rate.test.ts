@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { defineSku } from "../declare/index.ts";
 import { CREDITS, Rate } from "./index.ts";
-import { disk, storage } from "../../tests/fixture/storage.ts";
+import { disk, machineSku, storage } from "../../tests/fixture/storage.ts";
 import { t } from "@destack/locale";
 
 /** A gigabyte, as storage prices count it. */
@@ -63,5 +63,16 @@ test("rate SKU usage", () => {
         [priced, "3", "0.999999", "0.999999"],
         [priced, "3", "1500", "0"],
         [`${storage.id}/destack.credited@2026-10-07`, "4.2", "2100", "2100"],
+    ]);
+});
+
+test("cap a line's pricing quantity", () => {
+    // rate 14 and 3 hours of a machine capped at 10 hours
+    const rated = [Rate.usage(machineSku, 14, true, "1"), Rate.usage(machineSku, 3, true, "1")];
+
+    // price 14 hours as 10, and 3 as 3
+    expect(rated.map((each) => [each.pricingQuantity, each.listCost])).toEqual([
+        [10, "50"],
+        [3, "15"],
     ]);
 });
