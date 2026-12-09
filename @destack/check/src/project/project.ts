@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { type Environment, FileSystemError } from "@destack/environment";
 import { BunFileSystem } from "@destack/environment/bun";
 import { checkPackage, fixPackage } from "../check/check.ts";
@@ -64,6 +64,8 @@ export interface TestOptions {
     readonly observe?: readonly string[];
     /** The axes to play each scenario across, as `path=value,value`, none by default. */
     readonly matrix?: readonly string[];
+    /** Whether to save CPU profiles of each scenario's start and steps. */
+    readonly isProfiling?: boolean;
     /** The space the view scenarios play in, as a ScenarioSpace in JSON, in memory when absent. */
     readonly space?: string;
 }
@@ -182,6 +184,7 @@ export class Project {
             options.grep === undefined &&
             options.observe === undefined &&
             (options.matrix ?? []).length === 0 &&
+            options.isProfiling !== true &&
             options.tiers?.includes("bench") !== true;
         if (!isRecorded) {
             return await this.#run(options, hasNode, undefined);
@@ -332,15 +335,20 @@ export class Project {
         hasNode: boolean,
         results: string | undefined,
     ): Promise<number> {
-        // find Vitest and the plan's configuration
-        const require = createRequire(import.meta.url);
-        const vitest = join(dirname(require.resolve("vitest/package.json")), "vitest.mjs");
-        const configuration = require.resolve("@destack/test/plan/vitest");
+        // find Vitest, the plan's configuration and the preload among the toolchain's packages
+        const from = Toolchain.packageDirectory();
+        const vitest = join(this.toolchain.locate(["vitest"], from), "vitest.mjs");
+        const test = createRequire(
+            join(this.toolchain.locate(["@destack/test"], from), "package.json"),
+        );
+        const configuration = test.resolve("@destack/test/plan/vitest");
+        const preload = test.resolve("@destack/package/bun/preload");
 
-        // run Bun's targets, then Node's, Bun importing with the development condition vite resolves tests with
+        // run Bun's targets with the preload, then Node's, Bun importing with the development
+        //  condition vite resolves tests with
         const bun = await this.#vitest(
             this.environment.process.executable,
-            ["--bun", "--conditions=development"],
+            ["--bun", `--preload=${preload}`, "--conditions=development"],
             vitest,
             configuration,
             options,
@@ -425,6 +433,7 @@ export class Project {
         const {
             MATRIX_VARIABLE,
             OBSERVE_VARIABLE,
+            PROFILE_VARIABLE,
             RESULTS_VARIABLE,
             OPEN_VARIABLE,
             SPACE_VARIABLE,
@@ -466,6 +475,7 @@ export class Project {
                     ? {}
                     : { [OBSERVE_VARIABLE]: options.observe.join(",") }),
                 ...(options.space === undefined ? {} : { [SPACE_VARIABLE]: options.space }),
+                ...(options.isProfiling === true ? { [PROFILE_VARIABLE]: "1" } : {}),
                 ...(options.matrix === undefined || options.matrix.length === 0
                     ? {}
                     : { [MATRIX_VARIABLE]: options.matrix.join(";") }),

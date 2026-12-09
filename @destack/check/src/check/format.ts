@@ -48,7 +48,8 @@ export async function formatSource(
 export async function formatPackage(options: CheckOptions, write = true): Promise<ToolResult> {
     // verify editor settings before preparing the managed invocation
     const { files } = options.environment;
-    await checkConfiguration(options.directory, files, options.plugins);
+    const engine = await options.toolchain.engine(files);
+    await checkConfiguration(options.directory, engine, options.plugins);
 
     // find the formatter among the tools
     const executable = join(

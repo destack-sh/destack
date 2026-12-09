@@ -1,7 +1,8 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Host } from "@destack/environment";
+import type { FileSystem, Host } from "@destack/environment";
+import { Resolver } from "@destack/package/resolver";
 import type { Version } from "@destack/schema";
 
 /** The compilers and lint rules on disk: a checked-out toolchain, or a workspace's packages. */
@@ -25,6 +26,23 @@ export class Toolchain {
     /** Read the tools of a toolchain directory, at a version, else the starting process's. */
     static at(directory: string, version?: Version): Toolchain {
         return new Toolchain(directory, version);
+    }
+
+    /** Open the engine's resolver: the toolchain's installed engine, else the workspace's. */
+    async engine(files: FileSystem): Promise<Resolver> {
+        // take the version the toolchain runs its packages at
+        const version = this.version ?? import.meta.destack.package.version;
+
+        // take the source workspace's engine
+        if (this.directory === undefined) {
+            return await Resolver.host(files, version);
+        }
+        // take the engine the toolchain installs
+        else {
+            const installed = await Resolver.installed(join(this.directory, "node_modules"), files);
+
+            return await Resolver.engine(installed, files, version);
+        }
     }
 
     /** Read the directory of this package, whose dependencies are the checking tools. */

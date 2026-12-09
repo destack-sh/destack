@@ -58,7 +58,8 @@ async function lintPackage(options: CheckOptions, fix: boolean): Promise<CheckRe
     // verify editor settings before preparing the managed invocation
     const directory = resolve(options.directory);
     const { files } = options.environment;
-    await checkConfiguration(directory, files, options.plugins);
+    const engine = await options.toolchain.engine(files);
+    await checkConfiguration(directory, engine, options.plugins);
 
     // require every selected path
     const selection = await selectFiles(options);
@@ -83,7 +84,7 @@ async function lintPackage(options: CheckOptions, fix: boolean): Promise<CheckRe
         return CheckResult.parse({ diagnostics: markdown });
     }
     const root = await settingsRoot(directory, files);
-    const settings = await lintSettings(root, files);
+    const settings = await lintSettings(root, engine);
     const result = await lintSources({ ...options, directory, files: sources }, settings, fix);
 
     // require the found messages in their packages' catalogs

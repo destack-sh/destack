@@ -28,6 +28,8 @@ export const Manifest = schema.looseObject({
     scripts: schema.record(schema.string(), schema.string()).exactOptional(),
     /** The modules a package exports by subpath, a string for each module file. */
     exports: schema.record(schema.string(), schema.unknown()).exactOptional(),
+    /** The engines a package runs on by name, such as the Destack platform it builds on. */
+    engines: schema.record(schema.string(), schema.string()).exactOptional(),
     /** The member directory patterns of a workspace root, a `*` segment matching any directory. */
     workspaces: schema.array(schema.string()).exactOptional(),
 });

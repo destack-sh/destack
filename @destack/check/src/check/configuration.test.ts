@@ -1,4 +1,5 @@
 import { testSimulation } from "@destack/test/world";
+import { Resolver } from "@destack/package/resolver";
 import type { FileSystem } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import { CatalogSource, Message } from "@destack/locale";
@@ -6,7 +7,6 @@ import { expect, refusal, test } from "@destack/test";
 import { join } from "node:path";
 import { testHost } from "@destack/test/host";
 import {
-    agentsFile,
     checkConfiguration,
     configurePackage,
     settingsRoot,
@@ -74,7 +74,12 @@ test("compile browser packages", async () => {
         { name: "@example/app", dependencies: { "@destack/view": "2026.9.0" } },
         { "src/app.tsx": "export {};\n" },
     );
-    expect(await typescriptConfiguration(directory, files)).toEqual({
+    expect(
+        await typescriptConfiguration(
+            directory,
+            new Resolver(files, { source: import.meta.destack.package.version }),
+        ),
+    ).toEqual({
         extends: "@destack/package/typescript.json",
         compilerOptions: {
             incremental: true,
@@ -95,7 +100,10 @@ test("compile Bun-only packages", async () => {
         { name: "@example/server", devDependencies: { "@types/bun": "1.4.2" } },
         { "src/index.ts": "export {};\n" },
     );
-    const { compilerOptions } = await typescriptConfiguration(directory, files);
+    const { compilerOptions } = await typescriptConfiguration(
+        directory,
+        new Resolver(files, { source: import.meta.destack.package.version }),
+    );
     expect(compilerOptions).toEqual({
         incremental: true,
         tsBuildInfoFile: "node_modules/.cache/destack/tsc.tsbuildinfo",
@@ -117,7 +125,10 @@ test("compile terminal renderer packages", async () => {
         },
         { "src/view.tsx": "export {};\n" },
     );
-    const { compilerOptions } = await typescriptConfiguration(directory, files);
+    const { compilerOptions } = await typescriptConfiguration(
+        directory,
+        new Resolver(files, { source: import.meta.destack.package.version }),
+    );
     expect(compilerOptions).toEqual({
         incremental: true,
         tsBuildInfoFile: "node_modules/.cache/destack/tsc.tsbuildinfo",
@@ -133,11 +144,13 @@ test("refuse a hand-edited tsconfig.json", async () => {
     const directory = await writePackage(files, ["bun"], { name: "@example/server" }, {});
     // accept the written configuration and refuse an edited option
     await configurePackage(directory, Toolchain.workspace(), files);
-    await checkConfiguration(directory, files);
+    await checkConfiguration(directory, await Toolchain.workspace().engine(files));
     const path = join(directory, "tsconfig.json");
     const source = await files.readTextFile(path);
     await files.writeTextFile(path, source.replace('"incremental": true', '"incremental": false'));
-    expect(await refusal(checkConfiguration(directory, files))).toEqual([
+    expect(
+        await refusal(checkConfiguration(directory, await Toolchain.workspace().engine(files))),
+    ).toEqual([
         "BAD_REQUEST",
         "CONFIGURATION_INVALID",
         "'tsconfig.json' is invalid: differs from the shared configuration; run configure",
@@ -235,7 +248,12 @@ test("write lint and compiler settings", async () => {
             language: "typescript",
         }),
     );
-    expect(await lintSettings(workspace, files)).toEqual({
+    expect(
+        await lintSettings(
+            workspace,
+            new Resolver(files, { source: import.meta.destack.package.version }),
+        ),
+    ).toEqual({
         packages: [{ directory: "member", name: "@example/member" }],
         roles: { "@example/member": "library", "@example/notes": "app" },
         entrypoints: [
@@ -488,34 +506,6 @@ test("remove unused translations once every source parses", async () => {
     });
 });
 
-/** A standard's AGENTS.md, shortened to one rule. */
-const STANDARD = "# Agents\n\n- **PS01** Agents MUST follow these rules proactively.\n";
-
-test("keep the custom section", () => {
-    // regenerate a file whose standard part is current and whose custom section has rules
-    const existing = `${STANDARD}\n## Custom\n\n- **X01** Name the forks after rivers.\n\nSee the wiki.\n`;
-
-    // expect the same file back, byte for byte
-    expect(agentsFile(STANDARD, existing)).toEqual(existing);
-});
-
-test("append a custom section", () => {
-    // regenerate a file without a custom section, and write a first one
-    const written = [agentsFile(STANDARD, STANDARD), agentsFile(STANDARD, undefined)];
-
-    // expect the standard with an empty custom section in both
-    const expected = `${STANDARD}\n## Custom\n`;
-    expect(written).toEqual([expected, expected]);
-});
-
-test("update the standard part", () => {
-    // regenerate a file written from an earlier standard
-    const existing = "# Agents\n\n- **PS01** Old rule.\n\n## Custom\n\nOwn rule.\n";
-
-    // expect the current standard above the same custom section
-    expect(agentsFile(STANDARD, existing)).toEqual(`${STANDARD}\n## Custom\n\nOwn rule.\n`);
-});
-
 test("write AGENTS.md", async () => {
     // configure a workspace root, then edit its standard part
     const { files } = testHost();
@@ -523,15 +513,17 @@ test("write AGENTS.md", async () => {
     await files.writeTextFile(join(workspace, "package.json"), JSON.stringify({ workspaces: [] }));
     await configurePackage(workspace, Toolchain.workspace(), files);
     const written = await files.readTextFile(join(workspace, "AGENTS.md"));
-    await checkConfiguration(workspace, files);
+    await checkConfiguration(workspace, await Toolchain.workspace().engine(files));
     await files.writeTextFile(join(workspace, "AGENTS.md"), `Edited.\n${written}`);
-    const refused = await refusal(checkConfiguration(workspace, files));
+    const refused = await refusal(
+        checkConfiguration(workspace, await Toolchain.workspace().engine(files)),
+    );
     await files.remove(workspace, { recursive: true });
 
-    // expect the standard with an empty custom section, and the edit refused
+    // expect the standard, and the edit refused
     const standard = await files.readTextFile(join(Toolchain.packageDirectory(), "AGENTS.md"));
     expect({ written, refused }).toEqual({
-        written: `${standard.trimEnd()}\n\n## Custom\n`,
+        written: standard,
         refused: [
             "BAD_REQUEST",
             "CONFIGURATION_INVALID",

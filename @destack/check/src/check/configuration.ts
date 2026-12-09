@@ -13,9 +13,14 @@ import { formatSource } from "./format.ts";
 import { OUTPUT_DIRECTORIES, readSourceLayout } from "./sources.ts";
 import { Toolchain } from "../toolchain/index.ts";
 import { present } from "@destack/schema";
+import { DependencyName } from "@destack/package";
+import { Resolver } from "@destack/package/resolver";
 
 /** Where the compiler keeps what it checked, so a later run re-checks only what changed since. */
 export const BUILD_INFO = "node_modules/.cache/destack/tsc.tsbuildinfo";
+
+/** Where an app on the Destack engine finds the engine's packages, beside the build info. */
+export const ENGINE_CONFIGURATION = "node_modules/.cache/destack/typescript.json";
 
 /** The rules that read types, each costing the type program of the file's tsconfig. */
 const TYPE_AWARE_RULES = [
@@ -226,12 +231,13 @@ interface WorkspaceMember {
 }
 
 /** Read the lint settings of a settings root: its own package, or its workspace's packages. */
-export async function lintSettings(directory: string, files: FileSystem): Promise<LintSettings> {
+export async function lintSettings(directory: string, engine: Resolver): Promise<LintSettings> {
     // read the root and every workspace member defining a Destack package
     const members: WorkspaceMember[] = [];
     const declared = new Map<string, readonly string[]>();
     const roles: Record<string, PackageRole> = {};
     const manifests: WorkspaceMember[] = [];
+    const { files } = engine;
     for (const member of [directory, ...(await workspaceMembers(directory, files))]) {
         // read every member's manifest, as any package's scripts start programs
         const definition = await readDefinition(member, files);
@@ -244,11 +250,15 @@ export async function lintSettings(directory: string, files: FileSystem): Promis
         }
     }
 
-    // read the role of each Destack package the members depend on
+    // read the role of each Destack package the members depend on, the engine's for an app on it
     for (const member of members) {
-        const { dependencies = {}, devDependencies = {} } = member.manifest;
-        for (const name of Object.keys({ ...dependencies, ...devDependencies })) {
-            const installed = await installedDirectory(member.directory, name, files);
+        const { dependencies = {}, devDependencies = {}, engines = {} } = member.manifest;
+        const engineNames = engines["destack"] === undefined ? [] : [...engine.packages.keys()];
+        for (const name of new Set([
+            ...Object.keys({ ...dependencies, ...devDependencies }),
+            ...engineNames,
+        ])) {
+            const installed = await engine.directory(name, member.directory);
             const definition =
                 installed === undefined ? undefined : await readDefinition(installed, files);
             if (definition !== undefined) {
@@ -346,12 +356,15 @@ async function readPreloads(
 }
 
 /** Produce a package's compiler configuration from its manifests and sources. */
-export async function typescriptConfiguration(directory: string, files: FileSystem) {
-    // read the package's name and declared dependency names
+export async function typescriptConfiguration(directory: string, engine: Resolver) {
+    // read the package's name and declared dependency names, with the engine's for an app on it
+    const { files } = engine;
     const manifest = (await readManifest(directory, files)) ?? {};
+    const isOnEngine = manifest.engines?.["destack"] !== undefined;
     const names = new Set([
         ...Object.keys(manifest.dependencies ?? {}),
         ...Object.keys(manifest.devDependencies ?? {}),
+        ...(isOnEngine ? engine.packages.keys() : []),
     ]);
     const uses = (name: string) => manifest.name === name || names.has(name);
 
@@ -389,17 +402,61 @@ export async function typescriptConfiguration(directory: string, files: FileSyst
     // declare web globals through DOM unless Bun's types declare them for server-only code
     const isDom = runtimes.has("browser") || hasViews || uses("@opentui/solid") || !isBun;
 
+    // extend the engine configuration of an app on the engine, which declares its packages' types
+    const extended = isOnEngine
+        ? `./${ENGINE_CONFIGURATION}`
+        : manifest.name === TYPESCRIPT_CONFIGURATION.package
+          ? `./${file}`
+          : shared;
+    const installed = types.filter(
+        (each) => !isOnEngine || !engine.packages.has(DependencyName.of(each)),
+    );
+
     return {
-        extends: manifest.name === TYPESCRIPT_CONFIGURATION.package ? `./${file}` : shared,
+        extends: extended,
         compilerOptions: {
             incremental: true,
             tsBuildInfoFile: BUILD_INFO,
             ...(isDom ? {} : { lib: [...TYPESCRIPT_LIBRARIES] }),
-            ...(types.length > 0 ? { types } : {}),
+            ...(installed.length > 0 ? { types: installed } : {}),
             ...jsx,
         },
         include: ["**/*"],
         exclude: [...OUTPUT_DIRECTORIES, ...sources.packages],
+    };
+}
+
+/** Produce the configuration of an app on the Destack engine, with the engine's modules. */
+export async function engineConfiguration(engine: Resolver) {
+    // extend the shared configuration from the engine's package
+    const shared = present(
+        engine.packages.get(TYPESCRIPT_CONFIGURATION.package),
+        `the engine's '${TYPESCRIPT_CONFIGURATION.package}'`,
+    );
+
+    // map each engine package's exported modules by specifier, patterns included
+    const paths: Record<string, string[]> = {};
+    const client: string[] = [];
+    for (const [name, directory] of engine.packages) {
+        const manifest = await readManifest(directory, engine.files);
+        for (const [subpath, target] of Object.entries(manifest?.exports ?? {})) {
+            if (typeof target === "string") {
+                const specifier = subpath === "." ? name : `${name}${subpath.slice(1)}`;
+                paths[specifier] = [resolve(directory, target)];
+            }
+        }
+    }
+
+    // declare the view library's client types, which installed apps list as ambient types
+    const view = paths["@destack/view/client"];
+    if (view !== undefined) {
+        client.push(...view);
+    }
+
+    return {
+        extends: join(shared, TYPESCRIPT_CONFIGURATION.file),
+        files: [join(shared, "src", "definition", "import-meta.ts"), ...client],
+        compilerOptions: { paths },
     };
 }
 
@@ -445,19 +502,6 @@ async function readSources(directory: string, files: FileSystem) {
     return { hasViews, packages: packages.toSorted() };
 }
 
-/** The heading after which a workspace's AGENTS.md is its own, which configure carries over. */
-const CUSTOM_HEADING = "## Custom";
-
-/** Write a workspace's AGENTS.md: the standard's rules, then the workspace's own custom section. */
-export function agentsFile(standard: string, existing: string | undefined): string {
-    // take the workspace's custom section, an empty one when it has none
-    const lines = existing?.split("\n") ?? [];
-    const start = lines.indexOf(CUSTOM_HEADING);
-    const custom = start < 0 ? `${CUSTOM_HEADING}\n` : lines.slice(start).join("\n");
-
-    return `${standard.trimEnd()}\n\n${custom}`;
-}
-
 /** Read the standard's AGENTS.md, which this package ships beside its tools. */
 function readStandard(files: FileSystem): Promise<string> {
     return files.readTextFile(join(Toolchain.packageDirectory(), "AGENTS.md"));
@@ -470,11 +514,13 @@ export async function configurePackage(
     files: FileSystem,
     plugins: readonly Plugin[] = [],
 ): Promise<void> {
-    // write the compiler settings of a Destack package or workspace root
+    // write the compiler settings of a Destack package or workspace root, with the engine
+    const engine = await toolchain.engine(files);
     if (await files.exists(resolve(directory, "destack.json"))) {
+        await writeEngineConfiguration(directory, engine);
         await writeJson(
             resolve(directory, "tsconfig.json"),
-            await typescriptConfiguration(directory, files),
+            await typescriptConfiguration(directory, engine),
             toolchain,
             files,
         );
@@ -485,7 +531,7 @@ export async function configurePackage(
         await Promise.all([
             writeJson(
                 resolve(directory, ".oxlintrc.json"),
-                await editorLintConfiguration(directory, files, plugins),
+                await editorLintConfiguration(directory, engine, plugins),
                 toolchain,
                 files,
             ),
@@ -493,23 +539,22 @@ export async function configurePackage(
         ]);
     }
 
-    // write a workspace's AGENTS.md from the standard's, carrying its custom section over
+    // write a workspace's AGENTS.md as the standard
     if ((await readManifest(directory, files))?.workspaces !== undefined) {
-        const path = resolve(directory, "AGENTS.md");
-        const existing = (await files.exists(path)) ? await files.readTextFile(path) : undefined;
-        await files.writeTextFile(path, agentsFile(await readStandard(files), existing));
+        await files.writeTextFile(resolve(directory, "AGENTS.md"), await readStandard(files));
     }
 }
 
 /** Produce the lint configuration editors read at a settings root. */
 async function editorLintConfiguration(
     directory: string,
-    files: FileSystem,
+    engine: Resolver,
     plugins: readonly Plugin[],
 ) {
-    const overrides = expectationOverrides(await readExpectations(directory, files), directory);
-
-    const settings = await lintSettings(directory, files);
+    // read the expectations and the settings, with the engine's packages
+    const expectations = await readExpectations(directory, engine.files);
+    const overrides = expectationOverrides(expectations, directory);
+    const settings = await lintSettings(directory, engine);
 
     return lintConfiguration(settings, { mode: "editor", plugins, overrides });
 }
@@ -525,22 +570,46 @@ async function writeJson(
     await files.writeTextFile(path, formatted);
 }
 
+/** Write the engine configuration of an app on the Destack engine. */
+async function writeEngineConfiguration(directory: string, engine: Resolver): Promise<void> {
+    // skip a package off the engine
+    const { files } = engine;
+    const manifest = await readManifest(directory, files);
+    if (manifest?.engines?.["destack"] === undefined) {
+        return;
+    }
+
+    // write its packages' modules beside the build info, which no checkout commits
+    const path = resolve(directory, ENGINE_CONFIGURATION);
+    await files.mkdir(dirname(path), { recursive: true });
+    await files.writeTextFile(
+        path,
+        `${JSON.stringify(await engineConfiguration(engine), null, 4)}\n`,
+    );
+}
+
 /** Reject existing tool configuration that differs from the generated settings. */
 export async function checkConfiguration(
     directory: string,
-    files: FileSystem,
+    engine: Resolver,
     plugins: readonly Plugin[] = [],
 ): Promise<void> {
     // build each configuration a file exists for, with compiler settings for Destack packages alone
+    const { files } = engine;
     const configurations = [
-        [".oxlintrc.json", () => editorLintConfiguration(directory, files, plugins)],
+        [".oxlintrc.json", () => editorLintConfiguration(directory, engine, plugins)],
         [".oxfmtrc.json", () => formatConfiguration],
         [
             "tsconfig.json",
-            async () =>
-                (await files.exists(resolve(directory, "destack.json")))
-                    ? await typescriptConfiguration(directory, files)
-                    : undefined,
+            async () => {
+                // configure a Destack package alone, writing its engine configuration first
+                if (!(await files.exists(resolve(directory, "destack.json")))) {
+                    return undefined;
+                }
+                await writeEngineConfiguration(directory, engine);
+
+                return await typescriptConfiguration(directory, engine);
+            },
         ],
     ] as const;
     for (const [name, build] of configurations) {
@@ -558,12 +627,12 @@ export async function checkConfiguration(
         }
     }
 
-    // refuse a workspace's AGENTS.md whose standard part differs from the toolchain's
+    // refuse a workspace's AGENTS.md that differs from the toolchain's standard
     const agents = resolve(directory, "AGENTS.md");
     const isWorkspace = (await readManifest(directory, files))?.workspaces !== undefined;
     if (isWorkspace && (await files.exists(agents))) {
         const existing = await files.readTextFile(agents);
-        if (existing !== agentsFile(await readStandard(files), existing)) {
+        if (existing !== (await readStandard(files))) {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
                 "'AGENTS.md' is invalid: differs from the toolchain's standard; run configure",
@@ -605,24 +674,6 @@ export async function settingsRoot(directory: string, files: FileSystem): Promis
     }
 
     return current;
-}
-
-/** Find the directory a package installs a dependency in, as Node resolves it, absent if none. */
-async function installedDirectory(
-    directory: string,
-    name: string,
-    files: FileSystem,
-): Promise<string | undefined> {
-    // look in each enclosing directory's node_modules
-    for (let current = directory; ; current = dirname(current)) {
-        const candidate = resolve(current, "node_modules", name);
-        if (await files.exists(resolve(candidate, "package.json"))) {
-            return candidate;
-        }
-        if (dirname(current) === current) {
-            return undefined;
-        }
-    }
 }
 
 /** Read the package a directory's destack.json defines. */
