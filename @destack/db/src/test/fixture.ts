@@ -105,6 +105,9 @@ export interface FixtureWorldRun {
     readonly dialect?: Dialect;
 }
 
+/** The build of a fixture world's image in a run. */
+export type FixtureWorldImage = (run: FixtureWorldRun) => Promise<SimulationImage>;
+
 /** The verbs of fixture worlds. */
 export const FixtureWorld = {
     /** Read a fixture world's image in a run's store, building it in the run the first time. */

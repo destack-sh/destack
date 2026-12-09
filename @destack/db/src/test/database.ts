@@ -29,7 +29,7 @@ import { planTables, upsertPredefined } from "../migration/plan.ts";
 import { type TestProject, testTarget } from "@destack/test";
 import { type DigestCrypto, present, Uuid } from "@destack/schema";
 import { DatabaseImage } from "./image.ts";
-import { testImageStore, testImages } from "@destack/test/scenario";
+import { testImageStore } from "@destack/test/scenario";
 
 /** The host the harness keeps files and schemas on, shared by the test processes of a run. */
 const HOST = testHost();
@@ -87,27 +87,6 @@ export class TestDatabase<
         this.#open = open;
         this.#remove = remove;
         this.#image = image;
-    }
-
-    /** Set up a package's test run: its images, and the PostgreSQL schemas ended runs left. */
-    static setup(
-        module: URL,
-        variables: Readonly<Record<string, string>> = {},
-    ): (project: TestProject) => Promise<() => Promise<void>> {
-        return async (project) => {
-            // create the test database, which any project's tests may open
-            await TestDatabase.provision(TestDatabase.address());
-
-            // drop the schemas of ended runs against PostgreSQL, keyed apart per server
-            const isPostgres = TestDatabase.target(project) === "postgresql";
-            if (isPostgres) {
-                await TestDatabase.prune();
-                await TestDatabase.close();
-            }
-            const server = isPostgres ? { server: TestDatabase.address() } : {};
-
-            return testImages(module, { ...variables, ...server })(project);
-        };
     }
 
     /** Open a test database mounted in a world, over its image's copy or migrated. */
