@@ -1,9 +1,10 @@
+import { templatesHome } from "../test/home.ts";
 import { installation } from "@destack/installation/object";
 import { checkout } from "@destack/machine/checkout";
 import * as accountObject from "@destack/account/object";
 import { SpaceAddress } from "@destack/account/address";
 import { Location } from "@destack/object";
-import { PUBLISHER, TestComputer } from "@destack/machine/computer/test";
+
 import { join } from "node:path";
 import { WebSocketUpgrade } from "@destack/environment";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -12,9 +13,6 @@ import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 import greeterPackage from "../../tests/fixture/greeter/src/package.ts";
 import { ObjectCollection } from "@destack/object/client";
 import { ViewAddress } from "@destack/view/declare";
-
-/** The world of every scenario: the example organization publishing the starter template. */
-const FIXTURES = { organizations: [PUBLISHER], published: ["starter", "viewer", "greeter"] };
 
 /** The entry module a page's document loads. */
 const ENTRY_PATTERN = /<script type="module" src="([^"]+)" async><\/script>/u;
@@ -81,12 +79,9 @@ async function notes(terminal: TerminalFixture) {
     return { directory, name, versions };
 }
 
-// build the home world the tests copy before they run
-TestComputer.prepare(FIXTURES);
-
 test("build a checkout", async () => {
     // build the new package's checkout in the owner's home
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, templatesHome);
     const { directory, name } = await notes(terminal);
     const built = await terminal.printed(["--space", "home", "build", directory, "--json"]);
     expect([built.code, built.error]).toEqual([0, ""]);
@@ -105,7 +100,7 @@ test("build a checkout", async () => {
 
 test("build an organization's package", async () => {
     // make the organization's widget, whose repository the organization's home keeps
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, templatesHome);
     const directory = join(terminal.device.home, "widget");
     const template = ["--template", "@example/starter"];
     const made = await terminal.printed(["new", "@example/widget", directory, ...template]);
@@ -128,7 +123,7 @@ test("build an organization's package", async () => {
 
 test("develop a checkout", async () => {
     // develop the checkout from the home
-    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, templatesHome);
     const { directory } = await notes(terminal);
     const developed = await terminal.printed(["dev", directory, "--json"]);
     expect([developed.code, developed.error]).toEqual([0, ""]);
@@ -186,7 +181,7 @@ test("develop a checkout", async () => {
 
 test("serve views live", async () => {
     // make a package with a view from its template, without dependencies
-    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, templatesHome);
     const directory = join(terminal.device.home, "viewer");
     const name = `@${terminal.computer.world.owner.handle}/viewer`;
     const made = await terminal.printed(["new", name, directory, "--template", "@example/viewer"]);
@@ -342,7 +337,7 @@ test("serve views live", async () => {
 
 test("record failed syncs on the checkout and its installation", async () => {
     // make a package with a view from its template, without dependencies
-    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, templatesHome);
     const directory = join(terminal.device.home, "viewer");
     const name = `@${terminal.computer.world.owner.handle}/viewer`;
     const made = await terminal.printed(["new", name, directory, "--template", "@example/viewer"]);
@@ -424,7 +419,7 @@ test("record failed syncs on the checkout and its installation", async () => {
 
 test("run server code live", async () => {
     // make the greeter from its template, without dependencies as a fresh clone has none
-    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, templatesHome);
     const directory = join(terminal.device.home, "greeter");
     const { owner } = terminal.computer.world;
     const made = await terminal.printed([

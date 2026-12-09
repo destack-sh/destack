@@ -1,13 +1,10 @@
+import { starterHome } from "../test/home.ts";
 import { join } from "node:path";
 import { type JsonValue, present, schema } from "@destack/schema";
 import { type Installation, installation } from "@destack/installation/object";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TerminalFixture, type TerminalInput } from "../test/terminal.ts";
-import { PUBLISHER, TestComputer } from "@destack/machine/computer/test";
-
-/** The world of every scenario: the example organization publishing the starter template. */
-const PUBLISHED = { organizations: [PUBLISHER], published: ["starter"] };
 
 /** The first release of the fixture clock's month, which the registry assigns a new package. */
 const NEXT_RELEASE = "2026.10.0";
@@ -111,12 +108,9 @@ function isReady(target: Installation): boolean {
     return installation.progress(target) === "current";
 }
 
-// build the home world the tests copy before they run
-TestComputer.prepare(PUBLISHED);
-
 test("follow latest then pin", async () => {
     // open the owner's terminal in the world publishing the starter template
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, starterHome);
 
     // publish a committed checkout, allowing the stack to publish
     const { name, directory } = await notebooks(terminal, "committed");
@@ -170,7 +164,7 @@ test("follow latest then pin", async () => {
 
 test("publish checkouts with --yes", async () => {
     // point a committed checkout's remote of the universe at a repository the universe lacks
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, starterHome);
     const { name, directory } = await notebooks(terminal, "committed");
     const [remote = "", url = ""] = (await git(directory, "remote", "-v")).split(/\s+/u);
     const pointed = new URL(`/${name}.git`, url).href;
