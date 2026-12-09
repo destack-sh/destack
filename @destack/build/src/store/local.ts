@@ -92,8 +92,11 @@ const MAX_BYTES = 10 * 1024 ** 3;
 /** The directory of Destack's caches below the person's cache directory. */
 const CACHE_DIRECTORY = "destack";
 
-/** What the person's store has builds for: development tools, or test runs. */
-export type LocalStoreUse = "development" | "test";
+/** The directory of the person's store below their Destack cache directory. */
+const USER_DIRECTORY = "builds";
+
+/** The name of a store's version directory: the compiler's cache key and the database format. */
+const VERSION_DIRECTORY = /^v\d+\.\d+$/u;
 
 /** The blobs, database, trees directory and environment of a store on this machine's disk. */
 export interface LocalBuildStoreOptions {
@@ -1061,7 +1064,7 @@ export class LocalBuildStore
         environment: Environment<"files" | "process" | "host">,
     ): Promise<LocalBuildStore> {
         // separate the stores by the compiler's cache key and the database format
-        const version = `v${String(COMPILER_CACHE_KEY)}.${String(DATABASE_FORMAT.current)}`;
+        const version = LocalBuildStore.version;
         const directory = join(root, version);
 
         // lock the directory while one process opens and collects the store
@@ -1089,6 +1092,9 @@ export class LocalBuildStore
                     await store.#collectIdleIfDue(join(location, COLLECTED_FILE));
                 }
 
+                // delete the stores of other versions no process has open
+                await LocalBuildStore.#pruneVersions(root, files);
+
                 return store;
             } catch (error) {
                 // release the image and whatever opened once opening fails
@@ -1100,9 +1106,33 @@ export class LocalBuildStore
         }
     }
 
-    /** Open the person's store for one use, in their cache directory. */
+    /** The name of this toolchain's version directory below a store's root. */
+    static get version(): string {
+        return `v${String(COMPILER_CACHE_KEY)}.${String(DATABASE_FORMAT.current)}`;
+    }
+
+    /** Delete the version directories below a root that no process opens or has open. */
+    static async #pruneVersions(root: string, files: FileSystem): Promise<void> {
+        // take the other versions' directories
+        const names = await LocalBuildStore.#entries(root, files);
+        const others = names.filter(
+            (name) => name !== LocalBuildStore.version && VERSION_DIRECTORY.test(name),
+        );
+
+        // delete each while holding both its locks, as its openers take them first
+        for (const directory of others.map((name) => join(root, name))) {
+            const opening = await files.tryLock(join(directory, OPEN_LOCK), "exclusive");
+            const open = await files.tryLock(join(directory, STORE_LOCK), "exclusive");
+            if (opening !== undefined && open !== undefined) {
+                await files.remove(directory, { recursive: true });
+            }
+            await open?.close();
+            await opening?.close();
+        }
+    }
+
+    /** Open the person's store, in their cache directory. */
     static async user(
-        use: LocalStoreUse,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<LocalBuildStore> {
         // take the cache directory the environment names, as NX_CACHE_DIRECTORY does, else the person's
@@ -1115,7 +1145,7 @@ export class LocalBuildStore
         }
         const cache = named ?? join(await environment.files.cacheDirectory(), CACHE_DIRECTORY);
 
-        return await LocalBuildStore.open(join(cache, use), environment);
+        return await LocalBuildStore.open(join(cache, USER_DIRECTORY), environment);
     }
 
     /** Open a store of one run's builds, removed on disposal. */

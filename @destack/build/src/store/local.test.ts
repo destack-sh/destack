@@ -15,8 +15,6 @@ import { Recording } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "../test/world.ts";
 import { LocalBuildStore } from "./local.ts";
-import { COMPILER_CACHE_KEY } from "../cache/fingerprint.ts";
-import { DATABASE_FORMAT } from "@destack/db";
 import { BuildStore } from "./store.ts";
 import { BuildObject } from "./object.ts";
 import { BuildLayer, LAYER_BLOBS } from "@destack/package/manifest";
@@ -139,10 +137,31 @@ test("reopen one store", async () => {
             .toSorted(),
         isStored: (await reopened.has([marker]))[0],
     }).toEqual({
-        versions: [`v${String(COMPILER_CACHE_KEY)}.${String(DATABASE_FORMAT.current)}`],
+        versions: [LocalBuildStore.version],
         entries: ["collected", "files", "open.lock", "store.db", "store.lock", "tmp", "trees"],
         isStored: true,
     });
+});
+
+test("delete other versions' stores on open unless open", async () => {
+    // lay out two older versions, one open by another process, beside a directory of other files
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    for (const name of ["v1.1", "v2.1", "other"]) {
+        await files.mkdir(join(directory, name, "files"), { recursive: true });
+    }
+    await using held = await files.lock(join(directory, "v2.1", "store.lock"), "shared");
+
+    // open the current version, which deletes the idle older one
+    await using store = await LocalBuildStore.open(directory, environment);
+    const versions = await files.readDirectory(directory);
+    expect(versions.map((entry) => entry.name).toSorted()).toEqual([
+        "other",
+        "v2.1",
+        LocalBuildStore.version,
+    ]);
 });
 
 test("evict laid-out trees with their builds", async () => {
@@ -1220,7 +1239,7 @@ test("refuse empty cache directories", async () => {
     const environment = simulation.environment("test");
 
     // refuse to open the store
-    expect(await refusal(LocalBuildStore.user("test", environment))).toEqual([
+    expect(await refusal(LocalBuildStore.user(environment))).toEqual([
         "BAD_REQUEST",
         "CACHE_DIRECTORY_INVALID",
         "DESTACK_CACHE_DIRECTORY is invalid: empty",
