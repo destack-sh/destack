@@ -1,24 +1,32 @@
 import { PackageId } from "@destack/package";
-import { found } from "@destack/schema";
-import { ROUTE_HEADER } from "@destack/object/workload";
-import { route } from "@destack/installation/object";
-import { TestRoute } from "../test/route.ts";
+import { schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { type RouteAction, RouteRequest } from "./route.ts";
 
-/** The package of the routed installation, which declares the notes mount. */
+/** The package of the routed installation. */
 const NOTES_PACKAGE = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b1");
 
-/** Read an action as what it sends where, and the response headers it sets. */
-async function described(action: RouteAction | undefined) {
+/** The space the routes serve. */
+const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000b2");
+
+/** The routed installation. */
+const INSTALLATION = schema
+    .identifier("installation")
+    .parse("installation-01996ab0-0000-7000-8000-0000000000b3");
+
+/** Read a route identifier by its last digits. */
+function routeId(digits: string) {
+    return schema.identifier("route").parse(`route-01996ab0-0000-7000-8000-0000000000${digits}`);
+}
+
+/** Describe an action by its request or response. */
+function described(action: RouteAction) {
     // read a response by its status and location
-    if (action === undefined) {
-        return undefined;
-    } else if (action.kind === "response") {
+    if (action.kind === "response") {
         return [action.response.status, action.response.headers.get("location")];
     }
 
-    // read a forwarded request by its method, URL, marked header and cookie, and its response's header
+    // read a forwarded request and its response's cache header
     const marked = action.request.headers.get("x-route");
     const cookie = action.request.headers.get("cookie");
     const response = action.respond(new Response(null));
@@ -35,19 +43,17 @@ async function described(action: RouteAction | undefined) {
     return action.kind === "origin" ? [...forwarded, action.installation, action.mount] : forwarded;
 }
 
-/** Act on a request the machine routed to the space by its route's rules. */
 test("apply the most specific rule", async () => {
-    await using fixture = await TestRoute.open();
-    const [first] = fixture.spaceIds;
-    const hostname = found(fixture.hostnames, fixture.accountId).name;
-    const installation = { id: found(fixture.installations, first) };
+    const installation = { id: INSTALLATION };
 
-    // route an API whose writes and previews go to their own rules, a moved blog, a docs mirror and the home view
-    await fixture.create(first, [
-        {
-            hostname,
+    // route an API, a moved blog, a docs mirror and the home view
+    const routes: Record<
+        "api" | "old" | "docs" | "home",
+        Parameters<typeof RouteRequest.apply>[0]
+    > = {
+        api: {
+            id: routeId("c1"),
             path: "/api",
-            match: "prefix",
             installation,
             rules: [
                 {
@@ -69,10 +75,10 @@ test("apply the most specific rule", async () => {
                 },
             ],
         },
-        {
-            hostname,
+        old: {
+            id: routeId("c2"),
             path: "/blog",
-            match: "prefix",
+            installation: null,
             rules: [
                 {
                     filters: [
@@ -87,10 +93,10 @@ test("apply the most specific rule", async () => {
                 },
             ],
         },
-        {
-            hostname,
+        docs: {
+            id: routeId("c3"),
             path: "/docs",
-            match: "prefix",
+            installation: null,
             rules: [
                 {
                     matches: { query: [{ name: "v", value: "^[0-9]+$", kind: "regex" }] },
@@ -98,48 +104,34 @@ test("apply the most specific rule", async () => {
                 },
             ],
         },
-        {
-            hostname,
+        home: {
+            id: routeId("c4"),
             path: "/",
-            match: "prefix",
             installation,
             rules: [{ entry: { kind: "view", view: "notes" } }],
         },
-    ]);
-    const rows = await fixture
-        .database(first)
-        .select({ id: route.table.id, path: route.table.path })
-        .from(route.table);
-    const paths = { api: "/api", old: "/blog", docs: "/docs", home: "/" } as const;
-    const declared = (name: keyof typeof paths) =>
-        found(new Map(rows.map((row) => [row.path, row.id])), paths[name]);
+    };
 
-    // act on a request as routed to a route, the installation declaring the notes mount at /feed
+    // apply a route to a request, the notes mount at /feed
     const mount = {
-        installationId: installation.id,
+        installationId: INSTALLATION,
         packageId: NOTES_PACKAGE,
         name: "notes",
         path: "/feed",
     };
     const act = async (
-        name: keyof typeof paths | undefined,
+        name: keyof typeof routes,
         path: string,
         init: RequestInit = {},
         mounts = [mount],
     ) => {
-        const headers = new Headers(init.headers);
-        if (name !== undefined) {
-            headers.set(ROUTE_HEADER, declared(name));
-        }
-        const request = new Request(`https://eu.destack.cloud${path}`, { ...init, headers });
+        const request = new Request(`https://eu.destack.cloud${path}`, init);
 
-        return described(
-            await RouteRequest.mount(fixture.database(first), first, request, () => mounts),
-        );
+        return described(RouteRequest.apply(routes[name], SPACE, request, () => mounts));
     };
 
-    // pick each request's most specific rule, then serve its entry below the route's path
-    const feed = `https://eu.destack.cloud/spaces/${first}/installations/${installation.id}/${NOTES_PACKAGE}/feed`;
+    // pick the most specific rule for each request
+    const feed = `https://eu.destack.cloud/spaces/${SPACE}/installations/${INSTALLATION}/${NOTES_PACKAGE}/feed`;
     expect([
         await act("api", "/api/notes?page=2"),
         await act("api", "/api/notes", { method: "POST" }),
@@ -148,7 +140,6 @@ test("apply the most specific rule", async () => {
         await act("docs", "/docs/start?v=2", { headers: { cookie: "__Host-session=1" } }),
         await act("docs", "/docs/start?v=next"),
         await act("home", "/notes/1", { headers: { cookie: "__Host-session=1" } }),
-        await act(undefined, "/api/notes"),
         await refusal(act("api", "/api/notes", {}, [])),
     ]).toEqual([
         ["mount", "GET", `${feed}/notes?page=2`, null, null, "max-age=60"],
@@ -164,14 +155,13 @@ test("apply the most specific rule", async () => {
             null,
             "__Host-session=1",
             null,
-            installation.id,
+            INSTALLATION,
             { kind: "view", base: "", view: "notes" },
         ],
-        undefined,
         [
             "NOT_FOUND",
             "ROUTE_NOT_FOUND",
-            `mount 'notes' of route '${declared("api")}' in installation '${installation.id}' not found`,
+            `mount 'notes' of route '${routes.api.id}' in installation '${INSTALLATION}' not found`,
         ],
     ]);
 });
