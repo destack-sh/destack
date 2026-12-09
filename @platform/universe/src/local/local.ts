@@ -18,7 +18,7 @@ import {
     MACHINE_KEYS,
     ROOT_KEYS,
 } from "@destack/machine/computer";
-import { Device, type MachineEnrollment } from "@destack/machine/device";
+import { ComputerDevice, type MachineEnrollment } from "@destack/machine/device";
 import { UniverseHome } from "@destack/machine/home";
 import { PrintTransport } from "@destack/mail/print";
 import { Bookmark } from "@destack/object/client";
@@ -328,7 +328,7 @@ export class LocalUniverse {
     /** Report whether someone is signed in on the stage's device. */
     async #isSignedIn(): Promise<boolean> {
         const { home } = this.stage;
-        await using device = await Device.open({
+        await using device = await ComputerDevice.open({
             home: home.directory,
             environment: this.environment,
             universe: home.universe,
@@ -389,7 +389,7 @@ export class LocalUniverse {
     async #seed(): Promise<void> {
         // open the stage's device, signed in as the operator
         const { home } = this.stage;
-        await using device = await Device.open({
+        await using device = await ComputerDevice.open({
             home: home.directory,
             environment: this.environment,
             universe: home.universe,
@@ -901,7 +901,7 @@ export class LocalUniverse {
         // stop a machine a client started on the stage's directory, which outlives a stage that stopped hard
         const { environment } = this;
         const { home } = this.stage;
-        if ((await Device.inspect(home.directory, environment)).kind === "running") {
+        if ((await ComputerDevice.inspect(home.directory, environment)).kind === "running") {
             await new MachineProcess(home.directory, environment).stop();
         }
 
@@ -938,7 +938,7 @@ export class LocalUniverse {
         // wait until it answers, refusing a machine that exits or stays silent
         const { clock } = environment;
         const deadline = clock.now() + MACHINE_START_MILLISECONDS;
-        while ((await Device.inspect(home.directory, environment)).kind !== "running") {
+        while ((await ComputerDevice.inspect(home.directory, environment)).kind !== "running") {
             const code = await Promise.race([child.exited, clock.sleep(MACHINE_POLL_MILLISECONDS)]);
             if (typeof code === "number" || clock.now() > deadline) {
                 await child[Symbol.asyncDispose]();

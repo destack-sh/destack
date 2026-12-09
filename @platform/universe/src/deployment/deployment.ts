@@ -14,7 +14,7 @@ import type { Session, SessionHost, UserIdentity } from "@destack/account/client
 import accountPackage from "@destack/account/package";
 import { Claim, type InstallationBindings, type MethodInput } from "@destack/object";
 import { Subscription, type ObjectClient, type ObjectsOf } from "@destack/object/client";
-import type { Device, LoopbackCredential } from "@destack/machine/device";
+import type { ComputerDevice, LoopbackCredential } from "@destack/machine/device";
 import type { DeviceReplica } from "@destack/object/device";
 import connectionPackage from "@destack/connection/package";
 import { connectionVault } from "@destack/connection/stack";
@@ -237,7 +237,7 @@ export class Deployment {
     }
 
     /** Install the forge in each publishing account's home, for the first publish. */
-    async forge(device: Device<LoopbackCredential>): Promise<void> {
+    async forge(device: ComputerDevice<LoopbackCredential>): Promise<void> {
         // act as the operator signed in on the device
         const login = present(await device.login(), "a login on the device");
         const session = await device.session(login.id);
@@ -250,7 +250,7 @@ export class Deployment {
     }
 
     /** Set up the platform's published home as its operator: apps, plans, routes, payments. */
-    async seed(device: Device<LoopbackCredential>): Promise<void> {
+    async seed(device: ComputerDevice<LoopbackCredential>): Promise<void> {
         // act as the operator signed in on the device
         const login = present(await device.login(), "a login on the device");
         const session = await device.session(login.id);
@@ -366,7 +366,7 @@ export class Deployment {
 
     /** Install the forge in an account's home unless it has one, and wait until it serves. */
     static async #forge(
-        device: Device<LoopbackCredential>,
+        device: ComputerDevice<LoopbackCredential>,
         session: Session<UserIdentity>,
         handle: string,
         opened: AsyncDisposableStack,

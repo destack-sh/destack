@@ -1,7 +1,7 @@
 import type { Environment, HostCapability } from "@destack/environment";
 import { IssuerCredential, Session } from "@destack/account/client";
 import { Bookmark } from "@destack/object/client";
-import { Device } from "@destack/machine/device";
+import { ComputerDevice } from "@destack/machine/device";
 import {
     CHECKOUT,
     PlatformBuild,
@@ -116,7 +116,7 @@ export async function forgePlatform(
 
     // install them as the person the device signed in, before the release workflow publishes
     const deployment = Deployment.cloudflare(name, environment);
-    await using device = await Device.current(environment);
+    await using device = await ComputerDevice.current(environment);
     await deployment.forge(device);
 }
 
@@ -133,7 +133,7 @@ export async function seedPlatform(
 
     // seed as the person the device signed in, after the release workflow publishes
     const deployment = Deployment.cloudflare(name, environment);
-    await using device = await Device.current(environment);
+    await using device = await ComputerDevice.current(environment);
     await deployment.seed(device);
 }
 
