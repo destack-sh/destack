@@ -6,6 +6,45 @@ import { BuildWatch } from "./watch.ts";
 /** The milliseconds between moving a module and taking the bundle, around the watcher's delay. */
 const DELAYS = [0, 1, 2, 5, 10, 20, 40];
 
+/** The bundles closed while a wait for their next output runs. */
+const CLOSES = 5;
+
+test("fail a wait for the next output once closed", async () => {
+    // bundle an entry exporting a title module
+    const environment = testHost();
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("build-watch-close-");
+    const entry = join(directory, "index.ts");
+    await files.writeTextFile(join(directory, "title.ts"), 'export const title = "Old";\n');
+    await files.writeTextFile(entry, 'export { title } from "./title.ts";\n');
+
+    // edit the module, wait for the bundle, and close it at once, a few times
+    const reasons: string[] = [];
+    for (let round = 0; round < CLOSES; round += 1) {
+        const watch = await BuildWatch.start(
+            { input: entry, cwd: directory },
+            { dir: join(directory, "out") },
+            directory,
+            environment,
+            undefined,
+            undefined,
+        );
+        await watch.latest();
+        await files.writeTextFile(
+            join(directory, "title.ts"),
+            `export const title = "${round}";\n`,
+        );
+        const waiting = refusal(watch.latest());
+        await watch[Symbol.asyncDispose]();
+        const settled = await waiting;
+        reasons.push(settled[1]);
+    }
+    await files.remove(directory, { recursive: true });
+
+    // fail each wait as cancelled
+    expect(reasons).toEqual(Array.from({ length: CLOSES }, () => "BUILD_CANCELLED"));
+});
+
 test("fail a rebuild after its import moves away, and bundle again", async () => {
     // bundle an entry exporting a title module
     const environment = testHost();

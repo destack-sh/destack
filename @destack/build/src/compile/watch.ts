@@ -58,6 +58,10 @@ export class BuildWatch implements AsyncDisposable {
     #output: EngineOutput | undefined;
     /** The wait for the next output. */
     #next = Promise.withResolvers<void>();
+    /** The engine call running now, which a close waits for, as a close during one aborts. */
+    #calling: Promise<unknown> = Promise.resolve();
+    /** The failure of every wait once the bundle closed, absent while open. */
+    #closed: Error | undefined;
 
     /** Wrap a started engine, the bytes it read, a Vite bundle's recorder and its first output. */
     private constructor(
@@ -163,8 +167,16 @@ export class BuildWatch implements AsyncDisposable {
         return (await this.#recorder?.isStale()) === true;
     }
 
-    /** Stop the engine and its watcher. */
+    /** Stop the engine and its watcher, failing the waits for an output it no longer makes. */
     async [Symbol.asyncDispose](): Promise<void> {
+        // refuse later engine calls, and fail the waits for the next output, marked handled as none may wait
+        const closed = BuildError.of("BUILD_CANCELLED", "build was cancelled: its bundle closed");
+        this.#closed = closed;
+        this.#next.reject(closed);
+        this.#next.promise.catch(() => undefined);
+
+        // stop the engine once its running call settled
+        await this.#calling;
         await this.#engine.close();
     }
 
@@ -219,10 +231,21 @@ export class BuildWatch implements AsyncDisposable {
         }
     }
 
-    /** Call the engine, refusing the bundle once the engine itself fails apart from a build. */
+    /** Call the engine unless closed, breaking the bundle once the engine fails outside a build. */
     async #engineCall<Value>(call: () => Value | Promise<Value>): Promise<Value> {
+        // refuse a call once closed
+        if (this.#closed !== undefined) {
+            throw this.#closed;
+        }
+
+        // run it, noting it for a close to wait for
+        const running = Promise.try(call);
+        this.#calling = running.then(
+            () => undefined,
+            () => undefined,
+        );
         try {
-            return await call();
+            return await running;
         } catch (cause) {
             throw BuildError.of(
                 "BUNDLE_BROKEN",
