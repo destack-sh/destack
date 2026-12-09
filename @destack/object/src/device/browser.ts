@@ -41,6 +41,8 @@ export class BrowserDevice<
         readonly channel: Channel<unknown>;
         /** The object types to replicate, by key. */
         readonly objects: Objects;
+        /** The version of the code declaring the objects, such as the page's build. */
+        readonly version?: string;
         /** The person's scope, whose own objects the device stores. */
         readonly scope: string;
         /** The person whose tabs share the device. */
