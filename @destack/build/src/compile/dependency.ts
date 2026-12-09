@@ -690,7 +690,7 @@ function requireSelected(
     else if (isDestack && path.split(sep).includes("node_modules")) {
         throw BuildError.of(
             "DEPENDENCY_INVALID",
-            `installed dependency '${key}' is invalid: unresolved`,
+            `installed dependency '${key}' of '${importer}' is invalid: unresolved at '${path}'`,
         );
     }
 }
