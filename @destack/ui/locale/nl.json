@@ -154,7 +154,7 @@
         },
         "123d1c81lnq0b": {
             "source": "Take the typed digits from the first slot after a click between the slots.",
-            "locations": ["src/otp-field/otp-field.browser.scenario.tsx"],
+            "locations": ["src/otp-field/otp-field.scenario.tsx"],
             "translation": "De getypte cijfers vanaf het eerste vak nemen na een klik tussen de vakken."
         },
         "128a0lror2wds": {
@@ -326,7 +326,7 @@
         },
         "147qyn955hcok": {
             "source": "Turn a line into a heading from the slash menu, searching it by its keyword.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Een regel via het slash-menu in een kop veranderen en die op zijn trefwoord zoeken."
         },
         "14ayx280ia6xe": {
@@ -480,7 +480,7 @@
         },
         "163pogwoaq8je": {
             "source": "Jump to a question from outside, go to the start, show earlier messages in place, and step.",
-            "locations": ["src/message-scroller/message-scroller.browser.scenario.tsx"],
+            "locations": ["src/message-scroller/message-scroller.scenario.tsx"],
             "translation": "Van buitenaf naar een vraag springen, naar het begin gaan, eerdere berichten ter plekke tonen en stap voor stap gaan."
         },
         "167lbrorc6hif": {
@@ -490,7 +490,7 @@
         },
         "167yfdiqm6gzg": {
             "source": "Break a row after a statement, a new row numbered for it.",
-            "locations": ["src/code-editor/code-editor.browser.scenario.tsx"],
+            "locations": ["src/code-editor/code-editor.scenario.tsx"],
             "translation": "Een regel na een opdracht afbreken, met een nieuw regelnummer."
         },
         "168bvnnop3trh": {
@@ -512,7 +512,7 @@
         },
         "16hacxal631ba": {
             "source": "Drag the rail to widen the sidebar, drag it past its narrowest to collapse it, and click it open.",
-            "locations": ["src/sidebar/sidebar.browser.scenario.tsx"],
+            "locations": ["src/sidebar/sidebar.scenario.tsx"],
             "translation": "De rail slepen om de zijbalk breder te maken, voorbij de smalste stand om hem in te klappen, en hem openen met een klik."
         },
         "16kgvfevgtejf": {
@@ -601,7 +601,7 @@
         },
         "181bvnhvk07j9": {
             "source": "Sweep lines into a block selection from the margin, then select a table row from its grip.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Regels als blokken selecteren vanuit de marge, en dan een tabelrij via de greep."
         },
         "181exc5k142q5": {
@@ -721,7 +721,7 @@
         },
         "1a9hudvygtyfe": {
             "source": "Ask, read the answer grow below the question, go up while it is written, and come back.",
-            "locations": ["src/message-scroller/message-scroller.browser.scenario.tsx"],
+            "locations": ["src/message-scroller/message-scroller.scenario.tsx"],
             "translation": "Vragen, het antwoord onder de vraag zien groeien, omhoog gaan terwijl het geschreven wordt en terugkomen."
         },
         "1aaut6djsavc4": {
@@ -818,7 +818,7 @@
         },
         "1bqmhv1doxsxe": {
             "source": "Page a work week to the next, its weekend left out of the title and the columns.",
-            "locations": ["src/event-calendar/event-calendar.browser.scenario.tsx"],
+            "locations": ["src/event-calendar/event-calendar.scenario.tsx"],
             "translation": "Een werkweek naar de volgende bladeren, het weekend weggelaten uit titel en kolommen."
         },
         "1brlvskolz2j8": {
@@ -1025,7 +1025,7 @@
         },
         "1dsufkc6l4yyy": {
             "source": "Long-press a card until it lifts, drag it into another column and drop it there.",
-            "locations": ["src/board/board.browser.scenario.tsx"],
+            "locations": ["src/board/board.scenario.tsx"],
             "translation": "Een kaart lang indrukken tot hij omhoog komt, naar een andere kolom slepen en daar neerzetten."
         },
         "1dud2ocb7ptm7": {
@@ -1066,7 +1066,7 @@
         },
         "1eex6sqqqb2me": {
             "source": "Duplicate a todo and turn another into a heading from the handle beside them.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Een to-do dupliceren en een andere omzetten naar een kop via de greep ernaast."
         },
         "1eh77j0y75ycs": {
@@ -1170,7 +1170,7 @@
         },
         "1fkid8hxxtfdg": {
             "source": "The sky over Zurich just after sunset, warm in the west.",
-            "locations": ["src/canvas/canvas.browser.scenario.tsx"],
+            "locations": ["src/canvas/canvas.scenario.tsx"],
             "translation": "De hemel boven Zürich net na zonsondergang, warm in het westen."
         },
         "1foba577lfogn": {
@@ -1338,7 +1338,7 @@
         },
         "1gxgscbrfybb": {
             "source": "Pass the caret between a page's title and body by Enter, Backspace and the arrows.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "De cursor tussen de titel en de tekst van een pagina doorgeven met Enter, Backspace en de pijltjes."
         },
         "1gy9lejwga645": {
@@ -1365,7 +1365,7 @@
         },
         "1hfdhaqs0m04q": {
             "source": "Show a project's head, then open its icon's picker on the icons.",
-            "locations": ["src/object-header/object-header.browser.scenario.tsx"],
+            "locations": ["src/object-header/object-header.scenario.tsx"],
             "translation": "De kop van een project tonen en dan de kiezer van zijn pictogram op de pictogrammen openen."
         },
         "1hg7uq8odxcvc": {
@@ -1501,7 +1501,7 @@
         },
         "1izlupbbu2lqy": {
             "source": "Correct a typed word with a keyboard that composes over it, as phone keyboards do.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Een getypt woord verbeteren met een toetsenbord dat eroverheen samenstelt, zoals telefoontoetsenborden doen."
         },
         "1j3cdi9bjok12": {
@@ -1564,7 +1564,7 @@
         },
         "1jz23gv0vxq4d": {
             "source": "Italicize and link selected words from the bubble over them.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Geselecteerde woorden cursief maken en koppelen vanuit de bel erboven."
         },
         "1k48s53dwfowd": {
@@ -1579,7 +1579,7 @@
         },
         "1k6toqegt76x6": {
             "source": "Swipe an open drawer toward its edge with a finger and see it closed.",
-            "locations": ["src/drawer/drawer.browser.scenario.tsx"],
+            "locations": ["src/drawer/drawer.scenario.tsx"],
             "translation": "Een open lade met een vinger naar de rand vegen en hem dicht zien gaan."
         },
         "1k6zj7qutq3p": {
@@ -1599,7 +1599,7 @@
         },
         "1kevv9f2j9rxt": {
             "source": "Jump to the end of a backlog that mounts only the cards in view, then move its last card across.",
-            "locations": ["src/board/board.browser.scenario.tsx"],
+            "locations": ["src/board/board.scenario.tsx"],
             "translation": "Naar het eind springen van een backlog die alleen de zichtbare kaarten koppelt, en dan de laatste kaart overzetten."
         },
         "1kily8tz61rs0": {
@@ -1706,7 +1706,7 @@
         },
         "1le46y4rslt8q": {
             "source": "Search, drill into a page and back, open an entry's actions and close them, then run an entry.",
-            "locations": ["src/palette/palette.browser.scenario.tsx"],
+            "locations": ["src/palette/palette.scenario.tsx"],
             "translation": "Zoeken, een pagina in en terug gaan, de acties van een item openen en sluiten, en dan een item uitvoeren."
         },
         "1li84t3avx9y6": {
@@ -1770,7 +1770,7 @@
         },
         "1m0f6ytjceqk5": {
             "source": "Turn a line into a quote from the bubble's block select, then open its colors.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Een regel via de blokkeuze van de bel in een citaat veranderen en dan de kleuren openen."
         },
         "1m1lwogmpqiyq": {
@@ -2097,7 +2097,7 @@
         },
         "1q7wgowpq1zex": {
             "source": "Lift the first of a thousand tasks and step it past the sixteen rows the list mounts, the list scrolling along.",
-            "locations": ["src/sortable/sortable.browser.scenario.tsx"],
+            "locations": ["src/sortable/sortable.scenario.tsx"],
             "translation": "De eerste van duizend taken optillen en voorbij de zestien gekoppelde rijen bewegen, de lijst scrolt mee."
         },
         "1q88r6sa0gv5z": {
@@ -2332,7 +2332,7 @@
         },
         "1sxkwblzb7fmh": {
             "source": "Show the next issue a person picks in the same panel.",
-            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "locations": ["src/peek/peek.scenario.tsx"],
             "translation": "Het volgende issue dat iemand kiest in hetzelfde paneel tonen."
         },
         "1sxojnumjno87": {
@@ -2353,7 +2353,7 @@
         },
         "1t0jrs66wytol": {
             "source": "Ten thousand readings drawn as dots on a canvas, as large datasets draw.",
-            "locations": ["src/chart/chart.browser.scenario.tsx"],
+            "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Tienduizend meetwaarden als punten op een canvas, zoals grote datasets getekend worden."
         },
         "1t5ie7s7tv588": {
@@ -2464,7 +2464,7 @@
         },
         "1uw3de91eo4e2": {
             "source": "Mention a person by typing an at sign and the start of their name.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Iemand noemen door een apenstaartje en het begin van de naam te typen."
         },
         "1uwf288kv01ma": {
@@ -2530,7 +2530,7 @@
         },
         "1vgwhwzdyshwd": {
             "source": "Press a row, drag it onto another section's heading, and drop it there.",
-            "locations": ["src/grid-list/grid-list.browser.scenario.tsx"],
+            "locations": ["src/grid-list/grid-list.scenario.tsx"],
             "translation": "Een rij indrukken, naar de kop van een andere sectie slepen en daar neerzetten."
         },
         "1vl8s17744rdd": {
@@ -2545,7 +2545,7 @@
         },
         "1vohclad5f12s": {
             "source": "Check a checkbox with Space and uncheck it by pressing its label.",
-            "locations": ["src/checkbox/checkbox.browser.scenario.tsx"],
+            "locations": [],
             "translation": "Een selectievakje aanvinken met spatie en uitvinken door op het label te drukken."
         },
         "1vqjt2w33d0q2": {
@@ -2593,7 +2593,7 @@
         },
         "1wofujvg8bflg": {
             "source": "Tap the text with a finger and write lines with a phone keyboard that composes each word.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Met een vinger op de tekst tikken en regels schrijven met een telefoontoetsenbord dat elk woord samenstelt."
         },
         "1wp183s4u3sr6": {
@@ -2659,7 +2659,7 @@
         },
         "1xak8sq5khj0a": {
             "source": "Type, break and erase lines in a short document, as a baseline for long texts.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Regels typen, splitsen en wissen in een kort document, als maatstaf voor lange teksten."
         },
         "1xcjicmb9w8uh": {
@@ -2842,7 +2842,7 @@
         },
         "1z9lzzk8e61jd": {
             "source": "Turn a switch off with Space and back on with a press.",
-            "locations": ["src/switch/switch.browser.scenario.tsx"],
+            "locations": ["src/switch/switch.scenario.tsx"],
             "translation": "Een schakelaar uitzetten met spatie en weer aanzetten met een druk."
         },
         "1za13jqifle89": {
@@ -2885,7 +2885,7 @@
         },
         "1znoen7b2tz6c": {
             "source": "Select a tab that drags by pressing it, and go on by the keys.",
-            "locations": ["src/tabs/tabs.browser.scenario.tsx"],
+            "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Een sleepbaar tabblad selecteren door erop te drukken en verder gaan met de toetsen."
         },
         "1zsz6vghc0fvs": {
@@ -3110,7 +3110,7 @@
         },
         "22m8p5d17u4on": {
             "source": "Pass the caret from the function's last row to its check by the arrow keys.",
-            "locations": ["src/code-editor/code-editor.browser.scenario.tsx"],
+            "locations": ["src/code-editor/code-editor.scenario.tsx"],
             "translation": "De cursor met de pijltjestoetsen van de laatste regel van de functie naar de test brengen."
         },
         "22n4jz51jsd66": {
@@ -3153,7 +3153,7 @@
         },
         "22y4nsbbbw9dk": {
             "source": "Run an entry's second action by the command key and Enter.",
-            "locations": ["src/palette/palette.browser.scenario.tsx"],
+            "locations": ["src/palette/palette.scenario.tsx"],
             "translation": "De tweede actie van een item uitvoeren met de Command-toets en Enter."
         },
         "22yrkhh9vu0wt": {
@@ -3362,7 +3362,7 @@
         },
         "25ye7sue0fs07": {
             "source": "Press a card with a pen, drag it into another column with its copy in sight, and drop it there.",
-            "locations": ["src/board/board.browser.scenario.tsx"],
+            "locations": ["src/board/board.scenario.tsx"],
             "translation": "Een kaart indrukken met een pen, met de kopie in zicht naar een andere kolom slepen en daar neerzetten."
         },
         "264w4v4mo1cqn": {
@@ -3412,7 +3412,7 @@
         },
         "26cp87up1qsnf": {
             "source": "Open a hover card once the pointer rests on its link past the delay, and close it after.",
-            "locations": ["src/hover-card/hover-card.browser.scenario.tsx"],
+            "locations": ["src/hover-card/hover-card.scenario.tsx"],
             "translation": "Een hoverkaart openen zodra de aanwijzer na de vertraging op de link rust, en hem daarna sluiten."
         },
         "26d3pvfjs6jfx": {
@@ -3678,7 +3678,7 @@
         },
         "2945zzkjv13gk": {
             "source": "Drag the pricing page onto the Done heading, where it becomes done.",
-            "locations": ["src/object-list/object-list.browser.scenario.tsx"],
+            "locations": ["src/object-list/object-list.scenario.tsx"],
             "translation": "De prijspagina naar de kop Klaar slepen, waar ze klaar wordt."
         },
         "29ahde7mydmcf": {
@@ -3757,12 +3757,12 @@
         },
         "2a6lofmz9kmg1": {
             "source": "Press the first of a thousand tasks, wheel the list a hundred rows on, and drop it there.",
-            "locations": ["src/sortable/sortable.browser.scenario.tsx"],
+            "locations": ["src/sortable/sortable.scenario.tsx"],
             "translation": "De eerste van duizend taken indrukken, de lijst honderd rijen verder scrollen en hem daar neerzetten."
         },
         "2a6pm07shdlye": {
             "source": "Open the workflows' panel, a row for each running workflow.",
-            "locations": ["src/status-bar/status-bar.browser.scenario.tsx"],
+            "locations": ["src/status-bar/status-bar.scenario.tsx"],
             "translation": "Het paneel van de workflows openen, een rij voor elke lopende workflow."
         },
         "2ad47tuqio4hc": {
@@ -3806,7 +3806,7 @@
         },
         "2akemt4mv8h6e": {
             "source": "Hover an app on the rail to read its name in a hint.",
-            "locations": ["src/rail/rail.browser.scenario.tsx"],
+            "locations": ["src/rail/rail.scenario.tsx"],
             "translation": "Beweeg over een app in de balk om de naam in een hint te lezen."
         },
         "2ang82a1l7rxy": {
@@ -3923,7 +3923,7 @@
         },
         "2bh52o9w70tt1": {
             "source": "Resize a part by the keys, and turn the image.",
-            "locations": ["src/cropper/cropper.browser.scenario.tsx"],
+            "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "Een deel van grootte veranderen met de toetsen en de afbeelding draaien."
         },
         "2bj3280mn3y4w": {
@@ -3954,7 +3954,7 @@
         },
         "2brio79z197f2": {
             "source": "Open a conversation at its newest message, load older ones without losing the place, and follow a new message only from the end.",
-            "locations": ["src/feed/feed.browser.scenario.tsx"],
+            "locations": ["src/feed/feed.scenario.tsx"],
             "translation": "Een gesprek openen bij het nieuwste bericht, oudere laden zonder de plek te verliezen, en een nieuw bericht alleen vanaf het eind volgen."
         },
         "2buuvoq9ohfj": {
@@ -4184,7 +4184,7 @@
         },
         "2ei6e2jgev78k": {
             "source": "Press the middle of the area, step by the keys, and type a color.",
-            "locations": ["src/color-picker/color-picker.browser.scenario.tsx"],
+            "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "Het midden van het vlak indrukken, stap voor stap met de toetsen gaan en een kleur typen."
         },
         "2ekp8t3lz9vas": {
@@ -4228,7 +4228,7 @@
         },
         "2f2ufll6kvven": {
             "source": "Continue the todos with Enter, then leave them with Enter on an empty one.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "De taken met Enter voortzetten en ze met Enter op een lege taak verlaten."
         },
         "2f4223vgugthf": {
@@ -4336,7 +4336,7 @@
         },
         "2ge3ox331z6tk": {
             "source": "Run an action by its key, as a browser presses it.",
-            "locations": ["src/action/action-palette.browser.scenario.tsx"],
+            "locations": ["src/action/action-palette.scenario.tsx"],
             "translation": "Een actie via haar toets uitvoeren, zoals een browser die indrukt."
         },
         "2gig2qk6se76k": {
@@ -4772,7 +4772,7 @@
         },
         "2m6f1e9s7vkpq": {
             "source": "Select lines as blocks with Escape and Shift, move them, then remove them.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Selecteer regels als blokken met Escape en Shift, verplaats ze en verwijder ze dan."
         },
         "2m77ay2pdr5h8": {
@@ -5233,7 +5233,7 @@
         },
         "2sfnxiiuj43h2": {
             "source": "Write at the end of a long text and at its start, as fast as in a short one.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Aan het eind en het begin van een lange tekst schrijven, even snel als in een korte."
         },
         "2sfu2ta6j6z6t": {
@@ -5275,7 +5275,7 @@
         },
         "2sqqmer6cpr8": {
             "source": "Drag a todo by its handle above the todo before it, and drop it there.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Sleep een taak aan de greep boven de taak ervoor en zet hem daar neer."
         },
         "2ssgafdb2m4o7": {
@@ -5307,7 +5307,7 @@
         },
         "2t8qup4rsu46n": {
             "source": "Narrow the tasks to one status, then rename a task in place.",
-            "locations": ["src/data-table/data-table.browser.scenario.tsx"],
+            "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "De taken beperken tot één status en dan een taak ter plekke hernoemen."
         },
         "2ta9sb58y3un4": {
@@ -5387,7 +5387,7 @@
         },
         "2ut16mj154dy3": {
             "source": "Write a heading and a bold word into an empty text, by its shortcuts.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Een kop en een vetgedrukt woord met sneltoetsen in een lege tekst schrijven."
         },
         "2uu2odlb5p6nj": {
@@ -5426,7 +5426,7 @@
         },
         "2v4ymbl320sf4": {
             "source": "Reach the bar's buttons by the keys, its other items only telling.",
-            "locations": ["src/status-bar/status-bar.browser.scenario.tsx"],
+            "locations": ["src/status-bar/status-bar.scenario.tsx"],
             "translation": "De knoppen van de balk met de toetsen bereiken, de andere items informeren alleen."
         },
         "2v7hlivj67zk5": {
@@ -5627,7 +5627,7 @@
         },
         "2y5yxd9xynrn9": {
             "source": "The sky over Zurich late in the evening, its stars out.",
-            "locations": ["src/canvas/canvas.browser.scenario.tsx"],
+            "locations": ["src/canvas/canvas.scenario.tsx"],
             "translation": "De hemel boven Zürich laat op de avond, met zijn sterren."
         },
         "2y6hvvikyrl1t": {
@@ -5744,7 +5744,7 @@
         },
         "2zkleqqt1vw2v": {
             "source": "Turn the quote into a paragraph with Backspace at its start, then join it to the todo before.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Het citaat met Backspace aan het begin in een alinea veranderen en die daarna met de taak ervoor samenvoegen."
         },
         "2zn4fh5w854n9": {
@@ -6292,7 +6292,7 @@
         },
         "37ahvuhgqy6a1": {
             "source": "Zoom a plan in with the plus key, pan it with a horizontal wheel, and fit every task again with zero.",
-            "locations": ["src/timeline/timeline.browser.scenario.tsx"],
+            "locations": ["src/timeline/timeline.scenario.tsx"],
             "translation": "Een plan inzoomen met de plustoets, verschuiven met een horizontaal wiel en met nul alle taken weer passend maken."
         },
         "37dhnzpavpkos": {
@@ -6510,7 +6510,7 @@
         },
         "3a51coq5vu513": {
             "source": "Lift the first of a thousand tasks, step it past the rows the list mounts, and cancel with Escape.",
-            "locations": ["src/sortable/sortable.browser.scenario.tsx"],
+            "locations": ["src/sortable/sortable.scenario.tsx"],
             "translation": "De eerste van duizend taken optillen, voorbij de gekoppelde rijen bewegen en annuleren met Escape."
         },
         "3a66k8tr4txnp": {
@@ -6537,7 +6537,7 @@
         },
         "3ak8ekoutuq3x": {
             "source": "Turn a field around, then remove each, which closes the panel.",
-            "locations": ["src/sort/sort.browser.scenario.tsx"],
+            "locations": ["src/sort/sort.scenario.tsx"],
             "translation": "Een veld omdraaien en dan elk verwijderen, wat het paneel sluit."
         },
         "3akpbdixtevq8": {
@@ -6649,12 +6649,12 @@
         },
         "3bnkm3rhi5uxy": {
             "source": "Widen the panel to its limit with Home on its splitter.",
-            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "locations": ["src/peek/peek.scenario.tsx"],
             "translation": "Het paneel met Home op zijn scheiding tot de grens verbreden."
         },
         "3boo3czvdzm3p": {
             "source": "The sky over Zurich at noon, a clean day's blue.",
-            "locations": ["src/canvas/canvas.browser.scenario.tsx"],
+            "locations": ["src/canvas/canvas.scenario.tsx"],
             "translation": "De hemel boven Zürich om twaalf uur, in helder daglichtblauw."
         },
         "3bry4x69ubd8w": {
@@ -6912,7 +6912,7 @@
         },
         "3e5kwlp3c71r5": {
             "source": "Run an action through the palette, as a browser opens it and types.",
-            "locations": ["src/action/action-palette.browser.scenario.tsx"],
+            "locations": ["src/action/action-palette.scenario.tsx"],
             "translation": "Een actie via het palet uitvoeren, zoals een browser het opent en typt."
         },
         "3e8mbx3eutorn": {
@@ -6937,7 +6937,7 @@
         },
         "3eajh4ylmyclg": {
             "source": "Open a formula's TeX by pressing it, edit the TeX, then fold it by leaving.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "De TeX van een formule openen door erop te drukken, de TeX bewerken en dan bij het verlaten inklappen."
         },
         "3eerysz70bdc2": {
@@ -7018,7 +7018,7 @@
         },
         "3ff90mbi2lewo": {
             "source": "Read a document of every kind of block from top to bottom, then select its table's cells.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Een document met elk soort blok van boven naar beneden lezen en dan de cellen van de tabel selecteren."
         },
         "3fl2npfabbhuq": {
@@ -7080,7 +7080,7 @@
         },
         "3gjdl9om8hd9u": {
             "source": "Show no menu where everything fits.",
-            "locations": ["src/overflow/overflow.browser.scenario.tsx"],
+            "locations": ["src/overflow/overflow.scenario.tsx"],
             "translation": "Geen menu tonen waar alles past."
         },
         "3go06bqk5a4s2": {
@@ -7166,7 +7166,7 @@
         },
         "3hyrikis1vinp": {
             "source": "Add a value by its name, then a text by its field, and remove both by the keyboard.",
-            "locations": ["src/filter/filter.browser.scenario.tsx"],
+            "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Een waarde toevoegen via de naam, dan een tekst via het veld, en beide met het toetsenbord verwijderen."
         },
         "3i327ebyp8rql": {
@@ -7386,7 +7386,7 @@
         },
         "3kpa2kl5w6v00": {
             "source": "Move through a month's days with the arrows, and a month on with Page Down.",
-            "locations": ["src/event-calendar/event-calendar.browser.scenario.tsx"],
+            "locations": ["src/event-calendar/event-calendar.scenario.tsx"],
             "translation": "Met de pijltoetsen door de dagen van een maand gaan, en met Page Down een maand verder."
         },
         "3ktjj1czlb4hx": {
@@ -7451,7 +7451,7 @@
         },
         "3llqod6yogya8": {
             "source": "Close the panel with its button, the list filling the frame again.",
-            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "locations": ["src/peek/peek.scenario.tsx"],
             "translation": "Het paneel met zijn knop sluiten, zodat de lijst het kader weer vult."
         },
         "3lmwjv83fq1uw": {
@@ -7472,7 +7472,7 @@
         },
         "3lvy6448x3615": {
             "source": "Zoom a picture below its frame by the keys, as far as it goes.",
-            "locations": ["src/cropper/cropper.browser.scenario.tsx"],
+            "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "Een afbeelding onder het kader zoomen met de toetsen, zo ver als het gaat."
         },
         "3lw15h3dk2abk": {
@@ -7487,7 +7487,7 @@
         },
         "3m1vtaokfs5v6": {
             "source": "Close the panel with Escape from inside it.",
-            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "locations": ["src/peek/peek.scenario.tsx"],
             "translation": "Het paneel van binnenuit met Escape sluiten."
         },
         "3m45jvb8oppen": {
@@ -7802,7 +7802,7 @@
         },
         "3pwwxqcn7k3zq": {
             "source": "Hide what does not fit, and show what is chosen from the menu in its place.",
-            "locations": ["src/overflow/overflow.browser.scenario.tsx"],
+            "locations": ["src/overflow/overflow.scenario.tsx"],
             "translation": "Verbergen wat niet past en wat in het menu gekozen is op die plek tonen."
         },
         "3pz3uvtb6l8kq": {
@@ -8286,7 +8286,7 @@
         },
         "49nkgrra7d0m": {
             "source": "Narrow the emoji to a search's matches, and show the note once nothing matches.",
-            "locations": ["src/emoji-picker/emoji-picker.browser.scenario.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
             "translation": "De emoji beperken tot de resultaten van een zoekopdracht en de melding tonen zodra niets past."
         },
         "4dbndu178pyc": {
@@ -8375,7 +8375,7 @@
         },
         "5n7coblh5m43": {
             "source": "Send the lowest priorities to the menu in a narrow window, and list them there.",
-            "locations": ["src/status-bar/status-bar.browser.scenario.tsx"],
+            "locations": ["src/status-bar/status-bar.scenario.tsx"],
             "translation": "In een smal venster de laagste prioriteiten naar het menu sturen en ze daar opsommen."
         },
         "5nkhdpizneu": {
@@ -8675,7 +8675,7 @@
         },
         "9vw4yxzbh7b0": {
             "source": "Remove a member in an open dialog, then undo it from the toast above the dialog.",
-            "locations": ["src/toast/toast.browser.scenario.tsx"],
+            "locations": ["src/toast/toast.scenario.tsx"],
             "translation": "Een lid verwijderen in een open dialoog en het ongedaan maken via de melding boven de dialoog."
         },
         "9xngxifrnxtp": {
@@ -8730,7 +8730,7 @@
         },
         "ardvy9o3xx8j": {
             "source": "Drag a splitter to the left to widen the panel at the right.",
-            "locations": ["src/resizable/resizable.browser.scenario.tsx"],
+            "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Een splitser naar links slepen om het paneel rechts breder te maken."
         },
         "arnwyhb0bpme": {
@@ -8785,7 +8785,7 @@
         },
         "bijamm49tufh": {
             "source": "Press a card, drag it into another column with its copy in sight, and drop it there.",
-            "locations": ["src/board/board.browser.scenario.tsx"],
+            "locations": ["src/board/board.scenario.tsx"],
             "translation": "Een kaart indrukken, met de kopie in zicht naar een andere kolom slepen en daar neerzetten."
         },
         "bszqp4sl9eoa": {
@@ -9007,7 +9007,7 @@
         },
         "e65lexyhuq4l": {
             "source": "Drag a splitter from a few pixels beside its line.",
-            "locations": ["src/resizable/resizable.browser.scenario.tsx"],
+            "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Een splitser slepen vanaf een paar pixels naast de lijn."
         },
         "eaxz1h2d0qys": {
@@ -9175,7 +9175,7 @@
         },
         "g5w0h5gzf0ss": {
             "source": "Show others' cursors and comments, the comment under the caret stronger, and add a comment.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "De cursors en opmerkingen van anderen tonen, de opmerking onder de cursor sterker, en een opmerking toevoegen."
         },
         "g7dr2l0y21ii": {
@@ -9216,12 +9216,12 @@
         },
         "gih3xsy90qwh": {
             "source": "Change a project's color to blue, find and pick a star, then open the picker on the emoji.",
-            "locations": ["src/glyph-picker/glyph-picker.browser.scenario.tsx"],
+            "locations": ["src/glyph-picker/glyph-picker.scenario.tsx"],
             "translation": "De kleur van een project naar blauw zetten, een ster zoeken en kiezen, dan de kiezer openen op de emoji."
         },
         "gkklv42mvr8p": {
             "source": "Accept, then reject suggestions from the bar under the caret and by the keys.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Suggesties accepteren en daarna weigeren via de balk onder de cursor en met de toetsen."
         },
         "glaxrjzjlha1": {
@@ -9284,7 +9284,7 @@
         },
         "hcvb8ar89yiw": {
             "source": "Open a dialog from its trigger, dismiss it with Escape and focus the trigger again.",
-            "locations": ["src/dialog/dialog.browser.scenario.tsx"],
+            "locations": ["src/dialog/dialog.scenario.tsx"],
             "translation": "Een dialoog openen via de knop, sluiten met Escape en de knop weer focussen."
         },
         "hdgtbkd68qg": {
@@ -9352,7 +9352,7 @@
         },
         "ipi1bwleaiik": {
             "source": "Move a splitter with Home and End to its panel's limits in pixels.",
-            "locations": ["src/resizable/resizable.browser.scenario.tsx"],
+            "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Een splitser met Home en End naar de grenzen van het paneel in pixels verplaatsen."
         },
         "ix4gmq0j5tf6": {
@@ -9391,7 +9391,7 @@
         },
         "jemw7u3fardb": {
             "source": "Show what each empty line asks for: the text's placeholder, then a heading's name.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Toon wat elke lege regel vraagt: de tijdelijke tekst, dan de naam van een kop."
         },
         "jrsuz9vvulap": {
@@ -9472,7 +9472,7 @@
         },
         "ks3svijx2lzr": {
             "source": "Show a toast, swipe it toward its edge with a finger and see it dismissed.",
-            "locations": ["src/toast/toast.browser.scenario.tsx"],
+            "locations": ["src/toast/toast.scenario.tsx"],
             "translation": "Een melding tonen, met een vinger naar de rand vegen en hem zien verdwijnen."
         },
         "kw80l0yyi94c": {
@@ -10447,7 +10447,7 @@
         },
         "wx2tgt1oa2xl": {
             "source": "Compose words with an input method, then write a heading and a list by their shortcuts.",
-            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Woorden samenstellen met een invoermethode en dan een kop en een lijst schrijven met hun sneltoetsen."
         },
         "x09dtd2jjxd4": {
@@ -10555,7 +10555,7 @@
         },
         "y7im51gpa82": {
             "source": "Press a toggle on with Space and off again with Enter.",
-            "locations": ["src/toggle/toggle.browser.scenario.tsx"],
+            "locations": ["src/toggle/toggle.scenario.tsx"],
             "translation": "Een schakelknop aanzetten met spatie en weer uitzetten met Enter."
         },
         "ycaer1nw60od": {

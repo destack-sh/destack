@@ -1,6 +1,6 @@
+import * as style from "@destack/style";
 import { t } from "@destack/locale";
 import { ActionMenu } from "../action/index.ts";
-import * as style from "@destack/style";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For, omit } from "@destack/view";
 import { present } from "@destack/schema";
@@ -28,6 +28,7 @@ import {
     BoardMove,
     type BoardProperties,
 } from "./board.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** The height a long column's card takes, with its gap, in pixels. */
 const CARD_HEIGHT = 44;
@@ -322,4 +323,87 @@ export const boardLongBacklog = defineScenario({
     name: "longBacklog",
     description: t`A backlog of five hundred cards that mounts only the cards in view.`,
     render: () => <LongBoard />,
+});
+
+/** The card the scenarios drag. */
+const card = { text: "Write the launch post" };
+
+/** The second column, Doing. */
+const doing = { css: "[data-slot=board-column]", nth: 1 };
+
+/** Drag a card into another column with a mouse. */
+export const boardDragAcrossColumns = defineScenario({
+    of: Board,
+    interaction: viewInteraction,
+    name: "dragAcrossColumns",
+    description: t`Press a card, drag it into another column with its copy in sight, and drop it there.`,
+    from: boardLaunch,
+    parameters: {},
+    when: [
+        { pointerMove: card },
+        { pointerDown: {} },
+        {
+            pointerMove: doing,
+        },
+        {
+            pointerUp: {},
+        },
+    ],
+});
+
+/** Drag a card into another column with a pen. */
+export const boardDragAcrossColumnsByPen = defineScenario({
+    of: Board,
+    interaction: viewInteraction,
+    name: "dragAcrossColumnsByPen",
+    description: t`Press a card with a pen, drag it into another column with its copy in sight, and drop it there.`,
+    from: boardLaunch,
+    globals: { pointer: "pen" },
+    parameters: {},
+    when: [
+        { pointerMove: card },
+        { pointerDown: {} },
+        {
+            pointerMove: doing,
+        },
+        {
+            pointerUp: {},
+        },
+    ],
+});
+
+/** Drag a card into another column with a finger, after a long press on it. */
+export const boardLongPressAndDragAcrossColumns = defineScenario({
+    of: Board,
+    interaction: viewInteraction,
+    name: "longPressAndDragAcrossColumns",
+    description: t`Long-press a card until it lifts, drag it into another column and drop it there.`,
+    from: boardLaunch,
+    globals: { pointer: "touch" },
+    parameters: {},
+    when: [
+        { pointerMove: card },
+        { pointerDown: {} },
+        { wait: 500 },
+        { pointerMove: doing },
+        {
+            pointerUp: {},
+        },
+    ],
+});
+
+/** Jump to the end of a long column by keys, past the cards in view, and move its last card. */
+export const boardWalkLongColumn = defineScenario({
+    of: Board,
+    interaction: viewInteraction,
+    name: "walkLongColumn",
+    description: t`Jump to the end of a backlog that mounts only the cards in view, then move its last card across.`,
+    from: boardLongBacklog,
+    parameters: {},
+    when: [
+        { focus: { role: "option", name: "Ticket 1" } },
+        { press: "End" },
+        { wait: 50 },
+        { press: "Alt+Shift+ArrowRight" },
+    ],
 });

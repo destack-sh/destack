@@ -11,6 +11,7 @@ import {
     EmojiPickerSkinTone,
     EmojiPickerSkinToneSelector,
 } from "./emoji-picker.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** A reaction picked from every emoji by category. */
 export const emojiPickerReaction = defineScenario({
@@ -90,4 +91,32 @@ export const emojiPickerEmpty = defineScenario({
             <EmojiPickerContent />
         </EmojiPicker>
     ),
+});
+
+/** The emoji the picker lists. */
+const emoji = { css: "[data-slot=emoji-picker-emoji]" };
+
+/** Narrow the emoji to a search, and show the note once nothing matches. */
+export const emojiPickerSearch = defineScenario({
+    of: EmojiPicker,
+    interaction: viewInteraction,
+    name: "search",
+    description: t`Narrow the emoji to a search's matches, and show the note once nothing matches.`,
+    from: emojiPickerReaction,
+    parameters: {},
+    when: [
+        {
+            fill: { label: "Search emoji" },
+            value: "rocket",
+            then: [{ texts: emoji, is: ["🧑‍🚀", "👨‍🚀", "👩‍🚀", "🚀"] }],
+        },
+        {
+            fill: { label: "Search emoji" },
+            value: "zzzz",
+            then: [
+                { count: emoji, is: 0 },
+                { visible: { css: "[data-slot=emoji-picker-empty]" }, is: true },
+            ],
+        },
+    ],
 });

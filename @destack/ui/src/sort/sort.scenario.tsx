@@ -1,11 +1,12 @@
+import * as style from "@destack/style";
 import { type Message, t } from "@destack/locale";
 import { ActionInput, type ActionValue } from "@destack/object";
 import type { OrderBy } from "@destack/db";
 import { defineScenario } from "@destack/scenario";
-import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";
 import { Sort, SortAdd, SortClear, SortList } from "./sort.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** The styles of the examples. */
 const styles = style.create({
@@ -60,3 +61,34 @@ export const sortRow = defineScenario({
 function sortOf(name: string, label: Message, value: ActionValue): ActionInput {
     return new ActionInput({ name, label, presence: "optional", value });
 }
+
+/** The fields of an order. */
+const items = { css: "[data-slot=sort-item]" };
+
+/** Turn a field around, then remove each, which closes the panel. */
+export const sortReverseAndRemove = defineScenario({
+    of: Sort,
+    interaction: viewInteraction,
+    name: "reverseAndRemove",
+    description: t`Turn a field around, then remove each, which closes the panel.`,
+    from: sortTasks,
+    parameters: {},
+    when: [
+        { click: { role: "button", name: "2 sorts" }, then: [{ count: items, is: 2 }] },
+        {
+            click: { role: "button", name: "Newest first" },
+            then: [{ focused: {}, is: "Oldest first" }],
+        },
+        {
+            click: { css: "[data-slot=sort-item][aria-label=Due] [data-slot=sort-remove]" },
+            then: [{ focused: {}, is: "Remove sort" }],
+        },
+        {
+            press: "Enter",
+            then: [
+                { focused: {}, is: "Sort" },
+                { count: items, is: 0 },
+            ],
+        },
+    ],
+});

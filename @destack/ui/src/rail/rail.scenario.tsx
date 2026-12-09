@@ -18,6 +18,7 @@ import {
     SidebarProvider,
 } from "../sidebar/index.ts";
 import { Rail, RailContent, RailFooter, RailHeader, RailItem } from "./rail.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** A space's apps down a rail, its tasks shown. */
 export const railApps = defineScenario({
@@ -117,4 +118,18 @@ export const railBesideSidebar = defineScenario({
             <SidebarInset />
         </SidebarProvider>
     ),
+});
+
+/** Hover an app on the rail to read its name in a hint. */
+export const railHintName = defineScenario({
+    of: Rail,
+    interaction: viewInteraction,
+    name: "hintName",
+    description: t`Hover an app on the rail to read its name in a hint.`,
+    from: railBesideSidebar,
+    parameters: {},
+    when: [
+        { pointerMove: { role: "button", name: "Pages" } },
+        { wait: 1000, then: [{ count: { role: "tooltip", name: "Pages" }, is: 1 }] },
+    ],
 });

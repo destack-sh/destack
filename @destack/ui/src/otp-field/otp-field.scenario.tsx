@@ -136,3 +136,20 @@ export const otpFieldFillSlots = defineScenario({
         },
     ],
 });
+
+/** Type a code after a click between the slots. */
+export const otpFieldClickBetween = defineScenario({
+    of: OtpField,
+    interaction: viewInteraction,
+    name: "clickBetween",
+    description: t`Take the typed digits from the first slot after a click between the slots.`,
+    from: otpFieldSignInCode,
+    parameters: {},
+    when: [
+        { click: { css: "[data-slot=otp-field-separator]" } },
+        { press: "1" },
+        {
+            press: "2",
+        },
+    ],
+});

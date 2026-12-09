@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import textB from "@destack/icon/phosphor/text-b";
 import textItalic from "@destack/icon/phosphor/text-italic";
 import textUnderline from "@destack/icon/phosphor/text-underline";
@@ -7,6 +6,7 @@ import listNumbers from "@destack/icon/phosphor/list-numbers";
 import link from "@destack/icon/phosphor/link";
 import image from "@destack/icon/phosphor/image";
 import code from "@destack/icon/phosphor/code";
+import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { For, type JSX } from "@destack/view";
 import {
@@ -37,6 +37,7 @@ import {
     OverflowMenuContent,
     OverflowMenuTrigger,
 } from "./index.ts";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** The views of a project. */
 const VIEWS = ["Overview", "Roadmap", "Issues", "Releases", "Members", "Billing", "Settings"];
@@ -226,3 +227,47 @@ function Labels(properties: PropertiesOf<typeof Overflow>): JSX.Element {
         </Overflow>
     );
 }
+
+/** The button that opens the menu of what does not fit. */
+const more = { css: "[data-slot=overflow-menu-trigger]" };
+
+/** Hide what does not fit, and show what is chosen from the menu in its place. */
+export const overflowChooseHidden = defineScenario({
+    of: Overflow,
+    interaction: viewInteraction,
+    name: "chooseHidden",
+    description: t`Hide what does not fit, and show what is chosen from the menu in its place.`,
+    from: overflowNarrow,
+    parameters: {},
+    when: [
+        {
+            focus: { role: "tab", name: "Overview" },
+        },
+        {
+            click: more,
+        },
+        { click: { role: "menuitem", name: "Billing" } },
+        {
+            wait: 200,
+        },
+    ],
+});
+
+/** Show no menu where everything fits. */
+export const overflowShowAll = defineScenario({
+    of: Overflow,
+    interaction: viewInteraction,
+    name: "showAll",
+    description: t`Show no menu where everything fits.`,
+    from: overflowTabs,
+    parameters: {},
+    when: [
+        {
+            focus: { role: "tab", name: "Overview" },
+            then: [
+                { count: { css: "[role=tab]:not([hidden])" }, is: 7 },
+                { visible: more, is: false },
+            ],
+        },
+    ],
+});

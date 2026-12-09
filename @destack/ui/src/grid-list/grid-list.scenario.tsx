@@ -519,3 +519,21 @@ export const gridListMoveAndPick = defineScenario({
         },
     ],
 });
+
+/** Drag a row into another section with a mouse. */
+export const gridListDragBetweenSections = defineScenario({
+    of: GridList,
+    interaction: viewInteraction,
+    name: "dragBetweenSections",
+    description: t`Press a row, drag it onto another section's heading, and drop it there.`,
+    from: gridListReading,
+    parameters: {},
+    when: [
+        { pointerMove: { text: "A Pattern Language" } },
+        { pointerDown: {} },
+        { pointerMove: { text: "Done" } },
+        {
+            pointerUp: {},
+        },
+    ],
+});

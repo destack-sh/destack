@@ -27,6 +27,7 @@ import {
     GlyphPickerTrigger,
     GlyphPickerUpload,
 } from "./glyph-picker.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** A project's rocket in orange, its picker open. */
 export const glyphPickerProject = defineScenario({
@@ -149,3 +150,36 @@ function Emojis(): JSX.Element {
         </GlyphPickerEmojis>
     );
 }
+
+/** The tile that opens the picker. */
+const trigger = { role: "button", name: "Change icon" };
+
+/** Change a project's color, then its icon, which closes the picker, then open the emoji. */
+export const glyphPickerPick = defineScenario({
+    of: GlyphPicker,
+    interaction: viewInteraction,
+    name: "pick",
+    description: t`Change a project's color to blue, find and pick a star, then open the picker on the emoji.`,
+    from: glyphPickerProject,
+    parameters: {},
+    when: [
+        { click: { role: "button", name: "Color" } },
+        {
+            click: { role: "option", name: "blue" },
+        },
+        { press: "Escape" },
+        {
+            fill: { role: "combobox", name: "Search icons" },
+            value: "star",
+        },
+        {
+            click: { role: "gridcell", name: "star" },
+        },
+        {
+            click: trigger,
+        },
+        {
+            click: { role: "tab", name: "Emoji" },
+        },
+    ],
+});

@@ -1,5 +1,5 @@
-import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { t } from "@destack/locale";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { defineScenario } from "@destack/scenario";
@@ -7,6 +7,7 @@ import { createSignal, useEnvironment } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Stack } from "../stack/index.ts";
 import { Feed } from "./feed.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** The entries a page has. */
 const PAGE = 30;
@@ -148,4 +149,37 @@ export const feedConversation = defineScenario({
             </Stack>
         );
     },
+});
+
+/** The conversation. */
+const feed = { css: "[data-slot=feed]" };
+
+/** Read a conversation from its end, load older messages above and follow a new one. */
+export const feedReadConversation = defineScenario({
+    of: Feed,
+    interaction: viewInteraction,
+    name: "readConversation",
+    description: t`Open a conversation at its newest message, load older ones without losing the place, and follow a new message only from the end.`,
+    from: feedConversation,
+    parameters: {},
+    when: [
+        { wait: 50 },
+        { pointerMove: feed },
+        {
+            wheel: { deltaY: -3000 },
+        },
+        {
+            wait: 700,
+        },
+        {
+            click: { role: "button", name: "Send a message" },
+        },
+        { pointerMove: feed },
+        {
+            wheel: { deltaY: 9000 },
+        },
+        {
+            click: { role: "button", name: "Send a message" },
+        },
+    ],
 });

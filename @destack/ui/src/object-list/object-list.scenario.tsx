@@ -1,3 +1,4 @@
+import * as style from "@destack/style";
 import { argument, plural, t } from "@destack/locale";
 import {
     creating,
@@ -10,7 +11,6 @@ import {
 } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
-import * as style from "@destack/style";
 import { Scope } from "@destack/sync";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { createSignal, handleOnPage, type JSX, omit, useActions } from "@destack/view";
@@ -342,6 +342,24 @@ export const objectListRename = defineScenario({
                     is: 1,
                 },
             ],
+        },
+    ],
+});
+
+/** Drag an idea onto the done heading, where it becomes done. */
+export const objectListDragToGroup = defineScenario({
+    of: ObjectList,
+    interaction: viewInteraction,
+    name: "dragToGroup",
+    description: t`Drag the pricing page onto the Done heading, where it becomes done.`,
+    from: objectListNotes,
+    parameters: {},
+    when: [
+        { pointerMove: { text: "Pricing page" } },
+        { pointerDown: {} },
+        { pointerMove: { role: "columnheader", name: "Done" } },
+        {
+            pointerUp: {},
         },
     ],
 });

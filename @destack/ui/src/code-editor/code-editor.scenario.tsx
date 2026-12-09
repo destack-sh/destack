@@ -1,10 +1,10 @@
 import typescript from "@destack/code/grammar/typescript";
 import { t } from "@destack/locale";
-import { PLAIN_TEXT } from "@destack/object";
+import { PLAIN_TEXT, LocalTextBuffer } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import { LocalTextBuffer } from "@destack/object";
 import { TextEditorGroup } from "../text-editor/index.ts";
 import { CodeEditor, CodeEditorContent } from "./code-editor.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** A function that counts a note's words. */
 const WORDS = `/** Count the words of a note. */
@@ -58,4 +58,37 @@ export const codeEditorCells = defineScenario({
             </CodeEditor>
         </TextEditorGroup>
     ),
+});
+
+/** Break a row after a statement. */
+export const codeEditorBreak = defineScenario({
+    of: CodeEditor,
+    interaction: viewInteraction,
+    name: "break",
+    description: t`Break a row after a statement, a new row numbered for it.`,
+    from: codeEditorFunction,
+    parameters: {},
+    when: [
+        { click: { text: "const" } },
+        { press: "End" },
+        { press: "Enter" },
+        {
+            press: "x",
+        },
+    ],
+});
+
+/** Move the caret from the function's last row to its test with the arrow keys. */
+export const codeEditorPassCaret = defineScenario({
+    of: CodeEditor,
+    interaction: viewInteraction,
+    name: "passCaret",
+    description: t`Pass the caret from the function's last row to its check by the arrow keys.`,
+    from: codeEditorCells,
+    parameters: {},
+    when: [
+        { click: { text: "const" } },
+        ...Array.from({ length: 5 }, () => ({ press: "ArrowDown" })),
+        { press: "/", then: [{ focused: {}, is: "Check" }] },
+    ],
 });

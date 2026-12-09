@@ -1,7 +1,7 @@
+import * as style from "@destack/style";
 import { t } from "@destack/locale";
 import { HUES } from "@destack/style";
 import { defineScenario } from "@destack/scenario";
-import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -15,6 +15,7 @@ import {
     ColorSlider,
     ColorSwatch,
 } from "./color-picker.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** The styles of the examples. */
 const styles = style.create({
@@ -155,4 +156,23 @@ export const colorSwatchDefault = defineScenario({
     description: t`A label's color, over squares where it is see-through.`,
     render: (properties) => <ColorSwatch {...properties} />,
     when: [{ set: { color: "rgb(0 144 255 / 60%)" } }],
+});
+
+/** The text of the color. */
+const field = { css: "[data-slot=color-field]" };
+
+/** Press the middle of the area, step by the keys, and type a color. */
+export const colorPickerPick = defineScenario({
+    of: ColorPicker,
+    interaction: viewInteraction,
+    name: "pick",
+    description: t`Press the middle of the area, step by the keys, and type a color.`,
+    from: colorPickerAccent,
+    parameters: {},
+    when: [
+        { click: { css: "[data-slot=color-area-paint]" } },
+        { press: "ArrowRight" },
+        { fill: field, value: "30a46c" },
+        { press: "Enter" },
+    ],
 });

@@ -1,4 +1,6 @@
 import typescript from "@destack/code/grammar/typescript";
+import * as style from "@destack/style";
+import fileTextIcon from "@destack/icon/phosphor/file-text";
 import { t } from "@destack/locale";
 import {
     RICH_TEXT,
@@ -17,10 +19,8 @@ import type { Hue } from "@destack/style";
 import { Mention } from "@destack/object/markdown";
 import { Subject } from "@destack/sync";
 import { defineScenario } from "@destack/scenario";
-import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { space, weight } from "@destack/theme/tokens.stylex";
-import fileTextIcon from "@destack/icon/phosphor/file-text";
 import { createEffect, createSignal, For, handle, type JSX, untrack } from "@destack/view";
 import { ActionMenu } from "../action/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -41,6 +41,7 @@ import {
     TextEditorSuggestions,
 } from "./range.tsx";
 import { TextEditor, TextEditorContent } from "./text-editor.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** The languages code blocks are written in. */
 const GRAMMARS = { ts: typescript };
@@ -525,4 +526,521 @@ export const textEditorEmpty = defineScenario({
             <ActionMenu />
         </TextEditor>
     ),
+});
+
+/** A page's title. */
+const title = { role: "textbox", name: "Title" };
+
+/** The empty text. */
+const notes = { role: "textbox", name: "Notes" };
+
+/** Continue the todos with Enter, then leave them with Enter on an empty one. */
+export const textEditorContinueTodos = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "continueTodos",
+    description: t`Continue the todos with Enter, then leave them with Enter on an empty one.`,
+    from: textEditorPlan,
+    parameters: {},
+    when: [
+        { click: { text: "Book the venue" } },
+        { press: "End" },
+        { press: "Enter" },
+        ..."Cater".split("").map((key) => ({ press: key })),
+        {
+            press: "Enter",
+        },
+        {
+            press: "Enter",
+        },
+    ],
+});
+
+/** Write a heading and a bold word into an empty text with Markdown shortcuts. */
+export const textEditorWriteByShortcuts = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "writeByShortcuts",
+    description: t`Write a heading and a bold word into an empty text, by its shortcuts.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."# Notes".split("").map((key) => ({ press: key })),
+        { press: "Enter" },
+        ..."Go now".split("").map((key) => ({ press: key })),
+        { press: "Shift+ArrowLeft" },
+        { press: "Shift+ArrowLeft" },
+        { press: "Shift+ArrowLeft" },
+        { press: "ControlOrMeta+b" },
+        { press: "Backspace" },
+    ],
+});
+
+/** Turn the quote into a paragraph with Backspace at its start, then join it to the todo before. */
+export const textEditorJoinLines = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "joinLines",
+    description: t`Turn the quote into a paragraph with Backspace at its start, then join it to the todo before.`,
+    from: textEditorPlan,
+    parameters: {},
+    when: [
+        {
+            click: { text: "Small and early beats big and late." },
+        },
+        { press: "Home" },
+        { press: "Backspace" },
+        {
+            press: "Backspace",
+        },
+    ],
+});
+
+/** Turn a line into a heading from the slash menu by a keyword. */
+export const textEditorTurnFromMenu = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "turnFromMenu",
+    description: t`Turn a line into a heading from the slash menu, searching it by its keyword.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        { press: "/" },
+        { press: "h" },
+        { press: "2" },
+        { press: "Enter" },
+        ..."Goals".split("").map((key) => ({ press: key })),
+        { press: "Escape" },
+    ],
+});
+
+/** Italicize and link selected words from the bubble over them. */
+export const textEditorFormatFromBubble = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "formatFromBubble",
+    description: t`Italicize and link selected words from the bubble over them.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."Read the plan".split("").map((key) => ({ press: key })),
+        ...[0, 1, 2, 3].map(() => ({ press: "Shift+ArrowLeft" })),
+        {
+            click: { role: "button", name: "Italic" },
+        },
+        { press: "ControlOrMeta+k" },
+        ..."https://destack.sh".split("").map((key) => ({ press: key })),
+        { press: "Enter" },
+    ],
+});
+
+/** Turn a line into a quote from the bubble's block select, then open its colors. */
+export const textEditorTurnFromBubble = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "turnFromBubble",
+    description: t`Turn a line into a quote from the bubble's block select, then open its colors.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."Ship it".split("").map((key) => ({ press: key })),
+        ..."Ship it".split("").map(() => ({ press: "Shift+ArrowLeft" })),
+        {
+            click: { role: "button", name: "Turn into: Text" },
+        },
+        ..."quo".split("").map((key) => ({ press: key })),
+        {
+            click: { role: "menuitemradio", name: "Quote" },
+        },
+        {
+            click: { role: "button", name: "Color" },
+        },
+    ],
+});
+
+/** Duplicate a todo and turn another into a heading from the handle beside them. */
+export const textEditorActFromHandle = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "actFromHandle",
+    description: t`Duplicate a todo and turn another into a heading from the handle beside them.`,
+    from: textEditorPlan,
+    parameters: {},
+    when: [
+        { pointerMove: { text: "Book the venue" } },
+        { click: { role: "button", name: "Open block menu" } },
+        {
+            click: { role: "menuitem", name: "Duplicate" },
+            then: [{ count: { text: "Book the venue" }, is: 2 }],
+        },
+        { pointerMove: { text: "Pick a date" } },
+        { click: { role: "button", name: "Open block menu" } },
+        { click: { role: "menuitem", name: "Turn into" } },
+        {
+            click: { role: "menuitem", name: "Heading 2" },
+            then: [{ count: { role: "heading", name: "Pick a date" }, is: 1 }],
+        },
+    ],
+});
+
+/** Sweep lines into a block selection from the margin, then select a table row from its grip. */
+export const textEditorSelectFromMargin = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "selectFromMargin",
+    description: t`Sweep lines into a block selection from the margin, then select a table row from its grip.`,
+    from: textEditorDocument,
+    parameters: {},
+    when: [
+        { pointerMove: { role: "heading", name: "Steps" }, position: { x: -40, y: 4 } },
+        { pointerDown: {} },
+        { pointerMove: { text: "Write the email" }, position: { x: -40, y: 4 } },
+        {
+            pointerUp: {},
+        },
+        { wheel: { deltaY: 400 } },
+        { pointerMove: { text: "4,000" } },
+        {
+            click: { role: "button", name: "Open row menu" },
+        },
+    ],
+});
+
+/** Drag a todo by its handle above the todo before it, and drop it there. */
+export const textEditorDragLine = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "dragLine",
+    description: t`Drag a todo by its handle above the todo before it, and drop it there.`,
+    from: textEditorPlan,
+    parameters: {},
+    when: [
+        { pointerMove: { text: "Book the venue" } },
+        { pointerMove: { role: "button", name: "Open block menu" } },
+        { pointerDown: {} },
+        { pointerMove: { text: "Pick a date" }, position: { x: 10, y: 2 } },
+        {
+            pointerMove: { text: "Pick a date" },
+            position: { x: 12, y: 3 },
+        },
+        {
+            pointerUp: {},
+        },
+    ],
+});
+
+/** Mention a person by typing an at sign and the start of their name. */
+export const textEditorMention = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "mention",
+    description: t`Mention a person by typing an at sign and the start of their name.`,
+    from: textEditorPlan,
+    parameters: {},
+    when: [
+        { click: { text: "Book the venue" } },
+        { press: "End" },
+        ..." with @gr".split("").map((key) => ({ press: key })),
+        {
+            press: "a",
+        },
+        {
+            press: "Enter",
+        },
+        ..."soo".split("").map((key) => ({ press: key })),
+        {
+            press: "n",
+        },
+    ],
+});
+
+/** Show each empty line's placeholder: the text's, then a heading's title. */
+export const textEditorPlaceholders = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "placeholders",
+    description: t`Show what each empty line asks for: the text's placeholder, then a heading's name.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        {
+            click: { role: "textbox", name: "Notes" },
+        },
+        { press: "#" },
+        {
+            press: " ",
+        },
+        ..."Notes".split("").map((key) => ({ press: key })),
+        {
+            press: "Enter",
+        },
+    ],
+});
+
+/** Select lines as blocks with Escape and Shift, move them, then remove them. */
+export const textEditorSelectBlocks = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "selectBlocks",
+    description: t`Select lines as blocks with Escape and Shift, move them, then remove them.`,
+    from: textEditorPlan,
+    parameters: {},
+    when: [
+        { click: { text: "Pick a date" } },
+        {
+            press: "Escape",
+        },
+        {
+            press: "Shift+ArrowDown",
+        },
+        {
+            press: "a",
+        },
+        {
+            press: "ControlOrMeta+Shift+ArrowUp",
+        },
+        {
+            press: "Backspace",
+        },
+    ],
+});
+
+/** Read a document with every block kind, then select table cells. */
+export const textEditorReadDocument = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "readDocument",
+    description: t`Read a document of every kind of block from top to bottom, then select its table's cells.`,
+    from: textEditorDocument,
+    parameters: {},
+    when: [
+        {
+            pointerMove: { role: "heading", name: "Launch plan" },
+        },
+        { wheel: { deltaY: 700 } },
+        { wheel: { deltaY: 700 } },
+        { click: { text: "Venue" } },
+        { press: "Shift+ArrowDown" },
+        {
+            press: "Shift+ArrowRight",
+        },
+    ],
+});
+
+/** Compose words with an input method, then write a heading and a list by their shortcuts. */
+export const textEditorCompose = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "compose",
+    description: t`Compose words with an input method, then write a heading and a list by their shortcuts.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        { compose: ["k", "か", "かん", "漢字"] },
+        { compose: ["を"] },
+        {
+            press: "Enter",
+        },
+        { press: "#" },
+        { press: " " },
+        { compose: ["み", "見出", "見出し"] },
+        {
+            press: "Enter",
+        },
+        { press: "-" },
+        { press: " " },
+        {
+            compose: ["こ", "項目"],
+        },
+    ],
+});
+
+/** Tap the text with a finger and write lines with a phone keyboard that composes each word. */
+export const textEditorTapAndWrite = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "tapAndWrite",
+    description: t`Tap the text with a finger and write lines with a phone keyboard that composes each word.`,
+    from: textEditorEmpty,
+    globals: { pointer: "touch", width: 390 },
+    parameters: {},
+    when: [
+        { click: notes },
+        { compose: ["Pack", "Packing"] },
+        { compose: [" list"] },
+        { press: "Enter" },
+        { press: "-" },
+        { press: " " },
+        { compose: ["Ten", "Tent"] },
+        { press: "Backspace" },
+        {
+            compose: ["t"],
+        },
+        {
+            click: { text: "Packing list" },
+        },
+    ],
+});
+
+/** Correct a typed word with a keyboard that composes over it, as phone keyboards do. */
+export const textEditorCorrect = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "correct",
+    description: t`Correct a typed word with a keyboard that composes over it, as phone keyboards do.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."Ship teh".split("").map((key) => ({ press: key })),
+        {
+            compose: ["the"],
+            replace: 3,
+        },
+    ],
+});
+
+/** Open a formula's TeX by pressing it, edit the TeX, then fold it by leaving. */
+export const textEditorEditMath = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "editMath",
+    description: t`Open a formula's TeX by pressing it, edit the TeX, then fold it by leaving.`,
+    from: textEditorDocument,
+    parameters: {},
+    when: [
+        {
+            pointerMove: { role: "heading", name: "Launch plan" },
+        },
+        { wheel: { deltaY: 700 } },
+        { wheel: { deltaY: 700 } },
+        {
+            click: { css: "math" },
+        },
+        ..."+1".split("").map((key) => ({ press: key })),
+        {
+            click: { text: "Venue" },
+        },
+    ],
+});
+
+/** Type, break and erase lines in a short document, as a baseline for long texts. */
+export const textEditorWriteDocument = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "writeDocument",
+    description: t`Type, break and erase lines in a short document, as a baseline for long texts.`,
+    from: textEditorDocument,
+    parameters: {},
+    when: [
+        { click: { role: "heading", name: "Launch plan" } },
+        { press: "End" },
+        { press: "a", operation: "text.type", times: 50 },
+        { press: "Enter", operation: "text.split", times: 20 },
+        { press: "Backspace", operation: "text.erase", times: 20 },
+    ],
+});
+
+/** Write at the end and the start of a long text as fast as in a short one. */
+export const textEditorWriteLarge = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "writeLarge",
+    description: t`Write at the end of a long text and at its start, as fast as in a short one.`,
+    from: textEditorLarge,
+    parameters: {},
+    when: [
+        { click: { text: "Section 1" } },
+        { press: "End" },
+        ..." begins".split("").map((key) => ({ press: key })),
+        {
+            press: "Enter",
+        },
+        { press: "ControlOrMeta+End" },
+        ..."The end".split("").map((key) => ({ press: key })),
+        { press: "a", operation: "text.type", times: 50 },
+        { press: "Enter", operation: "text.split", times: 20 },
+        { press: "Backspace", operation: "text.erase", times: 20 },
+        { wheel: { deltaY: -400 } },
+    ],
+});
+
+/** Move the caret between a page's title and body with Enter, Backspace and arrows. */
+export const textEditorPassCaret = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "passCaret",
+    description: t`Pass the caret between a page's title and body by Enter, Backspace and the arrows.`,
+    from: textEditorPage,
+    parameters: {},
+    when: [
+        { click: title },
+        { press: "End" },
+        ...Array.from({ length: 6 }, () => ({ press: "ArrowLeft" })),
+        {
+            press: "Enter",
+        },
+        {
+            press: "Backspace",
+        },
+        { press: "ArrowDown" },
+        { press: "X" },
+        { press: "ArrowUp" },
+        { press: "!" },
+    ],
+});
+
+/** Show others' cursors and comments, with the caret's comment stronger, and add a comment. */
+export const textEditorShowOthers = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "showOthers",
+    description: t`Show others' cursors and comments, the comment under the caret stronger, and add a comment.`,
+    from: textEditorTogether,
+    parameters: {},
+    when: [
+        {
+            click: { text: "beta" },
+        },
+        {
+            press: "ArrowLeft",
+        },
+        { click: { text: "Book the venue" } },
+        { press: "End" },
+        ...Array.from({ length: 5 }, () => ({ press: "Shift+ArrowLeft" })),
+        {
+            press: "ControlOrMeta+Shift+m",
+        },
+    ],
+});
+
+/** Accept, then reject suggestions from the bar and with keys. */
+export const textEditorReviewSuggestions = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "reviewSuggestions",
+    description: t`Accept, then reject suggestions from the bar under the caret and by the keys.`,
+    from: textEditorSuggestions,
+    parameters: {},
+    when: [
+        {
+            click: { text: "twenty" },
+        },
+        {
+            click: { role: "button", name: "Accept suggestion" },
+        },
+        { click: { text: "ten" } },
+        {
+            press: "ControlOrMeta+Alt+Enter",
+        },
+        { click: { text: "Start with design partners." } },
+        {
+            click: { role: "button", name: "Reject suggestion" },
+        },
+    ],
 });

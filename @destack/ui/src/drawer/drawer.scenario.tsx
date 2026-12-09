@@ -11,6 +11,7 @@ import {
     DrawerTitle,
     DrawerTrigger,
 } from "./drawer.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** The sharing options of a note in a drawer from the bottom. */
 export const drawerShareNote = defineScenario({
@@ -128,4 +129,32 @@ export const drawerPickPerson = defineScenario({
             </DrawerContent>
         </Drawer>
     ),
+});
+
+/** The open drawer's content. */
+const content = { css: "[data-slot=drawer-content]" };
+
+/** Swipe a drawer closed with a finger. */
+export const drawerSwipeClosed = defineScenario({
+    of: Drawer,
+    interaction: viewInteraction,
+    name: "swipeClosed",
+    description: t`Swipe an open drawer toward its edge with a finger and see it closed.`,
+    from: drawerContentDefault,
+    globals: { pointer: "touch" },
+    parameters: {},
+    when: [
+        {
+            pointerMove: content,
+            position: { x: 200, y: 16 },
+            then: [{ visible: content, is: true }],
+        },
+        { pointerDown: {} },
+        {
+            pointerMove: content,
+            position: { x: 200, y: 140 },
+            then: [{ attribute: "data-swiping", of: content, is: "" }],
+        },
+        { pointerUp: {}, then: [{ visible: content, is: false }] },
+    ],
 });

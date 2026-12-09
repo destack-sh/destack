@@ -6,6 +6,7 @@ import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { Page, PageMain } from "../page/index.ts";
 import { ObjectHeader } from "./object-header.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** A project, with an icon and a color people choose. */
 const project = defineObject(
@@ -52,4 +53,22 @@ export const objectHeaderProject = defineScenario({
             </PageMain>
         </Page>
     ),
+});
+
+/** The tile that opens the icon's picker. */
+const trigger = { role: "button", name: "Change icon" };
+
+/** Show a project's head, then open its icon's picker on the icons. */
+export const objectHeaderOpen = defineScenario({
+    of: ObjectHeader,
+    interaction: viewInteraction,
+    name: "open",
+    description: t`Show a project's head, then open its icon's picker on the icons.`,
+    from: objectHeaderProject,
+    parameters: {},
+    when: [
+        {
+            click: trigger,
+        },
+    ],
 });

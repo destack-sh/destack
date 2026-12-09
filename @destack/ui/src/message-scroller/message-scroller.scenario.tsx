@@ -1,5 +1,5 @@
-import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { t } from "@destack/locale";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { defineScenario } from "@destack/scenario";
 import { createMemo, createSignal, For, type JSX, Show, useEnvironment } from "@destack/view";
@@ -26,6 +26,7 @@ import {
     MessageScrollerViewport,
     useMessageScroller,
 } from "./index.ts";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** How often the assistant of the examples writes on, in milliseconds. */
 const BEAT = 120;
@@ -386,5 +387,66 @@ export const messageScrollerButtonJump = defineScenario({
                 direction: "start",
             },
         },
+    ],
+});
+
+/** The element that scrolls. */
+const viewport = { css: "[data-slot=message-scroller-viewport]" };
+
+/** Ask, read the answer grow below the question, go up while it is written, and come back. */
+export const messageScrollerFollowStreamingAnswer = defineScenario({
+    of: MessageScroller,
+    interaction: viewInteraction,
+    name: "followStreamingAnswer",
+    description: t`Ask, read the answer grow below the question, go up while it is written, and come back.`,
+    from: messageScrollerAssistant,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "Send" },
+        },
+        // hold the question in view while the answer has room below it
+        {
+            wait: 1500,
+        },
+        // go up, and stay there
+        { wait: 2500 },
+        { pointerMove: viewport },
+        {
+            wheel: { deltaY: -200 },
+        },
+        { wait: 1000 },
+        // come back, and follow to the end
+        { wheel: { deltaY: 9000 } },
+        {
+            wait: 1500,
+        },
+    ],
+});
+
+/** Jump to a question from outside, show earlier messages in place, and step by the keys. */
+export const messageScrollerNavigate = defineScenario({
+    of: MessageScroller,
+    interaction: viewInteraction,
+    name: "navigate",
+    description: t`Jump to a question from outside, go to the start, show earlier messages in place, and step.`,
+    from: messageScrollerOutline,
+    parameters: {},
+    when: [
+        { click: { role: "button", name: "Question 5" } },
+        {
+            wait: 1200,
+        },
+        { click: { role: "button", name: "First" } },
+        { wait: 1200 },
+        // show what came before, the first message still in view
+        {
+            click: { role: "button", name: "Show earlier messages" },
+        },
+        { focus: { css: "[data-message-id=line-4]" } },
+        {
+            press: "ArrowDown",
+        },
+        { press: "End" },
     ],
 });

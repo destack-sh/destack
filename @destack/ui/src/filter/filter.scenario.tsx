@@ -1,8 +1,8 @@
+import * as style from "@destack/style";
 import { type Message, t } from "@destack/locale";
 import { ActionInput, type ActionValue, ObjectFilter } from "@destack/object";
 import { Condition, type JsonCondition, Moment, now } from "@destack/db";
 import { defineScenario } from "@destack/scenario";
-import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, useEnvironment } from "@destack/view";
 import { Cluster } from "../cluster/index.ts";
@@ -29,6 +29,7 @@ import {
     FilterValueWords,
     useFilterValue,
 } from "./filter.tsx";
+import { viewInteraction } from "@destack/view/scenario";
 
 /** The styles of the examples. */
 const styles = style.create({
@@ -335,3 +336,42 @@ function OrWords(): JSX.Element {
 
     return <b>{rule().values.map(String).join(" or ")}</b>;
 }
+
+/** The buttons of what conditions compare with. */
+const values = { css: "[data-slot=filter-value]" };
+
+/** Add a value by its name, then a text by its field, and remove both by the keyboard. */
+export const filterAddAndRemoveByKeyboard = defineScenario({
+    of: Filter,
+    interaction: viewInteraction,
+    name: "addAndRemoveByKeyboard",
+    description: t`Add a value by its name, then a text by its field, and remove both by the keyboard.`,
+    from: filterTasks,
+    parameters: {},
+    when: [
+        { press: "f", then: [{ focused: {}, is: "Filter by…" }] },
+        { fill: { role: "combobox", name: "Filter by…" }, value: "grace" },
+        {
+            press: "Enter",
+            then: [
+                { focused: {}, is: "Grace" },
+                { count: values, is: 2 },
+                { visible: { text: "Book the train" }, is: false },
+            ],
+        },
+        { press: "f" },
+        { fill: { role: "combobox", name: "Filter by…" }, value: "title" },
+        { press: "Enter", then: [{ focused: {}, is: "Title" }] },
+        { fill: { role: "textbox", name: "Title" }, value: "pa" },
+        { press: "Enter", then: [{ focused: {}, is: "pa" }] },
+        { press: "Tab" },
+        {
+            press: "Enter",
+            then: [
+                { focused: {}, is: "Remove filter" },
+                { count: values, is: 2 },
+            ],
+        },
+        { press: "Enter", then: [{ count: values, is: 1 }] },
+    ],
+});

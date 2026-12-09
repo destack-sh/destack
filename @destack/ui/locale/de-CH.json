@@ -24,7 +24,7 @@
         },
         "163pogwoaq8je": {
             "source": "Jump to a question from outside, go to the start, show earlier messages in place, and step.",
-            "locations": ["src/message-scroller/message-scroller.browser.scenario.tsx"],
+            "locations": ["src/message-scroller/message-scroller.scenario.tsx"],
             "translation": "Von aussen zu einer Frage springen, zum Anfang gehen, frühere Nachrichten an Ort und Stelle zeigen und schrittweise gehen."
         },
         "167lbrorc6hif": {
@@ -71,7 +71,7 @@
         },
         "1le46y4rslt8q": {
             "source": "Search, drill into a page and back, open an entry's actions and close them, then run an entry.",
-            "locations": ["src/palette/palette.browser.scenario.tsx"],
+            "locations": ["src/palette/palette.scenario.tsx"],
             "translation": "Suchen, in eine Seite hinein und zurück gehen, die Aktionen eines Eintrags öffnen und schliessen und dann einen Eintrag ausführen."
         },
         "1o6pdeuzb5fwk": {
@@ -91,12 +91,12 @@
         },
         "1sxkwblzb7fmh": {
             "source": "Show the next issue a person picks in the same panel.",
-            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "locations": ["src/peek/peek.scenario.tsx"],
             "translation": "Das nächste Ticket, das eine Person wählt, im selben Bereich zeigen."
         },
         "1t0jrs66wytol": {
             "source": "Ten thousand readings drawn as dots on a canvas, as large datasets draw.",
-            "locations": ["src/chart/chart.browser.scenario.tsx"],
+            "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Zehntausend Messwerte als Punkte auf einer Zeichenfläche, wie grosse Datensätze gezeichnet werden."
         },
         "1y4365m6p0a02": {
@@ -121,7 +121,7 @@
         },
         "26cp87up1qsnf": {
             "source": "Open a hover card once the pointer rests on its link past the delay, and close it after.",
-            "locations": ["src/hover-card/hover-card.browser.scenario.tsx"],
+            "locations": ["src/hover-card/hover-card.scenario.tsx"],
             "translation": "Eine Hover-Karte öffnen, sobald der Zeiger über die Verzögerung hinaus auf ihrem Link ruht, und sie danach schliessen."
         },
         "275pyyxeyqizi": {
@@ -136,7 +136,7 @@
         },
         "2bh52o9w70tt1": {
             "source": "Resize a part by the keys, and turn the image.",
-            "locations": ["src/cropper/cropper.browser.scenario.tsx"],
+            "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "Einen Ausschnitt mit den Tasten in der Grösse ändern und das Bild drehen."
         },
         "2cuutlyeyh0m5": {
@@ -229,17 +229,17 @@
         },
         "37ahvuhgqy6a1": {
             "source": "Zoom a plan in with the plus key, pan it with a horizontal wheel, and fit every task again with zero.",
-            "locations": ["src/timeline/timeline.browser.scenario.tsx"],
+            "locations": ["src/timeline/timeline.scenario.tsx"],
             "translation": "Einen Plan mit der Plustaste vergrössern, mit einem waagerechten Rad verschieben und mit Null wieder alle Aufgaben einpassen."
         },
         "3ak8ekoutuq3x": {
             "source": "Turn a field around, then remove each, which closes the panel.",
-            "locations": ["src/sort/sort.browser.scenario.tsx"],
+            "locations": ["src/sort/sort.scenario.tsx"],
             "translation": "Ein Feld umkehren und dann jedes entfernen, was den Bereich schliesst."
         },
         "3bnkm3rhi5uxy": {
             "source": "Widen the panel to its limit with Home on its splitter.",
-            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "locations": ["src/peek/peek.scenario.tsx"],
             "translation": "Den Bereich mit Pos1 auf seinem Trenner bis zur Grenze verbreitern."
         },
         "3cb5e8jmbsmnh": {
@@ -259,12 +259,12 @@
         },
         "3llqod6yogya8": {
             "source": "Close the panel with its button, the list filling the frame again.",
-            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "locations": ["src/peek/peek.scenario.tsx"],
             "translation": "Den Bereich mit seiner Schaltfläche schliessen, die Liste füllt den Rahmen wieder."
         },
         "3m1vtaokfs5v6": {
             "source": "Close the panel with Escape from inside it.",
-            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "locations": ["src/peek/peek.scenario.tsx"],
             "translation": "Den Bereich mit Escape von innen schliessen."
         },
         "3ogpzometj3r7": {

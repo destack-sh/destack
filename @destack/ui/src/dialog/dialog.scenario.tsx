@@ -14,6 +14,10 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "./dialog.tsx";
+import { viewInteraction } from "@destack/view/scenario";
+
+/** The rename dialog. */
+const dialog = { role: "dialog", name: "Rename note" };
 
 /** A dialog that renames a note from a form. */
 export const dialogDefault = defineScenario({
@@ -68,3 +72,23 @@ function RenameDialog(
         </Dialog>
     );
 }
+
+/** Open a dialog from its trigger, dismiss it with Escape, and return the focus to the trigger. */
+export const dialogOpenAndEscape = defineScenario({
+    of: Dialog,
+    interaction: viewInteraction,
+    name: "openAndEscape",
+    description: t`Open a dialog from its trigger, dismiss it with Escape and focus the trigger again.`,
+    from: dialogDefault,
+    parameters: {},
+    when: [
+        { click: { role: "button", name: "Rename" }, then: [{ visible: dialog, is: true }] },
+        {
+            press: "Escape",
+            then: [
+                { visible: dialog, is: false },
+                { focused: {}, is: "Rename" },
+            ],
+        },
+    ],
+});
