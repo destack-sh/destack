@@ -56,6 +56,8 @@ export class ObjectSink {
     #listedEvictions = 0;
     /** The log position the requests were listed at, absent before this process listed them. */
     #listed: number | undefined;
+    /** The store's catalog version the requests were listed at. */
+    #listedVersion = "";
 
     /** Follow the replicas a store's subscriber asks for into its database. */
     constructor(store: ObjectStore) {
@@ -129,6 +131,7 @@ export class ObjectSink {
         return {
             name: SUBSCRIPTIONS_CURSOR,
             tables: this.#replicaWatches(),
+            version: this.store.version,
             take: async () => this.#request(subscriber),
         };
     }
@@ -365,10 +368,10 @@ export class ObjectSink {
     /** List the requested replicas, reusing untouched keys, and write the changed requests. */
     async #request(subscriber: Subscriber): Promise<void> {
         // read the changes since the last listing, listing every key afresh at the first or once the log dropped them
-        const { database } = this.store;
+        const { database, version } = this.store;
         const evictions = this.#evictions;
         const position = await database.log.position();
-        const changes = await this.#changes(position.sequence);
+        const changes = await this.#changes(position.sequence, version);
 
         // list the requests, a primary following nothing at its own scope, whose rows it writes here
         const view = database.snapshot();
@@ -426,6 +429,7 @@ export class ObjectSink {
             });
         }
         this.#listed = position.sequence;
+        this.#listedVersion = version;
         this.#listedEvictions = evictions;
         await database.log.advance(
             { name: SUBSCRIPTIONS_CURSOR, tables: this.#replicaWatches() },
@@ -435,10 +439,10 @@ export class ObjectSink {
     }
 
     /** Read the watched changes since the last listing up to a sequence, absent to list afresh. */
-    async #changes(through: number): Promise<readonly Change[] | undefined> {
-        // list afresh at the first listing
+    async #changes(through: number, version: string): Promise<readonly Change[] | undefined> {
+        // list afresh at the first listing and once the store serves another catalog
         const after = this.#listed;
-        if (after === undefined) {
+        if (after === undefined || version !== this.#listedVersion) {
             return undefined;
         }
 
