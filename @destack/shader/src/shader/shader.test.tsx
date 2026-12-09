@@ -238,7 +238,7 @@ test("give examples valid values", async () => {
     // check each declared value of each example against its field
     const refused: string[] = [];
     for (const { name, component } of await effects()) {
-        const module: unknown = await import(`../${name}/${name}.browser.scenario.tsx`);
+        const module: unknown = await import(`../${name}/${name}.scenario.tsx`);
         const examples = isRecord(module) ? Object.entries(module) : [];
         for (const [exported, example] of examples) {
             const given =

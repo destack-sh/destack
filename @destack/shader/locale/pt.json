@@ -10,7 +10,7 @@
         },
         "10b2w36ra5570": {
             "source": "Fluted glass in the abstract look.",
-            "locations": ["src/fluted-glass/fluted-glass.browser.scenario.tsx"],
+            "locations": ["src/fluted-glass/fluted-glass.scenario.tsx"],
             "translation": "Vidro canelado no estilo «abstrato»."
         },
         "112kuqwi25ll": {
@@ -26,7 +26,7 @@
         },
         "11mda3fnhzwtp": {
             "source": "Fluted glass in the default look.",
-            "locations": ["src/fluted-glass/fluted-glass.browser.scenario.tsx"],
+            "locations": ["src/fluted-glass/fluted-glass.scenario.tsx"],
             "translation": "Vidro canelado no estilo padrão."
         },
         "11ws2wjcyhjhe": {
@@ -52,7 +52,7 @@
         },
         "13ymiqimmae1a": {
             "source": "God rays in the linear look.",
-            "locations": ["src/god-rays/god-rays.browser.scenario.tsx"],
+            "locations": ["src/god-rays/god-rays.scenario.tsx"],
             "translation": "Raios de luz no estilo «linear»."
         },
         "14ayx280ia6xe": {
@@ -108,7 +108,7 @@
         },
         "18buddmdoeob": {
             "source": "Warp in the cauldron pot look.",
-            "locations": ["src/warp/warp.browser.scenario.tsx"],
+            "locations": ["src/warp/warp.scenario.tsx"],
             "translation": "Distorção no estilo «caldeirão»."
         },
         "18ha6vib96d35": {
@@ -139,7 +139,7 @@
         },
         "19v3nunm1mctw": {
             "source": "Fluted glass in the folds look.",
-            "locations": ["src/fluted-glass/fluted-glass.browser.scenario.tsx"],
+            "locations": ["src/fluted-glass/fluted-glass.scenario.tsx"],
             "translation": "Vidro canelado no estilo «dobras»."
         },
         "19w64ydcixk69": {
@@ -209,12 +209,12 @@
         },
         "1dow32f66n2u2": {
             "source": "Paper texture in the default look.",
-            "locations": ["src/paper-texture/paper-texture.browser.scenario.tsx"],
+            "locations": ["src/paper-texture/paper-texture.scenario.tsx"],
             "translation": "Textura de papel no estilo padrão."
         },
         "1dwr7a2p3nwnb": {
             "source": "Image dithering in the retro look.",
-            "locations": ["src/image-dithering/image-dithering.browser.scenario.tsx"],
+            "locations": ["src/image-dithering/image-dithering.scenario.tsx"],
             "translation": "Pontilhado de imagem no estilo «retro»."
         },
         "1e2ne3jtx0pzs": {
@@ -311,7 +311,7 @@
         },
         "1k7q60v3lb7rp": {
             "source": "Voronoi in the bubbles look.",
-            "locations": ["src/voronoi/voronoi.browser.scenario.tsx"],
+            "locations": ["src/voronoi/voronoi.scenario.tsx"],
             "translation": "Voronoi no estilo «bolhas»."
         },
         "1kc7ld5g4x1sw": {
@@ -350,7 +350,7 @@
         },
         "1lph9kgfomval": {
             "source": "Halftone dots in the mosaic look.",
-            "locations": ["src/halftone-dots/halftone-dots.browser.scenario.tsx"],
+            "locations": ["src/halftone-dots/halftone-dots.scenario.tsx"],
             "translation": "Pontos de meio-tom no estilo «mosaico»."
         },
         "1lt2ub5vboce7": {
@@ -406,7 +406,7 @@
         },
         "1o6ulazjjf882": {
             "source": "God rays in the default look.",
-            "locations": ["src/god-rays/god-rays.browser.scenario.tsx"],
+            "locations": ["src/god-rays/god-rays.scenario.tsx"],
             "translation": "Raios de luz no estilo padrão."
         },
         "1o8a1fdre9uqc": {
@@ -439,7 +439,7 @@
         },
         "1rfe6f1tyllvj": {
             "source": "Warp in the nectar look.",
-            "locations": ["src/warp/warp.browser.scenario.tsx"],
+            "locations": ["src/warp/warp.scenario.tsx"],
             "translation": "Distorção no estilo «néctar»."
         },
         "1rleyhi42u8o0": {
@@ -465,7 +465,7 @@
         },
         "1t4ktggik2bxe": {
             "source": "Simplex noise in the first contact look.",
-            "locations": ["src/simplex-noise/simplex-noise.browser.scenario.tsx"],
+            "locations": ["src/simplex-noise/simplex-noise.scenario.tsx"],
             "translation": "Ruído simplex no estilo «primeiro contacto»."
         },
         "1tbhhbykrny7k": {
@@ -475,7 +475,7 @@
         },
         "1tf8ze3myeq7d": {
             "source": "Voronoi in the lights look.",
-            "locations": ["src/voronoi/voronoi.browser.scenario.tsx"],
+            "locations": ["src/voronoi/voronoi.scenario.tsx"],
             "translation": "Voronoi no estilo «luzes»."
         },
         "1trsgmuyz9gam": {
@@ -526,7 +526,7 @@
         },
         "1vbg1qb2svmzb": {
             "source": "Mesh gradient in the purple look.",
-            "locations": ["src/mesh-gradient/mesh-gradient.browser.scenario.tsx"],
+            "locations": ["src/mesh-gradient/mesh-gradient.scenario.tsx"],
             "translation": "Gradiente de malha no estilo «roxo»."
         },
         "1vod2pgzm13dx": {
@@ -537,7 +537,7 @@
         },
         "1wpxu8uvclatv": {
             "source": "God rays in the ether look.",
-            "locations": ["src/god-rays/god-rays.browser.scenario.tsx"],
+            "locations": ["src/god-rays/god-rays.scenario.tsx"],
             "translation": "Raios de luz no estilo «éter»."
         },
         "1x5anwprnga3h": {
@@ -581,12 +581,12 @@
         },
         "1ziin3j0ruikh": {
             "source": "Static radial gradient in the lo fi look.",
-            "locations": ["src/static-radial-gradient/static-radial-gradient.browser.scenario.tsx"],
+            "locations": ["src/static-radial-gradient/static-radial-gradient.scenario.tsx"],
             "translation": "Gradiente radial estático no estilo «lo-fi»."
         },
         "20351xkhbdwol": {
             "source": "Simplex noise in the spots look.",
-            "locations": ["src/simplex-noise/simplex-noise.browser.scenario.tsx"],
+            "locations": ["src/simplex-noise/simplex-noise.scenario.tsx"],
             "translation": "Ruído simplex no estilo «manchas»."
         },
         "20njaejosvhfl": {
@@ -624,7 +624,7 @@
         },
         "22k881uf158ay": {
             "source": "Waves in the groovy look.",
-            "locations": ["src/waves/waves.browser.scenario.tsx"],
+            "locations": ["src/waves/waves.scenario.tsx"],
             "translation": "Ondas no estilo «groovy»."
         },
         "22xdi9ftav7mb": {
@@ -679,7 +679,7 @@
         },
         "25kjqyzutgdo": {
             "source": "Dot grid in the default look.",
-            "locations": ["src/dot-grid/dot-grid.browser.scenario.tsx"],
+            "locations": ["src/dot-grid/dot-grid.scenario.tsx"],
             "translation": "Grelha de pontos no estilo padrão."
         },
         "25tisudw08i0n": {
@@ -735,7 +735,7 @@
         },
         "27p5yolkmsn5s": {
             "source": "Dot grid in the triangles look.",
-            "locations": ["src/dot-grid/dot-grid.browser.scenario.tsx"],
+            "locations": ["src/dot-grid/dot-grid.scenario.tsx"],
             "translation": "Grelha de pontos no estilo «triângulos»."
         },
         "27ry48wujdagw": {
@@ -791,7 +791,7 @@
         },
         "2ah2rasf7etxy": {
             "source": "Image dithering in the default look.",
-            "locations": ["src/image-dithering/image-dithering.browser.scenario.tsx"],
+            "locations": ["src/image-dithering/image-dithering.scenario.tsx"],
             "translation": "Pontilhado de imagem no estilo padrão."
         },
         "2astawmvv04c6": {
@@ -807,7 +807,7 @@
         },
         "2bcxi9c9o6uzf": {
             "source": "Pulsing border in the solid line look.",
-            "locations": ["src/pulsing-border/pulsing-border.browser.scenario.tsx"],
+            "locations": ["src/pulsing-border/pulsing-border.scenario.tsx"],
             "translation": "Borda pulsante no estilo «linha contínua»."
         },
         "2c5w5ld22zs4z": {
@@ -840,7 +840,7 @@
         },
         "2dym3t1vahtrf": {
             "source": "Static mesh gradient in the sunset look.",
-            "locations": ["src/static-mesh-gradient/static-mesh-gradient.browser.scenario.tsx"],
+            "locations": ["src/static-mesh-gradient/static-mesh-gradient.scenario.tsx"],
             "translation": "Gradiente de malha estático no estilo «pôr do sol»."
         },
         "2epvsnovoctn1": {
@@ -877,7 +877,7 @@
         },
         "2g0e00s99t01q": {
             "source": "CMYK halftone in the default look.",
-            "locations": ["src/halftone-cmyk/halftone-cmyk.browser.scenario.tsx"],
+            "locations": ["src/halftone-cmyk/halftone-cmyk.scenario.tsx"],
             "translation": "Meio-tom CMYK no estilo padrão."
         },
         "2g7t3g6vmh6hq": {
@@ -888,7 +888,7 @@
         },
         "2gjyr0kn23ci1": {
             "source": "CMYK halftone in the vintage look.",
-            "locations": ["src/halftone-cmyk/halftone-cmyk.browser.scenario.tsx"],
+            "locations": ["src/halftone-cmyk/halftone-cmyk.scenario.tsx"],
             "translation": "Meio-tom CMYK no estilo «vintage»."
         },
         "2gqw96q45epm3": {
@@ -915,17 +915,17 @@
         },
         "2i92aghe8nzgb": {
             "source": "Waves in the default look.",
-            "locations": ["src/waves/waves.browser.scenario.tsx"],
+            "locations": ["src/waves/waves.scenario.tsx"],
             "translation": "Ondas no estilo padrão."
         },
         "2ialmac3d5q4y": {
             "source": "Paper texture in the creased look.",
-            "locations": ["src/paper-texture/paper-texture.browser.scenario.tsx"],
+            "locations": ["src/paper-texture/paper-texture.scenario.tsx"],
             "translation": "Textura de papel no estilo «amarrotado»."
         },
         "2jdoy4dm399fq": {
             "source": "Metaballs in the solar look.",
-            "locations": ["src/metaballs/metaballs.browser.scenario.tsx"],
+            "locations": ["src/metaballs/metaballs.scenario.tsx"],
             "translation": "Metabolas no estilo «solar»."
         },
         "2jyp675e9c3b6": {
@@ -964,7 +964,7 @@
         },
         "2l4dkrm1jqkcb": {
             "source": "Water in the abstract look.",
-            "locations": ["src/water/water.browser.scenario.tsx"],
+            "locations": ["src/water/water.scenario.tsx"],
             "translation": "Água no estilo «abstrato»."
         },
         "2l6r4f5ttivqv": {
@@ -979,7 +979,7 @@
         },
         "2m5qj1mkhnacm": {
             "source": "Fluted glass in the waves look.",
-            "locations": ["src/fluted-glass/fluted-glass.browser.scenario.tsx"],
+            "locations": ["src/fluted-glass/fluted-glass.scenario.tsx"],
             "translation": "Vidro canelado no estilo «ondas»."
         },
         "2mebx1k48dl1n": {
@@ -1000,7 +1000,7 @@
         },
         "2my8a2wxxs63l": {
             "source": "Perlin noise in the pixel water look.",
-            "locations": ["src/perlin-noise/perlin-noise.browser.scenario.tsx"],
+            "locations": ["src/perlin-noise/perlin-noise.scenario.tsx"],
             "translation": "Ruído de Perlin no estilo «água pixelizada»."
         },
         "2n158dkk1jau1": {
@@ -1011,7 +1011,7 @@
         },
         "2nlizzspk5z8h": {
             "source": "Mesh gradient in the ink look.",
-            "locations": ["src/mesh-gradient/mesh-gradient.browser.scenario.tsx"],
+            "locations": ["src/mesh-gradient/mesh-gradient.scenario.tsx"],
             "translation": "Gradiente de malha no estilo «tinta»."
         },
         "2nr6ruepaouiy": {
@@ -1021,7 +1021,7 @@
         },
         "2nv6b7htz9xpu": {
             "source": "Image dithering in the natural look.",
-            "locations": ["src/image-dithering/image-dithering.browser.scenario.tsx"],
+            "locations": ["src/image-dithering/image-dithering.scenario.tsx"],
             "translation": "Pontilhado de imagem no estilo «natural»."
         },
         "2o31a09jbyckl": {
@@ -1031,7 +1031,7 @@
         },
         "2o82aww247ohb": {
             "source": "Dot grid in the wallpaper look.",
-            "locations": ["src/dot-grid/dot-grid.browser.scenario.tsx"],
+            "locations": ["src/dot-grid/dot-grid.scenario.tsx"],
             "translation": "Grelha de pontos no estilo «papel de parede»."
         },
         "2obz85e359ppu": {
@@ -1107,7 +1107,7 @@
         },
         "2slpfl9sasfax": {
             "source": "Water in the streaming look.",
-            "locations": ["src/water/water.browser.scenario.tsx"],
+            "locations": ["src/water/water.scenario.tsx"],
             "translation": "Água no estilo «corrente»."
         },
         "2swq9dp98fnxx": {
@@ -1118,12 +1118,12 @@
         },
         "2t7f3vei39161": {
             "source": "Warp in the passion look.",
-            "locations": ["src/warp/warp.browser.scenario.tsx"],
+            "locations": ["src/warp/warp.scenario.tsx"],
             "translation": "Distorção no estilo «paixão»."
         },
         "2tkzekh6vfvr7": {
             "source": "Grain gradient in the ripple look.",
-            "locations": ["src/grain-gradient/grain-gradient.browser.scenario.tsx"],
+            "locations": ["src/grain-gradient/grain-gradient.scenario.tsx"],
             "translation": "Gradiente granulado no estilo «ondulação»."
         },
         "2tt68sng5rcyp": {
@@ -1133,12 +1133,12 @@
         },
         "2ue7nlvwidrda": {
             "source": "Water in the slow mo look.",
-            "locations": ["src/water/water.browser.scenario.tsx"],
+            "locations": ["src/water/water.scenario.tsx"],
             "translation": "Água no estilo «câmara lenta»."
         },
         "2uyxj55evqx8": {
             "source": "Static radial gradient in the radial look.",
-            "locations": ["src/static-radial-gradient/static-radial-gradient.browser.scenario.tsx"],
+            "locations": ["src/static-radial-gradient/static-radial-gradient.scenario.tsx"],
             "translation": "Gradiente radial estático no estilo «radial»."
         },
         "2v3qfpiq75l0a": {
@@ -1158,17 +1158,17 @@
         },
         "2vh97jw6tii6y": {
             "source": "Waves in the tangled up look.",
-            "locations": ["src/waves/waves.browser.scenario.tsx"],
+            "locations": ["src/waves/waves.scenario.tsx"],
             "translation": "Ondas no estilo «emaranhado»."
         },
         "2vmqa327ssr89": {
             "source": "Warp in the default look.",
-            "locations": ["src/warp/warp.browser.scenario.tsx"],
+            "locations": ["src/warp/warp.scenario.tsx"],
             "translation": "Distorção no estilo padrão."
         },
         "2vput4t35er60": {
             "source": "Pulsing border in the circle look.",
-            "locations": ["src/pulsing-border/pulsing-border.browser.scenario.tsx"],
+            "locations": ["src/pulsing-border/pulsing-border.scenario.tsx"],
             "translation": "Borda pulsante no estilo «círculo»."
         },
         "2vrnjsivv7uxo": {
@@ -1240,7 +1240,7 @@
         },
         "328ylks6cpesm": {
             "source": "Perlin noise in the worms look.",
-            "locations": ["src/perlin-noise/perlin-noise.browser.scenario.tsx"],
+            "locations": ["src/perlin-noise/perlin-noise.scenario.tsx"],
             "translation": "Ruído de Perlin no estilo «vermes»."
         },
         "32n79t30ngrvt": {
@@ -1256,12 +1256,12 @@
         },
         "330oo16ho23m5": {
             "source": "Dithering in the default look.",
-            "locations": ["src/dithering/dithering.browser.scenario.tsx"],
+            "locations": ["src/dithering/dithering.scenario.tsx"],
             "translation": "Pontilhado no estilo padrão."
         },
         "334b2ixb6g509": {
             "source": "Simplex noise in the bubblegum look.",
-            "locations": ["src/simplex-noise/simplex-noise.browser.scenario.tsx"],
+            "locations": ["src/simplex-noise/simplex-noise.scenario.tsx"],
             "translation": "Ruído simplex no estilo «pastilha elástica»."
         },
         "33a98ny3oq746": {
@@ -1271,7 +1271,7 @@
         },
         "33i35phx487hp": {
             "source": "Halftone dots in the round and square look.",
-            "locations": ["src/halftone-dots/halftone-dots.browser.scenario.tsx"],
+            "locations": ["src/halftone-dots/halftone-dots.scenario.tsx"],
             "translation": "Pontos de meio-tom no estilo «redondo e quadrado»."
         },
         "33rq191stmurn": {
@@ -1319,7 +1319,7 @@
         },
         "36yjtc0q934a8": {
             "source": "Dithering in the ripple look.",
-            "locations": ["src/dithering/dithering.browser.scenario.tsx"],
+            "locations": ["src/dithering/dithering.scenario.tsx"],
             "translation": "Pontilhado no estilo «ondulação»."
         },
         "374516fteqczp": {
@@ -1385,12 +1385,12 @@
         },
         "39bmzkduho284": {
             "source": "Paper texture in the flat look.",
-            "locations": ["src/paper-texture/paper-texture.browser.scenario.tsx"],
+            "locations": ["src/paper-texture/paper-texture.scenario.tsx"],
             "translation": "Textura de papel no estilo «plano»."
         },
         "3afxdylj8h2ui": {
             "source": "Dithering in the sine wave look.",
-            "locations": ["src/dithering/dithering.browser.scenario.tsx"],
+            "locations": ["src/dithering/dithering.scenario.tsx"],
             "translation": "Pontilhado no estilo «onda sinusoidal»."
         },
         "3ai7em1hg1eww": {
@@ -1400,7 +1400,7 @@
         },
         "3atdhp93k9hgv": {
             "source": "Pulsing border in the default look.",
-            "locations": ["src/pulsing-border/pulsing-border.browser.scenario.tsx"],
+            "locations": ["src/pulsing-border/pulsing-border.scenario.tsx"],
             "translation": "Borda pulsante no estilo padrão."
         },
         "3bftjlw1elutu": {
@@ -1426,12 +1426,12 @@
         },
         "3ctkzqabngxzj": {
             "source": "Metaballs in the background look.",
-            "locations": ["src/metaballs/metaballs.browser.scenario.tsx"],
+            "locations": ["src/metaballs/metaballs.scenario.tsx"],
             "translation": "Metabolas no estilo «fundo»."
         },
         "3dub4ylywawva": {
             "source": "Grain gradient in the blob look.",
-            "locations": ["src/grain-gradient/grain-gradient.browser.scenario.tsx"],
+            "locations": ["src/grain-gradient/grain-gradient.scenario.tsx"],
             "translation": "Gradiente granulado no estilo «mancha»."
         },
         "3e4yvueua14g": {
@@ -1451,7 +1451,7 @@
         },
         "3eqi0n7kyyeoo": {
             "source": "Dithering in the warp look.",
-            "locations": ["src/dithering/dithering.browser.scenario.tsx"],
+            "locations": ["src/dithering/dithering.scenario.tsx"],
             "translation": "Pontilhado no estilo «distorção»."
         },
         "3fnd35ftutz6s": {
@@ -1474,7 +1474,7 @@
         },
         "3gt8qr41ongjd": {
             "source": "Metaballs in the ink drops look.",
-            "locations": ["src/metaballs/metaballs.browser.scenario.tsx"],
+            "locations": ["src/metaballs/metaballs.scenario.tsx"],
             "translation": "Metabolas no estilo «gotas de tinta»."
         },
         "3gx8y9743ukyt": {
@@ -1495,7 +1495,7 @@
         },
         "3hac3f4ziajrf": {
             "source": "Dot grid in the tree line look.",
-            "locations": ["src/dot-grid/dot-grid.browser.scenario.tsx"],
+            "locations": ["src/dot-grid/dot-grid.scenario.tsx"],
             "translation": "Grelha de pontos no estilo «linha de árvores»."
         },
         "3hbdtn23xfpvs": {
@@ -1564,7 +1564,7 @@
         },
         "3lcgamf47iwvq": {
             "source": "Halftone dots in the led screen look.",
-            "locations": ["src/halftone-dots/halftone-dots.browser.scenario.tsx"],
+            "locations": ["src/halftone-dots/halftone-dots.scenario.tsx"],
             "translation": "Pontos de meio-tom no estilo «ecrã LED»."
         },
         "3lpopeb2wexz6": {
@@ -1580,7 +1580,7 @@
         },
         "3mzazw9c1ghbc": {
             "source": "Halftone dots in the default look.",
-            "locations": ["src/halftone-dots/halftone-dots.browser.scenario.tsx"],
+            "locations": ["src/halftone-dots/halftone-dots.scenario.tsx"],
             "translation": "Pontos de meio-tom no estilo padrão."
         },
         "3n2w74wy235nt": {
@@ -1591,7 +1591,7 @@
         },
         "3o4v90thozmvc": {
             "source": "Mesh gradient in the default look.",
-            "locations": ["src/mesh-gradient/mesh-gradient.browser.scenario.tsx"],
+            "locations": ["src/mesh-gradient/mesh-gradient.scenario.tsx"],
             "translation": "Gradiente de malha no estilo padrão."
         },
         "3ouadjayr73af": {
@@ -1670,7 +1670,7 @@
         },
         "3tj182gy0lxs8": {
             "source": "Static radial gradient in the cross section look.",
-            "locations": ["src/static-radial-gradient/static-radial-gradient.browser.scenario.tsx"],
+            "locations": ["src/static-radial-gradient/static-radial-gradient.scenario.tsx"],
             "translation": "Gradiente radial estático no estilo «corte transversal»."
         },
         "3tl8iob20iftz": {
@@ -1681,12 +1681,12 @@
         },
         "3tqgl3tk5rz2h": {
             "source": "Image dithering in the noise look.",
-            "locations": ["src/image-dithering/image-dithering.browser.scenario.tsx"],
+            "locations": ["src/image-dithering/image-dithering.scenario.tsx"],
             "translation": "Pontilhado de imagem no estilo «ruído»."
         },
         "3u165f6k4cb0q": {
             "source": "Static mesh gradient in the sea look.",
-            "locations": ["src/static-mesh-gradient/static-mesh-gradient.browser.scenario.tsx"],
+            "locations": ["src/static-mesh-gradient/static-mesh-gradient.scenario.tsx"],
             "translation": "Gradiente de malha estático no estilo «mar»."
         },
         "3u55z7qp80lnv": {
@@ -1708,7 +1708,7 @@
         },
         "3v95yl9zazp8x": {
             "source": "God rays in the warp look.",
-            "locations": ["src/god-rays/god-rays.browser.scenario.tsx"],
+            "locations": ["src/god-rays/god-rays.scenario.tsx"],
             "translation": "Raios de luz no estilo «distorção»."
         },
         "3vld2zz6x0rmt": {
@@ -1725,7 +1725,7 @@
         },
         "4b49o343977u": {
             "source": "Mesh gradient in the beach look.",
-            "locations": ["src/mesh-gradient/mesh-gradient.browser.scenario.tsx"],
+            "locations": ["src/mesh-gradient/mesh-gradient.scenario.tsx"],
             "translation": "Gradiente de malha no estilo «praia»."
         },
         "4myyfoe1dk68": {
@@ -1756,7 +1756,7 @@
         },
         "66iohijxnk40": {
             "source": "Grain gradient in the wave look.",
-            "locations": ["src/grain-gradient/grain-gradient.browser.scenario.tsx"],
+            "locations": ["src/grain-gradient/grain-gradient.scenario.tsx"],
             "translation": "Gradiente granulado no estilo «onda»."
         },
         "77j4fffyavj0": {
@@ -1772,7 +1772,7 @@
         },
         "7e5p3ritm87p": {
             "source": "Pulsing border in the northern lights look.",
-            "locations": ["src/pulsing-border/pulsing-border.browser.scenario.tsx"],
+            "locations": ["src/pulsing-border/pulsing-border.scenario.tsx"],
             "translation": "Borda pulsante no estilo «aurora boreal»."
         },
         "8b4st0smjnf9": {
@@ -1844,7 +1844,7 @@
         },
         "b49wgtts56ks": {
             "source": "Grain gradient in the default look.",
-            "locations": ["src/grain-gradient/grain-gradient.browser.scenario.tsx"],
+            "locations": ["src/grain-gradient/grain-gradient.scenario.tsx"],
             "translation": "Gradiente granulado no estilo padrão."
         },
         "b52fx5kpkxw2": {
@@ -1866,7 +1866,7 @@
         },
         "c0sd9j43lzj2": {
             "source": "Warp in the kelp look.",
-            "locations": ["src/warp/warp.browser.scenario.tsx"],
+            "locations": ["src/warp/warp.scenario.tsx"],
             "translation": "Distorção no estilo «algas»."
         },
         "c32g6n1qgk5v": {
@@ -1943,17 +1943,17 @@
         },
         "gy08459tbwpa": {
             "source": "Static mesh gradient in the sixties look.",
-            "locations": ["src/static-mesh-gradient/static-mesh-gradient.browser.scenario.tsx"],
+            "locations": ["src/static-mesh-gradient/static-mesh-gradient.scenario.tsx"],
             "translation": "Gradiente de malha estático no estilo «anos sessenta»."
         },
         "h26yk4ena3d0": {
             "source": "Water in the default look.",
-            "locations": ["src/water/water.browser.scenario.tsx"],
+            "locations": ["src/water/water.scenario.tsx"],
             "translation": "Água no estilo padrão."
         },
         "hbzrl0urxl77": {
             "source": "Dithering in the swirl look.",
-            "locations": ["src/dithering/dithering.browser.scenario.tsx"],
+            "locations": ["src/dithering/dithering.scenario.tsx"],
             "translation": "Pontilhado no estilo «redemoinho»."
         },
         "hpjrasdbyanf": {
@@ -1978,7 +1978,7 @@
         },
         "ji0xpim8zq4j": {
             "source": "Perlin noise in the default look.",
-            "locations": ["src/perlin-noise/perlin-noise.browser.scenario.tsx"],
+            "locations": ["src/perlin-noise/perlin-noise.scenario.tsx"],
             "translation": "Ruído de Perlin no estilo padrão."
         },
         "ji3ptod2c7pl": {
@@ -1988,7 +1988,7 @@
         },
         "jytiwaf92bck": {
             "source": "Warp in the live ink look.",
-            "locations": ["src/warp/warp.browser.scenario.tsx"],
+            "locations": ["src/warp/warp.scenario.tsx"],
             "translation": "Distorção no estilo «tinta viva»."
         },
         "ka4vc8z27a5w": {
@@ -2004,7 +2004,7 @@
         },
         "ketth9r269r7": {
             "source": "Voronoi in the cells look.",
-            "locations": ["src/voronoi/voronoi.browser.scenario.tsx"],
+            "locations": ["src/voronoi/voronoi.scenario.tsx"],
             "translation": "Voronoi no estilo «células»."
         },
         "ksifq8e4wnyj": {
@@ -2020,7 +2020,7 @@
         },
         "l2o7bp9jgdtm": {
             "source": "Metaballs in the default look.",
-            "locations": ["src/metaballs/metaballs.browser.scenario.tsx"],
+            "locations": ["src/metaballs/metaballs.scenario.tsx"],
             "translation": "Metabolas no estilo padrão."
         },
         "l6hr9vh1vd2l": {
@@ -2036,7 +2036,7 @@
         },
         "m5pq7grz15ai": {
             "source": "Grain gradient in the truchet look.",
-            "locations": ["src/grain-gradient/grain-gradient.browser.scenario.tsx"],
+            "locations": ["src/grain-gradient/grain-gradient.scenario.tsx"],
             "translation": "Gradiente granulado no estilo «Truchet»."
         },
         "mey6u1sikehy": {
@@ -2084,7 +2084,7 @@
         },
         "ojrqckltk8x8": {
             "source": "Paper texture in the spread look.",
-            "locations": ["src/paper-texture/paper-texture.browser.scenario.tsx"],
+            "locations": ["src/paper-texture/paper-texture.scenario.tsx"],
             "translation": "Textura de papel no estilo «estendido»."
         },
         "oxotnp1qnb0s": {
@@ -2095,7 +2095,7 @@
         },
         "oz2bhvhpwkos": {
             "source": "CMYK halftone in the newspaper look.",
-            "locations": ["src/halftone-cmyk/halftone-cmyk.browser.scenario.tsx"],
+            "locations": ["src/halftone-cmyk/halftone-cmyk.scenario.tsx"],
             "translation": "Meio-tom CMYK no estilo «jornal»."
         },
         "p1cjeewfgsxb": {
@@ -2121,7 +2121,7 @@
         },
         "pvun8jree2vd": {
             "source": "CMYK halftone in the drops look.",
-            "locations": ["src/halftone-cmyk/halftone-cmyk.browser.scenario.tsx"],
+            "locations": ["src/halftone-cmyk/halftone-cmyk.scenario.tsx"],
             "translation": "Meio-tom CMYK no estilo «gotas»."
         },
         "pwdry1p7lxdx": {
@@ -2132,7 +2132,7 @@
         },
         "q3x6s0cm68yr": {
             "source": "Voronoi in the default look.",
-            "locations": ["src/voronoi/voronoi.browser.scenario.tsx"],
+            "locations": ["src/voronoi/voronoi.scenario.tsx"],
             "translation": "Voronoi no estilo padrão."
         },
         "q5pgm4akorkq": {
@@ -2142,7 +2142,7 @@
         },
         "q60yix6i37z8": {
             "source": "A custom fragment shader drawing a glow in the theme's accent color.",
-            "locations": ["src/shader/shader.browser.scenario.tsx"],
+            "locations": ["src/shader/shader.scenario.tsx"],
             "translation": "Um fragment shader próprio que desenha um brilho na cor de destaque do tema."
         },
         "q7yqvsqb5sbq": {
@@ -2167,7 +2167,7 @@
         },
         "r4l3b2fzu2k6": {
             "source": "Perlin noise in the moss look.",
-            "locations": ["src/perlin-noise/perlin-noise.browser.scenario.tsx"],
+            "locations": ["src/perlin-noise/perlin-noise.scenario.tsx"],
             "translation": "Ruído de Perlin no estilo «musgo»."
         },
         "r5kyvaexsxy1": {
@@ -2189,7 +2189,7 @@
         },
         "rgggyoayy8ji": {
             "source": "Static radial gradient in the default look.",
-            "locations": ["src/static-radial-gradient/static-radial-gradient.browser.scenario.tsx"],
+            "locations": ["src/static-radial-gradient/static-radial-gradient.scenario.tsx"],
             "translation": "Gradiente radial estático no estilo padrão."
         },
         "rkke8jpkxbs": {
@@ -2206,7 +2206,7 @@
         },
         "s2swtkbgbqix": {
             "source": "Simplex noise in the default look.",
-            "locations": ["src/simplex-noise/simplex-noise.browser.scenario.tsx"],
+            "locations": ["src/simplex-noise/simplex-noise.scenario.tsx"],
             "translation": "Ruído simplex no estilo padrão."
         },
         "szpl9xfxq77c": {
@@ -2217,7 +2217,7 @@
         },
         "t99pop4jb34o": {
             "source": "Static mesh gradient in the default look.",
-            "locations": ["src/static-mesh-gradient/static-mesh-gradient.browser.scenario.tsx"],
+            "locations": ["src/static-mesh-gradient/static-mesh-gradient.scenario.tsx"],
             "translation": "Gradiente de malha estático no estilo padrão."
         },
         "tgtnxwvnifhc": {
@@ -2232,7 +2232,7 @@
         },
         "tminjiknqe41": {
             "source": "Dithering in the bugs look.",
-            "locations": ["src/dithering/dithering.browser.scenario.tsx"],
+            "locations": ["src/dithering/dithering.scenario.tsx"],
             "translation": "Pontilhado no estilo «insetos»."
         },
         "tmrxxgwzvdjb": {
@@ -2266,7 +2266,7 @@
         },
         "wc9arxxbhrz5": {
             "source": "Grain gradient in the dots look.",
-            "locations": ["src/grain-gradient/grain-gradient.browser.scenario.tsx"],
+            "locations": ["src/grain-gradient/grain-gradient.scenario.tsx"],
             "translation": "Gradiente granulado no estilo «pontos»."
         },
         "wky2f9ao32jj": {
@@ -2311,7 +2311,7 @@
         },
         "z5tz23rnfk38": {
             "source": "Waves in the ride the wave look.",
-            "locations": ["src/waves/waves.browser.scenario.tsx"],
+            "locations": ["src/waves/waves.scenario.tsx"],
             "translation": "Ondas no estilo «apanhar a onda»."
         },
         "zchln1n9otlw": {
