@@ -3,8 +3,6 @@ import { CompilerPool, Workspace } from "@destack/build";
 import { Toolchain } from "@destack/check/toolchain";
 import type { Environment, HostCapability } from "@destack/environment";
 import { StaticExport } from "@destack/machine";
-import { DistributionManifest } from "@destack/package";
-import type { BuildImage } from "@destack/package/manifest";
 import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
 import { type Digest, found } from "@destack/schema";
 import { PlatformBuild } from "@platform/distribution";
@@ -20,9 +18,6 @@ const VIEW = "site";
 
 /** The Worker serving the site's files at destack.sh. */
 const WORKER = "destack-site";
-
-/** The runtime whose linked builtins the pages import, as managed machines link them. */
-const PLATFORM = "workerd";
 
 /** Export the site into .wrangler/site, for wrangler to deploy with its own login. */
 export async function exportSite(
@@ -71,21 +66,11 @@ async function writeSite(environment: Environment<HostCapability>): Promise<stri
     const { store } = platform;
     const image = await siteImage(platform);
 
-    // read the builtins a managed machine links, at their images, by package name as a machine links them
-    const { builtins } = DistributionManifest.distribution(
-        platform.distribution(PLATFORM),
-        PLATFORM,
-    );
-    const linked = new Map<string, BuildImage>();
-    for (const release of builtins.values()) {
-        linked.set(release.package.name, await store.image(release.image));
-    }
-
     // export the site's view into a fresh directory, as a machine's origin serves it
     const directory = resolve(ROOT, ".wrangler", "site");
     const assets = join(directory, "public");
     await environment.files.remove(directory, { recursive: true, force: true });
-    await new StaticExport(assets, store, environment).write(image, VIEW, linked);
+    await new StaticExport(assets, store, environment).write(image, VIEW);
 
     // configure the files as the site's Worker, which serves its pages as the site's host configuration has them
     const configuration = {
