@@ -1,4 +1,5 @@
-import { inject, test } from "vitest";
+import { test } from "vitest";
+import { inject } from "./inject.ts";
 import type { TestProject } from "vitest/node";
 import type { TestTier } from "../config/tier.ts";
 

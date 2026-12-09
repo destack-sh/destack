@@ -6,12 +6,12 @@ export {
     describe,
     expect,
     expectTypeOf,
-    inject,
     onTestFailed,
     onTestFinished,
     test,
     vi,
 } from "vitest";
+export { inject } from "./project/inject.ts";
 export type { ProvidedContext, TestAnnotation, TestArtifact, TestContext } from "vitest";
 export type { TestProject } from "vitest/node";
 export { refusal, type Refusal } from "./refusal/index.ts";

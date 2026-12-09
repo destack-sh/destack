@@ -7,7 +7,8 @@ import {
     SimulationOptions,
 } from "@destack/environment/simulation";
 import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
-import { afterAll, afterEach, inject, onTestFinished, TestRunner } from "vitest";
+import { afterAll, afterEach, onTestFinished, TestRunner } from "vitest";
+import { inject } from "../project/inject.ts";
 import { type JsonValue, present } from "@destack/schema";
 import { TEST_TIERS } from "../config/tier.ts";
 import { Trace } from "../config/trace.ts";

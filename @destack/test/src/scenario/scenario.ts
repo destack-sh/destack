@@ -276,10 +276,15 @@ export const Driver = {
         return ended;
     },
 
+    /** Read the image a scenario ends in, built once per run under the store's lock. */
+    async image(scenario: Scenario, type: DriverType): Promise<SimulationImage> {
+        return await imageOf(scenario, type, startOf(scenario));
+    },
+
     /** Open the world a scenario ends in, from its image, disposed once the test finishes. */
     async world(scenario: Scenario, type: DriverType): Promise<Simulation> {
         // restore the scenario's image, built once per run
-        const image = await imageOf(scenario, type, startOf(scenario));
+        const image = await Driver.image(scenario, type);
         const options = { ...testSimulationOptions(), isBridged: type.isBridged };
         const simulation = Simulation.restore(image, scenario.name, options);
         onTestFinished(() => simulation[Symbol.asyncDispose]());
