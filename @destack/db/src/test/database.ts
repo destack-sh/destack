@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import postgres from "postgres";
 import { testHost } from "@destack/test/host";
 import { BunFileSystem } from "@destack/environment/bun";
-import type { Simulation } from "@destack/environment/simulation";
+import { type Simulation, SimulatedClock, SimulatedRandom } from "@destack/environment/simulation";
 import { finished } from "node:stream/promises";
 import type { DatabaseConnection, DatabaseEnvironment } from "../database/connection.ts";
 import type { Model } from "../query/model.ts";
@@ -36,6 +36,12 @@ const HOST = testHost();
 
 /** The directory of migrated SQLite templates in a run's images, one per declared state. */
 const TEMPLATE_DIRECTORY = "template";
+
+/** The time a template migrates at, the Unix epoch, as a template is timeless. */
+const TEMPLATE_START = 0;
+
+/** The seed of every template's randomness, as a template is a function of its state. */
+const TEMPLATE_SEED = 0;
 
 // remove the databases of ended test processes, once per process before its first
 BunFileSystem.prune("destack-test-");
@@ -122,14 +128,10 @@ export class TestDatabase<
         const database =
             restored === undefined
                 ? await TestDatabase.create(tables, { ...options, isMigrated: true })
-                : await environment.scheduler.waitUntil(
-                      TestDatabase.#copy(tables, DatabaseImage.parse(restored), environment),
-                  );
+                : await TestDatabase.#copy(tables, DatabaseImage.parse(restored), environment);
 
-        // write it into the world's images, keeping the world's time while the harness copies
-        simulation.mount(mount, async (directory) =>
-            environment.scheduler.waitUntil(database.#image(directory)),
-        );
+        // write it into the world's images
+        simulation.mount(mount, (directory) => database.#image(directory));
 
         return database;
     }
@@ -195,16 +197,7 @@ export class TestDatabase<
     }
 
     /** Create an isolated database, empty or migrated, in the project's database unless given. */
-    static create<Models extends Readonly<Record<string, Model>> = Readonly<Record<string, Model>>>(
-        tables: declaration.Database<Models> | readonly Table[],
-        options: TestDatabaseOptions,
-    ): Promise<TestDatabase<Models>> {
-        // keep the database's time while the harness's file and schema work runs, its migration world work
-        return options.environment.scheduler.waitUntil(TestDatabase.#create(tables, options));
-    }
-
-    /** Create an isolated database, as `create` tracks it. */
-    static async #create<
+    static async create<
         Models extends Readonly<Record<string, Model>> = Readonly<Record<string, Model>>,
     >(
         tables: declaration.Database<Models> | readonly Table[],
@@ -231,7 +224,9 @@ export class TestDatabase<
                 async (directory) => {
                     // write the memory's rows into a file
                     const file = `${directory}.db`;
-                    await HOST.files.mkdir(join(directory, ".."), { recursive: true });
+                    await options.environment.scheduler.run(() =>
+                        HOST.files.mkdir(join(directory, ".."), { recursive: true }),
+                    );
                     await memory.executeScript(`VACUUM INTO '${file}'`);
 
                     return { dialect: "sqlite", file };
@@ -269,14 +264,18 @@ export class TestDatabase<
         // copy the migrated database into a new file
         const { scheduler } = environment;
         const declared = "tables" in tables ? tables.tables : tables;
-        if (!(await scheduler.run(() => HOST.files.exists(file)))) {
+        const isNew = !(await scheduler.run(() => HOST.files.exists(file)));
+        if (isNew) {
             const template = await scheduler.waitUntil(
-                sqliteTemplate(declared, false, replicatedOf(tables), environment),
+                sqliteTemplate(declared, false, replicatedOf(tables)),
             );
             await scheduler.run(() => HOST.files.copyFile(template, file));
         }
 
-        return TestDatabase.#sqliteAt(file, tables, async () => {}, environment, "renew");
+        // start a new file's log, and a new epoch of a reopened one's
+        const log = isNew ? "restart" : "renew";
+
+        return TestDatabase.#sqliteAt(file, tables, async () => {}, environment, log);
     }
 
     /** Drop the expired schemas no test claims. */
@@ -296,29 +295,44 @@ export class TestDatabase<
         options: TestDatabaseOptions,
         template?: PostgresImage,
     ): Promise<TestDatabase<Models>> {
-        // claim a migrated schema with the template's rows, locked by the claim's session
+        // claim a migrated schema on the host, locked by the claim's session
         const address = TestDatabase.address();
         const { environment } = options;
+        const { scheduler } = environment;
         if (options.isMigrated === true && declared.length > 0) {
             const state = declareState(declared, "postgresql", {
                 isReplica: options.isReplica ?? false,
                 replicated: replicatedOf(tables),
             });
-            const schema = await TestSchema.claim(address, state, tables, environment, template);
+            const epoch = Uuid.v7(environment);
+            const schema = await scheduler.run(
+                () => TestSchema.claim(address, state, tables, epoch, template),
+                { isLong: true },
+            );
             const open: TestConnector = (connected) => schema.connect(connected, environment);
 
             return new TestDatabase(
                 await open(tables),
                 open,
                 () => schema.release(),
-                (directory) => imagePostgres(schema.server, schema.name, directory),
+                (directory) =>
+                    scheduler.run(() => imagePostgres(schema.server, schema.name, directory), {
+                        isLong: true,
+                    }),
             );
         }
 
         // create an empty schema for no tables or no migration, dropped once the database closes
-        const server = await TestServer.of(address);
         const schema = `test_${Uuid.v4(HOST.random).replaceAll("-", "")}`;
-        await server.session.unsafe(`CREATE SCHEMA "${schema}"`);
+        const server = await scheduler.run(
+            async () => {
+                const created = await TestServer.of(address);
+                await created.session.unsafe(`CREATE SCHEMA "${schema}"`);
+
+                return created;
+            },
+            { isLong: true },
+        );
         const open: TestConnector = (connected) => server.connect(schema, connected, environment);
 
         return new TestDatabase(
@@ -327,7 +341,8 @@ export class TestDatabase<
             async () => {
                 await server.session.unsafe(`DROP SCHEMA "${schema}" CASCADE`);
             },
-            (directory) => imagePostgres(server, schema, directory),
+            (directory) =>
+                scheduler.run(() => imagePostgres(server, schema, directory), { isLong: true }),
         );
     }
 
@@ -351,12 +366,7 @@ export class TestDatabase<
             template ??
             (options.isMigrated === true
                 ? await scheduler.waitUntil(
-                      sqliteTemplate(
-                          declared,
-                          options.isReplica ?? false,
-                          replicatedOf(tables),
-                          environment,
-                      ),
+                      sqliteTemplate(declared, options.isReplica ?? false, replicatedOf(tables)),
                   )
                 : undefined);
         if (source !== undefined) {
@@ -369,7 +379,7 @@ export class TestDatabase<
             tables,
             () => scheduler.run(() => HOST.files.remove(directory, { recursive: true })),
             environment,
-            template === undefined ? "renew" : "keep",
+            template === undefined ? "restart" : "keep",
         );
     }
 
@@ -379,7 +389,7 @@ export class TestDatabase<
         tables: declaration.Database<Models> | readonly Table[],
         remove: () => Promise<void>,
         environment: DatabaseEnvironment,
-        epoch: "renew" | "keep",
+        log: "restart" | "renew" | "keep",
     ): Promise<TestDatabase<Models>> {
         // share each named channel through one hub
         const openChannel = channelHub<unknown>();
@@ -394,12 +404,18 @@ export class TestDatabase<
             return keyed(opened);
         };
 
-        // start a new epoch for a new logged database
+        // open it, reading whether it keeps a log
         const database = await open(tables);
-        const [log] = await database.all(
+        const [logged] = await database.all(
             sql`SELECT name FROM sqlite_master WHERE name = ${LOG_EPOCH}`,
         );
-        if (log !== undefined && epoch === "renew") {
+
+        // start a copied template's log as a new database's
+        if (logged !== undefined && log === "restart") {
+            await database.log.restart();
+        }
+        // start a new epoch of a reopened file's log, keeping a world's copy's as it was
+        else if (logged !== undefined && log === "renew") {
             await database.log.renew();
         }
 
@@ -407,8 +423,10 @@ export class TestDatabase<
             // checkpoint the log into the file, then copy it
             const copied = `${directory}.db`;
             await database.executeScript("PRAGMA wal_checkpoint(TRUNCATE)");
-            await HOST.files.mkdir(join(directory, ".."), { recursive: true });
-            await HOST.files.copyFile(file, copied);
+            await environment.scheduler.run(async () => {
+                await HOST.files.mkdir(join(directory, ".."), { recursive: true });
+                await HOST.files.copyFile(file, copied);
+            });
 
             return { dialect: "sqlite", file: copied };
         });
@@ -424,8 +442,8 @@ export class TestDatabase<
             throw new TypeError("an in-memory SQLite database has no further connections");
         }
 
-        // track the connection, keeping the database's time while it opens
-        const connection = await this.database.state.environment.scheduler.waitUntil(open(tables));
+        // track the connection
+        const connection = await open(tables);
         this.#connections.add(connection);
 
         return connection;
@@ -492,7 +510,7 @@ class TestSchema {
         address: string,
         state: readonly TableState[],
         tables: declaration.Database | readonly Table[],
-        environment: DatabaseEnvironment,
+        epoch: string,
         template?: PostgresImage,
     ): Promise<TestSchema> {
         // derive the schema names from the digest of the state, the statements creating it, log and records
@@ -513,7 +531,7 @@ class TestSchema {
             createState(),
             createStamp(),
         ]);
-        const prefix = `test_s${(await digestOf(layout, environment.crypto)).slice(0, 16)}_`;
+        const prefix = `test_s${(await digestOf(layout, HOST.crypto)).slice(0, 16)}_`;
 
         // claim a free schema of the same state whose shape still matches its stamp, clean ones first
         const listed = await session<{ name: string }[]>`
@@ -527,12 +545,12 @@ class TestSchema {
                 if (
                     stamp !== undefined &&
                     shape !== undefined &&
-                    stamp.digest === (await digestOf(shape.fingerprint, environment.crypto))
+                    stamp.digest === (await digestOf(shape.fingerprint, HOST.crypto))
                 ) {
                     // mark it dirty while claimed, then fill it, emptying it first unless its release did
                     const schema = new TestSchema(server, name, shape);
                     await schema.#stamp(false);
-                    await schema.#reset(state, environment, template, stamp.isClean);
+                    await schema.#reset(state, epoch, template, stamp.isClean);
 
                     return schema;
                 }
@@ -544,7 +562,7 @@ class TestSchema {
         const name = `${prefix}${Uuid.v4(HOST.random).replaceAll("-", "")}`;
         await server.claim(name);
         await session.unsafe(`CREATE SCHEMA "${name}"`);
-        const database = await server.connect(name, tables, environment);
+        const database = await server.connect(name, tables, templateEnvironment());
         await database.apply(
             await database.plan({ declared: state }, DATABASE_MANAGER),
             DATABASE_MANAGER,
@@ -553,7 +571,7 @@ class TestSchema {
         const schema = new TestSchema(server, name, await readShape(session, name));
         await schema.#stamp(false);
         if (template !== undefined) {
-            await schema.#reset(state, environment, template, false);
+            await schema.#reset(state, epoch, template, false);
         }
 
         return schema;
@@ -624,10 +642,10 @@ class TestSchema {
         ];
     }
 
-    /** Replace the rows with an image's and its log identity, or start a new epoch. */
+    /** Replace the rows with an image's and its log, or start a new log at an epoch. */
     async #reset(
         state: readonly TableState[],
-        environment: DatabaseEnvironment,
+        epoch: string,
         image: PostgresImage | undefined,
         isClean: boolean,
     ): Promise<void> {
@@ -644,7 +662,7 @@ class TestSchema {
                 SET LOCAL search_path = "${this.name}";
                 ${emptying.join("\n")}
                 ${predefined.join("\n")}
-                UPDATE ${quoted(LOG_EPOCH)} SET epoch = '${Uuid.v7(environment)}' WHERE slot = 1;`);
+                UPDATE ${quoted(LOG_EPOCH)} SET (log, epoch) = ('${epoch}', '${epoch}') WHERE slot = 1;`);
         }
         // copy the image's rows, sequences and log identity in one transaction without triggers
         else {
@@ -671,9 +689,8 @@ class TestSchema {
                 }
 
                 // take the log's identity
-                const { log, epoch } = image.log;
                 await transaction.unsafe(
-                    `UPDATE ${quoted(LOG_EPOCH)} SET (log, epoch) = ('${log}', '${epoch}') WHERE slot = 1`,
+                    `UPDATE ${quoted(LOG_EPOCH)} SET (log, epoch) = ('${image.log.log}', '${image.log.epoch}') WHERE slot = 1`,
                 );
             });
         }
@@ -936,12 +953,20 @@ function replicatedOf(tables: declaration.Database | readonly Table[]): Readonly
     return "tables" in tables ? tables.replicated : new Set<string>();
 }
 
+/** Take the host's effects at a paused clock and seeded randomness, for a template. */
+function templateEnvironment(): DatabaseEnvironment {
+    return {
+        ...HOST,
+        clock: new SimulatedClock(TEMPLATE_START),
+        random: new SimulatedRandom(TEMPLATE_SEED),
+    };
+}
+
 /** Migrate a SQLite file once per declared state, stored in the run's images under its digest. */
 async function sqliteTemplate(
     tables: readonly Table[],
     isReplica: boolean,
     replicated: ReadonlySet<string>,
-    environment: DatabaseEnvironment,
 ): Promise<string> {
     // name the file by the digest of the state, the statements creating it, log and records
     const state = declareState(tables, "sqlite", { isReplica, replicated });
@@ -961,19 +986,19 @@ async function sqliteTemplate(
         createStamp(),
     ]);
     const directory = join((await testImageStore()).directory, TEMPLATE_DIRECTORY);
-    const file = join(directory, `${await digestOf(layout, environment.crypto)}.db`);
+    const file = join(directory, `${await digestOf(layout, HOST.crypto)}.db`);
 
     // reuse the file another test migrated for the state and log
     if (await HOST.files.exists(file)) {
         return file;
     }
 
-    // migrate a file in a directory of its own, folding its WAL in, recording to the host as shared setup
+    // migrate a file on the host in a directory of its own, folding its WAL in, as setup every world shares
     const building = join(directory, Uuid.v7(HOST));
     await HOST.files.mkdir(building, { recursive: true });
     const written = join(building, "template.db");
     const database = await sqlite.connectBunSqlite(written, tables, {
-        environment: { ...environment, telemetry: HOST.telemetry },
+        environment: templateEnvironment(),
     });
     await database.migrate(tables, { isReplica, replicated });
     await database.executeScript("PRAGMA journal_mode = DELETE");

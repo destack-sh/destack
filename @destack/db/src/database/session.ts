@@ -1,5 +1,5 @@
 import type { DatabaseEnvironment } from "./connection.ts";
-import type { Scheduler } from "@destack/environment";
+import type { Scheduler, WaitOptions } from "@destack/environment";
 import type postgres from "postgres";
 import type { Dialect } from "../dialect/dialect.ts";
 import { literal, quote } from "../dialect/quote.ts";
@@ -10,6 +10,9 @@ import type { SqliteConnectionClient, SqliteQueryClient, SqliteTurn } from "../s
 
 /** PostgreSQL's limits: 65,535 values its wire protocol counts in 16 bits, 1,664 target columns. */
 const POSTGRES_LIMITS: SqlLimits = { variables: 65_535, columns: 1_664 };
+
+/** The wait of a PostgreSQL statement, which may wait on the world's later work through a lock. */
+const UNORDERED: WaitOptions = { isOrdered: false };
 
 /** The limits an engine sets on one statement, as SQLite's sqlite3_limit categories name them. */
 export interface SqlLimits {
@@ -287,7 +290,10 @@ export class PostgresSession implements Session {
         // run it in the open transaction, nested ones included, as the log identity stamps there
         const { connection } = this;
         if (!("pool" in connection)) {
-            return await this.#environment.scheduler.waitUntil(run(connection.transaction));
+            return await this.#environment.scheduler.waitUntil(
+                run(connection.transaction),
+                UNORDERED,
+            );
         }
 
         // send the statement on a reserved connection, as it names its schema itself
@@ -295,7 +301,7 @@ export class PostgresSession implements Session {
         const environment = this.#environment;
         const sql = await pool.reserve(environment);
         try {
-            return await environment.scheduler.waitUntil(run(sql));
+            return await environment.scheduler.waitUntil(run(sql), UNORDERED);
         } finally {
             pool.release(sql);
         }
@@ -311,7 +317,7 @@ async function block<Value>(
 ): Promise<Value> {
     // send the opening before the body's statements, each statement a peer
     const send = (statement: string) =>
-        scheduler.waitUntil(client.unsafe(statement).simple().execute());
+        scheduler.waitUntil(client.unsafe(statement).simple().execute(), UNORDERED);
     const settled = await Promise.allSettled([send(statements.open), body()]);
 
     // commit a block whose opening and body succeeded, refusing a commit the server rolled back

@@ -434,6 +434,21 @@ export class Log {
         }
     }
 
+    /** Give the log a new identity at its first epoch, as for a copied template. */
+    async restart(): Promise<string> {
+        // write a new identity at its first epoch
+        const epoch = Uuid.v7(this.database.state.environment);
+        await this.database.run(
+            sql`UPDATE ${sql.relation(LOG_EPOCH)} SET log = ${epoch}, epoch = ${epoch} WHERE slot = 1`,
+        );
+
+        // forget the process's tail, cached reads and known head, which read the old log
+        this.database.state.tail.reset();
+        this.database.state.commits.expire();
+
+        return epoch;
+    }
+
     /** Start a new epoch after a restore. */
     async renew(): Promise<string> {
         // write a new epoch
