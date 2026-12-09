@@ -5,6 +5,7 @@ import {
     defineInteraction,
     defineScenario,
     Interaction,
+    Scenario,
     type Entry,
     Reference,
     type Parametric,
@@ -48,6 +49,19 @@ function declare(
     });
 }
 
+/** Declare a counter scenario of some steps alone. */
+function count(
+    when: readonly Entry<{ readonly mark: Record<string, never> }, { readonly count: "marks" }>[],
+) {
+    return defineScenario({
+        of: createCounter,
+        interaction: countInteraction,
+        name: "count",
+        description: t`Count through some steps.`,
+        when,
+    });
+}
+
 /** Read where a scenario of a declaration goes, padded where it says so. */
 function placed(of: unknown, layout?: "padded"): string {
     return defineScenario({
@@ -77,6 +91,24 @@ test("place a scenario where it says, else where its declaration says, else cent
         "centered",
         "fullscreen",
         "padded",
+    ]);
+});
+
+test("tell checked scenarios from examples", () => {
+    // check an end, an own step's checks, an own step's refusal, and nothing
+    const counted = { mark: {} } as const;
+    const scenarios = [
+        declare([]),
+        count([{ ...counted, then: [{ count: "marks", is: 1 }] }]),
+        count([{ ...counted, refuses: "PERMISSION_DENIED" }]),
+        count([counted]),
+    ];
+
+    expect(scenarios.map((scenario) => Scenario.isChecked(scenario))).toEqual([
+        true,
+        true,
+        true,
+        false,
     ]);
 });
 

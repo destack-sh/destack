@@ -573,6 +573,16 @@ export interface Scenario<
 
 /** The verbs of scenarios. */
 export const Scenario = {
+    /** Report whether a scenario checks anything: its end, or an own step's checks or refusal. */
+    isChecked(scenario: Scenario): boolean {
+        return (
+            scenario.then.length > 0 ||
+            scenario.when.some(
+                (entry) => (entry.then ?? []).length > 0 || entry.refuses !== undefined,
+            )
+        );
+    },
+
     /** Report whether a scenario is a point: its own steps only set properties or call methods. */
     isPoint(scenario: Scenario): boolean {
         return scenario.when.every((entry) => {
