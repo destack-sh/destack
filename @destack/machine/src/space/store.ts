@@ -146,13 +146,14 @@ export function openStore(
                 () => store,
             ),
         origin: { package: installationPackage, machineId: space.machine.id },
-        // read by the space's jobs beside its rows, so a machine configured otherwise lists them again
         configuration: {
             runtimes: space.machine.runtimes.map((runtime) => runtime.name),
-            builtins: [...space.machine.distribution.builtins.values()].map((builtin) => [
-                builtin.package.id,
-                builtin.image,
-            ]),
+            builtins: Object.fromEntries(
+                [...space.machine.distribution.builtins].map(([packageId, builtin]) => [
+                    packageId,
+                    builtin.image,
+                ]),
+            ),
             destack: space.machine.destack,
             isEnforcingEntitlements: space.machine.isEnforcingEntitlements,
             isRunner: space.machine.isRunner,
