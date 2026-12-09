@@ -60,7 +60,7 @@ import {
 import { type BuildReader, ViewDescription, ViewPath } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
 import { Failure } from "@destack/error";
-import { Digest, type Identifier, present, schema } from "@destack/schema";
+import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
 import type { StackClient } from "../client/client.ts";
@@ -1016,6 +1016,20 @@ export const Installation = {
         return (
             deployed?.observedGeneration === installed.generation &&
             (deployed.status === "true" || deployed.reason === "WaitingForPlan")
+        );
+    },
+
+    /** Report whether deploy applied the latest change against the inputs it would apply now. */
+    isCurrent(
+        installed: Pick<Installation, "conditions" | "generation" | "inputs">,
+        inputs: InstallationInputs,
+    ): boolean {
+        const applied = installed.inputs;
+
+        return (
+            Installation.isApplied(installed) &&
+            applied !== null &&
+            canonicalize(applied) === canonicalize(inputs)
         );
     },
 
