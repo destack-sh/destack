@@ -301,7 +301,7 @@ class Replica<
         this.$replica = this.#replicate();
         this.#ephemeral = this.#replicateSeparately(EPHEMERAL_PUBLICATION);
         this.#external = this.#replicateSeparately(EXTERNAL_PUBLICATION);
-        this.#routes = this.#route();
+        this.#routes = this.#route(this.#relations.objects);
 
         // read the caller's access rows the store follows, and decide its checks over the replicas
         this.$access = this.$store.accessReplica(options.scope);
@@ -466,11 +466,11 @@ class Replica<
         };
     }
 
-    /** Read where each table's rows come from, and the replica of each publication. */
-    #route(): Routes {
+    /** Read where each type's rows come from, and the replica of each publication. */
+    #route(objects: readonly ObjectType[]): Routes {
         // map tables to origins
         const origins = new Map(
-            this.$objects.value.map((object) => [object.table, this.#origin(object)] as const),
+            objects.map((object) => [object.table, this.#origin(object)] as const),
         );
 
         // map publications to their replicas
@@ -599,7 +599,7 @@ class Replica<
         this.$replica = this.#replicate();
         this.#ephemeral = this.#replicateSeparately(EPHEMERAL_PUBLICATION);
         this.#external = this.#replicateSeparately(EXTERNAL_PUBLICATION);
-        this.#routes = this.#route();
+        this.#routes = this.#route(this.#relations.objects);
         this.#local.declare(declared.map((object) => object.table));
 
         // tell the client's readers
@@ -1772,7 +1772,7 @@ class Replica<
         signal.throwIfAborted();
     }
 
-    /** Widen a durable query to every scope of its type the replica last read. */
+    /** Read a durable query in the scopes the source reads it in, from the replica's chain. */
     async #read(query: sync.Query): Promise<sync.Query> {
         // keep queries of every scope, and of types that are not durable
         const object = this.$objects.value.find((type) => type.table === query.table);
@@ -1780,11 +1780,10 @@ class Replica<
             return query;
         }
 
-        // read the scopes with the type's rows, which the source chose to send
-        const held = object.table[TABLE].column("scope").definition.schema;
-        const read = await this.$replica.chain(this.$database);
+        // read the scopes as the source does, so relations it measured keep their names
+        const chain = await this.$replica.chain(this.$database);
 
-        return { ...query, scopes: read.filter((scope) => held.safeParse(scope).success) };
+        return { ...query, scopes: object.readScopes(chain) };
     }
 
     /** Read a query's items from the local replica, stepping its shared dataflow. */
