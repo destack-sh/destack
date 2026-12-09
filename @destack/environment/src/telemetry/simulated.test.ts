@@ -47,6 +47,53 @@ test("count histogram records", async () => {
     });
 });
 
+test("count statements by shape across databases", async () => {
+    // record selects of one table on two databases, an insert, a transaction and a statement of neither
+    const telemetry = new SimulatedTelemetry({
+        clock: SimulatedClock.owned(0).clock,
+        random: new SimulatedRandom(1),
+    });
+    const statements = telemetry.meters
+        .getMeter("test")
+        .createHistogram("db.client.operation.duration", { unit: "s" });
+    for (const namespace of ["main.db", "main.db", "space.db"]) {
+        const select = { "db.operation.name": "SELECT", "db.collection.name": "note" };
+        statements.record(1, { "db.namespace": namespace, ...select });
+    }
+    statements.record(1, { "db.operation.name": "INSERT", "db.collection.name": "task" });
+    statements.record(1, { "db.operation.name": "TRANSACTION" });
+    statements.record(1, { "db.operation.name": "PRAGMA" });
+
+    // count the shapes, the most first, without transactions
+    expect(await telemetry.shapes()).toEqual([
+        { name: "SELECT note", count: 3 },
+        { name: "INSERT task", count: 1 },
+        { name: "PRAGMA", count: 1 },
+    ]);
+});
+
+test("count the writes each span ran itself, by its caller", () => {
+    // write twice in a transaction below an apply, once in the apply itself, and once in a root span
+    const telemetry = new SimulatedTelemetry({
+        clock: SimulatedClock.owned(0).clock,
+        random: new SimulatedRandom(1),
+    });
+    const tracer = telemetry.tracers.getTracer("test");
+    const writes = "db.client.operation.write.count";
+    const apply = tracer.startSpan("apply", { attributes: { [writes]: 3 } });
+    const below = trace.setSpan(ROOT_CONTEXT, apply);
+    tracer.startSpan("run", { attributes: { [writes]: 2 } }, below).end();
+    apply.end();
+    tracer.startSpan("start", { attributes: { [writes]: 1 } }).end();
+
+    // attribute each span's own writes to its caller and its name
+    expect(telemetry.writers()).toEqual([
+        { name: "apply>run", count: 2 },
+        { name: "apply", count: 1 },
+        { name: "start", count: 1 },
+    ]);
+});
+
 test("place linked spans", async () => {
     // end a cause, a span linked to it below another parent, and a span linked to a cause never recorded
     const telemetry = new SimulatedTelemetry({
