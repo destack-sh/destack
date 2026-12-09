@@ -1,3 +1,4 @@
+import type { Digest } from "@destack/schema";
 import { Clock } from "../clock/clock.ts";
 import { Compression } from "../compression/compression.ts";
 import { Crypto } from "../crypto/crypto.ts";
@@ -55,6 +56,8 @@ export type Environment<Name extends keyof Capability = never> = {
     readonly locale: string;
     /** The IANA time zone it formats times in, such as Europe/Zurich. */
     readonly timeZone: string;
+    /** The image of the build its code runs from, null for source. */
+    readonly build: Digest | null;
 } & Pick<Capability, Name>;
 
 /** The system's base environment, built on its first read. */
@@ -79,6 +82,7 @@ export const Environment = {
                     telemetry,
                     locale,
                     timeZone,
+                    build: null,
                 },
                 telemetry,
             );

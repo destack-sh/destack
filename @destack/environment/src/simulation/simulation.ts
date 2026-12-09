@@ -648,6 +648,7 @@ export class Simulation {
             telemetry: this.telemetry.host(name),
             locale: this.#options.locale ?? LOCALE,
             timeZone: this.#options.timeZone ?? TIME_ZONE,
+            build: null,
             workers: this.workers.of(name),
             server: this.network.server(name),
             files: this.#filesOf(name),
