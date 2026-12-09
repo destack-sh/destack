@@ -21,9 +21,6 @@ import { Workbench } from "./workbench.ts";
 import { Link } from "../link/index.ts";
 import { DesktopError } from "../error/index.ts";
 
-/** The window the issuer's sign-in shows in, before any person's windows. */
-const SIGN_IN_WINDOW = "sign-in";
-
 /** The view of Home showing the person's settings, which the settings window opens. */
 const SETTINGS_VIEW = "settings";
 
@@ -163,7 +160,7 @@ export class Desktop implements AsyncDisposable {
     /** List the account section's entries for who the desktop acts as. */
     static accountEntries(
         session: SessionStatus,
-        desktop: Pick<Desktop, "signIn" | "signOut" | "switch" | "localization">,
+        desktop: Pick<Desktop, "signIn" | "cancelSignIn" | "signOut" | "switch" | "localization">,
     ): MenuEntry[] {
         const { localization } = desktop;
 
@@ -185,10 +182,16 @@ export class Desktop implements AsyncDisposable {
                 },
             ];
         }
-        // show the sign-in running
+        // show the sign-in running in the browser, and offer cancelling it
         else if (session.status === "signingIn") {
             return [
                 { kind: "label", title: localization.render(t.context("option")`Signing In…`) },
+                {
+                    kind: "action",
+                    id: "cancelSignIn",
+                    title: localization.render(t.context("action")`Cancel Sign-In`),
+                    run: () => desktop.cancelSignIn(),
+                },
             ];
         }
         // offer signing in to nobody
@@ -249,37 +252,30 @@ export class Desktop implements AsyncDisposable {
             return;
         }
 
-        // sign in in the person's profile until a person shows or the desktop stops (RFC 8252)
+        // sign in through the default browser until a person shows or the desktop stops (RFC 8252)
         await this.menu.set("account", Desktop.accountEntries({ status: "signingIn" }, this));
         const stopping = new AbortController();
         const signal = AbortSignal.any([this.#stopping.signal, stopping.signal]);
         const signedIn = device.signIn(
             { kind: "browser" },
             async (state) => {
-                // open the issuer's sign-in in a window, which returns to this computer's loopback
+                // open the issuer's sign-in in the browser, which returns to this computer's loopback
                 if (state.kind === "open") {
-                    const redirect = new URL(state.url).searchParams.get("redirect_uri");
-                    await shell.send({
-                        action: "window.open",
-                        id: SIGN_IN_WINDOW,
-                        kind: "view",
-                        url: state.url,
-                        origins: redirect === null ? [] : [new URL(redirect).origin],
-                        profile: PERSON_PROFILE,
-                        title: this.localization.render(t`Sign in to Destack`),
-                    });
+                    await shell.send({ action: "browser.open", url: state.url });
                 }
             },
             signal,
         );
 
-        // report a failure and offer signing in again, unless the desktop stopped the sign-in
-        const ended = signedIn
+        // report a failure, then offer signing in again unless the desktop stopped
+        const done = signedIn
             .then(
                 () => undefined,
                 async (error: unknown) => {
                     if (!signal.aborted) {
                         this.report("sign-in.failed", error);
+                    }
+                    if (!this.#stopping.signal.aborted) {
                         await this.menu.set(
                             "account",
                             Desktop.accountEntries({ status: "signedOut" }, this),
@@ -290,10 +286,13 @@ export class Desktop implements AsyncDisposable {
             .finally(() => {
                 this.#signingIn = undefined;
             });
-
-        // close the sign-in window however the sign-in ended
-        const done = ended.then(() => shell.send({ action: "window.close", id: SIGN_IN_WINDOW }));
         this.#signingIn = { done, stopping };
+    }
+
+    /** Cancel the sign-in running in the browser, which then offers signing in again. */
+    async cancelSignIn(): Promise<void> {
+        this.#signingIn?.stopping.abort();
+        await this.#signingIn?.done;
     }
 
     /** Sign the person out on this computer, whom the login follow then clears from the screen. */
@@ -327,14 +326,6 @@ export class Desktop implements AsyncDisposable {
         // bring back the window the person returns to, signing in while nobody is
         else if (event.action === "application.reopened") {
             await (this.#workbench === undefined ? this.signIn() : this.reopen());
-        }
-        // stop the sign-in the person closed its window of
-        else if (event.action === "window.closed" && event.id === SIGN_IN_WINDOW) {
-            this.#signingIn?.stopping.abort();
-        }
-        // leave the sign-in window's other events
-        else if ("id" in event && event.id === SIGN_IN_WINDOW) {
-            return;
         }
         // let the person answer every other event
         else {

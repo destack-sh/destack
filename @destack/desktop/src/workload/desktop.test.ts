@@ -10,6 +10,7 @@ test("offer sign-in actions", async () => {
     const ran: string[] = [];
     const desktop = {
         signIn: async () => void ran.push("signIn"),
+        cancelSignIn: async () => void ran.push("cancelSignIn"),
         signOut: async () => void ran.push("signOut"),
         switch: async () => void ran.push("switch"),
         localization: Localization.of(SOURCE_LOCALE, []),
@@ -36,9 +37,12 @@ test("offer sign-in actions", async () => {
                 ["action", "Switch Account…"],
                 ["action", "Sign Out"],
             ],
-            [["label", "Signing In…"]],
+            [
+                ["label", "Signing In…"],
+                ["action", "Cancel Sign-In"],
+            ],
             [["action", "Sign In…"]],
         ],
-        ran: ["switch", "signOut", "signIn"],
+        ran: ["switch", "signOut", "cancelSignIn", "signIn"],
     });
 });
