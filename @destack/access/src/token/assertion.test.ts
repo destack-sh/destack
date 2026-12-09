@@ -20,7 +20,10 @@ const endpoint = "https://account.example/oauth2/token";
 
 /** Generate a P-256 key pair. */
 async function generate(crypto: Crypto): Promise<CryptoKeyPair> {
-    return crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+    return crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, false, [
+        "sign",
+        "verify",
+    ]);
 }
 
 test("authenticate machine assertions once", async () => {

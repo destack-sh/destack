@@ -14,7 +14,7 @@ import { schema } from "@destack/schema";
 test("verify scoped tokens", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("test");
-    const keys = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
         "sign",
         "verify",
     ]);
@@ -190,10 +190,11 @@ test("verify scoped tokens", async () => {
     ]);
 
     // reject a token signed by an untrusted key
-    const attacker = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-        "sign",
-        "verify",
-    ]);
+    const attacker = await world.crypto.generateKeyPair(
+        { name: "ECDSA", namedCurve: "P-256" },
+        true,
+        ["sign", "verify"],
+    );
     const forged = await Jwt.sign(
         claims,
         { alg: "ES256", kid: "current", typ: ACCESS_TOKEN_TYPE },
@@ -514,7 +515,7 @@ test("issue universe tokens", async () => {
     // sign as the universe's authority
     await using simulation = testSimulation();
     const world = simulation.environment("test");
-    const keys = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
         "sign",
         "verify",
     ]);
