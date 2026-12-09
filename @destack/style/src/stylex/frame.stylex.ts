@@ -1,5 +1,5 @@
 import { defineVars } from "@stylexjs/stylex";
-import { media } from "@destack/style/media.stylex";
+import { media } from "./media.stylex.ts";
 
 /** A page's frame: Material's layout grid on Tailwind's breakpoints, at most 80rem wide. */
 export const frame = defineVars({
