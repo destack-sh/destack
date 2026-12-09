@@ -7,8 +7,8 @@ import { PackageError } from "../error/index.ts";
 /** The directory of a package's files published unchanged at its origin's root, as Vite's. */
 export const PUBLIC_DIRECTORY = "public";
 
-/** The roles a client opens a view in: the main view, a start view, or a command palette. */
-const VIEW_CATEGORIES = ["main", "home", "command"] as const;
+/** The roles a client opens a view in: main, start, command palette, or sidebar navigation. */
+const VIEW_CATEGORIES = ["main", "home", "command", "navigation"] as const;
 
 /** Who a view serves: a signed-in person, or anyone, signed in or not. */
 const VIEW_AUDIENCES = ["person", "anyone"] as const;
@@ -259,17 +259,14 @@ export const ViewDescription = Object.assign(viewDescription, {
 
     /** Find the view the package's origin opens at its root, refusing two, none without one. */
     main(views: Readonly<Record<string, Pick<ViewDescription, "categories">>>): string | undefined {
-        const mains = Object.entries(views)
-            .filter(([, view]) => view.categories.includes("main"))
-            .map(([name]) => name);
-        if (mains.length > 1) {
-            throw PackageError.of(
-                "VIEW_MAIN_INVALID",
-                `main view is invalid: views '${mains.join(", ")}' are each main`,
-            );
-        }
+        return single(views, "main", "VIEW_MAIN_INVALID");
+    },
 
-        return mains[0];
+    /** Find the view a shell opens in its sidebar beside the package's tabs, refusing two. */
+    navigation(
+        views: Readonly<Record<string, Pick<ViewDescription, "categories">>>,
+    ): string | undefined {
+        return single(views, "navigation", "VIEW_NAVIGATION_INVALID");
     },
 
     /** Refuse views whose origin cannot serve each screen: two main views, or a shadowed screen. */
@@ -427,4 +424,23 @@ function segments(path: string): string[] {
     const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
 
     return trimmed === "" ? [] : trimmed.slice(1).split("/");
+}
+
+/** Find the one view in a category, refusing two, none without one. */
+function single(
+    views: Readonly<Record<string, Pick<ViewDescription, "categories">>>,
+    category: ViewCategory,
+    code: "VIEW_MAIN_INVALID" | "VIEW_NAVIGATION_INVALID",
+): string | undefined {
+    const found = Object.entries(views)
+        .filter(([, view]) => view.categories.includes(category))
+        .map(([name]) => name);
+    if (found.length > 1) {
+        throw PackageError.of(
+            code,
+            `${category} view is invalid: views '${found.join(", ")}' are each ${category}`,
+        );
+    }
+
+    return found[0];
 }
