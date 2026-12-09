@@ -11,7 +11,7 @@ import {
 } from "../sql/index.ts";
 import type { Clock, Environment } from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
-import { Digest, schema } from "@destack/schema";
+import { Digest, schema, Version } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { classifyError, DatabaseError, type NameTable } from "../error/error.ts";
 import { DatabaseDriver } from "./driver.ts";
@@ -425,10 +425,10 @@ export class DatabaseConnection<
             states = [],
             local = [],
             purged = [],
-            version,
             ...declaring
         } = options;
         const { scope } = this.state;
+        const { build } = this.state.environment;
         const replicated = declaring.replicated ?? this.state.declaredReplicas;
         const replicas = new Set(
             tables.map((table) => table[TABLE].sqlName).filter((name) => replicated.has(name)),
@@ -442,20 +442,27 @@ export class DatabaseConnection<
             .map(([name]) => name)
             .toSorted();
 
-        // describe the tables up front only when no version stamps them
-        const describe = () => this.#describe(tables, { ...declaring, states, local, replicated });
-        const declared = version === undefined ? await describe() : undefined;
+        // stamp by the build only when every table's package is a release, since source changes under one build
+        const releases = [...tables, ...local].map(
+            (table) => [table[TABLE].sqlName, table[TABLE].package.version] as const,
+        );
+        const isBuilt =
+            build !== null && releases.every(([, version]) => Version.isRelease(version));
 
-        // stamp the format and the declaration's version, else its description, in key order
+        // describe the tables up front when the build does not stamp them
+        const describe = () => this.#describe(tables, { ...declaring, states, local, replicated });
+        const declared = isBuilt ? undefined : await describe();
+
+        // stamp the format and the build's tables, else their description, in key order
         const stamp = await scope.span("destack.database.stamp", {}, () =>
             Digest.of(
                 JSON.stringify({
                     format: DATABASE_FORMAT.tag,
-                    ...(version === undefined
+                    ...(!isBuilt
                         ? { declared }
                         : {
-                              version,
-                              tables: tables.map((table) => table[TABLE].sqlName),
+                              build,
+                              releases,
                               local: local.map((table) => table[TABLE].sqlName),
                               replicated: [...replicas].toSorted(),
                               isReplica: declaring.isReplica === true,
@@ -829,8 +836,6 @@ export interface MigrateOptions extends DeclareOptions {
     readonly states?: readonly (readonly TableState[])[];
     /** The plain tables beside a replica's tables, which keep their keys. */
     readonly local?: readonly Table[];
-    /** The version of the code declaring the tables, which stamps them without describing them. */
-    readonly version?: string;
     /** The manager of the tables, the database's own by default. */
     readonly manager?: string;
     /** The packages whose kept tables the migration drops, by id, as a data deletion asks. */
@@ -840,10 +845,10 @@ export interface MigrateOptions extends DeclareOptions {
 /** Whether a connection writes its database, or only reads one others write unseen. */
 export type DatabaseConnectionRole = "writer" | "reader";
 
-/** The effects a connection runs on: its clock, randomness, crypto and telemetry. */
+/** What a connection runs on: its clock, randomness, crypto, telemetry and build. */
 export type DatabaseEnvironment = Pick<
     Environment,
-    "clock" | "scheduler" | "crypto" | "random" | "telemetry"
+    "clock" | "scheduler" | "crypto" | "random" | "telemetry" | "build"
 >;
 
 /** How a physical connection runs: where, over which channels, and who announces commits. */

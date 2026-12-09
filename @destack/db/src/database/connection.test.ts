@@ -1,4 +1,5 @@
 import { asc } from "../sql/index.ts";
+import { Digest } from "@destack/schema";
 import { expect, onTestFinished, test, testOn } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import init from "@sqlite.org/sqlite-wasm";
@@ -204,15 +205,20 @@ test("skip already applied declarations", async () => {
     }).toEqual({ applied: true, again: [], statements: 2 });
 });
 
-test("skip a versioned declaration without describing it", async () => {
-    // migrate counters at one version, then at the same version, then at another
+onSqlite("skip a built declaration of released tables without describing it", async () => {
+    // declare a released table and a source one, open one database on connections of each build
     const simulation = testSimulation();
-    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    const migrate = async (version: string) => {
+    const world = simulation.environment("test");
+    const sqlite = await init();
+    const client = new WasmClient(new sqlite.oo1.DB(":memory:"), world);
+    const released = { package: { ...import.meta.destack.package, version: "2026.1.0" } };
+    const tally = defineTable("connection_tally", { id: text("id").primaryKey() }, {}, released);
+    const migrate = async (build: Digest, tables: readonly Table[]) => {
+        const environment = { ...world, build };
+        const database = connectWasmSqlite(client, tables, { name: "memory", environment });
+        onTestFinished(() => database.close());
         const before = await Recording.read(simulation.telemetry);
-        const plan = await database.migrate([counter], { version });
+        const plan = await database.migrate(tables);
         const recorded = (await Recording.read(simulation.telemetry)).since(before);
 
         return {
@@ -222,10 +228,19 @@ test("skip a versioned declaration without describing it", async () => {
         };
     };
 
-    // describe the first and the changed version, and skip the same one unread
-    expect([await migrate("1"), await migrate("1"), await migrate("2")]).toEqual([
+    // describe a new build and a source table, and skip the same build of released tables unread
+    const [first, second] = [Digest.parse("a".repeat(64)), Digest.parse("b".repeat(64))];
+    expect([
+        await migrate(first, [tally]),
+        await migrate(first, [tally]),
+        await migrate(second, [tally]),
+        await migrate(second, [tally, counter]),
+        await migrate(second, [tally, counter]),
+    ]).toEqual([
         { applied: true, described: 1 },
         { applied: false, described: 0 },
+        { applied: false, described: 1 },
+        { applied: true, described: 1 },
         { applied: false, described: 1 },
     ]);
 });
