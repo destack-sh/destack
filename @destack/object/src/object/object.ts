@@ -251,6 +251,14 @@ import type { ObjectConstraint } from "./constraint.ts";
 
 import type { TextSpan } from "../sequence/index.ts";
 
+/** The methods callers call, by name, with the schema parts they share. */
+interface MethodDescriptions {
+    /** The methods, by name. */
+    readonly methods: Readonly<Record<string, MethodDescription>>;
+    /** The schema parts the methods' payloads share, by name. */
+    readonly schemas: Readonly<Record<string, JsonObject>>;
+}
+
 /** The values an object type builds once from its declaration, which its implementations share. */
 interface ObjectCache<Self extends ObjectType = ObjectType> {
     /** The schemas of the objects' rows and method inputs. */
@@ -281,6 +289,8 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     declaredFields?: ReadonlySet<string>;
     /** The object types of plain reference relations, read by the type's permissions. */
     related?: readonly ObjectType[];
+    /** The methods callers call, described with the schema parts they share. */
+    methods?: MethodDescriptions;
     /** The references held within a field their row shares with their target, by reference. */
     withinFields?: ReadonlyMap<string, string>;
 }
@@ -2840,11 +2850,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Describe the methods callers call, by name, with the schema parts they share. */
-    describeMethods(): {
-        readonly methods: Record<string, MethodDescription>;
-        readonly schemas: Record<string, JsonObject>;
-    } {
-        // describe every callable method's input and output as one document
+    describeMethods(): MethodDescriptions {
+        this.cache.methods ??= this.#describeMethods();
+
+        return this.cache.methods;
+    }
+
+    /** Describe every callable method's input and output as one document. */
+    #describeMethods(): MethodDescriptions {
+        // collect each callable method's input and output schema
         const procedures = Object.entries(callableProcedures(this));
         const payloads = Object.fromEntries(
             procedures.flatMap(([name, procedure]) => [
