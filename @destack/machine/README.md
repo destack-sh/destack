@@ -8,7 +8,7 @@ Run a machine: serve the spaces placed on it with their modules (buckets, vaults
 
 1. **Machines**: serve the spaces placed on a host with a `Machine`.
 2. **Spaces**: run a placed `Space`'s installations, with every call through its `Gateway`.
-3. **Computers**: run a person's machine with `MachineProcess`, and their views with `Device`.
+3. **Computers**: run a person's machine with `MachineProcess`, and their views with `ComputerDevice`.
 4. **Checkouts**: register a working tree, and push it as it is.
 5. **Testing**: run a universe and a computer in one simulated world with `MachineDriver`.
 
@@ -92,20 +92,20 @@ export async function startMachine(entry: string) {
 }
 ```
 
-#### Device
+#### ComputerDevice
 
-A `Device` is this computer's people, signed in through the machine with `Device.signIn`.
-`Device.url` addresses a view at its installation's origin, and `Device.launch` opens it there under the person's grant.
+A `ComputerDevice` is this computer's people, signed in through the machine with `ComputerDevice.signIn`.
+`ComputerDevice.url` addresses a view at its installation's origin, and `ComputerDevice.launch` opens it there under the person's grant.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
-import { Device } from "@destack/machine/device";
+import { ComputerDevice } from "@destack/machine/device";
 import type { Identifier } from "@destack/schema";
 
 /** Open the notes app's home view as a signed-in person. */
 export async function openNotes(loginId: Identifier<"login">) {
     // call as the person, and open the view at its origin
-    const device = await Device.current(BunEnvironment.system);
+    const device = await ComputerDevice.current(BunEnvironment.system);
     const session = await device.session(loginId);
     const { url } = await device.url(session, "@example/home/notes/home");
 

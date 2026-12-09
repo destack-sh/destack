@@ -58,7 +58,7 @@ import installationPackage from "@destack/installation/package";
 import type { DistributionHost } from "@destack/update/server";
 import { DRAIN_TIMEOUT_MILLISECONDS, Machine, type MachineOptions } from "../machine/index.ts";
 import { Authenticator } from "./device/authentication/index.ts";
-import { Device } from "./device/device.ts";
+import { ComputerDevice } from "./device/device.ts";
 import { MachineError } from "../error/index.ts";
 import {
     InstallationOrigin,
@@ -196,7 +196,7 @@ export class Computer implements AsyncDisposable {
     /** The machine serving its spaces while enrolled. */
     readonly machine: Machine;
     /** This computer's device, which this machine created, with its people's keychain. */
-    readonly device: Device<NativeClient>;
+    readonly device: ComputerDevice<NativeClient>;
     /** The authenticator of local clients and peers. */
     readonly authenticator: Authenticator;
     /** The events of this machine's own calls and telemetry. */
@@ -574,7 +574,7 @@ export class Computer implements AsyncDisposable {
                             "cannot erase the Destack machine: running, so stop it first",
                         );
                     }
-                    await Device.forget(
+                    await ComputerDevice.forget(
                         directory,
                         keychain,
                         [MACHINE_KEYS, ROOT_KEYS],
@@ -600,7 +600,7 @@ export class Computer implements AsyncDisposable {
         await database.migrate(Computer.database.tables);
 
         // open this computer's device, its local objects beside its logins, settings and sign-ins
-        const device = await Device.create(
+        const device = await ComputerDevice.create(
             {
                 home: options.directory,
                 environment: options.environment,
@@ -622,7 +622,7 @@ export class Computer implements AsyncDisposable {
     /** Describe the computer as its machine reports it: system, start, update and host. */
     static async #describe(
         options: Pick<ComputerOptions, "process" | "environment">,
-        device: Device,
+        device: ComputerDevice,
         enrollment: MachineEnrollment | undefined,
     ): ReturnType<MachineOptions["describe"]> {
         // read the device's distribution, absent for a development build

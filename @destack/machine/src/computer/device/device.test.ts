@@ -3,7 +3,7 @@ import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { toJsonShape } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
-import { DEVICE_FORMAT, Device, DeviceIdentity } from "./device.ts";
+import { DEVICE_FORMAT, ComputerDevice, DeviceIdentity } from "./device.ts";
 
 test("refuse a device identity in a later format", async () => {
     // write an identity as a later release writes it
@@ -16,7 +16,7 @@ test("refuse a device identity in a later format", async () => {
 
     // open the device, and expect the format's refusal
     const refused = await refusal(
-        Device.open({ home, environment, universe: "https://example.test" }),
+        ComputerDevice.open({ home, environment, universe: "https://example.test" }),
     );
     await files.remove(home, { recursive: true });
     expect(refused.slice(1)).toEqual([

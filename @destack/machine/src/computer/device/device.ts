@@ -143,7 +143,7 @@ export interface DeviceOptions {
 }
 
 /** This computer's device: its identity, local objects, people's credentials and client verbs. */
-export class Device<
+export class ComputerDevice<
     Credential extends LoginCredential = LoginCredential,
 > implements AsyncDisposable {
     /** The package the device's store serves its local objects as: the machine's. */
@@ -172,8 +172,8 @@ export class Device<
     /** Take a device's local objects, and build the credential of its people. */
     private constructor(
         options: DeviceOptions,
-        fields: Pick<Device, "subject" | "database" | "local">,
-        credential: (device: Device) => Credential,
+        fields: Pick<ComputerDevice, "subject" | "database" | "local">,
+        credential: (device: ComputerDevice) => Credential,
     ) {
         // set the device's state and its issuer
         this.home = options.home;
@@ -197,10 +197,10 @@ export class Device<
     /** Open this release channel's device in an environment, as a client of its machine. */
     static current(
         environment: Environment<"files" | "process" | "host" | "server">,
-    ): Promise<Device<LoopbackCredential>> {
+    ): Promise<ComputerDevice<LoopbackCredential>> {
         const home = UniverseHome.current(environment);
 
-        return Device.open({ home: home.directory, environment, universe: home.universe });
+        return ComputerDevice.open({ home: home.directory, environment, universe: home.universe });
     }
 
     /** Create the device and its local objects at the machine's first start, with the keychain. */
@@ -208,7 +208,7 @@ export class Device<
         options: DeviceOptions,
         objects: Readonly<Record<string, ObjectType>>,
         keychain: (service: string) => Keychain,
-    ): Promise<Device<NativeClient>> {
+    ): Promise<ComputerDevice<NativeClient>> {
         // name the device once
         const identity = join(options.home, IDENTITY_FILE);
         const created: DeviceIdentity = {
@@ -227,9 +227,9 @@ export class Device<
             });
 
         // migrate the local objects' tables beside the device store's own
-        const { database } = await Device.#file(options.home, options.environment);
+        const { database } = await ComputerDevice.#file(options.home, options.environment);
         try {
-            await DeviceReplica.migrate(database, objects, Device.#stored());
+            await DeviceReplica.migrate(database, objects, ComputerDevice.#stored());
         } finally {
             await database.close();
         }
@@ -237,7 +237,7 @@ export class Device<
         // sign people in with the keychain's sessions and client keys
         const { environment } = options;
 
-        return Device.#open(
+        return ComputerDevice.#open(
             options,
             (opened) =>
                 new NativeClient({
@@ -246,7 +246,7 @@ export class Device<
                     keys: new ClientKey(keychain(CLIENT_KEYS), environment),
                     logins: opened.local,
                     environment,
-                    client: Device.#registration(environment),
+                    client: ComputerDevice.#registration(environment),
                 }),
         );
     }
@@ -264,7 +264,7 @@ export class Device<
         }
 
         // forget each login's session and its client's key
-        const { database } = await Device.#file(home, environment);
+        const { database } = await ComputerDevice.#file(home, environment);
         try {
             const logins = await database
                 .select({
@@ -296,26 +296,26 @@ export class Device<
     }
 
     /** Open the device its machine created, asking the machine for its people's credentials. */
-    static open(options: DeviceOptions): Promise<Device<LoopbackCredential>> {
-        return Device.#open(options, (opened) => new LoopbackCredential(opened.loopback));
+    static open(options: DeviceOptions): Promise<ComputerDevice<LoopbackCredential>> {
+        return ComputerDevice.#open(options, (opened) => new LoopbackCredential(opened.loopback));
     }
 
     /** Open the device its machine created: its local objects, logins and settings. */
     static async #open<Credential extends LoginCredential>(
         options: DeviceOptions,
-        credential: (device: Device) => Credential,
-    ): Promise<Device<Credential>> {
+        credential: (device: ComputerDevice) => Credential,
+    ): Promise<ComputerDevice<Credential>> {
         // open the shared database and its local objects
         const { environment } = options;
-        const { subject, database } = await Device.#file(options.home, environment);
-        const local = await Device.#objects(
+        const { subject, database } = await ComputerDevice.#file(options.home, environment);
+        const local = await ComputerDevice.#objects(
             subject,
             database,
             { login: native.login, deviceSetting, discovery },
             environment,
         );
 
-        return new Device(options, { subject, database, local }, credential);
+        return new ComputerDevice(options, { subject, database, local }, credential);
     }
 
     /** Describe the client a sign-in here registers, with its system when Client Hints list it. */
@@ -363,7 +363,11 @@ export class Device<
 
         return {
             subject: principal.device.reference(Scope.universe.id, id),
-            database: await openBunSqlite({ reference: file }, Device.#stored(), environment),
+            database: await openBunSqlite(
+                { reference: file },
+                ComputerDevice.#stored(),
+                environment,
+            ),
         };
     }
 
@@ -414,7 +418,7 @@ export class Device<
     objects<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
     ): Promise<DeviceReplica<Objects>> {
-        return Device.#objects(this.subject, this.database, objects, this.environment);
+        return ComputerDevice.#objects(this.subject, this.database, objects, this.environment);
     }
 
     /** Implement local types of other packages at the device's store, one per package. */
@@ -822,10 +826,10 @@ export class Device<
     ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
         // resolve the address to its location and view
         const location = await session.resolve(address, undefined, (space) => this.locate(space));
-        const place = await this.locate(Device.#scope(location));
+        const place = await this.locate(ComputerDevice.#scope(location));
         const view = await this.#view(session, location, place);
         const home = { ...view, installation: HOME_INSTALLATION };
-        const origin = await Device.#origin(session, home, place);
+        const origin = await ComputerDevice.#origin(session, home, place);
 
         // write Home's own view at its origin, and another installation's below its name
         const url =
@@ -847,7 +851,7 @@ export class Device<
         readonly space: Identifier<"space">;
     }> {
         // find the location's view and its installation
-        const place = await this.locate(Device.#scope(location));
+        const place = await this.locate(ComputerDevice.#scope(location));
         const spaceId = place.placement.space;
         const view = await this.#view(session, location, place);
         const stack = session.client(installationPackage, PlacementEndpoint.host(place));
@@ -863,7 +867,7 @@ export class Device<
             partition: spaceId,
             requested,
         });
-        const origin = await Device.#origin(session, view, place);
+        const origin = await ComputerDevice.#origin(session, view, place);
         const url = new URL(ViewAddress.url(view, origin));
         url.searchParams.set(TOKEN_PARAMETER, token);
 
@@ -882,7 +886,7 @@ export class Device<
         const connection = session.connection(objectPackage, place.placement.space, async () =>
             PlacementEndpoint.host(place),
         );
-        const views = await Device.#views(connection).finally(() => connection.close());
+        const views = await ComputerDevice.#views(connection).finally(() => connection.close());
 
         // take the first of the category
         const [found] = views
@@ -1004,14 +1008,14 @@ export class Device<
         }
         // send to a package in a space, at the machine serving it
         else if (kind === "space") {
-            const place = await this.host({ space: Device.#space(rest[0]) });
+            const place = await this.host({ space: ComputerDevice.#space(rest[0]) });
 
             return session.send(below(rest.slice(2)), PackageId.parse(rest[1]), place);
         }
         // send to an installation's package, with the token bound to its space
         else if (kind === "installation") {
             const place = await this.host({
-                space: Device.#space(rest[0]),
+                space: ComputerDevice.#space(rest[0]),
                 installation: schema.string().parse(rest[1]),
             });
 

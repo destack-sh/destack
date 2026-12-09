@@ -4,7 +4,7 @@ import type { ObjectStore } from "@destack/object/server";
 import { waitAborted } from "@destack/environment";
 import { present } from "@destack/schema";
 import { RequestId } from "@destack/sync";
-import type { Device } from "../device/device.ts";
+import type { ComputerDevice } from "../device/device.ts";
 import { signIn, type SignInState } from "../device/object/index.ts";
 import type { Login, NativeClient } from "@destack/account/native";
 import { SignUp } from "@destack/account/better-auth";
@@ -15,13 +15,13 @@ const RUNNING_SIGN_INS = 8;
 /** Run the sign-ins this computer's programs start, writing where each stands. */
 export class SignInRunner {
     /** The device signing people in. */
-    readonly #device: Device<NativeClient>;
+    readonly #device: ComputerDevice<NativeClient>;
     /** The device's store holding the sign-ins. */
     readonly #store: Pick<ObjectStore, "database" | "mutate" | "as" | "clock" | "environment">;
 
     /** Run the sign-ins of a device's store. */
     constructor(
-        device: Device<NativeClient>,
+        device: ComputerDevice<NativeClient>,
         store: Pick<ObjectStore, "database" | "mutate" | "as" | "clock" | "environment">,
     ) {
         this.#device = device;

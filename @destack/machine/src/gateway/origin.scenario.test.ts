@@ -20,7 +20,7 @@ import {
 } from "@destack/access";
 import type { Session, UserIdentity } from "@destack/account/client";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
-import type { Device } from "../computer/device/index.ts";
+import type { ComputerDevice } from "../computer/device/index.ts";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     defineObject,
@@ -799,11 +799,11 @@ function notesLabel(address: SpaceAddress): string {
 
 /** Open the view an address locates as a person from a device. */
 async function launch(
-    device: Pick<Device, "launch" | "locate">,
+    device: Pick<ComputerDevice, "launch" | "locate">,
     session: Session<UserIdentity>,
     address: Address,
     further: readonly PermissionReference[] = [],
-): ReturnType<Device["launch"]> {
+): ReturnType<ComputerDevice["launch"]> {
     const location = await session.resolve(address, undefined, (each) => device.locate(each));
 
     return await device.launch(session, location, further);

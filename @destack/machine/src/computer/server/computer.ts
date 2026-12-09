@@ -29,7 +29,7 @@ import objectServer, {
 import type { WorkloadContext, WorkloadImplementation } from "@destack/object/workload";
 import type { EventStore } from "@destack/event/store";
 import { DistributionHost, distributionServer } from "@destack/update/server";
-import type { Device } from "../device/device.ts";
+import type { ComputerDevice } from "../device/device.ts";
 import type { NativeClient } from "@destack/account/native";
 import { PEOPLE_PATH } from "../device/credential.ts";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -76,7 +76,7 @@ export class ComputerServer {
     /** What the development workflow builds with. */
     readonly build: Pick<CheckoutServer, "compilers" | "host">;
     /** This computer's device, whose partition stores the computer's record and distribution. */
-    readonly device: Device<NativeClient>;
+    readonly device: ComputerDevice<NativeClient>;
     /** The key sensitive call inputs are fingerprinted under in the journal. */
     readonly callKey: CallKey;
     /** The installed distribution the machine stages and activates, none in development. */
