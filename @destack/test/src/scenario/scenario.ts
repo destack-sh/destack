@@ -276,6 +276,17 @@ export const Driver = {
         return ended;
     },
 
+    /** Open the world a scenario ends in, from its image, disposed once the test finishes. */
+    async world(scenario: Scenario, type: DriverType): Promise<Simulation> {
+        // restore the scenario's image, built once per run
+        const image = await imageOf(scenario, type, startOf(scenario));
+        const options = { ...testSimulationOptions(), isBridged: type.isBridged };
+        const simulation = Simulation.restore(image, scenario.name, options);
+        onTestFinished(() => simulation[Symbol.asyncDispose]());
+
+        return simulation;
+    },
+
     /** Start a driver of a type on a scenario, in a world restored at its start. */
     async start<Type extends DriverType>(
         scenario: Scenario,
