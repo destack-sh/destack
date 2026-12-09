@@ -3,6 +3,9 @@ import type { ClientSocket } from "./network.ts";
 /** The prefix of the subprotocol with a bearer token in base64url, as Kubernetes offers its own. */
 const BEARER_PROTOCOL_PREFIX = "destack.bearer.";
 
+/** The subprotocol a client offers to read why a server refused its upgrade. */
+export const REFUSAL_PROTOCOL = "destack.refusal";
+
 /** The close codes a peer reports but never sends (RFC 6455 7.4.1). */
 const UNSENT_CODES: ReadonlySet<number> = new Set([1005, 1006, 1015]);
 
