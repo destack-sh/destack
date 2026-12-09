@@ -71,8 +71,21 @@ export const RouteRequest = {
             throw MachineError.of("ROUTE_NOT_FOUND", `route '${id}' of space '${space}' not found`);
         }
 
+        return RouteRequest.apply(found, space, request, mounts);
+    },
+
+    /** Apply a route's most specific matching rule to a request routed to it. */
+    apply(
+        route: Pick<Route, "id" | "path" | "rules"> & {
+            readonly installation: { readonly id: Identifier<"installation"> } | null;
+        },
+        space: Identifier<"space">,
+        request: Request,
+        mounts: (installationId: Identifier<"installation">) => readonly Mount[],
+    ): RouteAction {
         // take the rule serving the request, refusing one no rule matches
-        const rule = Route.rule(found, request);
+        const { id } = route;
+        const rule = Route.rule(route, request);
         if (rule === undefined) {
             return { kind: "response", response: new Response(null, { status: 404 }) };
         }
@@ -83,7 +96,7 @@ export const RouteRequest = {
             (filter): filter is FilterOf<"redirect"> => filter.kind === "redirect",
         );
         if (redirect !== undefined) {
-            const location = RouteRequest.replace(new URL(request.url), found.path, redirect);
+            const location = RouteRequest.replace(new URL(request.url), route.path, redirect);
             const response = new Response(null, {
                 status: redirect.status,
                 headers: { location: location.href },
@@ -93,7 +106,7 @@ export const RouteRequest = {
         }
         const routed = filters.reduce((current, filter) => RouteRequest.filter(current, filter), {
             request,
-            path: found.path,
+            path: route.path,
         });
         const changed = routed.request;
         const respond = (response: Response) =>
@@ -126,7 +139,7 @@ export const RouteRequest = {
         }
 
         // serve an entry of the route's installation
-        const installed = found.installation;
+        const installed = route.installation;
         if (installed === null) {
             throw MachineError.of(
                 "ROUTE_NOT_FOUND",
