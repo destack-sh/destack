@@ -1,7 +1,7 @@
 import { expect, refusal, test, afterAll, beforeAll, onTestFinished } from "@destack/test";
 import { present, schema, Version } from "@destack/schema";
 import { fileURLToPath } from "node:url";
-import { Linker, Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
+import { BuildEngine, Linker, Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
 import { testStore, testSimulation, PackageCopy } from "@destack/build/test";
 import { ACTION_KIND } from "@destack/object";
 import { VIEW_KIND } from "../declare/view.ts";
@@ -87,7 +87,7 @@ test("split views into chunks", async () => {
             directory: NOTEBOOK,
             dependencies,
             links: {},
-            engine: Object.fromEntries(resolver.packages),
+            engine: BuildEngine.of(resolver),
             outputs: { browser: { kind: "module", runtime: "browser" } },
             versions: { "@example/notebook": import.meta.destack.package.version },
         }),
