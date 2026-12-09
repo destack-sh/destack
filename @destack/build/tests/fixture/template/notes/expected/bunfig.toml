@@ -1,0 +1,2 @@
+[install.scopes]
+"@example" = { url = "$DESTACK_REGISTRY" }

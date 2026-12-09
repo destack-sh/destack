@@ -8,7 +8,6 @@ import {
     type DeclarationDescription,
     type DependencyRelease,
     type PackageVersion,
-    Definition,
     PackageJson,
     PackageName,
     type graph,
@@ -19,6 +18,8 @@ import { BuildMode } from "@destack/package/build";
 import { PRIMARY_RUNTIMES } from "@destack/package/runtime";
 import { Digest, found, nth, Ordinal, present, schema, Version } from "@destack/schema";
 import { NpmInstallation, type NpmCopy } from "./npm.ts";
+import { Bunfig, REGISTRY_VARIABLE } from "./bunfig.ts";
+import type { WorkspaceRegistry } from "./registry.ts";
 import { outputsOf, type PackageBuildOptions } from "../build/build.ts";
 import type { Compiler } from "../build/compiler.ts";
 import type { CompilerPool } from "../build/pool.ts";
@@ -44,17 +45,11 @@ const DeclaredPackage = schema.looseObject({
     optionalDependencies: schema.record(schema.string(), schema.string()).exactOptional(),
 });
 
+/** The protocols of dependencies Bun links from disk, never asking a registry. */
+const LOCAL_SPECIFIER = /^(?:workspace|file|link):/u;
+
 /** The lockfile Bun writes at a workspace's root. */
 const LOCKFILE = "bun.lock";
-
-/** The bunfig Bun reads from its configuration directory. */
-const GLOBAL_BUNFIG = ".bunfig.toml";
-
-/** The registry a building machine resolves Destack packages from. */
-export interface WorkspaceRegistry {
-    /** The universe's npm address, such as `https://destack.app/.npm/universe-…/`. */
-    readonly url: string;
-}
 
 /** The files no build reads: test modules, the tests folder and recipes. */
 const UNREAD_FILES = [/(?:^|\/)[^/]*\.test\.[^/]+$/u, /^tests\//u, /(?:^|\/)justfile$/u];
@@ -239,12 +234,12 @@ export class Workspace {
         options: {
             readonly isFrozen: boolean;
             readonly signal: AbortSignal;
-            /** The registry of Destack scopes, undefined where the workspace links them. */
-            readonly registry: WorkspaceRegistry | undefined;
+            /** The universe's registry, which only a bunfig routing Destack scopes asks. */
+            readonly registry: WorkspaceRegistry;
         },
     ): Promise<string | undefined> {
         // install at the lockfile's workspace, else at the directory
-        const { files, process } = environment;
+        const { files } = environment;
         const lockfile = await readLockfileMaybe(directory, files);
 
         // refuse a frozen install of dependencies without a lockfile
@@ -262,13 +257,16 @@ export class Workspace {
             return undefined;
         }
         const root = lockfile === undefined ? directory : await Workspace.#locate(lockfile, files);
-        const { name } = DeclaredPackage.parse(
+        const manifest = DeclaredPackage.parse(
             JSON.parse(await files.readTextFile(join(root, "package.json"))),
         );
 
-        // resolve the Destack scopes in the registry's universe, which pins them by image
-        const { registry } = options;
-        const scopes = registry === undefined ? [] : await Workspace.#scopes(root, name, files);
+        // read the scopes the bunfig routes to the universe, refusing a served one it leaves to npm
+        const { scopes } = await Bunfig.read(root, files);
+        const registry = scopes.length === 0 ? undefined : options.registry;
+        if (registry !== undefined) {
+            await Workspace.#requireRouted(Workspace.#declared(manifest), scopes, registry);
+        }
         const dependencies =
             lockfile === undefined ? [] : await Workspace.#dependencies(lockfile, files);
         const scoped = dependencies.filter((dependency) =>
@@ -282,7 +280,7 @@ export class Workspace {
         const isForeign =
             lockfile !== undefined &&
             registry !== undefined &&
-            Workspace.#isForeign(lockfile, registry, scopes);
+            Workspace.#isForeign(lockfile, await registry.url(), scopes);
 
         // forget a foreign lock's Destack releases and installation, which another universe built
         //  under the same versions
@@ -290,59 +288,23 @@ export class Workspace {
             await lockfile.unlock(scopes, files);
             await files.remove(join(root, "node_modules"), { recursive: true, force: true });
         }
-        const install = [process.executable, "install", "--ignore-scripts"];
-        const update = [process.executable, "update", ...scoped, "--ignore-scripts"];
         let command: string[];
         // resolve a foreign lock's removed releases again over its npm versions, saving the lock
         if (isForeign) {
-            command = install;
+            command = ["install"];
         }
         // update the Destack packages without saving
         else if (scoped.length > 0) {
-            command = [...update, "--no-save"];
+            command = ["update", ...scoped, "--no-save"];
         }
         // install by the lock, from the cache where it can
         else {
             command = [
-                ...install,
+                "install",
                 ...(options.isFrozen ? ["--frozen-lockfile", "--prefer-offline"] : []),
             ];
         }
-
-        // send resolutions to the registry, else install by the lock, which records its own sources
-        const isResolving = lockfile === undefined || isForeign || scoped.length > 0;
-        const configuration =
-            registry === undefined || !isResolving
-                ? undefined
-                : await Workspace.#configure(registry, scopes, files);
-        const variables = {
-            ...process.variables,
-            BUN_BE_BUN: "1",
-            ...(configuration === undefined ? {} : { XDG_CONFIG_HOME: configuration }),
-        };
-        let ran: Awaited<ReturnType<typeof process.run>>;
-        try {
-            ran = await process.run(command, {
-                workingDirectory: root,
-                variables,
-                signal: options.signal,
-            });
-        } finally {
-            if (configuration !== undefined) {
-                await files.remove(configuration, { recursive: true, force: true });
-            }
-        }
-        const { code, stderr } = ran;
-
-        // fail with Bun's message
-        options.signal.throwIfAborted();
-        if (code !== 0) {
-            const message = new TextDecoder().decode(stderr).trim();
-            throw BuildError.of(
-                "DEPENDENCY_INVALID",
-                `dependencies of '${name}' are invalid: bun install exited with status ${code}: ${message}`,
-            );
-        }
+        await Workspace.#run(command, root, environment, options);
 
         // answer the lockfile, none without dependencies
         const written = join(root, LOCKFILE);
@@ -350,49 +312,185 @@ export class Workspace {
         return (await files.exists(written)) ? written : undefined;
     }
 
-    /** Read the Destack scopes a workspace resolves from a registry. */
-    static async #scopes(root: string, name: string, files: FileSystem): Promise<string[]> {
-        // collect the own and declared scopes
-        const definition = join(root, "destack.json");
-        const declared = (await files.exists(definition))
-            ? (Definition.package(Definition.read(await files.readTextFile(definition), definition))
-                  ?.scopes ?? [])
-            : [];
-        const own = PackageName.safeParse(name).success
-            ? [`@${PackageName.split(name).handle}`]
-            : [];
+    /** Add dependencies to a package, routing each scope the universe serves to its registry. */
+    static async add(
+        directory: string,
+        specifiers: readonly string[],
+        environment: Environment<"files" | "process">,
+        options: {
+            readonly registry: WorkspaceRegistry;
+            /** The names of the packages the engine provides, which no package depends on. */
+            readonly engine: ReadonlySet<string>;
+            readonly signal: AbortSignal;
+        },
+    ): Promise<void> {
+        // refuse a package the engine provides
+        const names = specifiers.map((specifier) => Workspace.#name(specifier));
+        const provided = names.filter((name) => options.engine.has(name));
+        if (provided.length > 0) {
+            throw BuildError.of(
+                "DEPENDENCY_INVALID",
+                `dependencies '${provided.join("', '")}' are invalid: the engine provides them`,
+            );
+        }
 
-        return [...new Set([...own, ...declared])].toSorted();
-    }
+        // route the scopes of the packages the universe serves
+        const { files } = environment;
+        const { registry } = options;
+        const bunfig = await Bunfig.read(directory, files);
+        const served = await Promise.all(
+            names.map(async (name) => {
+                const scope = Workspace.#scope(name);
+                const isServed =
+                    scope !== undefined &&
+                    !bunfig.scopes.includes(scope) &&
+                    (await registry.serves(name));
 
-    /** Write a bunfig that sends Destack scopes to a registry, and the rest to npm's. */
-    static async #configure(
-        registry: WorkspaceRegistry,
-        scopes: readonly string[],
-        files: FileSystem,
-    ): Promise<string> {
-        // write the scopes into a bunfig
-        const directory = await files.makeTemporaryDirectory("destack-registry-");
-        const lines = scopes.map((scope) => `"${scope}" = { url = "${registry.url}" }`);
-        await files.writeTextFile(
-            join(directory, GLOBAL_BUNFIG),
-            ["[install.scopes]", ...lines, ""].join("\n"),
+                return isServed ? [scope] : [];
+            }),
         );
+        const routed = bunfig.with([...bunfig.scopes, ...served.flat()]);
+        if (routed.text !== bunfig.text) {
+            await routed.write(directory, files);
+        }
 
-        return directory;
+        // add them through Bun
+        await Workspace.#run(["add", ...specifiers], directory, environment, options);
     }
 
-    /** Report whether a lock pins a Destack scope's package outside the registry's universe. */
-    static #isForeign(
-        lockfile: BunLockfile,
-        registry: WorkspaceRegistry,
+    /** Remove dependencies from a package, dropping the routes no dependency takes any more. */
+    static async remove(
+        directory: string,
+        names: readonly string[],
+        environment: Environment<"files" | "process">,
+        options: {
+            readonly registry: WorkspaceRegistry;
+            readonly signal: AbortSignal;
+        },
+    ): Promise<void> {
+        // remove them through Bun
+        const { files } = environment;
+        await Workspace.#run(["remove", ...names], directory, environment, options);
+
+        // keep the routes of the scopes the package still depends on
+        const manifest = DeclaredPackage.parse(
+            JSON.parse(await files.readTextFile(join(directory, "package.json"))),
+        );
+        const used = new Set(Workspace.#declared(manifest).map((name) => Workspace.#scope(name)));
+        const bunfig = await Bunfig.read(directory, files);
+        const routed = bunfig.with(bunfig.scopes.filter((scope) => used.has(scope)));
+        if (routed.text !== bunfig.text) {
+            await routed.write(directory, files);
+        }
+    }
+
+    /** Update a package's dependencies within their ranges, all of them without names. */
+    static async update(
+        directory: string,
+        names: readonly string[],
+        environment: Environment<"files" | "process">,
+        options: {
+            readonly registry: WorkspaceRegistry;
+            readonly signal: AbortSignal;
+        },
+    ): Promise<void> {
+        await Workspace.#run(["update", ...names], directory, environment, options);
+    }
+
+    /** Run Bun's package manager in a directory without scripts, routing scopes to the registry. */
+    static async #run(
+        words: readonly string[],
+        directory: string,
+        environment: Environment<"files" | "process">,
+        options: { readonly registry: WorkspaceRegistry; readonly signal: AbortSignal },
+    ): Promise<void> {
+        // run Bun as Bun, reading the registry's address only for a bunfig routing scopes
+        const { files, process } = environment;
+        const { registry, signal } = options;
+        const { scopes } = await Bunfig.read(directory, files);
+        const ran = await process.run([process.executable, ...words, "--ignore-scripts"], {
+            workingDirectory: directory,
+            variables: {
+                ...process.variables,
+                BUN_BE_BUN: "1",
+                ...(scopes.length === 0 ? {} : { [REGISTRY_VARIABLE]: await registry.url() }),
+            },
+            signal,
+        });
+
+        // fail with Bun's message
+        signal.throwIfAborted();
+        if (ran.code !== 0) {
+            const message = new TextDecoder().decode(ran.stderr).trim();
+            const { name } = DeclaredPackage.parse(
+                JSON.parse(await files.readTextFile(join(directory, "package.json"))),
+            );
+            const command = ["bun", ...words].join(" ");
+            throw BuildError.of(
+                "DEPENDENCY_INVALID",
+                `dependencies of '${name}' are invalid: '${command}' exited with status ${ran.code}: ${message}`,
+            );
+        }
+    }
+
+    /** Refuse a Destack package whose scope the bunfig leaves to npm, where anyone may claim it. */
+    static async #requireRouted(
+        dependencies: readonly string[],
         scopes: readonly string[],
-    ): boolean {
+        registry: WorkspaceRegistry,
+    ): Promise<void> {
+        // ask the universe for each scoped package the bunfig sends to npm
+        const unrouted = dependencies.filter((name) => {
+            const scope = Workspace.#scope(name);
+
+            return scope !== undefined && !scopes.includes(scope);
+        });
+        const served = await Promise.all(
+            unrouted.map(async (name) => ((await registry.serves(name)) ? [name] : [])),
+        );
+        const [first] = served.flat();
+        if (first !== undefined) {
+            throw BuildError.of(
+                "DEPENDENCY_INVALID",
+                `dependency '${first}' is invalid: bunfig.toml sends its scope to npm, so add it with destack add`,
+            );
+        }
+    }
+
+    /** List the names a package.json resolves from registries, leaving local links. */
+    static #declared(manifest: schema.Infer<typeof DeclaredPackage>): string[] {
+        const groups = [
+            manifest.dependencies,
+            manifest.devDependencies,
+            manifest.optionalDependencies,
+        ];
+
+        return groups.flatMap((group) =>
+            Object.entries(group ?? {})
+                .filter(([, specifier]) => !LOCAL_SPECIFIER.test(specifier))
+                .map(([name]) => name),
+        );
+    }
+
+    /** Read a dependency's name from what Bun adds, such as `@acme/charts@^1.0.0`. */
+    static #name(specifier: string): string {
+        const at = specifier.indexOf("@", 1);
+
+        return at < 0 ? specifier : specifier.slice(0, at);
+    }
+
+    /** Read a package name's scope, such as `@acme`, absent for an unscoped name. */
+    static #scope(name: string): string | undefined {
+        return name.startsWith("@") ? name.slice(0, name.indexOf("/")) : undefined;
+    }
+
+    /** Report whether a lock pins a Destack scope's package outside a universe's npm address. */
+    static #isForeign(lockfile: BunLockfile, url: string, scopes: readonly string[]): boolean {
         return Object.entries(lockfile.packages).some(
             ([, [release, address]]) =>
                 scopes.some((scope) => release.startsWith(`${scope}/`)) &&
                 address !== undefined &&
-                !address.startsWith(registry.url),
+                !address.startsWith(url),
         );
     }
 

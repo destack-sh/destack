@@ -11,6 +11,7 @@ import {
     PackageVersion,
 } from "@destack/package";
 import { PackagePath } from "@destack/package/file";
+import { Bunfig } from "../dependency/bunfig.ts";
 import { TemplateInput } from "@destack/package/template";
 import { PackageError } from "@destack/package/error";
 import { type ESTree, parseSync, Visitor } from "rolldown/utils";
@@ -159,20 +160,16 @@ export class Template {
         );
         files.set("package.json", encoder.encode(JSON.stringify(released, null, 4) + "\n"));
 
-        // declare the scopes of its Destack dependencies
-        const own = `@${PackageName.split(parameters.name).handle}`;
+        // route its own scope and its Destack dependencies' scopes to the universe in its bunfig
         const depended = Object.keys(DEPENDENCIES.parse(released["dependencies"] ?? {}));
         const scopes = [
-            ...new Set(
-                depended
-                    .filter((name) => Object.hasOwn(parameters.versions, name))
-                    .map((name) => `@${PackageName.split(name).handle}`),
-            ),
-        ].filter((scope) => scope !== own);
-        if (scopes.length > 0) {
-            definition.scopes = scopes.toSorted();
-        }
+            parameters.name,
+            ...depended.filter((name) => Object.hasOwn(parameters.versions, name)),
+        ].map((name) => `@${PackageName.split(name).handle}`);
         files.set("destack.json", encoder.encode(JSON.stringify(definition, null, 4) + "\n"));
+        const settings = files.get("bunfig.toml");
+        const bunfig = new Bunfig(settings === undefined ? "" : decoder.decode(settings));
+        files.set("bunfig.toml", encoder.encode(bunfig.with([...bunfig.scopes, ...scopes]).text));
 
         // start the package's README with what its manifest says: its name and description
         const description = schema.string().min(1).parse(manifest["description"]);

@@ -1,6 +1,8 @@
 import { join } from "node:path";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Workspace } from "./workspace.ts";
+import { Bunfig } from "./bunfig.ts";
+import { WorkspaceRegistry } from "./registry.ts";
 import { testSimulation } from "../test/world.ts";
 import { testHost } from "@destack/test/host";
 import { present, schema } from "@destack/schema";
@@ -24,7 +26,11 @@ test("refuse frozen installs without locks", async () => {
 
     // install both frozen
     const signal = new AbortController().signal;
-    const options = { isFrozen: true, signal, registry: undefined };
+    const options = {
+        isFrozen: true,
+        signal,
+        registry: new WorkspaceRegistry(() => Promise.reject(new Error("unrouted")), fetch),
+    };
     expect({
         locked: await refusal(Workspace.install(locked, environment, options)),
         bare: await Workspace.install(bare, environment, options),
@@ -38,7 +44,7 @@ test("refuse frozen installs without locks", async () => {
     });
 });
 
-test("resolve scopes from the registry", async () => {
+test("resolve routed scopes from the registry", async () => {
     // serve a registry that records what Bun asks it for and has nothing
     const asked: string[] = [];
     const server = testHost().server.http({
@@ -52,7 +58,7 @@ test("resolve scopes from the registry", async () => {
     });
     onTestFinished(() => server.stop(true));
 
-    // write a package depending on one package of each scope, declaring another publisher's
+    // write a package depending on one package of each scope, its bunfig routing both
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
@@ -65,30 +71,69 @@ test("resolve scopes from the registry", async () => {
         join(root, "package.json"),
         JSON.stringify({ name: "@ada/notes", dependencies }),
     );
-    await files.writeTextFile(
-        join(root, "destack.json"),
-        JSON.stringify({
-            $schema: "https://destack.app/schemas/destack.json",
-            id: "package-01996ab0-0000-7000-8000-000000000001",
-            role: "app",
-            language: "typescript",
-            scopes: ["@ben"],
+    await new Bunfig("").with(["@ada", "@ben"]).write(root, files);
+    const routed = await files.readTextFile(join(root, "bunfig.toml"));
+
+    // install it unfrozen with the machine's registry
+    const registry = new WorkspaceRegistry(async () => `${server.url.origin}/.npm/`, fetch);
+    const signal = new AbortController().signal;
+    await refusal(
+        Workspace.install(root, environment, {
+            isFrozen: false,
+            signal,
+            registry,
         }),
     );
 
-    // install it unfrozen with the machine's registry
-    const registry = { url: `${server.url.origin}/.npm/` };
-    const signal = new AbortController().signal;
-    await refusal(Workspace.install(root, environment, { isFrozen: false, signal, registry }));
-
-    // expect each scope asked of the registry, and the checkout left without a bunfig
+    // expect each scope asked of the registry, and the bunfig left as it was
     expect({
         asked: [...new Set(asked)].toSorted(),
-        bunfig: await files.exists(join(root, "bunfig.toml")),
+        bunfig: await files.readTextFile(join(root, "bunfig.toml")),
     }).toEqual({
         asked: ["/.npm/@ada/widgets", "/.npm/@ben/charts"],
-        bunfig: false,
+        bunfig: routed,
     });
+});
+
+test("refuse a Destack scope the bunfig sends to npm", async () => {
+    // serve a registry holding @ada/widgets alone
+    const server = testHost().server.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: (request) =>
+            decodeURIComponent(new URL(request.url).pathname) === "/.npm/@ada/widgets"
+                ? Response.json({ name: "@ada/widgets", versions: {} })
+                : new Response("{}", { status: 404 }),
+    });
+    onTestFinished(() => server.stop(true));
+
+    // write a package depending on it, its bunfig routing another scope
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-registry-"));
+    await files.writeTextFile(
+        join(root, "package.json"),
+        JSON.stringify({ name: "@ada/notes", dependencies: { "@ada/widgets": "1.0.0" } }),
+    );
+    await new Bunfig("").with(["@ben"]).write(root, files);
+
+    // install it with the machine's registry
+    const registry = new WorkspaceRegistry(async () => `${server.url.origin}/.npm/`, fetch);
+    const signal = new AbortController().signal;
+    expect(
+        await refusal(
+            Workspace.install(root, environment, {
+                isFrozen: false,
+                signal,
+                registry,
+            }),
+        ),
+    ).toEqual([
+        "BAD_REQUEST",
+        "DEPENDENCY_INVALID",
+        "dependency '@ada/widgets' is invalid: bunfig.toml sends its scope to npm, so add it with destack add",
+    ]);
 });
 
 test("install a workspace by its lock, linking its own members", async () => {
@@ -131,9 +176,13 @@ test("install a workspace by its lock, linking its own members", async () => {
     const locked = await files.readTextFile(join(root, "bun.lock"));
 
     // install it with the machine's registry
-    const registry = { url: `${server.url.origin}/.npm/` };
+    const registry = new WorkspaceRegistry(async () => `${server.url.origin}/.npm/`, fetch);
     const signal = new AbortController().signal;
-    await Workspace.install(join(root, "view"), environment, { isFrozen: false, signal, registry });
+    await Workspace.install(join(root, "view"), environment, {
+        isFrozen: false,
+        signal,
+        registry,
+    });
 
     // expect the member linked, the lock kept, and nothing asked of the registry
     const link = await files.realPath(join(root, "node_modules/@destack/view"));
@@ -183,7 +232,7 @@ async function pack(
     return { bytes, integrity: `sha512-${digest.toBase64()}` };
 }
 
-test("resolve declared scopes in the universe", async () => {
+test("resolve routed scopes in the universe", async () => {
     // serve two universes' npm addresses, each with its own Destack releases, and npm's at `/npm/`
     await using simulation = testSimulation();
     const retired = new Set<string>();
@@ -264,16 +313,7 @@ test("resolve declared scopes in the universe", async () => {
 
     // lock a package in universe a
     const root = await files.realPath(await files.makeTemporaryDirectory("destack-universes-"));
-    await files.writeTextFile(
-        join(root, "destack.json"),
-        JSON.stringify({
-            $schema: "https://destack.app/schemas/destack.json",
-            id: "package-01996ab0-0000-7000-8000-000000000001",
-            role: "app",
-            language: "typescript",
-            scopes: ["@ben"],
-        }),
-    );
+    await new Bunfig("").with(["@ben"]).write(root, files);
     await files.writeTextFile(
         join(root, "package.json"),
         JSON.stringify({
@@ -283,9 +323,8 @@ test("resolve declared scopes in the universe", async () => {
     );
     await files.writeTextFile(join(root, ".npmrc"), `registry=${server.url.origin}/npm/\n`);
     const signal = new AbortController().signal;
-    const registry = (universe: string) => ({
-        url: `${server.url.origin}/.npm/${universe}/`,
-    });
+    const registry = (universe: string) =>
+        new WorkspaceRegistry(async () => `${server.url.origin}/.npm/${universe}/`, fetch);
     await Workspace.install(root, environment, {
         isFrozen: false,
         signal,
@@ -387,4 +426,93 @@ test("resolve declared scopes in the universe", async () => {
         "DEPENDENCY_INVALID",
         "dependencies 'unlocked' are invalid: missing from bun.lock, so run bun install and commit bun.lock",
     ]);
+});
+
+test("add and remove a Destack dependency, routing its scope", async () => {
+    // serve a universe holding @ben/charts 1.0.0, and an empty npm at `/npm/`
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const packed = await pack("@ben/charts", "1.0.0", "universe", environment);
+    const server = testHost().server.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: (request) => {
+            // answer the listing and the tarball, nothing else
+            const url = new URL(request.url);
+            const path = decodeURIComponent(url.pathname);
+            const tarball = `${url.origin}/.npm/universe/@ben/charts/-/charts-1.0.0.tgz`;
+            if (path === "/.npm/universe/@ben/charts") {
+                return Response.json({
+                    name: "@ben/charts",
+                    "dist-tags": { latest: "1.0.0" },
+                    versions: {
+                        "1.0.0": {
+                            name: "@ben/charts",
+                            version: "1.0.0",
+                            dist: { tarball, integrity: packed.integrity },
+                        },
+                    },
+                });
+            } else if (path === "/.npm/universe/@ben/charts/-/charts-1.0.0.tgz") {
+                return new Response(packed.bytes);
+            } else {
+                return new Response("{}", { status: 404 });
+            }
+        },
+    });
+    onTestFinished(() => server.stop(true));
+
+    // write a package without dependencies, npm sent to the empty registry
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-add-"));
+    await files.writeTextFile(join(root, "package.json"), JSON.stringify({ name: "@ada/notes" }));
+    await files.writeTextFile(join(root, ".npmrc"), `registry=${server.url.origin}/npm/\n`);
+    const registry = new WorkspaceRegistry(
+        async () => `${server.url.origin}/.npm/universe/`,
+        fetch,
+    );
+    const signal = new AbortController().signal;
+    const engine = new Set(["@destack/object"]);
+    const manifest = schema.looseObject({
+        dependencies: schema.record(schema.string(), schema.string()).exactOptional(),
+    });
+    const read = async () => ({
+        dependencies: manifest.parse(
+            JSON.parse(await files.readTextFile(join(root, "package.json"))),
+        ).dependencies,
+        bunfig: await files.readTextFile(join(root, "bunfig.toml")),
+    });
+
+    // add it, refuse an engine package, then remove it
+    await Workspace.add(root, ["@ben/charts"], environment, {
+        registry,
+        engine,
+        signal,
+    });
+    const added = await read();
+    const refused = await refusal(
+        Workspace.add(root, ["@destack/object"], environment, {
+            registry,
+            engine,
+            signal,
+        }),
+    );
+    await Workspace.remove(root, ["@ben/charts"], environment, {
+        registry,
+        signal,
+    });
+
+    // expect the scope routed while the package depends on it, and the engine's refused
+    expect({ added, refused, removed: await read() }).toEqual({
+        added: {
+            dependencies: { "@ben/charts": "^1.0.0" },
+            bunfig: '[install.scopes]\n"@ben" = { url = "$DESTACK_REGISTRY" }\n',
+        },
+        refused: [
+            "BAD_REQUEST",
+            "DEPENDENCY_INVALID",
+            "dependencies '@destack/object' are invalid: the engine provides them",
+        ],
+        removed: { dependencies: undefined, bunfig: "[install.scopes]\n" },
+    });
 });

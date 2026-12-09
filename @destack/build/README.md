@@ -64,6 +64,23 @@ Each unit compiles only on a key miss, and `isUnreleased` stamps its build at `d
 | `WorkspacePackage.image(root, options)`   | makes an image of a root build with every build it requires |
 | `WorkspacePackage.declarations`, `.index` | evaluates the root's declarations or indexes its code       |
 
+A checkout's `bunfig.toml` routes each Destack scope to `$DESTACK_REGISTRY`, which every Bun run sets to the universe's npm address.
+Every other scope resolves from npm, and an install refuses a package the universe serves under a scope the bunfig leaves to npm.
+
+```toml
+[install.scopes]
+"@ada" = { url = "$DESTACK_REGISTRY" }
+```
+
+| Verb                                  | What it does                                              |
+| ------------------------------------- | --------------------------------------------------------- |
+| `Workspace.install(directory, …)`     | installs a checkout by its lock, its Destack scopes anew  |
+| `Workspace.add(directory, names, …)`  | adds packages, routing the scopes the universe serves     |
+| `Workspace.remove(directory, names…)` | removes packages, dropping the routes no dependency takes |
+| `Workspace.update(directory, names…)` | updates packages within their ranges                      |
+| `Bunfig.with(scopes)`                 | routes exactly these scopes, keeping every other setting  |
+| `WorkspaceRegistry.serves(name)`      | reports whether the universe serves a package             |
+
 ### Extensions
 
 A `BuildExtension` adds Vite plugins to the build of every package that depends on its package, which names it in `destack.json` under `build`.
