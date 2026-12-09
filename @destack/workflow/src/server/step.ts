@@ -405,7 +405,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
             const step = this.#run.workflow.step;
             throw new Suspension(
                 undefined,
-                this.#waitOn(step, { parentId: this.#run.row.id, name }),
+                this.#waitOn(step, { parent: { id: this.#run.row.id }, name }),
             );
         });
     }
@@ -488,7 +488,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
         ..._undeclared: typeof approval extends Waits ? [] : [never]
     ): Promise<ApprovalState> {
         // answer a recorded decision again
-        const wait = this.#waitOn(approval, { parentId: subject.id });
+        const wait = this.#waitOn(approval, { parent: { id: subject.id } });
         const recordedStep = this.#take(name);
         const completed = Step.#completed(recordedStep);
         if (completed !== undefined) {
@@ -637,9 +637,9 @@ export class Step<Waits extends ObjectType = ObjectType> {
 
     /** Wait for a declared type's rows meeting a condition on their fields. */
     #waitOn(type: ObjectType, condition: JsonCondition): Wait {
-        // refuse a type the workflow does not declare, and a condition on fields its rows lack
+        // refuse a type the workflow does not declare, and a condition on fields its records lack
         const waited = this.#waited(type.typeReference);
-        Condition.resolve(condition, Namespace.fields(waited.table));
+        Condition.resolve(waited.table[TABLE].condition(condition), Namespace.fields(waited.table));
 
         return { type: ObjectTypeReference.key(waited.typeReference), condition };
     }

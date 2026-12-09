@@ -60,7 +60,7 @@ export function implementWorkflow<Input, Output, Waits extends ObjectType, Name 
                         table: type.table,
                         fields: ObjectController.fields(type.table),
                         matches: {
-                            column: "waitCondition",
+                            conditions: (row) => [row["waitCondition"]],
                             where: {
                                 state: "waiting",
                                 waitType: ObjectTypeReference.key(type.typeReference),
