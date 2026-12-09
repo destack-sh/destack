@@ -44,30 +44,6 @@ import accountPackage from "@destack/account/package";
 /** The prefix of a layer written beside the asset layers before it moves under its digest. */
 const ASSETS_STAGING = ".staging";
 
-/** The service packages every machine ships, whose closures bring the libraries they use. */
-const SERVICES = [
-    "@destack/account",
-    "@destack/connection",
-    "@destack/finance",
-    "@destack/forge",
-    "@destack/installation",
-    "@destack/message",
-    "@destack/notification",
-    "@destack/observability",
-    "@destack/social",
-    "@destack/vault",
-    "@platform/site",
-];
-
-/** The pricing package, whose release declares the features the plans grant. */
-const PRICING = "@platform/pricing";
-
-/** The desktop package, whose workspace builds the release of the program computers run. */
-const DESKTOP = "@destack/desktop";
-
-/** The template package, which a new package starts from by default. */
-const TEMPLATE = "@destack/template-blank";
-
 /**
  * How long a home may take to serve its forge, in milliseconds.
  *
@@ -225,34 +201,37 @@ export class PlatformBuild implements AsyncDisposable {
         return { releases, images };
     }
 
-    /** Read the packages a workspace releases: its roots' closures and what apps build on. */
+    /** Read the packages a workspace releases: each open Destack member. */
     static async #packages(
         workspace: Workspace,
         root: string,
         files: Environment<"files">["files"],
     ): Promise<WorkspacePackage[]> {
-        // take the closures of the services, pricing, the desktop and the template
-        const roots = [...SERVICES, PRICING, DESKTOP, TEMPLATE];
-        const packages = await Promise.all(
-            roots.map((name) => workspace.package(join(root, name))),
-        );
-
-        // take every other Destack package of the scope apps build on, the template's, such as a library only apps use
-        const { handle: userland } = PackageName.split(TEMPLATE);
-        for (const [name, directory] of Object.entries(await workspace.members())) {
-            const isDestack = await files.exists(join(directory, "destack.json"));
-            const text = await files.readTextFile(join(directory, "package.json"));
-            const released = ReleasedManifest.parse(JSON.parse(text));
-            const isOpen = released.private !== true && released.exports !== undefined;
-            const isOwn =
-                PackageName.safeParse(name).success && PackageName.split(name).handle === userland;
-            const isMember = resolve(directory) !== resolve(root) && !roots.includes(name);
-            if (isDestack && isOpen && isOwn && isMember) {
+        // take every Destack member that is open and exports modules, a private one opting out
+        const packages: WorkspacePackage[] = [];
+        for (const directory of Object.values(await workspace.members())) {
+            if (await PlatformBuild.isOpen(directory, root, files)) {
                 packages.push(await workspace.package(directory));
             }
         }
 
         return packages;
+    }
+
+    /** Report whether a member is an open Destack package, which the platform releases. */
+    static async isOpen(
+        directory: string,
+        root: string,
+        files: Environment<"files">["files"],
+    ): Promise<boolean> {
+        // take a Destack member that exports modules, a private one opting out
+        const isDestack = await files.exists(join(directory, "destack.json"));
+        const text = await files.readTextFile(join(directory, "package.json"));
+        const released = ReleasedManifest.parse(JSON.parse(text));
+        const isExported = released.private !== true && released.exports !== undefined;
+        const isMember = resolve(directory) !== resolve(root);
+
+        return isDestack && isExported && isMember;
     }
 
     /** Read the name of every package a checkout releases, with no build. */

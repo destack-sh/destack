@@ -37,8 +37,6 @@ type PackagePlace = "resources" | "toolchain";
 interface ToolchainPackage {
     /** The chain of packages from the workspace package to this one. */
     readonly chain: readonly string[];
-    /** Whether its dependencies come along, else only its manifests. */
-    readonly contents: "dependencies" | "metadata";
     /** Where the package goes. */
     readonly place: PackagePlace;
 }
@@ -48,6 +46,7 @@ export async function buildToolchain(
     root: string,
     target: Target,
     directories: Readonly<Record<PackagePlace, string>>,
+    engine: ReadonlyMap<string, string>,
     version: string,
     environment: Environment<"files" | "process">,
 ): Promise<void> {
@@ -57,7 +56,7 @@ export async function buildToolchain(
 
     // refuse a toolchain missing a package the builds need
     const listed = toolchainPackages(target);
-    const shipped = new Set(listed.flatMap((entry) => entry.chain));
+    const shipped = new Set([...listed.flatMap((entry) => entry.chain), ...engine.keys()]);
     const missing = [...TOOLCHAIN_PACKAGES].filter((name) => !shipped.has(name));
     if (missing.length > 0) {
         throw new Error(
@@ -79,18 +78,14 @@ export async function buildToolchain(
         const name = names.at(-1) ?? "";
         const modules = join(directories[entry.place], "node_modules");
 
-        // copy only the manifests of a metadata package
-        if (entry.contents === "metadata") {
-            await files.mkdir(join(modules, name), { recursive: true });
-            for (const file of ["package.json", "destack.json"]) {
-                await files.copyFile(join(directory, file), join(modules, name, file));
-            }
-            await releasePackage(join(modules, name), version, files);
-        }
         // copy the package with its dependencies
-        else {
-            await nodeModules.copy(name, directory, modules);
-        }
+        await nodeModules.copy(name, directory, modules);
+    }
+
+    // copy the engine's packages with their dependencies, which apps on the engine import
+    const toolchainModules = join(directories.toolchain, "node_modules");
+    for (const [name, directory] of engine) {
+        await nodeModules.copy(name, directory, toolchainModules);
     }
 
     // bundle the lint rules into one module
@@ -195,35 +190,31 @@ function toolchainPackages(target: Target): readonly ToolchainPackage[] {
         // the TypeScript compiler
         {
             chain: [build, "typescript", `@typescript/typescript-${os}-${cpu}`],
-            contents: "dependencies",
             place: "toolchain",
         },
         // the bundler and its binding
-        { chain: [build, "rolldown"], contents: "dependencies", place: "resources" },
+        { chain: [build, "rolldown"], place: "resources" },
         {
             chain: [build, "rolldown", `@rolldown/binding-${native}`],
-            contents: "dependencies",
             place: "resources",
         },
         // the vite client files
-        { chain: [build, "vite"], contents: "dependencies", place: "toolchain" },
+        { chain: [build, "vite"], place: "toolchain" },
         // the CSS transformer
         {
             chain: [build, "vite", "lightningcss", `lightningcss-${native}`],
-            contents: "dependencies",
             place: "toolchain",
         },
 
         // the style compiler
-        { chain: [style, "@stylexswc/rs-compiler"], contents: "dependencies", place: "toolchain" },
+        { chain: [style, "@stylexswc/rs-compiler"], place: "toolchain" },
         {
             chain: [style, "@stylexswc/rs-compiler", `@stylexswc/rs-compiler-${native}`],
-            contents: "dependencies",
             place: "toolchain",
         },
 
         // the view compiler and the image renderer
-        { chain: [view, "@solidjs/vite-plugin"], contents: "dependencies", place: "toolchain" },
+        { chain: [view, "@solidjs/vite-plugin"], place: "toolchain" },
         {
             chain: [
                 view,
@@ -231,45 +222,34 @@ function toolchainPackages(target: Target): readonly ToolchainPackage[] {
                 "@solidjs/compiler",
                 `@solidjs/compiler-${native}`,
             ],
-            contents: "dependencies",
             place: "toolchain",
         },
-        { chain: [view, "sharp"], contents: "dependencies", place: "toolchain" },
+        { chain: [view, "sharp"], place: "toolchain" },
         {
             chain: [view, "sharp", `@img/sharp-${os}-${cpu}`],
-            contents: "dependencies",
             place: "toolchain",
         },
         {
             chain: [view, "sharp", `@img/sharp-${os}-${cpu}`, `@img/sharp-libvips-${os}-${cpu}`],
-            contents: "dependencies",
             place: "toolchain",
         },
 
         // the runtime declarations
-        { chain: [build, "@types/bun"], contents: "dependencies", place: "toolchain" },
+        { chain: [build, "@types/bun"], place: "toolchain" },
         {
             chain: [build, "@cloudflare/workers-types"],
-            contents: "dependencies",
             place: "toolchain",
         },
-
-        // the packages builds name
-        { chain: [build, "@destack/test"], contents: "metadata", place: "toolchain" },
-        { chain: [build, "@destack/package"], contents: "metadata", place: "toolchain" },
-        { chain: [build, "@destack/resource"], contents: "metadata", place: "toolchain" },
 
         // the linter and the formatter
-        { chain: [check, "oxlint"], contents: "dependencies", place: "toolchain" },
+        { chain: [check, "oxlint"], place: "toolchain" },
         {
             chain: [check, "oxlint", `@oxlint/binding-${native}`],
-            contents: "dependencies",
             place: "toolchain",
         },
-        { chain: [check, "oxfmt"], contents: "dependencies", place: "toolchain" },
+        { chain: [check, "oxfmt"], place: "toolchain" },
         {
             chain: [check, "oxfmt", `@oxfmt/binding-${native}`],
-            contents: "dependencies",
             place: "toolchain",
         },
     ];

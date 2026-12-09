@@ -5,7 +5,8 @@ import type { Environment } from "@destack/environment";
 import type { Target } from "@destack/update/release";
 import { schema } from "@destack/schema";
 import { DependencyName } from "@destack/package";
-import { PackageLocator } from "@destack/package/locator";
+import { Resolver } from "@destack/package/resolver";
+import { Program } from "@destack/package/bun";
 import { modulePlugin } from "./module.ts";
 import { toolchainPlugin } from "./toolchain.ts";
 import { Platform } from "./platform.ts";
@@ -146,8 +147,10 @@ async function sharedPlugin(
     }
 
     // record each shared specifier's resolved file
-    const locator = new PackageLocator(environment.files, import.meta.destack.package.version);
-    const shared = await locator.shared(options.sharing);
+    const shared = await Program.shared(
+        options.sharing,
+        new Resolver(environment.files, { source: import.meta.destack.package.version }),
+    );
     const { workingDirectory } = environment.process;
     const files = new Map<string, Set<string>>();
     for (const imported of Object.values(graph.inputs).flatMap((input) => input.imports)) {

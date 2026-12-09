@@ -7,7 +7,8 @@ import { PlatformBuild } from "../build/build.ts";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Release } from "@destack/update/release";
-import { Version } from "@destack/schema";
+import { present, Version } from "@destack/schema";
+import { Resolver } from "@destack/package/resolver";
 import { FileSystemError } from "@destack/environment";
 import type { Environment, HostCapability } from "@destack/environment";
 import {
@@ -117,10 +118,23 @@ async function compileExecutable(
         },
         environment,
     );
+    // ship the engine's open packages in the toolchain, which apps on the engine import
+    const members = present(
+        await Resolver.members(CHECKOUT, environment.files),
+        "the checkout's workspace",
+    );
+    const resolver = await Resolver.engine(members, environment.files, Version.parse(version));
+    const engine = new Map<string, string>();
+    for (const [name, member] of resolver.packages) {
+        if (await PlatformBuild.isOpen(member, CHECKOUT, environment.files)) {
+            engine.set(name, member);
+        }
+    }
     await buildToolchain(
         CHECKOUT,
         platform.target,
         { resources: bin, toolchain: join(directory, TOOLCHAIN_DIRECTORY) },
+        engine,
         version,
         environment,
     );
