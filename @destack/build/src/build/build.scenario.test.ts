@@ -721,6 +721,50 @@ test("reuse application trees", async () => {
     ]);
 });
 
+test("run an application on a library linked from another checkout", async () => {
+    // lay out a library that imports its npm package in one checkout
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const first = await layOut(environment);
+    await installLeftPad(first.workspace, first.library, files);
+    await files.writeTextFile(
+        join(first.library, "src", "index.ts"),
+        `export * from "./greeting.ts";\nimport * as leftPad from "left-pad";\n\n/** The npm package. */\nexport const pad: unknown = leftPad;\n`,
+    );
+
+    // link it into the application of a second checkout, as a dependent's checkout links a platform's source
+    const second = await layOut(environment);
+    await files.remove(second.library, { recursive: true });
+    await files.writeTextFile(
+        join(second.workspace, "bun.lock"),
+        JSON.stringify({
+            lockfileVersion: 2,
+            workspaces: { application: { name: APPLICATION } },
+            packages: {},
+        }),
+    );
+    for (const directory of [second.application, second.workspace]) {
+        const link = join(directory, "node_modules", LIBRARY);
+        await files.remove(link, { force: true });
+        await files.mkdir(join(directory, "node_modules", "@example"), { recursive: true });
+        await files.symlink(first.library, link);
+    }
+
+    // build the application's image and realize the tree it runs with
+    await using store = await LocalBuildStore.temporary(environment);
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const opened = await (await Workspace.open(second.application, compilers)).package();
+    const built = await opened.build({ outputs: OUTPUTS });
+    const image = await store.image(await opened.image(await built.digest()));
+    const tree = await store.tree(image, "bun", new Map());
+
+    // expect the library's npm package placed in its tree, where the library resolves it
+    const directory = present(tree.directories[LIBRARY], "the library's directory");
+    const placed = join(directory, "..", "..", "left-pad", "package.json");
+    expect(await files.exists(placed)).toBe(true);
+});
+
 test("materialize library trees", async () => {
     // lay out two checkouts of one workspace, each installing the library's npm package
     await using simulation = testSimulation();
