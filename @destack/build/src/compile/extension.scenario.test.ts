@@ -1,3 +1,4 @@
+import { testEngine } from "../test/engine.ts";
 import type { FileSystem } from "@destack/environment";
 import type { BuildReader } from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
@@ -219,7 +220,7 @@ test("apply dependency extensions", async () => {
         directory,
         dependencies: {},
         links: {},
-        engine: {},
+        engine: await testEngine(),
         outputs,
     });
     expect([
@@ -273,7 +274,7 @@ test("skip development extensions", async () => {
         directory,
         dependencies: {},
         links: {},
-        engine: {},
+        engine: await testEngine(),
         outputs,
     });
 
@@ -284,7 +285,7 @@ test("skip development extensions", async () => {
         directory,
         dependencies: {},
         links: {},
-        engine: {},
+        engine: await testEngine(),
         outputs,
     });
     expect([
@@ -429,7 +430,7 @@ test("refuse undeclared generated imports", async () => {
         directory,
         dependencies: {},
         links: {},
-        engine: {},
+        engine: await testEngine(),
         outputs: { bun: { kind: "module", runtime: "bun" } },
     } as const;
     await using refusing = await LocalBuildStore.temporary(environment);

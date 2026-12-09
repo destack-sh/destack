@@ -122,12 +122,12 @@ export async function loadExtensions(
 
 /** Load the dependency closure extensions' module transforms for development. */
 export async function loadTransforms(
-    context: Omit<TransformContext, "dependencies" | "mode">,
+    context: Omit<TransformContext, "dependencies" | "mode" | "resolver">,
     resolver: Resolver,
 ): Promise<PluginOption[]> {
     // develop from the sources, where no dependency's build is materialized
     const { files } = context.environment;
-    const packageJson = await readPackageJson(context.directory, files);
+    const packageJson = await readPackageJson(context.directory, files, {}, resolver.packages);
     const tree = await BuildTree.read({}, files);
     const loaded = await loadExtensions(context.directory, packageJson, tree, resolver);
 
@@ -137,6 +137,7 @@ export async function loadTransforms(
             ...context,
             mode: "development",
             dependencies: tree.builds,
+            resolver,
         },
     );
 }

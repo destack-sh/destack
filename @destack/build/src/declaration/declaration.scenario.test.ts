@@ -1,3 +1,4 @@
+import { testEngine } from "../test/engine.ts";
 import { testSimulation } from "../test/world.ts";
 import { expect, refusal, test } from "@destack/test";
 import { dirname, join } from "node:path";
@@ -27,6 +28,7 @@ test("evaluate declarations alone", async () => {
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (await Workspace.open(directory, compilers)).package();
     const dependencies = await workspacePackage.storeDependencies({});
+    const engine = await testEngine();
     const evaluate = async () =>
         await compilers.use(directory, (compiler) =>
             compiler.declarations({
@@ -34,7 +36,7 @@ test("evaluate declarations alone", async () => {
                 runtime: "bun",
                 dependencies,
                 links: {},
-                engine: {},
+                engine,
             }),
         );
     const before = await evaluate();
@@ -72,8 +74,9 @@ async function evaluateApp(app: string): Promise<readonly string[]> {
     const dependencies = await (
         await (await Workspace.open(directory, compilers)).package()
     ).storeDependencies({});
+    const engine = await testEngine();
     const declarations = await compilers.use(directory, (compiler) =>
-        compiler.declarations({ directory, runtime: "bun", dependencies, links: {}, engine: {} }),
+        compiler.declarations({ directory, runtime: "bun", dependencies, links: {}, engine }),
     );
 
     return declarations.map((declaration) => declaration.name);

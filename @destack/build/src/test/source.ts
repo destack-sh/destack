@@ -8,6 +8,7 @@ import { Workspace, type WorkspaceCompilers } from "../dependency/workspace.ts";
 import { BuildError } from "../error/index.ts";
 import { readLockfile, readPackageJson } from "../source/index.ts";
 import { LocalBuildStore } from "../store/local.ts";
+import { Resolver } from "@destack/package/resolver";
 
 /** A package copied for one test, built on its workspace closure's stored members. */
 export class PackageCopy implements AsyncDisposable {
@@ -17,6 +18,8 @@ export class PackageCopy implements AsyncDisposable {
     readonly source: string;
     /** The builds of the members it depends on, as its build takes them. */
     readonly dependencies: Readonly<Record<string, DependencyRelease>>;
+    /** The directories of the engine's packages by name, which the copy builds on. */
+    readonly engine: Readonly<Record<string, string>>;
     /** The store of the members' builds. */
     readonly store: LocalBuildStore;
     /** The compilers building the copy into the store. */
@@ -27,12 +30,14 @@ export class PackageCopy implements AsyncDisposable {
         directory: string,
         source: string,
         dependencies: Readonly<Record<string, DependencyRelease>>,
+        engine: Readonly<Record<string, string>>,
         compilers: WorkspaceCompilers,
     ) {
-        // store the copy, its dependencies and the compilers with their store
+        // store the copy, its dependencies, its engine and the compilers with their store
         this.directory = directory;
         this.source = source;
         this.dependencies = dependencies;
+        this.engine = engine;
         this.store = compilers.store;
         this.#compilers = compilers;
     }
@@ -55,7 +60,8 @@ export class PackageCopy implements AsyncDisposable {
                 member.name === undefined ? [] : [[member.name, join(lockfile.directory, path)]],
             ),
         );
-        const packageJson = await readPackageJson(source, files);
+        const resolver = await Resolver.host(files, import.meta.destack.package.version);
+        const packageJson = await readPackageJson(source, files, {}, resolver.packages);
         const declared = [
             ...PackageJson.runtimeDependencies(packageJson),
             ...Object.keys(packageJson.devDependencies),
@@ -71,10 +77,12 @@ export class PackageCopy implements AsyncDisposable {
         }
 
         // store the members it depends on
-        const workspacePackage = await (await Workspace.open(source, compilers)).package();
+        const workspace = await Workspace.open(source, compilers, { resolver });
+        const workspacePackage = await workspace.package();
         const dependencies = await workspacePackage.storeDependencies({});
+        const engine = Object.fromEntries(resolver.packages);
 
-        return new PackageCopy(directory, source, dependencies, compilers);
+        return new PackageCopy(directory, source, dependencies, engine, compilers);
     }
 
     /** Build the copy on its dependencies' builds with its warm compiler. */
@@ -82,8 +90,8 @@ export class PackageCopy implements AsyncDisposable {
         request: Omit<PackageBuildOptions, "directory" | "dependencies" | "links" | "engine">,
     ): Promise<BuildReader> {
         // build the copy on its dependencies with the warm compiler
-        const { source, dependencies } = this;
-        const options = { ...request, directory: source, dependencies, links: {}, engine: {} };
+        const { source, dependencies, engine } = this;
+        const options = { ...request, directory: source, dependencies, links: {}, engine };
         const built = await this.#compilers.use(source, (compiler) => compiler.build(options));
 
         return built.build;

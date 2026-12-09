@@ -694,6 +694,7 @@ export class ModuleOutput implements Compilation {
             server: this.runtime !== "browser",
             mode: this.mode,
             dependencies: this.project.tree.builds,
+            resolver: this.project.resolver,
             cache: this.cache,
             environment: this.project.environment,
         };
@@ -716,6 +717,7 @@ export class ModuleOutput implements Compilation {
         return {
             root: project.directory,
             configFile: false,
+            tsconfig: project.configuration,
             envDir: false,
             publicDir: false,
             base: options.base ?? "./",
@@ -875,6 +877,8 @@ export class ModuleOutput implements Compilation {
                 conditionNames: runtimeConditions(project.runtime),
             },
             cwd: project.directory,
+            // compile with the engine's options, as a package's tsconfig serves its editor
+            tsconfig: project.configuration,
             experimental: { attachDebugInfo: "none" },
             input: Object.fromEntries(
                 input.entries.map((entry) => [entryName(project.directory, entry), entry]),

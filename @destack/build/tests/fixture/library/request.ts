@@ -1,10 +1,11 @@
 import type { PackageBuildOptions } from "../../../src/index.ts";
+import { testEngine } from "../../../src/test/engine.ts";
 
 /** Compile public modules and their declarations, their dependencies external. */
 export const request = {
     dependencies: {},
     links: {},
-    engine: {},
+    engine: await testEngine(),
     outputs: {
         library: {
             kind: "module",

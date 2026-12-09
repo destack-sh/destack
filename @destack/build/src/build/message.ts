@@ -93,8 +93,6 @@ export const RequestedBuild = schema.object({
     outputs: schema.record(schema.string(), ModuleOptions).readonly(),
     /** Exact dependency releases selected by the package resolver. */
     dependencies: schema.record(schema.string(), DependencyRelease).readonly(),
-    /** The TypeScript configuration, absent for the package defaults. */
-    configuration: schema.string().exactOptional(),
     /** The versions the build releases its source packages at, by package name. */
     versions: schema.record(PackageName, Version).readonly().exactOptional(),
     /** The workspace members among the dependencies, free to import internal exports. */
@@ -112,7 +110,6 @@ export type RequestedBuild = schema.Infer<typeof RequestedBuild>;
 const RequestedSource = schema.object({
     directory: RequestedBuild.shape.directory,
     runtime: Runtime,
-    configuration: schema.string().exactOptional(),
     tree: RequestedBuild.shape.tree,
     engine: RequestedBuild.shape.engine,
     versions: RequestedBuild.shape.versions,

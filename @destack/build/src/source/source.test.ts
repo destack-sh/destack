@@ -67,7 +67,7 @@ test("expand pattern exports", async () => {
     // open it, keying each matched module by the text the wildcard stands for
     const program = Program.of({}, environment.process.loader);
     const source = await Project.open(
-        { directory, runtime: "bun", tree: {}, engine: {} },
+        { directory, runtime: "bun", tree: {}, engine: { "@destack/package": "/engine/package" } },
         environment,
         program,
     );
@@ -91,19 +91,32 @@ test("require imported engine packages and refuse listed ones", async () => {
         join(directory, "src", "index.ts"),
         'import { Button } from "@destack/ui";\nimport pad from "left-pad";\nexport const view = () => import("@destack/view");\nexport { Button, pad };\n',
     );
-    const engine = new Set(["@destack/ui", "@destack/view", "@destack/object"]);
+    const engine = new Map(
+        ["@destack/ui", "@destack/view", "@destack/object"].map((name) => [
+            name,
+            `/engine/${name}`,
+        ]),
+    );
     const read = await readPackageJson(directory, files, {}, engine);
+    const unread = await refusal(readPackageJson(directory, files));
 
     // list the app's own engine package, as a stale app does
     const listed = { ...onEngine, dependencies: { "@destack/ui": "2026.9.0" } };
     await files.writeTextFile(join(directory, "package.json"), JSON.stringify(listed));
 
-    // expect the imported engine packages at the engine's range, and the listed one refused
+    // expect the imported engine packages at the engine's range, a read without the engine refused,
+    //  and the listed one refused
     expect({
         dependencies: read.dependencies,
+        unread,
         refused: await refusal(readPackageJson(directory, files, {}, engine)),
     }).toEqual({
         dependencies: { "@destack/ui": ">=2026.12.0", "@destack/view": ">=2026.12.0" },
+        unread: [
+            "BAD_REQUEST",
+            "DEPENDENCY_INVALID",
+            `'${join(directory, "package.json")}' is invalid: declares engines.destack, read without an engine`,
+        ],
         refused: [
             "BAD_REQUEST",
             "DEPENDENCY_INVALID",

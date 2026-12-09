@@ -608,6 +608,7 @@ async function entryOptions(
             // evaluate as a development build, as the host only reads the declarations
             mode: "development",
             dependencies: project.tree.builds,
+            resolver: project.resolver,
             environment: project.environment,
         },
     ).map((option) => serverTransform(option));
@@ -615,7 +616,8 @@ async function entryOptions(
     return {
         input: ENTRY,
         cwd: project.directory,
-        ...(project.configuration === undefined ? {} : { tsconfig: project.configuration }),
+        // compile with the engine's options, as a package's tsconfig serves its editor
+        tsconfig: project.configuration,
         platform: "node",
         external: isHostModule,
         resolve: { conditionNames: runtimeConditions(HOST_RUNTIME) },

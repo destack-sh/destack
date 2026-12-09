@@ -1,7 +1,7 @@
 import { dirname, join, resolve, isAbsolute, sep } from "node:path";
 import type { Program } from "@destack/package/bun";
-import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
-import { runtimeConditions } from "@destack/package/build";
+import type { Environment, FileSystem } from "@destack/environment";
+import { runtimeConditions, TYPESCRIPT_CONFIGURATION } from "@destack/package/build";
 import { PackageError } from "@destack/package/error";
 import {
     DependencyName,
@@ -43,8 +43,6 @@ const DECLARATION_EXTENSION = /\.d\.[cm]?ts$/u;
 
 /** Source manifests and selected runtime exports for a package build. */
 export interface Project {
-    /** The authored compiler configuration's real path, absent without one. */
-    configuration: string | undefined;
     /** The absolute package directory. */
     directory: string;
     /** The package.json and destack.json, at the versions the build releases. */
@@ -65,20 +63,20 @@ export interface Project {
     tree: BuildTree;
     /** The resolver finding the tree's builds, else installs. */
     resolver: Resolver;
+    /** The engine's shared compiler configuration, which the build compiles modules with. */
+    configuration: string;
     /** The files the build reads and the processes its transforms run. */
     environment: Environment<"files" | "process">;
     /** The compiling program, which shares its toolchain with the code the build loads. */
     program: Program;
 }
 
-/** The source a compiler reads: its directory, runtime, configuration and versions. */
+/** The source a compiler reads: its directory, runtime and versions. */
 export interface SourceOptions {
     /** The source package directory. */
     directory: string;
     /** The runtime the source is read for. */
     runtime: Runtime;
-    /** The TypeScript configuration, absent for the package defaults. */
-    configuration?: string;
     /** The versions the build releases its source packages at, by package name. */
     versions?: Readonly<Record<string, Version>>;
     /** The workspace members among the dependencies, free to import internal exports. */
@@ -113,24 +111,8 @@ export const Project = {
             options.versions ?? {},
             files,
             options.isPrerender ?? false,
-            new Set(Object.keys(options.engine)),
+            new Map(Object.entries(options.engine)),
         );
-        const authored = resolve(definition.directory, options.configuration ?? "tsconfig.json");
-
-        // use an explicit configuration or the package's existing configuration
-        let hasConfiguration = true;
-        try {
-            await files.stat(authored);
-        } catch (error) {
-            if (
-                options.configuration !== undefined ||
-                !FileSystemError.is(error, "FILE_NOT_FOUND")
-            ) {
-                throw error;
-            }
-            hasConfiguration = false;
-        }
-
         // read the dependencies' builds and list the root modules
         const tree = await BuildTree.read(options.tree, files, options.members ?? []);
         const roots = [
@@ -140,19 +122,19 @@ export const Project = {
         ];
         const entries = [...new Set(roots.filter((path) => /\.[cm]?[jt]sx?$/u.test(path)))];
 
-        return {
-            ...definition,
-            configuration: hasConfiguration ? await files.realPath(authored) : undefined,
-            entries,
-            tree,
-            resolver: new Resolver(files, {
-                source: import.meta.destack.package.version,
-                packages: new Map(Object.entries(options.tree)),
-                versions: options.versions ?? {},
-            }),
-            environment,
-            program,
-        };
+        // find the tree's builds, and take the engine's compiler configuration every tsconfig.json extends
+        const resolver = new Resolver(files, {
+            source: import.meta.destack.package.version,
+            packages: new Map(Object.entries(options.tree)),
+            versions: options.versions ?? {},
+        });
+        const engine = options.engine[TYPESCRIPT_CONFIGURATION.package];
+        const configuration = join(
+            present(engine, `the engine's '${TYPESCRIPT_CONFIGURATION.package}'`),
+            TYPESCRIPT_CONFIGURATION.file,
+        );
+
+        return { ...definition, entries, tree, resolver, configuration, environment, program };
     },
 
     /** List a package's own modules, leaving out declarations, dependencies and nested packages. */
@@ -198,9 +180,9 @@ async function readPackageSource(
     versions: Readonly<Record<string, Version>>,
     files: FileSystem,
     isPrerender: boolean,
-    engine: ReadonlySet<string>,
+    engine: ReadonlyMap<string, string>,
 ): Promise<
-    Omit<Project, "configuration" | "entries" | "tree" | "resolver" | "environment" | "program">
+    Omit<Project, "entries" | "configuration" | "tree" | "resolver" | "environment" | "program">
 > {
     // read the package.json and destack.json
     directory = await files.realPath(directory);
@@ -337,7 +319,7 @@ export async function readPackageJson(
     directory: string,
     files: FileSystem,
     versions: Readonly<Record<string, Version>> = {},
-    engine: ReadonlySet<string> = new Set(),
+    engine: ReadonlyMap<string, string> = new Map(),
 ): Promise<PackageJson> {
     // read package.json and destack.json
     const metadata = schema
@@ -409,17 +391,22 @@ export async function readPackageJson(
 async function engineImports(
     directory: string,
     metadata: JsonObject,
-    engine: ReadonlySet<string>,
+    engine: ReadonlyMap<string, string>,
     files: FileSystem,
 ): Promise<Record<string, string>> {
-    // take none for a package off the engine
+    // take none for a package off the engine, and refuse one on the engine read without an engine
     const engines = schema
         .looseObject({ destack: schema.string().exactOptional() })
         .default({})
         .parse(metadata["engines"]);
     const range = engines.destack;
-    if (range === undefined || engine.size === 0) {
+    if (range === undefined) {
         return {};
+    } else if (engine.size === 0) {
+        throw PackageError.of(
+            "DEPENDENCY_INVALID",
+            `'${join(directory, "package.json")}' is invalid: declares engines.destack, read without an engine`,
+        );
     }
 
     // refuse an engine package listed as a dependency, as the engine provides it

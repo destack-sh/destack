@@ -375,7 +375,7 @@ export class CompilerWorker {
     ): Promise<boolean> {
         // load the closure's extensions, and ask each about the package's own declarations
         const { files: system } = this.environment;
-        const engine = new Set(Object.keys(options.engine));
+        const engine = new Map(Object.entries(options.engine));
         const packageJson = await readPackageJson(options.directory, system, {}, engine);
         const tree = await BuildTree.read(options.tree, system);
         const loaded = await loadExtensions(
@@ -402,7 +402,7 @@ export class CompilerWorker {
     /** Open the outputs' projects, then evaluate each export entry once. */
     async #evaluate(options: RequestedBuild): Promise<Evaluation> {
         // open the outputs' projects with the exports' on the runtime declarations evaluate on
-        const engine = new Set(Object.keys(options.engine));
+        const engine = new Map(Object.entries(options.engine));
         const packageJson = await readPackageJson(
             options.directory,
             this.environment.files,
@@ -680,7 +680,6 @@ export class CompilerWorker {
             options.dependencies,
             options.tree,
             options.versions ?? {},
-            options.configuration ?? null,
             options.members ?? [],
         ]);
         const warm = isDevelopment ? inputs : undefined;
@@ -742,7 +741,7 @@ export class CompilerWorker {
     }> {
         // plan the outputs with the extensions of the package's dependency closure
         const { files: system } = this.environment;
-        const engine = new Set(Object.keys(options.engine));
+        const engine = new Map(Object.entries(options.engine));
         const packageJson = await readPackageJson(options.directory, system, {}, engine);
         const tree = await BuildTree.read(options.tree, system);
         const loaded = await loadExtensions(
@@ -813,9 +812,6 @@ export class CompilerWorker {
         return Project.open(
             {
                 directory: options.directory,
-                ...(options.configuration === undefined
-                    ? {}
-                    : { configuration: options.configuration }),
                 runtime: output.runtime,
                 ...(output.entries === undefined ? {} : { entries: output.entries }),
                 isPrerender,

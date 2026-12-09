@@ -1,6 +1,6 @@
 import type { IndexedDeclarations } from "../build/message.ts";
 import { DeclarationExport } from "../declaration/evaluation.ts";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import type { BunLockfile } from "@destack/check/bun";
 import { DomainError } from "@destack/error";
@@ -121,7 +121,7 @@ export type WorkspaceSelection = "all" | "account";
 
 /** The options of a workspace. */
 export interface WorkspaceOptions {
-    /** The resolver finding the members' dependencies, the engine's packages for every importer. */
+    /** The resolver finding the members' dependencies, its engine the host's by default. */
     readonly resolver?: Resolver;
     /** Pull a release from outside the workspace into the store, answering its image's digest. */
     readonly pull?: (dependency: PackageVersion) => Promise<Digest>;
@@ -182,6 +182,7 @@ export class Workspace {
             readonly checkout: Checkout;
             readonly npm: NpmInstallation;
             readonly directories: ReadonlySet<string>;
+            readonly resolver: Resolver;
         },
         options: WorkspaceOptions,
     ) {
@@ -195,11 +196,7 @@ export class Workspace {
         this.#directories = shared.directories;
 
         // store the resolver, host, version, links and selection
-        this.resolver =
-            options.resolver ??
-            new Resolver(compilers.store.environment.files, {
-                source: import.meta.destack.package.version,
-            });
+        this.resolver = shared.resolver;
         this.pull = options.pull;
         this.host = options.host ?? [];
         this.version = options.version;
@@ -486,10 +483,14 @@ export class Workspace {
         const conversion = await compilers.fingerprint.conversion();
         const npm = compilers.installation(locked, conversion);
 
+        // build on the given engine, else on the host's own
+        const resolver =
+            options.resolver ?? (await Resolver.host(files, import.meta.destack.package.version));
+
         return new Workspace(
             directory,
             compilers,
-            { toolchain, checkout, npm, directories: members },
+            { toolchain, checkout, npm, directories: members, resolver },
             options,
         );
     }
@@ -499,7 +500,10 @@ export class Workspace {
         // select the members to compile
         const { files } = this.compilers.store.environment;
         const root = await files.realPath(directory);
-        const account = PackageName.split((await readPackageJson(root, files)).package.name).handle;
+        const { packages } = this.resolver;
+        const account = PackageName.split(
+            (await readPackageJson(root, files, {}, packages)).package.name,
+        ).handle;
         const scope = this.#selection === "all" ? "" : account;
         const compiled = (name: string) =>
             this.#selection === "all" || PackageName.split(name).handle === account;
@@ -669,12 +673,7 @@ export class Workspace {
             );
         }
         walk.visiting.add(from);
-        const packageJson = await readPackageJson(
-            from,
-            walk.files,
-            {},
-            new Set(walk.resolver.packages.keys()),
-        );
+        const packageJson = await readPackageJson(from, walk.files, {}, walk.resolver.packages);
         const name = packageJson.package.name;
 
         // sort each dependency into members, releases and npm packages
@@ -713,7 +712,8 @@ export class Workspace {
             }
             // take a Destack package from outside the workspace as a release
             else if (resolved !== undefined && !isMember && isDestack) {
-                releases.push((await readPackageJson(resolved, walk.files)).package);
+                const { packages } = walk.resolver;
+                releases.push((await readPackageJson(resolved, walk.files, {}, packages)).package);
             }
             // take an npm package from outside the workspace
             else if (resolved !== undefined && !isMember && !isDestack) {
@@ -1397,7 +1397,9 @@ export class WorkspacePackage {
         const asked = versionOf(member.name);
         const versions = asked === undefined ? {} : { [member.name]: asked };
         const { files } = this.#store.environment;
-        const { version } = (await readPackageJson(member.directory, files, versions)).package;
+        const { packages } = this.workspace.resolver;
+        const { version } = (await readPackageJson(member.directory, files, versions, packages))
+            .package;
 
         // record the toolchain's version when the closure builds it, else the running one's
         const owners = [member, ...this.#closureOf(member)];
@@ -1640,10 +1642,6 @@ export class WorkspacePackage {
             conversion: this.workspace.npm.conversion,
             checkout,
             outputs: options.outputs,
-            configuration:
-                options.configuration === undefined
-                    ? null
-                    : await this.#digestFile(resolve(member.directory, options.configuration)),
             npm: await this.#npmReleases(member),
         };
     }
@@ -1667,19 +1665,6 @@ export class WorkspacePackage {
                     });
                 }
             });
-    }
-
-    /** Digest a file's bytes, null for a missing file. */
-    async #digestFile(path: string): Promise<string | null> {
-        const { files, crypto } = this.workspace.compilers.store.environment;
-        try {
-            return await Digest.of(await files.readFile(path), crypto);
-        } catch (error) {
-            if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-                return null;
-            }
-            throw error;
-        }
     }
 }
 

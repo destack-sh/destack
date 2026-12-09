@@ -12,6 +12,7 @@ import { LocalBuildStore } from "../../src/store/local.ts";
 import { linkDependencies, readPackageJson } from "../../src/source/index.ts";
 import { outputsOf } from "../../src/build/build.ts";
 import { copySource } from "../../src/test/source.ts";
+import { testEngine } from "../../src/test/engine.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
 /** The kind package's constructor, inspector and manifests, and the app declaring one thing. */
@@ -232,7 +233,7 @@ export class Fixture implements AsyncDisposable {
             directory: this.source,
             dependencies: {},
             links: {},
-            engine: {},
+            engine: await testEngine(),
             ...request,
         });
 
@@ -255,7 +256,7 @@ export class Fixture implements AsyncDisposable {
             runtime: "bun",
             dependencies: {},
             links: {},
-            engine: {},
+            engine: await testEngine(),
         } as const;
 
         return await this.#compiler.index(options, declared);

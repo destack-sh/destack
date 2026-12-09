@@ -1,3 +1,4 @@
+import { testEngine } from "../test/engine.ts";
 import type { FileSystem } from "@destack/environment";
 import { Program } from "@destack/package/bun";
 import { testSimulation } from "../test/world.ts";
@@ -99,7 +100,12 @@ test("refuse invalid dependencies", async () => {
         manifest: "0".repeat(64),
     });
     const source = await Project.open(
-        { directory: join(root, "application"), runtime: "browser", tree: {}, engine: {} },
+        {
+            directory: join(root, "application"),
+            runtime: "browser",
+            tree: {},
+            engine: await testEngine(),
+        },
         environment,
         Program.of({}, environment.process.loader),
     );
@@ -166,6 +172,7 @@ test("refuse unsupported dependencies", async () => {
         server: build.manifest.requires["@fixture/server"],
     }).toEqual({ outputs: ["bun"], server: "2026.9.0" });
     const dependencies = await workspacePackage.storeDependencies({});
+    const engine = await testEngine();
     expect(
         await refusal(
             compilers.use(directory, (compiler) =>
@@ -173,7 +180,7 @@ test("refuse unsupported dependencies", async () => {
                     directory,
                     dependencies,
                     links: {},
-                    engine: {},
+                    engine,
                     outputs: { browser: { kind: "module", runtime: "browser" } },
                 }),
             ),
@@ -339,7 +346,13 @@ test("refuse star export cycles", async () => {
     expect(
         await refusal(
             compiler.index(
-                { directory, runtime: "bun", dependencies: {}, links: {}, engine: {} },
+                {
+                    directory,
+                    runtime: "bun",
+                    dependencies: {},
+                    links: {},
+                    engine: await testEngine(),
+                },
                 { declarations: [], relationships: [] },
             ),
         ),
