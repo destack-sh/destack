@@ -1,5 +1,7 @@
 import type { PlatformDefinition } from "@destack/account/server";
 import { PackageId } from "@destack/package";
+import { nth } from "@destack/schema";
+import { PLATFORM_HANDLES } from "@platform/distribution";
 
 /** Home's package identity, as Home's destack.json in the destack.app repository declares it. */
 const HOME_PACKAGE = PackageId.parse("package-01a205e0-f6ff-7bd0-9567-071511cd9f7c");
@@ -7,9 +9,9 @@ const HOME_PACKAGE = PackageId.parse("package-01a205e0-f6ff-7bd0-9567-071511cd9f
 /** The organization operating the platform, as the universe's definition declares it. */
 export const PLATFORM = {
     name: "Destack",
-    handle: "destack",
+    handle: nth(PLATFORM_HANDLES, 0),
     regionId: "eu",
-    publishers: ["platform"],
+    publishers: PLATFORM_HANDLES.slice(1),
     // publish the platform's releases from the release workflow's production environment
     clients: [
         {
