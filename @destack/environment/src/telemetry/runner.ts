@@ -12,7 +12,7 @@ import {
     trace,
     type Tracer,
 } from "@opentelemetry/api";
-import { Failure } from "@destack/error";
+import { CallErrorCode, Failure } from "@destack/error";
 import { Clock } from "../clock/clock.ts";
 import { recordSpanException } from "./exception.ts";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
@@ -163,11 +163,15 @@ export const SpanRunner = {
                 const failed =
                     failure === undefined ? {} : { "error.type": Failure.of(failure).code };
                 if (failure !== undefined) {
+                    // fail a span by its own faults: a server's refusals are the caller's, a cancellation its owner's
+                    const { code, message } = Failure.of(failure);
+                    const isCancelled = code === "CLIENT_CLOSED_REQUEST";
+                    const isRefused = kind === SpanKind.SERVER && !CallErrorCode.isFault(code);
+                    const isFault = !isCancelled && !isRefused;
                     recordSpanException(span, failure);
-                    span.setStatus({
-                        code: SpanStatusCode.ERROR,
-                        message: Failure.of(failure).message,
-                    });
+                    if (isFault) {
+                        span.setStatus({ code: SpanStatusCode.ERROR, message });
+                    }
 
                     // record the cause a wrapping refusal keeps behind its message, on the span alone
                     const cause = failure instanceof Error ? failure.cause : undefined;

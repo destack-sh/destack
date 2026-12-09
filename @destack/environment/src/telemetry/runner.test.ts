@@ -1,6 +1,13 @@
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
+import { SpanStatusCode } from "@opentelemetry/api";
+import { Failure } from "@destack/error";
 import { SpanRunner } from "./runner.ts";
+
+/** Fail with an error. */
+function failing(error: Error): () => Promise<never> {
+    return () => Promise.reject(error);
+}
 
 /** Yield one value, then wait until the signal aborts and fail with its reason. */
 async function* waiting(signal: AbortSignal): AsyncGenerator<number> {
@@ -29,19 +36,43 @@ test("end streams their reader aborts or closes as closed by the reader", async 
     const returned = await run("returned", {}, () => waiting(new AbortController().signal));
     await returned[Symbol.asyncIterator]().return?.(undefined);
 
-    // read both as closed by their reader
+    // read both as closed by their reader, a cancellation that fails neither
     const spans = simulation.telemetry.spans.map((span) => ({
         name: span.name,
         type: span.attributes["error.type"],
-        message: span.status.message,
+        status: span.status.code,
     }));
     expect(spans).toEqual([
-        { name: "aborted", type: "CLIENT_CLOSED_REQUEST", message: "the reader closed the stream" },
-        {
-            name: "returned",
-            type: "CLIENT_CLOSED_REQUEST",
-            message: "the reader closed the stream",
-        },
+        { name: "aborted", type: "CLIENT_CLOSED_REQUEST", status: SpanStatusCode.UNSET },
+        { name: "returned", type: "CLIENT_CLOSED_REQUEST", status: SpanStatusCode.UNSET },
+    ]);
+});
+
+test("fail spans by their own faults", async () => {
+    // refuse and fail a call in a server span each, and refuse one in an internal span
+    await using simulation = testSimulation();
+    const { telemetry } = simulation.environment("node");
+    const run = SpanRunner.of(
+        telemetry.tracers.getTracer("test"),
+        telemetry.meters.getMeter("test"),
+        telemetry,
+    );
+    const missing = Failure.error(Failure.http("NOT_FOUND", "note 'groceries' not found"));
+    const broken = Failure.error(Failure.http("INTERNAL_SERVER_ERROR", "the disk is gone"));
+    await run("refused", {}, failing(missing), { kind: "server" }).catch(() => undefined);
+    await run("broken", {}, failing(broken), { kind: "server" }).catch(() => undefined);
+    await run("lookup", {}, failing(missing)).catch(() => undefined);
+
+    // expect the server's refusal unfailed with its type, its fault and the internal refusal failed
+    const spans = simulation.telemetry.spans.map((span) => ({
+        name: span.name,
+        type: span.attributes["error.type"],
+        status: span.status.code,
+    }));
+    expect(spans).toEqual([
+        { name: "refused", type: "NOT_FOUND", status: SpanStatusCode.UNSET },
+        { name: "broken", type: "INTERNAL_SERVER_ERROR", status: SpanStatusCode.ERROR },
+        { name: "lookup", type: "NOT_FOUND", status: SpanStatusCode.ERROR },
     ]);
 });
 
