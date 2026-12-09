@@ -657,33 +657,20 @@ export class PlatformBuild implements AsyncDisposable {
         return layer;
     }
 
-    /**
-     * Write a distribution's layer and the manifest of exactly the releases it holds.
-     *
-     * Computers ship the platform's releases alone, machines hosting apps every release.
-     */
-    async writeDistribution(
-        directory: string,
-        platform: DistributionPlatform,
-        releases: "platform" | "every",
-    ): Promise<void> {
+    /** Write a distribution's layer of every release and the manifest listing them. */
+    async writeDistribution(directory: string, platform: DistributionPlatform): Promise<void> {
         // create the directory
         const { files, random } = this.store.environment;
         await files.mkdir(directory, { recursive: true });
         const shipped = join(directory, DISTRIBUTION_LAYER);
 
-        // write the shipped releases' layer over the last one, then remove what it no longer lists
-        const images = [...this.releases]
-            .filter(([, reader]) => releases === "every" || BuildBundle.isPlatform(reader.manifest))
-            .map(([name]) => found(this.images, name));
+        // write the releases' layer over the last one, then remove what it no longer lists
+        const images = [...this.releases.keys()].map((name) => found(this.images, name));
         await this.store.writeLayer(images, this.#bundled(images), shipped, "computer");
         await this.store.pruneLayer(shipped);
 
-        // list the same releases in the manifest beside it, then rename it into place, so readers see it whole
-        const listed = this.distribution(platform).releases.filter((release) =>
-            images.includes(present(release.images[platform], "the release's image")),
-        );
-        const distribution = { releases: listed, isLayered: true };
+        // write the manifest beside it, then rename it into place, so readers see it whole
+        const distribution = { ...this.distribution(platform), isLayered: true };
         const text = JSON.stringify(DistributionManifest.parse(distribution));
         const manifest = join(directory, DISTRIBUTION_MANIFEST);
         const written = `${manifest}.${Uuid.v4(random)}`;
