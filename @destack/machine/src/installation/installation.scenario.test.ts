@@ -143,9 +143,6 @@ async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
     };
 }
 
-// build the home world the tests copy before they run
-TestComputer.prepare();
-
 test("install as the owner", async () => {
     const fixture = await TestSpace.open();
     await fixture.serve();

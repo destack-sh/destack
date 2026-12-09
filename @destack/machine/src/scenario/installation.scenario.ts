@@ -25,7 +25,10 @@ export const create = defineScenario({
 
     from: home,
     parameters: {},
-    when: [{ publish: "apps" }, { install: "apps", operation: "app.install", times: 1 }],
+    when: [
+        { publish: "apps" },
+        { install: "apps", release: "apps", operation: "app.install", times: 1 },
+    ],
     then: [{ count: "team", is: 0 }],
 });
 
@@ -52,7 +55,7 @@ export const update = defineScenario({
     parameters: {},
     when: [
         { publish: "apps" },
-        { install: "apps" },
+        { install: "apps", release: "apps" },
         { publish: "apps-next" },
         { update: "apps", release: "apps-next", operation: "app.update", times: 1 },
     ],

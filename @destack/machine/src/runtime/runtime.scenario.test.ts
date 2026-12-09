@@ -58,12 +58,9 @@ async function openBoard(
     return served;
 }
 
-// build the home world the tests copy before they run
-TestComputer.prepare({ organizations: [PUBLISHER] });
-
 test("stamp instance telemetry", async () => {
     // run the board sandboxed
-    const { home, organizations } = await TestComputer.home({ organizations: [PUBLISHER] });
+    const { home, organizations } = await TestComputer.home();
     const source = await openBoard(home, found(organizations, PUBLISHER.handle));
     const { computer, space } = source;
     const sourced = (await computer.machine.space(space)).database;

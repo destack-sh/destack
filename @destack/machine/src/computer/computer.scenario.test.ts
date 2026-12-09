@@ -12,6 +12,7 @@ import { ObjectCollection } from "@destack/object/client";
 import { Refusal } from "../test/refusal.ts";
 import { SpaceMount } from "@destack/object";
 import { UniverseOrigin } from "@destack/account/address";
+import { journalHome } from "../scenario/index.ts";
 
 /** The fixture stack package, used as a registered checkout. */
 const startFixture = fileURLToPath(new URL("../../tests/fixture/start/", import.meta.url));
@@ -24,10 +25,6 @@ const OTHER_PERSON = "user-01a10f00-0000-7000-8000-000000000002@https://universe
 
 /** Another client's entry in the system's keychains, which erasing leaves. */
 const OTHER_CLIENT = "client-01a10f00-0000-7000-8000-000000000005";
-
-// build the home worlds the tests copy before they run
-TestComputer.prepare();
-TestComputer.prepare({ published: ["journal"] });
 
 test("erase a stopped machine", async () => {
     // sign the owner in beside other machines', people's and clients' keychain entries
@@ -220,7 +217,7 @@ const NpmListing = schema.looseObject({
 
 test("serve a home's probes, schema and registries", async () => {
     // serve the owner's home with the journal published
-    const { home } = await TestComputer.home({ published: ["journal"] });
+    const { home } = await TestComputer.home({ from: journalHome });
     const spaceId = home.world.owner.home;
     await home.ready(spaceId);
     const space = await home.machine.space(spaceId);

@@ -60,8 +60,10 @@ export const MachineAction = schema.union([
         publish: FixtureName,
     }),
     schema.object({
-        /** Install a published fixture package in the owner's home, until the home applies it. */
-        install: FixtureName,
+        /** Install a release in the owner's home under a name, until the home applies it. */
+        install: InstallationName,
+        /** The release, by the run's image of a fixture such as `apps`. */
+        release: FixtureName,
     }),
     schema.object({
         /** Update an installation in the owner's home to a published release, until it applies. */

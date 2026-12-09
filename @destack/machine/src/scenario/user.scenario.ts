@@ -15,7 +15,7 @@ export const join = defineScenario({
     parameters: {},
     when: [
         { publish: "apps" },
-        { install: "apps" },
+        { install: "apps", release: "apps" },
         { join: { members: 1, devices: 1 }, operation: "user.join", times: 1 },
     ],
 });

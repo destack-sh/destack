@@ -67,7 +67,7 @@ import {
 } from "@destack/view/declare";
 import viewPackage from "@destack/view/destack.json" with { type: "json" };
 import { LINK_COOKIE, SESSION_COOKIE } from "./origin.ts";
-import { OWNER_EMAIL, PUBLISHER, TestComputer } from "../computer/test/index.ts";
+import { OWNER_EMAIL, TestComputer } from "../computer/test/index.ts";
 import { TestViewBuild } from "./test/view.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -543,7 +543,7 @@ interface Served {
 
 /** Serve the owner's home on its cloud computer, with the organization publishing the packages. */
 async function openHome(): Promise<Served> {
-    const { home, login } = await TestComputer.home({ organizations: [PUBLISHER] });
+    const { home, login } = await TestComputer.home();
     const { owner } = home.world;
     const address = `@${owner.handle}`;
 
@@ -810,9 +810,6 @@ async function launch(
 
     return await device.launch(session, location, further);
 }
-
-// build the home world the tests copy before they run
-TestComputer.prepare({ organizations: [PUBLISHER] });
 
 test("reload pages on a new build", async () => {
     // install notes and load its page as a visitor, from the build it serves

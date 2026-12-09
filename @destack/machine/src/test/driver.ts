@@ -34,9 +34,9 @@ import {
     OWNER_EMAIL,
     REGION,
     TestComputer,
-    TestComputerImage,
     type TestWorld,
 } from "../computer/test/computer.ts";
+import { TestComputerImage } from "../computer/test/image.ts";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { TestFixture } from "../computer/test/fixture.ts";
 import { Session, type SessionHost, type UserIdentity } from "@destack/account/client";
@@ -51,7 +51,7 @@ const VISIBLE_MILLISECONDS = 30_000;
 const MACHINE_MOUNT = "machine";
 
 /** The name of the owner's home computer in observations. */
-const HOME = "home";
+export const HOME = "home";
 
 /** A member's name, such as `member0`, holding their joining index. */
 const MEMBER = /^member(\d+)$/u;
@@ -105,6 +105,8 @@ const record = schema.object({
     computers: schema.record(schema.string(), TestComputerImage),
     /** The owner's login on the home computer's device. */
     login: schema.identifier("login"),
+    /** The owner's organizations, by handle. */
+    organizations: schema.record(schema.string(), schema.identifier("account")),
     /** The installed fixtures, in installing order. */
     installed: schema.array(schema.string()),
     /** The members in joining order, with how many devices each opened. */
@@ -163,6 +165,8 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     home: TestComputer;
     /** The owner's login on the home computer's device. */
     readonly login: Identifier<"login">;
+    /** The owner's organizations, by handle. */
+    readonly organizations: Readonly<Record<string, Identifier<"account">>>;
     /** The computers that joined, by name, the home's among them. */
     readonly computers: Map<string, TestComputer>;
     /** The members, in joining order. */
@@ -191,10 +195,16 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     readonly #stack: AsyncDisposableStack;
 
     /** Take a started world. */
-    constructor(home: TestComputer, signedIn: Identifier<"login">, stack: AsyncDisposableStack) {
-        // take the home, the owner's login and the world's cleanups
+    constructor(
+        home: TestComputer,
+        signedIn: Identifier<"login">,
+        organizations: Readonly<Record<string, Identifier<"account">>>,
+        stack: AsyncDisposableStack,
+    ) {
+        // take the home, the owner's login and organizations, and the world's cleanups
         this.home = home;
         this.login = signedIn;
+        this.organizations = organizations;
         this.computers = new Map([[HOME, home]]);
         this.#stack = stack;
     }
@@ -233,11 +243,14 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
 
     /** Build the owner's home in a fresh world. */
     static async #build(world: TestWorld, stack: AsyncDisposableStack): Promise<MachineDriver> {
-        const { home, login } = await TestComputer.home({ world, node: HOME }, (cleanup) => {
-            stack.defer(cleanup);
-        });
+        const { home, login, organizations } = await TestComputer.home(
+            { world, node: HOME },
+            (cleanup) => {
+                stack.defer(cleanup);
+            },
+        );
 
-        return new MachineDriver(home, login, stack);
+        return new MachineDriver(home, login, Object.fromEntries(organizations), stack);
     }
 
     /** Restore a world from its image. */
@@ -258,7 +271,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             defer,
         );
         await home.ready(world.owner.home);
-        const driver = new MachineDriver(home, restored.login, stack);
+        const driver = new MachineDriver(home, restored.login, restored.organizations, stack);
 
         // start the personal computers from their images, through the home's relay
         const relay = { kind: "url", url: home.relay().url } as const;
@@ -319,6 +332,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         return {
             computers: Object.fromEntries(computers),
             login: this.login,
+            organizations: this.organizations,
             installed: [...this.#installed],
             members: this.members.map(({ login, user, devices }) => ({
                 login,
@@ -378,7 +392,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         }
         // install a published fixture package in the owner's home
         else if ("install" in step) {
-            await this.#install(step.install);
+            await this.#install(step.install, step.release);
         }
         // update an installation to a published release
         else if ("update" in step) {
@@ -539,9 +553,9 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         return this.home.world.simulation.telemetry;
     }
 
-    /** Install a published fixture in the owner's home as the owner, recording its object types. */
-    async #install(fixture: string): Promise<void> {
-        // open the build outside the world's time, and install it as the owner
+    /** Install a fixture's release under a name in the owner's home, recording its object types. */
+    async #install(name: string, fixture: string): Promise<void> {
+        // open the build outside the world's time
         const { world } = this.home;
         const build = await TestDistribution.fixture(
             fixture,
@@ -550,7 +564,13 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
                 this.#stack.defer(cleanup);
             },
         );
-        await this.home.install(this.login, world.owner.home, build, fixture);
+
+        // publish a release the machine does not ship, then install it as the owner
+        const { id } = BuildManifest.package(build.manifest);
+        if (!this.home.machine.distribution.releases.has(id)) {
+            await this.home.publish(TestDistribution.imageOf(fixture));
+        }
+        await this.home.install(this.login, world.owner.home, build, name);
         await this.#record(fixture, build);
     }
 

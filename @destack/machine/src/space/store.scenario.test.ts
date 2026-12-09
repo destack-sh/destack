@@ -57,10 +57,6 @@ const REPLICATED = schema
     })
     .loose();
 
-// build the home worlds the tests copy before they run
-TestComputer.prepare();
-TestComputer.prepare({ organizations: [PUBLISHER] });
-
 test("follow a space's rows", async () => {
     // serve a space its universe placed on the machine
     const fixture = await TestSpace.open();
@@ -470,7 +466,7 @@ interface Served {
 
 test("project mentions across computers", async () => {
     // serve the owner's home on the cloud computer, its inbox installed with Home
-    const { home, organizations } = await TestComputer.home({ organizations: [PUBLISHER] });
+    const { home, organizations } = await TestComputer.home();
     const { world } = home;
 
     // serve the board's space on another computer behind the relay, shared with another person

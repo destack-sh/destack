@@ -24,3 +24,14 @@ export const computers = defineScenario({
     parameters: {},
     when: [{ open: "laptop" }, { open: "desktop" }, { open: "tablet" }],
 });
+
+/** The owner's home with the journal published. */
+export const journalHome = defineScenario({
+    of: Machine,
+    interaction: machineInteraction,
+    name: "journalHome",
+    description: t`Publish the journal on the owner's home.`,
+    from: home,
+    parameters: {},
+    when: [{ publish: "journal" }],
+});

@@ -10,7 +10,7 @@ const PARAMETERS = { members: 2, devices: 2, writes: 10 };
 /** Install the apps and join the members. */
 const JOINED = [
     { publish: "apps" },
-    { install: "apps" },
+    { install: "apps", release: "apps" },
     { join: { members: "{members}", devices: "{devices}" } },
 ] as const;
 

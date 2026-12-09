@@ -24,9 +24,6 @@ const SIGN_IN_MILLISECONDS = 60_000;
 /** The email of a second person signed in on the computer. */
 const OTHER_EMAIL = "grace@example.test";
 
-// build the home world the tests copy before they run
-TestComputer.prepare();
-
 test("store device settings", async () => {
     // sign the owner in, then read the defaults and set the space twice and the login once
     const computer = await TestComputer.open();
