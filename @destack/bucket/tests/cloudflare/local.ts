@@ -1,6 +1,7 @@
 import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
 import { modulePlugin } from "@destack/package/vite";
 import { ModuleTransformer } from "@destack/package/transform";
+import { Resolver } from "@destack/package/resolver";
 import { testHost } from "@destack/test/host";
 import { rolldown } from "rolldown";
 import { Miniflare } from "miniflare";
@@ -18,7 +19,11 @@ export async function runR2(name: string): Promise<void> {
         external: [/^node:/u, /^cloudflare:/u],
         plugins: [
             modulePlugin(
-                new ModuleTransformer(testHost(), { source: import.meta.destack.package.version }),
+                new ModuleTransformer({
+                    resolver: new Resolver(testHost().files, {
+                        source: import.meta.destack.package.version,
+                    }),
+                }),
             ),
         ],
     })

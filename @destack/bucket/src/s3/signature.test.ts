@@ -4,6 +4,7 @@ import { Payload } from "./payload.ts";
 import { S3Signature } from "./signature.ts";
 import { modulePlugin } from "@destack/package/vite";
 import { ModuleTransformer } from "@destack/package/transform";
+import { Resolver } from "@destack/package/resolver";
 import { rolldown } from "rolldown";
 import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
 import { Miniflare } from "miniflare";
@@ -127,7 +128,11 @@ test("sign S3 examples on workerd", async () => {
         resolve: { conditionNames: ["workerd", "worker", "browser"] },
         plugins: [
             modulePlugin(
-                new ModuleTransformer(testHost(), { source: import.meta.destack.package.version }),
+                new ModuleTransformer({
+                    resolver: new Resolver(testHost().files, {
+                        source: import.meta.destack.package.version,
+                    }),
+                }),
             ),
         ],
     });

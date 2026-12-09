@@ -1,6 +1,7 @@
 import { schema, Uuid } from "@destack/schema";
 import { modulePlugin } from "@destack/package/vite";
 import { ModuleTransformer } from "@destack/package/transform";
+import { Resolver } from "@destack/package/resolver";
 import { BunEnvironment } from "@destack/environment/bun";
 import { fileURLToPath } from "node:url";
 import { rolldown } from "rolldown";
@@ -58,7 +59,11 @@ const bundle = await rolldown({
     external: ["node:assert/strict"],
     plugins: [
         modulePlugin(
-            new ModuleTransformer(environment, { source: import.meta.destack.package.version }),
+            new ModuleTransformer({
+                resolver: new Resolver(environment.files, {
+                    source: import.meta.destack.package.version,
+                }),
+            }),
         ),
     ],
 });
