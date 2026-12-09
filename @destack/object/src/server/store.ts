@@ -3781,7 +3781,7 @@ export class ObjectStore {
         const { request, links } = options;
         const within =
             options.within === undefined
-                ? await this.source.within(caller.subject, transaction.database)
+                ? await this.source.within(caller.subject, transaction.view())
                 : options.within.map((inside) => ({ ...inside, relation: CONTAINED }));
 
         // bind the caller with the scopes it sits inside, at the work's time

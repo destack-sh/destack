@@ -318,7 +318,7 @@ test("follow calling machines on demand", async () => {
     await openSpace(follower.database, world, spaceId);
 
     // enter as a user and as the machine, reading the scopes the machine's row places it inside
-    const before = await follower.source.within(caller, follower.database);
+    const before = await follower.source.within(caller, follower.database.snapshot());
     await follower.enter(
         subjectContext(user, undefined, { environment: world }),
         followerId,
@@ -330,7 +330,7 @@ test("follow calling machines on demand", async () => {
         followerId,
         false,
     );
-    const after = await follower.source.within(caller, follower.database);
+    const after = await follower.source.within(caller, follower.database.snapshot());
 
     // expect the machine's row followed once it entered, placing it inside its space
     expect({ before, afterUser, shapes: await shapes(), after }).toEqual({

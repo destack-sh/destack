@@ -27,7 +27,7 @@ import {
     schema,
 } from "@destack/schema";
 import { type Condition, TABLE, type Table, LogPosition } from "@destack/db";
-import { type DatabaseConnection, Transaction } from "@destack/db/database";
+import { type Snapshot, Transaction } from "@destack/db/database";
 
 import { CallError } from "../error/call.ts";
 import type { RequestContext } from "./context.ts";
@@ -530,10 +530,7 @@ export class ObjectSource {
     }
 
     /** List the scopes above a principal's row, or an installation's space, else none. */
-    async within(
-        subject: Subject | undefined,
-        database: DatabaseConnection,
-    ): Promise<readonly Subject[]> {
+    async within(subject: Subject | undefined, view: Snapshot): Promise<readonly Subject[]> {
         // take the principal standing for itself, or the space an installation lives in
         if (subject === undefined) {
             return [];
@@ -541,12 +538,12 @@ export class ObjectSource {
         const standingFor = principal.installation.is(subject) ? subject.scope : subject.id;
 
         // read the scopes above the row standing for it
-        const standing = await this.#standing(standingFor, database);
+        const standing = await this.#standing(standingFor, view);
         if (standing?.parent === undefined) {
             return [];
         }
 
-        return (await this.#within(standing.parent, database)).map((inside) => ({
+        return (await this.#within(standing.parent, view)).map((inside) => ({
             ...inside,
             relation: CONTAINED,
         }));
@@ -595,7 +592,7 @@ export class ObjectSource {
     /** Find a principal's row in the decided type representing its kind, with its scope. */
     async #standing(
         target: string,
-        database: DatabaseConnection = this.store.database,
+        view: Snapshot = this.store.database.snapshot(),
     ): Promise<
         | {
               readonly object: ObjectType;
@@ -613,7 +610,7 @@ export class ObjectSource {
         }
 
         // read the principal's row, and stand for the principal inside the scope of the row
-        const [row] = await database.snapshot().select(object.table, ["id"], [[target]]);
+        const [row] = await view.select(object.table, ["id"], [[target]]);
         if (row === undefined) {
             return undefined;
         }
@@ -1992,9 +1989,9 @@ export class ObjectSource {
     /** List a principal's scopes: a scope and its enclosing scopes below the universe. */
     async #within(
         scope: string,
-        database: DatabaseConnection = this.store.database,
+        view: Snapshot = this.store.database.snapshot(),
     ): Promise<ObjectReference[]> {
-        const links = await Scope.chain(database.snapshot(), scope);
+        const links = await Scope.chain(view, scope);
 
         return links.flatMap((link) => (link.object.id === Scope.universe.id ? [] : [link.object]));
     }
