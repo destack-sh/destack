@@ -93,7 +93,7 @@ export class FederatedVerifier {
             throw OAuthError.of("GRANT_INVALID", "workflow is invalid: untrusted");
         }
 
-        // refuse a plain HTTP issuer unless the universe itself answers over plain HTTP, as a local stage does
+        // refuse a plain HTTP issuer unless the universe itself answers over plain HTTP, as a local universe does
         const isPlain = new URL(issuer).protocol !== "https:";
         if (isPlain && new URL(this.#endpoint).protocol === "https:") {
             throw OAuthError.of(
