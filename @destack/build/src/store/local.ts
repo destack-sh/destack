@@ -5,7 +5,7 @@ import { BlobStore } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import { type PackageFile, PackagePath } from "@destack/package/file";
-import { Bundle } from "../bundle/bundle.ts";
+import { BuildBundle } from "../bundle/bundle.ts";
 import { BATCH_ROWS, BuildStore } from "./store.ts";
 import { BuildObject } from "./object.ts";
 import { TarballEntry } from "@destack/package/archive";
@@ -434,6 +434,10 @@ export class LocalBuildStore
 
     /** Write a computer layer once in the store's layers, and return its directory. */
     async cacheLayer(images: readonly Digest[], bundles: readonly Digest[]): Promise<string> {
+        // take the images and bundles in one order, so a layer's identity is their sets
+        images = [...new Set(images)].toSorted();
+        bundles = [...new Set(bundles)].toSorted();
+
         // reuse an existing layer
         const { files, crypto } = this.environment;
         const attachments = [...(await this.#attachments(images))];
@@ -487,7 +491,7 @@ export class LocalBuildStore
             const attached = await this.attachments(image);
             attachments.set(
                 image,
-                attached.filter((file) => !Bundle.isPath(file.path)),
+                attached.filter((file) => !BuildBundle.isPath(file.path)),
             );
         }
 
@@ -510,7 +514,7 @@ export class LocalBuildStore
         // list each bundle's files by digest, without the source maps a cloud layer drops
         const attached = new Set<Digest>();
         for (const digest of bundles) {
-            for (const file of (await Bundle.read(digest, this)).files()) {
+            for (const file of (await BuildBundle.read(digest, this)).files()) {
                 if (machine !== "cloud" || !file.path.endsWith(MAP_SUFFIX)) {
                     attached.add(file.digest);
                 }
