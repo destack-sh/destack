@@ -746,7 +746,7 @@ process.exit(3);
             executable: environment.process.executable,
             arguments: ["run", "--no-env-file", script],
             read: [directory],
-            variables: {},
+            variables: { DESTACK_VERSION: import.meta.destack.package.version },
         },
         store,
         toolchain: async () => Toolchain.workspace(),
