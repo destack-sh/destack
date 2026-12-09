@@ -612,6 +612,9 @@ export class NoteStore {
                     .values({ id: "f", size: FILE_SIZE, content: FILE_CONTENT }),
         );
 
+        // read the file's bytes back from the storage
+        const stored = await database.select().from(file);
+
         // read a note and the file by its size and bytes through the reader
         const reader = DurableObjectReader.connect(
             { fetch: (sent) => this.fetch(sent) },
@@ -668,6 +671,7 @@ export class NoteStore {
             named,
             measured,
             files: files.map((row) => [row.id, row.size.toString(), row.content.toHex()]),
+            stored: stored.map((row) => row.content.toHex()),
             deleted,
             kept: kept.map((row) => row.id),
         });

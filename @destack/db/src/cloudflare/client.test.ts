@@ -259,6 +259,7 @@ onSqlite(
                 named: { id: "n", title: "Spaced" },
                 measured: "operation 'measure' is invalid: this object only accepts reads",
                 files: [["f", "9007199254740991", "0001feff"]],
+                stored: ["0001feff"],
                 deleted: "read is invalid: a read of another object wrote rows",
                 kept: ["a", "b"],
             },

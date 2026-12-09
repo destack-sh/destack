@@ -78,16 +78,12 @@ export class DurableObjectQuery implements SqliteQueryClient {
 
     /** Read every row as an array of values, integers as the storage returns them. */
     values(sql: string, parameters: readonly DriverValue[]): Promise<unknown[][]> {
-        return this.#schedule(
-            async () => this.#read(this.#exec(sql, parameters), (cursor) => [...cursor.raw()]).rows,
-        );
+        return this.#schedule(async () => this.#values(this.#exec(sql, parameters)).rows);
     }
 
     /** Read every row by column name. */
     all(sql: string, parameters: readonly DriverValue[]): Promise<unknown[]> {
-        return this.#schedule(
-            async () => this.#read(this.#exec(sql, parameters), (cursor) => cursor.toArray()).rows,
-        );
+        return this.#schedule(async () => this.#objects(this.#exec(sql, parameters)).rows);
     }
 
     /** Read every row in a form, with the rows the statement wrote. */
@@ -96,17 +92,17 @@ export class DurableObjectQuery implements SqliteQueryClient {
         parameters: readonly DriverValue[],
         rows: "values" | "objects",
     ): Promise<StatementResult> {
-        const read: (cursor: DurableObjectCursor) => unknown[] =
-            rows === "values" ? (cursor) => [...cursor.raw()] : (cursor) => cursor.toArray();
+        return this.#schedule(async () => {
+            const cursor = this.#exec(sql, parameters);
 
-        return this.#schedule(async () => this.#read(this.#exec(sql, parameters), read));
+            return rows === "values" ? this.#values(cursor) : this.#objects(cursor);
+        });
     }
 
     /** Run a statement for its effect, answering how many rows it changed. */
     async run(sql: string, parameters: readonly DriverValue[]): Promise<number> {
         return await this.#schedule(
-            async () =>
-                this.#read(this.#exec(sql, parameters), (cursor) => cursor.toArray()).rowsWritten,
+            async () => this.#objects(this.#exec(sql, parameters)).rowsWritten,
         );
     }
 
@@ -114,7 +110,7 @@ export class DurableObjectQuery implements SqliteQueryClient {
     async exec(script: string): Promise<void> {
         await this.#schedule(async () => {
             for (const statement of SqliteScript.statements(script)) {
-                this.#read(this.storage.sql.exec(statement), (cursor) => cursor.toArray());
+                this.#objects(this.storage.sql.exec(statement));
             }
         });
     }
@@ -150,12 +146,30 @@ export class DurableObjectQuery implements SqliteQueryClient {
             : this.storage.sql.exec(inlined(sql, values));
     }
 
-    /** Read a statement's rows, then count the rows it read and wrote. */
-    #read<Rows extends unknown[]>(
-        cursor: DurableObjectCursor,
-        read: (cursor: DurableObjectCursor) => Rows,
-    ): StatementResult<Rows> {
-        const rows = read(cursor);
+    /** View a blob the storage returns as an ArrayBuffer as bytes. */
+    static #bytes(value: unknown): unknown {
+        return value instanceof ArrayBuffer ? new Uint8Array(value) : value;
+    }
+
+    /** Read a statement's rows as arrays of values, blobs as bytes, and count them. */
+    #values(cursor: DurableObjectCursor): StatementResult<unknown[][]> {
+        const rows = [...cursor.raw()].map((row) =>
+            row.map((value) => DurableObjectQuery.#bytes(value)),
+        );
+        this.host.count(cursor);
+
+        return { rows, rowsWritten: cursor.rowsWritten };
+    }
+
+    /** Read a statement's rows by column name, blobs as bytes, and count them. */
+    #objects(cursor: DurableObjectCursor): StatementResult<Record<string, unknown>[]> {
+        // view each blob as bytes in place, as the rows are fresh
+        const rows = cursor.toArray();
+        for (const row of rows) {
+            for (const [column, value] of Object.entries(row)) {
+                row[column] = DurableObjectQuery.#bytes(value);
+            }
+        }
         this.host.count(cursor);
 
         return { rows, rowsWritten: cursor.rowsWritten };
