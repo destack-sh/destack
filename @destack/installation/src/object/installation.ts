@@ -755,13 +755,12 @@ export const Installation = {
         objects: readonly ObjectType[],
     ): PermissionPrompt[] {
         // key the known types by their policy: their own, or the principal kind they represent
-        const described = new Map(
-            objects.map((type) => {
-                const description = ObjectDescription.of(type);
-
-                return [ObjectDescription.key(description), description] as const;
-            }),
+        const types = new Map(
+            objects.map((type) => [ObjectTypeReference.key(type.typeReference), type] as const),
         );
+
+        // encode each type's description once, on its first permission
+        const described = new Map<string, ObjectDescription>();
 
         // describe each by its type's policy, refusing one of a policy no known type keys
         return PermissionSet.grant(set, context).map(({ within, permission: entry }) => {
@@ -776,7 +775,7 @@ export const Installation = {
                 packageId: permission.packageId,
                 type: permission.type,
             });
-            const declaring = described.get(key);
+            const declaring = types.get(key);
             if (declaring === undefined) {
                 throw InstallationError.of(
                     "DEFINITION_INVALID",
@@ -784,10 +783,14 @@ export const Installation = {
                 );
             }
 
+            // describe the permission from its type's description
+            const description = described.get(key) ?? ObjectDescription.of(declaring);
+            described.set(key, description);
+
             return {
                 entry,
                 within,
-                description: ObjectDescription.describe(declaring, permission.name),
+                description: ObjectDescription.describe(description, permission.name),
             };
         });
     },
