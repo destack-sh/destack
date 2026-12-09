@@ -134,7 +134,7 @@ export const MACHINE_IMPORTS = [SERVER_EXPORT, VIEW_EXPORT] as const;
 /**
  * The declarations of images a machine keeps, the least recently used dropped first.
  *
- * A space runs a few images, and spaces mostly share releases, so 64 covers many spaces.
+ * A space runs a few images, and a process's spaces mostly share releases, so 64 covers many.
  */
 const DECLARED_IMAGES = 64;
 
@@ -171,6 +171,8 @@ export type MachineOptions = Pick<
 > & {
     /** Hand an instance's socket event to its runtime, absent where the runtime keeps them. */
     readonly instances: SocketDelivery | undefined;
+    /** The object types each image declares, shared by the machines of one process. */
+    readonly types: Cache<Promise<readonly ObjectType[]>>;
     /** Open the memory of the instances this machine runs in its process, by partition. */
     readonly memory?: (partition: string | undefined) => EphemeralHost;
     /** Read the machine's enrollment, through a controller's view when given. */
@@ -306,6 +308,11 @@ export class Machine {
     /** The requests the machine's installations serve, the bytes they move and their CPU time. */
     readonly traffic = new Traffic();
 
+    /** Create the cache of the object types images declare, which machines of one process share. */
+    static typeCache(scope: TelemetryScope): Cache<Promise<readonly ObjectType[]>> {
+        return new Cache({ name: "machine_types", capacity: DECLARED_IMAGES, scope });
+    }
+
     /** Serve spaces with a machine's identity, its storage and its runtimes. */
     constructor(options: MachineOptions) {
         // set the machine's identity and its storage
@@ -314,11 +321,7 @@ export class Machine {
         this.health.set("starting", "it has not read its enrollment yet");
         this.environment = options.environment;
         this.scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
-        this.#types = new Cache({
-            name: "machine_types",
-            capacity: DECLARED_IMAGES,
-            scope: this.scope,
-        });
+        this.#types = options.types;
         this.identity = options.identity;
         this.keyring = options.keyring;
         this.database = options.database;

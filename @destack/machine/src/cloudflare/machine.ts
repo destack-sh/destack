@@ -1,3 +1,4 @@
+import { TelemetryScope } from "@destack/telemetry";
 import type { HealthState } from "@destack/object/server";
 import type * as Cloudflare from "@cloudflare/workers-types";
 import { MachineKey } from "@destack/account/client";
@@ -54,6 +55,10 @@ const RELAY_OBJECT = "relay";
 // NOTE #Architecture: module state, read-only and fixed to the Worker version
 /** The releases the Worker version ships, opened once per isolate and read by its space objects. */
 let releases: Promise<BuildLayer> | undefined;
+
+// NOTE #Architecture: module state, shared by the isolate's space objects
+/** The object types images declare, declared once per isolate for its space objects. */
+let types: ReturnType<typeof Machine.typeCache> | undefined;
 
 /** The bindings of a managed machine's spaces' storage. */
 export interface CloudflareStorageBindings {
@@ -265,6 +270,15 @@ export class CloudflareMachine {
         });
 
         return opening;
+    }
+
+    /** Share the object types images declare between the isolate's space objects. */
+    types(): ReturnType<typeof Machine.typeCache> {
+        types ??= Machine.typeCache(
+            TelemetryScope.of(import.meta.destack.package, this.environment.telemetry),
+        );
+
+        return types;
     }
 
     /** Read the machine's row in the directory replica, absent before it is declared. */

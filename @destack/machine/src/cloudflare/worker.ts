@@ -538,6 +538,7 @@ export class PartitionObject {
             enrollment: (view) => cloud.enrollment(view ?? cloud.replica.snapshot()),
             storage: host,
             builds: await host.builds(await cloud.releases()),
+            types: cloud.types(),
             targets: CLOUD_RUNTIMES,
             isRunner: false,
             isEnforcingEntitlements: true,
