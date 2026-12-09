@@ -317,7 +317,10 @@ test("link the engine packages an engine app imports", async () => {
     const resolver = new Resolver(files, {
         source: import.meta.destack.package.version,
         packages: new Map([
-            ["@destack/package", present(engine["@destack/package"], "the engine's package")],
+            [
+                "@destack/package",
+                present(engine.packages["@destack/package"], "the engine's package"),
+            ],
             ["@destack/lamp", lamp],
         ]),
     });

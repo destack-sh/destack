@@ -85,7 +85,9 @@ async function evaluateApp(
 
     // link every engine package into the app on the engine, as a checkout links its engine
     const engine = await testEngine();
-    for (const [name, target] of engines["destack"] === undefined ? [] : Object.entries(engine)) {
+    for (const [name, target] of engines["destack"] === undefined
+        ? []
+        : Object.entries(engine.packages)) {
         const linked = join(directory, "node_modules", name);
         await environment.files.mkdir(dirname(linked), { recursive: true });
         await environment.files.symlink(target, linked);

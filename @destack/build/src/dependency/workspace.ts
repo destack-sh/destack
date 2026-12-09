@@ -14,6 +14,7 @@ import {
 } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
+import { BuildEngine } from "../build/engine.ts";
 import { BuildMode } from "@destack/package/build";
 import { PRIMARY_RUNTIMES } from "@destack/package/runtime";
 import { Digest, found, nth, Ordinal, present, schema, Version } from "@destack/schema";
@@ -601,7 +602,7 @@ export class Workspace {
         const root = await files.realPath(directory);
         const { packages } = this.resolver;
         const account = PackageName.split(
-            (await readPackageJson(root, files, {}, packages)).package.name,
+            (await readPackageJson(root, this.resolver)).package.name,
         ).handle;
 
         // compile the account's own packages, taking the engine's from the engine alone
@@ -787,7 +788,7 @@ export class Workspace {
         }
         walk.visiting.add(from);
         const engine = walk.resolver.packages;
-        const read = await readPackageJson(from, walk.files, {}, engine);
+        const read = await readPackageJson(from, walk.resolver);
         const name = read.package.name;
 
         // sort each dependency, the engine packages its modules import among them, into members,
@@ -828,7 +829,7 @@ export class Workspace {
             }
             // take a required Destack package from outside the workspace as a release
             else if (resolved !== undefined && !isMember && isDestack && !isOptional) {
-                releases.push((await readPackageJson(resolved, walk.files, {}, engine)).package);
+                releases.push((await readPackageJson(resolved, walk.resolver)).package);
             }
             // take an npm package from outside the workspace
             else if (resolved !== undefined && !isMember && !isDestack) {
@@ -1296,7 +1297,7 @@ export class WorkspacePackage {
                 members: this.#closureOf(this.root).map((member) => member.name),
                 dependencies,
                 links,
-                engine: Object.fromEntries(this.workspace.resolver.packages),
+                engine: BuildEngine.of(this.workspace.resolver),
             }),
         );
     }
@@ -1318,7 +1319,7 @@ export class WorkspacePackage {
                     members: this.#closureOf(this.root).map((member) => member.name),
                     dependencies,
                     links,
-                    engine: Object.fromEntries(this.workspace.resolver.packages),
+                    engine: BuildEngine.of(this.workspace.resolver),
                 },
                 declared,
             ),
@@ -1512,10 +1513,9 @@ export class WorkspacePackage {
         const asked = versionOf(member.name);
         const versions = asked === undefined ? {} : { [member.name]: asked };
         const { files } = this.#store.environment;
-        const { packages } = this.workspace.resolver;
-        const engine = packages;
-        const { version } = (await readPackageJson(member.directory, files, versions, engine))
-            .package;
+        const { packages, source } = this.workspace.resolver;
+        const resolver = new Resolver(files, { packages, source, versions });
+        const { version } = (await readPackageJson(member.directory, resolver)).package;
 
         // record the toolchain's version when the closure builds it, else the running one's
         const owners = [member, ...this.#closureOf(member)];
@@ -1675,7 +1675,7 @@ export class WorkspacePackage {
             directory: member.directory,
             dependencies,
             links: await this.#releaseLinks(),
-            engine: Object.fromEntries(this.workspace.resolver.packages),
+            engine: BuildEngine.of(this.workspace.resolver),
         };
     }
 

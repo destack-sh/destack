@@ -1,4 +1,5 @@
 import { BuildError } from "../error/index.ts";
+import { BuildEngine } from "./engine.ts";
 import {
     type DependencyRelease,
     PackageDefinition,
@@ -248,8 +249,8 @@ export interface PackageBuildOptions {
     dependencies: Readonly<Record<string, DependencyRelease>>;
     /** The build each requirement of a dependency's build resolves to, as its image links it. */
     links: Readonly<Record<Digest, Readonly<Record<string, Digest>>>>;
-    /** The directories of the engine's packages by name, which every importer resolves to. */
-    engine: Readonly<Record<string, string>>;
+    /** The engine the build runs on. */
+    engine: BuildEngine;
     /** Cancel compilation and terminate its subprocesses. */
     signal?: AbortSignal;
     /** The longest a compilation may take, in milliseconds, absent for no deadline. */

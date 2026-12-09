@@ -14,6 +14,7 @@ import { type JsonObject, type JsonValue, present, schema, type Version } from "
 import { PackagePath } from "@destack/package/file";
 import { type Runtime } from "@destack/package/runtime";
 import { Resolver } from "@destack/package/resolver";
+import { BuildEngine } from "../build/engine.ts";
 import { BuildTree } from "../dependency/tree.ts";
 import { type ESTree, parseSync, Visitor } from "rolldown/utils";
 
@@ -81,8 +82,8 @@ export const Project = {
             versions?: Readonly<Record<string, Version>>;
             /** The materialized directory of each Destack dependency's build, by package name. */
             tree: Readonly<Record<string, string>>;
-            /** The directories of the engine's packages by name. */
-            engine: Readonly<Record<string, string>>;
+            /** The engine the build runs on. */
+            engine: BuildEngine;
             /** Whether the entries render pages at build, on any runtime. */
             isPrerender?: boolean;
         },
@@ -91,13 +92,11 @@ export const Project = {
     ): Promise<Project> {
         // read the package.json and destack.json and select the runtime's exports
         const { files } = environment;
-        const engine = new Map(Object.entries(options.engine));
+        const engine = BuildEngine.resolver(options.engine, files, options.versions ?? {});
         const definition = await readPackageSource(
             options.directory,
             options.runtime,
             options.entries,
-            options.versions ?? {},
-            files,
             options.isPrerender ?? false,
             engine,
         );
@@ -112,11 +111,11 @@ export const Project = {
 
         // find the tree's builds, and take the engine's compiler configuration every tsconfig.json extends
         const resolver = new Resolver(files, {
-            source: import.meta.destack.package.version,
+            source: options.engine.version,
             packages: new Map(Object.entries(options.tree)),
             versions: options.versions ?? {},
         });
-        const typescript = options.engine[TYPESCRIPT_CONFIGURATION.package];
+        const typescript = options.engine.packages[TYPESCRIPT_CONFIGURATION.package];
         const configuration = join(
             present(
                 typescript,
@@ -130,7 +129,7 @@ export const Project = {
             entries,
             tree,
             resolver,
-            engine,
+            engine: engine.packages,
             configuration,
             environment,
             program,
@@ -203,10 +202,8 @@ async function readPackageSource(
     directory: string,
     runtime: Runtime,
     entries: Readonly<Record<string, string>> | undefined,
-    versions: Readonly<Record<string, Version>>,
-    files: FileSystem,
     isPrerender: boolean,
-    engine: ReadonlyMap<string, string>,
+    resolver: Resolver,
 ): Promise<
     Omit<
         Project,
@@ -214,9 +211,10 @@ async function readPackageSource(
     >
 > {
     // read the package.json and destack.json
+    const { files } = resolver;
     directory = await files.realPath(directory);
-    const read = await readPackageJson(directory, files, versions, engine);
-    const imported = await Project.imports(directory, read, engine, files);
+    const read = await readPackageJson(directory, resolver);
+    const imported = await Project.imports(directory, read, resolver.packages, files);
     const packageJson = { ...read, dependencies: { ...read.dependencies, ...imported } };
     const definition = packageJson.definition;
 
@@ -270,7 +268,7 @@ async function readPackageSource(
     return {
         directory,
         packageJson,
-        versions,
+        versions: resolver.versions,
         exports,
         types,
         bins,
@@ -346,13 +344,9 @@ function selectModule(entry: PackageExport, conditions: ReadonlySet<string>): st
 }
 
 /** Read a package's package.json and destack.json, at the version a build releases it at. */
-export async function readPackageJson(
-    directory: string,
-    files: FileSystem,
-    versions: Readonly<Record<string, Version>> = {},
-    engine: ReadonlyMap<string, string> = new Map(),
-): Promise<PackageJson> {
+export async function readPackageJson(directory: string, resolver: Resolver): Promise<PackageJson> {
     // read package.json and destack.json
+    const { files } = resolver;
     const metadata = schema
         .jsonObject()
         .parse(JSON.parse(await files.readTextFile(resolve(directory, "package.json"))));
@@ -360,7 +354,6 @@ export async function readPackageJson(
     const configuration = PackageDefinition.read(await files.readTextFile(path), path);
 
     // read the version the package resolves at
-    const resolver = new Resolver(files, { source: import.meta.destack.package.version, versions });
     const scope = present(await resolver.package(directory), `the package at '${directory}'`);
     const packageJson = PackageJson.parse({
         package: {
@@ -383,7 +376,7 @@ export async function readPackageJson(
             : { publishConfig: metadata["publishConfig"] }),
     });
     // refuse a package on the engine read without one, or listing one of its packages
-    PackageJson.requireEngine(packageJson, engine);
+    PackageJson.requireEngine(packageJson, resolver.packages);
     const definition = packageJson.definition;
 
     // require each export's settings to refer to an export of package.json

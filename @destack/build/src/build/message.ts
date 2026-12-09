@@ -6,6 +6,7 @@ import { Digest, schema, Version } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { BuildError } from "../error/index.ts";
 import { ModuleOptions } from "./build.ts";
+import { BuildEngine } from "./engine.ts";
 import { DeclarationExport } from "../declaration/evaluation.ts";
 
 /** Completed compiler work. */
@@ -99,8 +100,8 @@ export const RequestedBuild = schema.object({
     members: schema.array(PackageName).readonly().exactOptional(),
     /** The directory the host materialized each dependency's build in, by dependency name. */
     tree: schema.record(DependencyName, schema.string()).readonly(),
-    /** The directories of the engine's packages by name, which every importer resolves to. */
-    engine: schema.record(DependencyName, schema.string()).readonly(),
+    /** The engine the build runs on. */
+    engine: BuildEngine,
 });
 
 /** The options of a build of one source package. */

@@ -9,6 +9,7 @@ import { BuildError } from "../error/index.ts";
 import { Project, readLockfile, readPackageJson } from "../source/index.ts";
 import { LocalBuildStore } from "../store/local.ts";
 import { Resolver } from "@destack/package/resolver";
+import { BuildEngine } from "../build/engine.ts";
 
 /** A package copied for one test, built on its workspace closure's stored members. */
 export class PackageCopy implements AsyncDisposable {
@@ -19,7 +20,7 @@ export class PackageCopy implements AsyncDisposable {
     /** The builds of the members it depends on, as its build takes them. */
     readonly dependencies: Readonly<Record<string, DependencyRelease>>;
     /** The directories of the engine's packages by name, which the copy builds on. */
-    readonly engine: Readonly<Record<string, string>>;
+    readonly engine: BuildEngine;
     /** The store of the members' builds. */
     readonly store: LocalBuildStore;
     /** The compilers building the copy into the store. */
@@ -30,7 +31,7 @@ export class PackageCopy implements AsyncDisposable {
         directory: string,
         source: string,
         dependencies: Readonly<Record<string, DependencyRelease>>,
-        engine: Readonly<Record<string, string>>,
+        engine: BuildEngine,
         compilers: WorkspaceCompilers,
     ) {
         // store the copy, its dependencies, its engine and the compilers with their store
@@ -61,7 +62,7 @@ export class PackageCopy implements AsyncDisposable {
             ),
         );
         const resolver = await Resolver.host(files, import.meta.destack.package.version);
-        const packageJson = await readPackageJson(source, files, {}, resolver.packages);
+        const packageJson = await readPackageJson(source, resolver);
         const imported = await Project.imports(source, packageJson, resolver.packages, files);
         const declared = [
             ...PackageJson.runtimeDependencies(packageJson),
@@ -82,7 +83,7 @@ export class PackageCopy implements AsyncDisposable {
         const workspace = await Workspace.open(source, compilers, { resolver });
         const workspacePackage = await workspace.package();
         const dependencies = await workspacePackage.storeDependencies({});
-        const engine = Object.fromEntries(resolver.packages);
+        const engine = BuildEngine.of(resolver);
 
         return new PackageCopy(directory, source, dependencies, engine, compilers);
     }

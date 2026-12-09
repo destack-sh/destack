@@ -33,6 +33,7 @@ import type {
 import { type SourceMapReference } from "@destack/package/source";
 import { BuildListCache, BuildReader, MANIFEST_PATH } from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
+import { BuildEngine } from "./engine.ts";
 import type { Toolchain } from "@destack/check/toolchain";
 import {
     ConstructorCatalog,
@@ -210,9 +211,9 @@ export class CompilerWorker {
     }
 
     /** Open a resolver finding the tree's builds, else installs. */
-    #treeResolver(options: Pick<RequestedBuild, "tree" | "versions">): Resolver {
+    #treeResolver(options: Pick<RequestedBuild, "tree" | "engine" | "versions">): Resolver {
         return new Resolver(this.environment.files, {
-            source: import.meta.destack.package.version,
+            source: options.engine.version,
             packages: new Map(Object.entries(options.tree)),
             versions: options.versions ?? {},
         });
@@ -375,15 +376,15 @@ export class CompilerWorker {
     ): Promise<boolean> {
         // load the closure's extensions, and ask each about the package's own declarations
         const { files: system } = this.environment;
-        const engine = new Map(Object.entries(options.engine));
-        const packageJson = await readPackageJson(options.directory, system, {}, engine);
+        const engine = BuildEngine.resolver(options.engine, system);
+        const packageJson = await readPackageJson(options.directory, engine);
         const tree = await BuildTree.read(options.tree, system);
         const loaded = await loadExtensions(
             options.directory,
             packageJson,
             tree,
             this.#treeResolver(options),
-            engine,
+            engine.packages,
         );
         const own = CompilerWorker.#own(packageJson, declarations);
 
@@ -403,13 +404,8 @@ export class CompilerWorker {
     /** Open the outputs' projects, then evaluate each export entry once. */
     async #evaluate(options: RequestedBuild): Promise<Evaluation> {
         // open the outputs' projects with the exports' on the runtime declarations evaluate on
-        const engine = new Map(Object.entries(options.engine));
-        const packageJson = await readPackageJson(
-            options.directory,
-            this.environment.files,
-            {},
-            engine,
-        );
+        const engine = BuildEngine.resolver(options.engine, this.environment.files);
+        const packageJson = await readPackageJson(options.directory, engine);
         const [primary] = Object.entries(outputsOf(packageJson)).toSorted(
             ([, left], [, right]) =>
                 PRIMARY_RUNTIMES.indexOf(left.runtime) - PRIMARY_RUNTIMES.indexOf(right.runtime),
@@ -743,15 +739,15 @@ export class CompilerWorker {
     }> {
         // plan the outputs with the extensions of the package's dependency closure
         const { files: system } = this.environment;
-        const engine = new Map(Object.entries(options.engine));
-        const packageJson = await readPackageJson(options.directory, system, {}, engine);
+        const engine = BuildEngine.resolver(options.engine, system);
+        const packageJson = await readPackageJson(options.directory, engine);
         const tree = await BuildTree.read(options.tree, system);
         const loaded = await loadExtensions(
             options.directory,
             packageJson,
             tree,
             this.#treeResolver(options),
-            engine,
+            engine.packages,
         );
         const extensions = loaded.map((entry) => entry.extension);
         const own = CompilerWorker.#own(packageJson, declarations);

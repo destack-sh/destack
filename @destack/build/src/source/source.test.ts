@@ -4,6 +4,8 @@ import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
 import { expect, refusal, test } from "@destack/test";
 import { Project, readPackageJson } from "./source.ts";
+import { testResolver } from "../test/engine.ts";
+import { BuildEngine } from "../build/engine.ts";
 
 /** Write a package whose destack.json overrides the runtimes of some exports. */
 async function writePackage(overrides: readonly string[], files: FileSystem): Promise<string> {
@@ -35,14 +37,34 @@ test("override exports per runtime", async () => {
     // read an override of an export, and refuse one of a missing export
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
-    const read = await readPackageJson(await writePackage(["./server"], files), files);
+    const read = await readPackageJson(
+        await writePackage(["./server"], files),
+        testResolver(files),
+    );
     const gone = await writePackage(["./gone"], files);
-    expect(await refusal(readPackageJson(gone, files))).toEqual([
+    expect(await refusal(readPackageJson(gone, testResolver(files)))).toEqual([
         "BAD_REQUEST",
         "DEFINITION_INVALID",
         "export settings './gone' are invalid: destack.json sets an export missing from package.json",
     ]);
     expect(read.definition.exports).toEqual({ "./server": { runtimes: ["workerd"] } });
+});
+
+test("read a source package at its engine's version", async () => {
+    // read one package on an engine shipping another version than the running code's
+    await using simulation = testSimulation();
+    const { files } = simulation.environment("test");
+    const directory = await writePackage([], files);
+    const engine = { packages: {}, version: "2026.12.2" };
+    const read = await readPackageJson(directory, BuildEngine.resolver(engine, files));
+    const asked = await readPackageJson(
+        directory,
+        BuildEngine.resolver(engine, files, { "@example/source": "2026.12.3" }),
+    );
+
+    // expect the engine's version, and a version asked for the package over it
+    expect(import.meta.destack.package.version).not.toEqual("2026.12.2");
+    expect([read.package.version, asked.package.version]).toEqual(["2026.12.2", "2026.12.3"]);
 });
 
 test("expand pattern exports", async () => {
@@ -67,7 +89,12 @@ test("expand pattern exports", async () => {
     // open it, keying each matched module by the text the wildcard stands for
     const program = Program.of({}, environment.process.loader);
     const source = await Project.open(
-        { directory, runtime: "bun", tree: {}, engine: { "@destack/package": "/engine/package" } },
+        {
+            directory,
+            runtime: "bun",
+            tree: {},
+            engine: { packages: { "@destack/package": "/engine/package" }, version: "2026.12.0" },
+        },
         environment,
         program,
     );
@@ -92,8 +119,8 @@ test("depend on the engine packages an app imports and refuse listed ones", asyn
     await files.writeTextFile(join(directory, "package.json"), JSON.stringify(onEngine));
     const names = ["@destack/ui", "@destack/view", "@destack/object"];
     const engine = new Map(names.map((name) => [name, `/engine/${name}`]));
-    const read = await readPackageJson(directory, files, {}, engine);
-    const unread = await refusal(readPackageJson(directory, files));
+    const read = await readPackageJson(directory, testResolver(files, engine));
+    const unread = await refusal(readPackageJson(directory, testResolver(files)));
 
     // list the app's own engine package, as a stale app does
     const listed = { ...onEngine, dependencies: { "@destack/ui": "2026.9.0" } };
@@ -105,7 +132,7 @@ test("depend on the engine packages an app imports and refuse listed ones", asyn
         dependencies: read.dependencies,
         imports: await Project.imports(directory, read, engine, files),
         unread,
-        refused: await refusal(readPackageJson(directory, files, {}, engine)),
+        refused: await refusal(readPackageJson(directory, testResolver(files, engine))),
     }).toEqual({
         dependencies: {},
         imports: { "@destack/ui": ">=2026.12.0", "@destack/view": ">=2026.12.0" },

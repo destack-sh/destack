@@ -3,6 +3,7 @@ import { expect, test } from "@destack/test";
 import { join } from "node:path";
 import { outputsOf } from "./build.ts";
 import { readPackageJson } from "../source/index.ts";
+import { testResolver } from "../test/engine.ts";
 
 test("read one module per runtime", async () => {
     // declare packages with every runtime, with runtimes per export, with a test kit, with runtimes for it, and without runtimes
@@ -22,7 +23,7 @@ test("read one module per runtime", async () => {
             }),
         );
         try {
-            return outputsOf(await readPackageJson(directory, files));
+            return outputsOf(await readPackageJson(directory, testResolver(files)));
         } catch (error) {
             if (!(error instanceof Error)) {
                 throw error;

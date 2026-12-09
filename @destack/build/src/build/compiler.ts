@@ -284,7 +284,7 @@ export class Compiler implements AsyncDisposable {
         const tree = await BuildTree.install(
             dependencies,
             links,
-            engine,
+            engine.packages,
             this.workspace,
             this.store,
         );

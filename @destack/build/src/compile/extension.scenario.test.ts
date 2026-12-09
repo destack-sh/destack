@@ -1,4 +1,4 @@
-import { testEngine } from "../test/engine.ts";
+import { testEngine, testResolver } from "../test/engine.ts";
 import type { FileSystem } from "@destack/environment";
 import type { BuildReader } from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
@@ -207,7 +207,7 @@ test("apply dependency extensions", async () => {
     const outputs = { bun: { kind: "module", runtime: "bun" } } as const;
     const loaded = await loadExtensions(
         directory,
-        await readPackageJson(directory, files),
+        await readPackageJson(directory, testResolver(files)),
         await BuildTree.read({}, files),
         new Resolver(files, { source: import.meta.destack.package.version }),
         new Map(),
@@ -259,7 +259,7 @@ test("skip development extensions", async () => {
         (
             await loadExtensions(
                 directory,
-                await readPackageJson(directory, files),
+                await readPackageJson(directory, testResolver(files)),
                 await BuildTree.read({}, files),
                 new Resolver(files, { source: import.meta.destack.package.version }),
                 new Map(),
@@ -346,7 +346,7 @@ test("load listed extensions", async () => {
     const extensions = async () =>
         await loadExtensions(
             directory,
-            await readPackageJson(directory, files),
+            await readPackageJson(directory, testResolver(files)),
             await BuildTree.read({}, files),
             new Resolver(files, { source: import.meta.destack.package.version }),
             new Map(),

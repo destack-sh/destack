@@ -9,7 +9,7 @@ import {
     type TransformContext,
 } from "@destack/package/build";
 import { PackageDefinition, PackageJson, PackageExport } from "@destack/package";
-import type { Resolver } from "@destack/package/resolver";
+import { Resolver } from "@destack/package/resolver";
 import { BuildError, extensionFailureOf } from "../error/index.ts";
 import { readPackageJson, selectExport } from "../source/index.ts";
 import { present, schema } from "@destack/schema";
@@ -43,6 +43,7 @@ export async function loadExtensions(
 ): Promise<LoadedExtension[]> {
     // take the package itself, then its listed extensions and its runtime dependency closure
     const { files } = resolver;
+    const installedResolver = new Resolver(files, { source: resolver.source });
     const root = packageJson.package.name;
     const listed = packageJson.definition.extensions ?? [];
     const packages = new Map<string, { directory: string; definition: PackageDefinition }>([
@@ -82,7 +83,7 @@ export async function loadExtensions(
         }
         // take a Destack package's definition, walking a required one's runtime dependencies
         else if (await files.exists(join(installed, "destack.json"))) {
-            const read = await readPackageJson(installed, files);
+            const read = await readPackageJson(installed, installedResolver);
             packages.set(name, { directory: installed, definition: read.definition });
             const next = isRequired ? PackageJson.runtimeDependencies(read) : [];
             pending.push(
@@ -133,7 +134,7 @@ export async function loadTransforms(
     // develop from the sources, where no dependency's build is materialized
     const { files } = context.environment;
     const engine = resolver.packages;
-    const packageJson = await readPackageJson(context.directory, files, {}, engine);
+    const packageJson = await readPackageJson(context.directory, resolver);
     const tree = await BuildTree.read({}, files);
     const loaded = await loadExtensions(context.directory, packageJson, tree, resolver, engine);
 

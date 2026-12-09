@@ -12,7 +12,7 @@ import { LocalBuildStore } from "../../src/store/local.ts";
 import { linkDependencies, readPackageJson } from "../../src/source/index.ts";
 import { outputsOf } from "../../src/build/build.ts";
 import { copySource } from "../../src/test/source.ts";
-import { testEngine } from "../../src/test/engine.ts";
+import { testEngine, testResolver } from "../../src/test/engine.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
 /** The kind package's constructor, inspector and manifests, and the app declaring one thing. */
@@ -243,7 +243,7 @@ export class Fixture implements AsyncDisposable {
     /** Build the copied package, then index it for Bun with the build's declarations. */
     async index(): Promise<graph.Module[]> {
         // build the package's outputs, recording its declarations and their relationships
-        const packageJson = await readPackageJson(this.source, this.#files);
+        const packageJson = await readPackageJson(this.source, testResolver(this.#files));
         const built = await this.build({ outputs: outputsOf(packageJson) });
         const declared = {
             declarations: [...(await built.declarations()), ...(await built.members())],
