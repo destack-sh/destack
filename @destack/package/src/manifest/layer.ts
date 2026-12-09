@@ -394,7 +394,11 @@ export class BuildLayer {
     }
 
     /** Report whether a machine's layer ships an output's file. */
-    static ships(machine: BuildLayerMachine, output: PackageOutput, path: string): boolean {
+    static ships(
+        machine: BuildLayerMachine,
+        output: Pick<PackageOutput, "runtime" | "directory" | "views">,
+        path: string,
+    ): boolean {
         const isShipped = BuildLayer.runtimes(machine).includes(output.runtime);
 
         return isShipped && (machine !== "cloud" || ViewDescription.isServed(output, path));

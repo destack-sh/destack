@@ -129,7 +129,7 @@ function stored() {
 
             return digest;
         },
-        read: async (digest: Digest) => present(readers.get(digest), `build ${digest}`).manifest,
+        read: async (digest: Digest) => present(readers.get(digest), `build ${digest}`),
     };
 }
 

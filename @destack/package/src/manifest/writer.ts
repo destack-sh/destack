@@ -28,6 +28,9 @@ export const MANIFEST_LISTS = {
 /** The directory of each output's list of the files its runtime loads, inside the build. */
 const OUTPUT_LISTS = "manifest/outputs";
 
+/** The directory of each output's list of its exports, inside the build. */
+const EXPORT_LISTS = "manifest/exports";
+
 /** The files a runtime never loads: source maps and type declarations. */
 const UNLOADED_PATTERN = /\.map$|\.d\.[cm]?ts$/u;
 
@@ -158,9 +161,10 @@ export class BuildWriter {
             tables: await this.#writeJson(MANIFEST_LISTS.tables, tables),
         };
 
-        // check each output, and list the files its runtime loads
+        // check each output, and list the files its runtime loads and its exports
         const outputs: BuildManifest["outputs"] = {};
         const loads: BuildManifest["lists"]["outputs"] = {};
+        const exports: BuildManifest["lists"]["exports"] = {};
         const written = new Set(files.map((file) => file.path));
         for (const [name, output] of Object.entries(contents.outputs ?? {})) {
             const parsed = PackageOutput.parse(output);
@@ -169,7 +173,11 @@ export class BuildWriter {
                 BuildWriter.#isLoaded(file.path, output.directory),
             );
             loads[name] = await this.#writeJson(`${OUTPUT_LISTS}/${name}.json`, loaded);
-            outputs[name] = parsed;
+
+            // list its exports beside the manifest, which reads them on demand
+            const { exports: entries, ...stored } = parsed;
+            exports[name] = await this.#writeJson(`${EXPORT_LISTS}/${name}.json`, entries);
+            outputs[name] = stored;
         }
 
         // digest what dependents' compilations read of the build
@@ -179,7 +187,7 @@ export class BuildWriter {
                 definition: files.find((file) => file.path === DEFINITION_FILE)?.digest ?? null,
                 requires: contents.requires ?? {},
                 exports: Object.fromEntries(
-                    Object.entries(outputs).map(([name, output]) => [
+                    Object.entries(contents.outputs ?? {}).map(([name, output]) => [
                         name,
                         {
                             runtime: output.runtime,
@@ -202,7 +210,7 @@ export class BuildWriter {
             language: "typescript",
             sideEffects: contents.sideEffects,
             requires: contents.requires ?? {},
-            lists: { ...lists, outputs: loads },
+            lists: { ...lists, outputs: loads, exports },
             interface: interfaceDigest,
             outputs,
         };

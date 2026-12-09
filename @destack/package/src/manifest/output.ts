@@ -22,6 +22,11 @@ export const PackageChunk = schema.object({
 /** A compiled entry: its emitted file, and the specifiers and files its chunks import. */
 export type PackageChunk = schema.Infer<typeof PackageChunk>;
 
+/** An output's compiled entries by exported subpath, a list beside the manifest. */
+export const PackageExports = schema.record(schema.string().min(1), PackageChunk);
+/** An output's compiled entries by exported subpath, a list beside the manifest. */
+export type PackageExports = schema.Infer<typeof PackageExports>;
+
 /** Compiled files and dependencies for one runtime. */
 const output = schema.object({
     /** The runtime the output is compiled for. */
@@ -36,8 +41,8 @@ const output = schema.object({
     scenario: ViewDescription.pick({ entrypoint: true, stylesheets: true }).exactOptional(),
     /** The output directory within the build. */
     directory: PackagePath,
-    /** Generated entrypoints keyed by their exported names. */
-    exports: schema.record(schema.string().min(1), PackageChunk),
+    /** Generated entrypoints keyed by their exported names, a list beside a stored manifest. */
+    exports: PackageExports,
     /** The peers its modules import, which each package depending on it provides beside it. */
     peers: schema.record(DependencyName, PeerDependency),
     /** The commands its package installs, each its emitted module by name, absent for none. */
@@ -47,7 +52,9 @@ const output = schema.object({
 /** Compiled files and dependencies for one runtime. */
 export const PackageOutput = Object.assign(output, {
     /** List the files of each page: its entry and mounted module, and the scenario page's. */
-    pages(value: PackageOutput): { readonly name: string; readonly paths: readonly string[] }[] {
+    pages(
+        value: Pick<PackageOutput, "views" | "scenario">,
+    ): { readonly name: string; readonly paths: readonly string[] }[] {
         return [
             ...Object.entries(value.views).map(([name, view]) => ({
                 name,

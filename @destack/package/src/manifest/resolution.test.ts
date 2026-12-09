@@ -1,18 +1,17 @@
 import { Digest, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { BuildManifest, MANIFEST_FORMAT } from "./manifest.ts";
+import { PackageId } from "../definition/index.ts";
+import { MemoryBuild } from "./memory.ts";
 import type { ImportMap } from "./output.ts";
+import type { BuildReader } from "./reader.ts";
 import { ModuleResolution } from "./resolution.ts";
 
 /** The prefixes of the builds' files and modules. */
 const PREFIXES = { builds: "/.destack/build/", modules: "/.destack/module/" };
 
 /** The library's package. */
-const LIBRARY_PACKAGE = "package-01996ab0-0000-7000-8000-0000000000b1";
-
-/** A list file of a manifest, empty. */
-const LIST = { digest: "0".repeat(64), size: 2, mediaType: "application/json" } as const;
+const LIBRARY_PACKAGE = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b1");
 
 /** The image's root build. */
 const ROOT = Digest.parse("a".repeat(64));
@@ -46,49 +45,46 @@ function mapOf(dependency: Digest): ImportMap {
     };
 }
 
-/** Write the manifest of a build importing some packages in the browser. */
-function manifestOf(build: Digest, imports: readonly string[]): BuildManifest {
-    return BuildManifest.parse({
-        format: MANIFEST_FORMAT.tag,
-        package:
-            build === LIBRARY
-                ? { id: LIBRARY_PACKAGE, name: "@example/library", version: "2026.9.0" }
-                : {
-                      name: `fixture-${build.slice(0, 4)}`,
-                      version: "1.0.0",
-                      integrity: "sha512-fixture",
-                  },
-        role: "library",
-        destack: "2026.11.0",
-        language: "typescript",
-        sideEffects: true,
-        requires: {},
-        lists: {
-            files: { ...LIST, path: "manifest/files.json" },
-            sourceMaps: { ...LIST, path: "manifest/sourceMaps.json" },
-            declarations: { ...LIST, path: "manifest/declarations.json" },
-            relationships: { ...LIST, path: "manifest/relationships.json" },
-            tables: { ...LIST, path: "manifest/tables.json" },
-            outputs: {},
-        },
-        interface: "0".repeat(64),
-        outputs: {
-            browser: {
-                runtime: "browser",
-                emit: true,
-                workloads: {},
-                views: {},
-                directory: "output",
-                exports: Object.fromEntries(
-                    Object.entries(FILES.get(build) ?? {}).map(([path, [stylesheet, asset]]) => [
-                        `./${path}`,
-                        { path, imports, stylesheets: [stylesheet], assets: [asset] },
-                    ]),
-                ),
-                peers: {},
+/** Write a build importing some packages in the browser. */
+function readerOf(build: Digest, imports: readonly string[]): Promise<BuildReader> {
+    return MemoryBuild.write(
+        new Map(),
+        {
+            package:
+                build === LIBRARY
+                    ? { id: LIBRARY_PACKAGE, name: "@example/library", version: "2026.9.0" }
+                    : {
+                          name: `fixture-${build.slice(0, 4)}`,
+                          version: "1.0.0",
+                          integrity: "sha512-fixture",
+                      },
+            role: "library",
+            outputs: {
+                browser: {
+                    runtime: "browser",
+                    emit: true,
+                    workloads: {},
+                    views: {},
+                    directory: "output",
+                    exports: Object.fromEntries(
+                        Object.entries(FILES.get(build) ?? {}).map(
+                            ([path, [stylesheet, asset]]) => [
+                                `./${path}`,
+                                {
+                                    path,
+                                    imports: [...imports],
+                                    stylesheets: [stylesheet],
+                                    assets: [asset],
+                                },
+                            ],
+                        ),
+                    ),
+                    peers: {},
+                },
             },
         },
-    });
+        testHost().crypto,
+    );
 }
 
 /** Resolve the image, the library importing its dependency and the hoisted package. */
@@ -99,7 +95,7 @@ function resolve(dependency: Digest): Promise<ModuleResolution> {
         mapOf(dependency),
         ROOT,
         PREFIXES,
-        async (build) => manifestOf(build, imported.get(build) ?? []),
+        async (build) => readerOf(build, imported.get(build) ?? []),
         async (build) => build,
         testHost().crypto,
     );

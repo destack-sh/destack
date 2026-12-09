@@ -10,7 +10,8 @@ import { PackageModule } from "../definition/metadata.ts";
 import { MODULE_TYPE } from "./resolution.ts";
 import { PackageLocation, BuildManifest } from "./manifest.ts";
 import type { Runtime } from "../runtime/runtime.ts";
-import { parseImports } from "./output.ts";
+import { PackageExports, type PackageOutput, parseImports } from "./output.ts";
+import { DependencyName } from "../definition/index.ts";
 
 /** The path of a build's root manifest beside its files, in stores and running workloads. */
 export const MANIFEST_PATH = "manifest.json";
@@ -324,6 +325,53 @@ export class BuildReader {
         return this.read<PackageFile[]>(list);
     }
 
+    /** Read an output whole, its exports from their list, by the output's name. */
+    async output(name: string): Promise<PackageOutput> {
+        const output = present(this.manifest.outputs[name], `the output ${name}`);
+        const list = present(this.manifest.lists.exports[name], `the exports of output ${name}`);
+
+        return { ...output, exports: await this.read<PackageExports>(list) };
+    }
+
+    /** Read the build's outputs on a runtime whole. */
+    async outputs(runtime: Runtime): Promise<PackageOutput[]> {
+        const names = Object.entries(this.manifest.outputs)
+            .filter(([, output]) => output.runtime === runtime)
+            .map(([name]) => name);
+
+        return await Promise.all(names.map((name) => this.output(name)));
+    }
+
+    /** Read the compiled entries of the build's outputs on a runtime, by exported subpath. */
+    async exports(runtime: Runtime): Promise<PackageExports> {
+        const exports: PackageExports = {};
+        for (const output of await this.outputs(runtime)) {
+            for (const [subpath, entry] of Object.entries(output.exports)) {
+                if (subpath in exports) {
+                    throw PackageError.of(
+                        "EXPORT_INVALID",
+                        `export '${subpath}' is invalid: two '${runtime}' outputs export it`,
+                    );
+                }
+                exports[subpath] = entry;
+            }
+        }
+
+        return exports;
+    }
+
+    /** List the packages the build imports on a runtime. */
+    async dependencies(runtime: Runtime): Promise<string[]> {
+        const imported = (await this.outputs(runtime)).flatMap((output) => [
+            ...Object.keys(output.peers),
+            ...Object.values(output.exports).flatMap((exported) =>
+                exported.imports.map((specifier) => DependencyName.of(specifier)),
+            ),
+        ]);
+
+        return [...new Set(imported)];
+    }
+
     /** Read the source maps of an output's files, which symbolicate what its runtime loads. */
     async maps(name: string): Promise<readonly PackageFile[]> {
         const { directory } = present(this.manifest.outputs[name], `the output ${name}`);
@@ -354,10 +402,18 @@ export class BuildReader {
 
     /** List the manifest's own list files: its lists and each output's. */
     lists(): PackageFile[] {
-        const { files, sourceMaps, declarations, relationships, tables, outputs } =
+        const { files, sourceMaps, declarations, relationships, tables, outputs, exports } =
             this.manifest.lists;
 
-        return [files, sourceMaps, declarations, relationships, tables, ...Object.values(outputs)];
+        return [
+            files,
+            sourceMaps,
+            declarations,
+            relationships,
+            tables,
+            ...Object.values(outputs),
+            ...Object.values(exports),
+        ];
     }
 
     /** List every file the build references: its lists and the files they list. */
@@ -443,7 +499,7 @@ export class BuildReader {
     /** Refuse lists without their formats, as a store checks a build it takes in from outside. */
     async check(): Promise<void> {
         // parse each list against its format
-        const { files, sourceMaps, declarations, relationships, tables, outputs } =
+        const { files, sourceMaps, declarations, relationships, tables, outputs, exports } =
             this.manifest.lists;
         const checked = [
             [files, schema.array(PackageFile)],
@@ -452,6 +508,7 @@ export class BuildReader {
             [relationships, schema.array(Edge)],
             [tables, schema.record(schema.string(), schema.unknown())],
             ...Object.values(outputs).map((list) => [list, schema.array(PackageFile)] as const),
+            ...Object.values(exports).map((list) => [list, PackageExports] as const),
         ] as const;
         for (const [list, format] of checked) {
             const parsed = format.safeParse(await this.read(list));

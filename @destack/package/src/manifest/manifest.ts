@@ -25,8 +25,8 @@ import type { Runtime } from "../runtime/index.ts";
 
 /** The format of a build's manifest. */
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
-    current: 11,
-    oldest: 11,
+    current: 12,
+    oldest: 12,
 });
 
 /** The directory of a build's catalogs, which every runtime loads. */
@@ -62,11 +62,13 @@ const manifest = schema.object({
         tables: PackageFile,
         /** The files each output's runtime loads: its own, the package.json and the catalogs. */
         outputs: schema.record(DeclarationName, PackageFile),
+        /** Each output's exports, read on demand. */
+        exports: schema.record(DeclarationName, PackageFile),
     }),
     /** The digest of what dependents' compilations read of the build, which their keys include. */
     interface: Digest,
-    /** Named outputs compiled from the package. */
-    outputs: schema.record(DeclarationName, PackageOutput),
+    /** Named outputs compiled from the package, each without its exports, which its list keeps. */
+    outputs: schema.record(DeclarationName, PackageOutput.omit({ exports: true })),
 });
 
 /** The portable structure of a package build manifest. */
@@ -77,20 +79,8 @@ export const BuildManifest = Object.assign(manifest, {
     },
 
     /** List a build's outputs on a runtime. */
-    outputs(value: BuildManifest, runtime: Runtime): PackageOutput[] {
+    outputs(value: BuildManifest, runtime: Runtime): BuildManifest["outputs"][string][] {
         return Object.values(value.outputs).filter((output) => output.runtime === runtime);
-    },
-
-    /** List the packages a build imports on a runtime. */
-    dependencies(value: BuildManifest, runtime: Runtime): string[] {
-        const imported = BuildManifest.outputs(value, runtime).flatMap((output) => [
-            ...Object.keys(output.peers),
-            ...Object.values(output.exports).flatMap((exported) =>
-                exported.imports.map((specifier) => DependencyName.of(specifier)),
-            ),
-        ]);
-
-        return [...new Set(imported)];
     },
 
     /** Digest a build's content: its manifest without the release's version and Destack. */

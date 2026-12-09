@@ -3,6 +3,7 @@ import { canonicalize, Digest, present, schema, Version, Format } from "@destack
 import type { DependencyRelease } from "../definition/dependency.ts";
 import { DependencyName } from "../definition/package.ts";
 import { BuildManifest } from "./manifest.ts";
+import type { BuildReader } from "./reader.ts";
 import type { ImportMap } from "./output.ts";
 import type { Runtime } from "../runtime/index.ts";
 
@@ -200,22 +201,19 @@ export const BuildImage = Object.assign(image, {
     async loads(
         value: BuildImage,
         runtime: Runtime,
-        read: (manifest: Digest) => Promise<BuildManifest | undefined>,
+        read: (build: Digest) => Promise<BuildReader | undefined>,
         entries: "run" | "export" = "run",
     ): Promise<ReadonlySet<Digest>> {
         // start at each output's workloads and the exports its views and scenario page mount, or at every export
-        const manifests = new Map<Digest, Promise<BuildManifest | undefined>>();
+        const readers = new Map<Digest, Promise<BuildReader | undefined>>();
         const once = (digest: Digest) => {
-            const reading = manifests.get(digest) ?? read(digest);
-            manifests.set(digest, reading);
+            const reading = readers.get(digest) ?? read(digest);
+            readers.set(digest, reading);
 
             return reading;
         };
-        const first = await once(value.root);
-        const pending = BuildManifest.outputs(
-            present(first, `the root of image ${value.root}`),
-            runtime,
-        ).flatMap((output) => {
+        const first = present(await once(value.root), `the root of image ${value.root}`);
+        const pending = (await first.outputs(runtime)).flatMap((output) => {
             const mounted = new Set(
                 [
                     ...Object.values(output.views),
@@ -247,7 +245,7 @@ export const BuildImage = Object.assign(image, {
             if (opened !== undefined) {
                 // follow every export of the root
                 const output = present(
-                    BuildManifest.outputs(opened, runtime)[0],
+                    (await opened.outputs(runtime))[0],
                     `the ${runtime} output of ${next.manifest}`,
                 );
                 if (
@@ -277,7 +275,7 @@ export const BuildImage = Object.assign(image, {
                     if (
                         build !== undefined &&
                         imported !== undefined &&
-                        !BuildManifest.isPackage(imported)
+                        !BuildManifest.isPackage(imported.manifest)
                     ) {
                         units.push(build);
                     }
@@ -295,9 +293,9 @@ export const BuildImage = Object.assign(image, {
 
         // add each npm unit the runtime loads
         for (let unit = units.pop(); unit !== undefined; unit = units.pop()) {
-            const manifest = await once(unit);
+            const reader = await once(unit);
             const isLoadable =
-                manifest !== undefined && BuildManifest.outputs(manifest, runtime).length > 0;
+                reader !== undefined && BuildManifest.outputs(reader.manifest, runtime).length > 0;
             if (!loaded.has(unit) && isLoadable) {
                 loaded.add(unit);
                 units.push(...Object.values(BuildImage.links(value, unit)));
@@ -312,18 +310,18 @@ export const BuildImage = Object.assign(image, {
         value: BuildImage,
         runtime: Runtime,
         base: string,
-        read: (manifest: Digest) => Promise<BuildManifest>,
+        read: (build: Digest) => Promise<BuildReader>,
     ): Promise<ImportMap> {
         // read the npm units the Destack builds past the root link, by name
         const shared = new Map<string, Map<Digest, string>>();
         for (const build of BuildImage.builds(value)) {
-            const manifest = await read(build);
+            const { manifest } = await read(build);
             const links =
                 BuildManifest.isPackage(manifest) && build !== value.root
                     ? Object.values(BuildImage.links(value, build))
                     : [];
             for (const unit of links) {
-                const linked = await read(unit);
+                const { manifest: linked } = await read(unit);
                 if (!BuildManifest.isPackage(linked)) {
                     const { name, version } = linked.package;
                     shared.set(
@@ -340,8 +338,8 @@ export const BuildImage = Object.assign(image, {
         const pending = [{ digest: value.root, scope: map.imports }];
         for (const { digest, scope } of pending) {
             const dependent = await read(digest);
-            const own = dependent.package.name;
-            for (const output of BuildManifest.outputs(dependent, runtime)) {
+            const own = dependent.manifest.package.name;
+            for (const output of await dependent.outputs(runtime)) {
                 // take each imported package's build
                 const names = new Set(
                     Object.values(output.exports).flatMap((exported) =>
@@ -355,7 +353,7 @@ export const BuildImage = Object.assign(image, {
                     }
 
                     // take a shared unit of an npm package at a version the dependent accepts, so the page loads one copy
-                    const range = dependent.requires[name];
+                    const range = dependent.manifest.requires[name];
                     const unit = [...(shared.get(name) ?? [])].find(
                         ([, version]) => range !== undefined && Version.meets(version, range),
                     );
@@ -372,7 +370,7 @@ export const BuildImage = Object.assign(image, {
                     // map the dependency's exports to its files below its build's prefix
                     const { name, manifest } = dependency;
                     const prefix = `${base}${manifest}/`;
-                    for (const each of BuildManifest.outputs(await read(manifest), runtime)) {
+                    for (const each of await (await read(manifest)).outputs(runtime)) {
                         for (const [subpath, exported] of Object.entries(each.exports)) {
                             const specifier = subpath === "." ? name : `${name}${subpath.slice(1)}`;
                             scope[specifier] = `${prefix}${exported.path}`;
@@ -396,7 +394,7 @@ export const BuildImage = Object.assign(image, {
         value: BuildImage,
         runtime: Runtime,
         base: string,
-        read: (manifest: Digest) => Promise<BuildManifest>,
+        read: (build: Digest) => Promise<BuildReader>,
     ): Promise<ImportMap> {
         // map every export the image's builds import
         const map = await BuildImage.imports(value, runtime, base, read);
@@ -404,8 +402,8 @@ export const BuildImage = Object.assign(image, {
         // map the root's exports at the top, below its build's prefix
         const prefix = `${base}${value.root}/`;
         const root = await read(value.root);
-        const { name } = BuildManifest.package(root);
-        const exports = BuildManifest.outputs(root, runtime).flatMap((output) =>
+        const { name } = BuildManifest.package(root.manifest);
+        const exports = (await root.outputs(runtime)).flatMap((output) =>
             Object.entries(output.exports).map(([subpath, exported]) => {
                 const specifier = subpath === "." ? name : `${name}${subpath.slice(1)}`;
 
