@@ -18,6 +18,7 @@ import {
     accessRelationship,
     accessRole,
     accessRolePermission,
+    type TableMapping,
 } from "@destack/access";
 import { earliest } from "@destack/access/authorizer";
 import {
@@ -31,7 +32,7 @@ import {
     Change,
     type LogPosition,
 } from "@destack/db";
-import { Transaction } from "@destack/db/database";
+import { type Snapshot, Transaction } from "@destack/db/database";
 import { canonicalize, Digest, type DigestCrypto } from "@destack/schema";
 import { type ObjectStorage, ObjectType } from "../object/object.ts";
 import type { Authorization } from "./authorization.ts";
@@ -423,8 +424,40 @@ export class Follower implements Audience {
         await this.#authorize();
     }
 
-    /** Read what a change invalidates: the access, every row, or nothing. */
-    async invalidates(change: Change): Promise<Invalidation> {
+    /** Read what some changes invalidate: the access, every row, or some rows. */
+    async invalidates(changes: readonly Change[]): Promise<Invalidation> {
+        // sort the changes by what they invalidate, logging why a change decides every row
+        const access: Change[] = [];
+        const all: Change[] = [];
+        for (const change of changes) {
+            const reason = this.#invalidation(change);
+            if (reason === "access") {
+                access.push(change);
+            } else if (reason !== "none") {
+                this.#store.instruments.log.debug("destack.follower.invalidated", {
+                    "destack.follower.reason": reason,
+                    "destack.follower.table": change.table[TABLE].sqlName,
+                });
+                all.push(change);
+            }
+        }
+
+        // find the other rows from every change's objects and scopes at once
+        const seeds = changes.flatMap((change) => this.#seed(change) ?? []);
+        const rows =
+            seeds.length === 0
+                ? undefined
+                : this.#rows({
+                      objects: seeds.flatMap((seed) => seed.objects),
+                      keys: seeds.flatMap((seed) => seed.keys),
+                      scopes: seeds.flatMap((seed) => seed.scopes),
+                  });
+
+        return { access, all, rows };
+    }
+
+    /** Read what a change invalidates, and why a change decides every row. */
+    #invalidation(change: Change): "access" | "none" | "storage" | "unmapped" | "decision" {
         // refresh the access on a change to a via scope's chain
         if (this.#isRelayed(change)) {
             return "access";
@@ -435,36 +468,31 @@ export class Follower implements Audience {
         }
         // decide every row on an access change, for another storage
         else if (this.#storage !== "durable") {
-            return decisionTables.includes(change.table) ? "rows" : "none";
+            return decisionTables.includes(change.table) ? "storage" : "none";
         }
-        // decide every row on a subject set or an unserved type
+        // decide every row on a relationship of an unserved type
         else if (change.table === accessRelationship) {
-            return this.#related(change) === undefined ? "rows" : "none";
+            return this.#related(change) === undefined ? "unmapped" : "none";
         }
         // decide every row on a role or grant change
         else {
             return decisionTables.includes(change.table) && change.table !== Scope.table
-                ? "rows"
+                ? "decision"
                 : "none";
         }
     }
 
-    /** Find the other rows whose visibility a change may alter, read at some positions. */
-    async rows(
-        change: Change,
-    ): Promise<
-        ((positions: readonly LogPosition[]) => Promise<ReadonlyMap<Table, Condition>>) | undefined
-    > {
-        // reach none on a change the follower's access ignores, or of another storage, which redecides
-        const related = change.table === accessRelationship ? this.#related(change) : undefined;
+    /** List the objects and scopes a change starts from, absent when it alters no other rows. */
+    #seed(change: Change): Related | undefined {
+        // find none on a change the follower's access ignores, or of another storage, which redecides
         if (this.#isRelayed(change) || !this.#isConcerned(change) || this.#storage !== "durable") {
             return undefined;
         }
-        // reach a relationship's objects, what reads through them, and a scope object's rows
+        // find a relationship's objects, the objects granting their sets, and what reads through them
         else if (change.table === accessRelationship) {
-            return related === undefined ? undefined : this.#reach(related.objects, related.scopes);
+            return this.#related(change);
         }
-        // reach a changed scope's object, what reads through it and the rows within it
+        // find a changed scope's object, what reads through it and the rows within it
         else if (change.table === Scope.table) {
             const rows = [Change.before(change), Change.after(change)].filter(
                 (row) => row !== null,
@@ -483,10 +511,10 @@ export class Follower implements Audience {
                     : [{ table: mapping.table, id: Follower.#identifier(row, "scope") }];
             });
 
-            return this.#reach(objects, scopes);
+            return { objects, keys: [], scopes };
         }
 
-        // reach a row moved under another parent and what reads through it
+        // find a row moved under another parent and what reads through it
         const object = this.#objects.get(change.table);
         const moved = Change.after(change);
         const isMoved =
@@ -495,7 +523,11 @@ export class Follower implements Audience {
             PARENT_COLUMNS.some((column) => change.before[column] !== change.after[column]);
 
         return isMoved && moved !== null
-            ? this.#reach([{ table: change.table, id: Follower.#identifier(moved, "id") }], [])
+            ? {
+                  objects: [{ table: change.table, id: Follower.#identifier(moved, "id") }],
+                  keys: [],
+                  scopes: [],
+              }
             : undefined;
     }
 
@@ -518,59 +550,108 @@ export class Follower implements Audience {
         }
     }
 
-    /** List a relationship's objects and scope objects, none for a subject set or unserved type. */
-    #related(change: Change):
-        | {
-              readonly objects: readonly { readonly table: Table; readonly id: string }[];
-              readonly scopes: readonly string[];
-          }
-        | undefined {
+    /** List a relationship's objects, their keys and scope objects, none for an unserved type. */
+    #related(change: Change): Related | undefined {
         // collect each image's object
         const objects: { readonly table: Table; readonly id: string }[] = [];
+        const keys: string[] = [];
         const scopes: string[] = [];
         for (const row of [Change.before(change), Change.after(change)]) {
             if (row === null) {
                 continue;
             }
 
-            // leave a subject set's relationship and one of a type not served here
-            const type = { packageId: row["objectPackageId"], type: row["objectType"] };
-            const mapping = this.#store.authorizer.schema.mapping(ObjectTypeReference.parse(type));
-            if (row["subjectRelation"] !== null || mapping === undefined) {
+            // leave a relationship of a type not served here
+            const mapping = this.#mapping(row);
+            if (mapping === undefined) {
                 return undefined;
             }
 
-            // take the object, and a scope object's id
+            // take the object and its key, and a scope object's id
             const id = Follower.#identifier(row, "objectId");
             objects.push({ table: mapping.table, id });
+            keys.push(Follower.#identifier(row, "objectKey"));
             if (mapping.policy.definition.scope === true) {
                 scopes.push(id);
             }
         }
 
-        return { objects, scopes };
+        return { objects, keys, scopes };
     }
 
-    /** Read some objects' rows, what reads through them, and the rows within some scopes. */
-    #reach(
-        objects: readonly { readonly table: Table; readonly id: string }[],
-        scopes: readonly string[],
-    ): (positions: readonly LogPosition[]) => Promise<ReadonlyMap<Table, Condition>> {
-        return async (positions) =>
-            Condition.union([
-                await this.#throughRows(positions, objects),
-                await this.#scopedRows(positions, scopes),
+    /** Find some objects, the objects granting their sets, and the rows reading through them. */
+    #rows(
+        related: Related,
+    ): (snapshots: readonly Snapshot[]) => Promise<ReadonlyMap<Table, Condition>> {
+        return async (snapshots) => {
+            // add the objects granting the related objects' sets
+            const granting = await this.#granting(snapshots, related.keys);
+            const objects = [...related.objects, ...granting.objects];
+            const scopes = [...related.scopes, ...granting.scopes];
+
+            // read their rows, what reads through them, and the rows within the scopes
+            return Condition.union([
+                await this.#throughRows(snapshots, objects),
+                await this.#scopedRows(snapshots, scopes),
             ]);
+        };
     }
 
-    /** Read the rows within some scopes and the scopes below them, at some positions. */
+    /** Find the served objects granting some objects' sets, transitively, at some snapshots. */
+    async #granting(snapshots: readonly Snapshot[], keys: readonly string[]): Promise<Related> {
+        // walk the relationships whose subject is a found object's set until none is new
+        const objects: { readonly table: Table; readonly id: string }[] = [];
+        const scopes: string[] = [];
+        const found = new Set(keys);
+        let frontier = [...found];
+        while (frontier.length > 0) {
+            const tuples = frontier.map((key) => [key]);
+            const read = await Promise.all(
+                snapshots.map((snapshot) =>
+                    snapshot.select(accessRelationship, ["subjectSetKey"], tuples),
+                ),
+            );
+            const rows = new Map(
+                read
+                    .flat()
+                    .map((row) => [Follower.#identifier(row, "objectKey"), row] as const)
+                    .filter(([key]) => !found.has(key)),
+            );
+            frontier = [...rows.keys()];
+            for (const key of frontier) {
+                found.add(key);
+            }
+
+            // take each granting object served here, and a scope object's id
+            for (const row of rows.values()) {
+                const mapping = this.#mapping(row);
+                const id = Follower.#identifier(row, "objectId");
+                if (mapping !== undefined) {
+                    objects.push({ table: mapping.table, id });
+                }
+                if (mapping?.policy.definition.scope === true) {
+                    scopes.push(id);
+                }
+            }
+        }
+
+        return { objects, keys: [...found], scopes };
+    }
+
+    /** Read the mapping of a relationship's object type, absent for a type not served here. */
+    #mapping(row: Row): TableMapping | undefined {
+        const type = { packageId: row["objectPackageId"], type: row["objectType"] };
+
+        return this.#store.authorizer.schema.mapping(ObjectTypeReference.parse(type));
+    }
+
+    /** Read the rows within some scopes and the scopes below them, at some snapshots. */
     async #scopedRows(
-        positions: readonly LogPosition[],
+        snapshots: readonly Snapshot[],
         scopes: readonly string[],
     ): Promise<Map<Table, Condition>> {
         // walk the scopes below them by parent until none is new
         const found = new Set(scopes);
-        const snapshots = positions.map((position) => this.#store.database.log.at(position));
         let frontier = [...found];
         while (frontier.length > 0) {
             const tuples = frontier.map((scope) => [scope]);
@@ -596,9 +677,9 @@ export class Follower implements Audience {
               );
     }
 
-    /** Read some objects' rows and every row reading its access through them, at some positions. */
+    /** Read some objects' rows and every row reading its access through them, at some snapshots. */
     async #throughRows(
-        positions: readonly LogPosition[],
+        snapshots: readonly Snapshot[],
         objects: readonly { readonly table: Table; readonly id: string }[],
     ): Promise<Map<Table, Condition>> {
         // list the durable tables' identifier columns a permission reads through
@@ -613,7 +694,13 @@ export class Follower implements Audience {
 
                 return Object.entries(mapping.relations).flatMap(([relation, field]) =>
                     field.key === undefined && relations.has(relation)
-                        ? [{ table: mapping.table, column: field.column }]
+                        ? [
+                              {
+                                  table: mapping.table,
+                                  column: field.column,
+                                  subjects: this.#subjectTables(mapping, relation),
+                              },
+                          ]
                         : [],
                 );
             });
@@ -623,12 +710,18 @@ export class Follower implements Audience {
         for (const { table, id } of objects) {
             found.set(table, (found.get(table) ?? new Set()).add(id));
         }
-        const snapshots = positions.map((position) => this.#store.database.log.at(position));
-        let frontier = objects.map((object) => object.id);
+        let frontier = [...objects];
         while (frontier.length > 0) {
-            const next: string[] = [];
-            for (const { table, column } of followed) {
-                const tuples = frontier.map((id) => [id]);
+            const next: { readonly table: Table; readonly id: string }[] = [];
+            for (const { table, column, subjects } of followed) {
+                // read only the columns that may refer to a found object's type
+                const referred = frontier.filter(
+                    (object) => subjects === undefined || subjects.has(object.table),
+                );
+                if (referred.length === 0) {
+                    continue;
+                }
+                const tuples = referred.map((object) => [object.id]);
                 const read = await Promise.all(
                     snapshots.map((snapshot) => snapshot.select(table, [column], tuples)),
                 );
@@ -636,7 +729,7 @@ export class Follower implements Audience {
                     const id = Follower.#identifier(row, "id");
                     if (found.get(table)?.has(id) !== true) {
                         found.set(table, (found.get(table) ?? new Set()).add(id));
-                        next.push(id);
+                        next.push({ table, id });
                     }
                 }
             }
@@ -644,6 +737,25 @@ export class Follower implements Audience {
         }
 
         return new Map([...found].map(([table, ids]) => [table, { id: { in: [...ids] } }]));
+    }
+
+    /** List the tables of a relation's subject types, absent when any object may be one. */
+    #subjectTables(mapping: TableMapping, relation: string): ReadonlySet<Table> | undefined {
+        // take any table for an open relation or a subject type not served here
+        const description = mapping.policy.definition.relations[relation];
+        const schema = this.#store.authorizer.schema;
+        const tables = (description?.subjects ?? []).map(
+            (subject) =>
+                schema.mapping(
+                    ObjectTypeReference.parse({ packageId: subject.packageId, type: subject.type }),
+                )?.table,
+        );
+        const isAny =
+            description === undefined ||
+            description.open === true ||
+            tables.some((table) => table === undefined);
+
+        return isAny ? undefined : new Set(tables.filter((table) => table !== undefined));
     }
 
     /** Read an identifier column of a row, refusing another value. */
@@ -826,4 +938,14 @@ export class ObjectTypeIndex {
     concealable(table: Table): readonly string[] {
         return this.#objects.get(table)?.guarded ?? [];
     }
+}
+
+/** The served objects a change starts from, their keys, and the scope objects among them. */
+interface Related {
+    /** The objects, by table and identifier. */
+    readonly objects: readonly { readonly table: Table; readonly id: string }[];
+    /** The objects' keys, which subject sets name. */
+    readonly keys: readonly string[];
+    /** The identifiers of the scope objects among them. */
+    readonly scopes: readonly string[];
 }

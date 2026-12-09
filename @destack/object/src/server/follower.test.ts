@@ -263,9 +263,11 @@ test("redecide on access changes", async () => {
     await new TestAccess(database, world).suspendReplica(spaceId, 2);
     const position = await database.log.position();
     const { changes } = await database.log.read({ tables: [Scope.table], after: sequence });
-    const suspended = await audience.rows(nth(changes, 0));
+    const { rows: suspended } = await audience.invalidates([nth(changes, 0)]);
     const conditions =
-        suspended === undefined ? new Map<Table, unknown>() : await suspended([position]);
+        suspended === undefined
+            ? new Map<Table, unknown>()
+            : await suspended([database.log.at(position)]);
     const within = { scope: { in: [spaceId] } };
     expect([...conditions].map(([table, where]) => [table[TABLE].sqlName, where])).toEqual([
         ["destack__object__space", { OR: [{ id: { in: [spaceId] } }, within] }],
@@ -363,7 +365,11 @@ test("redecide on followed relationships", async () => {
         spaceId,
         AccessContext.of(Caller.of(ada), world.clock.now()),
     );
-    const relate = async (name: string, subject: Subject) => {
+    const relate = async (
+        name: string,
+        subject: Subject,
+        object: Subject = album.reference(spaceId, albumId),
+    ) => {
         const { sequence } = await database.log.position();
         await database.transaction(
             async (transaction) =>
@@ -374,7 +380,7 @@ test("redecide on followed relationships", async () => {
                             accessRelationship,
                             Relationship.encode({
                                 id: newId("relationship", world),
-                                object: album.reference(spaceId, albumId),
+                                object,
                                 relation: name,
                                 subject,
                                 createdAt: 1,
@@ -389,14 +395,42 @@ test("redecide on followed relationships", async () => {
             after: sequence,
         });
 
-        return Promise.all(changes.map(async (change) => await outcome(audience, change)));
+        return {
+            outcomes: await Promise.all(
+                changes.map(async (change) => await outcome(audience, change)),
+            ),
+            reached: await Promise.all(
+                changes.map(async (change) => {
+                    const { rows: read } = await audience.invalidates([change]);
+                    const reached = await read?.([database.log.at(await database.log.position())]);
+
+                    return reached?.get(album.table) ?? null;
+                }),
+            ),
+        };
     };
 
     // decide the album's rows again once it goes on the shelf, and leave bob's ownership alone
+    const shelved = await relate("shelf", shelf.reference(spaceId, shelfId));
+    const owner = await relate("owner", principal.user.reference(Scope.universe.id, "bob"));
+
+    // reach the album through a set's grant, and through a member joining the set it grants
+    const viewers = { ...shelf.reference(spaceId, shelfId), relation: "member" };
+    const granted = await relate("viewer", viewers);
+    const joined = await relate("member", ada, shelf.reference(spaceId, shelfId));
     expect({
-        shelved: await relate("shelf", shelf.reference(spaceId, shelfId)),
-        owner: await relate("owner", principal.user.reference(Scope.universe.id, "bob")),
-    }).toEqual({ shelved: ["rows"], owner: ["none"] });
+        shelved: shelved.outcomes,
+        owner: owner.outcomes,
+        granted: granted.outcomes,
+        joined: joined.outcomes,
+        reached: [granted.reached, joined.reached],
+    }).toEqual({
+        shelved: ["rows"],
+        owner: ["none"],
+        granted: ["rows"],
+        joined: ["rows"],
+        reached: [[{ OR: [{ id: { in: [albumId] } }] }], [{ OR: [{ id: { in: [albumId] } }] }]],
+    });
 });
 
 /** Build a fresh identifier of a type in a world. */
@@ -1333,9 +1367,10 @@ function profileId(id: string): Identifier<"profile"> {
 /** Name what a change does to a follower's rows: all redecided, some reached, or none. */
 async function outcome(follower: Follower, change: Change): Promise<"all" | "rows" | "none"> {
     // redecide every row, else reach some rows, else none
-    if ((await follower.invalidates(change)) === "rows") {
+    const { all, rows } = await follower.invalidates([change]);
+    if (all.length > 0) {
         return "all";
-    } else if ((await follower.rows(change)) !== undefined) {
+    } else if (rows !== undefined) {
         return "rows";
     } else {
         return "none";

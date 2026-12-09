@@ -1197,21 +1197,16 @@ export class ObjectSource {
                 signal,
             );
             for await (const page of pages) {
-                // read what each change invalidates and reaches
-                const invalidated = await Promise.all(
-                    page.changes.map((change) => audience.invalidates(change)),
-                );
-                const reached = await Promise.all(
-                    page.changes.map((change) => audience.rows(change)),
-                );
+                // read what the changes invalidate
+                const { access, all, rows } = await audience.invalidates(page.changes);
 
                 // refresh the access
-                if (invalidated.includes("access")) {
+                if (access.length > 0) {
                     await audience.refresh();
                 }
 
                 // abort on changed decisions
-                if (invalidated.includes("rows") || reached.some((read) => read !== undefined)) {
+                if (all.length > 0 || rows !== undefined) {
                     revised.abort();
                     break;
                 }

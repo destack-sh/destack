@@ -583,8 +583,8 @@ export class ObjectStore {
         caller: AccessContext,
         options: AuditRecorderOptions,
     ) => AuditRecorder;
-    /** The object call spans, on the environment's telemetry. */
-    readonly #instruments: TelemetryScope;
+    /** The spans and logs of the store and its followers, on the environment's telemetry. */
+    readonly instruments: TelemetryScope;
     /** The environment calls run and controllers reconcile in: its clock and randomness. */
     readonly environment: Environment;
     /** Whether reads of the objects record access events. */
@@ -608,8 +608,8 @@ export class ObjectStore {
         Catalog["served"][number],
         PackageHandler & { readonly objects: ObjectStore }
     >();
-    /** The served jobs by name and the tables they watch. */
-    #controlled = "";
+    /** The served types, watched tables and packages, as canonical text. */
+    #version = "";
     /** The next or running loop, its stop signal, and its run. */
     #loop = Promise.withResolvers<{
         readonly loop: ControlLoop;
@@ -717,7 +717,7 @@ export class ObjectStore {
         this.isAccessAudited = given.isAccessAudited ?? false;
         this.origin = { ...given.origin, package: PackageVersion.of(given.origin.package) };
         this.#configuration = given.configuration ?? null;
-        this.#instruments = TelemetryScope.of(
+        this.instruments = TelemetryScope.of(
             import.meta.destack.package,
             given.environment.telemetry,
         );
@@ -840,7 +840,7 @@ export class ObjectStore {
 
         // log a change of the declared types, with the types added and removed
         if (added.length + removed.length > 0) {
-            this.#instruments.log.info("destack.object.catalog.changed", {
+            this.instruments.log.info("destack.object.catalog.changed", {
                 "destack.object.catalog.cause": cause,
                 "destack.object.catalog.added": added,
                 "destack.object.catalog.removed": removed,
@@ -848,7 +848,7 @@ export class ObjectStore {
         }
 
         // record it as a span over its time
-        this.#instruments.span.record(
+        this.instruments.span.record(
             "destack.object.catalog.compile",
             {
                 "destack.object.catalog.cause": cause,
@@ -962,13 +962,13 @@ export class ObjectStore {
             (table) => table[TABLE].sqlName,
         );
         const packages = served.map((entry) => entry.package.id);
-        const controlled = canonicalize([
+        const version = canonicalize([
             [...new Set(types)].toSorted(),
             [...new Set(watched)].toSorted(),
             packages,
         ]);
-        if (controlled !== this.#controlled) {
-            this.#controlled = controlled;
+        if (version !== this.#version) {
+            this.#version = version;
             this.#reloading.abort();
             this.#updating ??= Promise.withResolvers();
             // install the next signal first, so a stream listening again hears the change after this one
@@ -976,6 +976,11 @@ export class ObjectStore {
             this.#serving = new AbortController();
             previous.abort();
         }
+    }
+
+    /** The served catalog's version, which changes with its types, watched tables or packages. */
+    get version(): string {
+        return this.#version;
     }
 
     /** The signal aborting once the store serves other types. */
@@ -2412,7 +2417,7 @@ export class ObjectStore {
             "destack.object.type": call.type.type,
             "destack.object.method": call.method,
         };
-        const answer = await this.#instruments.span(
+        const answer = await this.instruments.span(
             "destack.object.query",
             attributes,
             () =>
@@ -4780,7 +4785,7 @@ export class ObjectStore {
                 }
             } catch (error) {
                 // capture a failure, leaving the settlement to its next claim
-                this.#instruments.captureException(error, { isEscaped: true });
+                this.instruments.captureException(error, { isEscaped: true });
             }
         }
     }
@@ -4797,7 +4802,7 @@ export class ObjectStore {
     ): Promise<unknown> {
         const attributes = { "destack.object.type": object.name, "destack.object.method": name };
 
-        return this.#instruments.span(
+        return this.instruments.span(
             "destack.object.call",
             attributes,
             () =>
@@ -4853,7 +4858,7 @@ export class ObjectStore {
         ).catch(async (error: unknown) => {
             throw await this.#conceal(authorization, caller, undefined, error);
         });
-        this.#instruments.span.current()?.setAttributes({
+        this.instruments.span.current()?.setAttributes({
             "destack.scope": scope,
             ...(targetId === undefined ? {} : { "destack.object.id": targetId }),
         });
