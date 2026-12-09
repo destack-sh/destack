@@ -10,7 +10,7 @@ import { type TestCaller, testBuild } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
 import { nth, schema } from "@destack/schema";
-import { ids, TestPackage, TestSpace } from "@destack/machine/test";
+import { ids, TestPackage, TestSpace, type TestSpaceOptions } from "@destack/machine/test";
 import { type Call, Scope, type Subject } from "@destack/sync";
 import { Table } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
@@ -79,7 +79,7 @@ const SocialWorld = schema.object({
 type SocialWorld = schema.Infer<typeof SocialWorld>;
 
 /** The space the fixture's tests copy: its packages, shipped servers and start. */
-const SPACE_OPTIONS = { ...TestPackage.options(PACKAGES), start: START };
+const SPACE_OPTIONS = { ...TestPackage.options(PACKAGES), start: START } satisfies TestSpaceOptions;
 
 /** The fixture of the fixture's space, which the run writes once and every test copies. */
 export const SOCIAL_FIXTURE = TestSpace.fixture(SPACE_OPTIONS, {
