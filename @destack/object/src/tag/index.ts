@@ -1,1 +1,2 @@
-export { tag, tagging } from "./tag.ts";
+export { tag } from "./tag.ts";
+export { tagging } from "./tagging.ts";

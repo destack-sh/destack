@@ -16,6 +16,7 @@ export * from "./tag/index.ts";
 export * from "./property/index.ts";
 export * from "./draft/index.ts";
 export * from "./link/index.ts";
+export * from "./dictionary/index.ts";
 export * from "./stack/index.ts";
 export * from "./branch/index.ts";
 export * from "./approval/index.ts";

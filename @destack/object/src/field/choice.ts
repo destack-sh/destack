@@ -3,6 +3,11 @@ import { IconName } from "@destack/icon/name";
 import { Message } from "@destack/locale";
 import { schema } from "@destack/schema";
 
+/** How an object ended: it succeeded or it failed. */
+export const Outcome = schema.enum(["success", "failure"]);
+/** How an object ended: it succeeded or it failed. */
+export type Outcome = schema.Infer<typeof Outcome>;
+
 /** How a value of a field looks wherever it shows. */
 export const ChoiceDefinition = schema.object({
     /** The value as people read it. */
@@ -15,6 +20,8 @@ export const ChoiceDefinition = schema.object({
     color: Hue.exactOptional(),
     /** When people stopped choosing it, in UTC epoch milliseconds; values holding it stay. */
     archivedAt: schema.int().exactOptional(),
+    /** Whether the value marks the object as succeeded or failed, such as a span's error. */
+    outcome: Outcome.exactOptional(),
 });
 /** How a value of a field looks wherever it shows. */
 export type ChoiceDefinition = schema.Infer<typeof ChoiceDefinition>;
@@ -33,6 +40,8 @@ export const FieldChoice = schema.object({
     color: Hue.exactOptional(),
     /** When people stopped choosing it, in UTC epoch milliseconds; values holding it stay. */
     archivedAt: schema.int().exactOptional(),
+    /** Whether the value marks the object as succeeded or failed, such as a span's error. */
+    outcome: Outcome.exactOptional(),
 });
 /** A value a field stores one of, with how it looks where its declaration says. */
 export type FieldChoice = schema.Infer<typeof FieldChoice>;

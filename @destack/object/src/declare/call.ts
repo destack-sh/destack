@@ -393,7 +393,7 @@ export class ActionCall {
                 return {
                     scope: reference.scope,
                     input: {
-                        ...this.template.bind(given),
+                        ...this.#spans(this.template.bind(given)),
                         [TARGET_FIELD]: reference.id,
                     },
                 };
@@ -407,16 +407,27 @@ export class ActionCall {
                     scope: reference.scope,
                     input: {
                         ...initial,
-                        ...this.template.bind(given),
+                        ...this.#spans(this.template.bind(given)),
                         [PARENT_FIELD]: { packageId, type, id },
                     },
                 };
             });
         } else {
-            const input = this.template.bind({ values, rows, context });
+            const input = this.#spans(this.template.bind({ values, rows, context }));
 
             return [{ scope: undefined, input: { ...initial, ...input } }];
         }
+    }
+
+    /** Write each text field people give as plain text as one span of that text. */
+    #spans(input: JsonObject): JsonObject {
+        return Object.fromEntries(
+            Object.entries(input).map(([name, value]) =>
+                this.object.fields[name]?.type === "text" && typeof value === "string"
+                    ? [name, [{ text: value }]]
+                    : [name, value],
+            ),
+        );
     }
 
     /** Describe the call by its type, method, inputs and template. */

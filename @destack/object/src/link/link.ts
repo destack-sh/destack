@@ -12,6 +12,8 @@ export const linkKinds = {
         title: t.context("option")`Duplicates`,
         inverse: t.context("option")`Duplicated by`,
     },
+    broader: { title: t.context("option")`Part of`, inverse: t.context("option")`Has part` },
+    replaces: { title: t.context("option")`Replaces`, inverse: t.context("option")`Replaced by` },
 } as const satisfies Record<string, { readonly title: Message; readonly inverse: Message }>;
 
 /** A link from an object of any type to another, such as a task that blocks another task. */
@@ -28,6 +30,8 @@ export const link = defineObject(
                     related: { title: linkKinds.related.title },
                     blocks: { title: linkKinds.blocks.title },
                     duplicates: { title: linkKinds.duplicates.title },
+                    broader: { title: linkKinds.broader.title },
+                    replaces: { title: linkKinds.replaces.title },
                 })
                 .labeled(t.context("label")`Kind`),
             /** The object it links to, which reads the links to it as its backlinks. */

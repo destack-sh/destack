@@ -16,6 +16,8 @@ export interface ObjectAppearance {
     readonly icon: Icon | undefined;
     /** The object's color, stored or by the first condition it meets, none without one. */
     readonly color: Hue | undefined;
+    /** The object's subtitle as plain text, else its first extension's, none without one. */
+    readonly description: string | undefined;
     /** The values of the fields its card shows beside the title, such as a task's status. */
     readonly card: readonly ObjectValue[];
 }
@@ -34,8 +36,31 @@ export const ObjectAppearance = {
             title: ObjectAppearance.title(type, row, localization, key),
             icon: ObjectAppearance.icon(type, row, localization),
             color: ObjectAppearance.color(type, row, context, localization),
+            description: ObjectAppearance.description(type, row, localization),
             card: type.card.map((name) => ObjectValue.of(type, name, row[name], localization)),
         };
+    },
+
+    /** Read an object's subtitle as plain text, else the first of its extensions' read with it. */
+    description(type: ObjectType, row: JsonObject, localization: Localization): string | undefined {
+        // read the type's own subtitle, none while empty
+        const { subtitle } = type.presentation;
+        if (subtitle !== undefined) {
+            const value = ObjectValue.of(type, subtitle, row[subtitle], localization);
+
+            return value.kind === "text" && value.value !== "" ? value.value : undefined;
+        }
+
+        // read the subtitles of the extensions the row has, as parts of the object
+        const descriptions = type.extensions.map((extension) => {
+            const extended = schema.jsonObject().nullish().parse(row[extension.name]);
+
+            return extended === null || extended === undefined
+                ? undefined
+                : ObjectAppearance.description(extension, extended, localization);
+        });
+
+        return descriptions.find((description) => description !== undefined);
     },
 
     /** Read an object's icon: the type's one, its choice's, or its own, else its type's if any. */

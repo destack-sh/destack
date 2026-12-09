@@ -4,7 +4,8 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { defineObject, field } from "../index.ts";
 import { space } from "../test/space.ts";
-import { TextBlock } from "../sequence/block.ts";
+import { TextSpan } from "../sequence/mark.ts";
+import { PLAIN_TEXT } from "../sequence/schema.ts";
 import { ObjectValue } from "./value.ts";
 
 /** The source locale's rendering. */
@@ -42,7 +43,7 @@ test("read an event's time to the millisecond", () => {
 });
 
 test("read a text's blocks as plain text", () => {
-    // read two paragraphs a line each, and refuse a string where the blocks belong
+    // read two paragraphs a line each from the row's spans, and refuse a string where they belong
     const blocks = ["First", "Second"].map((text, index) => ({
         key: String(index),
         type: "paragraph",
@@ -51,9 +52,11 @@ test("read a text's blocks as plain text", () => {
         blocks: [],
     }));
 
+    const spans = PLAIN_TEXT.flatten(blocks);
+
     expect([
-        ObjectValue.of(request, "note", blocks, SOURCE),
+        ObjectValue.of(request, "note", spans, SOURCE),
         ObjectValue.of(request, "note", [], SOURCE),
-        schema.array(TextBlock).safeParse("First").success,
-    ]).toEqual([{ kind: "text", value: "First\nSecond\n" }, { kind: "text", value: "" }, false]);
+        schema.array(TextSpan).safeParse("First").success,
+    ]).toEqual([{ kind: "text", value: "First\nSecond" }, { kind: "text", value: "" }, false]);
 });

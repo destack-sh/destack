@@ -53,3 +53,4 @@ export {
 } from "./customizable.ts";
 export { audited, propagated, type Trait } from "./trait.ts";
 export { declarable, Declarable } from "./declarable.ts";
+export { timed, Timed, type TimedAxis, type TimedDefinition, type TimedEntry } from "./timed.ts";

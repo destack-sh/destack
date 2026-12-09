@@ -9,17 +9,15 @@ import {
     claimMethods,
     claimTable,
     invitation,
-    me,
     ObjectType,
     ObjectTypePool,
     nested,
-    presentable,
     provisioned,
 } from "../index.ts";
 import { claim } from "../../tests/fixture/claim.ts";
 import * as objectRoot from "../index.ts";
 import * as accessRoot from "@destack/access";
-import { TABLE, declareState, now } from "@destack/db";
+import { TABLE, declareState } from "@destack/db";
 import { textChunk } from "../text/index.ts";
 import { space } from "../test/space.ts";
 import {
@@ -634,39 +632,3 @@ function readProcedures(type: ObjectType) {
         return [name, route, inputSchema === undefined ? null : toJsonSchema(inputSchema)];
     });
 }
-
-test("describe placeholders in views", () => {
-    // declare a view of one's own boards due before today, read by its person and its time
-    const today = now.start("day");
-    const board = defineObject({
-        name: "board",
-        plural: "boards",
-        title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
-        scope: space,
-        fields: { owner: field.reference(principal.user).caller(), dueAt: field.integer() },
-        access: { permissions: { read: relation("owner") } },
-        traits: [
-            presentable({
-                views: [
-                    {
-                        name: "mine",
-                        title: t`Mine`,
-                        layout: { kind: "table" },
-                        where: { owner: { id: me.id }, dueAt: { lt: today } },
-                    },
-                ],
-            }),
-        ],
-    });
-
-    // describe it, declare it again, and read the view's condition in JSON form
-    const described = ObjectDescription.of(board);
-    const declared = nth(ObjectTypePool.of([space]).declare([described]), 0);
-    expect({ where: declared.views[0]?.where, again: ObjectDescription.of(declared) }).toEqual({
-        where: {
-            owner: { id: { placeholder: "me.id" } },
-            dueAt: { lt: { placeholder: today.placeholder } },
-        },
-        again: described,
-    });
-});

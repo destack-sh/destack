@@ -12,7 +12,9 @@ import { activity } from "./history/activity.ts";
 import { objectView } from "./presentation/stored.ts";
 import { textChunk, textNode, textRun } from "./text/object.ts";
 import { link } from "./link/link.ts";
-import { tag, tagging } from "./tag/tag.ts";
+import { term } from "./dictionary/term.ts";
+import { tag } from "./tag/tag.ts";
+import { tagging } from "./tag/tagging.ts";
 import { property } from "./property/property.ts";
 import { draft } from "./draft/draft.ts";
 
@@ -41,6 +43,7 @@ export default definePackage({
         property,
         draft,
         link,
+        term,
         textChunk,
         textNode,
         textRun,

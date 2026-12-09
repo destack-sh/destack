@@ -84,11 +84,15 @@ export const Choice = {
         }
 
         // read the field the group groups by, and the type it refers to
-        const { field } = type.grouping(view, group.by);
+        const { field, kind } = type.grouping(view, group.by);
         const target = field.target?.();
 
+        // an initial, as it is
+        if (kind === "initial") {
+            return { value: group.value, title: String(group.value) };
+        }
         // a referenced object, as its type presents it
-        if (group.object !== undefined && target !== undefined) {
+        else if (group.object !== undefined && target !== undefined) {
             return {
                 value: group.value,
                 ...target.appearance(group.object, context, localization),

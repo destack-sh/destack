@@ -112,13 +112,25 @@
         "1e86hkjxm8mr0": {
             "source": "Add tag",
             "context": "action",
-            "locations": ["src/tag/tag.ts"],
+            "locations": ["src/tag/tagging.ts"],
             "translation": "Adicionar etiqueta"
         },
         "1flf8y8glchxv": {
             "source": "is at most",
             "locations": ["src/filter/comparison.ts"],
             "translation": "é no máximo"
+        },
+        "1g54i6b64vd5h": {
+            "source": "Deprecated",
+            "context": "option",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Obsoleto"
+        },
+        "1g892dvr4fuaa": {
+            "source": "Calendar",
+            "context": "option",
+            "locations": ["src/layout/layout.ts"],
+            "translation": "Calendário"
         },
         "1h8xb1z0ljjqc": {
             "source": [".input {$count :number}", ".match $count", "one {{View}}", "* {{Views}}"],
@@ -128,7 +140,7 @@
         "1hg7uq8odxcvc": {
             "source": "Feed",
             "context": "option",
-            "locations": ["src/object/object.ts"],
+            "locations": ["src/layout/layout.ts"],
             "translation": "Feed"
         },
         "1ho2mbolshu9x": {
@@ -141,6 +153,12 @@
             "context": "action",
             "locations": ["src/access/relationship.ts", "src/access/role.ts"],
             "translation": "Obter"
+        },
+        "1idmg522i46c1": {
+            "source": "Status",
+            "context": "label",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Estado"
         },
         "1j5wkioasyh1a": {
             "source": "ends with",
@@ -164,6 +182,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "tem"
+        },
+        "1n1079ph3ir69": {
+            "source": "Has part",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Inclui"
         },
         "1nfig4xu8m3v": {
             "source": "Revert",
@@ -208,7 +232,7 @@
         "1rc7wgzfn0pao": {
             "source": "Table",
             "context": "option",
-            "locations": ["src/object/object.ts"],
+            "locations": ["src/layout/layout.ts"],
             "translation": "Tabela"
         },
         "1roxs2hxqvc62": {
@@ -240,6 +264,12 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Verificado até"
         },
+        "1vd25iyh4dct": {
+            "source": "Aliases",
+            "context": "label",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Sinónimos"
+        },
         "1wlc4y9jlvven": {
             "source": "is more than",
             "locations": ["src/filter/comparison.ts"],
@@ -250,6 +280,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "é um de"
         },
+        "1xkvnsnjbapvz": {
+            "source": "Timeline",
+            "context": "option",
+            "locations": ["src/layout/layout.ts"],
+            "translation": "Linha do tempo"
+        },
         "1xtuhuwce8gkp": {
             "source": [
                 ".input {$count :number}",
@@ -259,6 +295,12 @@
             ],
             "locations": ["src/branch/object.ts"],
             "translation": ".input {$count :number} .match $count one {{Entrada de ramo}} * {{Entradas de ramo}}"
+        },
+        "1y2r0x4infzol": {
+            "source": "Remove term",
+            "context": "action",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Remover termo"
         },
         "1yb9s7c1b6rr": {
             "source": "Create issues numbered within a team and move them to another, each verb within its statements.",
@@ -281,11 +323,29 @@
             "locations": ["src/trait/archivable.scenario.ts"],
             "translation": "Arquivar tarefas, listá-las a partir do arquivo e desarquivá-las, cada verbo dentro das suas instruções."
         },
+        "20rpj9gpp2dhq": {
+            "source": "Part of",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Parte de"
+        },
+        "218wwejrq22lh": {
+            "source": "Accepted",
+            "context": "option",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Aceite"
+        },
         "224cg0h5hlte6": {
             "source": "Fence scope",
             "context": "action",
             "locations": ["src/trait/fencing.ts"],
             "translation": "Isolar âmbito"
+        },
+        "22c9eb8cf8ixw": {
+            "source": "List",
+            "context": "option",
+            "locations": ["src/layout/layout.ts"],
+            "translation": "Lista"
         },
         "23milrlqum0fq": {
             "source": "is after",
@@ -319,6 +379,18 @@
             "context": "action",
             "locations": ["src/claim/method.ts"],
             "translation": "Ler proprietário"
+        },
+        "27pewxtgzrke5": {
+            "source": "Term",
+            "context": "label",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Termo"
+        },
+        "27r15dh01y97k": {
+            "source": "Text",
+            "context": "label",
+            "locations": ["src/object/object.ts"],
+            "translation": "Texto"
         },
         "27zfvxkupfxf5": {
             "source": "Accept",
@@ -400,11 +472,23 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Mesclar"
         },
+        "2k02cdfmtzk78": {
+            "source": "Board",
+            "context": "option",
+            "locations": ["src/layout/layout.ts"],
+            "translation": "Quadro"
+        },
         "2kmmoialgwejb": {
             "source": "Finalize",
             "context": "action",
             "locations": ["src/trait/controlled.ts"],
             "translation": "Finalizar"
+        },
+        "2ma7l0ne3ug6a": {
+            "source": "Gallery",
+            "context": "option",
+            "locations": ["src/layout/layout.ts"],
+            "translation": "Galeria"
         },
         "2mvmkmijl6b5u": {
             "source": "Owner",
@@ -497,14 +581,20 @@
                 "one {{Tagging}}",
                 "* {{Taggings}}"
             ],
-            "locations": ["src/tag/tag.ts"],
+            "locations": ["src/tag/tagging.ts"],
             "translation": ".input {$count :number} .match $count one {{Etiquetagem}} * {{Etiquetagens}}"
         },
         "2xnst6zffxit": {
             "source": "Remove tag",
             "context": "action",
-            "locations": ["src/tag/tag.ts"],
+            "locations": ["src/tag/tagging.ts"],
             "translation": "Remover etiqueta"
+        },
+        "2zx9rv6twyfad": {
+            "source": "Replaces",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Substitui"
         },
         "30ph5v7egoedn": {
             "source": "Flag as outdated",
@@ -538,6 +628,12 @@
             "source": "Create, get, list, update, nest and delete notebooks as one person, each verb within its statements.",
             "locations": ["src/object/object.scenario.ts"],
             "translation": "Criar, obter, listar, atualizar, aninhar e eliminar cadernos como uma pessoa, cada verbo dentro das suas instruções."
+        },
+        "389xjohxj5tct": {
+            "source": "Replaced by",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Substituído por"
         },
         "38u0l58mhsshd": {
             "source": "Link",
@@ -584,6 +680,12 @@
             "locations": ["src/trait/declarable.ts"],
             "translation": "Desvincular"
         },
+        "3hc9i2w80ui0q": {
+            "source": "Definition",
+            "context": "label",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Definição"
+        },
         "3huj5ryprxtja": {
             "source": "Release",
             "context": "action",
@@ -620,11 +722,29 @@
             "locations": ["src/object/object.ts"],
             "translation": "Criado"
         },
+        "3lahkxjdh6rgs": {
+            "source": "Tree",
+            "context": "option",
+            "locations": ["src/layout/layout.ts"],
+            "translation": "Árvore"
+        },
         "3lb31w0wwap9v": {
             "source": "Remove link",
             "context": "action",
             "locations": ["src/link/link.ts"],
             "translation": "Remover vínculo"
+        },
+        "3lw1fq2u13wuh": {
+            "source": "matches",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "corresponde a"
+        },
+        "3na3l9dda1ykk": {
+            "source": "Matches",
+            "context": "label",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Correspondências"
         },
         "3o5srklfmx4am": {
             "source": [
@@ -822,6 +942,12 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Reconstruir"
         },
+        "mn3zz19emsra": {
+            "source": "Proposed",
+            "context": "option",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Proposto"
+        },
         "nn7viowme4u": {
             "source": "Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.",
             "locations": ["src/text/text.scenario.ts"],
@@ -838,6 +964,16 @@
             "context": "label",
             "locations": ["src/trait/numbered.ts"],
             "translation": "ID"
+        },
+        "owygtoodzgei": {
+            "source": [".input {$count :number}", ".match $count", "one {{Term}}", "* {{Terms}}"],
+            "locations": ["src/dictionary/term.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Termo}}",
+                "* {{Termos}}"
+            ]
         },
         "p8eovlqfj5h6": {
             "source": "Duplicates",
@@ -901,6 +1037,12 @@
             ],
             "locations": ["src/object/device.ts"],
             "translation": ".input {$count :number} .match $count one {{Dispositivo}} * {{Dispositivos}}"
+        },
+        "xkng8m2l8oku": {
+            "source": "Make a term",
+            "context": "action",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Tornar termo"
         },
         "ylqm2v57myqz": {
             "source": "is on or after",

@@ -375,6 +375,9 @@ export const Comparison = {
         return COMPARISONS[value.kind];
     },
 
+    /** Match the objects whose searched text has every word of some text. */
+    search: comparing("matches", (locale) => locale.render(t.context("option")`matches`), "eq"),
+
     /** Match an object with a related row whose reference refers to one of some objects. */
     through(reference: string): Comparison {
         return {

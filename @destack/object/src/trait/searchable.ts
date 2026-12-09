@@ -19,6 +19,16 @@ const SearchSchema = schema.object({
 /** The fields search ranks and lists filter and sort a type's objects by. */
 export type SearchFields = schema.Infer<typeof SearchSchema>;
 
+/** Where a type's searches look: its text fields' chunks, its column index and its extensions. */
+export interface SearchedText {
+    /** The text fields whose chunks searches read. */
+    readonly texts: readonly string[];
+    /** Whether the table's own index searches its other columns. */
+    readonly isColumnSearched: boolean;
+    /** The searchable types each object takes one of, searched as part of it. */
+    readonly extensions: readonly ObjectType[];
+}
+
 /** The search of objects: resolving a definition's roles, expanding searches, indexing fields. */
 export const Searchable = {
     /** Resolve a definition's search roles, searching property values too, absent without any. */
@@ -44,14 +54,19 @@ export const Searchable = {
 
     /** Expand a condition's searches: each word in a searched column or a searched text's chunk. */
     expand(object: ObjectType, condition: OpenCondition): OpenCondition {
-        // leave a type searching no text to its table's index
+        // leave a type searching no text and no extension to its table's index
         const texts = (object.search?.text ?? []).filter((name) => object.text.includes(name));
-        if (texts.length === 0) {
+        const extensions = object.extensions.filter((extension) => extension.search !== undefined);
+        if (texts.length === 0 && extensions.length === 0) {
             return condition;
         }
         const columns = (object.search?.text ?? []).filter((name) => !texts.includes(name));
 
-        return Searchable.expandSearches(condition, texts, columns.length > 0);
+        return Searchable.expandSearches(condition, {
+            texts,
+            isColumnSearched: columns.length > 0 || texts.length === 0,
+            extensions,
+        });
     },
 
     /** Index each filterable or sortable field once, after the objects' scope. */
@@ -92,18 +107,13 @@ export const Searchable = {
     },
 
     /** Expand the searches of a condition and the conditions it combines, related types' aside. */
-    expandSearches(
-        condition: OpenCondition,
-        texts: readonly string[],
-        isColumnSearched: boolean,
-    ): OpenCondition {
+    expandSearches(condition: OpenCondition, searched: SearchedText): OpenCondition {
         // expand the conditions a condition combines and negates, with its other entries
-        const { SEARCH: searched, AND: all, OR: any, NOT: negated, ...rest } = condition;
-        const expand = (nested: OpenCondition) =>
-            Searchable.expandSearches(nested, texts, isColumnSearched);
+        const { SEARCH: search, AND: all, OR: any, NOT: negated, ...rest } = condition;
+        const expand = (nested: OpenCondition) => Searchable.expandSearches(nested, searched);
         const combined = [
             ...Searchable.readConditions(all).map(expand),
-            ...Searchable.expandWords(searched, texts, isColumnSearched),
+            ...Searchable.expandWords(search, searched),
         ];
 
         return {
@@ -114,23 +124,28 @@ export const Searchable = {
         };
     },
 
-    /** Expand a search into each word in a searched column or a searched text's chunk. */
+    /** Expand a search into each word in a searched column, text chunk or extension. */
     expandWords(
-        searched: OpenCondition[string] | undefined,
-        texts: readonly string[],
-        isColumnSearched: boolean,
+        search: OpenCondition[string] | undefined,
+        { texts, isColumnSearched, extensions }: SearchedText,
     ): OpenCondition[] {
         // match no words without a search, and refuse a search without text
-        if (searched === undefined) {
+        if (search === undefined) {
             return [];
-        } else if (typeof searched !== "string") {
+        } else if (typeof search !== "string") {
             throw ObjectError.of("TEXT_REQUIRED", "search text is required");
         }
 
-        return Search.parse(searched).words.map((word) => ({
+        // match each word in the object's own text, or in an extension's as part of it
+        return Search.parse(search).words.map((word) => ({
             OR: [
                 ...(isColumnSearched ? [{ SEARCH: word }] : []),
-                { [CHUNKS]: { field: { in: [...texts] }, SEARCH: word } },
+                ...(texts.length === 0
+                    ? []
+                    : [{ [CHUNKS]: { field: { in: [...texts] }, SEARCH: word } }]),
+                ...extensions.map((extension) => ({
+                    [extension.name]: Searchable.expand(extension, { SEARCH: word }),
+                })),
             ],
         }));
     },

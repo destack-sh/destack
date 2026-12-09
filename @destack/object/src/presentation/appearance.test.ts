@@ -22,7 +22,7 @@ const project = defineObject({
     presentable: { icon: "folder" },
 });
 
-/** Tasks in a project, with a state, a due time, a declared card, and a declared view. */
+/** Tasks in a project, with a state, a due time and a declared card. */
 const task = defineObject({
     name: "task",
     plural: "tasks",
@@ -39,16 +39,16 @@ const task = defineObject({
     presentable: {
         color: true,
         card: ["state", "dueAt"],
-        views: [
-            {
-                name: "open",
-                title: t`Open`,
-                where: { state: { ne: "done" } },
-                layout: { kind: "board" },
-                groupBy: ["state"],
-            },
-        ],
     },
+});
+
+/** The open tasks on a board, as a page declares them. */
+const OPEN = ObjectView.of({
+    name: "open",
+    title: t`Open`,
+    where: { state: { ne: "done" } },
+    layout: { kind: "board" },
+    groupBy: ["state"],
 });
 
 /** Apps titled by a message, as packages title them. */
@@ -85,22 +85,17 @@ const TASK = {
     icon: null,
 };
 
-test("offer declared views first", () => {
-    // read the task's views, and extend a query by the declared one
-    const [open] = task.views;
-    const query = task.viewed(
-        ObjectView.parse(open),
-        { where: { project: { id: "project-1" } } },
-        CONTEXT,
-    );
+test("derive views and narrow queries by a declared one", () => {
+    // read the task's derived views, and extend a query by a page's view
+    const query = task.viewed(OPEN, { where: { project: { id: "project-1" } } }, CONTEXT);
 
     expect({
         views: task.views.map((view) => view.name),
         defaults: [task.view.name, project.view.name],
         query,
     }).toEqual({
-        views: ["open"],
-        defaults: ["open", "table"],
+        views: ["table", "list", "board", "calendar-due-at"],
+        defaults: ["table", "table"],
         query: {
             where: { AND: [{ project: { id: "project-1" } }, { state: { ne: "done" } }] },
             orderBy: { state: "asc" },

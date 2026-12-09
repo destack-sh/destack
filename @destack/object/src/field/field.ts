@@ -83,6 +83,19 @@ const STRUCTURE = schema.looseObject({});
 /** The path to the digests of a file's parts in it. */
 const PARTS = "parts";
 
+/** The microseconds in a millisecond. */
+const MICROSECONDS_PER_MILLISECOND = 1000;
+
+/** The units durations and times count in. */
+export const TimeUnit = Object.assign(schema.enum(["millisecond", "microsecond"]), {
+    /** Convert a count of a unit to milliseconds. */
+    milliseconds(value: number, unit: TimeUnit): number {
+        return unit === "microsecond" ? value / MICROSECONDS_PER_MILLISECOND : value;
+    },
+});
+/** The unit a duration or time counts in. */
+export type TimeUnit = schema.Infer<typeof TimeUnit>;
+
 /** The meanings of fields beyond their stored values. */
 export const FIELD_TYPES = [
     "string",
@@ -93,6 +106,7 @@ export const FIELD_TYPES = [
     "binary",
     "time",
     "date",
+    "duration",
     "enum",
     "json",
     "message",
@@ -123,6 +137,7 @@ const BUILDER_TYPES: Readonly<Record<FieldSource["builder"], FieldType>> = {
     boolean: "boolean",
     time: "time",
     date: "date",
+    duration: "duration",
     fractionalIndex: "fractionalIndex",
     text: "text",
     rollup: "rollup",
@@ -263,6 +278,7 @@ export type FieldSource =
               | "type";
           readonly arguments: readonly [];
       }
+    | { readonly builder: "duration"; readonly arguments: readonly [unit: TimeUnit] }
     | {
           readonly builder: "rollup";
           readonly arguments:
@@ -304,6 +320,7 @@ export const FIELD_MODIFIERS = [
     "personal",
     "labeled",
     "labeledNone",
+    "references",
     "described",
     "formatted",
     "open",
@@ -634,6 +651,8 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly description?: Message;
     /** What heads the objects without a value, such as No project. */
     readonly none?: Message;
+    /** The field of the type's objects whose value this one holds, such as a span's parent. */
+    readonly referenced?: string;
     /** How people read a number field's values. */
     readonly format?: NumberFormat;
     /** The values an integer field takes, with how each looks. */
@@ -682,6 +701,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly description: Message | undefined;
     /** What heads the objects without a value, such as No project, absent for the plain one. */
     readonly none: Message | undefined;
+    /** The field of the type's objects whose value this one holds, absent for none. */
+    readonly referenced: string | undefined;
     /** How people read a number field's values, absent for plain numbers and other fields. */
     readonly format: NumberFormat | undefined;
     /** The values an integer field takes, with how each looks, absent for any whole number. */
@@ -717,6 +738,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         this.icon = definition.icon;
         this.description = definition.description;
         this.none = definition.none;
+        this.referenced = definition.referenced;
         this.format = definition.format;
         this.#choices = definition.choices;
         this.isOpen = definition.isOpen ?? false;
@@ -934,6 +956,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return this.source.builder === "state" ? this.source.arguments[0] : undefined;
     }
 
+    /** The unit a duration field counts in, absent for another field. */
+    get unit(): TimeUnit | undefined {
+        return this.source.builder === "duration" ? this.source.arguments[0] : undefined;
+    }
+
     /** The media types and sizes a file field takes, absent for another field. */
     get limits(): ObjectFileLimits | undefined {
         return this.source.builder === "file" ? this.source.arguments[0] : undefined;
@@ -1024,6 +1051,16 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** Label the objects without a value, such as No project. */
     labeledNone(none: Message): Field<Configuration> {
         return new Field<Configuration>({ ...this.#options, ...this.#flags, none });
+    }
+
+    /** Hold the value of a field of another object of the type, such as a span's parent span. */
+    references(key: string): Field<Configuration> {
+        // refuse a key on anything but words
+        if (this.type !== "string") {
+            throw new TypeError("only string fields hold the key of another object");
+        }
+
+        return new Field<Configuration>({ ...this.#options, ...this.#flags, referenced: key });
     }
 
     /** Describe in one sentence what the field stores and when to change it. */
@@ -1184,6 +1221,9 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...(this.none === undefined
                 ? []
                 : [{ builder: "labeledNone", arguments: [this.none] }]),
+            ...(this.referenced === undefined
+                ? []
+                : [{ builder: "references", arguments: [this.referenced] }]),
             ...(this.description === undefined
                 ? []
                 : [{ builder: "described", arguments: [this.description] }]),
@@ -1208,6 +1248,16 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             this.relation === undefined ? [] : [{ builder: "relate", arguments: [this.relation] }];
 
         return [this.source, ...modifiers, ...guarded, ...related];
+    }
+
+    /** Whether the field stores JSON of a named schema, such as a list of texts. */
+    get isNamed(): boolean {
+        const { source } = this;
+
+        return (
+            source.builder === "json" &&
+            Object.values(OBJECT_SCHEMAS).some((named) => named === source.arguments[0])
+        );
     }
 
     /** Whether the field refers to an object, by identifier or by reference. */
@@ -1519,6 +1569,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...(this.icon === undefined ? {} : { icon: this.icon }),
             ...(this.description === undefined ? {} : { description: this.description }),
             ...(this.none === undefined ? {} : { none: this.none }),
+            ...(this.referenced === undefined ? {} : { referenced: this.referenced }),
             ...(this.format === undefined ? {} : { format: this.format }),
             ...(this.#choices === undefined ? {} : { choices: this.#choices }),
             isOpen: this.isOpen,
@@ -2042,6 +2093,11 @@ export const field = {
     /** An instant in UTC epoch milliseconds. */
     time() {
         return Field.required({ builder: "time", arguments: [] }, integer);
+    },
+
+    /** A length of time, as a whole number of a unit, such as a span's microseconds. */
+    duration(unit: TimeUnit) {
+        return Field.required({ builder: "duration", arguments: [unit] }, integer);
     },
 
     /** A calendar date without a time zone, written YYYY-MM-DD so text order is date order. */

@@ -1,3 +1,5 @@
+import { now } from "@destack/db";
+import { me } from "../declare/variable.ts";
 import { t } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { ObjectGroup, ObjectView, ObjectViewArrangement } from "./view.ts";
@@ -78,5 +80,22 @@ test("arrange a view in place of its own arrangement", () => {
         title: view.title,
         where: { status: "todo" },
         layout: { kind: "table" },
+    });
+});
+
+test("declare a view over its reader and the time it runs", () => {
+    // declare one's own boards due before today
+    const today = now.start("day");
+    const view = ObjectView.of({
+        name: "mine",
+        title: t`Mine`,
+        layout: { kind: "table" },
+        where: { owner: { id: me.id }, dueAt: { lt: today } },
+    });
+
+    // read the condition with its placeholders, which bind where the view runs
+    expect(view.where).toEqual({
+        owner: { id: { placeholder: "me.id" } },
+        dueAt: { lt: { placeholder: today.placeholder } },
     });
 });

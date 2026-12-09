@@ -7,8 +7,8 @@ import { field, type Field } from "../field/field.ts";
 import type { ObjectDefinition } from "../object/object.ts";
 import type { Erasure } from "./trait.ts";
 import { ObjectFileLimits, ObjectFile } from "../file/file.ts";
+import { TextList } from "../field/list.ts";
 import { Condition, type OpenCondition } from "@destack/db";
-import { ObjectView } from "../presentation/view.ts";
 
 /** The options a type's presentation takes. */
 const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOptions>([
@@ -17,7 +17,6 @@ const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOption
     "icon",
     "color",
     "cover",
-    "views",
     "card",
 ]);
 
@@ -80,6 +79,7 @@ export const OBJECT_SCHEMAS: SchemaRegistry = {
     "object.icon": Icon,
     "object.cover": Cover,
     "object.file": ObjectFile,
+    "object.text-list": TextList,
 };
 
 /** How an object type presents its objects, piece by piece. */
@@ -97,8 +97,6 @@ export interface PresentableOptions {
         | PresentableChoice;
     /** The limits of each object's cover image, none when absent. */
     readonly cover?: ObjectFileLimits;
-    /** The views its fields and traits cannot derive, such as a waterfall of spans. */
-    readonly views?: readonly (Omit<ObjectView, "where"> & { readonly where?: OpenCondition })[];
     /** The fields a card shows beside the chip. */
     readonly card?: readonly string[];
 }
@@ -167,8 +165,6 @@ const PresentationSchema = schema.object({
     cover: schema
         .object({ field: schema.string().min(1), limits: ObjectFileLimits })
         .exactOptional(),
-    /** The views the type declares beside the derived ones. */
-    views: schema.array(ObjectView).exactOptional(),
     /** The fields a card shows beside the chip. */
     card: schema.array(schema.string().min(1)).exactOptional(),
 });
@@ -272,15 +268,6 @@ export const Presentable = {
             ...(options.cover === undefined
                 ? {}
                 : { cover: { field: PresentableField.cover, limits: options.cover } }),
-            ...(options.views === undefined
-                ? {}
-                : {
-                      views: options.views.map((view) =>
-                          view.where === undefined
-                              ? view
-                              : { ...view, where: Condition.json(view.where) },
-                      ),
-                  }),
             ...(options.card === undefined ? {} : { card: options.card }),
         });
     },
@@ -385,5 +372,5 @@ export const Presentable = {
     },
 };
 
-/** Show objects with an icon, a cover, a color and their own views. */
+/** Show objects with an icon, a cover and a color. */
 export const presentable = callableTrait("presentable", {}, true);

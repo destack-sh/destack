@@ -4,6 +4,7 @@ import { ObjectAppearance } from "../presentation/appearance.ts";
 import { ObjectLayout } from "../layout/layout.ts";
 import {
     type ObjectCompleted,
+    Initial,
     ObjectGroup,
     type ObjectGroupListing,
     ObjectView,
@@ -159,6 +160,9 @@ import {
     type TrashableMethodMap,
 } from "../trait/trashable.ts";
 import { expiring, type ExpiryRule } from "../trait/expiring.ts";
+import { Timed, timed, type TimedDefinition } from "../trait/timed.ts";
+import type { ObjectTreeLayout } from "../layout/tree.ts";
+import type { Outcome } from "../field/choice.ts";
 import { published, type PublishedDefinition } from "../trait/published.ts";
 import {
     type RoleFieldsOf,
@@ -314,6 +318,14 @@ const ObjectCache = {
 /** The scope and identifier of an object's row, read from a row of any object table. */
 export const ObjectKey = schema.looseObject({ scope: schema.string(), id: schema.string() });
 
+/** The text people search searchable objects by, under the name conditions search with. */
+const SEARCH_INPUT = new ActionInput({
+    name: "SEARCH",
+    label: t.context("label")`Text`,
+    presence: "optional",
+    value: { kind: "text" },
+});
+
 /** The times every record has, as people sort by them. */
 const RECORD_TIMES: readonly ActionInput[] = [
     new ActionInput({
@@ -335,6 +347,14 @@ const JSON_OBJECT = schema.jsonObject();
 
 /** The most fields a card shows when its type names none. */
 const CARD_FIELDS = 3;
+
+/** The field types objects never show beside their title: long text, structure and ordering. */
+const UNSHOWN_TYPES: ReadonlySet<FieldType> = new Set([
+    "text",
+    "json",
+    "fractionalIndex",
+    "position",
+]);
 
 /** The input field naming a change's request, which a mutation's identifier takes. */
 const REQUEST_FIELD = "requestId";
@@ -379,20 +399,6 @@ const PROPERTIES_FIELD = "properties";
 
 /** A reference input as one value, whose identifier may be its target's key. */
 const REFERENCE_KEY = schema.looseObject({ id: schema.string() });
-
-/** The view a type offers when it declares none: a table of every object. */
-const TABLE_VIEW: ObjectView = {
-    name: "table",
-    title: t.context("option")`Table`,
-    layout: { kind: "table" },
-};
-
-/** The view of an events type that declares none: a feed of every event. */
-const FEED_VIEW: ObjectView = {
-    name: "feed",
-    title: t.context("option")`Feed`,
-    layout: { kind: "feed" },
-};
 
 /** The method kinds whose input writes the object's fields by name. */
 const WRITING_KINDS: ReadonlySet<MethodKind> = new Set(["create", "update"]);
@@ -643,6 +649,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly customizable?: CustomizableDefinition;
     /** The fields full-text search ranks, lists filter and lists order the objects by. */
     readonly searchable?: SearchableDefinition;
+    /** When the objects start, and when they end or how long they last. */
+    readonly timed?: TimedDefinition;
 }
 
 /** The definition of an object type. */
@@ -1352,6 +1360,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.declared.attachments;
     }
 
+    /** The types each object takes at most one of, which are then part of it. */
+    get extensions(): readonly ObjectType[] {
+        return this.attachments.flatMap(({ object }) =>
+            object.parent?.once === true ? [object] : [],
+        );
+    }
+
+    /** The relations reading an object with its extensions, by each extension's name. */
+    get extended(): Readonly<Record<string, true>> {
+        return Object.fromEntries(this.extensions.map((extension) => [extension.name, true]));
+    }
+
     /** Whether the objects join two other types, which relate to each other through them. */
     get isJunction(): boolean {
         return this.declared.isJunction === true;
@@ -1634,7 +1654,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.presentation.card ?? this.shown.slice(0, CARD_FIELDS);
     }
 
-    /** The fields the objects show beside their title, leaving out text, JSON and presentation. */
+    /** The fields the objects show beside their title, besides presentation and unshown types. */
     get shown(): readonly string[] {
         // leave out the presentation's own fields
         const { presentation } = this;
@@ -1652,47 +1672,87 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
 
         return Object.entries(this.fields)
-            .filter(
-                ([name, field]) =>
-                    !presented.has(name) && field.type !== "text" && field.type !== "json",
-            )
+            .filter(([name, field]) => !presented.has(name) && !UNSHOWN_TYPES.has(field.type))
             .map(([name]) => name);
     }
 
-    /** The layouts a list of the objects offers, derived and declared. */
+    /** The times of the objects, absent for a type that is not timed. */
+    get timed(): Timed | undefined {
+        const declared = this.definition.timed;
+
+        return declared === undefined ? undefined : Timed.of(this, declared);
+    }
+
+    /** Read how an object ended: failed when a choice of it fails, else as its choices say. */
+    outcome(row: JsonObject): Outcome | undefined {
+        // read the outcome of each field's chosen value
+        const outcomes = Object.entries(this.fields).flatMap(([name, field]) => {
+            const value = row[name];
+            const chosen = field.choices?.find((each) => each.value === value);
+
+            return chosen?.outcome === undefined ? [] : [chosen.outcome];
+        });
+
+        return outcomes.includes("failure") ? "failure" : outcomes[0];
+    }
+
+    /** How the objects nest: under their parent, or under the one whose key a field holds. */
+    get nesting(): ObjectTreeLayout | undefined {
+        // nest a tree under its parent, else by the first field holding a key
+        const keyed = Object.entries(this.fields).find(
+            ([, field]) => field.referenced !== undefined,
+        );
+        if (this.tree !== undefined) {
+            return { kind: "tree", id: "id", parent: "parent" };
+        } else if (keyed !== undefined) {
+            return { kind: "tree", id: present(keyed[1].referenced, "the key"), parent: keyed[0] };
+        }
+
+        return undefined;
+    }
+
+    /** The layouts a list of the objects offers, derived from its fields and traits. */
     get layouts(): readonly ObjectLayout[] {
-        // derive from the fields the type shows, and add the declared views' layouts
+        // derive from the fields the type shows
         const shown = new Set(this.shown);
 
         return ObjectLayout.list({
             fields: Object.fromEntries(
                 Object.entries(this.fields).filter(([name]) => shown.has(name)),
             ),
-            isTree: this.tree !== undefined,
+            tree: this.nesting,
             hasCover: this.presentation.cover !== undefined,
             isEvents: this.storage === "events",
-            declared: (this.presentation.views ?? []).map((view) => view.layout),
+            isTimed: this.definition.timed !== undefined,
         });
     }
 
-    /** The views a list of the objects offers: the declared ones, else a feed or a table. */
+    /** The views of every object the type's layouts derive, one per layout. */
     get views(): readonly ObjectView[] {
-        return this.presentation.views ?? [this.storage === "events" ? FEED_VIEW : TABLE_VIEW];
+        return this.layouts.map((layout) => ({
+            name:
+                layout.kind === "calendar"
+                    ? `${layout.kind}-${Casing.kebab(layout.by)}`
+                    : layout.kind,
+            title: ObjectLayout.titles[layout.kind],
+            layout,
+        }));
     }
 
-    /** List the views with saved ones: each replacing the view of its name, the new ones after. */
-    viewsWith(saved: readonly ObjectView[]): ObjectView[] {
-        const names = new Set(this.views.map((view) => view.name));
-
-        return [
-            ...this.views.map((view) => saved.find((own) => own.name === view.name) ?? view),
-            ...saved.filter((own) => !names.has(own.name)),
-        ];
-    }
-
-    /** The view a list shows by default: the first declared, else a table. */
+    /** The view a list shows by default: a timeline when timed, a feed of events, else a table. */
     get view(): ObjectView {
-        return present(this.views[0], "the type's first view");
+        // pick the most telling derived kind
+        const kind =
+            this.definition.timed !== undefined
+                ? "timeline"
+                : this.storage === "events"
+                  ? "feed"
+                  : "table";
+
+        return present(
+            this.views.find((view) => view.layout.kind === kind),
+            `the ${kind} view of ${this.name}`,
+        );
     }
 
     /** Narrow a list query to what a view shows where it runs, in its group order. */
@@ -1731,13 +1791,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ...(Object.keys(orderBy).length === 0 ? {} : { orderBy }),
         };
 
-        return ObjectLayout.query(
-            view.layout,
-            ordered,
-            this.fields,
-            context.moment.timeZone,
-            window,
-        );
+        return ObjectLayout.query(view.layout, ordered, this, context.moment.timeZone, window);
     }
 
     /** Read the times a write stamps on the state fields it moves, all of them on a creation. */
@@ -1909,7 +1963,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         group: ObjectGroup,
         properties: Readonly<Record<string, Field>>,
     ): [string, JsonValue][] {
-        return group.chain.map((each) => this.#groupValue(view, each, properties));
+        // leave out groups by initial, which no value of the object sets
+        return group.chain.flatMap((each) =>
+            this.grouping(view, present(each.by, "the field the group groups by"), properties)
+                .kind === "initial"
+                ? []
+                : [this.#groupValue(view, each, properties)],
+        );
     }
 
     /** Group an aggregate by the columns the table stores, a reference by each column of it. */
@@ -1954,11 +2014,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         properties: Readonly<Record<string, Field>> = {},
     ): unknown {
         // read the field the view groups by, and the row's value of it
-        const { field, name } = this.grouping(view, by, properties);
+        const { field, name, kind } = this.grouping(view, by, properties);
         const value = JsonKey.read(row, name);
 
+        // read a string's initial
+        if (kind === "initial") {
+            return Initial.of(typeof value === "string" ? value : "");
+        }
         // read the value as it is, else an object's identifier, refusing an object without one
-        if (!field.isObjectReference || value === null || value === undefined) {
+        else if (!field.isObjectReference || value === null || value === undefined) {
             return value;
         }
         const id = ObjectType.#idOf(value);
@@ -2071,7 +2135,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return [new ObjectFilter(input, [Comparison.through(reference.name)])];
         });
 
-        return [...fields, ...attached];
+        // search the text of searchable objects
+        const searched =
+            this.search === undefined ? [] : [new ObjectFilter(SEARCH_INPUT, [Comparison.search])];
+
+        return [...fields, ...attached, ...searched];
     }
 
     /** List the fields people sort the objects by, named by the columns orders take. */
@@ -2124,18 +2192,28 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         view: ObjectView,
         by: string,
         properties: Readonly<Record<string, Field>> = {},
-    ): { readonly field: Field; readonly name: string } {
-        // require a declared field or a property that groups objects
+    ): {
+        readonly field: Field;
+        readonly name: string;
+        readonly kind: "value" | "initial";
+    } {
+        // require a declared field or a property that groups objects by its value
         const { fields = {} } = this.declared.source;
         const field = fields[by] ?? properties[by];
-        if (field === undefined || !field.isGrouping) {
+        if (field?.isGrouping === true) {
+            return { field, name: by, kind: "value" };
+        }
+        // group a string by its initial, except on a board, which moves objects between groups
+        else if (field?.type === "string" && view.layout.kind !== "board") {
+            return { field, name: by, kind: "initial" };
+        }
+        // refuse any other field
+        else {
             throw ObjectError.of(
                 "DECLARATION_BROKEN",
-                `view '${view.name}' groups by '${by}', which is not an enum, state, integer with choices, subject or reference to ordered objects`,
+                `view '${view.name}' groups by '${by}', which is not an enum, state, integer with choices, subject, reference to ordered objects, or a string off a board`,
             );
         }
-
-        return { field, name: by };
     }
 
     /** The columns of a tree of this object type, absent unless it nests in itself. */
@@ -2645,8 +2723,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const settable = new Map<string, string>();
         for (const method of updates) {
             for (const { name } of this.inputs(method)) {
-                const type = this.#fieldOf(name)?.type;
-                const isSet = type !== undefined && (SET_TYPES.has(type) || presented.has(name));
+                const field = this.#fieldOf(name);
+                const isSet =
+                    field !== undefined &&
+                    (SET_TYPES.has(field.type) || field.isNamed || presented.has(name));
                 if (isSet && !settable.has(name)) {
                     settable.set(name, method);
                 }
@@ -4316,6 +4396,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         type.policy.requireValid();
         ObjectType.#requireMethods(type);
         ObjectType.#requireRollups(type);
+        ObjectType.#requireKeys(type);
         ObjectType.#requireScopes(type);
         ObjectType.#requireIndexes(type);
         ObjectType.#requireOwner(type);
@@ -4446,6 +4527,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     `method '${name}' of '${type.name}' cannot write rollup field '${rolled}'`,
                 );
             }
+        }
+    }
+
+    /** Refuse a field holding the key of a field the type lacks. */
+    static #requireKeys(type: ObjectType): void {
+        const broken = Object.entries(type.fields).find(
+            ([, field]) => field.referenced !== undefined && !(field.referenced in type.fields),
+        );
+        if (broken !== undefined) {
+            throw new TypeError(
+                `field '${broken[0]}' of '${type.name}' holds the key of '${String(broken[1].referenced)}', which it lacks`,
+            );
         }
     }
 
@@ -4927,6 +5020,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             numbered,
             series,
             customizable,
+            timed,
         ];
     }
 

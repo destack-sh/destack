@@ -16,6 +16,7 @@ import type { ObjectType } from "../object/object.ts";
 import { FieldChoice } from "../field/choice.ts";
 import { Choice } from "../presentation/choice.ts";
 import { Place } from "./place.ts";
+import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 import {
     type ActionInputDefinition,
     type ActionSource,
@@ -341,7 +342,7 @@ export class ActionInput {
         }
         // take JSON its schema takes
         else if (taken.kind === "json") {
-            return fromJsonSchema(taken.schema).safeParse(value).success;
+            return fromJsonSchema(taken.schema, OBJECT_SCHEMAS).safeParse(value).success;
         }
 
         return typeof value === VALUE_TYPES[taken.kind];

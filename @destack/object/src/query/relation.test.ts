@@ -203,6 +203,7 @@ test("relate the platform's types and an attaching type", () => {
           "target:destack__object__property": "one destack__object__property {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__tag": "one destack__object__tag {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__tagging": "one destack__object__tagging {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__text_chunk": "one destack__object__text_chunk {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__text_node": "one destack__object__text_node {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__text_run": "one destack__object__text_run {"kind":"key","column":"id","parent":"targetId"} null",
@@ -227,8 +228,13 @@ test("relate the platform's types and an attaching type", () => {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"tagging"}}",
           "tag": "one destack__object__tag {"kind":"key","column":"id","parent":"tagId"} null",
         },
+        "destack__object__term": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"term"}}",
+          "textChunks": "many destack__object__text_chunk {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"term"}}",
+        },
         "destack__object__text_chunk": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"text-chunk"}}",
+          "parent:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"parentId"} null",
         },
         "destack__object__text_node": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"text-node"}}",

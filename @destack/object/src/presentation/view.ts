@@ -1,5 +1,5 @@
 import { IconName } from "@destack/icon/name";
-import { Condition, OrderBy } from "@destack/db";
+import { Condition, type OpenCondition, OrderBy } from "@destack/db";
 import { Measure } from "@destack/sync";
 import { Message } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
@@ -229,6 +229,15 @@ export class ObjectGroup<Row extends JsonObject = ObjectRow> {
 
 /** One way of looking at a type's objects. */
 export const ObjectView = Object.assign(objectView, {
+    /** Declare a view in code, its condition open to the reader and the time it runs at. */
+    of(view: Omit<ObjectView, "where"> & { readonly where?: OpenCondition }): ObjectView {
+        // close the condition over its variables, then refuse an invalid view
+        const declared =
+            view.where === undefined ? view : { ...view, where: Condition.json(view.where) };
+
+        return objectView.parse(declared);
+    },
+
     /** The view as a saved row stores it: everything but the name, which the row keeps apart. */
     stored: viewShape.omit({ name: true }),
 
@@ -247,6 +256,21 @@ export const ObjectView = Object.assign(objectView, {
         }
     },
 });
+
+/** The initial a list groups a word under: its first letter without accents, else a sign. */
+export const Initial = {
+    /** The group of words starting with anything but a letter. */
+    other: "#",
+
+    /** Read a word's initial, in capitals. */
+    of(word: string): string {
+        // fold accents into their letter, as dictionaries file them
+        const [first = ""] = word.trim().normalize("NFD");
+        const letter = first.toLocaleUpperCase();
+
+        return /^\p{L}$/u.test(letter) ? letter : Initial.other;
+    },
+};
 
 /** Report whether a view's board, where it draws one, groups its objects by a field. */
 function isBoardGrouped(view: {

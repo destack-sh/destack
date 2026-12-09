@@ -1,18 +1,28 @@
-import { argument, plural, t } from "@destack/locale";
+import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { through } from "@destack/access";
-import { defineObject, field } from "../index.ts";
+import { Choice, defineObject, field } from "../index.ts";
 import { nested } from "../trait/index.ts";
 import { space } from "../test/space.ts";
 import { ObjectLayout } from "./layout.ts";
 import { ObjectView } from "../presentation/view.ts";
 import { ObjectCalendarLayout } from "./calendar.ts";
-import { ObjectTimelineLayout } from "./timeline.ts";
 import { ObjectTreeLayout } from "./tree.ts";
 import { ObjectError } from "../error/error.ts";
 
-/** Tasks nested under each other, with a state, two times and a declared timeline. */
+/** The source locale, which renders a message title as written. */
+const SOURCE = Localization.of(SOURCE_LOCALE, []);
+
+/** Where views run: a space at a fixed moment. */
+const CONTEXT = {
+    subject: undefined,
+    scope: "space-1",
+    installation: undefined,
+    moment: { now: Date.UTC(2026, 10, 19, 12), timeZone: "Europe/Zurich" },
+};
+
+/** Tasks nested under each other, with a state, times and a length. */
 const task = defineObject({
     name: "task",
     plural: "tasks",
@@ -24,24 +34,11 @@ const task = defineObject({
         dueAt: field.time().optional(),
         dueOn: field.date().optional(),
         startsAt: field.time(),
-        minutes: field.integer(),
+        minutes: field.duration("millisecond"),
     },
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
     traits: [nested({ in: "self", optional: true, add: "write" })],
-    presentable: {
-        views: [
-            {
-                name: "schedule",
-                title: t`Schedule`,
-                layout: {
-                    kind: "timeline",
-                    start: "startsAt",
-                    end: { duration: "minutes" },
-                    unit: "millisecond",
-                },
-            },
-        ],
-    },
+    timed: { start: "startsAt", duration: "minutes" },
 });
 
 /** Log lines of a space, each with a level and a message. */
@@ -73,14 +70,20 @@ test("offer layouts", () => {
         { kind: "calendar", by: "dueAt" },
         { kind: "calendar", by: "dueOn" },
         { kind: "calendar", by: "startsAt" },
-        { kind: "timeline", start: "startsAt", end: { duration: "minutes" }, unit: "millisecond" },
+        { kind: "timeline" },
     ]);
 });
 
 test("offer a feed of events", () => {
-    expect({ layouts: line.layouts, views: line.views }).toEqual({
+    expect({ layouts: line.layouts, views: line.views, view: line.view }).toEqual({
         layouts: [{ kind: "table" }, { kind: "list" }, { kind: "board" }, { kind: "feed" }],
-        views: [{ name: "feed", title: t.context("option")`Feed`, layout: { kind: "feed" } }],
+        views: [
+            { name: "table", title: t.context("option")`Table`, layout: { kind: "table" } },
+            { name: "list", title: t.context("option")`List`, layout: { kind: "list" } },
+            { name: "board", title: t.context("option")`Board`, layout: { kind: "board" } },
+            { name: "feed", title: t.context("option")`Feed`, layout: { kind: "feed" } },
+        ],
+        view: { name: "feed", title: t.context("option")`Feed`, layout: { kind: "feed" } },
     });
 });
 
@@ -89,7 +92,7 @@ test("read view groups", () => {
     expect(() => task.groupValues(grouped("title"), "title")).toThrow(
         ObjectError.of(
             "DECLARATION_BROKEN",
-            "view 'board' groups by 'title', which is not an enum, state, integer with choices, subject or reference to ordered objects",
+            "view 'board' groups by 'title', which is not an enum, state, integer with choices, subject, reference to ordered objects, or a string off a board",
         ),
     );
 });
@@ -125,31 +128,14 @@ test("extend list queries", () => {
             installation: undefined,
             moment: { now: 0, timeZone: "UTC" },
         }),
-        calendar: ObjectLayout.query(
-            { kind: "calendar", by: "dueAt" },
-            query,
-            task.fields,
-            "UTC",
-            window,
-        ),
-        dates: ObjectLayout.query({ kind: "calendar", by: "dueOn" }, query, task.fields, "UTC", {
+        calendar: ObjectLayout.query({ kind: "calendar", by: "dueAt" }, query, task, "UTC", window),
+        dates: ObjectLayout.query({ kind: "calendar", by: "dueOn" }, query, task, "UTC", {
             start: Date.UTC(2026, 11, 1),
             end: Date.UTC(2027, 0, 1),
         }),
-        timeline: ObjectLayout.query(
-            {
-                kind: "timeline",
-                start: "startsAt",
-                end: { duration: "minutes" },
-                unit: "millisecond",
-            },
-            query,
-            task.fields,
-            "UTC",
-            window,
-        ),
-        table: ObjectLayout.query({ kind: "table" }, query, task.fields, "UTC"),
-        feed: ObjectLayout.query({ kind: "feed" }, query, line.fields, "UTC"),
+        timeline: ObjectLayout.query({ kind: "timeline" }, query, task, "UTC", window),
+        table: ObjectLayout.query({ kind: "table" }, query, task, "UTC"),
+        feed: ObjectLayout.query({ kind: "feed" }, query, line, "UTC"),
     }).toEqual({
         board: { where: { AND: [query.where, top] }, orderBy: { state: "asc" } },
         list: { where: { AND: [query.where, top] } },
@@ -168,7 +154,7 @@ test("extend list queries", () => {
     });
 });
 
-test("nest rows and read periods", () => {
+test("nest rows by key and by reference", () => {
     // nest a child under its root by key and one by reference, an orphan as a second root
     const rows = [
         { id: "b", parent: "a" },
@@ -178,38 +164,15 @@ test("nest rows and read periods", () => {
     ];
     const placed = ObjectTreeLayout.nest({ kind: "tree", id: "id", parent: "parent" }, rows);
 
-    // read periods by an end field, by a duration in microseconds, and none for an open row
-    const byEnd = {
-        kind: "timeline",
-        start: "start",
-        end: { field: "end" },
-        unit: "millisecond",
-    } as const;
-    const byDuration = {
-        kind: "timeline",
-        start: "start",
-        end: { duration: "length" },
-        unit: "microsecond",
-    } as const;
-    expect({
-        nested: placed.map((each) => [each.row["id"], each.isLast]),
-        byEnd: ObjectTimelineLayout.period(byEnd, { start: 10, end: 25 }),
-        byDuration: ObjectTimelineLayout.period(byDuration, { start: 10_000, length: 5000 }),
-        open: ObjectTimelineLayout.period(byEnd, { start: 10, end: null }),
-    }).toEqual({
-        nested: [
-            ["a", []],
-            ["b", [false]],
-            ["d", [true]],
-            ["c", []],
-        ],
-        byEnd: { start: 10, end: 25 },
-        byDuration: { start: 10, end: 15 },
-        open: undefined,
-    });
+    expect(placed.map((each) => [each.row["id"], each.isLast])).toEqual([
+        ["a", []],
+        ["b", [false]],
+        ["d", [true]],
+        ["c", []],
+    ]);
 });
 
-test("lay out boards calendars timelines", () => {
+test("lay out boards and calendars", () => {
     // group tasks by state, an unknown state under no value
     const tasks = [
         { title: "a", state: "done", dueAt: 0 },
@@ -225,27 +188,11 @@ test("lay out boards calendars timelines", () => {
     };
     const groups = task.groups(view, tasks, [task.groupValues(view, "state") ?? []]);
 
-    // place them on days, and on an axis from the first start to the last end
+    // place them on days
     const days = ObjectCalendarLayout.days({ kind: "calendar", by: "dueAt" }, tasks, "UTC");
-    const timeline = {
-        kind: "timeline",
-        start: "start",
-        end: { field: "end" },
-        unit: "millisecond",
-    } as const;
-    const axis = ObjectTimelineLayout.axis(timeline, [
-        { id: "x", start: 100, end: 150 },
-        { id: "y", start: 150, end: 300 },
-        { id: "z", start: 120, end: null },
-    ]);
     expect({
         groups: groups.map((group) => [group.value, group.rows.map((row) => row["title"])]),
         days: days.map((day) => [day.date, day.rows.map((row) => row["title"])]),
-        axis: {
-            window: axis?.window,
-            entries: axis?.entries.map((each) => [each.row["id"], each.start, each.end]),
-        },
-        open: ObjectTimelineLayout.axis(timeline, [{ id: "z", start: 120, end: null }]),
     }).toEqual({
         groups: [
             [null, ["c"]],
@@ -259,45 +206,6 @@ test("lay out boards calendars timelines", () => {
             ["1970-01-03", []],
             ["1970-01-04", ["c"]],
         ],
-        axis: {
-            window: { start: 100, end: 300 },
-            entries: [
-                ["x", 100, 150],
-                ["y", 150, 300],
-            ],
-        },
-        open: undefined,
-    });
-});
-
-test("mark failures and critical path", () => {
-    // a request whose read runs first and whose write, then its commit, sets the end
-    const timeline = {
-        kind: "timeline",
-        start: "start",
-        end: { field: "end" },
-        unit: "millisecond",
-        failed: { field: "status", value: "error" },
-    } as const;
-    const tree = { kind: "tree", id: "id", parent: "parent" } as const;
-    const rows = [
-        { id: "request", parent: null, start: 0, end: 100, status: "ok" },
-        { id: "read", parent: "request", start: 5, end: 30, status: "ok" },
-        { id: "cache", parent: "request", start: 10, end: 20, status: "error" },
-        { id: "write", parent: "request", start: 40, end: 95, status: "ok" },
-        { id: "commit", parent: "write", start: 80, end: 94, status: "ok" },
-        { id: "log", parent: "write", start: 45, end: 50, status: "ok" },
-    ];
-    const critical = ObjectTimelineLayout.critical(timeline, tree, rows);
-
-    expect({
-        failed: rows
-            .filter((row) => ObjectTimelineLayout.isFailed(timeline, row))
-            .map((row) => row.id),
-        critical: rows.filter((row) => critical.has(row)).map((row) => row.id),
-    }).toEqual({
-        failed: ["cache"],
-        critical: ["request", "read", "write", "commit", "log"],
     });
 });
 
@@ -305,3 +213,37 @@ test("mark failures and critical path", () => {
 function grouped(by: string): ObjectView {
     return { name: "board", title: t`Board`, layout: { kind: "board" }, groupBy: [by] };
 }
+
+test("group words by their initial", () => {
+    // group titles by their first letter, accents folded and signs apart, inside each state
+    const tasks = [
+        { id: "task-1", scope: "space-1", title: "apply", state: "todo" },
+        { id: "task-2", scope: "space-1", title: "Écrire", state: "todo" },
+        { id: "task-3", scope: "space-1", title: "email", state: "todo" },
+        { id: "task-4", scope: "space-1", title: "42 checks", state: "todo" },
+    ];
+    const view = {
+        name: "index",
+        title: t`Index`,
+        layout: { kind: "list" as const },
+        groupBy: ["state", "title"],
+    };
+    const [todo] = task.groups(view, tasks, [task.groupValues(view, "state") ?? []]);
+    const initials = (todo?.groups ?? []).map((group) => [
+        Choice.group(task, view, group, CONTEXT, SOURCE).title,
+        group.rows.map((row) => row.title),
+    ]);
+
+    // set the state of a new task in a group, but no title
+    const [first] = todo?.groups ?? [];
+    const defaults = first === undefined ? undefined : task.defaults(view, first, CONTEXT);
+
+    expect({ initials, defaults }).toEqual({
+        initials: [
+            ["A", ["apply"]],
+            ["E", ["Écrire", "email"]],
+            ["#", ["42 checks"]],
+        ],
+        defaults: { state: "todo" },
+    });
+});
