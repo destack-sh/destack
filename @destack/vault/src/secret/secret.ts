@@ -24,7 +24,7 @@ export const SecretGeneration = Object.assign(
     {
         /** Generate a value with an algorithm: a private JSON Web Key. */
         async generate(algorithm: SecretAlgorithm, crypto: Crypto): Promise<SecretValue> {
-            const keys = await crypto.generateKey(ES256, true, ["sign", "verify"]);
+            const keys = await crypto.generateKeyPair(ES256, true, ["sign", "verify"]);
             const jwk = await crypto.exportKey("jwk", keys.privateKey);
 
             return { encoding: "text", value: JSON.stringify({ ...jwk, alg: algorithm }) };
