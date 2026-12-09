@@ -35,7 +35,6 @@ import {
     IconPickerContent,
     IconPickerIcon,
     IconPickerSearch,
-    loadIcons,
 } from "../icon-picker/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
 import type { ElementProperties } from "../render/index.ts";
@@ -402,9 +401,6 @@ export function GlyphPickerTabs(): JSX.Element {
     // open on the emojis for an emoji, else on the icons
     const picker = useGlyphPicker();
     const locale = useLocale();
-
-    // preload the icon set for the icons tab
-    loadIcons().catch(() => undefined);
 
     return (
         <Tabs defaultValue={picker.isEmoji ? "emoji" : "icons"} activationMode="manual">
