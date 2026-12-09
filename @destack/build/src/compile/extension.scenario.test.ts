@@ -106,7 +106,7 @@ async function readEntry(
     files: FileSystem,
 ): Promise<Record<string, unknown>> {
     // write the build, then import the entry
-    const path = present(build.manifest.outputs["bun"]?.exports[name]?.path, `entry ${name}`);
+    const path = present((await build.output("bun")).exports[name]?.path, `entry ${name}`);
     const directory = join(await files.makeTemporaryDirectory("destack-entry-"), "build");
     await build.writeDirectory(directory, files);
 
@@ -459,10 +459,7 @@ test("refuse undeclared generated imports", async () => {
         kind: "compile",
     });
     await tree.link(join(destination, "node_modules"), files);
-    const barrel = present(
-        build.manifest.outputs["bun"]?.exports["barrel"]?.path,
-        "the barrel entry",
-    );
+    const barrel = present((await build.output("bun")).exports["barrel"]?.path, "the barrel entry");
     expect({ ...(await import(join(destination, barrel))) }).toEqual({ exported: "exported" });
 });
 
@@ -571,11 +568,11 @@ test("compile outputs separately", async () => {
     });
 
     // emit the bun-only thing in the bun output alone
-    const things = (output: string) =>
-        Object.keys(build.manifest.outputs[output]?.exports ?? {})
+    const things = async (output: string) =>
+        Object.keys((await build.output(output)).exports)
             .filter((name) => name.startsWith("./thing/"))
             .toSorted();
-    expect({ bun: things("bun"), workerd: things("workerd") }).toEqual({
+    expect({ bun: await things("bun"), workerd: await things("workerd") }).toEqual({
         bun: ["./thing/greeting", "./thing/secret"],
         workerd: ["./thing/greeting"],
     });

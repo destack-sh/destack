@@ -114,7 +114,7 @@ export const BuildObject = {
                         : await BuildImage.loads(
                               image,
                               runtime,
-                              (build) => store.get(build),
+                              (build) => store.contents(build),
                               "export",
                           );
                 for (const build of reached) {

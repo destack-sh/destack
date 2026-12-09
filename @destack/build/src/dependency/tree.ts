@@ -431,10 +431,7 @@ export class BuildTree {
         // place an npm package's output for the runtime
         if (entry.kind === "npm") {
             const runtime = scope.kind === "run" ? scope.runtime : HOST_RUNTIME;
-            const output = present(
-                reader.manifest.outputs[runtime],
-                `the ${runtime} output of ${name}`,
-            );
+            const output = await reader.output(runtime);
             for (const [peer, declared] of Object.entries(output.peers)) {
                 if (!declared.isOptional && visit.links[peer] === undefined) {
                     throw BuildError.of(
@@ -482,10 +479,10 @@ export class BuildTree {
                     files,
                 );
             }
-            const exports = BuildTree.#exportsOf(
-                Object.values(reader.manifest.outputs),
-                authored.exports,
+            const outputs = await Promise.all(
+                Object.keys(reader.manifest.outputs).map((each) => reader.output(each)),
             );
+            const exports = BuildTree.#exportsOf(outputs, authored.exports);
             // write the release's version and package, which the build's content leaves out
             const released = BuildManifest.package(reader.manifest);
             await files.writeTextFile(

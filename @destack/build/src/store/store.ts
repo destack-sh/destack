@@ -339,8 +339,8 @@ export class BuildStore<
         // require the manifest of each build it lists
         const image = root.kind === "image" ? await this.image(root.digest) : undefined;
         const builds = image === undefined ? [root.digest] : BuildImage.builds(image);
-        const manifests = await Promise.all(builds.map((build) => this.find(build)));
-        if (manifests.some((manifest) => manifest === undefined)) {
+        const readers = await Promise.all(builds.map((build) => this.find(build)));
+        if (readers.some((reader) => reader === undefined)) {
             return false;
         }
 
@@ -364,7 +364,7 @@ export class BuildStore<
         );
         const held = await Promise.all(
             builds.flatMap((build, index) =>
-                Object.entries(manifests[index]?.outputs ?? {})
+                Object.entries(readers[index]?.manifest.outputs ?? {})
                     .filter(([, output]) => loaded.get(output.runtime)?.has(build) === true)
                     .map(([name]) => this.containsOutput(build, name)),
             ),
@@ -1350,9 +1350,9 @@ export class BuildStore<
         return await this.contents((await this.image(image)).root);
     }
 
-    /** Read a stored build's manifest, absent for a build the store does not record. */
-    async find(digest: Digest): Promise<BuildManifest | undefined> {
-        return (await this.#find(digest))?.manifest;
+    /** Open a stored build, absent for a build the store does not record. */
+    find(digest: Digest): Promise<BuildReader | undefined> {
+        return this.#find(digest);
     }
 
     /** Open a stored build for selective reads, with a reader its caller keeps while it reads. */

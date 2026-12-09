@@ -16,6 +16,7 @@ import {
     BuildReader,
     MANIFEST_PATH,
     BuildManifest,
+    type PackageOutput,
 } from "@destack/package/manifest";
 import type { PackageFile } from "@destack/package/file";
 import { digestFile } from "./directory.ts";
@@ -103,9 +104,10 @@ export class BuildCopy implements AsyncDisposable {
         // reject ambiguous paths and outputs before opening source and executable files
         const paths = requireDistinctPaths(list);
         requireSeparateOutputs(manifest, paths);
-        const references = Object.values(manifest.outputs).flatMap((output) =>
-            exportedPaths(manifest, output),
+        const outputs = await Promise.all(
+            Object.keys(manifest.outputs).map((name) => reader.output(name)),
         );
+        const references = outputs.flatMap((output) => exportedPaths(manifest, output));
         for (const source of await reader.sourceMaps()) {
             references.push(source.generated, source.map);
         }
@@ -193,10 +195,7 @@ function requireSeparateOutputs(manifest: BuildManifest, paths: ReadonlySet<stri
 }
 
 /** List an output's exported files, refusing one outside its directory. */
-function exportedPaths(
-    manifest: BuildManifest,
-    output: BuildManifest["outputs"][string],
-): string[] {
+function exportedPaths(manifest: BuildManifest, output: PackageOutput): string[] {
     // refuse exports outside the output's directory
     const exported = Object.values(output.exports).map((entry) => entry.path);
     for (const path of exported) {

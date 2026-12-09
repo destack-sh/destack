@@ -4,7 +4,7 @@ import { testHost } from "@destack/test/host";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BuildCopy, Compiler, type PackageBuildOptions } from "../index.ts";
-import { BuildManifest } from "@destack/package/manifest";
+import { BuildManifest, type BuildReader } from "@destack/package/manifest";
 import { request } from "../../tests/fixture/library/request.ts";
 import {
     expectFiles,
@@ -58,10 +58,7 @@ test("rebuild edited source", async () => {
         const { build: edited } = await builder.build(library);
         const editDirectory = join(directory, "edited");
         await edited.writeDirectory(editDirectory, files);
-        const editedModule = await importNotes(
-            editDirectory,
-            rootExport(edited.manifest, "library"),
-        );
+        const editedModule = await importNotes(editDirectory, await rootExport(edited, "library"));
         expect(editedModule.createNote("Edited")).toEqual({ title: "Edited", complete: true });
         await files.writeTextFile(notePath, note);
         const { build: restoredSource } = await builder.build(library);
@@ -88,10 +85,9 @@ test("rebuild edited source", async () => {
             await BuildStore.digest(build.manifest, environment.crypto),
             join(directory, "copied"),
         );
+        const entry = await rootExport(build, "library");
         const changed = present(
-            (await copied.reader.references()).find(
-                (file) => file.path !== rootExport(build.manifest, "library"),
-            ),
+            (await copied.reader.references()).find((file) => file.path !== entry),
             "a distributed file besides the library",
         );
         const original = await files.readFile(join(copied.directory, changed.path));
@@ -107,8 +103,8 @@ test("rebuild edited source", async () => {
 
         // leave no published manifest when an output cannot be written
         const failed = join(directory, "failed");
-        await files.remove(join(copied.directory, rootExport(build.manifest, "library")));
-        const removed = join(copied.directory, rootExport(build.manifest, "library"));
+        await files.remove(join(copied.directory, await rootExport(build, "library")));
+        const removed = join(copied.directory, await rootExport(build, "library"));
         expect(await refusal(copied.reader.writeDirectory(failed, files))).toEqual([
             "NOT_FOUND",
             "FILE_NOT_FOUND",
@@ -120,7 +116,7 @@ test("rebuild edited source", async () => {
             `cannot read ${join(failed, "manifest.json")}: ENOENT`,
         ]);
 
-        const module = await importNotes(destination, rootExport(restored.manifest, "library"));
+        const module = await importNotes(destination, await rootExport(restored.reader, "library"));
         expect(module.createNote("A note")).toEqual({ title: "A note", complete: false });
 
         // preserve the retained distribution on disposal
@@ -262,10 +258,7 @@ test("rebuild warm in development", async () => {
         const { build: edited } = await builder.build(developing);
         const editDirectory = join(directory, "edited");
         await edited.writeDirectory(editDirectory, files);
-        const editedModule = await importNotes(
-            editDirectory,
-            rootExport(edited.manifest, "library"),
-        );
+        const editedModule = await importNotes(editDirectory, await rootExport(edited, "library"));
 
         // restore the module and build at once, back to the first build's output
         await files.writeTextFile(notePath, note);
@@ -320,7 +313,7 @@ test("rebuild warm after a failed build", async () => {
         const { build: moved } = await builder.build(developing);
         const movedDirectory = join(directory, "moved");
         await moved.writeDirectory(movedDirectory, files);
-        const module = await importBuilt(movedDirectory, rootExport(moved.manifest, "library"));
+        const module = await importBuilt(movedDirectory, await rootExport(moved, "library"));
         expect([failure, "title" in module ? module.title : undefined]).toEqual([
             [
                 "BAD_REQUEST",
@@ -385,7 +378,7 @@ test("rebuild warm after a missing export", async () => {
         const { build: fixed } = await builder.build(developing);
         const fixedDirectory = join(directory, "fixed");
         await fixed.writeDirectory(fixedDirectory, files);
-        const module = await importBuilt(fixedDirectory, rootExport(fixed.manifest, "library"));
+        const module = await importBuilt(fixedDirectory, await rootExport(fixed, "library"));
         expect([failure[1], "heading" in module ? module.heading : undefined]).toEqual([
             "BUNDLE_INVALID",
             "Heading",
@@ -831,7 +824,7 @@ test("compile with an extension", async () => {
         await built.writeDirectory(join(directory, "build"), files);
         const module = await importBuilt(
             join(directory, "build"),
-            rootExport(built.manifest, "library"),
+            await rootExport(built, "library"),
         );
         expect({ ...module }).toEqual({ greeting: "hello" });
     } finally {
@@ -920,7 +913,7 @@ test("bundle query imports", async () => {
         await built.writeDirectory(join(directory, "build"), files);
         const module = await importBuilt(
             join(directory, "build"),
-            rootExport(built.manifest, "library"),
+            await rootExport(built, "library"),
         );
         expect({ ...module }).toEqual({ shout: "HELLO" });
     } finally {
@@ -1125,8 +1118,8 @@ function unhashed(text: string): string {
 }
 
 /** Read the file an output exports at its root, failing when the manifest lacks it. */
-function rootExport(manifest: BuildManifest, output: string): string {
-    const path = manifest.outputs[output]?.exports["."]?.path;
+async function rootExport(build: BuildReader, output: string): Promise<string> {
+    const path = (await build.output(output)).exports["."]?.path;
     if (path === undefined) {
         throw new Error(`the manifest has no root export of '${output}'`);
     }

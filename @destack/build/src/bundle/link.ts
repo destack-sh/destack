@@ -202,11 +202,13 @@ class Link {
         store: BuildStore,
     ): Promise<Link> {
         // read the roots, and take the images whose roots export modules or pages
-        const read = (digest: Digest) => store.get(digest);
+        const read = (digest: Digest) => store.contents(digest);
         const values = await Promise.all(images.map((image) => store.image(image)));
-        const roots = await Promise.all(values.map((value) => read(value.root)));
+        const readers = await Promise.all(values.map((value) => read(value.root)));
+        const roots = readers.map((reader) => reader.manifest);
+        const outputs = await Promise.all(readers.map((reader) => reader.outputs(runtime)));
         const members = values.filter((_, index) =>
-            BuildManifest.outputs(found(roots, index), runtime).some(
+            found(outputs, index).some(
                 (output) =>
                     Object.keys(output.exports).length > 0 ||
                     PackageOutput.pages(output).length > 0,
@@ -237,9 +239,9 @@ class Link {
         return new Link(runtime, store, images, below, roots, members, map, ids);
     }
 
-    /** Read a build's manifest. */
-    read(build: Digest): Promise<BuildManifest> {
-        return this.store.get(build);
+    /** Open a build. */
+    read(build: Digest): Promise<BuildReader> {
+        return this.store.contents(build);
     }
 
     /** Read a build's id. */
@@ -353,7 +355,7 @@ class Link {
         );
         const workloads = new Set<string>();
         for (const value of members) {
-            const root = await read(value.root);
+            const { manifest: root } = await read(value.root);
             const { name } = BuildManifest.package(root);
             for (const output of BuildManifest.outputs(root, runtime)) {
                 // collect the workloads' exports
@@ -445,14 +447,14 @@ class Link {
             }
             const located = present(resolution.locate(importer), `module '${importer}'`);
 
-            return BuildManifest.isPackage(await this.read(located.build));
+            return BuildManifest.isPackage((await this.read(located.build)).manifest);
         };
 
         // key npm specifiers by version
         const keyOf = async (specifier: string, resolved: string) => {
             // read the specifier's build
             const { build } = present(resolution.locate(resolved), `module '${resolved}'`);
-            const manifest = await this.read(build);
+            const { manifest } = await this.read(build);
 
             // keep a package specifier
             if (BuildManifest.isPackage(manifest)) {
@@ -651,7 +653,7 @@ class Link {
 
         // take the entry's stylesheets
         const { build, path } = present(resolution.locate(url), `module '${url}'`);
-        const outputs = BuildManifest.outputs(await this.read(build), "browser");
+        const outputs = await (await this.read(build)).outputs("browser");
         const own = path.endsWith(STYLESHEET_SUFFIX)
             ? [path]
             : outputs.flatMap((output) => [

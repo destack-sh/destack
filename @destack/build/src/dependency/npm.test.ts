@@ -48,7 +48,7 @@ async function place(
     }
 
     // write a converted package's package.json, keeping a published one
-    const output = present(reader.manifest.outputs[runtime], `the ${runtime} output of ${name}`);
+    const output = await reader.output(runtime);
     const exports = Object.fromEntries(
         Object.entries(output.exports).map(([subpath, module]) => [
             subpath,
@@ -124,7 +124,7 @@ test("build npm packages per runtime", async () => {
         package: reader.manifest.package,
         outputs: Object.keys(reader.manifest.outputs),
         requires: reader.manifest.requires,
-        imports: reader.manifest.outputs["browser"]?.exports["."]?.imports,
+        imports: (await reader.output("browser")).exports["."]?.imports,
         sideEffects: [
             reader.manifest.sideEffects,
             (await store.contents(word.manifest)).manifest.sideEffects,

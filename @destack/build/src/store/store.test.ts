@@ -547,7 +547,7 @@ test("open and refuse collected builds", async () => {
     const { store } = opened;
     const digest = await store.put(await written(SOURCES, environment.crypto));
     const [first, second] = [await store.contents(digest), await store.contents(digest)];
-    const manifest = await store.find(digest);
+    const manifest = (await store.find(digest))?.manifest;
 
     // collect it once its lease ends, then open it again
     await simulation.jump(simulation.clock.now() + LEASE_MILLISECONDS);
@@ -1199,7 +1199,7 @@ test("refuse manifests outside the schema", async () => {
     expect([shaped.written, garbled.written]).toEqual([
         invalidManifest(
             shaped.digest,
-            "'format: format 'destack.package.manifest/8' is not supported: this reads 'destack.package.manifest/11' to 'destack.package.manifest/11''",
+            "'format: format 'destack.package.manifest/8' is not supported: this reads 'destack.package.manifest/12' to 'destack.package.manifest/12''",
         ),
         invalidManifest(garbled.digest, "not JSON"),
     ]);

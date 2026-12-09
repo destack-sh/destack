@@ -64,7 +64,7 @@ test.concurrent("relocate and call a library build", async () => {
     ]);
 
     // call the library's exports from the relocated build
-    const module = await importBuilt(destination, exported(build.manifest.outputs["library"], "."));
+    const module = await importBuilt(destination, exported(await build.output("library"), "."));
     if (!isNoteModule(module)) {
         throw new TypeError("the library exports no createNote function");
     }
@@ -217,8 +217,8 @@ test("pin the compiler version", async () => {
 
     // pair the version with its image: changed output takes a new COMPILER_CACHE_KEY and this digest
     expect({ version: COMPILER_CACHE_KEY, image }).toEqual({
-        version: 29,
-        image: "6b5d7364d4c7d9e886e549ad47f9b191a3911f21cb76d007d18a615fc865a9ca",
+        version: 30,
+        image: "d30b1cd6bc77b21307682a4844dc14e1afc5a09ea3031c2e80045569d07dda97",
     });
 });
 
@@ -277,7 +277,7 @@ test("build members once", async () => {
             { workspace },
         );
         await tree.link(join(destination, "node_modules"), files);
-        const module = await importBuilt(destination, exported(built.manifest.outputs["bun"], "."));
+        const module = await importBuilt(destination, exported(await built.output("bun"), "."));
         const greetWorld = property(module, "greetWorld");
         greetings.push(isGreeter(greetWorld) ? greetWorld() : greetWorld);
     }
@@ -292,7 +292,7 @@ test("build members once", async () => {
         roots: [restored.image.root, edited.image.root],
         libraries,
         greetings,
-        imports: first.built.manifest.outputs["bun"]?.exports["."]?.imports,
+        imports: (await first.built.output("bun")).exports["."]?.imports,
         requires: first.built.manifest.requires,
     }).toEqual({
         members: [LIBRARY, APPLICATION],
