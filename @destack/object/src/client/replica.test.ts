@@ -2362,6 +2362,9 @@ test("fail queries the source refuses", async () => {
             : Promise.resolve(outcome.value),
     );
 
+    // settle the client's loop, which captures each refused follow after the queries reject
+    await client.$store.idle();
+
     // expect each query to fail with the refusal, which every refused follow captured
     const captured = worldTelemetry(environment)
         .take()
@@ -2421,7 +2424,9 @@ test("back off after dropped connections", async () => {
         push: async (home, push, signal) => {
             attempts.push(clock.now());
             if (attempts.length <= 2) {
-                throw SyncError.of("CONNECTION_UNAVAILABLE", "connection is unavailable: dropped");
+                throw SyncError.of("CONNECTION_UNAVAILABLE", "connection is unavailable: dropped", {
+                    data: {},
+                });
             }
 
             return await alice.push(home, push, signal);
