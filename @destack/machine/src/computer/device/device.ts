@@ -229,7 +229,7 @@ export class ComputerDevice<
         // migrate the local objects' tables beside the device store's own
         const { database } = await ComputerDevice.#file(options.home, options.environment);
         try {
-            await DeviceReplica.migrate(database, objects, { local: ComputerDevice.#stored() });
+            await DeviceReplica.migrate(database, objects, ComputerDevice.#stored());
         } finally {
             await database.close();
         }

@@ -2242,6 +2242,7 @@ export class Space {
                 telemetry,
                 locale,
                 timeZone,
+                build: image,
             },
             distribution: this.machine.distribution,
             layer: this.machine.builds.layer,
