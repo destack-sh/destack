@@ -10,7 +10,7 @@ import {
     Workspace,
     type WorkspacePackage,
     type WorkspaceMemberOptions,
-    Bundle,
+    BuildBundle,
     Linker,
 } from "@destack/build";
 import type { Clock, Environment, Network } from "@destack/environment";
@@ -111,7 +111,7 @@ export class PlatformBuild implements AsyncDisposable {
     /** The version every release takes. */
     readonly version: string;
     /** The platform and app bundles of each runtime. */
-    readonly bundles: readonly Bundle[];
+    readonly bundles: readonly BuildBundle[];
 
     /** Keep the releases, images and bundles. */
     private constructor(
@@ -119,7 +119,7 @@ export class PlatformBuild implements AsyncDisposable {
         releases: ReadonlyMap<string, BuildReader>,
         images: ReadonlyMap<string, Digest>,
         version: string,
-        bundles: readonly Bundle[],
+        bundles: readonly BuildBundle[],
     ) {
         // keep the build's parts
         this.store = store;
@@ -644,7 +644,7 @@ export class PlatformBuild implements AsyncDisposable {
 
         // write the platform's computer layer over the last one, then remove what it no longer lists
         const runnable = [...this.releases]
-            .filter(([, reader]) => Bundle.isPlatform(reader.manifest))
+            .filter(([, reader]) => BuildBundle.isPlatform(reader.manifest))
             .map(([name]) => found(this.images, name));
         await this.store.writeLayer(runnable, this.#bundled(runnable), shipped, "computer");
         await this.store.pruneLayer(shipped);
