@@ -22,7 +22,9 @@ import financePackage from "@destack/finance/package";
 import vaultPackage from "@destack/vault/package";
 import settingPackage from "@destack/setting/package";
 import installationPackage from "@destack/installation/package";
-import { installation, type route } from "@destack/installation/object";
+import { bucket, database, installation, type route } from "@destack/installation/object";
+import { InstallationFollow } from "@destack/installation/client";
+import { approval } from "@destack/object";
 import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
 import { vault } from "@destack/vault/object";
 import sitePackage from "@platform/site/package";
@@ -392,20 +394,22 @@ export class Deployment {
                 source: { kind: "distribution" },
             }));
 
-        // follow the forge until it serves its current revision, or the wait runs out
-        const followed = await device.open(session, { space: home }, { installation }, opened);
-        const watched = Subscription.latest(
-            { installed: followed.installation.findFirst({ where: { id } }) },
-            AbortSignal.timeout(INSTALL_MILLISECONDS),
+        // follow the forge until it serves its current revision, refusing its failure, or the wait runs out
+        const resources = { database, bucket };
+        const followed = await device.open(
+            session,
+            { space: home },
+            { installation, approval, ...resources },
+            opened,
         );
-        for await (const { installed } of watched) {
-            if (installed !== undefined && installation.progress(installed) === "current") {
-                return;
-            }
-        }
-        throw new Error(
-            `the forge of '@${handle}' did not serve within ${INSTALL_MILLISECONDS} ms`,
+        const follow = new InstallationFollow(
+            id,
+            home,
+            followed,
+            installations,
+            Object.values(resources),
         );
+        await follow.served(AbortSignal.timeout(INSTALL_MILLISECONDS));
     }
 
     /** Find or create the Stripe connection and its webhook secret, for the operator to rotate. */
