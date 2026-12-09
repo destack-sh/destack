@@ -36,9 +36,22 @@ export const SourceVersion = {
 
     /** Derive a repository's source version from its last release tag, refusing one without any. */
     async derive(directory: string, environment: Environment<"process">): Promise<Version> {
-        // take the last release tag reachable from HEAD
-        const describe = ["describe", "--tags", "--abbrev=0", "--match", RELEASE_TAG];
-        const tag = await git(directory, describe, environment);
+        // list the release tags reachable from HEAD, the newest first
+        const listed = ["tag", "--merged", "HEAD", "--list", RELEASE_TAG, "--sort=-v:refname"];
+        const ran = await environment.process.run(["git", "-C", directory, ...listed]);
+        if (ran.code !== 0) {
+            const message = new TextDecoder().decode(ran.stderr).trim();
+            throw PackageError.of(
+                "VERSION_REQUIRED",
+                `source version of '${directory}' is required: git exited with status ${ran.code}: ${message}`,
+            );
+        }
+
+        // take the newest, refusing a repository without any
+        const tag = new TextDecoder()
+            .decode(ran.stdout)
+            .split("\n")
+            .find((line) => line !== "");
         if (tag === undefined) {
             throw PackageError.of(
                 "VERSION_REQUIRED",
@@ -49,14 +62,3 @@ export const SourceVersion = {
         return Version.parse(Version.source(tag.slice("v".length)));
     },
 };
-
-/** Run Git in a directory, answering its output, absent when it fails. */
-async function git(
-    directory: string,
-    arguments_: readonly string[],
-    environment: Environment<"process">,
-): Promise<string | undefined> {
-    const ran = await environment.process.run(["git", "-C", directory, ...arguments_]);
-
-    return ran.code === 0 ? new TextDecoder().decode(ran.stdout).trim() : undefined;
-}

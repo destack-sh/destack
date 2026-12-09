@@ -21,13 +21,16 @@ test("read source's version", async () => {
         await git(repository, "commit", "--quiet", "--allow-empty", "--message=First");
     }
     await git(tagged, "tag", "v2026.11.16");
+    const bare = join(directory, "bare");
+    await host.files.mkdir(bare);
 
-    // read each, the parent's version over any other
+    // read each, the parent's version over any other, refusing a directory git cannot read
     expect([
         await SourceVersion.of("2026.12.0", tagged, host),
         await SourceVersion.of(undefined, installed, host),
         await SourceVersion.of(undefined, tagged, host),
         await refusal(SourceVersion.of(undefined, untagged, host)),
+        await refusal(SourceVersion.of(undefined, bare, host)),
     ]).toEqual([
         "2026.12.0",
         "2026.11.3",
@@ -36,6 +39,11 @@ test("read source's version", async () => {
             "BAD_REQUEST",
             "VERSION_REQUIRED",
             `source version of '${untagged}' is required: missing release tag, so fetch the tags or set DESTACK_VERSION`,
+        ],
+        [
+            "BAD_REQUEST",
+            "VERSION_REQUIRED",
+            `source version of '${bare}' is required: git exited with status 128: fatal: not a git repository (or any of the parent directories): .git`,
         ],
     ]);
 });
