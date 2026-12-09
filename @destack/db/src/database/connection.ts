@@ -419,22 +419,22 @@ export class DatabaseConnection<
         readonly outcome: MigrationOutcome;
         readonly stamp: Stamp["kind"];
     }> {
-        // declare the tables, its replicated tables as replicas
-        const { manager = DATABASE_MANAGER, states = [], purged = [], ...declaring } = options;
+        // take the replicated tables: the given ones, else the database's
+        const {
+            manager = DATABASE_MANAGER,
+            states = [],
+            local = [],
+            purged = [],
+            version,
+            ...declaring
+        } = options;
         const { scope } = this.state;
-        const declared = await scope.span("destack.database.declare", {}, async () =>
-            declareState(tables, this.dialect, {
-                replicated: this.state.declaredReplicas,
-                ...declaring,
-            }),
+        const replicated = declaring.replicated ?? this.state.declaredReplicas;
+        const replicas = new Set(
+            tables.map((table) => table[TABLE].sqlName).filter((name) => replicated.has(name)),
         );
 
         // list the replicated tables another manager applied, which the plan leaves to it
-        const replicas = new Set(
-            declared
-                .filter((entry) => entry.isReplicated === true)
-                .map((entry) => entry.table.name),
-        );
         const existing = await this.#list();
         const managers = replicas.size === 0 ? new Map<string, string>() : await readManagers(this);
         const left = [...managers]
@@ -442,13 +442,25 @@ export class DatabaseConnection<
             .map(([name]) => name)
             .toSorted();
 
-        // stamp the format and the declaration in key order
+        // describe the tables up front only when no version stamps them
+        const describe = () => this.#describe(tables, { ...declaring, states, local, replicated });
+        const declared = version === undefined ? await describe() : undefined;
+
+        // stamp the format and the declaration's version, else its description, in key order
         const stamp = await scope.span("destack.database.stamp", {}, () =>
             Digest.of(
                 JSON.stringify({
                     format: DATABASE_FORMAT.tag,
-                    declared,
-                    states,
+                    ...(version === undefined
+                        ? { declared }
+                        : {
+                              version,
+                              tables: tables.map((table) => table[TABLE].sqlName),
+                              local: local.map((table) => table[TABLE].sqlName),
+                              replicated: [...replicas].toSorted(),
+                              isReplica: declaring.isReplica === true,
+                              states,
+                          }),
                     ...(left.length === 0 ? {} : { left }),
                     ...(purged.length === 0 ? {} : { purged }),
                 }),
@@ -481,7 +493,7 @@ export class DatabaseConnection<
         }
 
         // plan the declared and given tables, then apply the plan and stamp the declaration
-        const merged = mergeStates([...states, declared]);
+        const merged = mergeStates(declared ?? (await describe()));
         const plan = await scope.span("destack.database.plan", {}, () =>
             this.plan({ ...merged, purged }, manager),
         );
@@ -495,6 +507,24 @@ export class DatabaseConnection<
         this.state.declare(tables);
 
         return { plan, outcome: "applied", stamp: stamped.kind };
+    }
+
+    /** Describe a migration's stored states, its local tables and its tables, in this order. */
+    async #describe(
+        tables: readonly Table[],
+        options: DeclareOptions & {
+            readonly states: readonly (readonly TableState[])[];
+            readonly local: readonly Table[];
+        },
+    ): Promise<(readonly TableState[])[]> {
+        // describe the local tables as plain tables
+        const { states, local, ...declaring } = options;
+
+        return await this.state.scope.span("destack.database.declare", {}, () => [
+            ...states,
+            ...(local.length === 0 ? [] : [declareState(local, this.dialect)]),
+            declareState(tables, this.dialect, declaring),
+        ]);
     }
 
     /** List the database's tables, bringing a database from before managers up to date first. */
@@ -797,6 +827,10 @@ export type Locality = "embedded" | "networked";
 export interface MigrateOptions extends DeclareOptions {
     /** The states stored beside the tables, such as a resource's desired ones. */
     readonly states?: readonly (readonly TableState[])[];
+    /** The plain tables beside a replica's tables, which keep their keys. */
+    readonly local?: readonly Table[];
+    /** The version of the code declaring the tables, which stamps them without describing them. */
+    readonly version?: string;
     /** The manager of the tables, the database's own by default. */
     readonly manager?: string;
     /** The packages whose kept tables the migration drops, by id, as a data deletion asks. */

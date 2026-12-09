@@ -204,6 +204,32 @@ test("skip already applied declarations", async () => {
     }).toEqual({ applied: true, again: [], statements: 2 });
 });
 
+test("skip a versioned declaration without describing it", async () => {
+    // migrate counters at one version, then at the same version, then at another
+    const simulation = testSimulation();
+    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const migrate = async (version: string) => {
+        const before = await Recording.read(simulation.telemetry);
+        const plan = await database.migrate([counter], { version });
+        const recorded = (await Recording.read(simulation.telemetry)).since(before);
+
+        return {
+            applied: plan.steps.length > 0,
+            described: recorded.spans.filter((span) => span.name === "destack.database.declare")
+                .length,
+        };
+    };
+
+    // describe the first and the changed version, and skip the same one unread
+    expect([await migrate("1"), await migrate("1"), await migrate("2")]).toEqual([
+        { applied: true, described: 1 },
+        { applied: false, described: 0 },
+        { applied: false, described: 1 },
+    ]);
+});
+
 test("read each table's manager", async () => {
     // migrate counters under one manager and tallies under another
     const simulation = testSimulation();
