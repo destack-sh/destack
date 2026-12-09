@@ -30,7 +30,7 @@ export const release = defineObject(
             version: field.string(),
             /** The published image's digest: the package's build and every build it runs with. */
             image: field.blob(),
-            /** The role its root build declares: an app, a library or a builtin. */
+            /** The role its root build declares: a builtin, a library, an app or a host. */
             role: field.enum(PACKAGE_ROLES),
             /** What an npm client lists of the release: install fields and tarball hash. */
             npm: field.json(NpmRelease),

@@ -39,7 +39,7 @@ export const Candidate = schema.object({
     commit: schema.string(),
     /** The version its root build declares. */
     version: schema.string(),
-    /** The role its root build declares: an app, a library or a builtin. */
+    /** The role its root build declares: a builtin, a library, an app or a host. */
     role: PackageRole,
     /** Its root build's declarations, with their terms. */
     declarations: schema.array(graph.Declaration).readonly(),
