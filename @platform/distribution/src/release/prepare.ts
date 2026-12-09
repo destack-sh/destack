@@ -73,11 +73,9 @@ export async function printReleaseVersion(environment: Environment<HostCapabilit
 
 /** Select the release after the feed's published one in its month, else this month's first. */
 function selectRelease(published: string | undefined, environment: Environment): Release {
-    // take the release after the published one in this month, else this month's first
-    const first = Version.first(environment.clock.now());
-    const isThisMonth = published !== undefined && Version.compare(published, first) >= 0;
+    const version = Version.after(published, environment.clock.now());
 
-    return new Release(isThisMonth ? Version.next(published) : first, "aarch64-apple-darwin");
+    return new Release(version, "aarch64-apple-darwin");
 }
 
 /** Describe each installer's build: its format, name, runner, signer and the artifacts it reads. */
