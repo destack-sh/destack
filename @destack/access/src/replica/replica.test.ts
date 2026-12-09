@@ -169,6 +169,19 @@ test("relay account access to apps", async () => {
         "access replica of 'personal' is unavailable: no page within 30000 ms",
     ]);
 
+    // stop a wait for the stale replica at once, before any time passes
+    const stopping = new AbortController();
+    const stopped = notes
+        .resolve(app.database.snapshot(), "personal", carol, { signal: stopping.signal })
+        .then(
+            () => "resolved",
+            (error: unknown) => error,
+        );
+    const reason = new Error("stopped");
+    const before = app.simulation.clock.now();
+    stopping.abort(reason);
+    expect([await stopped, app.simulation.clock.now() - before]).toEqual([reason, 0]);
+
     // decide the server's own calls at once on the stale chain, which still binds carol
     const served = new Authorizer(policies, mappings, { partition: "app", server: carol.subject });
     const access = await served.resolve(app.database.snapshot(), "personal", carol);

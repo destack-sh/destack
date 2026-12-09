@@ -59,6 +59,16 @@ interface KeptAccess {
     readonly until: number | undefined;
 }
 
+/** How an access resolves beyond its scope and caller. */
+export interface ResolveOptions {
+    /** The scope's chain, when the caller read it in the same snapshot already. */
+    readonly links?: readonly ScopeLink[];
+    /** The approvals the decision assumes, none by default. */
+    readonly assumed?: number;
+    /** The signal stopping the wait for live access replicas. */
+    readonly signal?: AbortSignal;
+}
+
 /** Decide policies over their objects' tables, in SQL or in memory from grants. */
 export class Authorizer {
     /** The policies, their mappings and the state compiled from them, read-only once built. */
@@ -95,11 +105,12 @@ export class Authorizer {
         this.server = options.server;
     }
 
-    /** Refuse a chain whose access replica is stale for a lag, except to the database's server. */
+    /** Refuse a chain whose access replica stays stale for a lag, except to its server. */
     async requireLive(
         database: DatabaseConnection,
         chain: readonly string[],
         subject: Subject,
+        signal?: AbortSignal,
     ): Promise<void> {
         // pass the server and a live chain at once
         const { lag } = this.schema;
@@ -108,14 +119,15 @@ export class Authorizer {
             return;
         }
 
-        // wait a lag for a stale replica's next page, then refuse it
-        const deadline = database.state.clock.timeout(lag);
-        const stale = await new ReplicaSet(database).waitLive(
-            CHAIN_PUBLICATION,
-            chain,
-            lag,
-            deadline,
+        // wait a lag for a stale replica's next page, until stopped, then refuse it
+        const timeout = database.state.clock.timeout(lag);
+        const deadline = signal === undefined ? timeout : AbortSignal.any([timeout, signal]);
+        const stale = await this.scope(database).span(
+            "destack.access.replica.wait",
+            { "destack.access.scopes": [...chain] },
+            () => new ReplicaSet(database).waitLive(CHAIN_PUBLICATION, chain, lag, deadline),
         );
+        signal?.throwIfAborted();
         if (stale !== undefined) {
             throw AccessError.of(
                 "REPLICA_UNAVAILABLE",
@@ -284,7 +296,9 @@ export class Authorizer {
         now: number,
         known?: readonly ScopeLink[],
     ): Promise<Access> {
-        return this.resolve(snapshot, scope, AccessContext.of(Caller.of(subject), now), known);
+        const context = AccessContext.of(Caller.of(subject), now);
+
+        return this.resolve(snapshot, scope, context, known === undefined ? {} : { links: known });
     }
 
     /** Decide whether a subject has a permission on one object now. */
@@ -307,22 +321,22 @@ export class Authorizer {
         snapshot: Snapshot,
         scope: string,
         context: AccessContext,
-        links?: readonly ScopeLink[],
-        assumed?: number,
+        options: ResolveOptions = {},
     ): Promise<Access> {
         // start the commit watch, which kept accesses need
+        const { links, assumed = 0, signal } = options;
         const { database } = snapshot;
         const { commits } = database.state;
         commits.listen();
 
         // resolve at a position, or while the watch misses commits, every time
         if (snapshot.position !== undefined || !commits.isComplete) {
-            return Access.resolve(snapshot, scope, context, this, links, assumed);
+            return Access.resolve(snapshot, scope, context, this, options);
         }
 
         // bind a kept access no commit or write changed since, before its expiry, adding its reads
         const kept = this.#kept(database.state);
-        const key = this.#keyOf(scope, context, links, assumed ?? 0);
+        const key = this.#keyOf(scope, context, links, assumed);
         const known = kept.get(key);
         const isCurrent =
             known !== undefined &&
@@ -335,7 +349,7 @@ export class Authorizer {
         if (known !== undefined && isCurrent) {
             // require the chain's access replicas live on the clock, then add the reads
             const chain = known.access.scopes.map((link) => link.id);
-            await this.requireLive(database, chain, context.subject);
+            await this.requireLive(database, chain, context.subject, signal);
             snapshot.reads?.add(known.reads);
 
             return known.access.at(context);
@@ -350,8 +364,7 @@ export class Authorizer {
             scope,
             context,
             this,
-            links,
-            assumed,
+            options,
         );
         snapshot.reads?.add(reads);
 
@@ -689,7 +702,7 @@ export class Authorizer {
         // decide again at each count the scope's roles give the permission at, fewest first
         for (const approvals of access.waiting(permission)) {
             const { scope, context } = access;
-            const approved = await this.resolve(snapshot, scope, context, undefined, approvals);
+            const approved = await this.resolve(snapshot, scope, context, { assumed: approvals });
             if (await allows(approved)) {
                 return approvals;
             }

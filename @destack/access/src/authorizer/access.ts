@@ -23,7 +23,7 @@ import { CHAIN_PUBLICATION } from "../replica/replica.ts";
 import { Authority } from "./authority.ts";
 import { TupleCondition, type ConditionContext } from "./condition.ts";
 import type { Gate } from "./decision.ts";
-import { Authorizer } from "./authorizer.ts";
+import { Authorizer, type ResolveOptions } from "./authorizer.ts";
 import { type FieldRelation, TableMapping } from "./mapping.ts";
 
 /** The permission key that lists the owner roles, granting every unreserved permission. */
@@ -170,16 +170,16 @@ export class Access {
         ]);
     }
 
-    /** Resolve a caller's access in a scope as a snapshot shows it. */
+    /** Resolve a caller's access in a scope as a snapshot shows it, until stopped. */
     static async resolve(
         snapshot: Snapshot,
         scope: string,
         context: AccessContext,
         authorizer: Authorizer,
-        known?: readonly ScopeLink[],
-        assumed = 0,
+        options: ResolveOptions = {},
     ): Promise<Access> {
         // reject invalid request time before reading expiring records
+        const { links: known, assumed = 0, signal } = options;
         if (!Number.isFinite(context.now)) {
             throw AccessError.of("REQUEST_TIME_INVALID", "request time is invalid: must be finite");
         }
@@ -209,7 +209,7 @@ export class Access {
         // read the subject sets of the caller with their containing scopes, beside the chain's roles
         const [, represented, chained] = await Promise.all([
             snapshot.position === undefined
-                ? authorizer.requireLive(snapshot.database, chain, context.subject)
+                ? authorizer.requireLive(snapshot.database, chain, context.subject, signal)
                 : undefined,
             Access.#represented(snapshot, context, scopes, authorizer).then((sets) =>
                 Access.expand(snapshot, sets, context, authorizer.schema, scopes),
@@ -229,7 +229,7 @@ export class Access {
                             scope,
                             AccessContext.of(Caller.of(approver), context.now),
                             authorizer,
-                            links,
+                            { links, ...(signal === undefined ? {} : { signal }) },
                         ),
                 ),
             ),

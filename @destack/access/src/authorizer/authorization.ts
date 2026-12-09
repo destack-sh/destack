@@ -475,13 +475,9 @@ export class Authorization {
     ): Promise<void> {
         const { approvers: _approvers, ...unapproved } = this.context();
         for (const [approvals, held] of Map.groupBy(permissions, (each) => each.approvals ?? 0)) {
-            const access = await this.authorizer.resolve(
-                this.snapshot,
-                scope,
-                unapproved,
-                undefined,
-                approvals,
-            );
+            const access = await this.authorizer.resolve(this.snapshot, scope, unapproved, {
+                assumed: approvals,
+            });
             await this.authorizer.require(this.snapshot, held, object, access);
         }
     }
