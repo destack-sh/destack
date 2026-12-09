@@ -43,6 +43,11 @@ const LockfileText = schema
     })
     .strip();
 
+/** A lockfile's whole text: its resolved packages, and every other field as written. */
+const LockfileRecord = schema.looseObject({
+    packages: schema.record(schema.string(), LockedPackage),
+});
+
 /** A Bun lockfile: the workspace members and resolved packages it records at its workspace root. */
 export class BunLockfile {
     /** The absolute directory with the lockfile. */
@@ -75,6 +80,23 @@ export class BunLockfile {
         const text = await files.readTextFile(join(root, LOCKFILE));
 
         return new BunLockfile(root, LockfileText.parse(JSON.parse(dropTrailingCommas(text))));
+    }
+
+    /** Remove some scopes' registry packages from the lockfile, so installs resolve them again. */
+    async unlock(scopes: readonly string[], files: FileSystem): Promise<void> {
+        // read the whole text with every field
+        const path = join(this.directory, LOCKFILE);
+        const text = LockfileRecord.parse(
+            JSON.parse(dropTrailingCommas(await files.readTextFile(path))),
+        );
+
+        // write it without the registry packages of the scopes, leaving linked members
+        const packages = Object.entries(text.packages).filter(
+            ([, [release, address]]) =>
+                address === undefined || !scopes.some((scope) => release.startsWith(`${scope}/`)),
+        );
+        const unlocked = { ...text, packages: Object.fromEntries(packages) };
+        await files.writeTextFile(path, `${JSON.stringify(unlocked, null, 2)}\n`);
     }
 
     /** Find the nearest directory with a lockfile within its Git working tree. */
