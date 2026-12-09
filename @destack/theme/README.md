@@ -65,10 +65,10 @@ harbour.requireContrast();
 
 `@destack/theme/declare` exports Destack's own themes.
 
-| Export         | What it is                                 |
-| -------------- | ------------------------------------------ |
-| `destackTheme` | the default theme                          |
-| `THEMES`       | the nine moon themes, such as `titanTheme` |
+| Export         | What it is                                                  |
+| -------------- | ----------------------------------------------------------- |
+| `destackTheme` | the default theme                                           |
+| `THEMES`       | the default theme and eleven moon themes, such as `ioTheme` |
 
 ### Display
 

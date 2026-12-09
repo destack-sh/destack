@@ -75,6 +75,30 @@ export const tritonTheme = defineTheme({
     components: [{ package: "@destack/ui", name: "icon", values: { weight: "light" } }],
 });
 
+/** Io: Jupiter's volcanic moon, in a dusk peach and a night of embers with teal shadows. */
+export const ioTheme = defineTheme({
+    name: "io",
+    base: "#9a8478",
+    accent: "orange",
+    hues: {
+        brown: "#8a5a3a",
+        red: "#b0203f",
+        orange: "#d9481f",
+        yellow: "#b8860b",
+        green: "#4f7a3a",
+        cyan: "#1f7c7a",
+        blue: "#2f6690",
+        purple: "#7d4a7a",
+        pink: "#b8476a",
+    },
+    ground: {
+        light: { background: "#fbeee2", foreground: "#2b1610", muted: "#f2e2d4" },
+        dark: { background: "#1f120e", foreground: "#f6e2cc", muted: "#301c15" },
+    },
+    fonts: DESTACK_FONTS,
+    text: DESTACK_TEXT,
+});
+
 /** Iapetus: Saturn's moon of one bright and one dark half, in parchment and coffee. */
 export const iapetusTheme = defineTheme({
     name: "iapetus",
@@ -118,6 +142,30 @@ export const pandoraTheme = defineTheme({
     ground: {
         light: { background: "#f1f9ef", foreground: "#1e3323", muted: "#e2ebe1" },
         dark: { background: "#0c1b10", foreground: "#d8e3d6", muted: "#1e2d22" },
+    },
+    fonts: DESTACK_FONTS,
+    text: DESTACK_TEXT,
+});
+
+/** Miranda: Uranus's patchwork moon, in mint and cream, deep teal by night, with candy accents. */
+export const mirandaTheme = defineTheme({
+    name: "miranda",
+    base: "#7f9a96",
+    accent: "pink",
+    hues: {
+        brown: "#9a6b4f",
+        red: "#e0445a",
+        orange: "#f27a3d",
+        yellow: "#f5b700",
+        green: "#2fa36b",
+        cyan: "#2bb3c0",
+        blue: "#3a7bd5",
+        purple: "#8a5cd6",
+        pink: "#e8457a",
+    },
+    ground: {
+        light: { background: "#f2faf5", foreground: "#15323a", muted: "#e2f2e8" },
+        dark: { background: "#0e2a2e", foreground: "#e6f6ee", muted: "#1a3d42" },
     },
     fonts: DESTACK_FONTS,
     text: DESTACK_TEXT,
@@ -226,8 +274,10 @@ export const THEMES = [
     enceladusTheme,
     umbrielTheme,
     tritonTheme,
+    ioTheme,
     iapetusTheme,
     pandoraTheme,
+    mirandaTheme,
     titanTheme,
     europaTheme,
     charonTheme,
