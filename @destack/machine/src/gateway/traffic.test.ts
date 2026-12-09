@@ -23,9 +23,9 @@ test("read meters from a take", async () => {
 
     // read each number on its meter and attributes, by installation or by space
     const by = { scope: SPACE, installation: INSTALLATION };
-    expect(Traffic.readings(traffic.take())).toEqual([
+    expect(Traffic.measurements(traffic.take())).toEqual([
         { meter: computeOperation, attributes: {}, ...by, value: 2 },
-        { meter: computeTime, attributes: {}, scope: SPACE, value: 4 },
+        { meter: computeTime, attributes: {}, scope: SPACE, installation: null, value: 4 },
         { meter: networkTransfer, attributes: { direction: "ingress" }, ...by, value: 5 },
         { meter: networkTransfer, attributes: { direction: "egress" }, ...by, value: 3 },
     ]);
@@ -57,7 +57,7 @@ test("count export CPU time", async () => {
             "a point of 'process.cpu.time' is invalid: missing value",
         ],
     ]);
-    expect(Traffic.readings(traffic.take())).toEqual([
+    expect(Traffic.measurements(traffic.take())).toEqual([
         {
             meter: computeTime,
             attributes: {},

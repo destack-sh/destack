@@ -57,12 +57,12 @@ test("attribute CPU time", () => {
     expect({
         published,
         spaces: [...counts.keys()],
-        readings: Traffic.readings(taken),
+        measurements: Traffic.measurements(taken),
     }).toEqual({
         published: [{ scope: SPACE }, { scope: SPACE, installation: INSTALLATION }],
         spaces: [SPACE],
-        readings: [
-            { meter: computeTime, attributes: {}, scope: SPACE, value: 5 },
+        measurements: [
+            { meter: computeTime, attributes: {}, scope: SPACE, installation: null, value: 5 },
             {
                 meter: computeTime,
                 attributes: {},

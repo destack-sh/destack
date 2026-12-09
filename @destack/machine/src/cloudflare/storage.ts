@@ -11,7 +11,7 @@ import { capRetention } from "../space/entitlement.ts";
 import { SettingValue } from "@destack/setting/object";
 import { LOCKED_RETENTION_DAYS } from "@destack/event";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
-import { bucketOperation, databaseOperation } from "@destack/telemetry/meter";
+import { bucketOperation, databaseOperation, databaseUsage } from "@destack/telemetry/meter";
 import { DurableObjectCatalogueStore, R2Bucket, R2BucketHost } from "@destack/bucket/cloudflare";
 import { BucketBlobStorage } from "@destack/bucket/blob";
 import { S3Origin } from "@destack/account/address";
@@ -41,7 +41,7 @@ import * as stackObject from "@destack/installation/object";
 import { SocketRegistry } from "../space/socket.ts";
 import type { Environment } from "@destack/environment";
 import { SpaceDatabaseHost, SpaceStorage, type Volume } from "../space/index.ts";
-import { type Count, Reading } from "../meter/index.ts";
+import { Measurement } from "../meter/index.ts";
 import { Traffic } from "../gateway/index.ts";
 import { CACHE_NAMESPACE, DurableObjectSpaceDatabaseHost, SPACE_NAMESPACE } from "./database.ts";
 import type { DurableObjectNamespace } from "./runtime/index.ts";
@@ -375,52 +375,61 @@ export class DurableObjectVolume implements Volume {
         from: number,
         to: number,
         traffic: Traffic,
-    ): Promise<Reading[]> {
+    ): Promise<Measurement[]> {
         // measure the space's object and each installation's object once, with the rows they read and wrote
         const { database } = this;
         const { space } = this.#options;
-        const reads: Count[] = [];
-        const writes: Count[] = [];
+        const operations: Measurement[] = [];
         const objectBytes = async (
-            counted: Omit<Count, "value">,
+            measured: Pick<Measurement, "scope" | "installation">,
             installed?: Parameters<DurableObjectSpaceDatabaseHost["measure"]>[0],
         ) => {
             // measure the object and add the rows it read and wrote
             const object = await this.#databases.measure(installed);
-            reads.push({ ...counted, value: object.rowsRead });
-            writes.push({ ...counted, value: object.rowsWritten });
+            const read = { meter: databaseOperation, attributes: { direction: "read" } };
+            const written = { meter: databaseOperation, attributes: { direction: "write" } };
+            operations.push(
+                { ...measured, ...read, value: object.rowsRead },
+                { ...measured, ...written, value: object.rowsWritten },
+            );
 
             return object.bytes;
         };
 
         // read the run time and the bytes stored
-        const readings = [
-            ...(await Reading.instances(database, from, to, DURABLE_OBJECT_GIGABYTES)),
-            ...(await Reading.space(space, () => objectBytes({ scope: space }))),
-            ...(await Reading.installations(database, (installed) =>
+        const scoped = { scope: space, installation: null };
+        const measurements = [
+            ...(await Measurement.instances(database, from, to, DURABLE_OBJECT_GIGABYTES)),
+            { meter: databaseUsage, attributes: {}, ...scoped, value: await objectBytes(scoped) },
+            ...(await Measurement.installations(database, (installed) =>
                 objectBytes(
                     { scope: installed.scope, installation: installed.installationId },
                     installed,
                 ),
             )),
-            ...(await Reading.buckets(database, (bucketId) => buckets.bytes({ bucketId }))),
+            ...(await Measurement.buckets(database, (bucketId) => buckets.bytes({ bucketId }))),
         ];
 
         // take the counts in memory once every read that may fail has answered
-        const operations = this.#bucket.takeOperations();
+        const bucketOperations = this.#bucket.takeOperations();
         const taken = traffic.take();
 
         return [
-            ...readings,
-            ...Reading.counted(databaseOperation, { direction: "read" }, reads),
-            ...Reading.counted(databaseOperation, { direction: "write" }, writes),
-            ...Reading.counted(bucketOperation, { direction: "write" }, [
-                { scope: space, value: operations.classA },
-            ]),
-            ...Reading.counted(bucketOperation, { direction: "read" }, [
-                { scope: space, value: operations.classB },
-            ]),
-            ...Traffic.readings(taken),
+            ...measurements,
+            ...operations,
+            {
+                meter: bucketOperation,
+                attributes: { direction: "write" },
+                ...scoped,
+                value: bucketOperations.classA,
+            },
+            {
+                meter: bucketOperation,
+                attributes: { direction: "read" },
+                ...scoped,
+                value: bucketOperations.classB,
+            },
+            ...Traffic.measurements(taken),
         ];
     }
 

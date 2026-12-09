@@ -140,7 +140,15 @@ import {
 } from "@destack/object/client";
 import { type Credential, Session } from "@destack/account/client";
 import { graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
-import { Digest, type Identifier, type JsonValue, nth, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    Digest,
+    type Identifier,
+    type JsonValue,
+    nth,
+    present,
+    schema,
+} from "@destack/schema";
 import {
     type ObjectReference,
     type ObjectTypeReference,
@@ -180,7 +188,7 @@ import type { SpaceRole } from "./placement.ts";
 import type { OtlpSignal } from "@destack/telemetry/otlp";
 import { Gateway } from "../gateway/index.ts";
 import { DRAIN_TIMEOUT_MILLISECONDS, type Machine } from "../machine/index.ts";
-import { Reading, SpaceMeter } from "../meter/index.ts";
+import { foldUsage, type Measurement, MeterReader } from "../meter/index.ts";
 import { MachineError } from "../error/index.ts";
 import type { GrantRequest } from "@destack/account/authentication";
 import * as accountObject from "@destack/account/object";
@@ -533,7 +541,7 @@ export class Space {
                         ...(isMetered
                             ? [
                                   (store: ObjectStore) =>
-                                      new SpaceMeter(store, {
+                                      new MeterReader(store, {
                                           space: this.id,
                                           measure: (from, to) => this.measure(from, to),
                                           rates,
@@ -708,7 +716,7 @@ export class Space {
     }
 
     /** Read what the space used over an interval, with the traffic the machine counted for it. */
-    async measure(from: number, to: number): Promise<Reading[]> {
+    async measure(from: number, to: number): Promise<Measurement[]> {
         return this.volume.measure(this.buckets, from, to, this.machine.traffic);
     }
 
@@ -1527,6 +1535,7 @@ export class Space {
                 },
                 { table: database.table, fields: ["appliedStates"] },
                 { table: deployment.table, fields: ["status"] },
+                { table: accountObject.space.table, fields: ["scope"], where: { id: this.id } },
                 ...Entitlement.watches.map(({ table, fields }) => ({
                     table,
                     fields,
@@ -1549,11 +1558,21 @@ export class Space {
         return this.#current().role === "primary";
     }
 
-    /** Serve the space's deployed revisions in this start. */
+    /** Serve the deployed revisions in this start, or restart one serving moved partitions. */
     async apply(store: ObjectStore, binder: Binder): Promise<void> {
+        // read the partitions the space's row places it in
+        const start = this.#current();
+        const partitions = await this.partitions();
+
+        // request the reload without awaiting it: reload awaits this start's controllers stopping, this one among them
+        if (canonicalize(partitions) !== canonicalize(start.partitions)) {
+            this.#restart(start, "its partitions moved").catch(reportError);
+        }
         // declare the tables main replicates once applied, then serve
-        await binder.declareReplicas(store, this.id);
-        await this.#reconcile();
+        else {
+            await binder.declareReplicas(store, this.id);
+            await this.#reconcile();
+        }
     }
 
     /** Serve an installed set in this start, recording what it serves of each installation. */
@@ -3185,10 +3204,25 @@ export class Space {
             if (serving.role === "primary") {
                 this.machine.hibernation?.release(this.id);
             }
-            await serving.context.reload();
+            await this.#restart(serving, "its role changed");
         }
 
         return role;
+    }
+
+    /** Reload a start, marking the space down with the cause once the new start fails. */
+    async #restart(start: SpaceStart, cause: string): Promise<void> {
+        try {
+            await start.context.reload();
+        }
+        // report the failure, and mark the space down while it serves the stale start
+        catch (error) {
+            this.machine.scope.captureException(error, { isEscaped: true });
+            this.health.set(
+                "down",
+                `${cause}, and it cannot restart: ${Failure.of(error).message}`,
+            );
+        }
     }
 
     /** Read the mounts the installed set's packages declare. */
@@ -3413,7 +3447,7 @@ export class Space {
     async append(page: CursorPage): Promise<void> {
         const { directory, environment } = this.machine;
         const session = this.session(this.machine.credential);
-        for (const use of await Reading.uses(page, environment.crypto)) {
+        for (const use of await foldUsage(page, environment.crypto)) {
             // record the usage at the payer's home, whose seller reads it under the payer's grant
             const payer = await session.client(accountPackage).placement.payer({
                 accountId: use.accountId,

@@ -6,8 +6,8 @@ import { Identifier, Ordinal } from "@destack/schema";
 import { TestSpace } from "../test/space.ts";
 import { expect, test } from "@destack/test";
 import { Traffic } from "../gateway/traffic.ts";
-import { SpaceMeter } from "./meter.ts";
-import type { Reading } from "./reading.ts";
+import { MeterReader } from "./reader.ts";
+import type { Measurement } from "./measurement.ts";
 
 /** Order readings by time, then by meter, as the log orders one time's readings by id. */
 function byTime(left: Logged, right: Logged): number {
@@ -68,9 +68,15 @@ test("read use each round", async () => {
     const notes = Identifier.create("installation", world);
 
     // measure, fail once, measure again, then measure after a restart
-    const rounds: (readonly Reading[] | Error)[] = [
+    const rounds: (readonly Measurement[] | Error)[] = [
         [
-            { meter: databaseUsage, attributes: {}, scope: spaceId, value: 2_000_000_000 },
+            {
+                meter: databaseUsage,
+                attributes: {},
+                scope: spaceId,
+                installation: null,
+                value: 2_000_000_000,
+            },
             {
                 meter: computeUsage,
                 attributes: {},
@@ -82,7 +88,15 @@ test("read use each round", async () => {
         [],
         new Error("the machine's records are unreachable"),
         [{ meter: computeUsage, attributes: {}, scope: spaceId, installation: notes, value: 50 }],
-        [{ meter: databaseUsage, attributes: {}, scope: spaceId, value: 1_000_000_000 }],
+        [
+            {
+                meter: databaseUsage,
+                attributes: {},
+                scope: spaceId,
+                installation: null,
+                value: 1_000_000_000,
+            },
+        ],
     ];
     const measured: [number, number][] = [];
     const options = {
@@ -102,7 +116,7 @@ test("read use each round", async () => {
     };
 
     // read twice, fail, read from the latest reading, then after a restart
-    const meters = new SpaceMeter(store, options);
+    const meters = new MeterReader(store, options);
     await meters.read();
     await fixture.simulation.run(METER_START + 2 * MINUTE);
     await meters.read();
@@ -114,7 +128,7 @@ test("read use each round", async () => {
     await fixture.simulation.run(METER_START + 4 * MINUTE);
     await meters.read();
     await fixture.simulation.run(METER_START + 5 * MINUTE);
-    await new SpaceMeter(store, options).read();
+    await new MeterReader(store, options).read();
 
     // record each reading once, a level as constant over its interval
     const read = async (
@@ -190,7 +204,7 @@ test("read use after idling", async () => {
     const spaceId = fixture.id;
     const traffic = new Traffic();
     const measured: [number, number][] = [];
-    const meters = new SpaceMeter(store, {
+    const meters = new MeterReader(store, {
         space: spaceId,
         rates: SKUS,
         account: async () => fixture.account,
@@ -198,7 +212,15 @@ test("read use after idling", async () => {
         measure: async (from, to) => {
             measured.push([from, to]);
 
-            return [{ meter: databaseUsage, attributes: {}, scope: spaceId, value: 1_000_000_000 }];
+            return [
+                {
+                    meter: databaseUsage,
+                    attributes: {},
+                    scope: spaceId,
+                    installation: null,
+                    value: 1_000_000_000,
+                },
+            ];
         },
     });
     await meters.read();

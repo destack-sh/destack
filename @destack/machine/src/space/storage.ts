@@ -18,7 +18,7 @@ import type { Identifier } from "@destack/schema";
 import type { BuildStore } from "@destack/build/store";
 import type { ExternalStorage } from "@destack/object/server";
 import type { Traffic } from "../gateway/traffic.ts";
-import type { Reading } from "../meter/index.ts";
+import type { Measurement } from "../meter/index.ts";
 
 /** The tables the kernel reads replicated in every space. */
 const KERNEL_REPLICATED: readonly Table[] = [
@@ -78,7 +78,7 @@ export interface Volume {
         from: number,
         to: number,
         traffic: Traffic,
-    ) => Promise<Reading[]>;
+    ) => Promise<Measurement[]>;
     /** Close what the host opened for the space once it stops. */
     readonly close: () => Promise<void>;
 }

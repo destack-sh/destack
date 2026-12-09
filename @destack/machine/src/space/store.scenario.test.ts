@@ -10,7 +10,14 @@ import {
 } from "@destack/access";
 import { Account, user } from "@destack/account/object";
 import { present, Identifier, schema, found } from "@destack/schema";
-import { Scope, RequestId, type ObjectTypeReference, type Page, type Subject } from "@destack/sync";
+import {
+    Scope,
+    RequestId,
+    replicaSubscription,
+    ObjectTypeReference,
+    type Page,
+    type Subject,
+} from "@destack/sync";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
 import installationPackage from "@destack/installation/package";
 import { causeOf, ids, readHome, TestSpace, board, memo, TestPartition } from "../test/index.ts";
@@ -40,6 +47,15 @@ import { notice } from "@destack/notification/object";
 import * as stackObject from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
 import boardPackage from "@example/mention/package";
+
+/** The replicated types of a chain subscription's parameters, by scope. */
+const REPLICATED = schema
+    .object({
+        replicated: schema.array(
+            schema.object({ scope: schema.string(), types: schema.array(ObjectTypeReference) }),
+        ),
+    })
+    .loose();
 
 // build the home worlds the tests copy before they run
 TestComputer.prepare();
@@ -228,6 +244,36 @@ test("write account objects at home only", async () => {
             "REPLICA_BLOCKED",
             `cannot change memo rows of '${ids.account}': replicas here, so send changes to their home`,
         ],
+    });
+});
+
+test("serve the account partition once the home's row arrives", async () => {
+    // make an account's home in the test's world, its store starting before the universe's row of it arrives
+    const homeId = Account.home(ids.account);
+    const home = await TestSpace.open({ id: homeId, account: ids.account, name: "home" });
+    await home.simulation.idle();
+    const store = await home.store();
+
+    // read the account types its chain replicates from the account
+    const [chain] = await store.database
+        .select({ parameters: replicaSubscription.parameters })
+        .from(replicaSubscription)
+        .where(eq(replicaSubscription.publication, CHAIN_PUBLICATION));
+    const { replicated } = REPLICATED.parse(present(chain, "the chain").parameters);
+    const account = present(
+        replicated.find((each) => each.scope === ids.account),
+        "the account's replicated types",
+    );
+
+    // serve the account's partition, writing its installations and replicating the rest
+    expect({
+        partitions: store.partitions,
+        writes: store.writes(installation.typeReference, ids.account),
+        replicated: account.types.map((type) => type.type).toSorted(),
+    }).toEqual({
+        partitions: [homeId, ids.account],
+        writes: true,
+        replicated: ["account", "client", "hostname"],
     });
 });
 

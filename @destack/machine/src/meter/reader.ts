@@ -8,7 +8,7 @@ import type { Controller, Following } from "@destack/db/database";
 import { type ObjectReference, Scope, RequestId } from "@destack/sync";
 import { MachineError } from "../error/index.ts";
 import { type DigestCrypto, type Identifier, present } from "@destack/schema";
-import type { Reading } from "./reading.ts";
+import type { Measurement } from "./measurement.ts";
 
 /** How long an active space's use gathers before a reading: a minute, the most a restart loses. */
 const READING_MILLISECONDS = 60_000;
@@ -21,7 +21,7 @@ export interface MeterOptions {
     /** The space measured. */
     readonly space: Identifier<"space">;
     /** Read what the space used over an interval. */
-    readonly measure: (from: number, to: number) => Promise<readonly Reading[]>;
+    readonly measure: (from: number, to: number) => Promise<readonly Measurement[]>;
     /** The key of the SKU rating each meter at its attribute values, by their `Meter.key`. */
     readonly rates: ReadonlyMap<string, string>;
     /** Read the account the space belongs to. */
@@ -36,8 +36,8 @@ type MeterStore = Pick<
     "clock" | "database" | "events" | "mutate" | "principal" | "environment"
 >;
 
-/** A space's meter: readings a minute into each burst of its activity, none while it idles. */
-export class SpaceMeter {
+/** A space's meter reader, reading a minute into each burst of its activity. */
+export class MeterReader {
     /** The space's store. */
     readonly #store: MeterStore;
     /** How the space is measured. */
@@ -84,11 +84,11 @@ export class SpaceMeter {
             const account = await this.#account(space);
             const items = await Promise.all(
                 measured.flatMap((each) =>
-                    SpaceMeter.#readingsOf(
+                    MeterReader.#readingsOf(
                         each,
                         from,
                         now,
-                        SpaceMeter.#skuOf(rates, each),
+                        MeterReader.#skuOf(rates, each),
                         account,
                         this.#store.environment.crypto,
                     ),
@@ -149,7 +149,7 @@ export class SpaceMeter {
 
     /** Write an interval's reading as log items: a level per month it spans, a count once. */
     static #readingsOf(
-        measured: Reading,
+        measured: Measurement,
         from: number,
         to: number,
         sku: string,
@@ -159,8 +159,8 @@ export class SpaceMeter {
         // record an averaged meter's level beside its level times each month's part of the interval
         const key = DeclarationReference.key(measured.meter.reference);
         const isAverage = measured.meter.definition.aggregation === "average";
-        const installation = measured.installation ?? null;
-        const parts = isAverage ? SpaceMeter.#months(from, to) : [[from, to] as const];
+        const { installation } = measured;
+        const parts = isAverage ? MeterReader.#months(from, to) : [[from, to] as const];
 
         return parts.map(async ([start, end]) => ({
             id: await reading.derive(
@@ -183,7 +183,7 @@ export class SpaceMeter {
         // cut at each month start inside the interval
         const parts: (readonly [number, number])[] = [];
         let start = from;
-        for (let cut = SpaceMeter.#nextMonth(from); cut < to; cut = SpaceMeter.#nextMonth(cut)) {
+        for (let cut = MeterReader.#nextMonth(from); cut < to; cut = MeterReader.#nextMonth(cut)) {
             parts.push([start, cut]);
             start = cut;
         }
@@ -200,7 +200,7 @@ export class SpaceMeter {
     }
 
     /** Find the SKU rating a reading's meter and attributes, refusing one rated by none. */
-    static #skuOf(rates: ReadonlyMap<string, string>, measured: Reading): string {
+    static #skuOf(rates: ReadonlyMap<string, string>, measured: Measurement): string {
         // look the SKU up by the meter's key with the reading's attributes
         const key = measured.meter.key(measured.attributes);
         const sku = rates.get(key);

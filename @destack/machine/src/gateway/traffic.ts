@@ -2,7 +2,7 @@ import type { Meter, MeterAttributes } from "@destack/telemetry/meter";
 import { copyRequest, Pipe } from "@destack/environment";
 import { OtlpMetricsRequest } from "@destack/telemetry/otlp";
 import { computeOperation, computeTime, networkTransfer } from "@destack/telemetry/meter";
-import { Reading } from "../meter/index.ts";
+import type { Measurement } from "../meter/index.ts";
 import { Duration, type Identifier, schema } from "@destack/schema";
 import { PROCESS_CPU_TIME } from "@destack/telemetry/metric";
 import { MachineError } from "../error/index.ts";
@@ -167,22 +167,18 @@ export class Traffic {
         return taken;
     }
 
-    /** Read the taken counts on the request, CPU and transfer meters, leaving out zeros. */
-    static readings(taken: readonly TrafficCount[]): Reading[] {
+    /** Measure the taken counts on the request, CPU and transfer meters, leaving out zeros. */
+    static measurements(taken: readonly TrafficCount[]): Measurement[] {
         return METERS.flatMap(([measure, meter, attributes]) =>
-            Reading.counted(
-                meter,
-                attributes,
-                taken
-                    .filter((count) => count[measure] > 0)
-                    .map((count) => ({
-                        scope: count.scope,
-                        ...(count.installation === undefined
-                            ? {}
-                            : { installation: count.installation }),
-                        value: count[measure],
-                    })),
-            ),
+            taken
+                .filter((count) => count[measure] > 0)
+                .map((count) => ({
+                    meter,
+                    attributes,
+                    scope: count.scope,
+                    installation: count.installation ?? null,
+                    value: count[measure],
+                })),
         );
     }
 

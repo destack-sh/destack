@@ -1,10 +1,11 @@
 import { EventTime } from "@destack/event";
 import { usage } from "@destack/installation/object";
 import { schema } from "@destack/schema";
-import { RequestId } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
+import { principal } from "@destack/access";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
-import { Reading } from "./reading.ts";
+import { foldUsage } from "./usage.ts";
 
 /** The start of October 2026, the month the readings fall in. */
 const START = Date.UTC(2026, 9, 1);
@@ -60,7 +61,7 @@ test("fold readings into uses", async () => {
         keys: { meter, installationId: null, sku, accountId, accountScope: OWNER, value },
         data,
     });
-    const folded = await Reading.uses(
+    const folded = await foldUsage(
         {
             scope: SPACE,
             claimedAt: START + 2 * HOUR,
@@ -92,9 +93,9 @@ test("fold readings into uses", async () => {
         time: EventTime.of(START + HOUR),
         meter,
         sku,
-        spaceId: SPACE,
-        machineId: null,
-        installationId: null,
+        space: principal.space.reference(Scope.universe.id, SPACE),
+        machine: null,
+        installation: null,
         quantity,
         level: isLevel ? level : null,
         data: { from: START + HOUR, to: START + HOUR },

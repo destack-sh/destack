@@ -29,7 +29,7 @@ import * as stackObject from "@destack/installation/object";
 import type { BuildStore } from "@destack/build/store";
 import { SocketRegistry } from "../space/socket.ts";
 import { Traffic } from "../gateway/index.ts";
-import { Reading } from "../meter/index.ts";
+import { Measurement } from "../meter/index.ts";
 import { SpaceDatabaseHost, SpaceStorage, type Volume } from "../space/index.ts";
 
 /** The memory a local instance's run time counts in GB-seconds at: 128 MB. */
@@ -348,15 +348,17 @@ export class LocalVolume implements Volume {
         from: number,
         to: number,
         traffic: Traffic,
-    ): Promise<Reading[]> {
+    ): Promise<Measurement[]> {
         // read the run time and each provisioned database's and bucket's bytes
         const { database } = this;
 
         return [
-            ...(await Reading.instances(database, from, to, INSTANCE_GIGABYTES)),
-            ...(await Reading.databases(database, (reference) => this.#databases.bytes(reference))),
-            ...(await Reading.buckets(database, (bucketId) => buckets.bytes({ bucketId }))),
-            ...Traffic.readings(traffic.take()),
+            ...(await Measurement.instances(database, from, to, INSTANCE_GIGABYTES)),
+            ...(await Measurement.databases(database, (reference) =>
+                this.#databases.bytes(reference),
+            )),
+            ...(await Measurement.buckets(database, (bucketId) => buckets.bytes({ bucketId }))),
+            ...Traffic.measurements(traffic.take()),
         ];
     }
 
