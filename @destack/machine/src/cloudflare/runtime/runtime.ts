@@ -3,7 +3,7 @@ import type { WorkloadTelemetry } from "@destack/object/workload";
 import type { Random, Telemetry } from "@destack/environment";
 import { Authentication } from "@destack/access";
 import { Digest, type Identifier, JsonValue, present } from "@destack/schema";
-import { Bundle } from "@destack/build/bundle";
+import { BuildBundle } from "@destack/build/bundle";
 import { WorkloadPath } from "@destack/package";
 import type { Deriver } from "@destack/identity";
 import {
@@ -203,10 +203,10 @@ export class WorkerdRuntime implements Runtime {
             { "destack.build.image": identified.image },
             async (span) => {
                 // read the workload's chunks
-                const { bundle, below } = await this.#bundles(identified.image);
+                const bundle = await this.#bundle(identified.image);
                 const { entrypoint } = InstanceSpec.entry(identified);
                 const key = WorkerdRuntime.#key(identified.build.manifest, entrypoint);
-                const modules = Object.fromEntries(await bundle.modules(key, below));
+                const modules = Object.fromEntries(await bundle.modules(key));
 
                 // count them and their characters
                 const sources = Object.values(modules);
@@ -224,27 +224,20 @@ export class WorkerdRuntime implements Runtime {
 
     /** Read an instance's main module. */
     async #main(spec: InstanceSpec): Promise<string> {
-        const { bundle } = await this.#bundles(spec.image);
+        const bundle = await this.#bundle(spec.image);
         const key = WorkerdRuntime.#key(spec.build.manifest, InstanceSpec.entry(spec).entrypoint);
 
         return `${present(bundle.exports.get(key), `export '${key}'`).chunk}.js`;
     }
 
-    /** Read an image's worker bundle and the platform's below it. */
-    async #bundles(
-        image: Digest,
-    ): Promise<{ readonly bundle: Bundle; readonly below: readonly Bundle[] }> {
-        // read the bundle and the platform's below it
-        const { builds } = this.#served().machine;
-        const bundle = await builds.bundle(image, WORKERD_RUNTIME);
-        const below = bundle.below.length === 0 ? [] : [await builds.platform(WORKERD_RUNTIME)];
-
-        return { bundle, below };
+    /** Read an image's worker bundle. */
+    async #bundle(image: Digest): Promise<BuildBundle> {
+        return await this.#served().machine.bundle(image, WORKERD_RUNTIME);
     }
 
     /** Read the specifier of a root's export. */
     static #key(root: BuildManifest, subpath: string): string {
-        return Bundle.specifier(BuildManifest.package(root).name, subpath);
+        return BuildBundle.specifier(BuildManifest.package(root).name, subpath);
     }
 
     /** Call an export of an image's root module once, in an isolate of its own beside the space. */
@@ -265,8 +258,8 @@ export class WorkerdRuntime implements Runtime {
         );
 
         // load its chunks with a calling module
-        const { bundle, below } = await this.#bundles(image);
-        const modules = await bundle.modules(WorkerdRuntime.#key(root.manifest, subpath), below);
+        const bundle = await this.#bundle(image);
+        const modules = await bundle.modules(WorkerdRuntime.#key(root.manifest, subpath));
         const main = JSON.stringify(`./${present([...modules.keys()][0], `module '${path}'`)}`);
         const isolate = this.#loader.get(this.#random.bytes(SECRET_BYTES).toHex(), async () => ({
             compatibilityDate: WORKERD_COMPATIBILITY_DATE,

@@ -3,6 +3,7 @@ import { ObjectError } from "@destack/object/error";
 import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
 import { BuildObject, type BuildStore, RemoteBuildStore } from "@destack/build/store";
 import type { WorkspaceRegistry } from "@destack/build";
+import type { BuildBundle, BuildBundleRuntime } from "@destack/build/bundle";
 import type * as packageRuntime from "@destack/package/runtime";
 import { Traffic } from "../gateway/traffic.ts";
 import { Authentication, Caller, principal } from "@destack/access";
@@ -700,6 +701,17 @@ export class Machine {
         });
 
         return pulling;
+    }
+
+    /** Read an image's bundle for a runtime, pulling the images of the bundles below it lacks. */
+    async bundle(image: Digest, runtime: BuildBundleRuntime): Promise<BuildBundle> {
+        // read the bundle, then pull each missing image below it from its package's forge
+        const bundle = await this.builds.bundle(image, runtime);
+        for (const missing of await bundle.missing(this.builds)) {
+            await this.pull(missing.packageId, { kind: "image", digest: missing.image });
+        }
+
+        return bundle;
     }
 
     /** Resolve the release a source names: its registry's row or the distribution's image. */

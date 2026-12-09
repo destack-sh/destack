@@ -60,7 +60,7 @@ import {
     ViewPath,
 } from "@destack/package/manifest";
 import { MediaType, PackageFile } from "@destack/package/file";
-import { Bundle } from "@destack/build/bundle";
+import { BuildBundle } from "@destack/build/bundle";
 import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import {
     BUILD_PARAMETER,
@@ -1949,7 +1949,7 @@ export class InstallationOriginServer {
     ): Promise<Response> {
         // read the asset by its name from the bundles
         const name = pathname.slice(`${OriginPath.asset}/`.length);
-        const { file, load } = await this.#describe(page.image, Bundle.published(name));
+        const { file, load } = await this.#describe(page.image, BuildBundle.published(name));
         const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
 
         return this.#file(request, file, load, headers);
@@ -1989,12 +1989,8 @@ export class InstallationOriginServer {
     /** Describe a bundle file a page loads, once. */
     #describe(image: Digest, path: string): Promise<BundleFile> {
         return this.#files.read(`${image} ${path}`, async () => {
-            // find the file in the app's bundle or the platform's
-            const { builds } = this.#space.machine;
-            const bundles = [
-                await builds.bundle(image, "browser"),
-                await builds.platform("browser"),
-            ];
+            // find the file in the app's bundle or one below it
+            const bundles = (await this.#space.machine.bundle(image, "browser")).stack();
             const bundle = bundles.find((each) => each.has(path));
             if (bundle === undefined) {
                 throw MachineError.of("VIEW_NOT_FOUND", `file '${path}' of the pages not found`);
@@ -2012,14 +2008,12 @@ export class InstallationOriginServer {
     /** Read a page's head from its bundle, once. */
     #head(image: Digest, path: string): Promise<BundleHead> {
         return this.#heads.read(`${image} ${path}`, async () => {
-            // read the page's export over the platform
-            const { builds } = this.#space.machine;
-            const bundle = await builds.bundle(image, "browser");
-            const platform = await builds.platform("browser");
-            const root = await this.#space.builds.get((await builds.image(image)).root);
-            const below = bundle === platform ? [] : [platform];
-            const key = Bundle.path(BuildManifest.package(root).name, path);
-            const head = await bundle.head(key, below);
+            // read the page's export over the bundles below it
+            const { machine } = this.#space;
+            const bundle = await machine.bundle(image, "browser");
+            const root = await this.#space.builds.get((await machine.builds.image(image)).root);
+            const key = BuildBundle.path(BuildManifest.package(root).name, path);
+            const head = bundle.head(key);
 
             return {
                 script: `${head.script}.js`,

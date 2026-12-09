@@ -1796,8 +1796,9 @@ export class Space {
         }
         // run another package's hooks in its isolate, after reading its bundles as a check that fails the start
         else {
-            const { builds } = this.machine;
-            await Promise.all(BUNDLE_RUNTIMES.map((runtime) => builds.bundle(image, runtime)));
+            await Promise.all(
+                BUNDLE_RUNTIMES.map((runtime) => this.machine.bundle(image, runtime)),
+            );
             const caller = this.#callerOnce(row, { resources: {} }, bindings);
             const context = await this.#context(
                 row,

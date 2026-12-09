@@ -221,9 +221,10 @@ export type GatewaySpace = Pick<
         | "fetch"
         | "distribution"
         | "authorize"
+        | "bundle"
     > & {
-        /** The machine's builds, which bundle the space's pages. */
-        readonly builds: Pick<BuildStore, "bundle" | "platform" | "image">;
+        /** The machine's builds, which read the images of the space's pages. */
+        readonly builds: Pick<BuildStore, "image">;
     };
 };
 
