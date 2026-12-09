@@ -86,7 +86,7 @@ export class Program {
         for (const from of pending) {
             const text = await resolver.files.readTextFile(join(from, "package.json"));
             const requirements = RuntimeRequirements.parse(JSON.parse(text));
-            for (const dependency of PackageJson.runtimeDependencies(requirements, new Map())) {
+            for (const dependency of PackageJson.runtimeDependencies(requirements)) {
                 const root = await resolver.directory(dependency, from);
                 const declared = root === undefined ? undefined : await resolver.definition(root);
                 if (root !== undefined && declared?.role === "builtin" && !shared.has(dependency)) {

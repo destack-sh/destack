@@ -125,31 +125,23 @@ export const PackageJson = Object.assign(packageJson, {
         return released;
     },
 
-    /** List the names a package requires at runtime: its dependencies, peers and engine. */
-    runtimeDependencies(
-        requirements: RuntimeRequirements,
-        engine: ReadonlyMap<string, string>,
-    ): string[] {
+    /** List the names a package requires at runtime: its dependencies, peers and optional ones. */
+    runtimeDependencies(requirements: RuntimeRequirements): string[] {
         const required = Object.keys({
             ...requirements.dependencies,
             ...requirements.optionalDependencies,
         });
-        const engined = requirements.engines?.["destack"] === undefined ? [] : [...engine.keys()];
 
-        return [...new Set([...required, ...PackageJson.peers(requirements), ...engined])];
+        return [...required, ...PackageJson.peers(requirements)];
     },
-    /** Read the range each runtime dependency is required at, an engine's at the engine's range. */
-    ranges(
-        requirements: RuntimeRequirements,
-        engine: ReadonlyMap<string, string>,
-    ): Record<string, string> {
+    /** Read the range each runtime dependency is required at, a metadata-only peer at any. */
+    ranges(requirements: RuntimeRequirements): Record<string, string> {
         return Object.fromEntries(
-            PackageJson.runtimeDependencies(requirements, engine).map((name) => [
+            PackageJson.runtimeDependencies(requirements).map((name) => [
                 name,
                 requirements.optionalDependencies?.[name] ??
                     requirements.dependencies?.[name] ??
                     requirements.peerDependencies?.[name] ??
-                    (engine.has(name) ? requirements.engines?.["destack"] : undefined) ??
                     ANY_RANGE,
             ]),
         );
@@ -214,8 +206,6 @@ export const RuntimeRequirements = schema.looseObject({
         .exactOptional(),
     /** The optional dependencies. */
     optionalDependencies: schema.record(schema.string(), schema.string()).exactOptional(),
-    /** The engines the package runs on by name, each at a range, such as `destack`. */
-    engines: schema.record(schema.string(), schema.string()).exactOptional(),
 });
 
 /** The runtime dependency groups of a package.json, each absent when it declares none. */

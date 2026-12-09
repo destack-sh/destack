@@ -12,7 +12,7 @@ test("list runtime dependencies and peers", () => {
 
     // count a peer the package also requires as a dependency only
     expect({
-        names: PackageJson.runtimeDependencies(declared, new Map()),
+        names: PackageJson.runtimeDependencies(declared),
         peers: PackageJson.peers(declared),
         optional: ["zod", "solid-js", "vite", "sharp", "typescript"].map((name) =>
             PackageJson.isOptional(declared, name),

@@ -89,7 +89,7 @@ export interface Compilation {
     readonly directory: string;
     /** The absolute source modules the output compiles, by export path, such as `./server`. */
     readonly exports: Readonly<Record<string, string>>;
-    /** The names of the packages the package requires at run time, its engine's among them. */
+    /** The names of the packages the package requires at run time. */
     readonly requires: ReadonlySet<string>;
     /** The names of the Destack packages the package's modules resolve, by id. */
     readonly packages: ReadonlyMap<PackageId, string>;
