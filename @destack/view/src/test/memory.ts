@@ -97,7 +97,7 @@ interface ScenarioBuild {
     readonly site: StaticHost | undefined;
 }
 
-/** A package's scenario page, its builtins built once and the package on each change. */
+/** A package's scenario page, built on each change. */
 class ScenarioServer {
     /** The package's directory. */
     readonly #root: string;
@@ -105,53 +105,29 @@ class ScenarioServer {
     readonly #store: Awaited<ReturnType<typeof testStore>>;
     /** The compilers the builds run on. */
     readonly #compilers: CompilerPool;
-    /** The builtin members' images, which a run builds once, by package name. */
-    readonly #linked: ReadonlyMap<string, BuildImage>;
     /** Each module read once, as its address names its contents, across builds. */
     readonly #modules = new Map<string, Promise<ScenarioModule>>();
     /** The latest build, or why it failed. */
     #build: ScenarioBuild | Error | undefined;
 
-    /** Keep a package's builtins. */
+    /** Serve a package over its builds' store and compilers. */
     private constructor(
         root: string,
         store: Awaited<ReturnType<typeof testStore>>,
         compilers: CompilerPool,
-        linked: ReadonlyMap<string, BuildImage>,
     ) {
-        // keep the package, its builds' store and compilers, and its builtins
         this.#root = root;
         this.#store = store;
         this.#compilers = compilers;
-        this.#linked = linked;
     }
 
-    /** Build a package's builtin members into the images a machine links, then its page. */
+    /** Build a package's page. */
     static async open(
         root: string,
         store: Awaited<ReturnType<typeof testStore>>,
         compilers: CompilerPool,
     ): Promise<ScenarioServer> {
-        // build each builtin member of the package's workspace in one workspace, sharing their closures
-        const { clock, process } = testHost();
-        const started = clock.now();
-        const opened = await Workspace.open(root, compilers);
-        const workspace = await opened.package();
-        const linked = new Map<string, BuildImage>();
-        for (const builtin of workspace.members.filter(
-            (each) => each.packageJson.definition.role === "builtin",
-        )) {
-            const member = await opened.package(builtin.directory);
-            const built = await member.build({
-                outputs: outputsOf(builtin.packageJson),
-                isUnreleased: true,
-            });
-            linked.set(builtin.name, await store.image(await member.image(await built.digest())));
-        }
-        process.stderr.writeSync(`scenario page: builtins built in ${secondsSince(started)} s\n`);
-
-        // build the package's page
-        const page = new ScenarioServer(root, store, compilers, linked);
+        const page = new ScenarioServer(root, store, compilers);
         await page.rebuild();
 
         return page;
@@ -186,11 +162,9 @@ class ScenarioServer {
         const image = await store.image(imageDigest);
         const built = clock.now();
 
-        // resolve the package's modules, builtins at their linked builds
+        // resolve the package's modules
         const base = `${OriginPath.build}/`;
-        const map = await BuildImage.imports(image, "browser", base, this.#linked, (digest) =>
-            store.get(digest),
-        );
+        const map = await BuildImage.imports(image, "browser", base, (digest) => store.get(digest));
         const resolution = await ModuleResolution.of(
             map,
             image.root,
