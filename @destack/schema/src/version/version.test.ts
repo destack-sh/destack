@@ -102,6 +102,7 @@ test("meet a range", () => {
         ["2026.11.17-dev", "*"],
         ["2026.11.17-dev", "latest"],
         ["2026.11.0", "next"],
+        ["2026.12.0-dev", "2026.12.0-dev"],
     ] as const;
 
     expect(cases.map(([version, range]) => Version.meets(version, range))).toEqual([
@@ -112,6 +113,7 @@ test("meet a range", () => {
         false,
         true,
         false,
+        true,
         true,
         true,
         true,

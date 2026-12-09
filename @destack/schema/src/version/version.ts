@@ -23,10 +23,18 @@ export const Version = Object.assign(versionSchema, {
     /** Report whether a version meets a dependency spec: a range by its release, or any tag. */
     meets(version: string, spec: string): boolean {
         // take a spec that is no range as a tag, as npm does, which the registry resolves
-        const isSource = VERSION.exec(version)?.[4] !== undefined;
-        const compared = isSource ? Version.release(version) : version;
+        if (validRange(spec) === null) {
+            return true;
+        }
 
-        return validRange(spec) === null || satisfies(compared, spec, { includePrerelease: true });
+        // meet it as the version itself, or a source version as the release it is on its way to
+        const isSource = VERSION.exec(version)?.[4] !== undefined;
+        const options = { includePrerelease: true };
+
+        return (
+            satisfies(version, spec, options) ||
+            (isSource && satisfies(Version.release(version), spec, options))
+        );
     },
 
     /** Order versions by release, source just before the release it is on its way to. */
