@@ -196,6 +196,8 @@ async function publish(
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),
         context.environment.files,
+        {},
+        (await context.engine()).packages,
     );
     const account = await context.claimant(PackageName.split(read.package.name).handle);
     const home = Account.home(account.id);
@@ -257,6 +259,8 @@ async function build(
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),
         context.environment.files,
+        {},
+        (await context.engine()).packages,
     );
     const implied = outputsOf(read);
     const outputs = named?.split(",") ?? Object.keys(implied);

@@ -1,3 +1,4 @@
+import type { Resolver } from "@destack/package/resolver";
 import { SpaceAddress } from "@destack/account/address";
 import { Address, CallError, Claim, Location } from "@destack/object";
 import { resolve } from "node:path";
@@ -467,6 +468,13 @@ export class CommandContext implements AsyncDisposable {
         const { Project } = await this.module(() => import("@destack/check/project"));
 
         return Project.open(resolve(directory), this.environment);
+    }
+
+    /** Open the engine of the CLI's own toolchain, which every package it reads runs on. */
+    async engine(): Promise<Resolver> {
+        const { Toolchain } = await this.module(() => import("@destack/check/toolchain"));
+
+        return await Toolchain.workspace().engine(this.environment.files);
     }
 
     /** Report whether the person confirms a question on a terminal or a pipe, unless approved. */
