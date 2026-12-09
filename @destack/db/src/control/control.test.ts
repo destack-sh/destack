@@ -2042,6 +2042,35 @@ test("list a kept controller again once its condition changes", async () => {
     expect({ before, after }).toEqual({ before: ["open"], after: ["done"] });
 });
 
+test("take a cursor again once its version changes", async () => {
+    // take a cursor over the notes at one version
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [note, lock]);
+    const taken: string[] = [];
+    const versioned = (version: string): Cursor => ({
+        name: "note-cursor",
+        tables: [note],
+        version,
+        take: async () => {
+            taken.push(version);
+        },
+    });
+    const loop = new ControlLoop(database, [
+        { controllers: [], projections: [], cursors: [versioned("first")] },
+    ]);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
+    await loop.idle();
+
+    // update it at the same version, then at another, taking it once more without a change
+    loop.update([{ controllers: [], projections: [], cursors: [versioned("first")] }]);
+    await loop.idle();
+    loop.update([{ controllers: [], projections: [], cursors: [versioned("second")] }]);
+    await loop.idle();
+    await tasks.close();
+    expect(taken).toEqual(["first", "second"]);
+});
+
 test("take a removed job's lock again once its release ends", async () => {
     // run a job holding its lock
     await using simulation = testSimulation();

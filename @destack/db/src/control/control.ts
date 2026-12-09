@@ -200,6 +200,8 @@ export interface Cursor extends LogCursor {
     readonly observed?: readonly Table[];
     /** When it takes its untaken changes, at once by default. */
     readonly batch?: CursorBatch;
+    /** The version of the inputs it reads beyond its tables, which wakes it once it changes. */
+    readonly version?: string;
     /** Take the changes past its checkpoint, moving the checkpoint past them. */
     readonly take: (reconciliation: Reconciliation) => Promise<void>;
     /** Write what it deferred once the loop goes idle or stops, such as its checkpoint. */
@@ -531,19 +533,22 @@ export class ControlLoop {
             }
         }
 
-        // find the kept controllers with a changed condition
+        // find the kept controllers with a changed condition and the kept cursors with a changed version
         const relisted = declared.flatMap(({ definition }, index) => {
-            // compare a kept controller's condition with its new one
+            // compare a kept job's condition or version with its new one
             const job = nth(jobs, index);
             const before = job.definition;
-            const isChanged =
-                previous.has(job) &&
+            const isConditionChanged =
                 "when" in before &&
                 "when" in definition &&
                 ControlLoop.#conditionText(before.when) !==
                     ControlLoop.#conditionText(definition.when);
+            const isVersionChanged =
+                ControlLoop.#isCursor(before) &&
+                ControlLoop.#isCursor(definition) &&
+                before.version !== definition.version;
 
-            return isChanged ? [job] : [];
+            return previous.has(job) && (isConditionChanged || isVersionChanged) ? [job] : [];
         });
 
         // run each job by its latest definition, and group the jobs by set
@@ -603,7 +608,7 @@ export class ControlLoop {
             "destack.controller.kept": jobs.length - added.length,
         });
 
-        // list the running controllers with a changed condition again
+        // list the running jobs with a changed condition or version again
         for (const job of relisted) {
             if (this.#signal !== undefined && this.#isListed && job.status === "active") {
                 this.#track(this.#relist(job));
