@@ -28,8 +28,29 @@ export const REFERENCE_ACTIONS = ["cascade", "no action", "set null", "set defau
 /** The column kinds whose values are their JSON form and driver parameter. */
 const PLAIN_KINDS: ReadonlySet<ColumnKind> = new Set<ColumnKind>(["text", "integer", "real"]);
 
-/** Driver text, such as SQLite's JSON. */
+/** Text, such as a text column's value or SQLite's JSON. */
 const TEXT = schema.string();
+
+/** An exact integer JavaScript numbers keep. */
+const INTEGER = schema.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
+
+/** A double-precision number. */
+const REAL = schema.number();
+
+/** A boolean. */
+const BOOLEAN = schema.boolean();
+
+/** Bytes. */
+const BYTES = schema.instanceof(Uint8Array);
+
+/** Bytes as base64 text. */
+const BASE64 = schema.base64();
+
+/** An exact signed 64-bit integer. */
+const BIGINT = schema
+    .bigint()
+    .min(-(1n << 63n))
+    .max((1n << 63n) - 1n);
 
 /** The fields of a JSON object. */
 const STRUCTURE = schema.looseObject({});
@@ -381,7 +402,7 @@ const TEXT_TYPES = { sqlite: "text", postgresql: "text" };
 
 /** Define text. */
 export function text(name: string): ColumnBuilder<ColumnDefinitionOf<string, "text">> {
-    return scalarColumn(name, "text", TEXT_TYPES, schema.string());
+    return scalarColumn(name, "text", TEXT_TYPES, TEXT);
 }
 
 /** What a blob column's row does as its blob is deleted, as SQL's ON DELETE. */
@@ -438,16 +459,11 @@ export function textEnum<const Values extends readonly [string, ...string[]]>(
 
 /** Define an exact integer. */
 export function integer(name: string): ColumnBuilder<ColumnDefinitionOf<number, "integer">> {
-    const validator = schema
-        .number()
-        .int()
-        .min(Number.MIN_SAFE_INTEGER)
-        .max(Number.MAX_SAFE_INTEGER);
     const column = scalarColumn(
         name,
         "integer",
         { sqlite: "integer", postgresql: "bigint" },
-        validator,
+        INTEGER,
     );
 
     // read PostgreSQL bigints, which drivers return as text or bigint
@@ -464,22 +480,16 @@ export function integer(name: string): ColumnBuilder<ColumnDefinitionOf<number, 
 
 /** Define a double-precision number. */
 export function real(name: string): ColumnBuilder<ColumnDefinitionOf<number, "real">> {
-    return scalarColumn(
-        name,
-        "real",
-        { sqlite: "real", postgresql: "double precision" },
-        schema.number(),
-    );
+    return scalarColumn(name, "real", { sqlite: "real", postgresql: "double precision" }, REAL);
 }
 
 /** Define a boolean. */
 export function boolean(name: string): ColumnBuilder<ColumnDefinitionOf<boolean, "boolean">> {
-    const validator = schema.boolean();
     const column = scalarColumn(
         name,
         "boolean",
         { sqlite: "integer", postgresql: "boolean" },
-        validator,
+        BOOLEAN,
     );
 
     return new ColumnBuilder({
@@ -609,14 +619,12 @@ export function identifier<const Prefix extends string>(
 
 /** Define bytes. */
 export function binary(name: string): ColumnBuilder<ColumnDefinitionOf<Uint8Array, "binary">> {
-    const validator = schema.instanceof(Uint8Array);
-
     return new ColumnBuilder<ColumnDefinitionOf<Uint8Array, "binary">>({
         name,
         kind: "binary",
         types: { sqlite: "blob", postgresql: "bytea" },
-        schema: validator,
-        json: schema.base64(),
+        schema: BYTES,
+        json: BASE64,
         nullable: true,
         toJson: (value) => value.toBase64(),
         fromJson: (value) => Uint8Array.fromBase64(TEXT.parse(value)),
@@ -632,20 +640,15 @@ export function binary(name: string): ColumnBuilder<ColumnDefinitionOf<Uint8Arra
 
 /** Define an exact signed 64-bit integer. */
 export function bigint(name: string): ColumnBuilder<ColumnDefinitionOf<bigint, "bigint">> {
-    const validator = schema
-        .bigint()
-        .min(-(1n << 63n))
-        .max((1n << 63n) - 1n);
-
     return new ColumnBuilder<ColumnDefinitionOf<bigint, "bigint">>({
         name,
         kind: "bigint",
         types: { sqlite: "integer", postgresql: "bigint" },
-        schema: validator,
+        schema: BIGINT,
         json: INTEGER_TEXT,
         nullable: true,
         toJson: (value) => value.toString(),
-        fromJson: (value) => validator.parse(BigInt(INTEGER_TEXT.parse(value))),
+        fromJson: (value) => BIGINT.parse(BigInt(INTEGER_TEXT.parse(value))),
         encode: (value) => stored(value, "bigint", name),
         decode(value) {
             // reject integers that already lost precision

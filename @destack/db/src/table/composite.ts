@@ -124,11 +124,8 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         this.#required ??= Object.entries(this.parts).flatMap(([part, column]) => {
             // leave out a part its schema lets a value omit or hold null
             const shape = this.#shape.shape[part];
-            const alone = shape === undefined ? undefined : schema.object({ value: shape });
             const isEmptiable =
-                alone === undefined ||
-                alone.safeParse({}).success ||
-                alone.safeParse({ value: null }).success;
+                shape === undefined || schema.isOptional(shape) || shape.safeParse(null).success;
 
             return isEmptiable ? [] : [column];
         });
