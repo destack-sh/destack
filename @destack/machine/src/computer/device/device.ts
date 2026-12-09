@@ -227,7 +227,7 @@ export class ComputerDevice<
             });
 
         // migrate the local objects' tables beside the device store's own
-        const { database } = await ComputerDevice.#file(options.home, options.environment);
+        const database = await ComputerDevice.#database(options.home, options.environment);
         try {
             await DeviceReplica.migrate(database, objects, ComputerDevice.#stored());
         } finally {
@@ -264,7 +264,7 @@ export class ComputerDevice<
         }
 
         // forget each login's session and its client's key
-        const { database } = await ComputerDevice.#file(home, environment);
+        const database = await ComputerDevice.#database(home, environment);
         try {
             const logins = await database
                 .select({
@@ -358,17 +358,20 @@ export class ComputerDevice<
         }
         const { id } = identity.data;
 
-        // open the shared file below the device's directory, talking to its other processes on its channel
-        const file = new URL(DATABASE_FILE, pathToFileURL(`${home}/`)).href;
-
         return {
             subject: principal.device.reference(Scope.universe.id, id),
-            database: await openBunSqlite(
-                { reference: file },
-                ComputerDevice.#stored(),
-                environment,
-            ),
+            database: await ComputerDevice.#database(home, environment),
         };
+    }
+
+    /** Open the device's shared database, talking to its other processes on its channel. */
+    static async #database(
+        home: string,
+        environment: Environment<"files" | "server">,
+    ): Promise<SqliteDatabase> {
+        const file = new URL(DATABASE_FILE, pathToFileURL(`${home}/`)).href;
+
+        return await openBunSqlite({ reference: file }, ComputerDevice.#stored(), environment);
     }
 
     /** List the tables of the device's store: the system's, the computer and its distribution. */
