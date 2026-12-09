@@ -1,5 +1,5 @@
 import type { Localization } from "@destack/locale";
-import type { Choice, Comparison } from "@destack/object";
+import { type Choice, Comparison } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
 import type { FilterControl, FilterEntry, FilterRule, FilterSet } from "./control.ts";
 
@@ -76,7 +76,7 @@ export class FilterText {
 
     /** Read text as the filter's conditions, its sets and others left as they are. */
     read(text: string): FilterReading {
-        // read each word as a rule, and the free text as one rule on the first text field
+        // read each word as a rule, and the free text as one search
         const tokens: FilterToken[] = [];
         const rules: FilterRule[] = [];
         const free: string[] = [];
@@ -127,7 +127,7 @@ export class FilterText {
             }
         }
 
-        // search the free text in the first text field
+        // search the free text as the type searches its objects
         const searched = this.#search(free.join(" "));
         const others = this.control.root().items.filter((item) => item.kind !== "rule");
         const items: FilterEntry[] = [
@@ -204,8 +204,12 @@ export class FilterText {
         const values = rule.values.map((value) => quote(this.#printValue(rule.field, value)));
         const operator = OPERATORS.find(({ names }) => names.includes(rule.comparison));
 
+        // searched text, as the free words it came from
+        if (rule.comparison === Comparison.search.name) {
+            return rule.values.filter((value) => typeof value === "string").join(" ");
+        }
         // the first comparison, or its negation
-        if (rule.comparison === first?.name || rule.comparison === `${first?.name}-not`) {
+        else if (rule.comparison === first?.name || rule.comparison === `${first?.name}-not`) {
             const negation = rule.comparison === first?.name ? "" : "-";
 
             return `${negation}${rule.field}:${values.join(",")}`;
@@ -316,13 +320,15 @@ export class FilterText {
         return { id: this.control.next(), kind: "rule", field, comparison: name, values };
     }
 
-    /** Build the rule searching free text in the first text field, none without either. */
+    /** Build the rule searching free text as the type searches, none without either. */
     #search(text: string): FilterRule | undefined {
-        const field = this.control.filters().find((filter) => filter.input.value.kind === "text");
+        const filter = this.control
+            .filters()
+            .find((each) => each.comparisons.includes(Comparison.search));
 
-        return field === undefined || text === ""
+        return filter === undefined || text === ""
             ? undefined
-            : this.#rule(field.input.name, "contains", [text]);
+            : this.#rule(filter.input.name, Comparison.search.name, [text]);
     }
 }
 

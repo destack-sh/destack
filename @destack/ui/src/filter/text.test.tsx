@@ -1,6 +1,6 @@
 import type { JsonCondition } from "@destack/db";
 import { Locale, Localization, type Message, t } from "@destack/locale";
-import { ActionInput, type ActionValue, ObjectFilter } from "@destack/object";
+import { ActionInput, type ActionValue, Comparison, ObjectFilter } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
 import { FilterControl } from "./control.ts";
@@ -13,11 +13,20 @@ const STATES = [
     { value: "done", title: t.context("option")`Done` },
 ];
 
-/** The fields of a task. */
+/** The fields of a task, and its searched text. */
 const FILTERS = [
     filterOf("title", t.context("label")`Title`, { kind: "text" }),
     filterOf("state", t.context("label")`State`, { kind: "choice", choices: STATES }),
     filterOf("estimate", t.context("label")`Estimate`, { kind: "number" }),
+    new ObjectFilter(
+        new ActionInput({
+            name: "SEARCH",
+            label: t.context("label")`Text`,
+            presence: "optional",
+            value: { kind: "text" },
+        }),
+        [Comparison.search],
+    ),
 ];
 
 /** English. */
@@ -60,7 +69,7 @@ test("read and print filter text", () => {
             where: { AND: [{ estimate: { gte: 2, lte: 5 } }, { title: { isNull: true } }] },
             printed: "estimate:2..5 no:title",
         },
-        { where: { title: { ilike: "%ship the book%" } }, printed: 'title:"ship the book"' },
+        { where: { SEARCH: "ship the book" }, printed: "ship the book" },
     ]);
 });
 
