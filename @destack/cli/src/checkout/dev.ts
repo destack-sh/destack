@@ -63,6 +63,11 @@ export const devCommand: CommandBody = {
             );
         }
 
+        // link the engine's packages, which a fresh clone lacks
+        const { Project } = await context.module(() => import("@destack/check/project"));
+        const project = await Project.open(specifier.directory, context.environment);
+        await project.link();
+
         // open the checkout, this computer's sandbox, and the sandbox's installation of its package
         const isFork = options["fork"] === true;
         const checkout = await LocalCheckout.open(specifier.directory, isFork, context);

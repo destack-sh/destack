@@ -131,6 +131,7 @@ test("develop a checkout", async () => {
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const { directory } = await notes(terminal);
     const developed = await terminal.printed(["dev", directory, "--json"]);
+    expect([developed.code, developed.error]).toEqual([0, ""]);
     const development = Development.parse(jsonLines(developed.output)[0]);
     const { id, space } = development;
     const first = await terminal.installation(id, (row) => row.version?.type === "build", space);
@@ -196,6 +197,7 @@ test("serve views live", async () => {
 
     // develop it
     const developed = await terminal.printed(["dev", directory, "--json"]);
+    expect([developed.code, developed.error]).toEqual([0, ""]);
     const { id, space, name: installed, url } = Development.parse(jsonLines(developed.output)[0]);
     const ready = await terminal.installation(
         id,
@@ -350,6 +352,7 @@ test("record failed syncs on the checkout and its installation", async () => {
 
     // develop it until it runs
     const developed = await terminal.printed(["dev", directory, "--json"]);
+    expect([developed.code, developed.error]).toEqual([0, ""]);
     const developing = Development.parse(jsonLines(developed.output)[0]);
     const { id, space, machine } = developing;
     await terminal.installation(id, (row) => installation.progress(row) === "current", space);
@@ -437,6 +440,7 @@ test("run server code live", async () => {
 
     // develop it until its workloads run
     const developed = await terminal.printed(["dev", directory, "--json"]);
+    expect([developed.code, developed.error]).toEqual([0, ""]);
     const { id, space } = Development.parse(jsonLines(developed.output)[0]);
     const ready = await terminal.installation(
         id,
