@@ -22,7 +22,6 @@ export const PackageError = defineErrorFamily(
             BUILD_INVALID: {},
             DEFINITION_INVALID: {},
             DEPENDENCY_INVALID: {},
-            DISTRIBUTION_INVALID: {},
             EXPORT_INVALID: {},
             FILE_INVALID: {},
             HOST_MODULE_INVALID: {},

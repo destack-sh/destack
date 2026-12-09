@@ -1,6 +1,5 @@
 import type { Host } from "@destack/environment";
-import { Digest, found, present, schema } from "@destack/schema";
-import { PackageError } from "../error/index.ts";
+import { Digest, present, schema } from "@destack/schema";
 import { PackageRole } from "./definition.ts";
 import { type PackageId, type PackageRelease, PackageVersion } from "./package.ts";
 
@@ -75,69 +74,9 @@ export const DistributionManifest = Object.assign(manifest, {
             ),
         }));
     },
-
-    /** Merge the manifests of one distribution built on several platforms. */
-    merge(left: DistributionManifest, right: DistributionManifest): DistributionManifest {
-        // refuse a layer only one platform ships
-        if (left.isLayered !== right.isLayered) {
-            throw PackageError.of(
-                "DISTRIBUTION_INVALID",
-                "distribution is invalid: only one platform ships a layer",
-            );
-        }
-
-        // refuse a release only one manifest ships
-        const lefts = new Set(left.releases.map((release) => release.package.id));
-        const rights = new Map(right.releases.map((release) => [release.package.id, release]));
-        const [unpaired] = [
-            ...left.releases.filter((release) => !rights.has(release.package.id)),
-            ...right.releases.filter((release) => !lefts.has(release.package.id)),
-        ];
-        if (unpaired !== undefined) {
-            throw PackageError.of(
-                "DISTRIBUTION_INVALID",
-                `distribution is invalid: only one platform ships '${describe(unpaired)}'`,
-            );
-        }
-
-        // union each release's images, refusing a different release or two images on one platform
-        const releases = left.releases.map((release) => {
-            // find the release's counterpart and the platform both image differently
-            const other = found(rights, release.package.id);
-            const [shown, otherShown] = [describe(release), describe(other)];
-            const conflict = platformSchema.options.find(
-                (each) =>
-                    release.images[each] !== undefined &&
-                    other.images[each] !== undefined &&
-                    release.images[each] !== other.images[each],
-            );
-            if (shown !== otherShown) {
-                throw PackageError.of(
-                    "DISTRIBUTION_INVALID",
-                    `distribution is invalid: its platforms ship '${shown}' and '${otherShown}'`,
-                );
-            }
-            // refuse two images of one release on a platform
-            else if (conflict !== undefined) {
-                throw PackageError.of(
-                    "DISTRIBUTION_INVALID",
-                    `distribution is invalid: has two '${conflict}' images of '${shown}'`,
-                );
-            }
-
-            return { ...release, images: { ...release.images, ...other.images } };
-        });
-
-        return { releases, isLayered: left.isLayered };
-    },
 });
 /** The releases a Destack distribution ships. */
 export type DistributionManifest = schema.Infer<typeof manifest>;
-
-/** Describe a shipped release by its package, version and role. */
-function describe(release: DistributionManifest["releases"][number]): string {
-    return `${release.package.name}@${release.package.version} (${release.role})`;
-}
 
 /** The releases a host ships with it, by package: a prefilled cache of its registry. */
 export class Distribution {
