@@ -28,6 +28,7 @@ import {
     TestPackage,
     TestSpace,
     VAULT,
+    type TestSpaceOptions,
 } from "@destack/machine/test";
 import connectionPackage from "@destack/connection/package";
 import { connectionVault } from "@destack/connection/stack";
@@ -150,8 +151,7 @@ const HOME_OPTIONS = {
     follows: FORGE_HOME_OPTIONS.follows,
     resources: FORGE_HOME_OPTIONS.resources,
     publishers: ["platform"],
-    clients: [],
-};
+} satisfies TestSpaceOptions;
 
 /** What the fixture's world shares: the platform's account. */
 const FinanceWorld = schema.object({
