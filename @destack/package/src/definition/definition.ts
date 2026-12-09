@@ -73,12 +73,17 @@ const TestSettings = schema.object({
     databases: schema.array(TestDatabase).min(1),
 });
 
-/** The roles a package takes: part of the runtime, bundled by its importers, or installed. */
-export const PACKAGE_ROLES = ["builtin", "library", "app"] as const;
+/** The roles a package takes: runtime, bundled, installed, or a host running the engine. */
+export const PACKAGE_ROLES = ["builtin", "library", "app", "host"] as const;
 
-/** What a package is: part of the runtime, bundled by its importers, or installed. */
-export const PackageRole = schema.enum(PACKAGE_ROLES);
-/** What a package is: part of the runtime, bundled by its importers, or installed. */
+/** What a package is: part of the runtime, bundled by its importers, installed, or a host. */
+export const PackageRole = Object.assign(schema.enum(PACKAGE_ROLES), {
+    /** Report whether a role makes a package part of the engine, which its apps import. */
+    isEngine(role: PackageRole): boolean {
+        return role === "builtin" || role === "library";
+    },
+});
+/** What a package is: part of the runtime, bundled by its importers, installed, or a host. */
 export type PackageRole = schema.Infer<typeof PackageRole>;
 
 /** The declarations authored in destack.json. */

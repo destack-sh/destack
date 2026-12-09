@@ -59,6 +59,9 @@ export const SourceVersion = {
             );
         }
 
-        return Version.parse(Version.source(tag.slice("v".length)));
+        // write the source version of the release after the tag
+        const release = tag.slice("v".length);
+
+        return Version.parse(Version.source(release, environment.clock.now()));
     },
 };

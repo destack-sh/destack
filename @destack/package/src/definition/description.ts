@@ -2,6 +2,7 @@ import { type JsonObject, type JsonValue, schema, Version } from "@destack/schem
 import { DependencyName, PackageVersion } from "./package.ts";
 import { PackageDefinition } from "./definition.ts";
 import { SideEffects } from "./effect.ts";
+import { PackageError } from "../error/error.ts";
 
 /** Dependency requirements keyed by their imported package names. */
 const REQUIREMENTS = schema.record(DependencyName, schema.string().min(1));
@@ -57,6 +58,8 @@ const packageJson = schema.object({
     ),
     /** Optional runtime dependencies, overriding matching dependencies. */
     optionalDependencies: REQUIREMENTS,
+    /** The engines the package runs on by name, each at a range, such as `destack`. */
+    engines: schema.record(schema.string().min(1), schema.string().min(1)),
     /** Dependencies used to develop and build the package. */
     devDependencies: REQUIREMENTS,
     /** Which modules run code on import, every one by default, as npm reads it. */
@@ -122,23 +125,31 @@ export const PackageJson = Object.assign(packageJson, {
         return released;
     },
 
-    /** List the names a package requires at runtime: its dependencies, peers and optional ones. */
-    runtimeDependencies(requirements: RuntimeRequirements): string[] {
+    /** List the names a package requires at runtime: its dependencies, peers and engine. */
+    runtimeDependencies(
+        requirements: RuntimeRequirements,
+        engine: ReadonlyMap<string, string>,
+    ): string[] {
         const required = Object.keys({
             ...requirements.dependencies,
             ...requirements.optionalDependencies,
         });
+        const engined = requirements.engines?.["destack"] === undefined ? [] : [...engine.keys()];
 
-        return [...required, ...PackageJson.peers(requirements)];
+        return [...new Set([...required, ...PackageJson.peers(requirements), ...engined])];
     },
-    /** Read the range each runtime dependency is required at, a metadata-only peer at any. */
-    ranges(requirements: RuntimeRequirements): Record<string, string> {
+    /** Read the range each runtime dependency is required at, an engine's at the engine's range. */
+    ranges(
+        requirements: RuntimeRequirements,
+        engine: ReadonlyMap<string, string>,
+    ): Record<string, string> {
         return Object.fromEntries(
-            PackageJson.runtimeDependencies(requirements).map((name) => [
+            PackageJson.runtimeDependencies(requirements, engine).map((name) => [
                 name,
                 requirements.optionalDependencies?.[name] ??
                     requirements.dependencies?.[name] ??
                     requirements.peerDependencies?.[name] ??
+                    (engine.has(name) ? requirements.engines?.["destack"] : undefined) ??
                     ANY_RANGE,
             ]),
         );
@@ -149,6 +160,29 @@ export const PackageJson = Object.assign(packageJson, {
         const declared = { ...requirements.peerDependencies, ...requirements.peerDependenciesMeta };
 
         return Object.keys(declared).filter((name) => !Object.hasOwn(required, name));
+    },
+    /** Refuse a package on the engine read without one, or listing one of the engine's packages. */
+    requireEngine(value: PackageJson, engine: ReadonlyMap<string, string>): void {
+        // leave a package off the engine, and refuse one on the engine read without an engine
+        const { name } = value.package;
+        if (value.engines["destack"] === undefined) {
+            return;
+        } else if (engine.size === 0) {
+            throw PackageError.of(
+                "DEPENDENCY_INVALID",
+                `package '${name}' is invalid: declares engines.destack, read without an engine`,
+            );
+        }
+
+        // refuse an engine package listed as a dependency, as the engine provides it
+        const listed = DEPENDENCY_FIELDS.flatMap((field) => Object.keys(value[field]));
+        const provided = listed.find((each) => engine.has(each));
+        if (provided !== undefined) {
+            throw PackageError.of(
+                "DEPENDENCY_INVALID",
+                `package '${name}' is invalid: lists engine package '${provided}', which the engine provides`,
+            );
+        }
     },
     /** Decide whether a package runs without a dependency, an optional one or optional peer. */
     isOptional(value: RuntimeRequirements, name: string): boolean {
@@ -180,6 +214,8 @@ export const RuntimeRequirements = schema.looseObject({
         .exactOptional(),
     /** The optional dependencies. */
     optionalDependencies: schema.record(schema.string(), schema.string()).exactOptional(),
+    /** The engines the package runs on by name, each at a range, such as `destack`. */
+    engines: schema.record(schema.string(), schema.string()).exactOptional(),
 });
 
 /** The runtime dependency groups of a package.json, each absent when it declares none. */

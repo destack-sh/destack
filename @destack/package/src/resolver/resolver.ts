@@ -3,7 +3,7 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { type FileSystem, FileSystemError } from "@destack/environment";
 import { fileURLToPath } from "node:url";
 import { present, schema, type Version } from "@destack/schema";
-import { Definition, type PackageDefinition } from "../definition/definition.ts";
+import { Definition, type PackageDefinition, PackageRole } from "../definition/definition.ts";
 import { DependencyName, PackageName } from "../definition/package.ts";
 import { PackageError } from "../error/error.ts";
 
@@ -100,7 +100,7 @@ export class Resolver {
             const isEngine =
                 PackageName.split(name).handle === ENGINE_HANDLE &&
                 definition !== undefined &&
-                definition.role !== "app";
+                PackageRole.isEngine(definition.role);
             if (isEngine) {
                 engine.set(name, directory);
             }
