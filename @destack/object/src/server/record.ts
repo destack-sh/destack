@@ -522,7 +522,7 @@ export const RecordExecution = {
         }
     },
 
-    /** Change the fields a conflict updates on an existing object, as its update permits. */
+    /** Change the fields a conflict updates on an existing object, as the upsert permits. */
     async updateConflict(
         context: MethodContext<MethodConfiguration, unknown, string>,
         execution: Execution,
@@ -549,16 +549,12 @@ export const RecordExecution = {
             return Table.complete(context.object.table, existing);
         }
 
-        // require the type's update permission on the loaded object at its home, then change the fields
+        // require the upsert's own permission on the loaded object at its home, then change the fields
         if (!execution.isPredicted) {
-            const updating = Object.values(context.object.methods).find(
-                (method) => method.kind === "update",
-            );
-            const method = present(updating, `the update method of ${context.object.name}`);
             const grants = await execution.authorization.reader(context.scope);
             const checked = context.object.table[TABLE].row(existing);
             await RecordExecution.requirePermitted(
-                context.with({ method }),
+                context,
                 execution,
                 checked,
                 "stored",

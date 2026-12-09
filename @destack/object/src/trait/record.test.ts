@@ -88,12 +88,11 @@ const flag = defineObject(
             },
         },
         access: {
-            permissions: { read: relation("owner"), create: relation("owner"), update: none() },
+            permissions: { read: relation("owner"), create: relation("owner") },
         },
     },
     (method) => ({
         create: method.create("create", { onConflict: { key: "live", update: ["color"] } }),
-        update: method.update("update", { fields: ["color"] }),
     }),
 );
 
@@ -1050,14 +1049,14 @@ test("recreate past retired flags", async () => {
         events: await testEvents(storage.database, world),
         origin: { package: flag.package },
     });
-    const create = (color: string) =>
+    const create = (user: Identifier<"user">, color: string) =>
         store
-            .mutate(userContext(users.alice, spaceId, { environment: world }).access(), {
+            .mutate(userContext(user, spaceId, { environment: world }).access(), {
                 id: RequestId.create(world),
                 calls: [
                     flag.call("create", {
                         spaceId: spaceId,
-                        owner: principal.user.reference("universe", users.alice),
+                        owner: principal.user.reference("universe", user),
                         label: "ops",
                         color,
                     }),
@@ -1065,29 +1064,31 @@ test("recreate past retired flags", async () => {
             })
             .then(([written]) => written);
 
-    // create a flag, retire it, and create its label again, then once more in another colour
-    const first = await create("red");
+    // create a flag, retire it, and create its label again, then change its colour as its owner
+    const first = await create(users.alice, "red");
     await storage.database.transaction(
         async (transaction) =>
             await transaction.update(flag.table).set({ retiredAt: world.clock.now() }),
     );
-    const second = await create("red");
-    const refused = await refusal(create("blue"));
-    const rows = await storage.database.select({ color: flag.table.color }).from(flag.table);
+    const second = await create(users.alice, "red");
+    const changed = await create(users.alice, "blue");
 
-    // create a second flag past the retired one, and refuse changing its colour, which no one may update
+    // refuse bob changing the colour of alice's live flag, which he finds only as missing
+    const refused = await refusal(create(users.bob, "green"));
+    const rows = await storage.database
+        .select({ color: flag.table.color })
+        .from(flag.table)
+        .orderBy(flag.table.color);
     expect({
         isNew: second.id !== first.id,
+        isChanged: changed.id === second.id,
         refused,
         colors: rows.map((row) => row.color),
     }).toEqual({
         isNew: true,
-        refused: [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            `permission 'flag.update' is forbidden: user 'universe/${users.alice}' cannot update flag '${spaceId}/${second.id}'`,
-        ],
-        colors: ["red", "red"],
+        isChanged: true,
+        refused: ["NOT_FOUND", "NOT_FOUND", "flag not found"],
+        colors: ["blue", "red"],
     });
 });
 
