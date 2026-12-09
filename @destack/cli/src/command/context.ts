@@ -1,8 +1,6 @@
 import { SpaceAddress } from "@destack/account/address";
 import { Address, CallError, Claim, Location } from "@destack/object";
-import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
 import type { Project } from "@destack/check/project";
 import type { Login } from "@destack/account/native";
 import type { Environment } from "@destack/environment";
@@ -464,32 +462,11 @@ export class CommandContext implements AsyncDisposable {
         return answer === "yes" ? "approve" : "deny";
     }
 
-    /** Open a package with the toolchain it pins, as eslint and prettier run the local install. */
+    /** Open a package with the CLI's own toolchain. */
     async project(directory: string): Promise<Project> {
-        // resolve the package's own @destack/check, refusing a package that pins none
-        const absolute = resolve(directory);
-        const require = createRequire(join(absolute, "package.json"));
-        const location = (() => {
-            try {
-                return require.resolve("@destack/check/project");
-            } catch {
-                throw CliError.of(
-                    "PACKAGE_INVALID",
-                    `package '${absolute}' is invalid: missing toolchain, so add @destack/check as a devDependency`,
-                );
-            }
-        })();
+        const { Project } = await this.module(() => import("@destack/check/project"));
 
-        // import the toolchain
-        const toolchain: unknown = await import(pathToFileURL(location).href);
-        if (!isToolchain(toolchain)) {
-            throw CliError.of(
-                "PACKAGE_INVALID",
-                `package '${absolute}' is invalid: missing Project export in its @destack/check`,
-            );
-        }
-
-        return toolchain.Project.open(absolute, this.environment);
+        return Project.open(resolve(directory), this.environment);
     }
 
     /** Report whether the person confirms a question on a terminal or a pipe, unless approved. */
@@ -554,9 +531,4 @@ export class CommandContext implements AsyncDisposable {
 
         return this.#described;
     }
-}
-
-/** Report whether a module is a toolchain's project module, exporting its Project. */
-function isToolchain(module: unknown): module is { readonly Project: typeof Project } {
-    return typeof module === "object" && module !== null && "Project" in module;
 }

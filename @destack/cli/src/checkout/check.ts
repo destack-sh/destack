@@ -94,6 +94,11 @@ export const testCommand: CommandBody = {
             type: "boolean",
             description: "Write the snapshots the tests compare against anew",
         },
+        profile: {
+            type: "boolean",
+            description:
+                "Save CPU profiles of each scenario's start and steps beside its observations",
+        },
         universe: {
             type: "string",
             description:
@@ -126,6 +131,7 @@ export const testCommand: CommandBody = {
                 ? { observe: options["observe"].split(",") }
                 : {}),
             matrix: CommandOption.strings(options["matrix"], "matrix"),
+            isProfiling: options["profile"] === true,
             ...testSpace({ ...options, space: context.spaceOption }, project.manifest.name),
         });
 
