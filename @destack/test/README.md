@@ -103,6 +103,7 @@ interface Driver<Step, Observation> extends AsyncDisposable {
 ```
 
 A scenario module plays its scenarios as tests through the drivers of the package, imported from `@destack/test/scenario`.
+A scenario that checks nothing, with no `then` and no own step's `then` or `refuses`, is an example: it shows in the catalog and plays in benches, and a test run lists it as skipped.
 
 ```ts
 import type { Scenario } from "@destack/scenario";

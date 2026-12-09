@@ -331,6 +331,13 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
     const tier = present(inject("tier"), "a test tier");
     const matrix = Matrix.listed();
 
+    // list an example, which checks nothing, as skipped outside a bench
+    if (tier !== "bench" && !Scenario.isChecked(scenario)) {
+        test.skip(scenario.name, () => {});
+
+        return;
+    }
+
     // build the start's image before the tests
     const { from } = scenario;
     if (from !== undefined && type.from !== "replay") {
