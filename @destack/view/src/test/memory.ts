@@ -12,7 +12,7 @@ import {
     MODULE_TYPE,
     ModuleResolution,
 } from "@destack/package/manifest";
-import { present, schema } from "@destack/schema";
+import { type Digest, present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
 import { OPEN_VARIABLE } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -107,6 +107,8 @@ class ScenarioServer {
     readonly #compilers: CompilerPool;
     /** Each module read once, as its address names its contents, across builds. */
     readonly #modules = new Map<string, Promise<ScenarioModule>>();
+    /** Each build's reader, opened once, as an origin keeps them, so its files are located once. */
+    readonly #readers = new Map<Digest, Promise<BuildReader>>();
     /** The latest build, or why it failed. */
     #build: ScenarioBuild | Error | undefined;
 
@@ -320,7 +322,9 @@ class ScenarioServer {
     async #read(pathname: string, resolution: ModuleResolution): Promise<ScenarioModule> {
         // read the file from its build
         const located = present(resolution.locate(pathname), `module '${pathname}'`);
-        const build = await this.#store.contents(located.build);
+        const opening = this.#readers.get(located.build) ?? this.#store.contents(located.build);
+        this.#readers.set(located.build, opening);
+        const build = await opening;
         const file = await build.file(located.path);
         const body = await build.load(located.path);
         const type = file.mediaType;
