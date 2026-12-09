@@ -70,9 +70,21 @@ type Position = "property" | "branch" | "value";
 /** Descriptive metadata that cannot replace exported validation rules. */
 const METADATA_KEYS = new Set(["id", "title", "description", "deprecated", "examples"]);
 
+/** The schema nodes that passed the declarable check, by the positions they passed at. */
+const DECLARABLE = new WeakMap<z.core.$ZodType, Set<Position>>();
+
 /** Require a schema to declare JSON-compatible values with inspectable, non-executable rules. */
 export function requireDeclarable(schema: z.core.$ZodType): void {
-    requireNode(schema, new Map(), "value");
+    // check the nodes not yet found declarable
+    const visited = new Map<z.core.$ZodType, Set<Position>>();
+    requireNode(schema, visited, "value");
+
+    // remember every node checked, as the whole schema passed
+    for (const [node, positions] of visited) {
+        for (const position of positions) {
+            markVisited(DECLARABLE, node, position);
+        }
+    }
 }
 
 /** Require one schema node to be declarable within the visited nodes at its position. */
@@ -81,6 +93,11 @@ function requireNode(
     visited: Map<z.core.$ZodType, Set<Position>>,
     position: Position,
 ): void {
+    // skip a node found declarable at this position before
+    if (DECLARABLE.get(schema)?.has(position) === true) {
+        return;
+    }
+
     // reject optionals outside object properties
     if (schema instanceof z.core.$ZodOptional && position === "value") {
         throw new TypeError("optional schemas are only supported as object properties");
@@ -107,7 +124,7 @@ function requireNode(
 
 /** Record a schema as visited at a position. */
 function markVisited(
-    visited: Map<z.core.$ZodType, Set<Position>>,
+    visited: Map<z.core.$ZodType, Set<Position>> | WeakMap<z.core.$ZodType, Set<Position>>,
     schema: z.core.$ZodType,
     position: Position,
 ): boolean {
