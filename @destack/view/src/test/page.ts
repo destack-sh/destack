@@ -20,6 +20,7 @@ import {
     type Response,
 } from "playwright";
 import { TEST_GLOBAL } from "../scenario/page/screen.ts";
+import type { ScenarioAddress } from "../scenario/page/page.ts";
 import {
     type ActionMode,
     LOG_PARAMETER,
@@ -418,14 +419,13 @@ class ScenarioTab {
         }
 
         // load the page with the scenario, else show it in place of the last, as an editor does
-        const request = {
-            destack: "show",
+        const address: ScenarioAddress = {
             name: scenario.name,
             globals: scenario.globals ?? {},
             properties: {},
             matrix: null,
-            start: "host",
-        } as const;
+            start: "driver",
+        };
         const scope = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
         const attributes = {
             "destack.scenario.name": scenario.name,
@@ -434,9 +434,9 @@ class ScenarioTab {
         await scope.span("destack.test.tab.show", attributes, async () => {
             await tab.#watch(async () => {
                 if (tab.load === undefined) {
-                    tab.load = await tab.#goto(host, request);
+                    tab.load = await tab.#goto(host, address);
                 } else {
-                    await tab.#replace(request, host.origin);
+                    await tab.#replace(address);
                 }
             });
         });
@@ -551,14 +551,14 @@ class ScenarioTab {
     /** Load the scenario page showing a scenario, once its screen is exposed. */
     async #goto(
         host: Extract<ScenarioHost, { readonly kind: "memory" }>,
-        request: ScenarioShow,
+        address: ScenarioAddress,
     ): Promise<Response> {
         // ask for the scenario, the world's log level and how the page's time passes in its address
         const level = testHost().process.variables[LOG_LEVEL_VARIABLE];
         const query = new URLSearchParams({
-            name: request.name,
-            start: request.start,
-            globals: JSON.stringify(request.globals),
+            name: address.name,
+            start: address.start,
+            globals: JSON.stringify(address.globals),
             ...(level === undefined ? {} : { [LOG_PARAMETER]: level }),
             [TIME_PARAMETER]: this.time,
         });
@@ -574,31 +574,30 @@ class ScenarioTab {
         return present(loaded, "the server's answer to the scenario page");
     }
 
-    /** Show a scenario in place of the last one, once its screen replaces the last one's. */
-    async #replace(request: ScenarioShow, origin: string): Promise<void> {
-        // ask the page as its host does, with the page its own host
-        const last = await this.page.evaluateHandle(screenOf, TEST_GLOBAL);
+    /** Show a scenario in place of the last one, once it draws. */
+    async #replace(address: ScenarioAddress): Promise<void> {
+        // ask the page's ScenarioPage to show it, which answers once it draws
         await this.page.evaluate(
-            ({ shown, target }) => {
-                window.postMessage(JSON.parse(shown), target);
-            },
-            { shown: JSON.stringify(request), target: origin },
-        );
-
-        // wait for the new scenario's screen
-        await this.page.waitForFunction(
-            ({ global, previous }) => {
+            async ({ global, shown }) => {
+                // find the exposed page's show, refusing a page without one
                 const parts: unknown = Reflect.get(globalThis, global);
-                const screen: unknown =
+                const page: unknown =
                     typeof parts === "object" && parts !== null
-                        ? Reflect.get(parts, "screen")
+                        ? Reflect.get(parts, "page")
                         : undefined;
+                const show: unknown =
+                    typeof page === "object" && page !== null
+                        ? Reflect.get(page, "show")
+                        : undefined;
+                if (typeof show !== "function") {
+                    throw new TypeError("the scenario page exposes no page to show a scenario on");
+                }
 
-                return screen !== previous;
+                // show the address on it
+                await Reflect.apply(show, page, [JSON.parse(shown)]);
             },
-            { global: TEST_GLOBAL, previous: last },
+            { global: TEST_GLOBAL, shown: JSON.stringify(address) },
         );
-        await last.dispose();
     }
 
     /** Run work on the page, failing at once on the page's first error or failed script. */
@@ -647,26 +646,3 @@ class ScenarioTab {
 
 /** What points at a scenario. */
 type PointerKind = NonNullable<Globals["pointer"]>;
-
-/** The request a tab sends its scenario page to show a scenario. */
-type ScenarioShow = {
-    /** The request's kind. */
-    readonly destack: "show";
-    /** The scenario's name. */
-    readonly name: string;
-    /** Its globals. */
-    readonly globals: JsonValue;
-    /** The properties a point starts from: none. */
-    readonly properties: Readonly<Record<string, never>>;
-    /** The matrix's axes: none. */
-    readonly matrix: null;
-    /** Who plays its start: the test's host. */
-    readonly start: "host";
-};
-
-/** Read the screen a page exposes to its test, none before it exposes one. */
-function screenOf(global: string): unknown {
-    const parts: unknown = Reflect.get(globalThis, global);
-
-    return typeof parts === "object" && parts !== null ? Reflect.get(parts, "screen") : undefined;
-}

@@ -8,7 +8,7 @@ import { OBSERVED_STATES, type Observation } from "../observation.ts";
 export const TEST_GLOBAL = "destackTest";
 
 /** A part of a page a browser's driver calls. */
-export type TestPart = "screen" | "synthetic" | "spans";
+export type TestPart = "screen" | "synthetic" | "spans" | "page";
 
 /** The parts of a page exposed to a browser's driver. */
 export const TestParts = {

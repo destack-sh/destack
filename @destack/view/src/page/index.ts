@@ -35,4 +35,3 @@ export {
     useActions,
 } from "./action.ts";
 export { ShortcutSequence, STROKE_TIME } from "./sequence.ts";
-export * from "./message.ts";

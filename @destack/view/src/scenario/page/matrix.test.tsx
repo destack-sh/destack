@@ -3,9 +3,8 @@ import { defineScenario } from "@destack/scenario";
 import { expect, onTestFinished, test } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import { testBrowser } from "../../test/browser.ts";
-import type { MatrixAxes } from "../../page/message.ts";
 import type { ScenarioFrame } from "./frame.ts";
-import { Matrix } from "./matrix.ts";
+import { Matrix, type MatrixAxes } from "./matrix.ts";
 
 /** The properties of a greeting. */
 interface GreetingProperties {
@@ -43,10 +42,15 @@ function draw(name: string, frame: ScenarioFrame): HTMLElement {
     // draw the matrix into its own element
     const element = document.createElement("main");
     document.body.append(element);
-    const matrix = new Matrix(element, name, frame, { tone: "quiet" }, TONES, testBrowser(), {
-        choose: () => undefined,
-        open: () => undefined,
-    });
+    const matrix = new Matrix(
+        element,
+        name,
+        frame,
+        { tone: "quiet" },
+        TONES,
+        testBrowser(),
+        () => undefined,
+    );
     onTestFinished(() => {
         matrix.dispose();
         element.remove();

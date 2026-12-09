@@ -75,8 +75,8 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     const url = new URL(query === "" ? path : `${path}?${query}`, host.navigation.currentEntry.url);
     const environment = { ...host, navigation: new MemoryNavigation(url.href) };
 
-    // connect to the shell framing the page, as a framed app does
-    const framing = ViewHost.framing(
+    // connect to Home where it frames the page, as a framed app does
+    const frame = ViewHost.read(
         new URL(host.navigation.currentEntry.url),
         window.parent !== window,
     );
@@ -90,7 +90,7 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     onCleanup(() => closing.abort());
     const opened = createMemo(() =>
         environment.scheduler.task(() =>
-            MemorySpace.mount(properties, actions, framing, environment, closing.signal),
+            MemorySpace.mount(properties, actions, frame, environment, closing.signal),
         ),
     );
 

@@ -337,7 +337,7 @@ export async function mount(
                 context,
                 new PageAuthorization(root, null, environment),
                 devicing,
-                ViewHost.framing(new URL(navigation.currentEntry.url), window.parent !== window),
+                ViewHost.read(new URL(navigation.currentEntry.url), window.parent !== window),
                 stopping.signal,
                 rendered,
             );

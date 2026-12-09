@@ -1,6 +1,5 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
-import type { JsonObject } from "@destack/schema";
-import type { MatrixAxes } from "../../page/message.ts";
+import { type JsonObject, schema } from "@destack/schema";
 import { type ScenarioFrame, frameStyle, frameTheme, renderScenario } from "./frame.ts";
 import { Reference } from "@destack/style";
 
@@ -16,18 +15,36 @@ const WINDOW = { width: 1024, height: 640 };
 /** An open overlay in the top layer, which covers the page instead of its cell. */
 const OVERLAY = ":modal, :popover-open";
 
+/** A value an axis takes, with its title in the person's language. */
+const MatrixValue = schema.object({
+    /** The value. */
+    value: schema.json(),
+    /** The value as people read it. */
+    title: schema.string(),
+});
+
+/** One axis a matrix lays a point out along: a property and the values it takes. */
+const MatrixAxis = schema.object({
+    /** The property. */
+    name: schema.string().min(1),
+    /** Its values, in order. */
+    values: schema.array(MatrixValue).min(1),
+});
+
+/** The axes a matrix lays a point out along: its columns, and its rows where it has them. */
+export const MatrixAxes = schema.object({
+    /** The property the columns vary. */
+    columns: MatrixAxis,
+    /** The property the rows vary, none for one row. */
+    rows: MatrixAxis.exactOptional(),
+});
+/** The axes a matrix lays a point out along. */
+export type MatrixAxes = schema.Infer<typeof MatrixAxes>;
+
 /** How a matrix draws its cells: in its own page, or each in a frame of the point's page. */
 type MatrixLayout =
     | { readonly kind: "page" }
     | { readonly kind: "frame"; readonly width: number; readonly height: number };
-
-/** What a matrix tells about its cells: the one a person picks, and the one they open. */
-export interface MatrixHandlers {
-    /** Handle a person picking a cell: the values it lays out. */
-    readonly choose: (values: JsonObject) => void;
-    /** Handle a person opening a cell on its own: the values it lays out. */
-    readonly open: (values: JsonObject) => void;
-}
 
 /** A point laid out once per cell of its axes, which a person picks a cell of. */
 export class Matrix<Of = unknown> {
@@ -39,12 +56,12 @@ export class Matrix<Of = unknown> {
     readonly #frame: ScenarioFrame<Of>;
     /** The environment each cell renders in. */
     readonly #environment: BrowserEnvironment;
-    /** What the matrix tells about its cells. */
-    readonly #on: MatrixHandlers;
+    /** Open a cell's point on its own, by the values it lays out. */
+    readonly #open: (values: JsonObject) => void;
     /** The point's values, which every cell starts from. */
-    #values: JsonObject;
+    readonly #values: JsonObject;
     /** The axes the cells lie along. */
-    #axes: MatrixAxes;
+    readonly #axes: MatrixAxes;
     /** The drawn grid, absent once disposed. */
     #grid: HTMLElement | undefined;
     /** The unmounting of each cell's point. */
@@ -60,14 +77,14 @@ export class Matrix<Of = unknown> {
         values: JsonObject,
         axes: MatrixAxes,
         environment: BrowserEnvironment,
-        on: MatrixHandlers,
+        open: (values: JsonObject) => void,
     ) {
         // store the frame, the values and the axes, then draw
         this.element = element;
         this.name = name;
         this.#frame = frame;
         this.#environment = environment;
-        this.#on = on;
+        this.#open = open;
         this.#values = values;
         this.#axes = axes;
         this.#grid = undefined;
@@ -76,20 +93,6 @@ export class Matrix<Of = unknown> {
             frame.scenario.layout === "fullscreen"
                 ? { kind: "frame", ...WINDOW }
                 : { kind: "page" };
-        this.#draw();
-    }
-
-    /** Change some of the point's values, drawing every cell again. */
-    set(values: JsonObject): void {
-        this.#values = { ...this.#values, ...values };
-        this.dispose();
-        this.#draw();
-    }
-
-    /** Lay the cells out along other axes, drawing them again. */
-    arrange(axes: MatrixAxes): void {
-        this.#axes = axes;
-        this.dispose();
         this.#draw();
     }
 
@@ -144,7 +147,7 @@ export class Matrix<Of = unknown> {
         for (const row of rows?.values ?? [undefined]) {
             grid.append(caption(document, row?.title ?? ""));
 
-            // render the point in each cell with the cell's values, picked by a press on it
+            // render the point in each cell with the cell's values, opened alone by a press on it
             for (const column of columns.values) {
                 const values: JsonObject = {
                     ...properties,
@@ -215,21 +218,19 @@ export class Matrix<Of = unknown> {
                     return;
                 }
 
-                // pick the cell on a press, open it on a double press
-                const pick = document.createElement("button");
-                pick.type = "button";
-                pick.ariaPressed = isChosen ? "true" : "false";
-                pick.ariaLabel = row === undefined ? column.title : `${column.title}, ${row.title}`;
-                Object.assign(pick.style, {
+                // open the cell's point alone on a press
+                const open = document.createElement("button");
+                open.type = "button";
+                open.ariaLabel = row === undefined ? column.title : `${column.title}, ${row.title}`;
+                Object.assign(open.style, {
                     position: "absolute",
                     inset: "0",
                     border: "0",
                     background: "transparent",
                     cursor: "pointer",
                 });
-                pick.addEventListener("click", () => this.#on.choose(values));
-                pick.addEventListener("dblclick", () => this.#on.open(values));
-                cell.append(pick);
+                open.addEventListener("click", () => this.#open(values));
+                cell.append(open);
             }
         }
     }
