@@ -27,6 +27,7 @@ import { BuildError } from "../error/index.ts";
 import {
     readLockedReleases,
     readLockfileMaybe,
+    Project,
     readPackageJson,
     type SourceOptions,
 } from "../source/index.ts";
@@ -783,27 +784,27 @@ export class Workspace {
         }
         walk.visiting.add(from);
         const engine = walk.resolver.packages;
-        const packageJson = await readPackageJson(from, walk.files, {}, engine);
-        const name = packageJson.package.name;
+        const read = await readPackageJson(from, walk.files, {}, engine);
+        const name = read.package.name;
 
-        // sort each dependency into members, releases and npm packages
+        // sort each dependency, the engine packages its modules import among them, into members,
+        //  releases and npm packages
+        const imported = await Project.imports(from, read, engine, walk.files);
+        const packageJson = { ...read, dependencies: { ...read.dependencies, ...imported } };
         const listed = packageJson.definition.extensions ?? [];
         const requires: string[] = [];
         const releases: PackageVersion[] = [];
         const npm = new Map<string, string>();
         for (const dependency of new Set([
-            ...PackageJson.runtimeDependencies(packageJson, engine),
+            ...PackageJson.runtimeDependencies(packageJson),
             ...listed,
         ])) {
             // find the dependency's directory
             const installed = await walk.resolver.directory(dependency, from);
             const resolved =
                 installed === undefined ? undefined : await walk.files.realPath(installed);
-            // take a package the engine alone provides as optional, as host builtins provide it
-            const isEngineOnly = engine.has(dependency);
             const isOptional =
-                !listed.includes(dependency) &&
-                (isEngineOnly || PackageJson.isOptional(packageJson, dependency));
+                !listed.includes(dependency) && PackageJson.isOptional(packageJson, dependency);
             const isDestack =
                 resolved !== undefined && (await walk.files.exists(join(resolved, "destack.json")));
             const isEngine = installed !== undefined && engine.get(dependency) === installed;
@@ -941,7 +942,7 @@ export class WorkspacePackage {
 
         // refuse a host builtin outside a member's range or tag
         for (const member of this.members) {
-            const ranges = PackageJson.ranges(member.packageJson, this.workspace.resolver.packages);
+            const ranges = PackageJson.ranges(member.packageJson);
             for (const release of member.releases) {
                 const version = versions.get(release.name);
                 const range = ranges[release.name] ?? "*";

@@ -83,12 +83,12 @@ async function evaluateApp(
         .parse(JSON.parse(await environment.files.readTextFile(manifest)));
     await environment.files.writeTextFile(manifest, JSON.stringify({ ...written, engines }));
 
-    // link the engine's theme package into the app on the engine, as a checkout links its engine
+    // link every engine package into the app on the engine, as a checkout links its engine
     const engine = await testEngine();
-    if (engines["destack"] !== undefined) {
-        const linked = join(directory, "node_modules", "@destack", "theme");
+    for (const [name, target] of engines["destack"] === undefined ? [] : Object.entries(engine)) {
+        const linked = join(directory, "node_modules", name);
         await environment.files.mkdir(dirname(linked), { recursive: true });
-        await environment.files.symlink(present(engine["@destack/theme"], "the theme"), linked);
+        await environment.files.symlink(target, linked);
     }
 
     // evaluate it on its dependencies' builds

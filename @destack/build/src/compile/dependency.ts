@@ -629,8 +629,8 @@ function requireDeclared(source: Project, importer: string, name: string, isShar
         return;
     }
 
-    // refuse a dependency no requirement group nor the engine names
-    if (!PackageJson.runtimeDependencies(packageJson, source.engine).includes(name)) {
+    // refuse a dependency no requirement group lists
+    if (!PackageJson.runtimeDependencies(packageJson).includes(name)) {
         throw BuildError.of(
             "DEPENDENCY_INVALID",
             `runtime dependency '${name}' is invalid: undeclared`,

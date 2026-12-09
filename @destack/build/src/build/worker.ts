@@ -321,7 +321,7 @@ export class CompilerWorker {
     }> {
         // outline each of its modules from their syntax
         const outliner = new Outliner(this.environment, this.#modules);
-        const files = await Project.files(project.directory, this.environment);
+        const files = await Project.files(project.directory, this.environment.files);
         const outlines = [];
         for (const file of files) {
             outlines.push(await outliner.outline(file));
@@ -938,7 +938,7 @@ export class CompilerWorker {
         return { outputs, sourceMaps };
     }
 
-    /** List the packages a build requires: the imported ones, and the listed ones it builds on. */
+    /** List the packages a build requires: the imported ones and the declared ones. */
     static #requires(
         packageJson: PackageJson,
         outputs: ReadonlyMap<string, Pick<OutputBuild, "destack" | "npm">>,
@@ -952,16 +952,23 @@ export class CompilerWorker {
             ),
         );
 
-        // keep the imported packages, and the listed Destack ones the tree builds on
-        return Object.fromEntries(
-            Object.entries(PackageJson.ranges(packageJson, engine)).filter(
-                ([name]) =>
-                    imported.has(name) ||
-                    (tree.ids.has(name) &&
-                        !engine.has(name) &&
-                        !PackageJson.isOptional(packageJson, name)),
-            ),
+        // keep the imported packages, and the declared Destack ones the tree builds on
+        const declared = Object.entries(PackageJson.ranges(packageJson)).filter(
+            ([name]) =>
+                imported.has(name) ||
+                (tree.ids.has(name) && !PackageJson.isOptional(packageJson, name)),
         );
+
+        // keep the engine packages its outputs import at the engine's range, generated modules' among them
+        const range = packageJson.engines["destack"];
+        const engined =
+            range === undefined
+                ? []
+                : [...imported]
+                      .filter((name) => engine.has(name))
+                      .map((name) => [name, range] as const);
+
+        return Object.fromEntries([...engined, ...declared]);
     }
 
     /** Compile a module output with the extensions' plugins and write its files. */

@@ -3,7 +3,6 @@ import { Program } from "@destack/package/bun";
 import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
 import { expect, refusal, test } from "@destack/test";
-import { PackageJson } from "@destack/package";
 import { Project, readPackageJson } from "./source.ts";
 
 /** Write a package whose destack.json overrides the runtimes of some exports. */
@@ -75,11 +74,15 @@ test("expand pattern exports", async () => {
     expect(Object.keys(source.exports).toSorted()).toEqual([".", "./icons/a", "./icons/nested/b"]);
 });
 
-test("make the engine's packages available and refuse listed ones", async () => {
-    // write an app on the engine
+test("depend on the engine packages an app imports and refuse listed ones", async () => {
+    // write an app on the engine importing two of its packages, one by a subpath and lazily
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
     const directory = await writePackage([], files);
+    const module =
+        'import { View } from "@destack/view";\nexport const ui = import("@destack/ui/button");\n';
+    await files.mkdir(join(directory, "src"), { recursive: true });
+    await files.writeTextFile(join(directory, "src/index.ts"), module);
     const onEngine = {
         name: "@example/source",
         version: "2026.9.0",
@@ -96,18 +99,16 @@ test("make the engine's packages available and refuse listed ones", async () => 
     const listed = { ...onEngine, dependencies: { "@destack/ui": "2026.9.0" } };
     await files.writeTextFile(join(directory, "package.json"), JSON.stringify(listed));
 
-    // expect the engine's packages required beside no dependency, a read without the engine refused,
+    // expect no dependency, the imported engine packages at the engine's range, a read without the engine refused,
     //  and the listed one refused
     expect({
-        engines: read.engines,
         dependencies: read.dependencies,
-        required: PackageJson.runtimeDependencies(read, engine),
+        imports: await Project.imports(directory, read, engine, files),
         unread,
         refused: await refusal(readPackageJson(directory, files, {}, engine)),
     }).toEqual({
-        engines: { destack: ">=2026.12.0" },
         dependencies: {},
-        required: ["@destack/ui", "@destack/view", "@destack/object"],
+        imports: { "@destack/ui": ">=2026.12.0", "@destack/view": ">=2026.12.0" },
         unread: [
             "BAD_REQUEST",
             "DEPENDENCY_INVALID",

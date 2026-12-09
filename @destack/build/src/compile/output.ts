@@ -224,11 +224,9 @@ export class ModuleOutput implements Compilation {
         return this.project.exports;
     }
 
-    /** The names of the packages the package requires at run time, its engine's among them. */
+    /** The names of the packages the package requires at run time. */
     get requires(): ReadonlySet<string> {
-        return new Set(
-            PackageJson.runtimeDependencies(this.project.packageJson, this.project.engine),
-        );
+        return new Set(PackageJson.runtimeDependencies(this.project.packageJson));
     }
 
     /** The names of the Destack packages the package's modules resolve, by id. */
@@ -1125,13 +1123,13 @@ export class ModuleOutput implements Compilation {
         dependencies: Readonly<Record<string, DependencyRelease>>,
         compiled: Pick<OutputBuild, "destack" | "npm">,
     ): boolean {
-        // require a declared dependency or an engine package
+        // require a declared dependency, or an engine package for a package on the engine,
+        //  as the engine's extensions generate modules importing it
         const dependency = DependencyName.of(specifier);
-        const { packageJson } = this.project;
+        const { packageJson, engine } = this.project;
         const by = importer ?? packageJson.package.name;
-        if (
-            !PackageJson.runtimeDependencies(packageJson, this.project.engine).includes(dependency)
-        ) {
+        const isEngined = packageJson.engines["destack"] !== undefined && engine.has(dependency);
+        if (!isEngined && !PackageJson.runtimeDependencies(packageJson).includes(dependency)) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
                 `runtime dependency '${dependency}' of '${by}' is invalid: undeclared`,

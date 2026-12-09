@@ -3,12 +3,19 @@ import type { Program } from "@destack/package/bun";
 import type { Environment, FileSystem } from "@destack/environment";
 import { runtimeConditions, TYPESCRIPT_CONFIGURATION } from "@destack/package/build";
 import { PackageError } from "@destack/package/error";
-import { PackageDefinition, PackageJson, type PackageExport, TEST_EXPORT } from "@destack/package";
+import {
+    DependencyName,
+    PackageDefinition,
+    PackageJson,
+    type PackageExport,
+    TEST_EXPORT,
+} from "@destack/package";
 import { type JsonObject, type JsonValue, present, schema, type Version } from "@destack/schema";
 import { PackagePath } from "@destack/package/file";
 import { type Runtime } from "@destack/package/runtime";
 import { Resolver } from "@destack/package/resolver";
 import { BuildTree } from "../dependency/tree.ts";
+import { type ESTree, parseSync, Visitor } from "rolldown/utils";
 
 /** The directories of a package that hold its modules and tests. */
 const MODULE_DIRECTORIES = ["src", "test", "tests"];
@@ -128,9 +135,8 @@ export const Project = {
     },
 
     /** List a package's own modules, leaving out declarations, dependencies and nested packages. */
-    async files(directory: string, environment: Environment<"files">): Promise<string[]> {
+    async files(directory: string, files: FileSystem): Promise<string[]> {
         // walk its module directories, entering no dependency, nested package or link
-        const { files } = environment;
         const listed: string[] = [];
         const pending = MODULE_DIRECTORIES.map((name) => join(directory, name));
         for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
@@ -149,6 +155,33 @@ export const Project = {
         }
 
         return listed.toSorted();
+    },
+
+    /** List the engine packages a package's modules import, each at its engine's range. */
+    async imports(
+        directory: string,
+        packageJson: PackageJson,
+        engine: ReadonlyMap<string, string>,
+        files: FileSystem,
+    ): Promise<Record<string, string>> {
+        // take none for a package off the engine
+        const range = packageJson.engines["destack"];
+        if (range === undefined) {
+            return {};
+        }
+
+        // read each module's bare specifiers, keeping the engine's packages
+        const imported: Record<string, string> = {};
+        for (const path of await Project.files(directory, files)) {
+            for (const specifier of moduleImports(path, await files.readTextFile(path))) {
+                const name = DependencyName.of(specifier);
+                if (engine.has(name)) {
+                    imported[name] = range;
+                }
+            }
+        }
+
+        return imported;
     },
 
     /** Report whether a file declares types for a module another file implements. */
@@ -179,7 +212,9 @@ async function readPackageSource(
 > {
     // read the package.json and destack.json
     directory = await files.realPath(directory);
-    const packageJson = await readPackageJson(directory, files, versions, engine);
+    const read = await readPackageJson(directory, files, versions, engine);
+    const imported = await Project.imports(directory, read, engine, files);
+    const packageJson = { ...read, dependencies: { ...read.dependencies, ...imported } };
     const definition = packageJson.definition;
 
     // refuse the exports its role forbids
@@ -490,4 +525,30 @@ export function selectExport(
     }
 
     return undefined;
+}
+
+/** Parse the bare specifiers a module imports or re-exports, statically or dynamically. */
+function moduleImports(path: string, code: string): string[] {
+    // read the module's declarations, leaving one that does not parse to the compile to report
+    const parsed = parseSync(path, code);
+    if (parsed.errors.length > 0) {
+        return [];
+    }
+
+    // take each declaration's and literal dynamic import's source
+    const specifiers: string[] = [];
+    const take = (source: ESTree.Expression | ESTree.StringLiteral | null | undefined) => {
+        const isText = source?.type === "Literal" && typeof source.value === "string";
+        if (isText && DependencyName.isBare(source.value)) {
+            specifiers.push(source.value);
+        }
+    };
+    new Visitor({
+        ImportDeclaration: (node) => take(node.source),
+        ExportNamedDeclaration: (node) => take(node.source),
+        ExportAllDeclaration: (node) => take(node.source),
+        ImportExpression: (node) => take(node.source),
+    }).visit(parsed.program);
+
+    return specifiers;
 }

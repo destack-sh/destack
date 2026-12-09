@@ -6,7 +6,7 @@ import type { PackageBuildOptions } from "../build/build.ts";
 import type { BuildReader } from "@destack/package/manifest";
 import { Workspace, type WorkspaceCompilers } from "../dependency/workspace.ts";
 import { BuildError } from "../error/index.ts";
-import { readLockfile, readPackageJson } from "../source/index.ts";
+import { Project, readLockfile, readPackageJson } from "../source/index.ts";
 import { LocalBuildStore } from "../store/local.ts";
 import { Resolver } from "@destack/package/resolver";
 
@@ -62,8 +62,10 @@ export class PackageCopy implements AsyncDisposable {
         );
         const resolver = await Resolver.host(files, import.meta.destack.package.version);
         const packageJson = await readPackageJson(source, files, {}, resolver.packages);
+        const imported = await Project.imports(source, packageJson, resolver.packages, files);
         const declared = [
-            ...PackageJson.runtimeDependencies(packageJson, resolver.packages),
+            ...PackageJson.runtimeDependencies(packageJson),
+            ...Object.keys(imported),
             ...Object.keys(packageJson.devDependencies),
         ];
         for (const name of new Set(declared)) {

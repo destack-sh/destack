@@ -415,7 +415,7 @@ async function installedDirectories(project: Project): Promise<string[]> {
     // find each runtime dependency without a build in the nearest node_modules above the project
     const { files } = project.environment;
     const directories: string[] = [];
-    for (const name of PackageJson.runtimeDependencies(project.packageJson, project.engine)) {
+    for (const name of PackageJson.runtimeDependencies(project.packageJson)) {
         if (project.tree.directories[name] !== undefined) {
             continue;
         }

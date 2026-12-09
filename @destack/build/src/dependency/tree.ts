@@ -371,14 +371,16 @@ export class BuildTree {
 
             return [...new Set([...Object.keys(reader.manifest.requires), ...peers])];
         }
-        // take a Destack build's declared runtime dependencies, and the engine packages it requires
+        // take a Destack build's required runtime dependencies, leaving optional ones such as a build
+        //  extension's peers, and the engine packages it requires
         else {
             const authored = await BuildTree.#authored(reader);
+            const declared = PackageJson.runtimeDependencies(authored).filter(
+                (name) => !PackageJson.isOptional(authored, name),
+            );
             const required = Object.keys(reader.manifest.requires);
 
-            return [
-                ...new Set([...PackageJson.runtimeDependencies(authored, new Map()), ...required]),
-            ];
+            return [...new Set([...declared, ...required])];
         }
     }
 
@@ -553,7 +555,7 @@ export class BuildTree {
     ): Promise<Map<string, string>> {
         // find each runtime dependency the tree does not place
         const linked = new Map<string, string>();
-        for (const name of PackageJson.runtimeDependencies(authored, new Map())) {
+        for (const name of PackageJson.runtimeDependencies(authored)) {
             const version =
                 authored.dependencies?.[name] ??
                 authored.optionalDependencies?.[name] ??

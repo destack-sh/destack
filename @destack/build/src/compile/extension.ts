@@ -48,8 +48,11 @@ export async function loadExtensions(
     const packages = new Map<string, { directory: string; definition: PackageDefinition }>([
         [root, { directory, definition: packageJson.definition }],
     ]);
-    const required = PackageJson.runtimeDependencies(packageJson, engine);
-    const pending = [...new Set([...required, ...listed])].map((name) => ({
+
+    // take the engine's packages for an app on it, as the engine's extensions apply to every app
+    const required = PackageJson.runtimeDependencies(packageJson);
+    const engined = packageJson.engines["destack"] === undefined ? [] : [...engine.keys()];
+    const pending = [...new Set([...required, ...listed, ...engined])].map((name) => ({
         name,
         dependent: packageJson,
         from: directory,
@@ -57,10 +60,11 @@ export async function loadExtensions(
         isBuilt: false,
     }));
     for (const { name, dependent, from, isRequired, isBuilt } of pending) {
+        // find the package: its placed build, the engine's, else the installed one
         const placed = tree.directories[name];
         const installed = packages.has(name)
             ? undefined
-            : (placed ?? (await resolver.directory(name, from)));
+            : (placed ?? engine.get(name) ?? (await resolver.directory(name, from)));
         // take each package once, and skip an absent optional one or an npm package a placed build left out
         if (
             packages.has(name) ||
@@ -80,7 +84,7 @@ export async function loadExtensions(
         else if (await files.exists(join(installed, "destack.json"))) {
             const read = await readPackageJson(installed, files);
             packages.set(name, { directory: installed, definition: read.definition });
-            const next = isRequired ? PackageJson.runtimeDependencies(read, engine) : [];
+            const next = isRequired ? PackageJson.runtimeDependencies(read) : [];
             pending.push(
                 ...next.map((each) => ({
                     name: each,
