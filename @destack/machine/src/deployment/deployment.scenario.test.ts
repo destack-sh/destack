@@ -77,6 +77,7 @@ import {
     insertInstallation,
     TestRuntime,
     TestSpace,
+    type SpaceFixtureOptions,
     workload,
     fixtureSource,
     causeOf,
@@ -433,33 +434,32 @@ async function submitRevision(
     return present(revision, `the revision of build ${built.build}`);
 }
 
-/** Restart the machine serving the space on some runtimes and options. */
-async function serveControllers(
-    fixture: TestSpace,
-    options: {
+/** Open the space on a machine running some runtimes, the first one of the test's kind. */
+async function openSpace<Runtime extends TestRuntime>(
+    kind: new (options: ConstructorParameters<typeof TestRuntime>[0]) => Runtime,
+    options: SpaceFixtureOptions & {
+        /** The runtimes the machine runs, bun alone by default. */
         readonly runtimes?: readonly ServerRuntime[];
-        readonly runtime?: TestRuntime;
-        readonly isEnforcingEntitlements?: boolean;
     } = {},
 ) {
-    // run each runtime the options leave out as a test runtime over the machine's builds
-    const builds = await fixture.builds();
-    const runtime =
-        options.runtime ?? new TestRuntime({ scheduler: fixture.environment.scheduler, builds });
-    const names = options.runtimes ?? ["bun"];
-    await fixture.restart({
-        runtimes: (machine) =>
-            names.map((name) =>
-                name === runtime.name ? runtime : new TestRuntime({ ...machine, name }),
-            ),
-        ...(options.isEnforcingEntitlements === true ? { isEnforcingEntitlements: true } : {}),
+    // run the first runtime as the test's, made once over the machine's scheduler and builds
+    const { runtimes = ["bun"], ...shaping } = options;
+    const [first = "bun", ...others] = runtimes;
+    let runtime: Runtime | undefined;
+    const fixture = await TestSpace.open({
+        ...shaping,
+        runtimes: (machine) => {
+            runtime ??= new kind({ ...machine, name: first });
+
+            return [runtime, ...others.map((name) => new TestRuntime({ ...machine, name }))];
+        },
     });
     const store = await fixture.store();
 
     return {
-        runtime,
+        fixture,
+        runtime: present(runtime, "the test's runtime"),
         store,
-        authorizer: store.authorizer,
         approve: (id: Identifier<"installation">) => approvePlan(fixture.database, store, id),
         uninstall: (id: Identifier<"installation">) =>
             store.mutate(store.as(object.installation), {
@@ -598,9 +598,8 @@ async function approvePlan(
 
 test("retire a suspended deployment", async () => {
     // install notes, whose notes the space's main database stores
-    const fixture = await TestSpace.open();
+    const { fixture, runtime } = await openSpace(TestRuntime);
     const { database } = fixture;
-    const { runtime } = await serveControllers(fixture);
     const notes = await installNotes(fixture);
 
     // deploy it on a bun machine, apply main, and run its instance on this machine
@@ -649,9 +648,8 @@ test("retire a suspended deployment", async () => {
 
 test("retain an uninstalled app's tables", async () => {
     // install notes without a stack and deploy it
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    await serveControllers(fixture);
     const notes = await installNotes(fixture);
 
     // provision and apply main, deploy once the space serves the bound revision, and start the instance
@@ -738,14 +736,8 @@ async function isTable(database: DatabaseConnection, name: string): Promise<bool
 
 test("restart a failing instance", async () => {
     // deploy notes with an applied database on a simulated machine with a failing runner
-    const fixture = await TestSpace.open();
-    const { simulation } = fixture;
+    const { fixture, runtime: failing } = await openSpace(FailingRuntime);
     const { database } = fixture;
-    const failing = new FailingRuntime({
-        scheduler: simulation.scheduler,
-        builds: await fixture.builds(),
-    });
-    await serveControllers(fixture, { runtime: failing });
     const { first, early, second, recorded } = await (async () => {
         await installNotes(fixture);
         await fixture.simulation.idle();
@@ -793,13 +785,8 @@ test("restart a failing instance", async () => {
 
 test("restart a failed instance once its checkout saves", async () => {
     // deploy notes on a runtime whose starts fail, leaving the instance in its backoff
-    const fixture = await TestSpace.open();
+    const { fixture, runtime: failing } = await openSpace(FailingRuntime);
     const { simulation } = fixture;
-    const failing = new FailingRuntime({
-        scheduler: simulation.scheduler,
-        builds: await fixture.builds(),
-    });
-    await serveControllers(fixture, { runtime: failing });
     await installNotes(fixture);
     await simulation.idle();
     const failed = nth(await instances(fixture), 0);
@@ -827,13 +814,8 @@ test("restart a failed instance once its checkout saves", async () => {
 
 test("reset restarts after a stable run", async () => {
     // deploy notes on a runtime whose first start fails
-    const fixture = await TestSpace.open();
+    const { fixture, runtime: exiting } = await openSpace(ExitingRuntime);
     const { simulation } = fixture;
-    const exiting = new ExitingRuntime({
-        scheduler: simulation.scheduler,
-        builds: await fixture.builds(),
-    });
-    await serveControllers(fixture, { runtime: exiting });
     await installNotes(fixture);
     await simulation.idle();
     const read = async () => {
@@ -862,13 +844,8 @@ test("reset restarts after a stable run", async () => {
 
 test("fail the installation while its instance fails to start", async () => {
     // deploy notes on a runtime whose first start fails
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(ExitingRuntime);
     const { simulation, database } = fixture;
-    const exiting = new ExitingRuntime({
-        scheduler: simulation.scheduler,
-        builds: await fixture.builds(),
-    });
-    await serveControllers(fixture, { runtime: exiting });
     const notes = await installNotes(fixture);
     await simulation.idle();
     const read = async () => {
@@ -898,18 +875,18 @@ test("fail the installation while its instance fails to start", async () => {
 
 test("serve again after a restart", async () => {
     // run notes with an applied database once its space serves the revision
-    const fixture = await TestSpace.open();
+    const { fixture, runtime: before } = await openSpace(TestRuntime);
     const { database } = fixture;
-    const builds = await fixture.builds();
-    const before = new TestRuntime({ scheduler: fixture.environment.scheduler, builds });
-    await serveControllers(fixture, { runtime: before });
     const notes = await installNotes(fixture);
     await fixture.simulation.idle();
     const applied = await readInstalled(database, notes.id);
 
     // restart the machine with an idle runtime and reconcile again
-    const after = new TestRuntime({ scheduler: fixture.environment.scheduler, builds });
-    await serveControllers(fixture, { runtime: after });
+    const after = new TestRuntime({
+        scheduler: fixture.environment.scheduler,
+        builds: await fixture.builds(),
+    });
+    await fixture.restart({ runtimes: () => [after] });
     await fixture.simulation.idle();
     const restarted = await readInstalled(database, notes.id);
     const recorded = await instances(fixture);
@@ -938,9 +915,8 @@ test("serve again after a restart", async () => {
 
 test("replace a running deployment", async () => {
     // run the first revision of notes with its applied database
-    const fixture = await TestSpace.open();
+    const { fixture, approve } = await openSpace(TestRuntime);
     const { database } = fixture;
-    const { approve } = await serveControllers(fixture);
     const notes = await installNotes(fixture);
     await fixture.simulation.idle();
     const first = nth(await deployments(fixture), 0);
@@ -999,14 +975,13 @@ test("replace a running deployment", async () => {
 
 test("redeploy on runtime change", async () => {
     // deploy notes on a machine running workerd
-    const fixture = await TestSpace.open();
-    await serveControllers(fixture, { runtimes: ["workerd"] });
+    const { fixture } = await openSpace(TestRuntime, { runtimes: ["workerd"] });
     await installNotes(fixture);
     await fixture.simulation.idle();
 
     // serve it on a bun machine a millisecond later to replace and retire the workerd deployment
     await fixture.simulation.sleep(1);
-    await serveControllers(fixture, { runtimes: ["bun"] });
+    await fixture.restart({ runtimes: (machine) => [new TestRuntime(machine)] });
     await fixture.simulation.idle();
     const deployed = await deployments(fixture);
     expect(deployed.map((entry) => [entry.output, entry.runtime, entry.status])).toEqual([
@@ -1017,9 +992,8 @@ test("redeploy on runtime change", async () => {
 
 test("redeploy on binding change", async () => {
     // deploy notes with the bucket it owns for its files
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    await serveControllers(fixture);
     const files: Declaration = {
         resource: BucketKind,
         name: "files",
@@ -1082,11 +1056,8 @@ test("redeploy on binding change", async () => {
 
 test("refuse a build without outputs", async () => {
     // install notes with its workload only in a bun output
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime, { runtimes: ["workerd"] });
     const { database } = fixture;
-    await serveControllers(fixture, {
-        runtimes: ["workerd"],
-    });
     const notes = await installNotes(
         fixture,
         ids.notes,
@@ -1113,9 +1084,8 @@ test("refuse a build without outputs", async () => {
 
 test("observe Ready per generation", async () => {
     // deploy notes, then bump its generation
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    await serveControllers(fixture);
     const notes = await installNotes(fixture);
     await fixture.simulation.idle();
     const first = await readInstalled(database, notes.id);
@@ -1155,9 +1125,10 @@ test("keep a deployment across restarts shipping other builtins", async () => {
     const linked = await builtin("2026.10.0");
     const newerBoxes = await builtin("2026.11.0");
     const olderBoxes = await builtin("2026.9.0");
-    const fixture = await TestSpace.open({ builtins: [newerBoxes, olderBoxes, linked] });
+    const { fixture } = await openSpace(TestRuntime, {
+        builtins: [newerBoxes, olderBoxes, linked],
+    });
     const { database } = fixture;
-    await serveControllers(fixture);
 
     // deploy notes linking that release of boxes in its image
     const requires = { [boxes.name]: "2026.10.0" };
@@ -1233,9 +1204,8 @@ function refusedAs(reason: string, message: string) {
 
 test("refuse undeployable builds", async () => {
     // install notes declaring a database in addition to the space's main database
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    await serveControllers(fixture);
     const archive: Declaration = {
         resource: DatabaseKind,
         name: "archive",
@@ -1303,9 +1273,8 @@ test("refuse undeployable builds", async () => {
 
 test("run workloads with their capabilities", async () => {
     // install notes whose workload runs git, and whose optional capabilities call an issue tracker, index chosen directories or scan receipts
-    const fixture = await TestSpace.open();
+    const { fixture, runtime } = await openSpace(TestRuntime);
     const { database } = fixture;
-    const { runtime } = await serveControllers(fixture);
     const base = Sandbox.parse({ run: { commands: ["git"] } });
     const declared = requesting({});
     const request: Declaration = {
@@ -1450,15 +1419,7 @@ test("run workloads with their capabilities", async () => {
 
 test("fail files on workerd", async () => {
     // deploy notes requiring files on a machine running workerd only
-    const fixture = await TestSpace.open();
-    await serveControllers(fixture, {
-        runtimes: ["workerd"],
-        runtime: new TestRuntime({
-            scheduler: fixture.environment.scheduler,
-            name: "workerd",
-            builds: await fixture.builds(),
-        }),
-    });
+    const { fixture } = await openSpace(TestRuntime, { runtimes: ["workerd"] });
     const files = Sandbox.parse({ files: { access: "read" } });
     await installNotes(
         fixture,
@@ -1479,9 +1440,8 @@ test("fail files on workerd", async () => {
 
 test("bind once addressed", async () => {
     // install notes calling the tasks installation besides its main database bound to a provisioned database
-    const fixture = await TestSpace.open();
+    const { fixture, runtime } = await openSpace(TestRuntime);
     const { database } = fixture;
-    const { runtime } = await serveControllers(fixture);
     const notes = await installNotes(
         fixture,
         ids.notes,
@@ -1606,9 +1566,8 @@ test("bind once addressed", async () => {
 
 test("drop a retired release's columns", async () => {
     // run the first revision of notes whose notes have a color
-    const fixture = await TestSpace.open();
+    const { fixture, approve } = await openSpace(TestRuntime);
     const { database } = fixture;
-    const { approve } = await serveControllers(fixture);
     let declared: readonly Declaration[] = [
         noteType({ body: field.string().optional(), color: field.string().optional() }),
     ];
@@ -1643,9 +1602,8 @@ test("drop a retired release's columns", async () => {
 
 test("convert narrowed values", async () => {
     // run the first revision of notes whose modes include emacs
-    const fixture = await TestSpace.open();
+    const { fixture, approve } = await openSpace(TestRuntime);
     const { database } = fixture;
-    const { approve } = await serveControllers(fixture);
     const first = noteType({ mode: field.enum(["standard", "vim", "emacs"]) });
     const narrowed = noteType(
         { mode: field.enum(["standard", "vim"]) },
@@ -1732,9 +1690,8 @@ test("convert narrowed values", async () => {
 
 test("grant requested permissions", async () => {
     // install notes requesting reading the space and reading where people receive notifications
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    await serveControllers(fixture);
     const recipient = accountObject.user.permission("recipient");
     const request = requesting({
         space: { space: [space.permission("read")], universe: [recipient] },
@@ -1798,7 +1755,7 @@ test("grant requested permissions", async () => {
 /** Run notes, hold a revision asking to read the space, and read the change request it opens. */
 async function holdForAccess() {
     // run notes, then hold the next release's revision asking to read the space
-    const fixture = await TestSpace.open();
+    const { fixture, store } = await openSpace(TestRuntime);
     const { database } = fixture;
     const { crypto } = fixture.environment;
     const notes = await installNotes(
@@ -1806,7 +1763,6 @@ async function holdForAccess() {
         ids.notes,
         await notesBuild([main, requesting({})], crypto),
     );
-    const { store } = await serveControllers(fixture);
     await fixture.simulation.idle();
     const request = requesting({ space: { space: [space.permission("read")] } });
     await recordBuild(
@@ -1942,9 +1898,8 @@ test("fail a rejected plan", async () => {
 
 test("lend an allowed capability", async () => {
     // install notes declaring an optional push capability needing to unsubscribe people's browsers
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    await serveControllers(fixture);
     const unsubscribe = accountObject.client.permission("unsubscribe");
     const declared = requesting({});
     const request: Declaration = {
@@ -1999,11 +1954,8 @@ test("lend an allowed capability", async () => {
 
 test("deploy an entitled capability", async () => {
     // install notes requiring a sync capability that needs the plan's sync feature
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime, { isEnforcingEntitlements: true });
     const { database } = fixture;
-    await serveControllers(fixture, {
-        isEnforcingEntitlements: true,
-    });
     const feature = {
         packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000f1"),
         name: "sync",
@@ -2083,9 +2035,8 @@ test("deploy an entitled capability", async () => {
 
 test("refuse a deployed capability once its entitlement ends", async () => {
     // install notes with a sync capability its account's plan grants
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime, { isEnforcingEntitlements: true });
     const { database } = fixture;
-    await serveControllers(fixture, { isEnforcingEntitlements: true });
     const feature = {
         packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000f1"),
         name: "sync",
@@ -2147,9 +2098,8 @@ test("refuse a deployed capability once its entitlement ends", async () => {
 
 test("install required packages", async () => {
     // install notes requiring the setting package, one of the space's own packages
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    await serveControllers(fixture, {});
     await fixture.publish(await MemoryBuild.of(VAULT, [], testHost().crypto));
     const notes = await installNotes(fixture);
     const { crypto } = fixture.environment;
@@ -2184,9 +2134,8 @@ test("install required packages", async () => {
 
 test("refuse an excluded range", async () => {
     // install notes requiring the vault its space lacks, which installs vault 2026.9.0
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    await serveControllers(fixture, {});
     await fixture.publish(await MemoryBuild.of(VAULT, [], testHost().crypto));
     const { crypto } = fixture.environment;
     const notes = await installNotes(fixture, ids.notes, await notesBuild([main], crypto), [
@@ -2226,9 +2175,8 @@ test("refuse an excluded range", async () => {
 
 test("refuse a deployed installation once a package it requires leaves its range", async () => {
     // install notes requiring a vault before 2026.10.0, which installs vault 2026.9.0
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    await serveControllers(fixture, {});
     await fixture.publish(await MemoryBuild.of(VAULT, [], testHost().crypto));
     const { crypto } = fixture.environment;
     const requiring = await notesBuild([main], crypto, {}, ["main"], {
@@ -2270,9 +2218,8 @@ test("refuse a deployed installation once a package it requires leaves its range
 
 test("refuse uninstalling a required package", async () => {
     // install notes requiring a vault package its space lacks, published at the registry
-    const fixture = await TestSpace.open();
+    const { fixture, uninstall } = await openSpace(TestRuntime);
     const { database } = fixture;
-    const { uninstall } = await serveControllers(fixture, {});
     await fixture.publish(await MemoryBuild.of(VAULT, [], testHost().crypto));
     const { crypto } = fixture.environment;
     const requiring = await notesBuild([main], crypto, {}, ["main"], { [VAULT.name]: "*" });
@@ -2300,9 +2247,8 @@ test("refuse uninstalling a required package", async () => {
 
 test("remove an uninstall once plan and deploy released it", async () => {
     // install notes with the vault package it requires
-    const fixture = await TestSpace.open();
+    const { fixture, uninstall } = await openSpace(TestRuntime);
     const { database } = fixture;
-    const { uninstall } = await serveControllers(fixture);
     await fixture.publish(await MemoryBuild.of(VAULT, [], testHost().crypto));
     const { crypto } = fixture.environment;
     const requiring = await notesBuild([main], crypto, {}, ["main"], { [VAULT.name]: "*" });
@@ -2349,9 +2295,8 @@ test("remove an uninstall once plan and deploy released it", async () => {
 
 test("install a capability's package", async () => {
     // install notes with an optional vault sync capability needing a vault package its space lacks
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    await serveControllers(fixture);
     const declared = requesting({});
     const request: Declaration = {
         ...declared,
@@ -2402,8 +2347,7 @@ test("install a capability's package", async () => {
 
 test("wait for a resource provider", async () => {
     // install notes binding a vault, whose provider no installation here serves yet
-    const fixture = await TestSpace.open();
-    await serveControllers(fixture);
+    const { fixture } = await openSpace(TestRuntime);
     const credentials: Declaration = {
         resource: VaultKind,
         name: "credentials",
@@ -2425,9 +2369,8 @@ test("wait for a resource provider", async () => {
 
 test("wait for an object kind's provider", async () => {
     // install notes needing a connection, and select an existing one before any server here serves connections
-    const fixture = await TestSpace.open();
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    await serveControllers(fixture);
     const github: Declaration = {
         resource: ConnectionKind,
         name: "github",
