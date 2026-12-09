@@ -32,8 +32,8 @@ async function issuerKey(crypto: Crypto, kid: string) {
         modulusLength: 2048,
         publicExponent: new Uint8Array([1, 0, 1]),
         hash: "SHA-256",
-    };
-    const pair = await crypto.generateKey(algorithm, true, ["sign", "verify"]);
+    } as const;
+    const pair = await crypto.generateKeyPair(algorithm, true, ["sign", "verify"]);
     const jwk = await crypto.exportKey("jwk", pair.publicKey);
 
     return { privateKey: pair.privateKey, jwk: { ...jwk, kid, alg: "RS256", use: "sig" } };

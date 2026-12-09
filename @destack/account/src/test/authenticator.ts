@@ -69,7 +69,7 @@ export class PasskeyAuthenticator {
         origin: string,
         environment: Pick<Environment, "crypto" | "random">,
     ): Promise<PasskeyAuthenticator> {
-        const keys = await environment.crypto.generateKey(
+        const keys = await environment.crypto.generateKeyPair(
             { name: "ECDSA", namedCurve: "P-256" },
             true,
             ["sign", "verify"],

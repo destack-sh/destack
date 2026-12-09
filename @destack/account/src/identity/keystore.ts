@@ -120,7 +120,7 @@ export class IdentityKeystore {
     async #generate(database: DatabaseConnection, subject: string): Promise<void> {
         // generate and store the keys and the root secret
         const signing = await this.#generateSigningKey(subject);
-        const rotation = await this.environment.crypto.generateKey(ALGORITHM, true, [
+        const rotation = await this.environment.crypto.generateKeyPair(ALGORITHM, true, [
             "sign",
             "verify",
         ]);
@@ -313,7 +313,7 @@ export class IdentityKeystore {
 
         // publish a fresh signing key alone and this process's fresh rotation key, signed with the replaced one
         const signing = await this.#generateSigningKey(subject);
-        const rotation = await this.environment.crypto.generateKey(ALGORITHM, true, [
+        const rotation = await this.environment.crypto.generateKeyPair(ALGORITHM, true, [
             "sign",
             "verify",
         ]);
@@ -387,7 +387,10 @@ export class IdentityKeystore {
 
     /** Generate a signing key with its private half encrypted under the keyring, published now. */
     async #generateSigningKey(subject: string): Promise<SigningKey> {
-        const pair = await this.environment.crypto.generateKey(ALGORITHM, true, ["sign", "verify"]);
+        const pair = await this.environment.crypto.generateKeyPair(ALGORITHM, true, [
+            "sign",
+            "verify",
+        ]);
 
         return {
             publicKey: await PublicKey.of(pair.publicKey, this.environment.crypto),

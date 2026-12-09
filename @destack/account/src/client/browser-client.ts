@@ -207,7 +207,7 @@ export class BrowserClient {
         }
 
         // generate a key pair whose private half stays in WebCrypto, stored unless another tab stored one
-        const keys = await this.#environment.crypto.generateKey(
+        const keys = await this.#environment.crypto.generateKeyPair(
             { name: "ECDSA", namedCurve: "P-256" },
             false,
             ["sign", "verify"],
