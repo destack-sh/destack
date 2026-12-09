@@ -18,6 +18,7 @@ import {
     BearerProtocol,
     type ClientSocket,
     type Environment,
+    REFUSAL_PROTOCOL,
     WebSocketClosure,
     WebSocketUpgrade,
 } from "@destack/environment";
@@ -61,9 +62,6 @@ import { ObjectFileClient } from "../file/client.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
 export const STORE_FORMAT = new Format("@destack/object", "store", { current: 1, oldest: 1 });
-
-/** The WebSocket subprotocol of a refused upgrade's socket, which states its refusal and closes. */
-export const REFUSAL_PROTOCOL = "destack.refusal";
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
@@ -638,10 +636,13 @@ class ObjectConnectionSocket {
         const token = await this.#token(located).catch((error: unknown) => {
             // read an exchange that failed without a refusal, such as over a lost network, as a lost connection
             if (!Failure.isRefusal(error)) {
+                // keep the wait the exchange stated, such as a starting server's
+                const failure = Failure.of(error);
+                const retryAfter = Failure.retryAfter(failure);
                 throw SyncError.of(
                     "CONNECTION_UNAVAILABLE",
-                    `connection is unavailable: the credential for '${located}' did not arrive: ${Failure.of(error).message}`,
-                    { cause: error },
+                    `connection is unavailable: the credential for '${located}' did not arrive: ${failure.message}`,
+                    { cause: error, data: retryAfter === undefined ? {} : { retryAfter } },
                 );
             }
             throw error;
@@ -749,6 +750,7 @@ class ObjectConnectionSocket {
                     throw SyncError.of(
                         "CONNECTION_UNAVAILABLE",
                         `connection is unavailable: the socket to '${url}' is closing`,
+                        { data: {} },
                     );
                 }
                 const response = await peer.request(request);
@@ -890,6 +892,6 @@ class ObjectConnectionSocket {
                 ? `connection is unavailable: the socket to '${url}' closed with '${code}'`
                 : `connection is unavailable: the socket to '${url}' closed with '${code}': '${reason}'`;
 
-        return SyncError.of("CONNECTION_UNAVAILABLE", message);
+        return SyncError.of("CONNECTION_UNAVAILABLE", message, { data: {} });
     }
 }

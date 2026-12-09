@@ -4,7 +4,7 @@ import { MemoryBuild } from "@destack/package/manifest";
 import { afterAll, expect, onTestFinished, test } from "@destack/test";
 import { Caller, principal } from "@destack/access";
 import { Exchange } from "@destack/access/token";
-import { BearerProtocol } from "@destack/environment";
+import { BearerProtocol, REFUSAL_PROTOCOL } from "@destack/environment";
 import { present, schema } from "@destack/schema";
 import { Package } from "../declare/index.ts";
 import { PackageMount } from "../declare/mount.ts";
@@ -17,7 +17,7 @@ import { defineWorkload, type EphemeralHost } from "./workload.ts";
 import { SOCKET_HEADER } from "./socket.ts";
 import { testSimulation } from "@destack/test/world";
 import { TestRemote } from "../test/publisher.ts";
-import { STORE_FORMAT, REFUSAL_PROTOCOL } from "../replica/connection.ts";
+import { STORE_FORMAT } from "../replica/connection.ts";
 import type { ServerContext } from "./workload.ts";
 
 /** The OTLP logs or traces export the observability service receives. */

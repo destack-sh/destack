@@ -1,8 +1,9 @@
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
-import { type ClientSocket, WebSocketUpgrade } from "@destack/environment";
+import { type ClientSocket, REFUSAL_PROTOCOL, WebSocketUpgrade } from "@destack/environment";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { type Page, RequestId, type Subscription } from "@destack/sync";
 import { present, schema } from "@destack/schema";
+import { Failure } from "@destack/error";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import {
@@ -12,9 +13,11 @@ import {
 } from "../client/index.ts";
 import { ObjectDescription } from "../object/description.ts";
 import { objectStoreProcedures, ObjectTypeEntry } from "./replica.ts";
-import { STORE_FORMAT, CONNECTION_PING, CONNECTION_PONG, REFUSAL_PROTOCOL } from "./connection.ts";
+import { STORE_FORMAT, CONNECTION_PING, CONNECTION_PONG } from "./connection.ts";
 import { describeProcedures } from "../inspect/procedure.ts";
 import { CallError } from "../error/call.ts";
+import { ObjectError } from "../error/error.ts";
+import { STARTING_RETRY_MILLISECONDS } from "../server/health.ts";
 import { HibernationHost } from "../workload/socket.ts";
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
 import { notebook } from "../test/note.ts";
@@ -184,6 +187,47 @@ test("reopen after a failed open", async () => {
         ],
         sockets: 1,
     });
+});
+
+test("keep the wait a failed credential exchange states", async () => {
+    // connect alice through a credential exchange that answers a starting server once
+    const served = await serveNotes();
+    const authorize = served.authorize(users.alice);
+    let isStarting = true;
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: async (request) => {
+            if (isStarting) {
+                isStarting = false;
+                throw ObjectError.of(
+                    "SERVER_UNAVAILABLE",
+                    "server is unavailable: it is starting",
+                    {
+                        data: { retryAfter: STARTING_RETRY_MILLISECONDS },
+                    },
+                );
+            }
+
+            return await authorize(request);
+        },
+        websocket: served.websocket(users.alice),
+        environment: served.environment,
+    });
+
+    // fail the first call with the exchange's wait, then answer the next
+    const failed = await connection.store.watermark({ scope: spaceId, homes: [] }).then(
+        () => undefined,
+        (error: unknown) => Failure.of(error),
+    );
+    await connection.store.watermark({ scope: spaceId, homes: [] });
+    connection.close();
+
+    // expect the connection's failure to state the server's wait, which logs it as a change
+    expect({
+        reason: failed?.reason,
+        retryAfter: failed === undefined ? undefined : Failure.retryAfter(failed),
+    }).toEqual({ reason: "CONNECTION_UNAVAILABLE", retryAfter: STARTING_RETRY_MILLISECONDS });
 });
 
 test("digest the store's connection beside its format", async () => {

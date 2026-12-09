@@ -7,6 +7,7 @@ import {
     type ClientSocket,
     type Environment,
     MemoryWebSocket,
+    REFUSAL_PROTOCOL,
     type ServerSocket,
     type ServerSocketHandler,
     type ServerUpgrade,
@@ -16,7 +17,6 @@ import {
 import { TelemetryScope } from "@destack/telemetry";
 
 import type { Fetch } from "../declare/fetch.ts";
-import { REFUSAL_PROTOCOL } from "../replica/connection.ts";
 import { CallFrame } from "../replica/frame.ts";
 import type { Voucher } from "../server/http.ts";
 

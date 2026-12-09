@@ -95,6 +95,9 @@ const otherAccountId = schema
     .identifier("account")
     .parse("account-01996ab0-0000-7000-8000-000000000006");
 
+/** The local types of a chain subscription's parameters. */
+const LOCAL = schema.object({ local: schema.array(sync.ObjectTypeReference) }).loose();
+
 /** Accounts with members that roles bind to, and installations reading them. */
 const account = defineObject({
     name: "account",
@@ -1815,6 +1818,69 @@ test("wait only for chain replicas", async () => {
     );
     const gates = (await store.sink.gates()).map((subscription) => subscription.name);
     expect([listed.length, gates]).toEqual([4, [ObjectSink.chainName(followingSpaceId)]]);
+});
+
+test("request the chain again once the store serves another type", async () => {
+    // open a space database with the documents' and comments' tables
+    const world = testSimulation().environment("test");
+    const installed = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { document, comment }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => installed.close());
+
+    // list the requests of the space's store over the database, serving the documents alone
+    const store = new ObjectStore({
+        chain: async () => ({ kind: "follower", parent: accountId }),
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([document]),
+        publisher: () => ({ request: async () => {}, stream: async function* () {} }),
+        callKey: testCallKey,
+        events: await testEvents(installed.database, world),
+        origin: { package: document.package },
+    });
+    const requesting = () => ({
+        controllers: [],
+        projections: [],
+        cursors: [store.sink.cursor(present(store.subscriber, "the store's subscriber"))],
+    });
+    const loop = new ControlLoop(installed.database, [requesting()]);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
+    onTestFinished(() => tasks.close());
+    await loop.idle();
+
+    // read the local types the chain's request lists
+    const local = async () => {
+        const [chain] = await installed.database
+            .snapshot()
+            .read(replicaRequest)
+            .findMany({ where: { key: { like: "chain/%" } } });
+        const { parameters } = present(chain, "the chain's request").subscription;
+
+        return LOCAL.parse(parameters).local;
+    };
+    const tables = () => nth(requesting().cursors, 0).tables.map((table) => table[TABLE].sqlName);
+    const before = { local: await local(), tables: tables() };
+
+    // serve the comments too, which changes no watched table, and list the chain again
+    store.apply(serversOf([document, comment]), []);
+    loop.update([requesting()]);
+    await loop.idle();
+    const after = { local: await local(), tables: tables() };
+
+    // list the comments beside the documents, over the same tables
+    const documents = { packageId: document.package.id, type: document.name };
+    const comments = { packageId: comment.package.id, type: comment.name };
+    expect({ before, after }).toEqual({
+        before: { local: [documents], tables: before.tables },
+        after: { local: [documents, comments], tables: before.tables },
+    });
 });
 
 test("serve on a confirmed chain", async () => {
