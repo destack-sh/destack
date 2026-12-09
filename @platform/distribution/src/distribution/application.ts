@@ -16,7 +16,7 @@ export async function configureApplication(
     // give source the release it is on its way to, as installers take release numbers alone
     const bundled = Version.release(version);
 
-    // take the brand's macOS icons as built once, so every slice of a universal build carries the same bytes
+    // take the brand's macOS icons as built once
     const isMac = environment.host.os === "darwin";
     if (isMac) {
         return JSON.stringify({

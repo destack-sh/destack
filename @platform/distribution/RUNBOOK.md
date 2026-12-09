@@ -79,7 +79,7 @@ Each released target is one `Platform` row in `distribution/platform.ts`, which 
     architecture: "arm64",
     bundle: APPLE_BUNDLE,
     signer: "apple",
-    installers: [UNIVERSAL_DMG],
+    installers: [APPLE_DMG],
 }
 ```
 
@@ -236,7 +236,7 @@ The publish job attests every published archive and installer with a GitHub buil
 ```sh
 gh attestation verify {sha256}.aarch64-apple-darwin.tar.gz --repo destack-sh/destack \
     --signer-workflow destack-sh/destack/.github/workflows/release.yml
-gh attestation verify {sha256}.universal-apple-darwin.dmg --repo destack-sh/destack \
+gh attestation verify {sha256}.aarch64-apple-darwin.dmg --repo destack-sh/destack \
     --signer-workflow destack-sh/destack/.github/workflows/release.yml
 ```
 

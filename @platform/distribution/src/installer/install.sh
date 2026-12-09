@@ -9,7 +9,6 @@ if [ "$system" = Darwin ] && [ "$(/usr/sbin/sysctl -in hw.optional.arm64 2>/dev/
 fi
 case "$system/$architecture" in
     Darwin/arm64) target=aarch64-apple-darwin ;;
-    Darwin/x86_64) target=x86_64-apple-darwin ;;
     Linux/aarch64) target=aarch64-unknown-linux-gnu ;;
     Linux/x86_64) target=x86_64-unknown-linux-gnu ;;
     *) printf '%s\n' 'Unsupported platform.' >&2; exit 1 ;;

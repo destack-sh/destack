@@ -26,7 +26,7 @@ export const CatalogDownload = schema.object({
 /** One public archive or installer authenticated by targets metadata. */
 export type CatalogDownload = schema.Infer<typeof CatalogDownload>;
 
-/** Name the file a browser saves a download as: the universal installer after the app alone. */
+/** Name the file a browser saves a download as: the disk image after the app alone. */
 export function downloadNameOf(target: string, format: string): string {
     return format === "dmg" ? "Destack.dmg" : `Destack-${target}.${format}`;
 }

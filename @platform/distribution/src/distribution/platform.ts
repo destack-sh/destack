@@ -21,10 +21,10 @@ const LINUX_BUNDLE: Bundle = {
     helpers: "helpers",
 };
 
-/** The universal macOS disk image of both macOS targets. */
-const UNIVERSAL_DMG: Installer = {
+/** The macOS disk image of the Apple silicon target. */
+const APPLE_DMG: Installer = {
     format: "dmg",
-    name: "universal-apple-darwin",
+    name: "aarch64-apple-darwin",
 };
 
 /** The released targets, each with how it builds, signs and installs. */
@@ -38,18 +38,7 @@ export const PLATFORMS: readonly Platform[] = [
         architecture: "arm64",
         bundle: APPLE_BUNDLE,
         signer: "apple",
-        installers: [UNIVERSAL_DMG],
-    },
-    {
-        target: "x86_64-apple-darwin",
-        runner: "macos-15-intel",
-        verifier: "macos-15-intel",
-        runtime: "bun-darwin-x64",
-        system: "darwin",
-        architecture: "x64",
-        bundle: APPLE_BUNDLE,
-        signer: "apple",
-        installers: [UNIVERSAL_DMG],
+        installers: [APPLE_DMG],
     },
     {
         target: "aarch64-unknown-linux-gnu",

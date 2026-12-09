@@ -25,7 +25,7 @@ test("publish installers", async () => {
     );
     targets.signed.addTarget(
         new TargetFile({
-            path: "universal-apple-darwin.dmg",
+            path: "aarch64-apple-darwin.dmg",
             length: 200,
             hashes: { sha256: installer },
             unrecognizedFields: { custom: { version: "2026.9.1", commit: COMMIT } },
@@ -46,16 +46,13 @@ test("publish installers", async () => {
                         name: "Destack-aarch64-apple-darwin.tar.gz",
                         url: `https://download.destack.sh/targets/${archive}.aarch64-apple-darwin.tar.gz`,
                     },
-                    installers: {},
-                },
-                "universal-apple-darwin": {
                     installers: {
                         dmg: {
                             version: "2026.9.1",
                             sha256: installer,
                             size: 200,
                             name: "Destack.dmg",
-                            url: `https://download.destack.sh/targets/${installer}.universal-apple-darwin.dmg`,
+                            url: `https://download.destack.sh/targets/${installer}.aarch64-apple-darwin.dmg`,
                         },
                     },
                 },
