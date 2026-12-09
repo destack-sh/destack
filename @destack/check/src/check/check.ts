@@ -24,6 +24,9 @@ import { schema } from "@destack/schema";
 /** The file that lays out a workspace's packages in layers. */
 const ARCHITECTURE_FILE = "ARCHITECTURE.md";
 
+/** The exit code of a lint with findings, as oxlint exits; other nonzero codes are failures. */
+const LINT_FINDINGS = 1;
+
 /** The diagnostics of an oxlint JSON report. */
 const Report = schema.looseObject({ diagnostics: schema.unknown() });
 
@@ -254,7 +257,10 @@ async function lintSources(
             "bun lint",
             options.directory,
             options.environment,
-            options.signal === undefined ? {} : { signal: options.signal },
+            {
+                outcomes: [LINT_FINDINGS],
+                ...(options.signal === undefined ? {} : { signal: options.signal }),
+            },
         );
 
         // distinguish tool failure from ordinary rule diagnostics
@@ -276,10 +282,11 @@ async function lintSources(
         }
         const { diagnostics } = Report.parse(report);
         const result = CheckResult.parse({ diagnostics });
-        if (output.code !== 0 && result.diagnostics.length === 0) {
+        const isFound = output.code === LINT_FINDINGS && result.diagnostics.length > 0;
+        if (output.code !== 0 && !isFound) {
             throw CheckError.of(
                 "TOOL_BROKEN",
-                output.stderr.trim() || "bun lint failed without diagnostics",
+                output.stderr.trim() || `bun lint failed with code ${output.code}`,
             );
         }
 
