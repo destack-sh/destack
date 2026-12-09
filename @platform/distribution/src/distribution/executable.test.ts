@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { Autostart, MachineProcess } from "@destack/machine/computer";
-import { Device } from "@destack/machine/device";
+import { ComputerDevice } from "@destack/machine/device";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildExecutable } from "./executable.ts";
@@ -42,7 +42,7 @@ test.skipIf(HOST.host.os !== "darwin" || HOST.process.variables["DESTACK_TEST_AU
 
             // require shutdown to release discovery before starting the same installed executable
             await machine.stop();
-            expect(await Device.inspect(directory, host)).toEqual({ kind: "stopped" });
+            expect(await ComputerDevice.inspect(directory, host)).toEqual({ kind: "stopped" });
             await machine.start(host.process.script, executable, true);
             expect((await machine.loopback.computer()).version).toBe("2026.9.123");
             await machine.stop();

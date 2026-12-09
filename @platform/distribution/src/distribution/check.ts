@@ -1,7 +1,7 @@
 import { dirname, join, resolve } from "node:path";
 import { Platform } from "./index.ts";
 import type { Environment, HostCapability } from "@destack/environment";
-import { Device } from "@destack/machine/device";
+import { ComputerDevice } from "@destack/machine/device";
 import { schema } from "@destack/schema";
 import { Release, type Target } from "@destack/update/release";
 import { SANDBOX_TOOLS, SandboxTool } from "@destack/sandbox";
@@ -50,7 +50,7 @@ export async function checkDistribution(
     }
     await run(executable, state, ["self", "start"], schema.json(), environment);
     isRunning = true;
-    const started = await Device.inspect(state, environment);
+    const started = await ComputerDevice.inspect(state, environment);
     if (started.kind !== "running" || started.computer.version !== version) {
         throw new Error(`the machine does not run '${version}'`);
     }
@@ -60,7 +60,7 @@ export async function checkDistribution(
     isRunning = false;
     await run(executable, state, ["self", "start"], schema.json(), environment);
     isRunning = true;
-    const restarted = await Device.inspect(state, environment);
+    const restarted = await ComputerDevice.inspect(state, environment);
     if (restarted.kind !== "running" || restarted.computer.id !== started.computer.id) {
         throw new Error("the machine did not keep its host across a restart");
     }
