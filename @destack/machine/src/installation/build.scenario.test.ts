@@ -113,7 +113,7 @@ test("retain builds by source", async () => {
             Digest.parse("a".repeat(64)),
             Digest.parse("c".repeat(64)),
             Digest.parse("d".repeat(64)),
-            fixture.releases.homeImage,
+            fixture.images.home,
             Digest.parse("e".repeat(64)),
         ].toSorted(),
         [{ id: dropped, scope: ids.space }],

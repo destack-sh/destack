@@ -15,6 +15,7 @@ import vaultServer from "@destack/vault/server";
 import socialPackage from "@destack/social/package";
 import socialServer from "@destack/social/server";
 import { TestPackage } from "./package.ts";
+import type { TestSpaceOptions } from "./space.ts";
 
 /** The vault as the machine ships it, keeping the secrets of a space's installations. */
 export const VAULT: TestPackage = {
@@ -65,4 +66,4 @@ export const FORGE_HOME_OPTIONS = {
         providers: [localGitProvider(directory, gitStorage, environment)],
         connectors: [LocalGitStorage.connector(directory, environment)],
     }),
-};
+} satisfies TestSpaceOptions;

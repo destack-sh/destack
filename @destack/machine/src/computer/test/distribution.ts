@@ -5,7 +5,10 @@ import type { Environment } from "@destack/environment";
 import { fileURLToPath } from "node:url";
 import type { Home } from "@destack/account/object";
 import type { ReleaseRegistry } from "@destack/universe";
-import { Linker, type LocalBuildStore, Workspace } from "@destack/build";
+import { CompilerPool, Linker, type LocalBuildStore, Workspace } from "@destack/build";
+import { Toolchain } from "@destack/check/toolchain";
+import { type FixtureWorldImage, TestRun } from "@destack/db/test";
+import { join } from "node:path";
 import { RemoteBuildStore } from "@destack/build/store";
 import { ObjectCollection } from "@destack/object/client";
 import { Scope } from "@destack/sync";
@@ -24,11 +27,26 @@ import {
 import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { NpmTarball } from "@destack/registry/npm";
 import registryPackage from "@destack/registry/package";
-import { Digest, found, type Identifier, present, schema, Version } from "@destack/schema";
-import { inject, onTestFinished } from "@destack/test";
+import {
+    canonicalize,
+    Digest,
+    found,
+    type Identifier,
+    present,
+    schema,
+    Version,
+} from "@destack/schema";
+import { inject, onTestFinished, type TestProject } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import type { Machine } from "../../machine/index.ts";
 import { MachineError } from "../../error/index.ts";
+import {
+    FIXTURE_RELEASE,
+    NEXT_RELEASE,
+    SCENARIO_FIXTURES,
+    TestFixture,
+    WORLD_FIXTURES,
+} from "./fixture.ts";
 
 /** The run's provided values the worlds read. */
 declare module "vitest" {
@@ -46,6 +64,9 @@ declare module "vitest" {
         trees?: string;
     }
 }
+
+/** The directory in the run's images entry with the dependency trees its computers share. */
+const TREES_DIRECTORY = "trees";
 
 /** The variable the run's setup writes templates with: its images' digests by name. */
 export const BUILDS_VARIABLE = "DESTACK_MACHINE_BUILDS";
@@ -130,8 +151,70 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         this.#store = store;
     }
 
-    /** Ship the run's images of the platform and the fixture Home, and the builds a test adds. */
-    static async build(
+    /** Set up a test run: build the distribution's images and layer, then the run's worlds. */
+    static setup(
+        module: URL,
+        options: {
+            /** The package's own fixtures, by name and directory. */
+            readonly fixtures?: Readonly<Record<string, string>>;
+            /** The fixture worlds the tests copy. */
+            readonly worlds?: readonly FixtureWorldImage[];
+        } = {},
+    ): (project: TestProject) => Promise<() => Promise<void>> {
+        const { fixtures = {}, worlds = [] } = options;
+
+        return async (project) => {
+            // build the images and the layer
+            const host = testHost();
+            const { log } = TelemetryScope.of(import.meta.destack.package, host.telemetry);
+            const { built, scenario, layer } = await TestDistribution.#build(fixtures);
+
+            // hand them to the tests and to the worlds
+            project.provide("built", built);
+            project.provide("layer", layer);
+            project.provide("scenarios", scenario);
+            const variables = {
+                [BUILDS_VARIABLE]: canonicalize(built),
+                [LAYER_VARIABLE]: layer,
+                [SCENARIOS_VARIABLE]: canonicalize(scenario),
+            };
+
+            // log the images
+            for (const [name, image] of Object.entries(built)) {
+                log.debug("destack.test.image.opened", {
+                    "destack.package.name": name,
+                    "destack.image": image,
+                });
+            }
+            log.info("destack.test.builds.opened", {
+                "destack.test.builds": await Digest.json(built, host.crypto),
+            });
+
+            // set the run up with its worlds
+            const release = await TestDistribution.#phase("run", () =>
+                TestRun.setup(module, { variables, worlds })(project),
+            );
+            const images = present(project.getProvidedContext().images, "the run's images");
+
+            // move the computers' state directories into one trash, removed with the run
+            const { files } = host;
+            const trash = await files.makeTemporaryDirectory("destack-machine-trash-");
+            project.provide("trash", trash);
+
+            // place the computers' dependency trees beside the images
+            const trees = join(images.directory, TREES_DIRECTORY);
+            await files.mkdir(trees, { recursive: true });
+            project.provide("trees", await files.realPath(trees));
+
+            return async () => {
+                await release();
+                await files.remove(trash, { recursive: true, force: true });
+            };
+        };
+    }
+
+    /** Open the run's images of the platform and the fixture Home, and the builds a test adds. */
+    static async open(
         host: Environment<"files" | "process" | "host">,
         variables: Readonly<Record<string, string>> = {},
     ): Promise<TestDistribution> {
@@ -234,6 +317,112 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             this.trees,
             this.#store,
         );
+    }
+
+    /** Build the shipped packages and the fixtures, then write the layer. */
+    static async #build(fixtures: Readonly<Record<string, string>>): Promise<{
+        /** The images of the runtime, desktop, platform packages, shipped fixtures and members. */
+        readonly built: Record<string, Digest>;
+        /** The images of the scenario fixtures, by name. */
+        readonly scenario: Record<string, string>;
+        /** The directory of the layer every computer ships. */
+        readonly layer: string;
+    }> {
+        // open the workspace over the run's store
+        const { span } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+        await using store = await testStore();
+        await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+        const workspace = await Workspace.open(
+            fileURLToPath(new URL("../../../", import.meta.url)),
+            compilers,
+        );
+
+        // stamp every shipped build alike, so a member several packages reach is one build
+        const { version: release } = import.meta.destack.package;
+        const start = await workspace.package(new TestFixture(START_FIXTURE).directory);
+        const bundled = Object.fromEntries(
+            [RUNTIME_PACKAGE, DESKTOP_PACKAGE, ...PLATFORM_PACKAGES, start.root.name].map(
+                (name) => [name, release] as const,
+            ),
+        );
+
+        // list the packages the distribution ships, at this version with their members
+        const shipped = [
+            [RUNTIME_PACKAGE, fileURLToPath(new URL("../../../", import.meta.url))],
+            [DESKTOP_PACKAGE, fileURLToPath(new URL("../../../../desktop/", import.meta.url))],
+            ...PLATFORM_PACKAGES.map(
+                (name) =>
+                    [
+                        name,
+                        fileURLToPath(new URL(`../../../node_modules/${name}/`, import.meta.url)),
+                    ] as const,
+            ),
+            [START_FIXTURE, new TestFixture(START_FIXTURE).directory],
+        ] as const;
+
+        // list the fixtures worlds and scenarios install, at the fixture release
+        const worlds = WORLD_FIXTURES.map(
+            (name) => [name, new TestFixture(name).directory] as const,
+        );
+        const scenarios = [
+            ...SCENARIO_FIXTURES.map((name) => [name, new TestFixture(name).directory] as const),
+            ...Object.entries(fixtures),
+        ];
+
+        // build an image of each package at once
+        const built: Record<string, Digest> = {};
+        const scenario: Record<string, string> = {};
+        const compile = (name: string, directory: string, version: Version) =>
+            span("destack.test.setup.package", { "destack.package.name": name }, () =>
+                TestDistribution.compile(workspace, directory, version, bundled),
+            );
+        await TestDistribution.#phase("build", () =>
+            Promise.all([
+                ...shipped.map(async ([name, directory]) => {
+                    // keep the image and its members', refusing two images of one member
+                    const { image, members } = await compile(name, directory, release);
+                    built[name] = image;
+                    for (const [member, memberImage] of members) {
+                        const recorded = built[member];
+                        if (recorded !== undefined && recorded !== memberImage) {
+                            throw new TypeError(
+                                `member '${member}' is invalid: has images '${recorded}' and '${memberImage}'`,
+                            );
+                        }
+                        built[member] = memberImage;
+                    }
+                }),
+                ...worlds.map(async ([name, directory]) => {
+                    built[name] = (await compile(name, directory, FIXTURE_RELEASE)).image;
+                }),
+                ...scenarios.map(async ([name, directory]) => {
+                    scenario[name] = (await compile(name, directory, FIXTURE_RELEASE)).image;
+                }),
+            ]),
+        );
+
+        // make an image of the next release that fixture updates install
+        built[NEXT_RELEASE.name] = await TestDistribution.#phase("release", () =>
+            TestDistribution.release(
+                store,
+                present(built[NEXT_RELEASE.fixture], `the run's image of ${NEXT_RELEASE.fixture}`),
+                NEXT_RELEASE.version,
+            ),
+        );
+
+        // write the layer every computer ships
+        const layer = await TestDistribution.#phase("layer", async () =>
+            TestDistribution.write(await TestDistribution.bundled(store, built, []), store),
+        );
+
+        return { built, scenario, layer };
+    }
+
+    /** Measure one phase of a run's setup as an info span. */
+    static #phase<Result>(name: string, work: () => Promise<Result>): Promise<Result> {
+        const { span } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+
+        return span(`destack.test.setup.${name}`, {}, work, { level: "info" });
     }
 
     /** Make another image of a build at another version, with the builds it runs with. */
@@ -462,7 +651,15 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 return await TestDistribution.write(releases, host);
             })();
         TestDistribution.#distributed.set(key, writing);
-        const directory = await store.environment.scheduler.run(() => writing, { isLong: true });
+
+        // wait in a span of the world's trace, which the host's steps are absent from
+        const { span } = TelemetryScope.of(
+            import.meta.destack.package,
+            store.environment.telemetry,
+        );
+        const directory = await span("destack.test.distribution.write", {}, () =>
+            store.environment.scheduler.run(() => writing, { isLong: true }),
+        );
 
         return await BuildLayer.open(directory, store.environment);
     }
@@ -509,52 +706,6 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         }
 
         return bundled;
-    }
-
-    /** Build a platform package from the workspace, found through machine's dependency on it. */
-    static platform(
-        name: (typeof PLATFORM_PACKAGES)[number],
-        workspace: Workspace,
-        bundled: Readonly<Record<string, Version>>,
-    ): ReturnType<typeof TestDistribution.compile> {
-        const directory = fileURLToPath(new URL(`../../../node_modules/${name}/`, import.meta.url));
-
-        return TestDistribution.compile(
-            workspace,
-            directory,
-            import.meta.destack.package.version,
-            bundled,
-        );
-    }
-
-    /** Build the desktop from its workspace directory, as production's distribution ships it. */
-    static desktop(
-        workspace: Workspace,
-        bundled: Readonly<Record<string, Version>>,
-    ): ReturnType<typeof TestDistribution.compile> {
-        const directory = fileURLToPath(new URL("../../../../desktop/", import.meta.url));
-
-        return TestDistribution.compile(
-            workspace,
-            directory,
-            import.meta.destack.package.version,
-            bundled,
-        );
-    }
-
-    /** Build the package the test computers run, as the distribution ships it. */
-    static runtime(
-        workspace: Workspace,
-        bundled: Readonly<Record<string, Version>>,
-    ): ReturnType<typeof TestDistribution.compile> {
-        const directory = fileURLToPath(new URL("../../../", import.meta.url));
-
-        return TestDistribution.compile(
-            workspace,
-            directory,
-            import.meta.destack.package.version,
-            bundled,
-        );
     }
 
     /** Build an image of every member of a package at a version. */

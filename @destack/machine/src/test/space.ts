@@ -11,7 +11,6 @@ import * as accountObject from "@destack/account/object";
 import { FORGE_INSTALLATION } from "@destack/forge/package";
 import { pathToFileURL } from "node:url";
 import {
-    Crypto,
     WebSocketUpgrade,
     type ClientSocket,
     type Environment,
@@ -31,7 +30,12 @@ import {
     type DatabaseConnection,
     databaseProvider,
 } from "@destack/db/database";
-import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
+import {
+    type BuildReader,
+    BuildImage,
+    BuildManifest,
+    MemoryBuild,
+} from "@destack/package/manifest";
 import {
     ObjectTypeReference,
     RequestId,
@@ -75,9 +79,6 @@ import {
     PackageId,
     type PackageRelease,
 } from "@destack/package";
-import settingPackage from "@destack/setting/package";
-import { describeSetting } from "@destack/setting/inspect";
-import { buildRetention } from "@destack/installation/setting";
 import {
     Digest,
     Identifier,
@@ -89,7 +90,6 @@ import {
     Commit,
     schema,
 } from "@destack/schema";
-import objectDefinition from "@destack/object/destack.json" with { type: "json" };
 import { Simulation } from "@destack/environment/simulation";
 import { Handoff } from "../transfer/handoff.ts";
 import * as object from "@destack/installation/object";
@@ -109,7 +109,11 @@ import {
 import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import installationPackage, { PUSH_PATH } from "@destack/installation/package";
-import { fixtureBuild, FIXTURE_VERSIONS, fixtureOutputs, imageBuild, imageOf } from "./build.ts";
+import { fixtureBuild, fixtureOutputs, FIXTURE_VERSIONS, imageBuild } from "./build.ts";
+import { buildRetention } from "@destack/installation/setting";
+import objectDefinition from "@destack/object/destack.json" with { type: "json" };
+import { describeSetting } from "@destack/setting/inspect";
+import settingPackage from "@destack/setting/package";
 import { FORGE, FORGE_HOME_OPTIONS, SOCIAL, VAULT } from "./home.ts";
 import { reference } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
@@ -119,7 +123,6 @@ import { TestRuntime } from "./runtime.ts";
 import type { Runtime } from "../runtime/index.ts";
 import { insertBuildScope, insertRelease } from "./install.ts";
 import { BunGraphStorage } from "../computer/graph.ts";
-import { MemoryBuild } from "@destack/package/manifest";
 import { Linker } from "@destack/build";
 import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store";
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
@@ -136,16 +139,6 @@ export const spaceDatabase = SpaceStorage.main();
 /** Run a cleanup once a test or a fixture world's write ends. */
 type Defer = (cleanup: () => Promise<void> | void) => void;
 
-/** The releases a test machine ships and links, built in its world. */
-export interface TestReleases {
-    /** The empty Home every space installs at its creation. */
-    readonly home: BuildReader;
-    /** The digest of the empty Home's image. */
-    readonly homeImage: Digest;
-    /** The releases of the stack, object and setting packages every space store serves. */
-    readonly bootstrap: readonly BuildReader[];
-}
-
 /** The options a fixture world leaves unset: those making another space or universe. */
 const WORLD_OPTIONS = [
     "world",
@@ -158,6 +151,55 @@ const WORLD_OPTIONS = [
     "releases",
 ] as const satisfies readonly (keyof TestSpaceOptions)[];
 
+/** How each option shapes a fixture world, as its image's name tells worlds apart. */
+const FIXTURE_DESCRIPTIONS: {
+    readonly [Key in keyof Required<TestSpaceOptions>]: (options: TestSpaceOptions) => JsonValue;
+} = {
+    isRunner: ({ isRunner }) => isRunner ?? null,
+    isEnforcingEntitlements: ({ isEnforcingEntitlements }) => isEnforcingEntitlements ?? null,
+    isServingHostnames: ({ isServingHostnames }) => isServingHostnames ?? null,
+    isPublishingFixtures: ({ isPublishingFixtures }) => isPublishingFixtures ?? null,
+    runtimes: ({ runtimes }) => (runtimes === undefined ? null : runtimes.toString()),
+    resources: ({ resources }) => (resources === undefined ? null : resources.toString()),
+    packages: ({ packages }) =>
+        packages === undefined
+            ? null
+            : packages.map((each) => ({
+                  objects: Object.values(each.objects).map((type) => type.typeReference),
+                  tables: each.tables.map((table) => table[TABLE].sqlName),
+                  protocols: each.protocols.map((protocol) => protocol.id),
+              })),
+    follows: ({ follows }) =>
+        follows === undefined ? null : follows.map((type) => type.typeReference),
+    tables: ({ tables }) =>
+        tables === undefined ? null : tables.map((table) => table[TABLE].sqlName),
+    regions: ({ regions }) => regions ?? null,
+    publishers: ({ publishers }) => publishers ?? null,
+    origin: ({ origin }) => origin ?? null,
+    servers: ({ servers }) =>
+        servers === undefined ? null : servers.map((server) => server.package.id),
+    builtins: ({ builtins }) =>
+        builtins === undefined ? null : builtins.map((build) => build.manifest),
+    providers: ({ providers }) =>
+        providers === undefined
+            ? null
+            : providers.map((provider) => [provider.kind.name, provider.code]),
+    connectors: ({ connectors }) =>
+        connectors === undefined ? null : connectors.map((connector) => connector.code),
+    start: ({ start }) => start ?? null,
+    world: ({ world }) => (world === undefined ? null : refuseWorldOption("world")),
+    owner: ({ owner }) => (owner === undefined ? null : refuseWorldOption("owner")),
+    machine: ({ machine }) => (machine === undefined ? null : refuseWorldOption("machine")),
+    account: ({ account }) => (account === undefined ? null : refuseWorldOption("account")),
+    id: ({ id }) => (id === undefined ? null : refuseWorldOption("id")),
+    name: ({ name }) => (name === undefined ? null : refuseWorldOption("name")),
+    home: ({ home }) => (home === undefined ? null : refuseWorldOption("home")),
+    releases: ({ releases }) => (releases === undefined ? null : refuseWorldOption("releases")),
+};
+
+/** The version of the empty Home every fixture space installs, which machines ship. */
+const HOME_VERSION = "2026.9.0";
+
 /** Describe a space world's state outside its databases: keys, files and its own world. */
 function spaceWorldOf<World extends JsonValue>(world: schema.Schema<World>) {
     return schema.object({
@@ -167,6 +209,15 @@ function spaceWorldOf<World extends JsonValue>(world: schema.Schema<World>) {
         machine: MachineWorld,
         /** The directory of the machine's buckets and the spaces' databases, copied per test. */
         files: schema.string(),
+        /** The images of the builds the world ships beside the platform, in the run's store. */
+        images: schema.object({
+            /** The empty Home every space installs at its creation. */
+            home: Digest,
+            /** The stack, object and setting packages every space store serves. */
+            bootstrap: schema.array(Digest),
+            /** The builtins every universe serves. */
+            builtins: schema.array(Digest),
+        }),
         /** The spaces the world hosts, the born space first. */
         spaces: schema.array(
             schema.object({
@@ -249,9 +300,6 @@ const BEARER_PREFIX = "Bearer ";
 
 /** A JSON Web Token's compact form: three base64url segments (RFC 7519 3). */
 const JWT_FORM = /^[\w-]+\.[\w-]+\.[\w-]*$/u;
-
-/** The version of the empty Home every fixture space installs, which machines ship. */
-const HOME_VERSION = "2026.9.0";
 
 /** The seed of the simulated fixture worlds build and copies run in. */
 const WORLD_SEED = 1;
@@ -346,8 +394,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
     readonly servers: PackageImplementation[];
     /** The function stopping each running machine's follow of its directory, by machine. */
     readonly stops: Map<Identifier<"machine">, () => Promise<void>>;
-    /** The releases the machine links with the space. */
-    readonly releases: TestReleases;
+    /** The images of the builds the world ships beside the platform, in the run's store. */
+    readonly images: SpaceWorld<null>["images"];
     /** The index of the builds, opened once. */
     #index: Promise<BunGraphStorage> | undefined;
     /** The store of the start the space served at its last serve, whose types callers call. */
@@ -384,7 +432,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         readonly telemetry: TestTelemetry;
         readonly servers: PackageImplementation[];
         readonly stops: Map<Identifier<"machine">, () => Promise<void>>;
-        readonly releases: TestReleases;
+        readonly images: SpaceWorld<null>["images"];
         readonly defer: Defer;
     }) {
         // hold the space, its universe, owner and machines, and the world it runs in
@@ -402,7 +450,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         this.telemetry = fields.telemetry;
         this.servers = fields.servers;
         this.stops = fields.stops;
-        this.releases = fields.releases;
+        this.images = fields.images;
         this.#defer = fields.defer;
     }
 
@@ -565,11 +613,14 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const names = database.tables.map((table) => table[TABLE].sqlName).toSorted();
         const { start = WORLD_START } = options;
 
-        // name it by its start, its world and a hash of its tables
-        const tables = hashName(names.join(" "));
+        // name it by its start, its world, and a hash of its tables and the options shaping it
+        const described = Object.fromEntries(
+            Object.entries(FIXTURE_DESCRIPTIONS).map(([key, describe]) => [key, describe(options)]),
+        );
+        const shape = hashName(canonicalize({ tables: names, options: described }));
 
         return {
-            name: `stack.world ${new Date(start).toISOString()} ${world.name} ${tables}`,
+            name: `stack.world ${new Date(start).toISOString()} ${world.name} ${shape}`,
             databases: { universe: Universe.database, machine: TestMachine.database },
             volume: TestSpace.#base(options),
             value: spaceWorldOf(world.value),
@@ -607,6 +658,14 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const { universe } = shared;
         const owner = await universe.signIn(OWNER_EMAIL);
         const machine = await universe.machine(undefined, { storage: databases.machine });
+
+        // retain the builds the world ships while its directory exists
+        const { images } = shared;
+        await using store = await testStore(simulation.environment(UNIVERSE_NODE));
+        await store.rootDirectory(
+            directory,
+            new Set([images.home, ...images.bootstrap, ...images.builtins]),
+        );
 
         // host each space over its fixture world database, its files below its own directory
         const spaces = new Map<Identifier<"space">, TestSpace>();
@@ -667,6 +726,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             universe: await universe.world(),
             machine: machine.world(),
             files: directory,
+            images: shared.images,
             spaces: states.map((entry) => ({
                 ...entry,
                 ...present(spaces.get(entry.id), entry.id).#state(),
@@ -794,7 +854,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
             options,
             (cleanup) => closing.defer(cleanup),
             simulation,
-            { storage: databases.universe, world: value.universe },
+            {
+                storage: databases.universe,
+                world: value.universe,
+                images: value.images,
+            },
         );
         const { universe } = world;
         const machine = await universe.machine(undefined, {
@@ -929,61 +993,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return testSimulation({ seed: WORLD_SEED, start });
     }
 
-    /** Build the releases a test machine links with the fixture's space, with a world's crypto. */
-    static async releases(crypto: Crypto): Promise<TestReleases> {
-        // build the empty Home and the stack package, declaring its settings
-        const home = await MemoryBuild.of(
-            PackageVersion.parse({
-                id: HOME.packageId,
-                name: "@example/home",
-                version: HOME_VERSION,
-            }),
-            [],
-            crypto,
-        );
-        const stack = await MemoryBuild.of(
-            PackageVersion.of(installationPackage),
-            [buildRetention].map((declared) => ({
-                kind: "setting",
-                kindPackageId: settingPackage.id,
-                name: declared.name,
-                description: describeSetting(declared),
-            })),
-            crypto,
-        );
-
-        // build the setting package's release
-        const setting = await testBuild(settingPackage, crypto);
-
-        // build the object package's release, which machines link, its kinds' exports loading in process
-        const files = new Map([
-            ["destack.json", new TextEncoder().encode(JSON.stringify(objectDefinition))],
-        ]);
-        const inspect = {
-            "./inspect": { path: "server/inspect.js", imports: [], stylesheets: [], assets: [] },
-        };
-        const objectRelease = await MemoryBuild.of(PackageVersion.of(objectPackage), [], crypto, {
-            role: "builtin",
-            files,
-            outputs: fixtureOutputs({
-                server: { runtime: "bun", emit: true, workloads: {}, views: {}, exports: inspect },
-                worker: {
-                    runtime: "workerd",
-                    emit: true,
-                    workloads: {},
-                    views: {},
-                    exports: inspect,
-                },
-            }),
-        });
-
-        return {
-            home,
-            homeImage: await imageOf(home, crypto),
-            bootstrap: [stack, objectRelease, setting],
-        };
-    }
-
     /** Take the world the space joins, else open a universe and registry closed after the test. */
     static async #universe(
         options: TestSpaceOptions,
@@ -994,6 +1003,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
             readonly storage?: TestDatabase;
             /** The universe's world a fixture world built, none by default. */
             readonly world?: UniverseWorld;
+            /** The images of the builds a fixture world shipped, built anew by default. */
+            readonly images?: SpaceWorld<null>["images"];
         } = {},
     ): Promise<TestSpaceWorld> {
         // join the given world
@@ -1001,16 +1012,18 @@ export class TestSpace implements AsyncDisposable, TestScope {
             return options.world;
         }
 
-        // open the universe, its spaces installing the empty Home the machines ship
+        // read the builds a fixture world shipped, else build them
         const { storage, world } = stored;
         const environment = simulation.environment(UNIVERSE_NODE);
+        const images = stored.images ?? (await TestSpace.#build(environment));
+        await using store = await testStore(environment);
+        const builtins = await Promise.all(images.builtins.map((image) => store.root(image)));
+
+        // open the universe, its spaces installing the empty Home the machines ship
         const fixtures = { opener: undefined };
         const universe = await TestUniverse.open({
             // ship the forge's and the space's builtin builds, as a deploy ships its distribution
-            ...(await TestSpace.#distribution(
-                await TestSpace.#builtins(options, environment),
-                environment,
-            )),
+            ...(await TestSpace.#distribution(TestSpace.#builtins(options, builtins), environment)),
             ...(storage === undefined ? {} : { storage }),
             ...(world === undefined ? {} : { world }),
             ...(options.regions === undefined ? {} : { regions: options.regions }),
@@ -1033,6 +1046,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             telemetry,
             servers: [],
             stops: new Map(),
+            images,
         };
     }
 
@@ -1096,8 +1110,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
             credentials: async () => BUCKET_CREDENTIALS,
         });
         // ship the system releases and the servers' builtin builds in the machine's layer, as a deploy does
-        const releases = await TestSpace.releases(environment.crypto);
-        const shipping = [releases.home, ...releases.bootstrap, ...(withForge.builtins ?? [])];
+        await using store = await testStore(environment);
+        const read = (image: Digest) => store.root(image);
+        const system = {
+            home: await read(world.images.home),
+            bootstrap: await Promise.all(world.images.bootstrap.map(read)),
+        };
+        const shipping = [system.home, ...system.bootstrap, ...(withForge.builtins ?? [])];
         const { layer } = await TestSpace.#distribution(shipping, environment);
         const builds = await TestBuildStore.open(join(directory, "builds"), environment, layer);
         defer(async () => {
@@ -1154,11 +1173,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
         });
 
         // store the system releases the machine ships and links: the empty Home and the bootstrap packages
-        await imageBuild(builds, releases.home, []);
-        const bootstrap = await TestSpace.#ship(builds, releases.bootstrap);
+        await imageBuild(builds, system.home, []);
+        const bootstrap = await TestSpace.#ship(builds, system.bootstrap);
         const home = {
-            package: BuildManifest.package(releases.home.manifest),
-            image: releases.homeImage,
+            package: BuildManifest.package(system.home.manifest),
+            image: world.images.home,
         };
 
         // read the machine's row at the universe, which says how it enrolled
@@ -1429,7 +1448,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             telemetry: world.telemetry,
             servers: world.servers,
             stops: world.stops,
-            releases: await TestSpace.releases(test.environment.crypto),
+            images: world.images,
             defer,
         });
         defer(() => fixture[Symbol.asyncDispose]());
@@ -1660,10 +1679,10 @@ export class TestSpace implements AsyncDisposable, TestScope {
     /** Store builds in a machine's build store one after another, as releases of their packages. */
     static async #ship(
         builds: TestBuildStore,
-        shipped: readonly BuildReader[],
+        packages: readonly BuildReader[],
     ): Promise<PackageRelease[]> {
         const releases: PackageRelease[] = [];
-        for (const build of shipped) {
+        for (const build of packages) {
             const { image } = await imageBuild(builds, build, []);
             releases.push({ package: BuildManifest.package(build.manifest), image });
         }
@@ -1671,15 +1690,74 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return releases;
     }
 
+    /** Build what a new world ships beside the platform into the run's store. */
+    static async #build(
+        environment: Environment<"files" | "process" | "host">,
+    ): Promise<SpaceWorld<null>["images"]> {
+        // build the empty Home and the stack package, declaring its settings
+        const { crypto } = environment;
+        const home = await MemoryBuild.of(
+            PackageVersion.parse({
+                id: HOME.packageId,
+                name: "@example/home",
+                version: HOME_VERSION,
+            }),
+            [],
+            crypto,
+        );
+        const stack = await MemoryBuild.of(
+            PackageVersion.of(installationPackage),
+            [buildRetention].map((declared) => ({
+                kind: "setting",
+                kindPackageId: settingPackage.id,
+                name: declared.name,
+                description: describeSetting(declared),
+            })),
+            crypto,
+        );
+
+        // build the setting package's release
+        const setting = await testBuild(settingPackage, crypto);
+
+        // build the object package's release, which machines link, its kinds' exports loading in process
+        const files = new Map([
+            ["destack.json", new TextEncoder().encode(JSON.stringify(objectDefinition))],
+        ]);
+        const inspect = {
+            "./inspect": { path: "server/inspect.js", imports: [], stylesheets: [], assets: [] },
+        };
+        const objectRelease = await MemoryBuild.of(PackageVersion.of(objectPackage), [], crypto, {
+            role: "builtin",
+            files,
+            outputs: fixtureOutputs({
+                server: { runtime: "bun", emit: true, workloads: {}, views: {}, exports: inspect },
+                worker: {
+                    runtime: "workerd",
+                    emit: true,
+                    workloads: {},
+                    views: {},
+                    exports: inspect,
+                },
+            }),
+        });
+
+        // store them
+        await using store = await testStore(environment);
+        const image = async (build: BuildReader) => (await imageBuild(store, build, [])).image;
+        const builtins = await TestUniverse.builtins(crypto);
+
+        return {
+            home: await image(home),
+            bootstrap: await Promise.all([stack, objectRelease, setting].map(image)),
+            builtins: await Promise.all(builtins.map(image)),
+        };
+    }
+
     /** List the builtin builds a deploy ships: the given ones, then the universe's. */
-    static async #builtins(
-        options: TestSpaceOptions,
-        environment: Environment,
-    ): Promise<BuildReader[]> {
+    static #builtins(options: TestSpaceOptions, universe: readonly BuildReader[]): BuildReader[] {
         // take the given builds, then the universe's builds of the packages they lack
         const given = TestSpace.#withForge(options).builtins ?? [];
         const packages = new Set(given.map((build) => BuildManifest.package(build.manifest).id));
-        const universe = await TestUniverse.builtins(environment.crypto);
         const others = universe.filter(
             (build) => !packages.has(BuildManifest.package(build.manifest).id),
         );
@@ -2450,6 +2528,7 @@ export type TestSpaceWorld = Pick<
     | "telemetry"
     | "servers"
     | "stops"
+    | "images"
 >;
 
 /** How a test opens a space and the machine hosting it. */
@@ -2515,6 +2594,11 @@ export interface TestSpaceOptions {
     readonly releases?: readonly BuildReader[];
     /** Whether the region's forge holds the fixtures' account and releases, true by default. */
     readonly isPublishingFixtures?: boolean;
+}
+
+/** Refuse an option a fixture world leaves unset, as it makes another space or universe. */
+function refuseWorldOption(key: (typeof WORLD_OPTIONS)[number]): never {
+    throw new TypeError(`fixture world is invalid: option '${key}' makes another world`);
 }
 
 /** Reconcile one key of a served type's controller once, else project the object of its key. */

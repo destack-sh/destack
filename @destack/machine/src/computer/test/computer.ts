@@ -322,7 +322,7 @@ export class TestComputer implements AsyncDisposable {
             defer(() => storage.close());
 
             // start the universe over it, with the image's keys when restored
-            const distribution = await TestDistribution.build(simulation.environment(FILES_NODE));
+            const distribution = await TestDistribution.open(simulation.environment(FILES_NODE));
             const restored = simulation.restored(UNIVERSE_MOUNT);
             const world = await TestComputer.#start(
                 distribution,
@@ -341,11 +341,11 @@ export class TestComputer implements AsyncDisposable {
         }
 
         // copy the fixture world with its universe and owner, bridging host processes into it
-        const { simulation, databases, value } = await FixtureWorld.copy(TestComputer.#universe(), {
+        const { simulation, databases, value } = await FixtureWorld.copy(TestComputer.universe(), {
             isBridged: true,
         });
         defer(() => databases.universe.close());
-        const distribution = await TestDistribution.build(simulation.environment(FILES_NODE));
+        const distribution = await TestDistribution.open(simulation.environment(FILES_NODE));
 
         return await TestComputer.#start(
             distribution,
@@ -398,7 +398,7 @@ export class TestComputer implements AsyncDisposable {
     }
 
     /** Describe the run's universe with its owner signed up, which the run writes once. */
-    static #universe(): FixtureWorld<
+    static universe(): FixtureWorld<
         UniverseFixture,
         { readonly universe: typeof Universe.database }
     > {
@@ -411,7 +411,7 @@ export class TestComputer implements AsyncDisposable {
             build: async ({ databases, simulation, variables }) => {
                 // start the universe over the fixture world's database
                 await using lifetime = new AsyncDisposableStack();
-                const distribution = await TestDistribution.build(
+                const distribution = await TestDistribution.open(
                     simulation.environment(FILES_NODE),
                     variables,
                 );
@@ -689,7 +689,7 @@ export class TestComputer implements AsyncDisposable {
             isBridged: true,
         });
         defer(() => databases.universe.close());
-        const distribution = await TestDistribution.build(simulation.environment(FILES_NODE));
+        const distribution = await TestDistribution.open(simulation.environment(FILES_NODE));
         const world = await TestComputer.#start(
             distribution,
             simulation,
@@ -746,7 +746,7 @@ export class TestComputer implements AsyncDisposable {
                 const defer: Defer = (cleanup) => {
                     lifetime.defer(cleanup);
                 };
-                const distribution = await TestDistribution.build(
+                const distribution = await TestDistribution.open(
                     simulation.environment(FILES_NODE),
                     variables,
                 );

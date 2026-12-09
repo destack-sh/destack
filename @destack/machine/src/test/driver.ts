@@ -4,7 +4,6 @@ import { principal, StepUp, Role } from "@destack/access";
 import { ObjectConnection, type TextDocument, ObjectCollection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { PlacementEndpoint, space } from "@destack/account/object";
-import type { Workspace } from "@destack/build";
 import type { DatabaseConnection } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import { TaskGroup, type Clock, type Environment } from "@destack/environment";
@@ -12,14 +11,7 @@ import { ObjectType, PackageMount, role, SpaceMount } from "@destack/object";
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import type { PackageId } from "@destack/package";
 import type { Scenario, SetStep } from "@destack/scenario";
-import {
-    type Identifier,
-    type JsonObject,
-    type JsonValue,
-    present,
-    schema,
-    Version,
-} from "@destack/schema";
+import { type Identifier, type JsonObject, type JsonValue, present, schema } from "@destack/schema";
 import installationPackage from "@destack/installation/package";
 import { Scope } from "@destack/sync";
 import {
@@ -525,21 +517,6 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     /** The telemetry the world records. */
     get telemetry(): SimulatedTelemetry {
         return this.home.world.simulation.telemetry;
-    }
-
-    /** Build and make an image of a fixture package at a version. */
-    static build(
-        fixture: string,
-        workspace: Workspace,
-        version: Version,
-        bundled: Readonly<Record<string, Version>>,
-    ): ReturnType<typeof TestDistribution.compile> {
-        return TestDistribution.compile(
-            workspace,
-            new TestFixture(fixture).directory,
-            version,
-            bundled,
-        );
     }
 
     /** Install a published fixture in the owner's home as the owner, recording its object types. */
