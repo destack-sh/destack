@@ -252,52 +252,15 @@
     },
     "@destack/cli/tests/fixture/greeter": {
       "name": "@example/greeter",
-      "dependencies": {
-        "@destack/access": "workspace:*",
-        "@destack/account": "workspace:*",
-        "@destack/installation": "workspace:*",
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*",
-        "@destack/schema": "workspace:*",
-        "@destack/view": "workspace:*",
-      },
-      "devDependencies": {
-        "@destack/package": "workspace:*",
-      },
     },
     "@destack/cli/tests/fixture/notebooks": {
       "name": "@example/notebooks",
-      "dependencies": {
-        "@destack/access": "workspace:*",
-        "@destack/account": "workspace:*",
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*",
-        "@destack/schema": "workspace:*",
-      },
-      "devDependencies": {
-        "@destack/package": "workspace:*",
-      },
     },
     "@destack/cli/tests/fixture/starter": {
       "name": "@example/starter",
-      "dependencies": {
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*",
-      },
-      "devDependencies": {
-        "@destack/package": "workspace:*",
-      },
     },
     "@destack/cli/tests/fixture/viewer": {
       "name": "@example/viewer",
-      "dependencies": {
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*",
-        "@destack/view": "workspace:*",
-      },
-      "devDependencies": {
-        "@destack/package": "workspace:*",
-      },
     },
     "@destack/code": {
       "name": "@destack/code",
