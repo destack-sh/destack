@@ -36,7 +36,7 @@ import {
 } from "@destack/db/database";
 import type { QuerySelection, Query, Item } from "../query/query.ts";
 import { SyncError } from "../error/error.ts";
-import { schema, canonicalize, found, zip } from "@destack/schema";
+import { schema, canonicalize, found, zip, type JsonObject, type JsonValue } from "@destack/schema";
 import { Page, type ResultChange, type RowChange } from "../query/page.ts";
 import {
     PublicationAudience,
@@ -614,12 +614,15 @@ export class Replica {
         if (after === undefined || isOther) {
             return { origin };
         }
-        // reshape from the reflected parameters, whose source sends what the subscribed ones add
+        // reshape from the reflected parameters, whose source sends what the subscribed ones add,
+        //  logging the parameters that changed
         else if (
             subscribed !== undefined &&
             reflected !== undefined &&
             canonicalize(reflected.parameters) !== canonicalize(subscribed.parameters)
         ) {
+            this.#logReshaped(database, reflected.parameters, subscribed.parameters);
+
             return { after, previous: reflected.parameters, ...decided, origin };
         }
         // resume from the position, unless the replica gained tables its parameters never sent
@@ -1538,6 +1541,48 @@ export class Replica {
         prediction: Prediction | undefined,
     ): Promise<boolean> {
         return prediction !== undefined && (await prediction.layers(database)).length > 0;
+    }
+
+    /** Log a reshape's changed parameters, and the elements each changed list gained and lost. */
+    #logReshaped(
+        database: DatabaseConnection,
+        reflected: JsonObject,
+        subscribed: JsonObject,
+    ): void {
+        // name the parameters whose canonical values differ
+        const names = new Set([...Object.keys(reflected), ...Object.keys(subscribed)]);
+        const changed = [...names].filter(
+            (name) =>
+                canonicalize(reflected[name] ?? null) !== canonicalize(subscribed[name] ?? null),
+        );
+        const reshaped = {
+            "destack.replica.name": this.name,
+            "destack.replica.scope": this.scope,
+            "db.namespace": database.state.name,
+        };
+        this.#scope(database).log.info("destack.replica.reshaped", {
+            ...reshaped,
+            "destack.replica.parameters": changed.toSorted(),
+        });
+
+        // log the elements each changed list gained and lost
+        for (const name of changed) {
+            const before = Replica.#elements(reflected[name]);
+            const now = Replica.#elements(subscribed[name]);
+            this.#scope(database).log.debug("destack.replica.reshaped.parameter", {
+                ...reshaped,
+                "destack.replica.parameter": name,
+                "destack.replica.added": [...now].filter((each) => !before.has(each)),
+                "destack.replica.removed": [...before].filter((each) => !now.has(each)),
+            });
+        }
+    }
+
+    /** Read a parameter's list elements in canonical form, or the value itself unless a list. */
+    static #elements(value: JsonValue | undefined): Set<string> {
+        const elements = Array.isArray(value) ? value : [value ?? null];
+
+        return new Set(elements.map((element) => canonicalize(element)));
     }
 
     /** Key the scopes, subjects and access a page marks its rows with. */
