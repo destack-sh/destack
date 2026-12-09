@@ -266,7 +266,7 @@ function componentsOf(
     }
     // visit the schema a lazy one returns
     else if (schema instanceof z.core.$ZodLazy) {
-        return [[schema._zod.def.getter(), position]];
+        return [[schema._zod.innerType, position]];
     }
     // reject every other schema type
     else {

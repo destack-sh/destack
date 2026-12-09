@@ -166,7 +166,7 @@ function nodeOf(
         const node: RedactionNode = { kind: "wrapped", inner: undefined };
         built.set(definition, node);
         node.inner = nodeOf(
-            isWrapper(definition) ? definition._zod.def.innerType : definition._zod.def.getter(),
+            isWrapper(definition) ? definition._zod.def.innerType : definition._zod.innerType,
             built,
         );
 
@@ -266,7 +266,7 @@ function contained(definition: z.core.$ZodType): readonly z.core.$ZodType[] {
     else if (isWrapper(definition)) {
         return [definition._zod.def.innerType];
     } else if (definition instanceof z.core.$ZodLazy) {
-        return [definition._zod.def.getter()];
+        return [definition._zod.innerType];
     }
 
     return [];
