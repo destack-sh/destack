@@ -11,7 +11,6 @@
         "./name": "./src/name/index.ts",
         "./core/*": "./src/core/icon/*.ts",
         "./fill/*": "./src/core/fill/*.ts",
-        "./app/*": "./src/app/icon/*.ts",
         "./icons": "./src/core/catalog/index.ts"
     },
     "scripts": {

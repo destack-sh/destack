@@ -7,7 +7,7 @@ Draw interface icons and app icons.
 `@destack/icon` is an icon set with Lucide's names, drawn in one style.
 Most icons also come filled, and each app has its own icon.
 
-1. **Drawings**: import an icon's `IconDrawing` from `core`, `fill` or `app`.
+1. **Drawings**: import an icon's `IconDrawing` from `core` or `fill`.
 2. **Names**: store an icon by its name, and check it with `IconName`.
 3. **Declared icons**: declare your package's own icon with `defineIcon`.
 
@@ -32,7 +32,6 @@ Each icon is its own module, so a page loads only the icons it uses.
 | --------------------------- | ---------------- | -------------------- |
 | `@destack/icon/core/<name>` | an icon          | `core/calendar-plus` |
 | `@destack/icon/fill/<name>` | the icon, filled | `fill/calendar-plus` |
-| `@destack/icon/app/<name>`  | an app's icon    | `app/calendar`       |
 
 ### Names
 
