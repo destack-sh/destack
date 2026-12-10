@@ -1361,7 +1361,7 @@ function refusal(message: string, code: string): TypeError {
     return Object.assign(new TypeError(message), { code });
 }
 
-/** Decode a response's gzip or deflate encoding, dropping the encoding and length it states. */
+/** Decode a response's gzip or deflate body, keeping its headers as Bun's fetch does. */
 function decoded(response: Response, compression: Compression): Response {
     // keep a response without a body or an encoding the web's streams decode
     const encoding = response.headers.get("content-encoding");
@@ -1369,16 +1369,13 @@ function decoded(response: Response, compression: Compression): Response {
         return response;
     }
 
-    // decode the body in the world's turn, and describe the decoded bytes
-    const headers = new Headers(response.headers);
-    headers.delete("content-encoding");
-    headers.delete("content-length");
+    // decode the body in the world's turn, leaving the encoding and length it states
     const body = response.body.pipeThrough(compression.decompress(encoding));
 
     return new Response(body, {
         status: response.status,
         statusText: response.statusText,
-        headers,
+        headers: response.headers,
     });
 }
 
