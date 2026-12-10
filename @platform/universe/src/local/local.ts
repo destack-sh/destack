@@ -384,7 +384,7 @@ export class LocalUniverse {
                 version: releaseVersion(environment),
                 mode: this.#mode,
             });
-            await this.#writeDistribution(build);
+            await this.#linkDistribution(build);
         }
 
         // watch the distribution before starting, so a publish while it starts rolls it too
@@ -596,11 +596,11 @@ export class LocalUniverse {
         return this.environment.files.readTextFile(join(this.distribution, DISTRIBUTION_MANIFEST));
     }
 
-    /** Write the distribution a build ships, as a deploy writes the machines' images. */
-    async #writeDistribution(build: PlatformBuild): Promise<void> {
+    /** Link the distribution a build ships to its layer in the build store. */
+    async #linkDistribution(build: PlatformBuild): Promise<void> {
         const platform = DistributionPlatform.of(this.environment.host);
-        await build.writeDistribution(this.distribution, platform);
-        this.scope.log.info("platform.distribution.written", {
+        await build.linkDistribution(this.distribution, platform);
+        this.scope.log.info("platform.distribution.linked", {
             "file.path": this.distribution,
         });
     }
@@ -634,7 +634,7 @@ export class LocalUniverse {
             commit: await readCommit(CHECKOUT, environment),
         });
         if (target === "distribution") {
-            await this.#writeDistribution(build);
+            await this.#linkDistribution(build);
         }
 
         return isReleased;
