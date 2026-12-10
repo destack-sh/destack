@@ -81,6 +81,8 @@ export class WorkloadRunner implements AsyncDisposable {
     readonly #report: (error: unknown) => void;
     /** Whether the runner stops, its telemetry exporting what remains as it shuts down. */
     #isClosing = false;
+    /** The last export of buffered telemetry, which a stop settles before it starts. */
+    #exporting: Promise<void> = Promise.resolve();
     /** The workload's bounded attribute on its spans, durations and logs. */
     readonly #attributes: { readonly "destack.workload.name": string };
     /** Start a partition's runner in this process, absent for a partition's own runner. */
@@ -415,7 +417,9 @@ export class WorkloadRunner implements AsyncDisposable {
         if (this.#isClosing) {
             return;
         }
-        this.#scheduler.task(() => this.#telemetry.flush(["traces", "logs"])).catch(this.#report);
+        this.#exporting = this.#scheduler
+            .task(() => this.#telemetry.flush(["traces", "logs"]))
+            .catch(this.#report);
     }
 
     /** Hand the workload one of its host's requests, answering a refusal as it is. */
@@ -461,6 +465,10 @@ export class WorkloadRunner implements AsyncDisposable {
 
     /** Drain and stop the instance with its resources and its remaining telemetry. */
     async close(): Promise<void> {
+        // export no more after each request, and settle the last export, so the stop exports last
+        this.#isClosing = true;
+        await this.#exporting;
+
         // stop the instance and its resources in the stop's span, then log the stop and flush
         const scope = TelemetryScope.of(import.meta.destack.package, this.#telemetry);
         const attributes = this.#attributes;
@@ -484,7 +492,6 @@ export class WorkloadRunner implements AsyncDisposable {
             scope.log.info("destack.workload.stopped", attributes);
         } finally {
             // export what remains, reporting a failure
-            this.#isClosing = true;
             await this.#telemetry.shutdown().catch(this.#report);
         }
     }
