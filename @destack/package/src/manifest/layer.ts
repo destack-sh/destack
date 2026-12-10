@@ -447,19 +447,20 @@ export class BuildLayer {
         return MACHINE_RUNTIMES[machine];
     }
 
-    /** Link the builtins an image leaves to its host to the layer's, refusing a missing one. */
+    /** Link the builtins an image leaves to its host to the layer's builds of them. */
     async host(
         image: BuildImage,
         manifest: (digest: Digest) => Promise<BuildManifest>,
     ): Promise<BuildImage> {
-        // link each build to the builtins it requires unlinked, then take what those link
+        // link each build to the image's builtins it requires unlinked, refusing one the layer lacks
         const { builds: engine, links } = await (this.#builtins ??= this.#readBuiltins());
         const builds: Record<Digest, Readonly<Record<string, Digest>>> = { ...image.builds };
         const pending = BuildImage.builds(image);
         for (const digest of pending) {
             const own = { ...builds[digest] };
             const required = Object.keys((await manifest(digest)).requires);
-            for (const name of required.filter((each) => own[each] === undefined)) {
+            const builtins = required.filter((name) => image.builtins.includes(name));
+            for (const name of builtins.filter((each) => own[each] === undefined)) {
                 const provided = engine.get(name);
                 if (provided === undefined) {
                     throw PackageError.of(

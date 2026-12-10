@@ -9,7 +9,7 @@ import type { Runtime } from "../runtime/index.ts";
 import { PackageError } from "../error/error.ts";
 
 /** The format of an image. */
-export const IMAGE_FORMAT = new Format("@destack/package", "image", { current: 6, oldest: 6 });
+export const IMAGE_FORMAT = new Format("@destack/package", "image", { current: 7, oldest: 7 });
 
 /** The format field of an image's stored form, read before the rest. */
 const ImageFormat = schema.looseObject({ format: schema.string() });
@@ -23,6 +23,8 @@ const image = schema
         root: Digest,
         /** Each build, the root's among them, with the build each requirement resolves to. */
         builds: schema.record(Digest, schema.record(DependencyName, Digest)),
+        /** The builtin packages its builds require unlinked, which the host that runs it links. */
+        builtins: schema.array(DependencyName),
     })
     .superRefine((value, context) => {
         // require the root and every resolved build among the builds
@@ -47,15 +49,23 @@ export const BuildImage = Object.assign(image, {
     of(
         root: Digest,
         builds: Readonly<Record<Digest, Readonly<Record<string, Digest>>>> = {},
+        builtins: readonly string[] = [],
     ): BuildImage {
-        return { format: IMAGE_FORMAT.tag, root, builds: { [root]: {}, ...builds } };
+        const names = [...new Set(builtins)].toSorted();
+
+        return {
+            format: IMAGE_FORMAT.tag,
+            root,
+            builds: { [root]: {}, ...builds },
+            builtins: names,
+        };
     },
 
     /** Make an image of the same builds on another root build, linking what the root linked. */
     rooted(value: BuildImage, root: Digest): BuildImage {
         const { [value.root]: links = {}, ...others } = value.builds;
 
-        return BuildImage.of(root, { ...others, [root]: links });
+        return BuildImage.of(root, { ...others, [root]: links }, value.builtins);
     },
 
     /** Make an image of a root with one build per package, hoisted as npm does, linked by name. */
@@ -170,7 +180,7 @@ export const BuildImage = Object.assign(image, {
             }
         }
 
-        return BuildImage.of(root, builds);
+        return BuildImage.of(root, builds, value.builtins);
     },
 
     /** Layer an image's builds so each layer links only earlier layers. */
