@@ -1071,10 +1071,12 @@ async function* watch(
         environment,
     });
     const { userId } = (await context.session()).credential;
+    const scope = present(remote.scope, `the scope of ${noun.plural}`);
+    await DeviceReplica.migrate(database, scope, objects);
     const client = await DeviceReplica.open({
         database,
         objects,
-        scope: present(remote.scope, `the scope of ${noun.plural}`),
+        scope,
         caller: principal.user.reference(Scope.universe.id, userId),
         remote,
         environment,
