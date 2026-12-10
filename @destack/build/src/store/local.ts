@@ -92,8 +92,8 @@ const MAX_BYTES = 10 * 1024 ** 3;
 /** The directory of Destack's caches below the person's cache directory. */
 const CACHE_DIRECTORY = "destack";
 
-/** What the person's store has builds for: development tools, or test runs. */
-export type LocalStoreUse = "development" | "test";
+/** The directory of the person's store below their Destack cache directory. */
+const USER_DIRECTORY = "builds";
 
 /** The blobs, database, trees directory and environment of a store on this machine's disk. */
 export interface LocalBuildStoreOptions {
@@ -1061,7 +1061,7 @@ export class LocalBuildStore
         environment: Environment<"files" | "process" | "host">,
     ): Promise<LocalBuildStore> {
         // separate the stores by the compiler's cache key and the database format
-        const version = `v${String(COMPILER_CACHE_KEY)}.${String(DATABASE_FORMAT.current)}`;
+        const version = LocalBuildStore.version;
         const directory = join(root, version);
 
         // lock the directory while one process opens and collects the store
@@ -1100,9 +1100,13 @@ export class LocalBuildStore
         }
     }
 
-    /** Open the person's store for one use, in their cache directory. */
+    /** The name of this toolchain's version directory below a store's root. */
+    static get version(): string {
+        return `v${String(COMPILER_CACHE_KEY)}.${String(DATABASE_FORMAT.current)}`;
+    }
+
+    /** Open the person's store, in their cache directory. */
     static async user(
-        use: LocalStoreUse,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<LocalBuildStore> {
         // take the cache directory the environment names, as NX_CACHE_DIRECTORY does, else the person's
@@ -1115,7 +1119,7 @@ export class LocalBuildStore
         }
         const cache = named ?? join(await environment.files.cacheDirectory(), CACHE_DIRECTORY);
 
-        return await LocalBuildStore.open(join(cache, use), environment);
+        return await LocalBuildStore.open(join(cache, USER_DIRECTORY), environment);
     }
 
     /** Open a store of one run's builds, removed on disposal. */

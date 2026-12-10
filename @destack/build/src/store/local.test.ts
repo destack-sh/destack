@@ -15,8 +15,6 @@ import { Recording } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "../test/world.ts";
 import { LocalBuildStore } from "./local.ts";
-import { COMPILER_CACHE_KEY } from "../cache/fingerprint.ts";
-import { DATABASE_FORMAT } from "@destack/db";
 import { BuildStore } from "./store.ts";
 import { BuildObject } from "./object.ts";
 import { BuildLayer, LAYER_BLOBS } from "@destack/package/manifest";
@@ -139,7 +137,7 @@ test("reopen one store", async () => {
             .toSorted(),
         isStored: (await reopened.has([marker]))[0],
     }).toEqual({
-        versions: [`v${String(COMPILER_CACHE_KEY)}.${String(DATABASE_FORMAT.current)}`],
+        versions: [LocalBuildStore.version],
         entries: ["collected", "files", "open.lock", "store.db", "store.lock", "tmp", "trees"],
         isStored: true,
     });
@@ -1220,7 +1218,7 @@ test("refuse empty cache directories", async () => {
     const environment = simulation.environment("test");
 
     // refuse to open the store
-    expect(await refusal(LocalBuildStore.user("test", environment))).toEqual([
+    expect(await refusal(LocalBuildStore.user(environment))).toEqual([
         "BAD_REQUEST",
         "CACHE_DIRECTORY_INVALID",
         "DESTACK_CACHE_DIRECTORY is invalid: empty",

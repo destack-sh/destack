@@ -18,11 +18,11 @@ export async function testStore(
 ): Promise<LocalBuildStore> {
     // open and maintain the shared store on the host, as one operation in a world
     if (world === undefined) {
-        return await LocalBuildStore.user("test", testHost());
+        return await LocalBuildStore.user(testHost());
     }
 
     // give the world a view of it through its own effects
-    const store = await world.scheduler.run(() => LocalBuildStore.user("test", testHost()));
+    const store = await world.scheduler.run(() => LocalBuildStore.user(testHost()));
 
     return store.view(world, world.scheduler);
 }
