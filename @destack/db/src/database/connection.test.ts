@@ -12,7 +12,14 @@ import { defineTable, TABLE, type Table } from "../table/table.ts";
 import type { WriteOperation } from "./connection.ts";
 import { post, remark, section } from "../dependent/test/fixture.ts";
 import { testSimulation } from "@destack/test/world";
-import { localState, readManagers, readState, STAMP, STATE } from "../migration/state.ts";
+import {
+    localState,
+    readApplied,
+    readTables,
+    readState,
+    STAMP,
+    STATE,
+} from "../migration/state.ts";
 import { sql } from "../sql/index.ts";
 import { quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
@@ -262,7 +269,9 @@ test("read each table's manager", async () => {
         (entry) => [localState(entry.state, namespace).table.name, entry.manager] as const,
     );
     expect({
-        managers: [...(await readManagers(database))].toSorted(byName),
+        managers: (await readApplied(database, await readTables(database)))
+            .map((each) => [each.table, each.manager] as const)
+            .toSorted(byName),
         named: named.toSorted(byName),
     }).toEqual({
         managers: [
@@ -308,7 +317,10 @@ test("open pre-manager databases", async () => {
     expect({
         unapplied,
         steps: [upgraded.steps, again.steps],
-        managers: [...(await readManagers(database))],
+        managers: (await readApplied(database, await readTables(database))).map((each) => [
+            each.table,
+            each.manager,
+        ]),
         rows: await database.select().from(counter),
         stamps: await database.all(sql`SELECT manager FROM ${sql.relation(STAMP)}`),
     }).toEqual({

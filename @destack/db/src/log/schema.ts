@@ -7,7 +7,7 @@ import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
 
 /** The format of a database on disk: its log's tables. */
-export const DATABASE_FORMAT = new Format("@destack/db", "database", { current: 6, oldest: 6 });
+export const DATABASE_FORMAT = new Format("@destack/db", "database", { current: 7, oldest: 7 });
 
 /** How long a database's log keeps windowed changes: a week. */
 export const LOG_WINDOW_MILLISECONDS = 7 * 24 * 60 * 60_000;

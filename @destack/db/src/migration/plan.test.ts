@@ -1670,8 +1670,8 @@ test("rename tables with state", async () => {
     await left.transaction(
         async (transaction) =>
             await transaction.run(
-                sql`INSERT INTO ${sql.relation(STATE)} ("table", manager, package_id, state, applied_at)
-                    VALUES (${table(folderOne)}, ${DATABASE_MANAGER}, ${folderOne[TABLE].package.id}, ${present(folder, "the folders' state").state}, 0)`,
+                sql`INSERT INTO ${sql.relation(STATE)} ("table", manager, package_id, is_replicated, applied_at, state)
+                    VALUES (${table(folderOne)}, ${DATABASE_MANAGER}, ${folderOne[TABLE].package.id}, 0, 0, ${present(folder, "the folders' state").state})`,
             ),
     );
     const healed = await left.migrate([directoryTable, themeTable]);
@@ -2526,6 +2526,6 @@ test("refuse a database in an older format", async () => {
     expect(await refusal(database.migrate([folderOne]))).toEqual([
         "INTERNAL_SERVER_ERROR",
         "MIGRATION_BROKEN",
-        "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/6' to 'destack.db.database/6': create the database again",
+        "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/7' to 'destack.db.database/7': create the database again",
     ]);
 });
