@@ -180,7 +180,7 @@ export class PostgresSession implements Session {
         this.#environment = environment;
     }
 
-    /** Read every row as an array of values, each text prepared once per connection. */
+    /** Read every row as an array of values, each text parsed and planned on every run. */
     async values(text: string, parameters: readonly DriverValue[]): Promise<unknown[][]> {
         const rows = await this.#statement((client) =>
             client.unsafe(text, parameters.map(postgresParameter)).values().execute(),
