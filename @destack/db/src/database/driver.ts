@@ -412,15 +412,20 @@ async function failing<Value>(
     try {
         return await pending;
     } catch (error) {
-        // rethrow a classified failure, else report it with the statement
+        // rethrow a classified failure, else report it with the driver's reason and the statement
         const classified = classifyError(error, state.declared);
         if (DatabaseError.is(classified)) {
             throw classified;
         }
+        const reason = error instanceof Error ? error.message : String(error);
 
-        throw DatabaseError.of("QUERY_BROKEN", `query failed: '${statement.text}'`, {
-            cause: error,
-        });
+        throw DatabaseError.of(
+            "QUERY_BROKEN",
+            `query failed with '${reason}': '${statement.text}'`,
+            {
+                cause: error,
+            },
+        );
     }
 }
 
