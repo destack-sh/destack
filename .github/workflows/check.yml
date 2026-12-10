@@ -157,30 +157,23 @@ jobs:
             - name: Run the checks
               env:
                   WORK: ${{ toJSON(matrix.work) }}
+                  IS_POSTGRES: ${{ matrix.isPostgres }}
               run: |
-                  # run each package and go on past failures
-                  failed=()
-                  while read -r item; do
-                      package="$(jq --raw-output .package <<< "$item")"
-                      mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
-                      echo "::group::$package"
-
-                      # check the package on its one runner, then test its files
-                      if [ "$(jq --raw-output .isChecked <<< "$item")" = true ]; then
-                          just check-package "$package" || failed+=("$package checks")
-                      fi
-                      just test "$package" "${files[@]}" || failed+=("$package tests")
-                      echo "::endgroup::"
-                  done < <(jq --compact-output '.[]' <<< "$WORK")
-
-                  # name the failures and fail the job
-                  if [ "${#failed[@]}" -gt 0 ]; then
-                      for title in "${failed[@]}"; do
-                          echo "::error::check failed: $title"
-                          echo "- check failed: $title" >> "$GITHUB_STEP_SUMMARY"
-                      done
-                      exit 1
-                  fi
+                  # probe: run the access package on PostgreSQL with JIT on, then off, sampling the runner's load
+                  if [ "$IS_POSTGRES" != true ]; then exit 0; fi
+                  nproc
+                  docker exec postgres psql -U postgres -Atc "SELECT current_setting('jit'), pg_jit_available()"
+                  (while sleep 1; do echo "LOAD $(cut -d' ' -f1 /proc/loadavg) $(docker stats --no-stream --format '{{.CPUPerc}}' postgres)"; done) &
+                  sampler=$!
+                  echo "PROBE jit on"
+                  just test @destack/access || true
+                  docker exec postgres psql -U postgres -Atc "ALTER SYSTEM SET jit = off"
+                  docker exec postgres psql -U postgres -Atc "SELECT pg_reload_conf()"
+                  docker exec postgres psql -U postgres -Atc "SELECT current_setting('jit'), pg_jit_available()"
+                  echo "PROBE jit off"
+                  just test @destack/access || true
+                  kill "$sampler"
+                  exit 1
             - name: Keep the traces of failed tests
               # a failed or hung test states where its traces are, which leave with the runner otherwise
               if: failure()
