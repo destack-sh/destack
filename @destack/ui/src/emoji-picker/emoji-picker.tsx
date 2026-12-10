@@ -10,7 +10,7 @@ import handIcon from "@destack/icon/core/hand";
 import leafIcon from "@destack/icon/core/leaf";
 import lightbulbIcon from "@destack/icon/core/lightbulb";
 import smileIcon from "@destack/icon/core/smile";
-import volleyballIcon from "@destack/icon/core/volleyball";
+import soccerBallIcon from "@destack/icon/core/soccer-ball";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { Locale, type LocaleTag, type Localization, t } from "@destack/locale";
@@ -106,7 +106,7 @@ const CATEGORIES = [
     { group: 3, label: t`Animals and nature`, icon: leafIcon },
     { group: 4, label: t`Food and drink`, icon: carrotIcon },
     { group: 5, label: t`Travel and places`, icon: planeIcon },
-    { group: 6, label: t.context("title")`Activities`, icon: volleyballIcon },
+    { group: 6, label: t.context("title")`Activities`, icon: soccerBallIcon },
     { group: 7, label: t.context("title")`Objects`, icon: lightbulbIcon },
     { group: 8, label: t.context("title")`Symbols`, icon: circleCheckIcon },
     { group: 9, label: t.context("title")`Flags`, icon: flagIcon },
