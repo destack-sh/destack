@@ -34,7 +34,7 @@ import { Client } from "../object/client.ts";
 import { OAuthConsent, oauthConsent } from "../object/oauth-consent.ts";
 import { ClientAuthentication, OAuthClient } from "./party.ts";
 import { PackageResource } from "./resource.ts";
-import { spaceSeparated, type GrantType } from "./token.ts";
+import { spaceSeparated, TokenEndpoint, type GrantType } from "./token.ts";
 import { Credential } from "../credential/credential.ts";
 
 /** The prefix of a stored request's reference (RFC 9126 2.2). */
@@ -58,6 +58,9 @@ const MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 
 /** The status a browser follows to the next page of an authorization (RFC 9110 15.4.3). */
 const FOUND = 302;
+
+/** The status of a pushed request's reference (RFC 9126 2.2). */
+const CREATED = 201;
 
 /** An authorization request's parameters beside the client and redirect (RFC 6749 4.1.1). */
 const AuthorizationQuery = schema.looseObject({
@@ -322,12 +325,84 @@ export class AuthorizationEndpoint {
         );
     }
 
+    /** Store a request its client pushes, answering its reference (RFC 9126 2). */
+    async push(request: Request): Promise<Response> {
+        // read the client's form, refusing a reference in place of a request (RFC 9126 2.1)
+        const form = new URLSearchParams(await TokenEndpoint.form(request));
+        if (form.has("request_uri")) {
+            throw OAuthError.of(
+                "REQUEST_INVALID",
+                "request is invalid: a pushed request includes request_uri",
+            );
+        }
+        const party = await this.#client(form);
+
+        // read an installation origin's request from the object its space signs (RFC 9101)
+        const signed = form.get("request");
+        if (party.registration.kind === "installation" && signed === null) {
+            throw OAuthError.of(
+                "REQUEST_INVALID",
+                "request is invalid: an installation's origin signs its requests",
+            );
+        }
+        const { parameters, grant: asked } =
+            signed === null
+                ? { parameters: form, grant: undefined }
+                : await this.#unsign(signed, party);
+
+        // store the request, then answer its reference and its lifetime
+        const redirectUri = AuthorizationEndpoint.#redirect(parameters, party);
+        const stored = await this.#push(parameters, party, redirectUri, asked);
+        const lifetime = stored.expiresAt - this.#options.environment.clock.now();
+        const pushed = {
+            request_uri: `${REQUEST_URI}${stored.id}`,
+            expires_in: Math.floor(lifetime / SECOND_MILLISECONDS),
+        };
+
+        return Response.json(pushed, { status: CREATED });
+    }
+
     /** Read a request's enabled client, and its stored or newly stored request. */
     async #read(
         query: URLSearchParams,
     ): Promise<{ readonly party: OAuthClient; readonly stored: AuthorizationRequest } | Response> {
         // find the enabled client
-        const clientId = query.get("client_id");
+        const party = await this.#client(query);
+
+        // continue a stored request of the client
+        const requestUri = query.get("request_uri");
+        if (requestUri !== null) {
+            const stored = await this.#stored(requestUri);
+            if (stored.clientId !== party.clientId) {
+                throw OAuthError.of(
+                    "REQUEST_URI_INVALID",
+                    "request_uri is invalid: the request is another client's",
+                );
+            }
+
+            return { party, stored };
+        }
+        // refuse a request object here, which its client pushes instead (RFC 9126)
+        else if (party.registration.kind === "installation" || query.has("request")) {
+            throw OAuthError.of(
+                "REQUEST_INVALID",
+                "request is invalid: push a signed request to the pushed authorization endpoint",
+            );
+        }
+
+        // check a new request's redirect, then store the request, returning its refusal to the redirect
+        const redirectUri = AuthorizationEndpoint.#redirect(query, party);
+        const stored = await this.#push(query, party, redirectUri, undefined).catch(
+            (error: unknown) => this.#refuse({ redirectUri, state: query.get("state") }, error),
+        );
+
+        return stored instanceof Response ? stored : { party, stored };
+    }
+
+    /** Find the enabled client a request names. */
+    async #client(parameters: URLSearchParams): Promise<OAuthClient> {
+        // find the client, refusing a disabled one
+        const clientId = parameters.get("client_id");
         if (clientId === null) {
             throw OAuthError.of("REQUEST_INVALID", "request is invalid: missing client");
         }
@@ -338,45 +413,19 @@ export class AuthorizationEndpoint {
         );
         party.requireEnabled();
 
-        // continue a stored request of the client
-        const requestUri = query.get("request_uri");
-        if (requestUri !== null) {
-            const stored = await this.#stored(requestUri);
-            if (stored.clientId !== clientId) {
-                throw OAuthError.of(
-                    "REQUEST_URI_INVALID",
-                    "request_uri is invalid: the request is another client's",
-                );
-            }
+        return party;
+    }
 
-            return { party, stored };
-        }
-
-        // read an installation origin's request from the object its space signs (RFC 9101)
-        const signed = query.get("request");
-        if (party.registration.kind === "installation" && signed === null) {
-            throw OAuthError.of(
-                "REQUEST_INVALID",
-                "request is invalid: an installation's origin signs its requests",
-            );
-        }
-        const { parameters, grant: asked } =
-            signed === null
-                ? { parameters: query, grant: undefined }
-                : await this.#unsign(signed, party);
-
-        // check a new request's redirect, then store the request, returning its refusal to the redirect
+    /** Read a request's redirect, refusing one its client did not register. */
+    static #redirect(parameters: URLSearchParams, party: OAuthClient): string {
+        // require a redirect the client registered
         const redirectUri = parameters.get("redirect_uri");
         if (redirectUri === null) {
             throw OAuthError.of("REQUEST_INVALID", "request is invalid: missing redirect_uri");
         }
         party.requireRedirect(redirectUri);
-        const stored = await this.#push(parameters, party, redirectUri, asked).catch(
-            (error: unknown) =>
-                this.#refuse({ redirectUri, state: parameters.get("state") }, error),
-        );
 
-        return stored instanceof Response ? stored : { party, stored };
+        return redirectUri;
     }
 
     /** Read a request object its client's space signed: parameters and grant (RFC 9101). */

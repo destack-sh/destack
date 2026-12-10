@@ -10,6 +10,9 @@ export const METADATA_PATHS = [
 /** The path of the authorization endpoint below the issuer's URL (RFC 6749 3.1). */
 export const AUTHORIZATION_PATH = "/oauth2/authorize";
 
+/** The path of the pushed authorization request endpoint below the issuer's URL (RFC 9126 2). */
+export const PUSHED_AUTHORIZATION_PATH = "/oauth2/par";
+
 /** The path of the token endpoint below the issuer's URL (RFC 6749 3.2). */
 export const TOKEN_PATH = "/oauth2/token";
 
