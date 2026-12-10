@@ -820,35 +820,48 @@ export const Installation = {
               );
     },
 
-    /** Record what a space serves of each installation, answering the refusals it records. */
+    /** Read a space's installations. */
+    async read(snapshot: Snapshot, spaceId: Identifier<"space">): Promise<Installation[]> {
+        return await snapshot.read(installation.table).findMany({ where: { scope: spaceId } });
+    },
+
+    /** List the refusals a space's serving outcomes give its installations, once each changes. */
+    refusals(
+        rows: readonly Installation[],
+        serving: ReadonlyMap<Identifier<"installation">, Serving>,
+    ): Map<Identifier<"installation">, Error> {
+        return new Map(
+            rows.flatMap((row) => {
+                // answer a refusal its row does not record yet
+                const outcome = serving.get(row.id);
+                const refusal =
+                    outcome === undefined ? undefined : Installation.refusal(row, outcome);
+                const report = Installation.served(outcome);
+
+                return refusal === undefined || Report.isRecorded(row, report, SERVE_CONDITION)
+                    ? []
+                    : [[row.id, refusal] as const];
+            }),
+        );
+    },
+
+    /** Record what a space serves of each of its installations, answering the rows left. */
     async serve(
         store: Pick<ObjectStore, "database" | "mutate" | "principal" | "clock" | "environment">,
         spaceId: Identifier<"space">,
+        rows: readonly Installation[],
         serving: ReadonlyMap<Identifier<"installation">, Serving>,
-    ): Promise<Map<Identifier<"installation">, Error>> {
-        // read the space's installations
-        const snapshot = store.database.snapshot();
-        const rows = await snapshot
-            .read(installation.table)
-            .findMany({ where: { scope: spaceId } });
-
+    ): Promise<readonly Installation[]> {
         // report each one's served revision, and why the space serves none of it
-        const refusals = new Map<Identifier<"installation">, Error>();
         const calls = rows.flatMap((row) => {
-            // describe what the space serves of it, and the reason that leaves it with
+            // describe what the space serves of it, and skip one it records already
             const outcome = serving.get(row.id);
             const served =
                 outcome !== undefined && "revisionId" in outcome ? outcome.revisionId : null;
-            const refusal = outcome === undefined ? undefined : Installation.refusal(row, outcome);
             const report = Installation.served(outcome);
             const isRecorded =
                 (row.current?.id ?? null) === served &&
                 Report.isRecorded(row, report, SERVE_CONDITION);
-
-            // answer a refusal once it changes
-            if (refusal !== undefined && !Report.isRecorded(row, report, SERVE_CONDITION)) {
-                refusals.set(row.id, refusal);
-            }
 
             return isRecorded
                 ? []
@@ -869,31 +882,32 @@ export const Installation = {
                       ),
                   ];
         });
-        const context = AccessContext.of(Caller.of(store.principal), store.clock.now());
-        if (calls.length > 0) {
-            await store.mutate(context, { id: RequestId.create(store.environment), calls });
-        }
 
-        return refusals;
+        // answer the rows unchanged, else read them again once written
+        if (calls.length === 0) {
+            return rows;
+        }
+        const context = AccessContext.of(Caller.of(store.principal), store.clock.now());
+        await store.mutate(context, { id: RequestId.create(store.environment), calls });
+
+        return await Installation.read(store.database.snapshot(), spaceId);
     },
 
-    /** Follow the host's image of each installation following the host, where it changed. */
+    /** Follow the host's image of each installation following it, answering the rows left. */
     async follow(
         store: Pick<ObjectStore, "database" | "mutate" | "as" | "environment">,
         spaceId: Identifier<"space">,
+        rows: readonly Installation[],
         hosted: (packageId: PackageId) => Digest | undefined,
-    ): Promise<void> {
-        // read the installations following the host, which follow no row
-        const rows = await store.database
-            .snapshot()
-            .read(installation.table)
-            .findMany({ where: { scope: spaceId, version: { isNull: true } } });
-
-        // record the host's image of each planned one with a changed image
+    ): Promise<readonly Installation[]> {
+        // record the host's image of each planned one following the host, which follows no row, with a changed image
         const calls = rows.flatMap((row) => {
             const image = hosted(row.packageId);
 
-            return image === undefined || row.desired === null || image === row.hostImage
+            return row.version !== null ||
+                image === undefined ||
+                row.desired === null ||
+                image === row.hostImage
                 ? []
                 : [
                       installation.call("follow", {
@@ -902,12 +916,17 @@ export const Installation = {
                       }),
                   ];
         });
-        if (calls.length > 0) {
-            await store.mutate(store.as(installation), {
-                id: RequestId.create(store.environment),
-                calls,
-            });
+
+        // answer the rows unchanged, else read them again once written
+        if (calls.length === 0) {
+            return rows;
         }
+        await store.mutate(store.as(installation), {
+            id: RequestId.create(store.environment),
+            calls,
+        });
+
+        return await Installation.read(store.database.snapshot(), spaceId);
     },
 
     /** Describe a space refusing to serve an installation's targeted revision. */
