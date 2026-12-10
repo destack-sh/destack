@@ -1,4 +1,4 @@
-import trashIcon from "@destack/icon/phosphor/trash";
+import trashIcon from "@destack/icon/core/trash";
 import { Icon } from "@destack/ui/icon";
 
 /** The notebooks heading. */

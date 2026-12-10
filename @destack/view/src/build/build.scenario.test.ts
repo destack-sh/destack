@@ -298,7 +298,7 @@ test("generate a view's mount", async () => {
     const badge = {
         package: social,
         name: "badge",
-        weights: { thin: "", light: "", regular: "<path/>", bold: "", fill: "", duotone: "" },
+        drawing: { body: "<path/>" },
     };
     const entries = new Map<string, string>();
     const compilation: Compilation = {
