@@ -25,7 +25,7 @@ import {
     type UniqueKey,
 } from "../table/table.ts";
 import type { Row } from "../table/row.ts";
-import type { Change } from "./change.ts";
+import { Change } from "./change.ts";
 import type { LogPosition } from "./position.ts";
 import type { Overlay, Snapshot } from "./snapshot.ts";
 import { RelationalQueryBuilder } from "./query.ts";
@@ -592,12 +592,18 @@ export class ChangeSet {
             const committed = page.changes.filter((change) => change.sequence <= position.sequence);
             const touched = committed.find((change) => reads.touches(change));
             if (touched !== undefined) {
-                // record the change on the losing span: its table, row key and operation
+                // record the change on the losing span: its table, row key, operation and changed columns
                 const name = touched.table[TABLE].name;
+                const images = {
+                    table: touched.table,
+                    before: Change.before(touched),
+                    after: Change.after(touched),
+                };
                 transaction.state.scope.span.current()?.setAttributes({
                     "destack.conflict.table": name,
                     "destack.conflict.key": Object.values(touched.key).map(String),
                     "destack.conflict.operation": touched.operation,
+                    "destack.conflict.columns": changedColumns(images),
                 });
                 throw DatabaseError.of(
                     "UPDATE_CONFLICT",
