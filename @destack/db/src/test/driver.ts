@@ -1,6 +1,5 @@
 import { blobTable, BLOB_TABLES } from "../blob/table.ts";
-import type { Clock } from "@destack/environment";
-import type { Simulation, SimulatedTelemetry } from "@destack/environment/simulation";
+import type { Simulation } from "@destack/environment/simulation";
 import type { Scenario, SetStep } from "@destack/scenario";
 import { MemoryBlobStorage } from "@destack/resource";
 import { type Digest, type JsonValue, present } from "@destack/schema";
@@ -54,7 +53,7 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
     static readonly files = {};
 
     /** The world the database runs in. */
-    readonly #simulation: Simulation;
+    readonly simulation: Simulation;
     /** The database. */
     readonly #database: TestDatabase;
     /** The database's blobs, over memory storage. */
@@ -70,14 +69,9 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
 
     /** Take a started world, its database and its blobs. */
     constructor(simulation: Simulation, database: TestDatabase, blobs: BlobStore) {
-        this.#simulation = simulation;
+        this.simulation = simulation;
         this.#database = database;
         this.#blobs = blobs;
-    }
-
-    /** The world's clock. */
-    get clock(): Clock {
-        return this.#simulation.clock;
     }
 
     /** Start a database of notes and blobs in a world, its blobs in memory. */
@@ -154,7 +148,7 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
         }
 
         // settle the work the step started
-        await this.#simulation.run(this.clock.now());
+        await this.simulation.run(this.simulation.clock.now());
     }
 
     /** Count the notes or the stored blobs. */
@@ -168,12 +162,7 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
 
     /** Read the fingerprint of everything the world did so far. */
     fingerprint(): number {
-        return this.#simulation.fingerprint;
-    }
-
-    /** The telemetry the world records. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#simulation.telemetry;
+        return this.simulation.fingerprint;
     }
 
     /** Refuse a step on notes before any note was inserted. */
